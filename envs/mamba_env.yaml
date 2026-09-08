@@ -1,0 +1,18 @@
+name: funsuite-bgc-np
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - pip
+  - biopython>=1.83
+  - numpy>=1.26
+  - pandas>=2.0
+  - scikit-learn>=1.4
+  - snakemake-minimal>=8.0
+  - pyyaml>=6.0
+  - pyarrow
+  - click
+  - pip:
+      - funsuite-bgc-np
