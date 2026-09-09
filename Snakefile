@@ -7,12 +7,13 @@ include: "rules/annotation.smk"
 include: "rules/prediction.smk"
 
 
-GENOMES = glob_wildcards("data/genomes/{sample}.fasta").sample
+GENOMES = sorted(set(glob_wildcards("data/genomes/{sample}/{genome_file}").sample))
 
 
 rule all:
     input:
         expand("results/antismash/{sample}", sample=GENOMES) if GENOMES else [],
+        expand("results/corefinder/{sample}", sample=GENOMES) if GENOMES else [],
         expand("results/annotations/{sample}.gff3", sample=GENOMES) if GENOMES else [],
         expand("results/predictions/{sample}.tsv", sample=GENOMES) if GENOMES else [],
 

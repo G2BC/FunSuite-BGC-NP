@@ -4,6 +4,7 @@ GENOME_DIR = "data/genomes"
 RESULTS_DIR = "results"
 ANTISMASH_DIR = "results/antismash"
 ANNOTATION_DIR = "results/annotations"
+COREFINDER_DIR = "results/corefinder"
 PREDICTION_DIR = "results/predictions"
 
 RULES_DIR = "rules"

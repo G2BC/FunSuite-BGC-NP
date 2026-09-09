@@ -85,6 +85,9 @@ data/predictions/
 .sif
 .docker/
 
+# Managed CoreFinder source and model downloads
+third_party/corefinder/
+
 # OS and misc
 Thumbs.db
 *.log

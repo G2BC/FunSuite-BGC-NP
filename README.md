@@ -4,7 +4,9 @@ End-to-end Fungal Genome Mining & Chemical Bioactivity Prediction Suite
 
 ## Overview
 
-FunSuite-BGC-NP is a Python-based bioinformatics workflow for fungal biosynthetic gene cluster (BGC) discovery and downstream chemical bioactivity prediction. The project combines genome mining, BGC annotation, and a lightweight prediction layer to support exploratory fungal secondary metabolite discovery.
+FunSuite-BGC-NP is a four-step, sequential workflow for fungal biosynthetic gene
+cluster (BGC) discovery and downstream chemical bioactivity prediction. Each
+step is a pipeline stage; a stage may contain multiple tools that run in order.
 
 The repository is organized around:
 
@@ -33,6 +35,7 @@ FunSuite-BGC-NP/
 │       ├── __init__.py
 │       ├── cli.py
 │       ├── mining.py
+│       ├── corefinder.py
 │       ├── annotation.py
 │       └── prediction.py
 ├── tests/
@@ -41,12 +44,19 @@ FunSuite-BGC-NP/
     └── genomes/
 ```
 
-## Pipeline goals
+## Pipeline architecture
 
-1. Discover fungal biosynthetic gene clusters from annotated genome inputs.
-2. Run antiSMASH-based mining for BGC identification.
-3. Annotate and organize BGC outputs.
-4. Produce structured prediction outputs for downstream bioactivity prioritization.
+| Pipeline step | Purpose | Sequential tool stages | Current entry point |
+| --- | --- | --- | --- |
+| 1. BGC Identification | Detect BGCs and assign BGC/gene labels. | 1. antiSMASH → 2. CoreFinder | `funsuite mine` |
+| 2. BGC Annotation | Normalize and organize BGC annotations. | Annotation tools (extensible) | `funsuite annotate` |
+| 3. Product Prediction | Infer candidate natural-product classes/structures. | Prediction tools (extensible) | Planned stage |
+| 4. Bioactivity Prediction | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
+
+Step 1 is implemented as a composite command: it always runs antiSMASH first,
+then passes antiSMASH region GenBank files to CoreFinder. The remaining stages
+are deliberately kept separate so additional tools can be inserted within a
+step without changing the order of the four pipeline steps.
 
 ## Installation
 
@@ -71,6 +81,12 @@ The workflow requires antiSMASH from Bioconda and its databases. Run
 `download-antismash-databases` once after creating the environment. The project
 environment includes antiSMASH, Snakemake, and the FunSuite dependencies.
 
+Every `funsuite mine` run performs a startup preflight before analysis. It checks
+that the antiSMASH executable and databases are available, verifies the
+CoreFinder Python runtime, and downloads missing CoreFinder source/model assets.
+This prevents long antiSMASH jobs from starting when the downstream annotation
+tool is not ready.
+
 To use a separate antiSMASH environment instead, run:
 
 ```bash
@@ -90,10 +106,25 @@ funsuite --help
 Example commands:
 
 ```bash
+# Step 1: Tool 1 antiSMASH, then Tool 2 CoreFinder
 funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
+
+# Step 2: BGC annotation
 funsuite annotate results/antismash --output-dir results/annotations
+
+# Step 4: bioactivity prediction (the Step 3 product-prediction interface is pending)
 funsuite predict results/annotations/example.gff3 --output results/predictions/example.tsv
 ```
+
+The Step 1 command downloads CoreFinder source and model files automatically on
+its first run.
+
+Every `mine` run prints compact step/tool status to the terminal and saves a
+complete record under `logs/run-<UTC timestamp>-<PID>/`. The run folder contains an
+`initialization.log` plus one log per step/tool; each tool log records its exact
+command, stdout, stderr, and exit code. Set `--log-dir /path/to/logs` to choose
+a different root. The same reporting is available for `corefinder`, `annotate`,
+and `predict`.
 
 ### Input folders
 
@@ -128,7 +159,7 @@ The FASTA and GFF3 files are passed directly to antiSMASH; FunSuite does not
 convert GFF3 into GenBank. GenBank inputs use `--genefinding-tool none`, while
 FASTA/GFF inputs use antiSMASH's native `--genefinding-gff3` option.
 
-### Output layout
+### Step 1 outputs
 
 The result folder uses the input folder name:
 
@@ -141,7 +172,61 @@ results/antismash/sample_01/
 ```
 
 Use a clean output folder for a new antiSMASH run. antiSMASH protects existing
-results and may refuse to write into a non-empty directory.
+results and may refuse to write into a non-empty directory. FunSuite reuses a
+complete existing result directory on repeated runs. If a previous run was
+interrupted and left partial files, remove that sample directory before retrying:
+
+```bash
+rm -rf results/antismash/sample_01
+```
+
+Tool 2 writes its results beside the Tool 1 output tree:
+
+```text
+results/corefinder/sample_01/
+├── *.region*.gbk_annotations.pkl
+└── manifest.tsv
+```
+
+### Step 1, Tool 2: CoreFinder
+
+CoreFinder was renamed upstream to [BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder),
+but its model and command-line interface retain the CoreFinder name. FunSuite
+automatically clones the upstream source and downloads its model weights on the
+first CoreFinder run. They are stored inside this checkout and excluded from Git:
+
+```text
+third_party/corefinder/
+├── source/                  # BGC-Finder repository
+└── model/corefinder_model/  # Hugging Face model snapshot
+```
+
+To fetch them before starting a workflow, run `funsuite bootstrap-corefinder`.
+FunSuite runs the downloaded repository's `main.py annotate` command
+for every `*.region*.gbk` made by antiSMASH (or all GenBank files if no region
+files exist). It writes the upstream `*_annotations.pkl` files and a
+`manifest.tsv` into `results/corefinder/<sample>/`.
+
+FunSuite disables ESM's unused pooling layer in the managed CoreFinder source.
+This avoids the harmless `pooler.dense.* | MISSING` message: CoreFinder uses
+ESM hidden states, not pooler output.
+
+`funsuite corefinder` remains available for rerunning Tool 2 against an existing
+antiSMASH output. It is normally invoked by `funsuite mine` as part of Step 1.
+
+The Snakemake workflow represents the two tools as separate dependent rules so
+their resources and outputs can be tracked independently. No CoreFinder path or
+model configuration is required. The optional configuration below overrides the
+embedded downloads, for example when using a shared model cache:
+
+```yaml
+corefinder_script: /absolute/path/to/BGC-Finder/main.py
+corefinder_model_dir: /absolute/path/to/model
+```
+
+Run `snakemake --cores 4`, or pass that optional file with
+`snakemake --configfile config.yaml --cores 4`. Set `FUNSUITE_COREFINDER_DIR`
+to put managed downloads outside the checkout.
 
 ## Snakemake workflow
 
@@ -152,7 +237,7 @@ snakemake -n
 snakemake --cores 4
 ```
 
-The current CLI mining workflow expects genome inputs under a structure such as:
+Step 1 expects genome inputs under a structure such as:
 
 ```text
 data/
@@ -183,13 +268,14 @@ ruff check src tests
 snakefmt --check Snakefile rules
 ```
 
-The mining tests cover GenBank precedence, all supported FASTA/GFF extensions,
-invalid input folders, antiSMASH command construction, and output naming.
+The Step 1 tests cover GenBank precedence, supported FASTA/GFF extensions,
+invalid input folders, antiSMASH command construction, CoreFinder input
+selection, and the antiSMASH → CoreFinder hand-off.
 
 ## Notes
 
-- The antiSMASH rule in [rules/bgc_mining.smk](rules/bgc_mining.smk) uses the `antismash` executable from the active Bioconda environment.
-- The prediction layer is a placeholder framework for integrating ML or rule-based bioactivity models later.
+- [rules/bgc_mining.smk](rules/bgc_mining.smk) contains both ordered Tool 1 and Tool 2 rules for Step 1.
+- Steps 2–4 are scaffolded interfaces; tool-specific implementations can be added as sequential rules within their corresponding stage files.
 
 ## License
 

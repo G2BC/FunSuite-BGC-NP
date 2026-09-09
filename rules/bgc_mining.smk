@@ -10,25 +10,24 @@ rule antismash_mining:
     shell:
         """
         set -euo pipefail
-        INPUT_DIR="$(pwd)/{input}"
-        OUTPUT_DIR="$(pwd)/{output}"
-        mkdir -p "$OUTPUT_DIR"
+        funsuite mine "{input}" --output-dir results/antismash --cpus {threads} --skip-corefinder
+        """
 
-        GENOME_FILE=$(find "$INPUT_DIR" -maxdepth 1 -type f \( -iname '*.fasta' -o -iname '*.fna' -o -iname '*.fa' -o -iname '*.ffn' \) | head -n 1)
-        if [ -z "$GENOME_FILE" ]; then
-            echo "No genome sequence file found in {input}" >&2
-            exit 1
-        fi
 
-        if ! command -v antismash >/dev/null 2>&1; then
-            echo "antiSMASH is not installed in the active Conda environment" >&2
-            exit 1
-        fi
-
-        antismash \
-            "$GENOME_FILE" \
-            --taxon fungi \
-            --output-dir "$OUTPUT_DIR" \
-            --cpus {threads} \
-            --genefinding-tool none
+rule corefinder_annotation:
+    input:
+        directory("results/antismash/{sample}"),
+    output:
+        directory("results/corefinder/{sample}"),
+    params:
+        corefinder_script=lambda wildcards: config.get("corefinder_script", ""),
+        model_dir=lambda wildcards: config.get("corefinder_model_dir", ""),
+    shell:
+        """
+        set -euo pipefail
+        SCRIPT_ARG=""
+        MODEL_ARG=""
+        if [ -n "{params.corefinder_script}" ]; then SCRIPT_ARG="--corefinder-script {params.corefinder_script}"; fi
+        if [ -n "{params.model_dir}" ]; then MODEL_ARG="--model-dir {params.model_dir}"; fi
+        funsuite corefinder "{input}" --output-dir "{output}" $SCRIPT_ARG $MODEL_ARG
         """
