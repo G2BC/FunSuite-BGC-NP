@@ -48,15 +48,15 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Sequential tool stages | Current entry point |
 | --- | --- | --- | --- |
-| 1. BGC Identification | Detect BGCs and assign BGC/gene labels. | 1. antiSMASH → 2. CoreFinder | `funsuite mine` |
-| 2. BGC Annotation | Normalize and organize BGC annotations. | Annotation tools (extensible) | `funsuite annotate` |
+| 1. BGC Identification | Detect candidate BGC regions. | 1. antiSMASH | `funsuite mine` |
+| 2. BGC Annotation | Assign BGC product and gene-function labels, then normalize annotations. | 1. CoreFinder → 2. FunSuite annotation | `funsuite corefinder`, `funsuite annotate` |
 | 3. Product Prediction | Infer candidate natural-product classes/structures. | Prediction tools (extensible) | Planned stage |
 | 4. Bioactivity Prediction | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
-Step 1 is implemented as a composite command: it always runs antiSMASH first,
-then passes antiSMASH region GenBank files to CoreFinder. The remaining stages
-are deliberately kept separate so additional tools can be inserted within a
-step without changing the order of the four pipeline steps.
+Each command performs one sequential stage. Step 2 consumes Step 1 antiSMASH
+regions: CoreFinder runs first and its output is then passed to the FunSuite
+annotation stage. Additional tools can be inserted within a step without
+changing the order of the four pipeline steps.
 
 ## Installation
 
@@ -81,11 +81,9 @@ The workflow requires antiSMASH from Bioconda and its databases. Run
 `download-antismash-databases` once after creating the environment. The project
 environment includes antiSMASH, Snakemake, and the FunSuite dependencies.
 
-Every `funsuite mine` run performs a startup preflight before analysis. It checks
-that the antiSMASH executable and databases are available, verifies the
-CoreFinder Python runtime, and downloads missing CoreFinder source/model assets.
-This prevents long antiSMASH jobs from starting when the downstream annotation
-tool is not ready.
+`funsuite mine` checks antiSMASH and its databases before Step 1. Step 2 checks
+the CoreFinder runtime and downloads missing CoreFinder source/model assets
+before annotation begins.
 
 To use a separate antiSMASH environment instead, run:
 
@@ -106,18 +104,20 @@ funsuite --help
 Example commands:
 
 ```bash
-# Step 1: Tool 1 antiSMASH, then Tool 2 CoreFinder
+# Step 1, Tool 1: antiSMASH BGC identification
 funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
 
-# Step 2: BGC annotation
-funsuite annotate results/antismash --output-dir results/annotations
+# Step 2, Tool 1: CoreFinder BGC/gene annotation
+funsuite corefinder results/antismash/sample_01 --output-dir results/corefinder/sample_01
+
+# Step 2, Tool 2: normalize annotations
+funsuite annotate results/corefinder/sample_01 --output-dir results/annotations
 
 # Step 4: bioactivity prediction (the Step 3 product-prediction interface is pending)
 funsuite predict results/annotations/example.gff3 --output results/predictions/example.tsv
 ```
 
-The Step 1 command downloads CoreFinder source and model files automatically on
-its first run.
+CoreFinder source and model files download automatically on the first Step 2 run.
 
 Every `mine` run prints compact step/tool status to the terminal and saves a
 complete record under `logs/run-<UTC timestamp>-<PID>/`. The run folder contains an
@@ -180,7 +180,9 @@ interrupted and left partial files, remove that sample directory before retrying
 rm -rf results/antismash/sample_01
 ```
 
-Tool 2 writes its results beside the Tool 1 output tree:
+### Step 2 outputs
+
+CoreFinder writes its Tool 1 annotations beside the Step 1 output tree:
 
 ```text
 results/corefinder/sample_01/
@@ -188,7 +190,7 @@ results/corefinder/sample_01/
 └── manifest.tsv
 ```
 
-### Step 1, Tool 2: CoreFinder
+### Step 2, Tool 1: CoreFinder
 
 CoreFinder was renamed upstream to [BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder),
 but its model and command-line interface retain the CoreFinder name. FunSuite
@@ -211,13 +213,13 @@ FunSuite disables ESM's unused pooling layer in the managed CoreFinder source.
 This avoids the harmless `pooler.dense.* | MISSING` message: CoreFinder uses
 ESM hidden states, not pooler output.
 
-`funsuite corefinder` remains available for rerunning Tool 2 against an existing
-antiSMASH output. It is normally invoked by `funsuite mine` as part of Step 1.
+`funsuite corefinder` is the Step 2 entry point. It consumes an existing
+antiSMASH output from Step 1.
 
-The Snakemake workflow represents the two tools as separate dependent rules so
-their resources and outputs can be tracked independently. No CoreFinder path or
-model configuration is required. The optional configuration below overrides the
-embedded downloads, for example when using a shared model cache:
+The Snakemake workflow represents Step 1 and Step 2 as dependent rules. No
+CoreFinder path or model configuration is required. The optional configuration
+below overrides the embedded downloads, for example when using a shared model
+cache:
 
 ```yaml
 corefinder_script: /absolute/path/to/BGC-Finder/main.py
@@ -268,13 +270,13 @@ ruff check src tests
 snakefmt --check Snakefile rules
 ```
 
-The Step 1 tests cover GenBank precedence, supported FASTA/GFF extensions,
-invalid input folders, antiSMASH command construction, CoreFinder input
-selection, and the antiSMASH → CoreFinder hand-off.
+The Step 1 and Step 2 tests cover GenBank precedence, supported FASTA/GFF
+extensions, invalid input folders, antiSMASH command construction, and
+CoreFinder input selection.
 
 ## Notes
 
-- [rules/bgc_mining.smk](rules/bgc_mining.smk) contains both ordered Tool 1 and Tool 2 rules for Step 1.
+- [rules/bgc_mining.smk](rules/bgc_mining.smk) contains Step 1 antiSMASH and Step 2 CoreFinder rules; [rules/annotation.smk](rules/annotation.smk) contains Step 2's follow-up annotation rule.
 - Steps 2–4 are scaffolded interfaces; tool-specific implementations can be added as sequential rules within their corresponding stage files.
 
 ## License

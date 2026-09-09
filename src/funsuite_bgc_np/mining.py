@@ -7,7 +7,6 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .corefinder import annotate_with_corefinder
 from .reporting import PipelineReporter
 
 # Ordered from the preferred format to the fallback format when several files exist.
@@ -39,14 +38,6 @@ class GenomeInputs:
 
     genome: Path
     annotation: Path | None = None
-
-
-@dataclass(frozen=True)
-class BGCIdentificationResult:
-    """Outputs from Step 1: antiSMASH followed by CoreFinder."""
-
-    antismash_dir: Path
-    corefinder_manifest: Path
 
 
 def _choose_best_file(paths: list[Path], preferred: tuple[str, ...]) -> Path:
@@ -115,9 +106,9 @@ def run_antismash(
     # results are reused to make repeated pipeline commands idempotent.
     if (sample_output / "index.html").is_file() and any(sample_output.glob("*.region*.gbk")):
         if reporter:
-            log = reporter.start_tool(1, 1, 2, "antiSMASH")
+            log = reporter.start_tool(1, 1, 1, "antiSMASH")
             reporter.record(log, f"Reused completed antiSMASH output: {sample_output}")
-            reporter.complete_tool(1, 1, 2, "antiSMASH")
+            reporter.complete_tool(1, 1, 1, "antiSMASH")
         return sample_output
     if sample_output.exists() and any(sample_output.iterdir()):
         raise RuntimeError(
@@ -149,9 +140,9 @@ def run_antismash(
         # Keep FASTA and GFF3 separate; antiSMASH reads the native GFF3 annotations directly.
         command.extend(["--genefinding-gff3", str(annotation_file)])
     if reporter:
-        log = reporter.start_tool(1, 1, 2, "antiSMASH")
+        log = reporter.start_tool(1, 1, 1, "antiSMASH")
         reporter.run_command(command, log_file=log)
-        reporter.complete_tool(1, 1, 2, "antiSMASH")
+        reporter.complete_tool(1, 1, 1, "antiSMASH")
     else:
         subprocess.run(command, check=True)
     return sample_output
@@ -176,32 +167,3 @@ def discover_bgcs(
         discovered.append(result_dir)
 
     return discovered
-
-
-def identify_bgcs(
-    genome_folder: str | Path,
-    *,
-    antismash_output_dir: str | Path = "results/antismash",
-    corefinder_output_dir: str | Path | None = None,
-    corefinder_script: str | Path | None = None,
-    corefinder_model_dir: str | Path | None = None,
-    cpus: int = 8,
-    reporter: PipelineReporter | None = None,
-) -> BGCIdentificationResult:
-    """Run Step 1 in order: Tool 1 antiSMASH, then Tool 2 CoreFinder."""
-    antismash_dir = run_antismash(genome_folder, output_dir=antismash_output_dir, cpus=cpus, reporter=reporter)
-    output_dir = (
-        Path(corefinder_output_dir)
-        if corefinder_output_dir is not None
-        else antismash_dir.parent.parent / "corefinder" / antismash_dir.name
-    )
-    manifest = annotate_with_corefinder(
-        antismash_dir,
-        output_dir=output_dir,
-        corefinder_script=corefinder_script,
-        model_dir=corefinder_model_dir,
-        reporter=reporter,
-    )
-    if reporter:
-        reporter.complete_step(1)
-    return BGCIdentificationResult(antismash_dir=antismash_dir, corefinder_manifest=manifest)

@@ -10,7 +10,7 @@ rule antismash_mining:
     shell:
         """
         set -euo pipefail
-        funsuite mine "{input}" --output-dir results/antismash --cpus {threads} --skip-corefinder
+        funsuite mine "{input}" --output-dir results/antismash --cpus {threads}
         """
 
 

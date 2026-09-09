@@ -3,14 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from funsuite_bgc_np.mining import (
-    BGCIdentificationResult,
-    GenomeInputs,
-    identify_bgcs,
-    prepare_antismash,
-    resolve_genome_inputs,
-    run_antismash,
-)
+from funsuite_bgc_np.mining import GenomeInputs, prepare_antismash, resolve_genome_inputs, run_antismash
 
 
 def touch_files(folder: Path, *names: str) -> None:
@@ -142,24 +135,3 @@ def test_run_antismash_rejects_incomplete_output(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="does not contain a complete result"):
         run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
-
-
-def test_identify_bgcs_runs_antismash_then_corefinder(tmp_path: Path) -> None:
-    antismash_dir = tmp_path / "antismash" / "sample"
-    manifest = tmp_path / "corefinder" / "sample" / "manifest.tsv"
-
-    with (
-        patch("funsuite_bgc_np.mining.run_antismash", return_value=antismash_dir) as antismash,
-        patch("funsuite_bgc_np.mining.annotate_with_corefinder", return_value=manifest) as corefinder,
-    ):
-        result = identify_bgcs(tmp_path / "sample", cpus=4)
-
-    assert result == BGCIdentificationResult(antismash_dir=antismash_dir, corefinder_manifest=manifest)
-    antismash.assert_called_once_with(tmp_path / "sample", output_dir="results/antismash", cpus=4, reporter=None)
-    corefinder.assert_called_once_with(
-        antismash_dir,
-        output_dir=tmp_path / "corefinder" / "sample",
-        corefinder_script=None,
-        model_dir=None,
-        reporter=None,
-    )

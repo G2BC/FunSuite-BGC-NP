@@ -1,6 +1,6 @@
 rule annotate_bgcs:
     input:
-        "results/antismash/{sample}",
+        "results/corefinder/{sample}",
     output:
         "results/annotations/{sample}.gff3",
     shell:

@@ -197,7 +197,7 @@ def annotate_with_corefinder(
     output_path.mkdir(parents=True, exist_ok=True)
     resolved_model = Path(model_dir).expanduser().resolve() if model_dir else bootstrap_corefinder(reporter=reporter)[1]
 
-    tool_log = reporter.start_tool(1, 2, 2, "CoreFinder") if reporter else None
+    tool_log = reporter.start_tool(2, 1, 2, "CoreFinder") if reporter else None
     rows: list[tuple[str, str]] = []
     for source in inputs:
         command = [
@@ -235,7 +235,7 @@ def annotate_with_corefinder(
         rows.append((str(source), str(output_file)))
 
     if reporter:
-        reporter.complete_tool(1, 2, 2, "CoreFinder")
+        reporter.complete_tool(2, 1, 2, "CoreFinder")
 
     manifest = output_path / "manifest.tsv"
     with manifest.open("w", newline="") as handle:

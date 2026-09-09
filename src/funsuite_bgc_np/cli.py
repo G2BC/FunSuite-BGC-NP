@@ -11,7 +11,7 @@ from .corefinder import (
     bootstrap_corefinder,
     prepare_corefinder,
 )
-from .mining import discover_bgcs, identify_bgcs, prepare_antismash
+from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
 
@@ -23,28 +23,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    mine_parser = subparsers.add_parser(
-        "mine", help="Step 1: identify BGCs with antiSMASH followed by CoreFinder."
-    )
+    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH.")
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
     )
     mine_parser.add_argument("--output-dir", default="results/antismash", help="Directory for antiSMASH output.")
     mine_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH.")
-    mine_parser.add_argument("--corefinder-output-dir", help="Directory for CoreFinder output.")
-    mine_parser.add_argument("--corefinder-script", help="Path to BGC-Finder's main.py entry point.")
-    mine_parser.add_argument("--corefinder-model-dir", help="Path to the downloaded CoreFinder model directory.")
     mine_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
-    mine_parser.add_argument(
-        "--skip-corefinder",
-        action="store_true",
-        help="Run only Tool 1 (antiSMASH); used by the split Snakemake rules.",
-    )
 
-    corefinder_parser = subparsers.add_parser(
-        "corefinder", help="Annotate antiSMASH BGC regions with the CoreFinder/BGC-Finder model."
-    )
+    corefinder_parser = subparsers.add_parser("corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder.")
     corefinder_parser.add_argument("input_path", help="antiSMASH result directory or a GenBank region file.")
     corefinder_parser.add_argument("--output-dir", default="results/corefinder", help="Directory for CoreFinder output.")
     corefinder_parser.add_argument("--corefinder-script", help="Path to BGC-Finder's main.py entry point.")
@@ -76,20 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mine":
         reporter = PipelineReporter(args.log_dir)
         prepare_antismash(reporter=reporter)
-        if args.skip_corefinder:
-            discover_bgcs([args.genome_folder], output_dir=Path(args.output_dir), cpus=args.cpus, reporter=reporter)
-            reporter.complete_step(1)
-        else:
-            prepare_corefinder(reporter=reporter)
-            identify_bgcs(
-                args.genome_folder,
-                antismash_output_dir=Path(args.output_dir),
-                corefinder_output_dir=args.corefinder_output_dir,
-                corefinder_script=args.corefinder_script,
-                corefinder_model_dir=args.corefinder_model_dir,
-                cpus=args.cpus,
-                reporter=reporter,
-            )
+        discover_bgcs([args.genome_folder], output_dir=Path(args.output_dir), cpus=args.cpus, reporter=reporter)
+        reporter.complete_step(1)
         reporter.close()
     elif args.command == "corefinder":
         reporter = PipelineReporter(args.log_dir)
@@ -101,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=args.model_dir,
             reporter=reporter,
         )
-        reporter.complete_step(1)
+        reporter.complete_step(2)
         reporter.close()
     elif args.command == "bootstrap-corefinder":
         reporter = PipelineReporter(args.log_dir)
@@ -109,10 +85,10 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)
-        log = reporter.start_tool(2, 1, 1, "FunSuite annotation")
+        log = reporter.start_tool(2, 2, 2, "FunSuite annotation")
         reporter.record(log, f"Input: {args.input_dir}\nOutput: {args.output_dir}")
         annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir))
-        reporter.complete_tool(2, 1, 1, "FunSuite annotation")
+        reporter.complete_tool(2, 2, 2, "FunSuite annotation")
         reporter.complete_step(2)
         reporter.close()
     elif args.command == "predict":
