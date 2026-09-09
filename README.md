@@ -180,6 +180,7 @@ conda activate funsuite-bgc-np
 python -m pip install -e '.[dev]'
 python -m pytest -q
 ruff check src tests
+snakefmt --check Snakefile rules
 ```
 
 The mining tests cover GenBank precedence, all supported FASTA/GFF extensions,

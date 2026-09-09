@@ -1,12 +1,12 @@
 rule antismash_mining:
     input:
-        directory("data/genomes/{sample}")
+        directory("data/genomes/{sample}"),
     output:
-        directory("results/antismash/{sample}")
+        directory("results/antismash/{sample}"),
     threads: 8
     resources:
         mem_mb=12000,
-        time_min=240
+        time_min=240,
     shell:
         """
         set -euo pipefail
