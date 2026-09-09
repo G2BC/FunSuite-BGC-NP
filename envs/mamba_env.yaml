@@ -6,7 +6,7 @@ channels:
 dependencies:
   - python>=3.10
   - pip
-  - biopython>=1.83
+  - biopython>=1.78,<1.82
   - numpy>=1.26
   - pandas>=2.0
   - scikit-learn>=1.4
@@ -14,5 +14,6 @@ dependencies:
   - pyyaml>=6.0
   - pyarrow
   - click
+  - antismash
   - pip:
       - funsuite-bgc-np

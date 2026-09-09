@@ -12,7 +12,7 @@ authors = [{ name = "FunSuite-BGC-NP contributors" }]
 license = { text = "MIT" }
 keywords = ["bioinformatics", "fungi", "biosynthetic-gene-clusters", "machine-learning"]
 dependencies = [
-  "biopython>=1.83",
+  "biopython>=1.78,<1.82",
   "numpy>=1.26",
   "pandas>=2.0",
   "PyYAML>=6.0",

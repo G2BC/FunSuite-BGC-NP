@@ -18,8 +18,12 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     mine_parser = subparsers.add_parser("mine", help="Mine biosynthetic gene clusters from fungal genomes.")
-    mine_parser.add_argument("genomes", nargs="+", help="Input genome FASTA files.")
+    mine_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
+    )
     mine_parser.add_argument("--output-dir", default="results/antismash", help="Directory for antiSMASH output.")
+    mine_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH.")
 
     annotate_parser = subparsers.add_parser("annotate", help="Annotate BGC outputs.")
     annotate_parser.add_argument("input_dir", help="Directory containing antiSMASH outputs.")
@@ -37,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "mine":
-        discover_bgcs(args.genomes, output_dir=Path(args.output_dir))
+        discover_bgcs([args.genome_folder], output_dir=Path(args.output_dir), cpus=args.cpus)
     elif args.command == "annotate":
         annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir))
     elif args.command == "predict":
