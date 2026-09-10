@@ -9,14 +9,40 @@ include: "rules/prediction.smk"
 
 GENOMES = sorted(set(glob_wildcards("data/genomes/{sample}/{genome_file}").sample))
 
+# Tools configuration: each tool can be enabled or disabled via config.yaml or --config
+ENABLED_TOOLS = config.get("tools", {})
+STEP1_TOOLS = ENABLED_TOOLS.get("step1", ["antismash"])
+STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["corefinder", "annotate"])
+STEP4_TOOLS = ENABLED_TOOLS.get("step4", ["predict"])
+
+TARGETS = []
+if GENOMES:
+    if "antismash" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/antismash/{sample}", sample=GENOMES))
+    if "fbgm" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/fbgm/{sample}", sample=GENOMES))
+    if "corefinder" in STEP2_TOOLS:
+        TARGETS.extend(expand("results/corefinder/{sample}", sample=GENOMES))
+    if "annotate" in STEP2_TOOLS:
+        TARGETS.extend(expand("results/annotations/{sample}.gff3", sample=GENOMES))
+    if "predict" in STEP4_TOOLS:
+        TARGETS.extend(expand("results/predictions/{sample}.tsv", sample=GENOMES))
+
 
 rule all:
     input:
-        expand("results/antismash/{sample}", sample=GENOMES) if GENOMES else [],
-        expand("results/corefinder/{sample}", sample=GENOMES) if GENOMES else [],
-        expand("results/annotations/{sample}.gff3", sample=GENOMES) if GENOMES else [],
-        expand("results/predictions/{sample}.tsv", sample=GENOMES) if GENOMES else [],
+        TARGETS,
 
 
 onstart:
     shell("mkdir -p results logs tmp")
+    from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+    preflight_check_tools(
+        tools={
+            "step1": STEP1_TOOLS,
+            "step2": STEP2_TOOLS,
+            "step4": STEP4_TOOLS,
+        },
+        auto_download=False,
+    )

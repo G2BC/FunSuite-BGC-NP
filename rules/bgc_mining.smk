@@ -1,8 +1,10 @@
 rule antismash_mining:
     input:
-        directory("data/genomes/{sample}"),
+        "data/genomes/{sample}",
     output:
         directory("results/antismash/{sample}"),
+    conda:
+        "../envs/antismash.yaml"
     threads: 8
     resources:
         mem_mb=12000,
@@ -10,15 +12,41 @@ rule antismash_mining:
     shell:
         """
         set -euo pipefail
-        funsuite mine "{input}" --output-dir results/antismash --cpus {threads}
+        funsuite antismash "{input}" --output-dir results/antismash --cpus {threads}
+        """
+
+
+rule fbgm_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/fbgm/{sample}"),
+    conda:
+        "../envs/fbgm.yaml"
+    threads: 4
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        fbgm_script=lambda wildcards: config.get("fbgm_script", ""),
+        pred_score_top_ratio=lambda wildcards: config.get("fbgm_pred_score_top_ratio", 0.01),
+        n_submodel=lambda wildcards: config.get("fbgm_n_submodel", 16),
+    shell:
+        """
+        set -euo pipefail
+        SCRIPT_ARG=""
+        if [ -n "{params.fbgm_script}" ]; then SCRIPT_ARG="--fbgm-script {params.fbgm_script}"; fi
+        funsuite fbgm "{input}" --output-dir results/fbgm --pred-score-top-ratio {params.pred_score_top_ratio} --n-submodel {params.n_submodel} $SCRIPT_ARG
         """
 
 
 rule corefinder_annotation:
     input:
-        directory("results/antismash/{sample}"),
+        "results/antismash/{sample}",
     output:
         directory("results/corefinder/{sample}"),
+    conda:
+        "../envs/corefinder.yaml"
     params:
         corefinder_script=lambda wildcards: config.get("corefinder_script", ""),
         model_dir=lambda wildcards: config.get("corefinder_model_dir", ""),

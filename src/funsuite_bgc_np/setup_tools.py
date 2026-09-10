@@ -1,0 +1,265 @@
+"""Comprehensive dependency verification and automated setup for FunSuite-BGC-NP.
+
+Rule:
+All downloads and configurations must occur during installation and NOT during initialization.
+At initialization/runtime, tools are only verified; no network downloads occur.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import subprocess
+import sys
+from typing import Any
+
+from .corefinder import bootstrap_corefinder, corefinder_assets_dir
+from .fbgm import bootstrap_fbgm, fbgm_assets_dir
+from .mining import check_antismash_databases, setup_antismash
+from .reporting import PipelineReporter
+
+
+def install_missing_packages(packages: list[str], reporter: PipelineReporter | None = None) -> None:
+    """Install missing Python packages via pip into the current environment during setup."""
+    if not packages:
+        return
+    msg = f"Installing missing Python packages via pip: {' '.join(packages)}"
+    if reporter:
+        reporter.initialization(msg)
+    else:
+        print(f"  ➜ {msg}")
+    cmd = [sys.executable, "-m", "pip", "install", *packages]
+    subprocess.run(cmd, check=True)
+
+
+def check_tool_health(tool_name: str) -> dict[str, Any]:
+    """Inspect dependencies, binaries, and asset files for a given tool."""
+    name = tool_name.lower().strip()
+    status: dict[str, Any] = {
+        "name": name,
+        "ready": True,
+        "binaries": {},
+        "packages": {},
+        "assets": {},
+        "errors": [],
+    }
+
+    if name == "antismash":
+        antismash_bin = shutil.which("antismash")
+        downloader_bin = shutil.which("download-antismash-databases")
+        status["binaries"]["antismash"] = antismash_bin is not None
+        status["binaries"]["download-antismash-databases"] = downloader_bin is not None
+        if not antismash_bin:
+            status["ready"] = False
+            status["errors"].append("antiSMASH binary not found on PATH. Install via conda: conda install -c bioconda antismash")
+        if not downloader_bin:
+            status["ready"] = False
+            status["errors"].append("download-antismash-databases binary not found on PATH.")
+
+        db_ready = check_antismash_databases()
+        status["assets"]["databases"] = db_ready
+        if not db_ready:
+            status["ready"] = False
+            status["errors"].append(
+                "antiSMASH databases not found on disk. Run 'funsuite setup' during installation to download them."
+            )
+
+    elif name == "corefinder":
+        cf_modules = {
+            "torch": "torch",
+            "transformers": "transformers",
+            "huggingface_hub": "huggingface_hub",
+            "tqdm": "tqdm",
+            "Bio": "biopython",
+        }
+        for mod, pkg in cf_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+
+        assets = corefinder_assets_dir()
+        source_ready = (assets / "source" / "main.py").is_file()
+        model_dir = assets / "model" / "corefinder_model"
+        model_ready = model_dir.is_dir() and any(model_dir.iterdir())
+        status["assets"]["source"] = source_ready
+        status["assets"]["model"] = model_ready
+        if not source_ready or not model_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"CoreFinder source code or model weights missing in {assets}. Run 'funsuite setup' during installation."
+            )
+
+    elif name == "fbgm":
+        fbgm_modules = {
+            "torch": "torch",
+            "Bio": "biopython",
+            "pandas": "pandas",
+            "numpy": "numpy",
+            "pygustus": "pygustus",
+            "pyhmmer": "pyhmmer",
+            "esm": "fair-esm",
+            "bokeh": "bokeh",
+            "plotly": "plotly",
+        }
+        for mod, pkg in fbgm_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+
+        assets = fbgm_assets_dir()
+        source_ready = (assets / "source" / "f-bgm.py").is_file()
+        model_ready = (assets / "model").is_dir() and any((assets / "model").iterdir())
+        external_ready = (assets / "external_file").is_dir() and any((assets / "external_file").iterdir())
+        status["assets"]["source"] = source_ready
+        status["assets"]["model"] = model_ready
+        status["assets"]["external_file"] = external_ready
+        if not source_ready or not model_ready or not external_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"f-BGM source repository or Figshare model/Pfam files missing in {assets}. Run 'funsuite setup' during installation."
+            )
+
+    return status
+
+
+def ensure_tool_ready(
+    tool_name: str,
+    reporter: PipelineReporter | None = None,
+    auto_download: bool = False,
+) -> None:
+    """Pre-flight check: guarantee that a tool's dependencies and assets are 100% set.
+
+    By default, auto_download is FALSE: all downloads and configurations must occur
+    during installation and NOT during initialization. If any dependency or asset
+    is missing, halts immediately with instructions to run 'funsuite setup'.
+    """
+    health = check_tool_health(tool_name)
+    if not health["ready"]:
+        errors_str = "\n  - ".join(health["errors"])
+        if auto_download:
+            # Only used during explicit installation/setup commands
+            bootstrap_tool(tool_name, reporter=reporter)
+            health_after = check_tool_health(tool_name)
+            if not health_after["ready"]:
+                err_after = "\n  - ".join(health_after["errors"])
+                raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
+            return
+
+        raise RuntimeError(
+            f"Tool '{tool_name}' failed pre-flight verification:\n  - {errors_str}\n\n"
+            "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
+            "Please run 'funsuite setup' during installation before starting the pipeline."
+        )
+
+
+def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> bool:
+    """Bootstrap assets and databases for a tool during installation."""
+    name = tool_name.lower().strip()
+    if reporter:
+        reporter.initialization(f"Installing and configuring tool assets: {name}")
+
+    if name == "antismash":
+        setup_antismash(reporter=reporter)
+        return True
+    elif name == "corefinder":
+        bootstrap_corefinder(reporter=reporter)
+        return True
+    elif name == "fbgm":
+        bootstrap_fbgm(reporter=reporter, download_models=True)
+        return True
+    return True
+
+
+def setup_all_tools(
+    reporter: PipelineReporter | None = None,
+    auto_install_deps: bool = True,
+    check_only: bool = False,
+) -> None:
+    """Download and configure all dependencies, models, and databases during installation.
+
+    This function represents the INSTALLATION step. It guarantees that after completion,
+    the pipeline will run completely offline without requiring downloads at initialization.
+    """
+    print("=" * 70)
+    print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
+    print("=" * 70)
+
+    tools = ["antismash", "corefinder", "fbgm"]
+
+    # 1. Check and optionally install missing Python packages
+    if auto_install_deps and not check_only:
+        missing_pkgs: list[str] = []
+        for tool in tools:
+            health = check_tool_health(tool)
+            for pkg, present in health["packages"].items():
+                if not present and pkg not in missing_pkgs:
+                    missing_pkgs.append(pkg)
+        if missing_pkgs:
+            print(f"\nMissing Python packages detected: {', '.join(missing_pkgs)}")
+            install_missing_packages(missing_pkgs, reporter=reporter)
+
+    # 2. Configure tool assets (databases, models, code)
+    for tool in tools:
+        print(f"\n[Tool: {tool}]")
+        if check_only:
+            health = check_tool_health(tool)
+            if health["ready"]:
+                print(f"  ✓ {tool}: ready")
+            else:
+                print(f"  ✗ {tool}: NOT ready")
+                for err in health["errors"]:
+                    print(f"    - {err}")
+            continue
+
+        try:
+            print(f"  Configuring assets for {tool}...")
+            bootstrap_tool(tool, reporter=reporter)
+            health = check_tool_health(tool)
+            if health["ready"]:
+                print(f"  ✓ {tool}: fully configured and verified")
+            else:
+                print(f"  ✗ {tool}: verification incomplete")
+                for err in health["errors"]:
+                    print(f"    - {err}")
+                raise RuntimeError(f"Tool '{tool}' installation incomplete.")
+        except Exception as exc:
+            print(f"  ✗ {tool} error: {exc}")
+            raise
+
+    print("\n" + "=" * 70)
+    if check_only:
+        print("Pre-flight audit completed.")
+    else:
+        print("All downloads and configurations completed successfully.")
+        print("The pipeline is now fully configured and ready to run.")
+    print("=" * 70)
+
+
+def preflight_check_tools(
+    tools: dict[str, list[str]] | None = None,
+    reporter: PipelineReporter | None = None,
+    auto_download: bool = False,
+) -> None:
+    """Validate all tools requested by the pipeline before any job execution.
+
+    By default, auto_download is False: guarantees no downloading occurs during
+    initialization/runtime.
+    """
+    tool_set: set[str] = set()
+    if tools:
+        for stage_tools in tools.values():
+            tool_set.update(stage_tools)
+    else:
+        tool_set = {"antismash", "corefinder"}
+
+    # Filter to known tools
+    known = {"antismash", "corefinder", "fbgm"}
+    for tool in sorted(tool_set):
+        if tool.lower() in known:
+            ensure_tool_ready(tool.lower(), reporter=reporter, auto_download=auto_download)
+
+

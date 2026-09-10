@@ -3,7 +3,13 @@ from unittest.mock import patch
 
 import pytest
 
-from funsuite_bgc_np.mining import GenomeInputs, prepare_antismash, resolve_genome_inputs, run_antismash
+from funsuite_bgc_np.mining import (
+    GenomeInputs,
+    prepare_antismash,
+    resolve_genome_inputs,
+    run_antismash,
+    setup_antismash,
+)
 
 
 def touch_files(folder: Path, *names: str) -> None:
@@ -95,14 +101,34 @@ def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
     assert "--genefinding-gff3" not in command
 
 
-def test_prepare_antismash_refreshes_databases() -> None:
+def test_setup_antismash_downloads_databases() -> None:
     with (
         patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
         patch("funsuite_bgc_np.mining.subprocess.run") as run,
     ):
-        prepare_antismash()
+        setup_antismash()
 
     run.assert_called_once_with(["download-antismash-databases"], check=True)
+
+
+def test_prepare_antismash_does_not_download_during_initialization() -> None:
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
+        patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=True),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        prepare_antismash()
+
+    run.assert_not_called()
+
+
+def test_prepare_antismash_rejects_missing_databases_during_initialization() -> None:
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
+        patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=False),
+        pytest.raises(RuntimeError, match="All downloads and configurations must occur during installation"),
+    ):
+        prepare_antismash()
 
 
 def test_prepare_antismash_rejects_incomplete_installation() -> None:

@@ -1,0 +1,269 @@
+"""Tests for modular tool registry and swappable tool execution."""
+
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from funsuite_bgc_np.base import BaseTool, ToolRegistry
+from funsuite_bgc_np.mining import discover_bgcs
+
+
+class DummyStep1Tool(BaseTool):
+    name = "dummy1"
+    step = 1
+    step_name = "BGC Identification"
+    description = "Dummy Step 1 tool"
+
+    def check_dependencies(self) -> bool:
+        return True
+
+    def run(self, input_path: str | Path, output_dir: str | Path, **kwargs: object) -> Path:
+        out = Path(output_dir) / Path(input_path).name
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "dummy1.out").touch()
+        return out
+
+
+class DummyStep2Tool(BaseTool):
+    name = "dummy2"
+    step = 2
+    step_name = "BGC Annotation"
+    description = "Dummy Step 2 tool"
+
+    def check_dependencies(self) -> bool:
+        return True
+
+    def run(self, input_path: str | Path, output_dir: str | Path, **kwargs: object) -> Path:
+        out = Path(output_dir) / Path(input_path).name
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "dummy2.out").touch()
+        return out
+
+
+def test_tool_registry_registration_and_lookup() -> None:
+    reg = ToolRegistry()
+    tool1 = DummyStep1Tool()
+    tool2 = DummyStep2Tool()
+
+    reg.register(tool1)
+    reg.register(tool2)
+
+    assert reg.get("dummy1") is tool1
+    assert reg.get("DUMMY1") is tool1
+    assert reg.get("dummy2") is tool2
+
+    with pytest.raises(KeyError, match="Tool 'unknown' is not registered"):
+        reg.get("unknown")
+
+
+def test_tool_registry_list_by_step() -> None:
+    reg = ToolRegistry()
+    t1 = DummyStep1Tool()
+    t2 = DummyStep2Tool()
+    reg.register(t1)
+    reg.register(t2)
+
+    assert reg.list_tools() == [t1, t2]
+    assert reg.list_tools(step=1) == [t1]
+    assert reg.list_tools(step=2) == [t2]
+    assert reg.list_tools(step=3) == []
+
+
+def test_resolve_tools_for_step() -> None:
+    reg = ToolRegistry()
+    t1 = DummyStep1Tool()
+    t2 = DummyStep2Tool()
+    reg.register(t1)
+    reg.register(t2)
+
+    # Resolve from comma-separated string
+    assert reg.resolve_tools_for_step(step=1, requested="dummy1") == [t1]
+
+    # Resolve from list
+    assert reg.resolve_tools_for_step(step=1, requested=["dummy1"]) == [t1]
+
+    # Wrong step raises ValueError
+    with pytest.raises(ValueError, match="belongs to Step 2, not Step 1"):
+        reg.resolve_tools_for_step(step=1, requested="dummy2")
+
+
+def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
+    sample = tmp_path / "sample_01"
+    sample.mkdir()
+    (sample / "sample.gbk").touch()
+
+    out_root = tmp_path / "results"
+
+    with (
+        patch("funsuite_bgc_np.mining.run_antismash", return_value=out_root / "antismash" / "sample_01") as mock_as,
+        patch("funsuite_bgc_np.fbgm.run_fbgm", return_value=out_root / "fbgm" / "sample_01") as mock_fbgm,
+    ):
+        # 1. Run antismash only
+        single_res = discover_bgcs([sample], output_dir=out_root, tools="antismash")
+        assert single_res == [out_root / "antismash" / "sample_01"]
+        mock_as.assert_called_once()
+        mock_fbgm.assert_not_called()
+
+        mock_as.reset_mock()
+        mock_fbgm.reset_mock()
+
+        # 2. Run both antismash and fbgm
+        multi_res = discover_bgcs([sample], output_dir=out_root, tools="antismash,fbgm")
+        assert isinstance(multi_res, dict)
+        assert "antismash" in multi_res
+        assert "fbgm" in multi_res
+        mock_as.assert_called_once()
+        mock_fbgm.assert_called_once()
+
+
+def test_check_tool_health_antismash() -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"),
+        patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True),
+    ):
+        health = check_tool_health("antismash")
+        assert health["ready"] is True
+        assert health["binaries"]["antismash"] is True
+        assert health["assets"]["databases"] is True
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=False),
+    ):
+        health = check_tool_health("antismash")
+        assert health["ready"] is False
+        assert len(health["errors"]) >= 2
+
+
+def test_check_tool_health_corefinder(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    # Mock incomplete assets
+    with (
+        patch("funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+    ):
+        health = check_tool_health("corefinder")
+        assert health["ready"] is False
+        assert health["assets"]["source"] is False
+        assert health["assets"]["model"] is False
+
+    # Mock complete assets
+    source_file = tmp_path / "source" / "main.py"
+    source_file.parent.mkdir(parents=True)
+    source_file.touch()
+    model_file = tmp_path / "model" / "corefinder_model" / "weights.bin"
+    model_file.parent.mkdir(parents=True)
+    model_file.touch()
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+    ):
+        health = check_tool_health("corefinder")
+        assert health["ready"] is True
+        assert health["assets"]["source"] is True
+        assert health["assets"]["model"] is True
+
+
+def test_check_tool_health_fbgm(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+    ):
+        health = check_tool_health("fbgm")
+        assert health["ready"] is False
+
+    # Complete fbgm assets
+    (tmp_path / "source" / "f-bgm.py").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "source" / "f-bgm.py").touch()
+    (tmp_path / "model" / "weights.pt").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "model" / "weights.pt").touch()
+    (tmp_path / "external_file" / "pfam.hmm").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "external_file" / "pfam.hmm").touch()
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+    ):
+        health = check_tool_health("fbgm")
+        assert health["ready"] is True
+
+
+def test_ensure_tool_ready_rejects_missing_assets_at_initialization() -> None:
+    from funsuite_bgc_np.setup_tools import ensure_tool_ready
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health",
+            return_value={"name": "fbgm", "ready": False, "errors": ["Missing models"]},
+        ),
+        pytest.raises(RuntimeError, match="All downloads and configurations must occur during installation and NOT during initialization"),
+    ):
+        # auto_download=False (default for initialization)
+        ensure_tool_ready("fbgm", auto_download=False)
+
+
+def test_ensure_tool_ready_bootstraps_during_installation() -> None:
+    from funsuite_bgc_np.setup_tools import ensure_tool_ready
+
+    # First check: not ready; second check after bootstrap: ready
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health",
+            side_effect=[
+                {"name": "corefinder", "ready": False, "errors": ["Missing model"]},
+                {"name": "corefinder", "ready": True, "errors": []},
+            ],
+        ),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
+    ):
+        ensure_tool_ready("corefinder", auto_download=True)
+        mock_boot.assert_called_once_with("corefinder", reporter=None)
+
+
+def test_setup_all_tools_check_only() -> None:
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"name": "test", "ready": True, "packages": {}, "errors": []}),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
+    ):
+        setup_all_tools(check_only=True)
+        mock_boot.assert_not_called()
+
+
+def test_setup_all_tools_runs_all_bootstraps() -> None:
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"name": "test", "ready": True, "packages": {}, "errors": []}),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
+    ):
+        setup_all_tools(check_only=False, auto_install_deps=False)
+        assert mock_boot.call_count == 3  # antismash, corefinder, fbgm
+
+
+def test_preflight_check_tools_verifies_enabled() -> None:
+    from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+    with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure:
+        preflight_check_tools(tools={"step1": ["antismash", "fbgm"]}, auto_download=False)
+        assert mock_ensure.call_count == 2
+        mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False)
+        mock_ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
+
+
+def test_cli_setup_command(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cli import main
+
+    with patch("funsuite_bgc_np.cli.setup_all_tools") as mock_setup:
+        ret = main(["setup", "--check-only", "--log-dir", str(tmp_path)])
+        assert ret == 0
+        mock_setup.assert_called_once()
+

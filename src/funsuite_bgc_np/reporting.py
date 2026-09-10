@@ -6,10 +6,9 @@ import os
 import platform
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Mapping, Sequence
-
 
 STEPS = (
     "BGC Identification",

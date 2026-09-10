@@ -6,7 +6,9 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from .base import BaseTool, registry
 from .reporting import PipelineReporter
 
 # Ordered from the preferred format to the fallback format when several files exist.
@@ -15,21 +17,67 @@ FASTA_EXTENSIONS = (".fna", ".fasta", ".fa")
 GFF_EXTENSIONS = (".gff3", ".gff")
 
 
-def prepare_antismash(reporter: PipelineReporter | None = None) -> None:
-    """Verify antiSMASH and refresh its managed databases before analysis."""
+def check_antismash_databases() -> bool:
+    """Check if antiSMASH databases are configured and present on disk."""
+    try:
+        import antismash
+
+        db_dir = Path(antismash.__file__).parent / "databases"
+        if db_dir.is_dir():
+            expected = ("pfam", "clusterblast", "knownclusterblast")
+            if any((db_dir / exp).is_dir() for exp in expected):
+                return True
+    except (ImportError, OSError, AttributeError):
+        return False
+    return False
+
+
+def setup_antismash(reporter: PipelineReporter | None = None) -> None:
+    """Download and configure antiSMASH databases during the installation phase."""
     antismash_path = shutil.which("antismash")
     downloader_path = shutil.which("download-antismash-databases")
     if not antismash_path or not downloader_path:
         raise RuntimeError(
-            "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml."
+            "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
         )
     command = [downloader_path]
     if reporter:
-        reporter.initialization(f"antiSMASH: {antismash_path}")
-        reporter.version("antiSMASH", [antismash_path, "--version"])
+        reporter.initialization(f"antiSMASH database setup: {antismash_path}")
         reporter.run_command(command, log_file=reporter.initialization_log)
     else:
         subprocess.run(command, check=True)
+
+
+def prepare_antismash(
+    reporter: PipelineReporter | None = None,
+    download_databases: bool = False,
+) -> None:
+    """Verify antiSMASH and its databases before analysis.
+
+    All downloads and configurations must occur during installation and not during initialization.
+    During initialization, this function only verifies that antiSMASH and its databases exist.
+    """
+    antismash_path = shutil.which("antismash")
+    downloader_path = shutil.which("download-antismash-databases")
+    if not antismash_path or not downloader_path:
+        raise RuntimeError(
+            "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
+        )
+
+    if download_databases:
+        setup_antismash(reporter=reporter)
+        return
+
+    if not check_antismash_databases():
+        raise RuntimeError(
+            "antiSMASH databases are not configured.\n"
+            "All downloads and configurations must occur during installation and not during initialization.\n"
+            "Please run 'funsuite setup' during installation to download and configure antiSMASH databases."
+        )
+
+    if reporter:
+        reporter.initialization(f"antiSMASH: {antismash_path}")
+        reporter.version("antiSMASH", [antismash_path, "--version"])
 
 
 @dataclass(frozen=True)
@@ -148,22 +196,89 @@ def run_antismash(
     return sample_output
 
 
+class AntiSMASHTool(BaseTool):
+    """antiSMASH BGC identification tool."""
+
+    name = "antismash"
+    step = 1
+    step_name = "BGC Identification"
+    description = "Fungal BGC identification using rule-based profile HMMs and ClusterBlast"
+
+    def check_dependencies(self) -> bool:
+        antismash_path = shutil.which("antismash")
+        downloader_path = shutil.which("download-antismash-databases")
+        if not antismash_path or not downloader_path:
+            raise RuntimeError(
+                "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
+            )
+        if not check_antismash_databases():
+            raise RuntimeError(
+                "antiSMASH databases are not configured.\n"
+                "All downloads and configurations must occur during installation and not during initialization.\n"
+                "Please run 'funsuite setup' during installation to download and configure antiSMASH databases."
+            )
+        return True
+
+    def bootstrap(self, reporter: PipelineReporter | None = None) -> None:
+        setup_antismash(reporter=reporter)
+
+    def run(
+        self,
+        input_path: str | Path,
+        output_dir: str | Path = "results/antismash",
+        reporter: PipelineReporter | None = None,
+        **kwargs: Any,
+    ) -> Path:
+        cpus = kwargs.get("cpus", 8)
+        return run_antismash(input_path, output_dir=output_dir, cpus=cpus, reporter=reporter)
+
+
+registry.register(AntiSMASHTool())
+
+
 def discover_bgcs(
     genomes: list[str] | list[Path],
     output_dir: str | Path = "results/antismash",
     cpus: int = 8,
+    tools: list[str] | str | None = None,
     reporter: PipelineReporter | None = None,
-) -> list[Path]:
-    """Run Tool 1 (antiSMASH) for a collection of genome folders.
+    **kwargs: Any,
+) -> list[Path] | dict[str, list[Path]]:
+    """Run Step 1 BGC mining tools for a collection of genome folders.
 
-    Each input must be a folder in one of the supported input layouts.
+    Supports running antiSMASH, f-BGM, or both in Step 1.
+    If a single tool is requested, returns list[Path].
+    If multiple tools are requested, returns dict[str, list[Path]].
     """
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    discovered: list[Path] = []
-    for genome in genomes:
-        result_dir = run_antismash(Path(genome).expanduser(), output_dir=output_path, cpus=cpus, reporter=reporter)
-        discovered.append(result_dir)
+    # Ensure fbgm is registered if available
+    try:
+        from . import fbgm  # noqa: F401
+    except ImportError:
+        pass
 
-    return discovered
+    tool_objects = registry.resolve_tools_for_step(step=1, requested=tools, default=["antismash"])
+    results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
+
+    for tool in tool_objects:
+        # If output_dir already matches tool name (e.g. results/antismash), don't nest further
+        if len(tool_objects) == 1 and output_path.name == tool.name:
+            tool_out = output_path
+        else:
+            tool_out = output_path / tool.name if len(tool_objects) > 1 else output_path
+
+        for genome in genomes:
+            result_dir = tool.run(
+                Path(genome).expanduser(),
+                output_dir=tool_out,
+                reporter=reporter,
+                cpus=cpus,
+                **kwargs,
+            )
+            results[tool.name].append(result_dir)
+
+    if len(tool_objects) == 1:
+        return results[tool_objects[0].name]
+    return results

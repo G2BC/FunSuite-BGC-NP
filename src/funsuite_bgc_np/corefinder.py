@@ -7,11 +7,13 @@ import importlib.util
 import os
 import subprocess
 import sys
-from importlib.metadata import PackageNotFoundError, version
 from collections.abc import Iterator
 from contextlib import contextmanager
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import Any
 
+from .base import BaseTool, registry
 from .reporting import PipelineReporter
 
 # BGC-Finder's current reader accepts exactly these GenBank suffixes.
@@ -51,8 +53,25 @@ def verify_corefinder_dependencies() -> None:
 
 
 def prepare_corefinder(reporter: PipelineReporter | None = None) -> tuple[Path, Path]:
-    """Verify CoreFinder dependencies and download its source/model assets."""
+    """Verify CoreFinder dependencies and assets before analysis.
+
+    All downloads and configurations must occur during installation and not during initialization.
+    This function verifies assets and fails if any are missing.
+    """
     verify_corefinder_dependencies()
+    assets = corefinder_assets_dir()
+    script = assets / "source" / "main.py"
+    model_dir = assets / "model" / "corefinder_model"
+
+    if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
+        raise RuntimeError(
+            f"CoreFinder source or model is missing in {assets}.\n"
+            "All downloads and configurations must occur during installation and not during initialization.\n"
+            "Please run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during installation."
+        )
+
+    _disable_unused_esm_pooler(script)
+
     if reporter:
         reporter.initialization(f"Python: {sys.version.split()[0]}")
         for package in ("torch", "transformers", "huggingface-hub"):
@@ -60,7 +79,10 @@ def prepare_corefinder(reporter: PipelineReporter | None = None) -> tuple[Path, 
                 reporter.initialization(f"{package}: {version(package)}")
             except PackageNotFoundError:
                 reporter.initialization(f"{package}: version unavailable")
-    return bootstrap_corefinder(reporter=reporter)
+        reporter.initialization(f"CoreFinder script: {script}")
+        reporter.initialization(f"CoreFinder model: {model_dir}")
+
+    return script, model_dir
 
 
 def _disable_unused_esm_pooler(script: Path) -> None:
@@ -243,3 +265,46 @@ def annotate_with_corefinder(
         writer.writerow(("input_genbank", "annotation_pickle"))
         writer.writerows(rows)
     return manifest
+
+
+class CoreFinderTool(BaseTool):
+    """CoreFinder / BGC-Finder BGC annotation tool."""
+
+    name = "corefinder"
+    step = 2
+    step_name = "BGC Annotation"
+    description = "BGC-Finder / CoreFinder: context-aware deep learning framework leveraging ESM2 and RoBERTa"
+
+    def check_dependencies(self) -> bool:
+        verify_corefinder_dependencies()
+        assets = corefinder_assets_dir()
+        script = assets / "source" / "main.py"
+        model_dir = assets / "model" / "corefinder_model"
+        if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
+            raise RuntimeError(
+                f"CoreFinder source or model is missing in {assets}.\n"
+                "All downloads and configurations must occur during installation and not during initialization.\n"
+                "Please run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during installation."
+            )
+        return True
+
+    def bootstrap(self, reporter: PipelineReporter | None = None) -> tuple[Path, Path]:
+        return bootstrap_corefinder(reporter=reporter)
+
+    def run(
+        self,
+        input_path: str | Path,
+        output_dir: str | Path = "results/corefinder",
+        reporter: PipelineReporter | None = None,
+        **kwargs: Any,
+    ) -> Path:
+        return annotate_with_corefinder(
+            input_path,
+            output_dir=output_dir,
+            corefinder_script=kwargs.get("corefinder_script"),
+            model_dir=kwargs.get("model_dir"),
+            reporter=reporter,
+        )
+
+
+registry.register(CoreFinderTool())

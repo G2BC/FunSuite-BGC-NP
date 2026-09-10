@@ -20,6 +20,11 @@ dependencies = [
   "torch>=2.0",
   "transformers>=4.40",
   "tqdm>=4.66",
+  "pyhmmer>=0.8.1",
+  "pygustus>=0.8.3",
+  "fair-esm>=2.0.0",
+  "bokeh>=3.3.0",
+  "plotly>=5.18.0",
 ]
 
 [project.optional-dependencies]
