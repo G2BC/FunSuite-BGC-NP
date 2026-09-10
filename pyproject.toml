@@ -25,6 +25,7 @@ dependencies = [
   "fair-esm>=2.0.0",
   "bokeh>=3.3.0",
   "plotly>=5.18.0",
+  "natsort>=8.4",
 ]
 
 [project.optional-dependencies]

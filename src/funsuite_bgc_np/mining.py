@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -23,10 +24,14 @@ def check_antismash_databases() -> bool:
         import antismash
 
         db_dir = Path(antismash.__file__).parent / "databases"
-        if db_dir.is_dir():
-            expected = ("pfam", "clusterblast", "knownclusterblast")
-            if any((db_dir / exp).is_dir() for exp in expected):
-                return True
+        if not db_dir.is_dir():
+            return False
+        # antiSMASH 7/8 requires pfam, resfams, tigrfam, etc.
+        pfam = db_dir / "pfam"
+        if not pfam.is_dir():
+            return False
+        # If at least one key database directory exists and is populated, it is configured
+        return any(db_dir.iterdir())
     except (ImportError, OSError, AttributeError):
         return False
     return False
@@ -41,11 +46,15 @@ def setup_antismash(reporter: PipelineReporter | None = None) -> None:
             "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
         )
     command = [downloader_path]
+    env = os.environ.copy()
+    bin_dir = str(Path(downloader_path).parent)
+    if bin_dir not in env.get("PATH", "").split(os.pathsep):
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
     if reporter:
         reporter.initialization(f"antiSMASH database setup: {antismash_path}")
-        reporter.run_command(command, log_file=reporter.initialization_log)
+        reporter.run_command(command, log_file=reporter.initialization_log, env=env)
     else:
-        subprocess.run(command, check=True)
+        subprocess.run(command, env=env, check=True)
 
 
 def prepare_antismash(
@@ -253,9 +262,13 @@ def discover_bgcs(
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Ensure fbgm is registered if available
+    # Ensure fbgm and funbgcex are registered if available
     try:
         from . import fbgm  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        from . import funbgcex  # noqa: F401
     except ImportError:
         pass
 

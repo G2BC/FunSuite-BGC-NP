@@ -13,7 +13,6 @@ dependencies:
   - scikit-learn>=1.4
   - snakemake-minimal>=8.0
   - pyyaml>=6.0
-  - pyarrow
   - click
   - antismash
   - pytorch>=2.0
@@ -24,7 +23,12 @@ dependencies:
   - augustus>=3.5.0
   - bokeh>=3.3.0
   - plotly>=5.18.0
+  - diamond>=2.1.13
+  - hmmer>=3.4
+  - natsort>=8.4
   - pip:
       - pygustus>=0.8.3
       - fair-esm>=2.0.0
+      - tensorflow
+      - funbgcex>=1.0.1
       - -e .

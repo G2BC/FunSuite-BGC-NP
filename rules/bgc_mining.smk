@@ -40,6 +40,29 @@ rule fbgm_mining:
         """
 
 
+rule funbgcex_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/funbgcex/{sample}"),
+    conda:
+        "../envs/funbgcex.yaml"
+    threads: 2
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        funbgcex_script=lambda wildcards: config.get("funbgcex_script", ""),
+        mode=lambda wildcards: config.get("funbgcex_mode", "all"),
+    shell:
+        """
+        set -euo pipefail
+        SCRIPT_ARG=""
+        if [ -n "{params.funbgcex_script}" ]; then SCRIPT_ARG="--funbgcex-script {params.funbgcex_script}"; fi
+        funsuite funbgcex "{input}" --output-dir results/funbgcex -m {params.mode} $SCRIPT_ARG
+        """
+
+
 rule corefinder_annotation:
     input:
         "results/antismash/{sample}",

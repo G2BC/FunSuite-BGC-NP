@@ -1,0 +1,17 @@
+name: funsuite-funbgcex
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10,<3.13
+  - diamond>=2.1.13
+  - hmmer>=3.4
+  - biopython>=1.80
+  - pandas>=2.0
+  - natsort>=8.4
+  - pip
+  - pip:
+      - tensorflow
+      - funbgcex>=1.0.1
+

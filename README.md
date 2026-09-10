@@ -58,14 +58,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (HMM-based)<br>• **f-BGM** (Deep learning, f-DLC) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm` |
+| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex` |
 | **2. BGC Annotation** | Assign BGC product & gene function labels, then normalize annotations. | • **CoreFinder** (ESM2 + RoBERTa)<br>• **FunSuite annotation** | `funsuite corefinder`<br>`funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite corefinder`).
-- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm`).
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite corefinder`).
+- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex`).
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Installation & Automated Setup
@@ -91,6 +91,7 @@ funsuite setup
 - Configures antiSMASH databases via `download-antismash-databases`.
 - Clones and configures CoreFinder and downloads its Hugging Face model weights into `third_party/corefinder/`.
 - Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
+- Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -110,6 +111,9 @@ download-antismash-databases
 # f-BGM environment (PyTorch, PyHMMER, Augustus)
 mamba env create -f envs/fbgm.yaml
 
+# FunBGCeX environment (DIAMOND, HMMER, TensorFlow)
+mamba env create -f envs/funbgcex.yaml
+
 # CoreFinder environment (PyTorch, Transformers, ESM2)
 mamba env create -f envs/corefinder.yaml
 ```
@@ -122,17 +126,19 @@ funsuite --help
 
 ### Step 1: BGC Identification
 
-You can run antiSMASH, f-BGM, or both:
+You can run antiSMASH, f-BGM, FunBGCeX, or any combination:
 
 ```bash
 # Default: antiSMASH mining
 funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
 
-# Run both antiSMASH and f-BGM in Step 1
-funsuite mine data/genomes/sample_01 --tools antismash,fbgm --output-dir results
+# Run multiple Step 1 tools together
+funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex --output-dir results
 
-# Or run f-BGM individually
+# Or run tools individually
+funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01
 funsuite fbgm data/genomes/sample_01 --output-dir results/fbgm/sample_01
+funsuite funbgcex data/genomes/sample_01 --output-dir results/funbgcex/sample_01 -m all
 ```
 
 ### Step 2: BGC Annotation
@@ -161,21 +167,59 @@ funsuite bootstrap-corefinder
 
 # Pre-download f-BGM source & Figshare model/external files
 funsuite bootstrap-fbgm
+
+# Pre-download FunBGCeX source repository into third_party/funbgcex
+funsuite bootstrap-funbgcex
 ```
 
 ## Step 1 Tools
 
 ### antiSMASH 8
-Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery. Supports annotated GenBank inputs (`.gbff`, `.gbk`, `.genbank`) and FASTA + GFF3 pairs natively.
+Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery.
+- **Inputs**: Annotated GenBank files (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`, `.fa`) + GFF3 (`.gff3`, `.gff`) pairs.
+- **Outputs**: Complete antiSMASH interactive HTML reports and GenBank region files in `results/antismash/<sample>/`.
 
 ### f-BGM
-[f-BGM](https://github.com/bingozhyr/f-BGM) (*f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, bioRxiv DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a novel self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
+[f-BGM](https://github.com/bingozhyr/f-BGM) (*f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, bioRxiv DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
 
-- **Source**: Cloned automatically into `third_party/fbgm/source/`
-- **Models & Pfam data**: Hosted on Figshare ([10.6084/m9.figshare.29396423.v1](https://doi.org/10.6084/m9.figshare.29396423.v1)). `funsuite bootstrap-fbgm` fetches `model.zip` and `external_file.zip` automatically. Alternatively, extract them into `third_party/fbgm/model/` and `third_party/fbgm/external_file/`.
+- **Inputs**: GenBank file or FASTA + GFF3 pair. When only a FASTA file is supplied, f-BGM executes Augustus for *de novo* gene prediction.
+- **Source**: Cloned automatically into `third_party/fbgm/source/`.
+- **Models & Pfam data**: Figshare repository ([10.6084/m9.figshare.29396423.v1](https://doi.org/10.6084/m9.figshare.29396423.v1)). `funsuite setup` or `funsuite bootstrap-fbgm` fetches `model.zip` and `external_file.zip` automatically into `third_party/fbgm/model/` and `third_party/fbgm/external_file/`.
+- **Key Options**:
+  - `--pred-score-top-ratio`: Ratio of top-scoring candidate loci retained as putative BGCs (default: `0.01`).
+  - `--pred-score-threshold`: Absolute probability score threshold (overrides top-ratio if set).
+  - `--n-submodel`: Number of ensemble submodels evaluated (default: `16`).
+  - `--fbgm-script`: Custom path to `f-bgm.py`.
 - **Outputs**:
-  - `prediction_result/<task_id>/putative_BGC.csv`: BGC loci, member ORFs, core enzymes, Pfam domains, and confidence scores.
-  - `prediction_result/<task_id>/putative_BGC_detail/`: BGC nucleotide FASTA, Pfam JSON, and interactive attention weight HTML visualizers.
+  - `putative_BGC.csv`: Summary of predicted BGC boundaries, constituent ORFs, core enzymes, Pfam domains, and confidence metrics.
+  - `putative_BGC_detail/`: BGC nucleotide FASTA, Pfam JSON, and interactive attention weight HTML visualizers.
+
+### FunBGCeX
+[FunBGCeX](https://github.com/ydmatsd/funbgcex) (*Fungal Biosynthetic Gene Cluster eXtractor*, Tang & Matsuda, *Nat. Commun.* 2024, DOI: [10.5281/zenodo.8126796](https://doi.org/10.5281/zenodo.8126796)) detects biosynthetic proteins and clusters using profile HMMs and DIAMOND alignments against the manually curated [FunBGCs](http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs.html) fungal natural product BGC database.
+
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) with CDS features. FunSuite automatically isolates the GenBank file into a clean staging directory to prevent parser collisions.
+- **Source**: Managed clone in `third_party/funbgcex/source/` and/or `funbgcex` Python package.
+- **Execution & Apple Silicon Compatibility**: Launched via a Python entrypoint guard that isolates PyArrow C extensions from TensorFlow, preventing native Protobuf symbol collisions and segfaults on macOS Apple Silicon.
+- **Search Modes** (`-m, --mode`):
+  - `all` (default): Comprehensive genome-wide mining across all known fungal BGC classes.
+  - `ripps`: Ribosomally synthesized and post-translationally modified peptides.
+  - `target`: Clusters harboring homologues of a query protein FASTA (`-f, --fasta`).
+  - `pfam`: Clusters harboring a specific protein family domain (`-p, --pfam`).
+  - `sre`: Self-resistance enzyme-guided BGC discovery.
+  - `human`: Clusters encoding duplicated homologues of human disease target proteins.
+- **Key Options**:
+  - `-g, --gap`: Maximum allowed gap between adjacent cluster genes without correlation (default: `2500` bp).
+  - `-bg, --bgc-gap`: Maximum allowed gap with weak correlation (default: `15000` bp).
+  - `-ml, --min-length`: Minimum protein length for core enzyme detection (default: `200` aa).
+  - `-n, --num-checked`: Flanking genes inspected around core enzymes (default: `20`).
+  - `-mi, --min-identity`: Minimum identity percentage for duplicated protein detection (default: `50`%).
+  - `-ag, --additional-genes`: Additional flanking genes included outside the predicted cluster (default: `0`).
+  - `--no-core`: Allow cluster extraction without a detected core enzyme (target and pfam modes).
+  - `-w, --workers`: Number of concurrent worker processes (default: `1`).
+- **Outputs**:
+  - `allBGCs.csv`: Cluster boundary coordinates, core enzymes, duplicated proteins, and Pfam domain annotations.
+  - `allBGCs.html`: Interactive, searchable HTML browser displaying gene cluster architectures.
+  - `all_clusters/`: Individual GenBank files for each extracted cluster.
 
 ## Step 2 Tools
 
@@ -200,6 +244,7 @@ tools:
   step1:
     - antismash
     - fbgm          # Optional: include f-BGM in Step 1
+    - funbgcex      # Optional: include FunBGCeX in Step 1
   step2:
     - corefinder
     - annotate
@@ -211,6 +256,8 @@ corefinder_script: /path/to/BGC-Finder/main.py
 corefinder_model_dir: /path/to/model
 fbgm_script: /path/to/f-BGM/f-bgm.py
 fbgm_pred_score_top_ratio: 0.01
+funbgcex_script: /path/to/funbgcex
+funbgcex_mode: all
 ```
 
 Run with configuration:

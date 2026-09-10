@@ -85,10 +85,10 @@ data/predictions/
 .sif
 .docker/
 
-# Managed CoreFinder source and model downloads
 # Managed third-party source and model downloads
 third_party/corefinder/
 third_party/fbgm/
+third_party/funbgcex/
 third_party/
 
 # OS and misc

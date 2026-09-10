@@ -21,6 +21,8 @@ if GENOMES:
         TARGETS.extend(expand("results/antismash/{sample}", sample=GENOMES))
     if "fbgm" in STEP1_TOOLS:
         TARGETS.extend(expand("results/fbgm/{sample}", sample=GENOMES))
+    if "funbgcex" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/funbgcex/{sample}", sample=GENOMES))
     if "corefinder" in STEP2_TOOLS:
         TARGETS.extend(expand("results/corefinder/{sample}", sample=GENOMES))
     if "annotate" in STEP2_TOOLS:

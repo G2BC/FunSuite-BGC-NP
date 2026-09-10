@@ -15,6 +15,13 @@ from typing import Any
 
 from .corefinder import bootstrap_corefinder, corefinder_assets_dir
 from .fbgm import bootstrap_fbgm, fbgm_assets_dir
+from .funbgcex import (
+    FUNBGCEX_RUNTIME_BINARIES,
+    FUNBGCEX_RUNTIME_MODULES,
+    bootstrap_funbgcex,
+    check_funbgcex_assets,
+    funbgcex_assets_dir,
+)
 from .mining import check_antismash_databases, setup_antismash
 from .reporting import PipelineReporter
 
@@ -28,8 +35,11 @@ def install_missing_packages(packages: list[str], reporter: PipelineReporter | N
         reporter.initialization(msg)
     else:
         print(f"  ➜ {msg}")
-    cmd = [sys.executable, "-m", "pip", "install", *packages]
-    subprocess.run(cmd, check=True)
+    general_pkgs = [p for p in packages if p.lower() != "funbgcex"]
+    if general_pkgs:
+        subprocess.run([sys.executable, "-m", "pip", "install", *general_pkgs], check=True)
+    if any(p.lower() == "funbgcex" for p in packages):
+        subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"], check=True)
 
 
 def check_tool_health(tool_name: str) -> dict[str, Any]:
@@ -123,6 +133,40 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"f-BGM source repository or Figshare model/Pfam files missing in {assets}. Run 'funsuite setup' during installation."
             )
 
+    elif name == "funbgcex":
+        for binary in FUNBGCEX_RUNTIME_BINARIES:
+            found = shutil.which(binary) is not None
+            status["binaries"][binary] = found
+            if not found:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Binary '{binary}' not found on PATH. Install via conda: conda install -c bioconda {binary}"
+                )
+
+        for mod, pkg in FUNBGCEX_RUNTIME_MODULES.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+
+        funbgcex_pkg = importlib.util.find_spec("funbgcex") is not None
+        funbgcex_bin = shutil.which("funbgcex") is not None
+        assets = funbgcex_assets_dir()
+        managed_source = (assets / "source" / "funbgcex" / "main.py").is_file()
+        status["packages"]["funbgcex"] = funbgcex_pkg or funbgcex_bin or managed_source
+        if not (funbgcex_pkg or funbgcex_bin or managed_source):
+            status["ready"] = False
+            status["errors"].append("FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'")
+
+        assets_ready = check_funbgcex_assets()
+        status["assets"]["databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex' to clone to {assets}."
+            )
+
     return status
 
 
@@ -171,6 +215,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "fbgm":
         bootstrap_fbgm(reporter=reporter, download_models=True)
         return True
+    elif name == "funbgcex":
+        bootstrap_funbgcex(reporter=reporter)
+        return True
     return True
 
 
@@ -188,7 +235,7 @@ def setup_all_tools(
     print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
     print("=" * 70)
 
-    tools = ["antismash", "corefinder", "fbgm"]
+    tools = ["antismash", "corefinder", "fbgm", "funbgcex"]
 
     # 1. Check and optionally install missing Python packages
     if auto_install_deps and not check_only:
@@ -257,7 +304,7 @@ def preflight_check_tools(
         tool_set = {"antismash", "corefinder"}
 
     # Filter to known tools
-    known = {"antismash", "corefinder", "fbgm"}
+    known = {"antismash", "corefinder", "fbgm", "funbgcex"}
     for tool in sorted(tool_set):
         if tool.lower() in known:
             ensure_tool_ready(tool.lower(), reporter=reporter, auto_download=auto_download)

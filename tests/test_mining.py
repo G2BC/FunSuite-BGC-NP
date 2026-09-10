@@ -108,7 +108,9 @@ def test_setup_antismash_downloads_databases() -> None:
     ):
         setup_antismash()
 
-    run.assert_called_once_with(["download-antismash-databases"], check=True)
+    assert run.call_args[0] == (["download-antismash-databases"],)
+    assert run.call_args[1]["check"] is True
+    assert "env" in run.call_args[1]
 
 
 def test_prepare_antismash_does_not_download_during_initialization() -> None:

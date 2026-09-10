@@ -12,6 +12,7 @@ from .corefinder import (
     prepare_corefinder,
 )
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
+from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
@@ -26,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm)
-    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH and/or f-BGM.")
+    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH, f-BGM, and/or FunBGCeX.")
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
@@ -34,13 +35,27 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', or 'antismash,fbgm'). Default: antismash.",
+        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex'). Default: antismash.",
     )
     mine_parser.add_argument("--output-dir", default="results", help="Root directory for Step 1 outputs.")
     mine_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH / mining tools.")
     mine_parser.add_argument("--pred-score-top-ratio", type=float, default=0.01, help="f-BGM top ratio threshold.")
     mine_parser.add_argument("--pred-score-threshold", type=float, default=None, help="f-BGM prediction threshold.")
     mine_parser.add_argument("--n-submodel", type=int, default=16, help="f-BGM submodel count (default: 16).")
+    mine_parser.add_argument("--funbgcex-mode", default="all", help="FunBGCeX mode: all, ripps, target, pfam, sre, human.")
+    mine_parser.add_argument("--funbgcex-fasta", help="FunBGCeX target protein FASTA file (target mode).")
+    mine_parser.add_argument("--funbgcex-pfam", help="FunBGCeX target Pfam domain name (pfam mode).")
+    mine_parser.add_argument("--funbgcex-gap", type=int, default=2500, help="FunBGCeX max allowed gap between adjacent genes.")
+    mine_parser.add_argument("--funbgcex-bgc-gap", type=int, default=15000, help="FunBGCeX max allowed gap with weak correlation.")
+    mine_parser.add_argument("--funbgcex-min-length", type=int, default=200, help="FunBGCeX min protein length.")
+    mine_parser.add_argument("--funbgcex-num-checked", type=int, default=20, help="FunBGCeX number of genes checked around core.")
+    mine_parser.add_argument("--funbgcex-min-identity", type=int, default=50, help="FunBGCeX min identity for duplication.")
+    mine_parser.add_argument("--funbgcex-additional-genes", type=int, default=0, help="FunBGCeX additional genes outside BGC.")
+    mine_parser.add_argument("--funbgcex-no-core", action="store_true", help="FunBGCeX extract BGCs without core enzyme.")
+    mine_parser.add_argument("--funbgcex-no-usty", action="store_true", help="FunBGCeX extract RiPPs without UstY homologue.")
+    mine_parser.add_argument("--funbgcex-no-kexb", action="store_true", help="FunBGCeX extract RiPPs without KexB cleavage.")
+    mine_parser.add_argument("--funbgcex-workers", type=int, default=1, help="FunBGCeX concurrent workers.")
+    mine_parser.add_argument("--funbgcex-script", help="Custom path to funbgcex executable or main.py.")
     mine_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
 
     # Dedicated tool commands for maximum isolation & replaceability
@@ -65,6 +80,35 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_fbgm_parser.add_argument("--assets-dir", help="Directory for f-BGM managed assets.")
     bootstrap_fbgm_parser.add_argument("--no-models", action="store_true", help="Skip downloading Figshare models.")
     bootstrap_fbgm_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+
+    funbgcex_parser = subparsers.add_parser(
+        "funbgcex", help="Step 1, Tool: identify BGCs with FunBGCeX (manually curated fungal BGC database)."
+    )
+    funbgcex_parser.add_argument("genome_folder", help="Folder containing genome sequences (GenBank format).")
+    funbgcex_parser.add_argument("--output-dir", default="results/funbgcex", help="Directory for FunBGCeX output.")
+    funbgcex_parser.add_argument("-m", "--mode", default="all", help="Search mode: all, ripps, target, pfam, sre, human.")
+    funbgcex_parser.add_argument("-f", "--fasta", help="FASTA query file for target mode.")
+    funbgcex_parser.add_argument("-p", "--pfam", help="Pfam domain name for pfam mode.")
+    funbgcex_parser.add_argument("-g", "--gap", type=int, default=2500, help="Max gap between adjacent genes in cluster (bp).")
+    funbgcex_parser.add_argument("-bg", "--bgc-gap", type=int, default=15000, help="Max gap with weak correlation (bp).")
+    funbgcex_parser.add_argument("-ml", "--min-length", type=int, default=200, help="Min protein length considered.")
+    funbgcex_parser.add_argument("-n", "--num-checked", type=int, default=20, help="Number of genes checked around core.")
+    funbgcex_parser.add_argument("-mi", "--min-identity", type=int, default=50, help="Min identity for duplication (percentage).")
+    funbgcex_parser.add_argument("-ag", "--additional-genes", type=int, default=0, help="Additional genes outside predicted BGC.")
+    funbgcex_parser.add_argument("--no-core", action="store_true", help="Extract BGCs without core enzyme.")
+    funbgcex_parser.add_argument("--no-usty", action="store_true", help="Extract RiPPs without UstY.")
+    funbgcex_parser.add_argument("--no-kexb", action="store_true", help="Extract RiPPs without KexB cleavage.")
+    funbgcex_parser.add_argument("-w", "--workers", type=int, default=1, help="Concurrent worker count.")
+    funbgcex_parser.add_argument("--funbgcex-script", help="Custom path to funbgcex executable or main.py.")
+    funbgcex_parser.add_argument("--no-csv", action="store_true", help="Do not include analysis CSV files in output.")
+    funbgcex_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+
+    bootstrap_funbgcex_parser = subparsers.add_parser(
+        "bootstrap-funbgcex", help="Download FunBGCeX source repository into third_party/funbgcex."
+    )
+    bootstrap_funbgcex_parser.add_argument("--assets-dir", help="Directory for FunBGCeX managed assets.")
+    bootstrap_funbgcex_parser.add_argument("--no-pip-install", action="store_true", help="Skip pip install of funbgcex.")
+    bootstrap_funbgcex_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
 
     corefinder_parser = subparsers.add_parser("corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder.")
     corefinder_parser.add_argument("input_path", help="antiSMASH result directory or a GenBank region file.")
@@ -123,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
             prepare_antismash(reporter=reporter)
         if "fbgm" in tool_names:
             prepare_fbgm(reporter=reporter)
+        if "funbgcex" in tool_names:
+            prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
 
         output_dir = Path(args.output_dir)
         # If running just antiSMASH and user didn't specify a subfolder, keep results/antismash compatibility
@@ -138,6 +184,20 @@ def main(argv: list[str] | None = None) -> int:
             pred_score_top_ratio=args.pred_score_top_ratio,
             pred_score_threshold=args.pred_score_threshold,
             n_submodel=args.n_submodel,
+            mode=args.funbgcex_mode,
+            fasta=args.funbgcex_fasta,
+            pfam=args.funbgcex_pfam,
+            gap=args.funbgcex_gap,
+            bgc_gap=args.funbgcex_bgc_gap,
+            min_length=args.funbgcex_min_length,
+            num_checked=args.funbgcex_num_checked,
+            min_identity=args.funbgcex_min_identity,
+            additional_genes=args.funbgcex_additional_genes,
+            no_core=args.funbgcex_no_core,
+            no_usty=args.funbgcex_no_usty,
+            no_kexb=args.funbgcex_no_kexb,
+            workers=args.funbgcex_workers,
+            funbgcex_script=args.funbgcex_script,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -169,6 +229,42 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "bootstrap-fbgm":
         reporter = PipelineReporter(args.log_dir)
         bootstrap_fbgm(assets_dir=args.assets_dir, reporter=reporter, download_models=not args.no_models)
+        reporter.close()
+
+    elif args.command == "funbgcex":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("funbgcex", reporter=reporter, auto_download=False)
+        prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
+        run_funbgcex(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            funbgcex_script=args.funbgcex_script,
+            mode=args.mode,
+            fasta=args.fasta,
+            pfam=args.pfam,
+            gap=args.gap,
+            bgc_gap=args.bgc_gap,
+            min_length=args.min_length,
+            num_checked=args.num_checked,
+            min_identity=args.min_identity,
+            additional_genes=args.additional_genes,
+            no_core=args.no_core,
+            no_usty=args.no_usty,
+            no_kexb=args.no_kexb,
+            workers=args.workers,
+            csv=not args.no_csv,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-funbgcex":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_funbgcex(
+            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
+            reporter=reporter,
+            install_package=not args.no_pip_install,
+        )
         reporter.close()
 
     elif args.command == "corefinder":

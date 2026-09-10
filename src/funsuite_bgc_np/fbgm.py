@@ -57,7 +57,17 @@ def _find_augustus_config_path() -> str:
 
 
 def _patch_fbgm_compat(source_dir: Path) -> None:
-    """Patch f-BGM upstream code for modern PyHMMER and IUPAC nucleotide compatibility."""
+    """Patch f-BGM upstream code for modern PyHMMER and IUPAC nucleotide compatibility.
+
+    Fixes applied:
+    1. IUPAC Degenerate Nucleotides: Upstream f-BGM's precheck.py originally hardcoded a strict
+       four-base alphabet {'A', 'C', 'G', 'T', 'N'}. Wild fungal genomes frequently contain IUPAC
+       ambiguity characters ('R', 'Y', 'S', 'W', 'K', 'M', 'B', 'D', 'H', 'V'). This patch
+       expands the validation set to prevent spurious input rejection.
+    2. PyHMMER Compatibility: In pyhmmer >= 0.8, 'hits.query.name' replaced 'hits.query_name',
+       and accession/name fields can be str or bytes depending on the platform. This patch provides
+       safe attribute access and decoding across both older and newer PyHMMER versions.
+    """
     precheck_file = source_dir / "src" / "input_processing" / "precheck.py"
     if precheck_file.is_file():
         content = precheck_file.read_text(encoding="utf-8")
@@ -310,7 +320,23 @@ def run_fbgm(
     n_submodel: int = 16,
     reporter: PipelineReporter | None = None,
 ) -> Path:
-    """Run f-BGM on a single genome folder."""
+    """Run f-BGM on a single genome folder.
+
+    f-BGM utilizes deep learning (f-DLC with self-attention) and protein language model
+    embeddings (f-ESM2) to identify fungal secondary metabolism gene clusters and core enzymes.
+
+    Parameters:
+        input_path: Genome directory containing either a GenBank file or a FASTA + GFF3 pair.
+        output_dir: Destination directory for f-BGM outputs.
+        fbgm_script: Optional path override to f-bgm.py script.
+        pred_score_top_ratio: Ratio of top-scoring predictions to retain as putative clusters (default: 0.01).
+        pred_score_threshold: Absolute confidence score threshold (overrides pred_score_top_ratio if set).
+        n_submodel: Number of ensemble submodels to evaluate (default: 16).
+        reporter: PipelineReporter instance for structured run logging.
+
+    Returns:
+        Path to the sample output directory containing 'putative_BGC.csv' and 'putative_BGC_detail/'.
+    """
     resolved_input = Path(input_path).expanduser().resolve()
     genome_info = resolve_genome_inputs(resolved_input)
     genome_file = genome_info.genome
