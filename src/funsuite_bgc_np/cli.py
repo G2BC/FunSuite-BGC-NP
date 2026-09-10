@@ -13,6 +13,7 @@ from .corefinder import (
 )
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
+from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
@@ -26,8 +27,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm)
-    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH, f-BGM, and/or FunBGCeX.")
+    # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm, funbgcex, icsbgc)
+    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, and/or ICSBGC.")
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
@@ -35,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex'). Default: antismash.",
+        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc'). Default: antismash.",
     )
     mine_parser.add_argument("--output-dir", default="results", help="Root directory for Step 1 outputs.")
     mine_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH / mining tools.")
@@ -109,6 +110,25 @@ def build_parser() -> argparse.ArgumentParser:
     bootstrap_funbgcex_parser.add_argument("--assets-dir", help="Directory for FunBGCeX managed assets.")
     bootstrap_funbgcex_parser.add_argument("--no-pip-install", action="store_true", help="Skip pip install of funbgcex.")
     bootstrap_funbgcex_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+
+    icsbgc_parser = subparsers.add_parser(
+        "icsbgc",
+        help="Step 1: identify isocyanide synthase (ICS) BGCs via promoter motifs & syntenic architectures.",
+    )
+    icsbgc_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
+    )
+    icsbgc_parser.add_argument("--output-dir", default="results/icsbgc", help="Directory for ICS BGC output.")
+    icsbgc_parser.add_argument("--evalue", type=float, default=1e-4, help="E-value threshold for PF05141 HMM search.")
+    icsbgc_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+
+    bootstrap_ics_parser = subparsers.add_parser(
+        "bootstrap-icsbgc",
+        help="Configure PF05141 HMM and biosynthetic domain assets for the ICS BGC miner.",
+    )
+    bootstrap_ics_parser.add_argument("--assets-dir", help="Directory for ICS BGC managed assets.")
+    bootstrap_ics_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
 
     corefinder_parser = subparsers.add_parser("corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder.")
     corefinder_parser.add_argument("input_path", help="antiSMASH result directory or a GenBank region file.")
@@ -264,6 +284,27 @@ def main(argv: list[str] | None = None) -> int:
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
             install_package=not args.no_pip_install,
+        )
+        reporter.close()
+
+    elif args.command == "icsbgc":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("icsbgc", reporter=reporter, auto_download=False)
+        prepare_icsbgc(reporter=reporter)
+        run_icsbgc(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            evalue_threshold=args.evalue,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-icsbgc":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_icsbgc(
+            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
+            reporter=reporter,
         )
         reporter.close()
 

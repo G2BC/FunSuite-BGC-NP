@@ -99,6 +99,7 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         patch("funsuite_bgc_np.mining.run_antismash", return_value=out_root / "antismash" / "sample_01") as mock_as,
         patch("funsuite_bgc_np.fbgm.run_fbgm", return_value=out_root / "fbgm" / "sample_01") as mock_fbgm,
         patch("funsuite_bgc_np.funbgcex.run_funbgcex", return_value=out_root / "funbgcex" / "sample_01") as mock_funbgcex,
+        patch("funsuite_bgc_np.icsbgc.run_icsbgc", return_value=out_root / "icsbgc" / "sample_01") as mock_icsbgc,
     ):
         # 1. Run antismash only
         single_res = discover_bgcs([sample], output_dir=out_root, tools="antismash")
@@ -106,10 +107,12 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         mock_as.assert_called_once()
         mock_fbgm.assert_not_called()
         mock_funbgcex.assert_not_called()
+        mock_icsbgc.assert_not_called()
 
         mock_as.reset_mock()
         mock_fbgm.reset_mock()
         mock_funbgcex.reset_mock()
+        mock_icsbgc.reset_mock()
 
         # 2. Run both antismash and fbgm
         multi_res = discover_bgcs([sample], output_dir=out_root, tools="antismash,fbgm")
@@ -119,10 +122,12 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         mock_as.assert_called_once()
         mock_fbgm.assert_called_once()
         mock_funbgcex.assert_not_called()
+        mock_icsbgc.assert_not_called()
 
         mock_as.reset_mock()
         mock_fbgm.reset_mock()
         mock_funbgcex.reset_mock()
+        mock_icsbgc.reset_mock()
 
         # 3. Run funbgcex
         funbgcex_res = discover_bgcs([sample], output_dir=out_root, tools="funbgcex")
@@ -130,6 +135,20 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         mock_as.assert_not_called()
         mock_fbgm.assert_not_called()
         mock_funbgcex.assert_called_once()
+        mock_icsbgc.assert_not_called()
+
+        mock_as.reset_mock()
+        mock_fbgm.reset_mock()
+        mock_funbgcex.reset_mock()
+        mock_icsbgc.reset_mock()
+
+        # 4. Run icsbgc
+        icsbgc_res = discover_bgcs([sample], output_dir=out_root, tools="icsbgc")
+        assert icsbgc_res == [out_root / "icsbgc" / "sample_01"]
+        mock_as.assert_not_called()
+        mock_fbgm.assert_not_called()
+        mock_funbgcex.assert_not_called()
+        mock_icsbgc.assert_called_once()
 
 
 def test_check_tool_health_antismash() -> None:
@@ -233,6 +252,27 @@ def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
         assert health["ready"] is True
 
 
+def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    # When missing assets
+    with (
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=False),
+    ):
+        health = check_tool_health("icsbgc")
+        assert health["ready"] is False
+        assert len(health["errors"]) >= 1
+
+    # When all present
+    with (
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
+    ):
+        health = check_tool_health("icsbgc")
+        assert health["ready"] is True
+
+
 def test_ensure_tool_ready_rejects_missing_assets_at_initialization() -> None:
     from funsuite_bgc_np.setup_tools import ensure_tool_ready
 
@@ -284,18 +324,19 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
     ):
         setup_all_tools(check_only=False, auto_install_deps=False)
-        assert mock_boot.call_count == 4  # antismash, corefinder, fbgm, funbgcex
+        assert mock_boot.call_count == 5  # antismash, corefinder, fbgm, funbgcex, icsbgc
 
 
 def test_preflight_check_tools_verifies_enabled() -> None:
     from funsuite_bgc_np.setup_tools import preflight_check_tools
 
     with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure:
-        preflight_check_tools(tools={"step1": ["antismash", "fbgm", "funbgcex"]}, auto_download=False)
-        assert mock_ensure.call_count == 3
+        preflight_check_tools(tools={"step1": ["antismash", "fbgm", "funbgcex", "icsbgc"]}, auto_download=False)
+        assert mock_ensure.call_count == 4
         mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("funbgcex", reporter=None, auto_download=False)
+        mock_ensure.assert_any_call("icsbgc", reporter=None, auto_download=False)
 
 
 def test_cli_setup_command(tmp_path: Path) -> None:

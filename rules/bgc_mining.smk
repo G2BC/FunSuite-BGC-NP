@@ -63,6 +63,26 @@ rule funbgcex_mining:
         """
 
 
+rule icsbgc_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/icsbgc/{sample}"),
+    conda:
+        "../envs/icsbgc.yaml"
+    threads: 2
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        evalue=lambda wildcards: config.get("icsbgc_evalue", 1e-4),
+    shell:
+        """
+        set -euo pipefail
+        funsuite icsbgc "{input}" --output-dir results/icsbgc --evalue {params.evalue}
+        """
+
+
 rule corefinder_annotation:
     input:
         "results/antismash/{sample}",

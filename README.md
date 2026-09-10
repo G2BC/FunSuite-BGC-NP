@@ -27,10 +27,12 @@ FunSuite-BGC-NP/
 │   ├── mamba_env.yaml          # Unified development environment
 │   ├── antismash.yaml          # Isolated antiSMASH environment
 │   ├── fbgm.yaml               # Isolated f-BGM environment
+│   ├── funbgcex.yaml           # Isolated FunBGCeX environment
+│   ├── icsbgc.yaml             # Isolated ICS BGC environment
 │   └── corefinder.yaml         # Isolated CoreFinder environment
 ├── rules/
 │   ├── common.smk
-│   ├── bgc_mining.smk          # Step 1 (antiSMASH, f-BGM) & Step 2 (CoreFinder)
+│   ├── bgc_mining.smk          # Step 1 (antiSMASH, f-BGM, FunBGCeX, icsbgc) & Step 2 (CoreFinder)
 │   ├── annotation.smk          # Step 2 (FunSuite annotation normalizer)
 │   └── prediction.smk          # Step 4 (bioactivity prediction)
 ├── src/
@@ -40,6 +42,8 @@ FunSuite-BGC-NP/
 │       ├── cli.py              # CLI entry point
 │       ├── mining.py           # antiSMASH orchestration & multi-tool Step 1 coordinator
 │       ├── fbgm.py             # f-BGM orchestration & Figshare asset manager
+│       ├── funbgcex.py         # FunBGCeX orchestration & compatibility engine
+│       ├── icsbgc.py           # Promoter-motif & syntenic pipeline for isocyanide synthases
 │       ├── corefinder.py       # CoreFinder/BGC-Finder orchestration
 │       ├── annotation.py       # Annotation normalization
 │       ├── prediction.py       # Bioactivity scoring
@@ -47,6 +51,8 @@ FunSuite-BGC-NP/
 ├── tests/
 │   ├── test_mining.py
 │   ├── test_fbgm.py
+│   ├── test_funbgcex.py
+│   ├── test_icsbgc.py
 │   ├── test_tools.py
 │   ├── test_corefinder.py
 │   └── test_reporting.py
@@ -58,14 +64,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex` |
+| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc` |
 | **2. BGC Annotation** | Assign BGC product & gene function labels, then normalize annotations. | • **CoreFinder** (ESM2 + RoBERTa)<br>• **FunSuite annotation** | `funsuite corefinder`<br>`funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite corefinder`).
-- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex`).
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite corefinder`).
+- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc`).
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Installation & Automated Setup
@@ -92,6 +98,7 @@ funsuite setup
 - Clones and configures CoreFinder and downloads its Hugging Face model weights into `third_party/corefinder/`.
 - Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
 - Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
+- Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -133,12 +140,13 @@ You can run antiSMASH, f-BGM, FunBGCeX, or any combination:
 funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
 
 # Run multiple Step 1 tools together
-funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex --output-dir results
+funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex,icsbgc --output-dir results
 
 # Or run tools individually
 funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01
 funsuite fbgm data/genomes/sample_01 --output-dir results/fbgm/sample_01
 funsuite funbgcex data/genomes/sample_01 --output-dir results/funbgcex/sample_01 -m all
+funsuite icsbgc data/genomes/sample_01 --output-dir results/icsbgc/sample_01
 ```
 
 ### Step 2: BGC Annotation
@@ -159,7 +167,7 @@ funsuite predict results/annotations/example.gff3 --output results/predictions/e
 
 ### External Tool Bootstrapping
 
-FunSuite can automatically fetch external code repositories and pre-trained weights into `third_party/`:
+FunSuite can automatically fetch external code repositories and pre-trained weights into `third_party/` or `~/.funsuite/`:
 
 ```bash
 # Pre-download CoreFinder (BGC-Finder) source & Hugging Face model
@@ -170,6 +178,9 @@ funsuite bootstrap-fbgm
 
 # Pre-download FunBGCeX source repository into third_party/funbgcex
 funsuite bootstrap-funbgcex
+
+# Pre-download & configure ICS BGC assets (PF05141.hmm & biosynthetic domain list)
+funsuite bootstrap-icsbgc
 ```
 
 ## Step 1 Tools
@@ -221,6 +232,25 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery.
   - `allBGCs.html`: Interactive, searchable HTML browser displaying gene cluster architectures.
   - `all_clusters/`: Individual GenBank files for each extracted cluster.
 
+### icsbgc (Fungal_ICSBGCs)
+[Fungal_ICSBGCs](https://github.com/gnick18/Fungal_ICSBGCs) (Nicholas et al., *Nucleic Acids Research*, 2023, DOI: [10.1093/nar/gkad513](https://doi.org/10.1093/nar/gkad513)) is a purpose-built pipeline for isocyanide synthase (ICS) BGCs.
+Isocyanide synthases represent a chemically distinct natural product family (e.g. xanthocillin, trichovirins) whose core catalytic enzyme contains the `PF05141` domain (DIT1_PvcA / isocyanide synthase). **Because antiSMASH does not detect isocyanide synthases as a core rule**, this specialized tool scans genomes for `PF05141` anchor enzymes and predicts cluster boundaries using promoter motif co-occurrence and fungal syntenic heuristics.
+
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
+- **Scanning Engine**: In-memory PyHMMER profile HMM search against `PF05141.hmm` at user-configurable E-value threshold (default: `1e-4`).
+- **Cluster Boundary Prediction**:
+  - *CASSIS promoter motif co-occurrence*: Extracts 1,000 bp upstream promoter regions and identifies shared regulatory cis-elements using MEME (`anr`, 6–12 nt width) and FIMO island boundaries (`gap-length <= 2`).
+  - *Syntenic distance fallback*: If MEME/FIMO are not available or produce 0 motif islands, cluster boundaries are predicted using an intergenic distance heuristic calibrated to fungal BGC architectures (max gap: 8 kb, max flanking: 6 genes).
+- **Standardized Export**: Generates BiG-SCAPE and clinker-compatible GenBank files with `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` qualifiers.
+- **Key Options**:
+  - `--evalue`: E-value threshold for `PF05141` anchor detection (default: `1e-4`).
+- **Outputs**:
+  - `<sample>_<cluster_id>.gbk`: Standardized GenBank cluster files ready for BiG-SCAPE clustering and annotation.
+  - `<sample>_<cluster_id>.fna`: Cluster nucleotide FASTA.
+  - `<sample>_<cluster_id>.gff`: GFF3 feature coordinates.
+  - `<sample>_ics_summary.tsv`: Tabular summary of detected ICS anchor loci, E-values, bitscores, boundary genes, and prediction method.
+  - `<sample>_ics_summary.json`: JSON summary data.
+
 ## Step 2 Tools
 
 ### CoreFinder / BGC-Finder
@@ -245,6 +275,7 @@ tools:
     - antismash
     - fbgm          # Optional: include f-BGM in Step 1
     - funbgcex      # Optional: include FunBGCeX in Step 1
+    - icsbgc        # Optional: include ICS BGC pipeline in Step 1
   step2:
     - corefinder
     - annotate

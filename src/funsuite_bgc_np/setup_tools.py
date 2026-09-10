@@ -22,6 +22,7 @@ from .funbgcex import (
     check_funbgcex_assets,
     funbgcex_assets_dir,
 )
+from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .mining import check_antismash_databases, setup_antismash
 from .reporting import PipelineReporter
 
@@ -167,6 +168,34 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex' to clone to {assets}."
             )
 
+    elif name == "icsbgc":
+        ics_modules = {
+            "pyhmmer": "pyhmmer",
+            "Bio": "biopython",
+            "pandas": "pandas",
+            "numpy": "numpy",
+        }
+        for mod, pkg in ics_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+
+        assets = icsbgc_assets_dir()
+        assets_ready = check_icsbgc_assets()
+        status["assets"]["databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
+            )
+
+        # Optional binaries
+        for binary in ["meme", "fimo", "hmmer"]:
+            found = shutil.which(binary) is not None
+            status["binaries"][binary] = found
+
     return status
 
 
@@ -218,6 +247,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "funbgcex":
         bootstrap_funbgcex(reporter=reporter)
         return True
+    elif name == "icsbgc":
+        bootstrap_icsbgc(reporter=reporter)
+        return True
     return True
 
 
@@ -235,7 +267,7 @@ def setup_all_tools(
     print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
     print("=" * 70)
 
-    tools = ["antismash", "corefinder", "fbgm", "funbgcex"]
+    tools = ["antismash", "corefinder", "fbgm", "funbgcex", "icsbgc"]
 
     # 1. Check and optionally install missing Python packages
     if auto_install_deps and not check_only:
@@ -304,7 +336,7 @@ def preflight_check_tools(
         tool_set = {"antismash", "corefinder"}
 
     # Filter to known tools
-    known = {"antismash", "corefinder", "fbgm", "funbgcex"}
+    known = {"antismash", "corefinder", "fbgm", "funbgcex", "icsbgc"}
     for tool in sorted(tool_set):
         if tool.lower() in known:
             ensure_tool_ready(tool.lower(), reporter=reporter, auto_download=auto_download)

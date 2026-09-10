@@ -262,13 +262,17 @@ def discover_bgcs(
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Ensure fbgm and funbgcex are registered if available
+    # Ensure fbgm, funbgcex, and icsbgc are registered if available
     try:
         from . import fbgm  # noqa: F401
     except ImportError:
         pass
     try:
         from . import funbgcex  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        from . import icsbgc  # noqa: F401
     except ImportError:
         pass
 
