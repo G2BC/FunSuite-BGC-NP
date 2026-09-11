@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter
 
@@ -372,9 +372,8 @@ def run_fbgm(
     genome_file = genome_info.genome
     annotation_file = genome_info.annotation
 
-    output_root = Path(output_dir).expanduser().resolve()
-    sample_name = resolved_input.name
-    sample_output = output_root / sample_name
+    sample_output = resolve_tool_output_dir(resolved_input, output_dir, "fbgm")
+    sample_name = sample_output.parent.name
     display_name = f"f-BGM ({sample_name})"
 
     own_tool_lifecycle = False
@@ -563,13 +562,18 @@ class FBGMTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path = "results/fbgm",
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
+        fbgm_kwargs = dict(kwargs)
+        fbgm_script = fbgm_kwargs.pop("fbgm_script", None)
+        pred_score_top_ratio = fbgm_kwargs.pop("pred_score_top_ratio", 0.01)
+        pred_score_threshold = fbgm_kwargs.pop("pred_score_threshold", None)
+        n_submodel = fbgm_kwargs.pop("n_submodel", 16)
         return run_fbgm(
             input_path,
             output_dir=output_dir,
@@ -577,11 +581,11 @@ class FBGMTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            fbgm_script=kwargs.get("fbgm_script"),
-            pred_score_top_ratio=kwargs.get("pred_score_top_ratio", 0.01),
-            pred_score_threshold=kwargs.get("pred_score_threshold"),
-            n_submodel=kwargs.get("n_submodel", 16),
-            **kwargs,
+            fbgm_script=fbgm_script,
+            pred_score_top_ratio=pred_score_top_ratio,
+            pred_score_threshold=pred_score_threshold,
+            n_submodel=n_submodel,
+            **fbgm_kwargs,
         )
 
 

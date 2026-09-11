@@ -117,7 +117,7 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
         "LOCUS       test 1000 bp DNA linear\n//\n", encoding="utf-8"
     )
 
-    out_dir = tmp_path / "results" / "funbgcex"
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
     mock_run = MagicMock()
 
     with (
@@ -126,21 +126,21 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
     ):
         # Simulate output creation by writing allBGCs.csv during execution
         def fake_run(cmd, **kwargs):
-            (out_dir / "genome" / "allBGCs.csv").write_text("dummy", encoding="utf-8")
+            (out_dir / "allBGCs.csv").write_text("dummy", encoding="utf-8")
             return MagicMock(returncode=0)
 
         mock_run.side_effect = fake_run
 
         res = run_funbgcex(
             genome_dir,
-            output_dir=out_dir,
+            output_dir=tmp_path / "results",
             mode="all",
             gap=3000,
             bgc_gap=12000,
             min_length=150,
             workers=2,
         )
-        assert res == out_dir / "genome"
+        assert res == out_dir
         assert mock_run.called
         called_cmd = mock_run.call_args[0][0]
         assert called_cmd[0] == "funbgcex"
@@ -156,7 +156,7 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
 def test_run_funbgcex_reuses_complete_results(tmp_path: Path):
     genome_dir = tmp_path / "genome"
     genome_dir.mkdir()
-    out_dir = tmp_path / "out" / "genome"
+    out_dir = tmp_path / "out" / "genome" / "funbgcex"
     out_dir.mkdir(parents=True)
     (out_dir / "allBGCs.csv").write_text("Fungus,BGC no.\n", encoding="utf-8")
 

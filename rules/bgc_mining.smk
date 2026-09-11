@@ -2,7 +2,7 @@ rule antismash_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/antismash/{sample}"),
+        directory("results/{sample}/antismash"),
     conda:
         "../envs/antismash.yaml"
     threads: 8
@@ -17,7 +17,7 @@ rule antismash_mining:
         set -euo pipefail
         EXTRA_ARG=""
         if [ -n "{params.extra_args}" ]; then EXTRA_ARG="{params.extra_args}"; fi
-        funsuite antismash "{input}" --output-dir results/antismash --cpus {threads} --annotation-profile {params.annotation_profile} $EXTRA_ARG
+        funsuite antismash "{input}" --output-dir results --cpus {threads} --annotation-profile {params.annotation_profile} $EXTRA_ARG
         """
 
 
@@ -25,7 +25,7 @@ rule fbgm_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/fbgm/{sample}"),
+        directory("results/{sample}/fbgm"),
     conda:
         "../envs/fbgm.yaml"
     threads: 4
@@ -41,7 +41,7 @@ rule fbgm_mining:
         set -euo pipefail
         SCRIPT_ARG=""
         if [ -n "{params.fbgm_script}" ]; then SCRIPT_ARG="--fbgm-script {params.fbgm_script}"; fi
-        funsuite fbgm "{input}" --output-dir results/fbgm --pred-score-top-ratio {params.pred_score_top_ratio} --n-submodel {params.n_submodel} $SCRIPT_ARG
+        funsuite fbgm "{input}" --output-dir results --pred-score-top-ratio {params.pred_score_top_ratio} --n-submodel {params.n_submodel} $SCRIPT_ARG
         """
 
 
@@ -49,7 +49,7 @@ rule funbgcex_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/funbgcex/{sample}"),
+        directory("results/{sample}/funbgcex"),
     conda:
         "../envs/funbgcex.yaml"
     threads: 2
@@ -64,7 +64,7 @@ rule funbgcex_mining:
         set -euo pipefail
         SCRIPT_ARG=""
         if [ -n "{params.funbgcex_script}" ]; then SCRIPT_ARG="--funbgcex-script {params.funbgcex_script}"; fi
-        funsuite funbgcex "{input}" --output-dir results/funbgcex -m {params.mode} $SCRIPT_ARG
+        funsuite funbgcex "{input}" --output-dir results -m {params.mode} $SCRIPT_ARG
         """
 
 
@@ -72,7 +72,7 @@ rule icsbgc_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/icsbgc/{sample}"),
+        directory("results/{sample}/icsbgc"),
     conda:
         "../envs/icsbgc.yaml"
     threads: 2
@@ -84,7 +84,7 @@ rule icsbgc_mining:
     shell:
         """
         set -euo pipefail
-        funsuite icsbgc "{input}" --output-dir results/icsbgc --evalue {params.evalue}
+        funsuite icsbgc "{input}" --output-dir results --evalue {params.evalue}
         """
 
 
@@ -92,7 +92,7 @@ rule toucan_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/toucan/{sample}"),
+        directory("results/{sample}/toucan"),
     conda:
         "../envs/toucan.yaml"
     threads: 4
@@ -109,7 +109,7 @@ rule toucan_mining:
     shell:
         """
         set -euo pipefail
-        funsuite toucan "{input}" --output-dir results/toucan \
+        funsuite toucan "{input}" --output-dir results \
             --classifier {params.classifier} \
             --threshold {params.threshold} \
             --window-length {params.window_length} \
@@ -123,7 +123,7 @@ rule cassis_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/cassis/{sample}"),
+        directory("results/{sample}/cassis"),
     conda:
         "../envs/cassis.yaml"
     threads: 2
@@ -137,7 +137,7 @@ rule cassis_mining:
     shell:
         """
         set -euo pipefail
-        funsuite cassis "{input}" --output-dir results/cassis \
+        funsuite cassis "{input}" --output-dir results \
             --gap-length {params.gap_length} \
             --max-frequency {params.max_frequency} \
             --evalue {params.evalue}
@@ -148,7 +148,7 @@ rule smips_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/smips/{sample}"),
+        directory("results/{sample}/smips"),
     conda:
         "../envs/cassis.yaml"
     threads: 2
@@ -160,7 +160,7 @@ rule smips_mining:
     shell:
         """
         set -euo pipefail
-        funsuite smips "{input}" --output-dir results/smips --evalue {params.evalue}
+        funsuite smips "{input}" --output-dir results --evalue {params.evalue}
         """
 
 
@@ -168,7 +168,7 @@ rule starfish_mining:
     input:
         "data/genomes/{sample}",
     output:
-        directory("results/starfish/{sample}"),
+        directory("results/{sample}/starfish"),
     conda:
         "../envs/starfish.yaml"
     threads: 4
@@ -183,7 +183,7 @@ rule starfish_mining:
     shell:
         """
         set -euo pipefail
-        funsuite starfish "{input}" --output-dir results/starfish \
+        funsuite starfish "{input}" --output-dir results \
             --evalue {params.evalue} \
             --window-size {params.window_size} \
             --min-dr {params.min_dr} \
@@ -194,9 +194,9 @@ rule starfish_mining:
 
 rule corefinder_annotation:
     input:
-        "results/antismash/{sample}",
+        "results/{sample}/antismash",
     output:
-        directory("results/corefinder/{sample}"),
+        directory("results/{sample}/corefinder"),
     conda:
         "../envs/corefinder.yaml"
     params:
@@ -209,5 +209,5 @@ rule corefinder_annotation:
         MODEL_ARG=""
         if [ -n "{params.corefinder_script}" ]; then SCRIPT_ARG="--corefinder-script {params.corefinder_script}"; fi
         if [ -n "{params.model_dir}" ]; then MODEL_ARG="--model-dir {params.model_dir}"; fi
-        funsuite corefinder "{input}" --output-dir "{output}" $SCRIPT_ARG $MODEL_ARG
+        funsuite corefinder "{input}" --output-dir results $SCRIPT_ARG $MODEL_ARG
         """

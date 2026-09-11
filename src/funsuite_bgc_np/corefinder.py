@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import json
 import os
+import pickle
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -13,11 +16,11 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
-# BGC-Finder's current reader accepts exactly these GenBank suffixes.
-GENBANK_EXTENSIONS = (".gb", ".gbk")
+# BGC-Finder accepts GenBank suffixes (.gb, .gbk), with staging support for .gbff and .genbank.
+GENBANK_EXTENSIONS = (".gb", ".gbk", ".gbff", ".genbank")
 COREFINDER_REPOSITORY = "https://github.com/HUST-NingKang-Lab/BGC-Finder.git"
 COREFINDER_MODEL_REPOSITORY = "KangHuggingface/BGC-Finder"
 COREFINDER_RUNTIME_MODULES = ("pkg_resources", "torch", "transformers", "tqdm")
@@ -210,8 +213,11 @@ def find_corefinder_script(script: str | Path | None = None) -> Path:
     return bootstrap_corefinder()[0]
 
 
-def find_corefinder_inputs(input_path: str | Path) -> list[Path]:
-    """Return antiSMASH region GenBank files, in deterministic order."""
+def find_corefinder_inputs(
+    input_path: str | Path,
+    antismash_dir: str | Path | None = None,
+) -> list[Path]:
+    """Return antiSMASH region GenBank files or genome GenBank files, in deterministic order."""
     path = Path(input_path).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(f"CoreFinder input does not exist: {path}")
@@ -220,11 +226,40 @@ def find_corefinder_inputs(input_path: str | Path) -> list[Path]:
             raise ValueError(f"CoreFinder input must be a GenBank file: {path}")
         return [path]
 
+    # 1. antiSMASH region files directly in input_path
     region_files = sorted(
         path.glob("*.region*.gbk"), key=lambda item: item.name.lower()
     )
     if region_files:
         return region_files
+
+    # 2. Check if antiSMASH outputs exist for this sample (e.g. from preceding antiSMASH step)
+    sample_name = path.name
+    candidates: list[Path] = []
+    if antismash_dir:
+        candidates.append(Path(antismash_dir).expanduser().resolve())
+        candidates.append(
+            Path(antismash_dir).expanduser().resolve() / sample_name
+        )
+    candidates.extend([
+        # Sample-centric structure: results/<sample>/antismash
+        path.parent / "results" / sample_name / "antismash",
+        Path.cwd() / "results" / sample_name / "antismash",
+        Path("results") / sample_name / "antismash",
+        # Legacy tool-centric structure: results/antismash/<sample>
+        path.parent / "results" / "antismash" / sample_name,
+        Path.cwd() / "results" / "antismash" / sample_name,
+        Path("results/antismash") / sample_name,
+    ])
+    for cand in candidates:
+        if cand.is_dir():
+            cand_regions = sorted(
+                cand.glob("*.region*.gbk"), key=lambda item: item.name.lower()
+            )
+            if cand_regions:
+                return cand_regions
+
+    # 3. Direct GenBank files in input directory
     genbank_files = sorted(
         (
             item
@@ -233,33 +268,38 @@ def find_corefinder_inputs(input_path: str | Path) -> list[Path]:
         ),
         key=lambda item: item.name.lower(),
     )
-    if not genbank_files:
-        raise FileNotFoundError(
-            f"No GenBank files were found in CoreFinder input: {path}"
-        )
-    return genbank_files
+    if genbank_files:
+        return genbank_files
+
+    raise FileNotFoundError(
+        f"No GenBank files or antiSMASH regions were found in CoreFinder input: {path}"
+    )
 
 
 def annotate_with_corefinder(
     input_path: str | Path,
-    output_dir: str | Path = "results/corefinder",
+    output_dir: str | Path = "results",
     *,
     corefinder_script: str | Path | None = None,
     model_dir: str | Path | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
     tool_idx: int = 1,
-    total_tools: int = 2,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
-    """Run CoreFinder annotation for every selected antiSMASH region.
+    """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
 
-    A ``manifest.tsv`` is written beside the upstream pickle outputs so workflow
-    tools have a stable, inspectable completion target.
+    Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
+    <sample>_corefinder_summary.json alongside upstream pickle outputs.
     """
+    output_path = resolve_tool_output_dir(input_path, output_dir, "corefinder")
     script = find_corefinder_script(corefinder_script)
-    inputs = find_corefinder_inputs(input_path)
-    output_path = Path(output_dir).expanduser().resolve()
+    antismash_candidate = output_path.parent / "antismash"
+    inputs = find_corefinder_inputs(
+        input_path,
+        antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
+    )
     output_path.mkdir(parents=True, exist_ok=True)
     resolved_model = (
         Path(model_dir).expanduser().resolve()
@@ -267,10 +307,12 @@ def annotate_with_corefinder(
         else bootstrap_corefinder(reporter=reporter)[1]
     )
 
-    display_name = "CoreFinder"
+    input_p = Path(input_path).expanduser().resolve()
+    sample_name = input_p.stem if input_p.is_file() else input_p.name
+    display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(2, tool_idx, total_tools, display_name)
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
     if reporter and log_file:
@@ -280,31 +322,40 @@ def annotate_with_corefinder(
         )
 
     rows: list[tuple[str, str]] = []
+    staged_dir = output_path / ".staged_inputs"
     for source in inputs:
+        target_source = source
+        # Upstream BGC-Finder annotate.py only recognizes .gb/.gbk; stage if other GenBank format
+        if source.suffix.lower() not in (".gb", ".gbk"):
+            staged_dir.mkdir(parents=True, exist_ok=True)
+            target_source = staged_dir / f"{source.stem}.gbk"
+            if not target_source.exists():
+                try:
+                    target_source.symlink_to(source)
+                except OSError:
+                    shutil.copyfile(source, target_source)
+
         command = [
             sys.executable,
             "-c",
             "from main import main; main()",
             "annotate",
             "-i",
-            str(source),
+            str(target_source),
             "-o",
             str(output_path),
             "-m",
             str(resolved_model),
-            # The upstream parser incorrectly requires pipeline-only arguments
-            # even for annotate mode; annotate() does not use their values.
+            # Upstream parser requires these pipeline arguments even in annotate mode
             "-p",
             str(output_path),
             "-of",
-            str(source),
+            str(target_source),
             "-gf",
             str(output_path),
         ]
         environment = os.environ.copy()
         environment.setdefault("HF_HOME", str(corefinder_assets_dir() / "huggingface"))
-        # PyTorch and Conda's scientific stack can load separate libomp copies on macOS.
-        # Keep this compatibility setting isolated to the CoreFinder child process.
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
         if reporter and log_file:
             reporter.run_command(
@@ -312,21 +363,118 @@ def annotate_with_corefinder(
             )
         else:
             subprocess.run(command, check=True, cwd=script.parent, env=environment)
-        output_file = output_path / f"{source.name}_annotations.pkl"
+
+        output_file = output_path / f"{target_source.name}_annotations.pkl"
         if not output_file.is_file():
             raise RuntimeError(
                 f"CoreFinder completed without creating its expected output: {output_file}"
             )
         rows.append((str(source), str(output_file)))
 
+    # Export standardized TSV and JSON summaries for downstream aggregation
+    summary_tsv = output_path / f"{sample_name}_corefinder_summary.tsv"
+    summary_json = output_path / f"{sample_name}_corefinder_summary.json"
+    tsv_rows: list[list[str]] = []
+    json_data: dict[str, Any] = {
+        "sample": sample_name,
+        "regions": {},
+    }
+
+    total_core = 0
+    total_tailoring = 0
+    for source_path_str, pkl_path_str in rows:
+        pkl_path = Path(pkl_path_str)
+        preds: dict[str, Any] = {}
+        if pkl_path.is_file() and pkl_path.stat().st_size > 0:
+            try:
+                with pkl_path.open("rb") as handle:
+                    preds = pickle.load(handle)
+            except (
+                pickle.UnpicklingError,
+                EOFError,
+                AttributeError,
+                ValueError,
+                OSError,
+            ):
+                preds = {}
+
+        region_name = Path(source_path_str).stem.replace(".region", "_region")
+        product = str(preds.get("product", "Unknown"))
+        gene_functions = preds.get("gene_function", [])
+        gene_names = preds.get("gene_name", [])
+
+        region_entry: dict[str, Any] = {
+            "source_genbank": source_path_str,
+            "product": product,
+            "core_genes": [],
+            "tailoring_genes": [],
+            "regulatory_genes": [],
+            "transport_genes": [],
+            "other_genes": [],
+            "genes": [],
+        }
+
+        for idx, locus_tag in enumerate(gene_names):
+            func = str(gene_functions[idx]) if idx < len(gene_functions) else "unknown"
+            is_core = func.lower() == "biosynthetic"
+            is_tailoring = func.lower() == "biosynthetic-additional"
+            if is_core:
+                region_entry["core_genes"].append(locus_tag)
+                total_core += 1
+            elif is_tailoring:
+                region_entry["tailoring_genes"].append(locus_tag)
+                total_tailoring += 1
+            elif func.lower() == "regulatory":
+                region_entry["regulatory_genes"].append(locus_tag)
+            elif func.lower() == "transport":
+                region_entry["transport_genes"].append(locus_tag)
+            else:
+                region_entry["other_genes"].append(locus_tag)
+
+            gene_info = {
+                "locus_tag": locus_tag,
+                "gene_function": func,
+                "is_core": is_core,
+                "is_tailoring": is_tailoring,
+            }
+            region_entry["genes"].append(gene_info)
+            tsv_rows.append([
+                sample_name,
+                region_name,
+                product,
+                locus_tag,
+                func,
+                str(is_core),
+                str(is_tailoring),
+            ])
+
+        json_data["regions"][region_name] = region_entry
+
+    with summary_tsv.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t")
+        writer.writerow([
+            "sample",
+            "region",
+            "product",
+            "locus_tag",
+            "gene_function",
+            "is_core",
+            "is_tailoring",
+        ])
+        writer.writerows(tsv_rows)
+
+    with summary_json.open("w") as handle:
+        json.dump(json_data, handle, indent=2)
+
     if reporter and log_file:
         reporter.progress(
-            f"CoreFinder: annotated {len(rows)} BGC cluster(s) with deep learning embeddings",
+            f"CoreFinder: annotated {len(rows)} BGC cluster(s) "
+            f"({total_core} core enzyme(s), {total_tailoring} tailoring enzyme(s))",
             log_file=log_file,
         )
         if own_tool_lifecycle:
             reporter.complete_tool(
-                2, tool_idx, total_tools, display_name, details=str(output_path)
+                1, tool_idx, total_tools, display_name, details=str(output_path)
             )
 
     manifest = output_path / "manifest.tsv"
@@ -338,12 +486,15 @@ def annotate_with_corefinder(
 
 
 class CoreFinderTool(BaseTool):
-    """CoreFinder / BGC-Finder BGC annotation tool."""
+    """CoreFinder / BGC-Finder BGC identification and annotation tool."""
 
     name = "corefinder"
-    step = 2
-    step_name = "BGC Annotation"
-    description = "BGC-Finder / CoreFinder: context-aware deep learning framework leveraging ESM2 and RoBERTa"
+    step = 1
+    step_name = "BGC Identification"
+    description = (
+        "BGC-Finder / CoreFinder: context-aware deep learning framework leveraging ESM2 and RoBERTa "
+        "for core biosynthetic and tailoring gene identification and BGC product typing"
+    )
 
     def check_dependencies(self) -> bool:
         verify_corefinder_dependencies()
@@ -365,6 +516,9 @@ class CoreFinderTool(BaseTool):
     def bootstrap(self, reporter: PipelineReporter | None = None) -> tuple[Path, Path]:
         return bootstrap_corefinder(reporter=reporter)
 
+    def prepare(self, reporter: PipelineReporter | None = None) -> None:
+        prepare_corefinder(reporter=reporter)
+
     def run(
         self,
         input_path: str | Path,
@@ -372,20 +526,30 @@ class CoreFinderTool(BaseTool):
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
-        total_tools: int = 2,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        return annotate_with_corefinder(
+        kwargs_copy = dict(kwargs)
+        corefinder_script = kwargs_copy.pop("corefinder_script", None)
+        model_dir = kwargs_copy.pop("model_dir", None)
+
+        manifest = annotate_with_corefinder(
             input_path,
             output_dir=output_dir,
-            corefinder_script=kwargs.get("corefinder_script"),
-            model_dir=kwargs.get("model_dir"),
+            corefinder_script=corefinder_script,
+            model_dir=model_dir,
             reporter=reporter,
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **kwargs_copy,
         )
+        return manifest.parent
+
+    def is_complete(self, result_dir: Path) -> bool:
+        res = Path(result_dir)
+        return bool(res.is_dir() and (res / "manifest.tsv").is_file())
 
 
 registry.register(CoreFinderTool())
+

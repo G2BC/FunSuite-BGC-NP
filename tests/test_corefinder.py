@@ -106,10 +106,11 @@ def test_annotation_writes_manifest_for_each_corefinder_output(tmp_path: Path) -
     ):
         manifest = annotate_with_corefinder(source, output, corefinder_script=script)
 
-    assert manifest == (output / "manifest.tsv").resolve()
+    out_dir = manifest.parent
+    assert manifest == (out_dir / "manifest.tsv").resolve()
     assert manifest.read_text() == (
         "input_genbank\tannotation_pickle\n"
-        f"{source.resolve()}\t{(output / f'{source.name}_annotations.pkl').resolve()}\n"
+        f"{source.resolve()}\t{(out_dir / f'{source.name}_annotations.pkl').resolve()}\n"
     )
     command = run.call_args.args[0]
     assert command[1:4] == ["-c", "from main import main; main()", "annotate"]
@@ -118,15 +119,15 @@ def test_annotation_writes_manifest_for_each_corefinder_output(tmp_path: Path) -
         "-i",
         str(source.resolve()),
         "-o",
-        str(output.resolve()),
+        str(out_dir.resolve()),
         "-m",
         str(tmp_path / "model"),
         "-p",
-        str(output.resolve()),
+        str(out_dir.resolve()),
         "-of",
         str(source.resolve()),
     ]
-    assert command[-2:] == ["-gf", str(output.resolve())]
+    assert command[-2:] == ["-gf", str(out_dir.resolve())]
 
 
 def test_annotation_processes_region_files_in_order_and_sets_hf_home(
@@ -255,3 +256,115 @@ def test_corefinder_dependency_check_reports_missing_modules() -> None:
         pytest.raises(RuntimeError, match="CoreFinder dependencies are missing"),
     ):
         verify_corefinder_dependencies()
+
+
+def test_find_corefinder_inputs_prefers_antismash_candidates(tmp_path: Path) -> None:
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    (sample_dir / "sample_01_sequence.gbk").touch()
+
+    antismash_dir = tmp_path / "results" / "antismash" / "sample_01"
+    antismash_dir.mkdir(parents=True)
+    r1 = antismash_dir / "sample_01.region001.gbk"
+    r2 = antismash_dir / "sample_01.region002.gbk"
+    r1.touch()
+    r2.touch()
+
+    inputs = find_corefinder_inputs(sample_dir, antismash_dir=antismash_dir)
+    assert inputs == [r1.resolve(), r2.resolve()]
+
+
+def test_annotation_exports_standard_summary_tsv_and_json(tmp_path: Path) -> None:
+    import json
+    import pickle
+
+    source = tmp_path / "sample.region001.gbk"
+    source.touch()
+    script = tmp_path / "main.py"
+    script.touch()
+    output = tmp_path / "out"
+
+    def create_mock_pkl(command: list[str], **_: object) -> None:
+        destination = Path(command[command.index("-o") + 1])
+        destination.mkdir(parents=True, exist_ok=True)
+        pkl_path = destination / f"{source.name}_annotations.pkl"
+        mock_data = {
+            "product": "Polyketide",
+            "gene_function": ["biosynthetic", "biosynthetic-additional", "regulatory"],
+            "gene_name": ["gene_01", "gene_02", "gene_03"],
+        }
+        with pkl_path.open("wb") as handle:
+            pickle.dump(mock_data, handle)
+
+    with (
+        patch(
+            "funsuite_bgc_np.corefinder.bootstrap_corefinder",
+            return_value=(script, tmp_path / "model"),
+        ),
+        patch(
+            "funsuite_bgc_np.corefinder.subprocess.run",
+            side_effect=create_mock_pkl,
+        ),
+    ):
+        manifest = annotate_with_corefinder(source, output, corefinder_script=script)
+
+    assert manifest.is_file()
+    out_dir = manifest.parent
+
+    # Verify summary TSV
+    tsv_path = out_dir / f"{source.stem}_corefinder_summary.tsv"
+    assert tsv_path.is_file()
+    lines = tsv_path.read_text().splitlines()
+    assert lines[0] == "sample\tregion\tproduct\tlocus_tag\tgene_function\tis_core\tis_tailoring"
+    assert len(lines) == 4  # Header + 3 genes
+    assert "gene_01\tbiosynthetic\tTrue\tFalse" in lines[1]
+    assert "gene_02\tbiosynthetic-additional\tFalse\tTrue" in lines[2]
+    assert "gene_03\tregulatory\tFalse\tFalse" in lines[3]
+
+    # Verify summary JSON
+    json_path = out_dir / f"{source.stem}_corefinder_summary.json"
+    assert json_path.is_file()
+    data = json.loads(json_path.read_text())
+    assert "sample" in data
+    region_key = source.stem.replace(".region", "_region")
+    assert region_key in data["regions"]
+    region_info = data["regions"][region_key]
+    assert region_info["product"] == "Polyketide"
+    assert region_info["core_genes"] == ["gene_01"]
+    assert region_info["tailoring_genes"] == ["gene_02"]
+    assert region_info["regulatory_genes"] == ["gene_03"]
+
+
+def test_corefinder_tool_run_and_is_complete(tmp_path: Path) -> None:
+    from funsuite_bgc_np.corefinder import CoreFinderTool
+
+    source = tmp_path / "sample.region001.gbk"
+    source.touch()
+    script = tmp_path / "main.py"
+    script.touch()
+    output = tmp_path / "results" / "corefinder"
+
+    def create_mock_pkl(command: list[str], **_: object) -> None:
+        destination = Path(command[command.index("-o") + 1])
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / f"{source.name}_annotations.pkl").touch()
+
+    tool = CoreFinderTool()
+    assert tool.step == 1
+    assert tool.step_name == "BGC Identification"
+
+    with (
+        patch(
+            "funsuite_bgc_np.corefinder.bootstrap_corefinder",
+            return_value=(script, tmp_path / "model"),
+        ),
+        patch(
+            "funsuite_bgc_np.corefinder.subprocess.run",
+            side_effect=create_mock_pkl,
+        ),
+    ):
+        result_dir = tool.run(source, output_dir=output, corefinder_script=script)
+
+    assert result_dir.is_dir()
+    assert tool.is_complete(result_dir) is True
+

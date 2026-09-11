@@ -36,10 +36,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm, funbgcex, icsbgc, toucan, cassis, smips, starfish)
+    # Step 1: mining entry point (supports one or multiple tools: antismash, corefinder, fbgm, toucan, funbgcex, smips, cassis, icsbgc, starfish)
     mine_parser = subparsers.add_parser(
         "mine",
-        help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, ICSBGC, TOUCAN, CASSIS, and/or Starfish.",
+        help="Step 1: identify and annotate BGCs with antiSMASH, CoreFinder, f-BGM, TOUCAN, FunBGCeX, SMIPS, CASSIS, ICSBGC, and/or Starfish.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc', 'toucan', 'cassis', 'smips', 'starfish'). Default: antismash.",
+        help="Comma-separated tools to run in Step 1 ('antismash', 'corefinder', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash.",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
@@ -203,6 +203,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--funbgcex-script", help="Custom path to funbgcex executable or main.py."
     )
     mine_parser.add_argument(
+        "--corefinder-script", help="Custom path to BGC-Finder/CoreFinder main.py."
+    )
+    mine_parser.add_argument(
+        "--corefinder-model-dir",
+        help="Custom path to CoreFinder pre-trained model directory.",
+    )
+    mine_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -215,7 +222,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     antismash_parser.add_argument(
         "--output-dir",
-        default="results/antismash",
+        default="results",
         help="Directory for antiSMASH output.",
     )
     antismash_parser.add_argument(
@@ -262,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
         "genome_folder", help="Folder containing genome sequences."
     )
     fbgm_parser.add_argument(
-        "--output-dir", default="results/fbgm", help="Directory for f-BGM output."
+        "--output-dir", default="results", help="Directory for f-BGM output."
     )
     fbgm_parser.add_argument("--fbgm-script", help="Path to f-bgm.py script.")
     fbgm_parser.add_argument(
@@ -307,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     funbgcex_parser.add_argument(
         "--output-dir",
-        default="results/funbgcex",
+        default="results",
         help="Directory for FunBGCeX output.",
     )
     funbgcex_parser.add_argument(
@@ -409,7 +416,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
     )
     icsbgc_parser.add_argument(
-        "--output-dir", default="results/icsbgc", help="Directory for ICS BGC output."
+        "--output-dir", default="results", help="Directory for ICS BGC output."
     )
     icsbgc_parser.add_argument(
         "--evalue",
@@ -441,7 +448,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
     )
     toucan_parser.add_argument(
-        "--output-dir", default="results/toucan", help="Directory for TOUCAN output."
+        "--output-dir", default="results", help="Directory for TOUCAN output."
     )
     toucan_parser.add_argument(
         "--classifier",
@@ -508,7 +515,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
     )
     cassis_parser.add_argument(
-        "--output-dir", default="results/cassis", help="Directory for CASSIS output."
+        "--output-dir", default="results", help="Directory for CASSIS output."
     )
     cassis_parser.add_argument(
         "--gap-length",
@@ -552,7 +559,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
     )
     smips_parser.add_argument(
-        "--output-dir", default="results/smips", help="Directory for SMIPS output."
+        "--output-dir", default="results", help="Directory for SMIPS output."
     )
     smips_parser.add_argument(
         "--evalue",
@@ -574,7 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     starfish_parser.add_argument(
         "--output-dir",
-        default="results/starfish",
+        default="results",
         help="Directory for Starfish output.",
     )
     starfish_parser.add_argument(
@@ -623,14 +630,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     corefinder_parser = subparsers.add_parser(
-        "corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder."
+        "corefinder", help="Step 1, Tool: annotate BGC regions with CoreFinder."
     )
     corefinder_parser.add_argument(
         "input_path", help="antiSMASH result directory or a GenBank region file."
     )
     corefinder_parser.add_argument(
         "--output-dir",
-        default="results/corefinder",
+        default="results",
         help="Directory for CoreFinder output.",
     )
     corefinder_parser.add_argument(
@@ -714,6 +721,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if "antismash" in tool_names:
             prepare_antismash(reporter=reporter)
+        if "corefinder" in tool_names:
+            prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
             prepare_fbgm(reporter=reporter)
         if "funbgcex" in tool_names:
@@ -742,6 +751,8 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             tools=args.tools,
             reporter=reporter,
+            corefinder_script=getattr(args, "corefinder_script", None),
+            model_dir=getattr(args, "corefinder_model_dir", None),
             cassis_gap_length=getattr(args, "cassis_gap_length", 2),
             cassis_max_frequency=getattr(args, "cassis_max_frequency", 0.01),
             cassis_evalue=getattr(args, "cassis_evalue", 1e-4),
@@ -982,7 +993,7 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=args.model_dir,
             reporter=reporter,
         )
-        reporter.complete_step(2)
+        reporter.complete_step(1)
         reporter.close()
 
     elif args.command == "setup":

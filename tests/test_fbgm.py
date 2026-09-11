@@ -70,7 +70,7 @@ def test_run_fbgm_constructs_genbank_command(tmp_path: Path) -> None:
     with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_run) as run:
         result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
 
-    assert result == (output_dir / tmp_path.name).resolve()
+    assert result == (output_dir / tmp_path.name / "fbgm").resolve()
     cmd = run.call_args.args[0]
     assert cmd[1] == str(script.resolve())
     assert "-s" in cmd
@@ -102,7 +102,7 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
             n_submodel=8,
         )
 
-    assert result == (output_dir / tmp_path.name).resolve()
+    assert result == (output_dir / tmp_path.name / "fbgm").resolve()
     cmd = run.call_args.args[0]
     assert "-s" in cmd
     assert str((tmp_path / "sample.fna").resolve()) in cmd
@@ -117,7 +117,7 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
 def test_run_fbgm_reuses_complete_results(tmp_path: Path) -> None:
     touch_files(tmp_path, "sample.gbff")
     output_dir = tmp_path / "results"
-    sample_out = output_dir / tmp_path.name
+    sample_out = output_dir / tmp_path.name / "fbgm"
     csv_dir = sample_out / "prediction_result" / "task1"
     csv_dir.mkdir(parents=True)
     (csv_dir / "putative_BGC.csv").touch()

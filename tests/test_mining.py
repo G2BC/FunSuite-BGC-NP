@@ -82,7 +82,7 @@ def test_run_antismash_uses_gff3_without_conversion(tmp_path: Path) -> None:
         result = run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
 
     command = run.call_args.args[0]
-    assert result == tmp_path / "results" / tmp_path.name
+    assert result == tmp_path / "results" / tmp_path.name / "antismash"
     assert command[1] == str(tmp_path / "genome.fna")
     assert "--genefinding-gff3" in command
     assert str(tmp_path / "genes.gff3") in command
@@ -100,7 +100,7 @@ def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
         result = run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
 
     command = run.call_args.args[0]
-    assert result == tmp_path / "results" / tmp_path.name
+    assert result == tmp_path / "results" / tmp_path.name / "antismash"
     assert command[1] == str(tmp_path / "genome.gbff")
     assert command[-2:] == ["--genefinding-tool", "none"]
     assert "--genefinding-gff3" not in command
@@ -159,7 +159,7 @@ def test_prepare_antismash_rejects_incomplete_installation() -> None:
 
 
 def test_run_antismash_reuses_complete_output(tmp_path: Path) -> None:
-    output = tmp_path / "results" / tmp_path.name
+    output = tmp_path / "results" / tmp_path.name / "antismash"
     output.mkdir(parents=True)
     (output / "index.html").touch()
     (output / "sample.region001.gbk").touch()
@@ -173,7 +173,7 @@ def test_run_antismash_reuses_complete_output(tmp_path: Path) -> None:
 
 
 def test_run_antismash_rejects_incomplete_output(tmp_path: Path) -> None:
-    output = tmp_path / "results" / tmp_path.name
+    output = tmp_path / "results" / tmp_path.name / "antismash"
     output.mkdir(parents=True)
     (output / "partial.log").touch()
     touch_files(tmp_path, "genome.gbff")
@@ -197,7 +197,7 @@ def test_run_antismash_comprehensive_profile(tmp_path: Path) -> None:
         )
 
     command = run.call_args.args[0]
-    assert result == tmp_path / "results" / tmp_path.name
+    assert result == tmp_path / "results" / tmp_path.name / "antismash"
     # All 9 comprehensive automated annotation flags present
     assert "--clusterhmmer" in command
     assert "--asf" in command
@@ -376,7 +376,7 @@ def test_run_antismash_accepts_arbitrary_kwargs(tmp_path: Path) -> None:
             funbgcex_mode="all",
         )
 
-    assert result == tmp_path / "results" / tmp_path.name
+    assert result == tmp_path / "results" / tmp_path.name / "antismash"
     run.assert_called_once()
 
 
@@ -489,4 +489,8 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
     assert "MockToolB detected anchors" in log_b.read_text()
     assert "MockToolA analyzed contigs" not in log_b.read_text()
+
+    # Clean up mock tools from singleton registry
+    registry._tools.pop("mocka", None)
+    registry._tools.pop("mockb", None)
 

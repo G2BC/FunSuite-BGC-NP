@@ -32,7 +32,7 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 logger = logging.getLogger(__name__)
@@ -1412,9 +1412,8 @@ def run_smips(
     """Execute SMIPS secondary metabolite anchor discovery on a genome."""
     prepare_cassis(reporter=None)
     genome_data = parse_genome_inputs(input_path)
-    sample_name = genome_data.sample_name
-    sample_out = Path(output_dir).expanduser().resolve() / sample_name
-    sample_out.mkdir(parents=True, exist_ok=True)
+    sample_out = resolve_tool_output_dir(input_path, output_dir, "smips")
+    sample_name = sample_out.parent.name
     display_name = f"SMIPS ({sample_name})"
 
     own_tool_lifecycle = False
@@ -1511,9 +1510,8 @@ def run_cassis(
     Pre-flight verification ensures models and databases exist; zero downloads occur.
     """
     input_p = Path(input_path).expanduser().resolve()
-    sample_name = input_p.name
-    sample_out = Path(output_dir).expanduser().resolve() / sample_name
-    sample_out.mkdir(parents=True, exist_ok=True)
+    sample_out = resolve_tool_output_dir(input_p, output_dir, "cassis")
+    sample_name = sample_out.parent.name
     display_name = f"CASSIS ({sample_name})"
 
     own_tool_lifecycle = False
@@ -1659,14 +1657,17 @@ class CASSISTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        gap_length = kwargs.get(
-            "cassis_gap_length", kwargs.get("gap_length", DEFAULT_GAP_LENGTH)
+        cassis_kwargs = dict(kwargs)
+        gap_length = cassis_kwargs.pop(
+            "cassis_gap_length", cassis_kwargs.pop("gap_length", DEFAULT_GAP_LENGTH)
         )
-        max_frequency = kwargs.get(
-            "cassis_max_frequency", kwargs.get("max_frequency", DEFAULT_MAX_FREQUENCY)
+        max_frequency = cassis_kwargs.pop(
+            "cassis_max_frequency",
+            cassis_kwargs.pop("max_frequency", DEFAULT_MAX_FREQUENCY),
         )
-        evalue_threshold = kwargs.get(
-            "cassis_evalue", kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD)
+        evalue_threshold = cassis_kwargs.pop(
+            "cassis_evalue",
+            cassis_kwargs.pop("evalue_threshold", DEFAULT_EVALUE_THRESHOLD),
         )
         return run_cassis(
             input_path=input_path,
@@ -1678,7 +1679,7 @@ class CASSISTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **cassis_kwargs,
         )
 
     def is_complete(self, result_dir: Path) -> bool:
@@ -1713,17 +1714,18 @@ class SMIPSTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path,
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        evalue_threshold = kwargs.get(
+        smips_kwargs = dict(kwargs)
+        evalue_threshold = smips_kwargs.pop(
             "cassis_evalue",
-            kwargs.get(
-                "evalue", kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD)
+            smips_kwargs.pop(
+                "evalue", smips_kwargs.pop("evalue_threshold", DEFAULT_EVALUE_THRESHOLD)
             ),
         )
         return run_smips(
@@ -1734,7 +1736,7 @@ class SMIPSTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **smips_kwargs,
         )
 
     def is_complete(self, result_dir: Path) -> bool:

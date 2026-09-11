@@ -28,7 +28,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 # Standard constants
@@ -1034,9 +1034,8 @@ def run_icsbgc(
     6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
-    out_root = Path(output_dir).expanduser().resolve()
-    sample_name = genome_path.name if genome_path.is_dir() else genome_path.stem
-    sample_out = out_root if out_root.name == sample_name else out_root / sample_name
+    sample_out = resolve_tool_output_dir(genome_path, output_dir, "icsbgc")
+    sample_name = sample_out.parent.name
     display_name = f"ICS-BGC ({sample_name})"
 
     own_tool_lifecycle = False
@@ -1182,14 +1181,18 @@ class ICSBGCTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path,
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        evalue = kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD)
+        ics_kwargs = dict(kwargs)
+        evalue = ics_kwargs.pop(
+            "evalue_threshold",
+            ics_kwargs.pop("evalue", DEFAULT_EVALUE_THRESHOLD),
+        )
         return run_icsbgc(
             input_path,
             output_dir=output_dir,
@@ -1198,7 +1201,7 @@ class ICSBGCTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **ics_kwargs,
         )
 
 

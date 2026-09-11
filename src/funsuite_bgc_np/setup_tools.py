@@ -477,6 +477,7 @@ def preflight_check_tools(
         "toucan",
         "cassis",
         "smips",
+        "starfish",
     }
     for tool in sorted(tool_set):
         if tool.lower() in known:

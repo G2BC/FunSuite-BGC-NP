@@ -29,7 +29,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 # Default parameters matching Almeida et al. (2020)
@@ -1141,9 +1141,8 @@ def run_toucan(
     Pre-flight verification ensures models and databases exist; zero downloads occur.
     """
     input_p = Path(input_path).expanduser().resolve()
-    sample_name = input_p.name
-    sample_out = Path(output_dir).expanduser().resolve() / sample_name
-    sample_out.mkdir(parents=True, exist_ok=True)
+    sample_out = resolve_tool_output_dir(input_p, output_dir, "toucan")
+    sample_name = sample_out.parent.name
     display_name = f"TOUCAN ({sample_name})"
 
     own_tool_lifecycle = False
@@ -1296,21 +1295,34 @@ class TOUCANTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path,
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
+        toucan_kwargs = dict(kwargs)
+        classifier = toucan_kwargs.pop("classifier", DEFAULT_CLASSIFIER)
+        threshold = toucan_kwargs.pop("threshold", DEFAULT_THRESHOLD)
+        window_length = toucan_kwargs.pop("window_length", DEFAULT_WINDOW_LENGTH)
+        overlap = toucan_kwargs.pop("overlap", DEFAULT_WINDOW_OVERLAP)
+        successive = toucan_kwargs.pop("successive", DEFAULT_SUCCESSIVE)
+        min_genes = toucan_kwargs.pop("min_genes", DEFAULT_MIN_GENES_PER_CLUSTER)
         return run_toucan(
             input_path=input_path,
             output_dir=output_dir,
+            classifier=classifier,
+            threshold=threshold,
+            window_length=window_length,
+            overlap=overlap,
+            successive=successive,
+            min_genes=min_genes,
             reporter=reporter,
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **toucan_kwargs,
         )
 
 

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter
 
@@ -327,9 +327,8 @@ def run_funbgcex(
     manually curated FunBGCs database.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
-    base_out = Path(output_dir).expanduser().resolve()
-    sample_name = genome_path.name
-    sample_out = base_out if base_out.name == sample_name else base_out / sample_name
+    sample_out = resolve_tool_output_dir(genome_path, output_dir, "funbgcex")
+    sample_name = sample_out.parent.name
     display_name = f"FunBGCeX ({sample_name})"
 
     own_tool_lifecycle = False
@@ -466,7 +465,7 @@ class FunBGCeXTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path,
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,

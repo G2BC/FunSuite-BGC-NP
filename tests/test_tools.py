@@ -93,6 +93,94 @@ def test_resolve_tools_for_step() -> None:
         reg.resolve_tools_for_step(step=1, requested="dummy2")
 
 
+def test_step1_canonical_tool_order() -> None:
+    """Verify all Step 1 tools are registered and sorted in canonical biological order."""
+    import importlib
+
+    for mod in (
+        "funsuite_bgc_np.cassis",
+        "funsuite_bgc_np.corefinder",
+        "funsuite_bgc_np.fbgm",
+        "funsuite_bgc_np.funbgcex",
+        "funsuite_bgc_np.icsbgc",
+        "funsuite_bgc_np.mining",
+        "funsuite_bgc_np.starfish",
+        "funsuite_bgc_np.toucan",
+    ):
+        importlib.import_module(mod)
+
+    from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry
+
+    step1_tools = [t for t in registry.list_tools(step=1) if t.name in STEP_TOOL_ORDER[1]]
+    tool_names = [t.name for t in step1_tools]
+
+    expected_order = [
+        "antismash",
+        "corefinder",
+        "fbgm",
+        "toucan",
+        "funbgcex",
+        "smips",
+        "cassis",
+        "icsbgc",
+        "starfish",
+    ]
+    assert tool_names == expected_order
+    assert STEP_TOOL_ORDER[1] == expected_order
+
+    # Check resolve_tools_for_step respects canonical ordering even when requested out of order
+    resolved = registry.resolve_tools_for_step(
+        step=1, requested="starfish,cassis,corefinder,antismash"
+    )
+    assert [t.name for t in resolved] == [
+        "antismash",
+        "corefinder",
+        "cassis",
+        "starfish",
+    ]
+
+
+def test_corefinder_tool_step1_properties() -> None:
+    import importlib
+
+    importlib.import_module("funsuite_bgc_np.corefinder")
+    from funsuite_bgc_np.base import registry
+
+    tool = registry.get("corefinder")
+    assert tool.step == 1
+    assert tool.step_name == "BGC Identification"
+    assert "corefinder" in tool.name.lower()
+
+
+
+def test_resolve_tool_output_dir() -> None:
+    from funsuite_bgc_np.base import resolve_tool_output_dir
+
+    # Case 1: already <root>/<sample>/<tool>
+    res1 = resolve_tool_output_dir("data/sample_01", "results/sample_01/antismash", "antismash")
+    assert res1 == Path("results/sample_01/antismash").resolve()
+
+    # Case 2: output_dir is <root>/<sample>
+    res2 = resolve_tool_output_dir("data/sample_01", "results/sample_01", "antismash")
+    assert res2 == Path("results/sample_01/antismash").resolve()
+
+    # Case 3: output_dir ends with tool name e.g. results/antismash
+    res3 = resolve_tool_output_dir("data/sample_01", "results/antismash", "antismash")
+    assert res3 == Path("results/sample_01/antismash").resolve()
+
+    # Case 4: output_dir is generic root e.g. results
+    res4 = resolve_tool_output_dir("data/sample_01", "results", "antismash")
+    assert res4 == Path("results/sample_01/antismash").resolve()
+
+    # Case 5: input is region file
+    res5 = resolve_tool_output_dir("sample_01.region001.gbk", "results", "corefinder")
+    assert res5 == Path("results/sample_01/corefinder").resolve()
+
+    # Case 6: input is previous tool output dir
+    res6 = resolve_tool_output_dir("results/sample_01/antismash", "results", "corefinder")
+    assert res6 == Path("results/sample_01/corefinder").resolve()
+
+
 def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
     sample = tmp_path / "sample_01"
     sample.mkdir()
@@ -103,24 +191,24 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
     with (
         patch(
             "funsuite_bgc_np.mining.run_antismash",
-            return_value=out_root / "antismash" / "sample_01",
+            return_value=out_root / "sample_01" / "antismash",
         ) as mock_as,
         patch(
             "funsuite_bgc_np.fbgm.run_fbgm",
-            return_value=out_root / "fbgm" / "sample_01",
+            return_value=out_root / "sample_01" / "fbgm",
         ) as mock_fbgm,
         patch(
             "funsuite_bgc_np.funbgcex.run_funbgcex",
-            return_value=out_root / "funbgcex" / "sample_01",
+            return_value=out_root / "sample_01" / "funbgcex",
         ) as mock_funbgcex,
         patch(
             "funsuite_bgc_np.icsbgc.run_icsbgc",
-            return_value=out_root / "icsbgc" / "sample_01",
+            return_value=out_root / "sample_01" / "icsbgc",
         ) as mock_icsbgc,
     ):
         # 1. Run antismash only
         single_res = discover_bgcs([sample], output_dir=out_root, tools="antismash")
-        assert single_res == [out_root / "antismash" / "sample_01"]
+        assert single_res == [out_root / "sample_01" / "antismash"]
         mock_as.assert_called_once()
         mock_fbgm.assert_not_called()
         mock_funbgcex.assert_not_called()
@@ -148,7 +236,7 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
 
         # 3. Run funbgcex
         funbgcex_res = discover_bgcs([sample], output_dir=out_root, tools="funbgcex")
-        assert funbgcex_res == [out_root / "funbgcex" / "sample_01"]
+        assert funbgcex_res == [out_root / "sample_01" / "funbgcex"]
         mock_as.assert_not_called()
         mock_fbgm.assert_not_called()
         mock_funbgcex.assert_called_once()
@@ -161,7 +249,7 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
 
         # 4. Run icsbgc
         icsbgc_res = discover_bgcs([sample], output_dir=out_root, tools="icsbgc")
-        assert icsbgc_res == [out_root / "icsbgc" / "sample_01"]
+        assert icsbgc_res == [out_root / "sample_01" / "icsbgc"]
         mock_as.assert_not_called()
         mock_fbgm.assert_not_called()
         mock_funbgcex.assert_not_called()

@@ -41,6 +41,79 @@ class BaseTool(ABC):
         ...
 
 
+STEP_TOOL_ORDER: dict[int, list[str]] = {
+    1: [
+        "antismash",
+        "corefinder",
+        "fbgm",
+        "toucan",
+        "funbgcex",
+        "smips",
+        "cassis",
+        "icsbgc",
+        "starfish",
+    ],
+}
+
+
+def _tool_sort_key(tool: BaseTool) -> tuple[int, int, str]:
+    """Sort key prioritizing step, canonical tool sequence, then name."""
+    order_list = STEP_TOOL_ORDER.get(tool.step, [])
+    tool_lower = tool.name.lower()
+    index = order_list.index(tool_lower) if tool_lower in order_list else 1000
+    return (tool.step, index, tool_lower)
+
+
+def resolve_tool_output_dir(
+    input_path: str | Path,
+    output_dir: str | Path,
+    tool_name: str,
+) -> Path:
+    """Resolve sample-centric output directory: <output_root>/<sample>/<tool>.
+
+    Guarantees that results are organized as a single result folder named
+    after the input folder, containing subfolders for each individual tool.
+    """
+    inp = Path(input_path).expanduser().resolve()
+    if inp.suffix or inp.is_file():
+        stem = inp.stem
+        sample_name = stem.split(".region")[0] if ".region" in stem else stem
+    else:
+        if inp.name.lower() in (
+            "antismash",
+            "corefinder",
+            "fbgm",
+            "toucan",
+            "funbgcex",
+            "smips",
+            "cassis",
+            "icsbgc",
+            "starfish",
+        ):
+            sample_name = inp.parent.name
+        else:
+            sample_name = inp.name
+
+    out = Path(output_dir).expanduser().resolve()
+    t_name = tool_name.lower().strip()
+
+    # Case 1: output_dir is already <...>/<sample>/<tool>
+    if out.name.lower() == t_name and out.parent.name == sample_name:
+        target = out
+    # Case 2: output_dir is <...>/<sample>
+    elif out.name == sample_name:
+        target = out / t_name
+    # Case 3: output_dir ends with tool name e.g. results/antismash
+    elif out.name.lower() == t_name:
+        target = out.parent / sample_name / t_name
+    # Case 4: output_dir is root e.g. results or custom dir
+    else:
+        target = out / sample_name / t_name
+
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
 class ToolRegistry:
     """Central registry of available pipeline tools."""
 
@@ -66,7 +139,7 @@ class ToolRegistry:
         tools = list(self._tools.values())
         if step is not None:
             tools = [tool for tool in tools if tool.step == step]
-        return sorted(tools, key=lambda t: (t.step, t.name))
+        return sorted(tools, key=_tool_sort_key)
 
     def resolve_tools_for_step(
         self,
@@ -98,8 +171,9 @@ class ToolRegistry:
                     f"Tool '{tool.name}' belongs to Step {tool.step}, not Step {step}."
                 )
             tools.append(tool)
-        return tools
+        return sorted(tools, key=_tool_sort_key)
 
 
 # Global singleton registry
 registry = ToolRegistry()
+

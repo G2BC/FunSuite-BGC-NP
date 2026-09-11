@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 # Ordered from the preferred format to the fallback format when several files exist.
@@ -151,7 +151,7 @@ def resolve_genome_inputs(input_path: str | Path) -> GenomeInputs:
 
 def run_antismash(
     input_path: str | Path,
-    output_dir: str | Path = "results/antismash",
+    output_dir: str | Path = "results",
     cpus: int = 8,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
@@ -186,9 +186,8 @@ def run_antismash(
     genome_file = genome_info.genome
     annotation_file = genome_info.annotation
 
-    output_path = Path(output_dir).expanduser().resolve()
     sample_name = resolved_input.name
-    sample_output = output_path / sample_name
+    sample_output = resolve_tool_output_dir(resolved_input, output_dir, "antismash")
     display_name = f"antiSMASH ({sample_name})"
 
     own_tool_lifecycle = False
@@ -227,7 +226,7 @@ def run_antismash(
             "antiSMASH is required. Install it with Bioconda and activate the environment before running FunSuite."
         )
 
-    output_path.mkdir(parents=True, exist_ok=True)
+    sample_output.mkdir(parents=True, exist_ok=True)
     command = [
         antismash_path,
         str(genome_file),
@@ -343,7 +342,7 @@ class AntiSMASHTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path = "results/antismash",
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
@@ -368,7 +367,7 @@ registry.register(AntiSMASHTool())
 
 def discover_bgcs(
     genomes: list[str] | list[Path],
-    output_dir: str | Path = "results/antismash",
+    output_dir: str | Path = "results",
     cpus: int = 8,
     tools: list[str] | str | None = None,
     reporter: PipelineReporter | None = None,
@@ -376,14 +375,17 @@ def discover_bgcs(
 ) -> list[Path] | dict[str, list[Path]]:
     """Run Step 1 BGC mining tools for a collection of genome folders.
 
-    Supports running antiSMASH, f-BGM, or both in Step 1.
-    If a single tool is requested, returns list[Path].
-    If multiple tools are requested, returns dict[str, list[Path]].
+    Outputs are organized in a sample-centric hierarchy:
+    <output_dir>/<sample>/<tool>/
     """
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Ensure fbgm, funbgcex, and icsbgc are registered if available
+    # Ensure Step 1 tools are registered
+    try:
+        from . import corefinder  # noqa: F401
+    except ImportError:
+        pass
     try:
         from . import fbgm  # noqa: F401
     except ImportError:
@@ -417,12 +419,6 @@ def discover_bgcs(
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
 
     for tool in tool_objects:
-        # If output_dir already matches tool name (e.g. results/antismash), don't nest further
-        if len(tool_objects) == 1 and output_path.name == tool.name:
-            tool_out = output_path
-        else:
-            tool_out = output_path / tool.name if len(tool_objects) > 1 else output_path
-
         for genome in genomes:
             tool_counter += 1
             sample_name = Path(genome).name
@@ -431,6 +427,13 @@ def discover_bgcs(
                 if len(genomes) > 1 or len(tool_objects) > 1
                 else tool.name.upper()
             )
+
+            # Sample-centric output directory: <output_root>/<sample>/<tool>
+            sample_root = (
+                output_path if output_path.name == sample_name else output_path / sample_name
+            )
+            tool_out = sample_root / tool.name
+            tool_out.mkdir(parents=True, exist_ok=True)
 
             log_file = None
             if reporter:

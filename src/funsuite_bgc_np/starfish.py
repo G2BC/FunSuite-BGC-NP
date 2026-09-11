@@ -48,7 +48,7 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 logger = logging.getLogger(__name__)
@@ -1339,11 +1339,8 @@ def run_starfish(
     verify_starfish_dependencies()
 
     in_path = Path(input_path).expanduser().resolve()
-    sample_name = in_path.stem if in_path.is_file() else in_path.name
-    sample_out = Path(output_dir).expanduser().resolve()
-    if sample_out.name != sample_name:
-        sample_out = sample_out / sample_name
-    sample_out.mkdir(parents=True, exist_ok=True)
+    sample_out = resolve_tool_output_dir(in_path, output_dir, "starfish")
+    sample_name = sample_out.parent.name
     display_name = f"Starfish ({sample_name})"
 
     own_tool_lifecycle = False
@@ -1430,19 +1427,23 @@ class StarfishTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path = "results/starfish",
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        evalue = float(kwargs.get("evalue", DEFAULT_EVALUE_THRESHOLD))
+        starfish_kwargs = dict(kwargs)
+        evalue = float(starfish_kwargs.pop("evalue", DEFAULT_EVALUE_THRESHOLD))
         cargo_window = int(
-            kwargs.get("cargo_window", kwargs.get("window_size", DEFAULT_CARGO_WINDOW))
+            starfish_kwargs.pop(
+                "cargo_window",
+                starfish_kwargs.pop("window_size", DEFAULT_CARGO_WINDOW),
+            )
         )
-        min_dr = int(kwargs.get("min_dr", DEFAULT_MIN_DR_LEN))
-        max_dr = int(kwargs.get("max_dr", DEFAULT_MAX_DR_LEN))
+        min_dr = int(starfish_kwargs.pop("min_dr", DEFAULT_MIN_DR_LEN))
+        max_dr = int(starfish_kwargs.pop("max_dr", DEFAULT_MAX_DR_LEN))
 
         return run_starfish(
             input_path=input_path,
@@ -1455,7 +1456,7 @@ class StarfishTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **starfish_kwargs,
         )
 
 

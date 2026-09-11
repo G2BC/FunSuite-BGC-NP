@@ -424,7 +424,7 @@ def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
         patch("funsuite_bgc_np.icsbgc.find_ics_anchors", return_value=[]),
     ):
         res = run_icsbgc(genome_dir, output_dir=out_dir)
-        assert res == out_dir / "dummy_genome"
+        assert res == out_dir / "dummy_genome" / "icsbgc"
         tsv_file = res / "dummy_genome_ics_summary.tsv"
         assert tsv_file.is_file()
         with open(tsv_file, encoding="utf-8") as fh:
@@ -448,7 +448,7 @@ def test_is_icsbgc_complete(tmp_path: Path) -> None:
 def test_run_icsbgc_reuses_complete_results(tmp_path: Path) -> None:
     genome_dir = tmp_path / "genome"
     genome_dir.mkdir()
-    out_dir = tmp_path / "out" / "genome"
+    out_dir = tmp_path / "out" / "genome" / "icsbgc"
     out_dir.mkdir(parents=True)
     (out_dir / "genome_ics_summary.tsv").write_text(
         "sample\tcluster_id\n", encoding="utf-8"

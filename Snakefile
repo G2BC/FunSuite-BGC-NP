@@ -12,33 +12,35 @@ GENOMES = sorted(set(glob_wildcards("data/genomes/{sample}/{genome_file}").sampl
 # Tools configuration: each tool can be enabled or disabled via config.yaml or --config
 ENABLED_TOOLS = config.get("tools", {})
 STEP1_TOOLS = ENABLED_TOOLS.get("step1", ["antismash"])
-STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["corefinder", "annotate"])
+STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["annotate"])
 STEP4_TOOLS = ENABLED_TOOLS.get("step4", ["predict"])
 
 TARGETS = []
 if GENOMES:
     if "antismash" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/antismash/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/antismash", sample=GENOMES))
+    if "corefinder" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/corefinder", sample=GENOMES))
     if "fbgm" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/fbgm/{sample}", sample=GENOMES))
-    if "funbgcex" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/funbgcex/{sample}", sample=GENOMES))
-    if "icsbgc" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/icsbgc/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/fbgm", sample=GENOMES))
     if "toucan" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/toucan/{sample}", sample=GENOMES))
-    if "cassis" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/cassis/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/toucan", sample=GENOMES))
+    if "funbgcex" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/funbgcex", sample=GENOMES))
     if "smips" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/smips/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/smips", sample=GENOMES))
+    if "cassis" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/cassis", sample=GENOMES))
+    if "icsbgc" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/icsbgc", sample=GENOMES))
     if "starfish" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/starfish/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/starfish", sample=GENOMES))
     if "corefinder" in STEP2_TOOLS:
-        TARGETS.extend(expand("results/corefinder/{sample}", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/corefinder", sample=GENOMES))
     if "annotate" in STEP2_TOOLS:
-        TARGETS.extend(expand("results/annotations/{sample}.gff3", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/annotations/{sample}.gff3", sample=GENOMES))
     if "predict" in STEP4_TOOLS:
-        TARGETS.extend(expand("results/predictions/{sample}.tsv", sample=GENOMES))
+        TARGETS.extend(expand("results/{sample}/predictions/{sample}.tsv", sample=GENOMES))
 
 
 rule all:
