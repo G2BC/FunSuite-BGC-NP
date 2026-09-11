@@ -26,6 +26,7 @@ class PipelineReporter:
         self.run_dir = Path(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
         self.run_dir.mkdir(parents=True, exist_ok=False)
         self.initialization_log = self.run_dir / "initialization.log"
+        self.current_step: int | None = None
         self._write(
             self.initialization_log,
             f"FunSuite run started: {datetime.now(UTC).isoformat()}\n",
@@ -50,6 +51,11 @@ class PipelineReporter:
             self.initialization_log, f"[{datetime.now(UTC).isoformat()}] {message}\n"
         )
 
+    def complete_initialization(
+        self, message: str = "All pre-flight checks passed; tools and assets ready"
+    ) -> None:
+        self.initialization(message, complete=True)
+
     def version(self, label: str, command: Sequence[str]) -> None:
         """Record a tool version without displaying its raw output."""
         result = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -58,18 +64,56 @@ class PipelineReporter:
 
     def start_tool(self, step: int, tool: int, tool_count: int, name: str) -> Path:
         step_name = STEPS[step - 1]
-        print(f"\nStep {step}/4 — {step_name}\n  → Tool {tool}/{tool_count}: {name}")
-        return (
+        if self.current_step != step:
+            print(f"\nStep {step}/4 — {step_name}")
+            self.current_step = step
+        print(f"  → Tool {tool}/{tool_count}: {name}")
+
+        clean_name = "".join(
+            c if c.isalnum() or c in ("-", "_") else "_" for c in name.lower()
+        )
+        while "__" in clean_name:
+            clean_name = clean_name.replace("__", "_")
+        clean_name = clean_name.strip("_")
+
+        log_file = (
             self.run_dir
             / f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
-            / f"tool_{tool:02d}_{name.lower().replace(' ', '_')}.log"
+            / f"tool_{tool:02d}_{clean_name}.log"
         )
+        self.record(
+            log_file,
+            f"Started tool: {name} (Step {step}/4, Tool {tool}/{tool_count})",
+        )
+        return log_file
 
-    def complete_tool(self, step: int, tool: int, tool_count: int, name: str) -> None:
-        print(f"  ✓ Tool {tool}/{tool_count}: {name}")
+    def progress(
+        self,
+        message: str,
+        *,
+        log_file: Path | None = None,
+        stdout: bool = True,
+    ) -> None:
+        """Report a concise scientific progress bullet to stdout and/or tool log."""
+        if stdout:
+            print(f"      • {message}")
+        if log_file:
+            self.record(log_file, message)
+
+    def complete_tool(
+        self,
+        step: int,
+        tool: int,
+        tool_count: int,
+        name: str,
+        details: str | None = None,
+    ) -> None:
+        suffix = f" -> {details}" if details else ""
+        print(f"  ✓ Tool {tool}/{tool_count}: {name}{suffix}")
 
     def complete_step(self, step: int) -> None:
         print(f"✓ Step {step}/4 complete — {STEPS[step - 1]}")
+        self.current_step = None
 
     def record(self, log_file: Path, message: str) -> None:
         self._write(log_file, f"[{datetime.now(UTC).isoformat()}] {message}\n")

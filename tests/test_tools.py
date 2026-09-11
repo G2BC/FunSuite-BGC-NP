@@ -84,8 +84,9 @@ def test_resolve_tools_for_step() -> None:
     # Resolve from comma-separated string
     assert reg.resolve_tools_for_step(step=1, requested="dummy1") == [t1]
 
-    # Resolve from list
-    assert reg.resolve_tools_for_step(step=1, requested=["dummy1"]) == [t1]
+    # Resolve 'all' keyword
+    assert reg.resolve_tools_for_step(step=1, requested="all") == [t1]
+    assert reg.resolve_tools_for_step(step=1, requested=["all"]) == [t1]
 
     # Wrong step raises ValueError
     with pytest.raises(ValueError, match="belongs to Step 2, not Step 1"):

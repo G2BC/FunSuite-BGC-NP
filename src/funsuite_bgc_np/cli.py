@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .annotation import annotate_bgc
+from .base import registry
 from .cassis import (
     bootstrap_cassis,
     prepare_cassis,
@@ -704,6 +705,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mine":
         reporter = PipelineReporter(args.log_dir)
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
+        if len(tool_names) == 1 and tool_names[0] == "all":
+            tool_names = [t.name for t in registry.list_tools(step=1)]
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
@@ -721,6 +724,10 @@ def main(argv: list[str] | None = None) -> int:
             prepare_toucan(reporter=reporter)
         if "cassis" in tool_names or "smips" in tool_names:
             prepare_cassis(reporter=reporter)
+        if "starfish" in tool_names:
+            prepare_starfish(reporter=reporter)
+
+        reporter.complete_initialization()
 
         output_dir = Path(args.output_dir)
         # If running just antiSMASH and user didn't specify a subfolder, keep results/antismash compatibility
@@ -772,6 +779,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
         prepare_antismash(reporter=reporter)
+        reporter.complete_initialization()
         discover_bgcs(
             [args.genome_folder],
             output_dir=Path(args.output_dir),
@@ -790,6 +798,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("fbgm", reporter=reporter, auto_download=False)
         prepare_fbgm(reporter=reporter)
+        reporter.complete_initialization()
         run_fbgm(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -815,6 +824,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("funbgcex", reporter=reporter, auto_download=False)
         prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
+        reporter.complete_initialization()
         run_funbgcex(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -851,6 +861,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("icsbgc", reporter=reporter, auto_download=False)
         prepare_icsbgc(reporter=reporter)
+        reporter.complete_initialization()
         run_icsbgc(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -872,6 +883,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("toucan", reporter=reporter, auto_download=False)
         prepare_toucan(reporter=reporter, classifier=args.classifier)
+        reporter.complete_initialization()
         run_toucan(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -899,6 +911,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("cassis", reporter=reporter, auto_download=False)
         prepare_cassis(reporter=reporter)
+        reporter.complete_initialization()
         run_cassis(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -922,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("smips", reporter=reporter, auto_download=False)
         prepare_cassis(reporter=reporter)
+        reporter.complete_initialization()
         run_smips(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -935,6 +949,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("starfish", reporter=reporter, auto_download=False)
         prepare_starfish(reporter=reporter)
+        reporter.complete_initialization()
         run_starfish(
             args.genome_folder,
             output_dir=Path(args.output_dir),
@@ -959,6 +974,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
         prepare_corefinder(reporter=reporter)
+        reporter.complete_initialization()
         annotate_with_corefinder(
             args.input_path,
             output_dir=Path(args.output_dir),
@@ -985,19 +1001,23 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
         log = reporter.start_tool(2, 2, 2, "FunSuite annotation")
-        reporter.record(log, f"Input: {args.input_dir}\nOutput: {args.output_dir}")
+        reporter.progress(f"Annotating BGC clusters from {args.input_dir}...", log_file=log)
         annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir))
-        reporter.complete_tool(2, 2, 2, "FunSuite annotation")
+        reporter.progress(f"Annotation complete in {args.output_dir}", log_file=log)
+        reporter.complete_tool(2, 2, 2, "FunSuite annotation", details=str(args.output_dir))
         reporter.complete_step(2)
         reporter.close()
 
     elif args.command == "predict":
         reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
         log = reporter.start_tool(4, 1, 1, "Bioactivity prediction")
-        reporter.record(log, f"Input: {args.input_file}\nOutput: {args.output}")
+        reporter.progress(f"Predicting bioactivity targets from {args.input_file}...", log_file=log)
         predict_bioactivity(Path(args.input_file), output_path=Path(args.output))
-        reporter.complete_tool(4, 1, 1, "Bioactivity prediction")
+        reporter.progress(f"Predictions written to {args.output}", log_file=log)
+        reporter.complete_tool(4, 1, 1, "Bioactivity prediction", details=str(args.output))
         reporter.complete_step(4)
         reporter.close()
 

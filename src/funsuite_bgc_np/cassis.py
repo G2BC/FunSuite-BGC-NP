@@ -1404,20 +1404,44 @@ def run_smips(
     output_dir: str | Path = "results/smips",
     evalue_threshold: float = DEFAULT_EVALUE_THRESHOLD,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
     """Execute SMIPS secondary metabolite anchor discovery on a genome."""
-    prepare_cassis(reporter=reporter)
+    prepare_cassis(reporter=None)
     genome_data = parse_genome_inputs(input_path)
-    sample_out = Path(output_dir).expanduser().resolve() / genome_data.sample_name
+    sample_name = genome_data.sample_name
+    sample_out = Path(output_dir).expanduser().resolve() / sample_name
     sample_out.mkdir(parents=True, exist_ok=True)
+    display_name = f"SMIPS ({sample_name})"
 
-    if reporter:
-        reporter.initialization(
-            f"Running SMIPS anchor discovery for sample {genome_data.sample_name}..."
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    if reporter and log_file:
+        reporter.progress(
+            f"Scanning {len(genome_data.all_cds)} CDS across {len(genome_data.records)} contig(s) (E <= {evalue_threshold})",
+            log_file=log_file,
         )
 
     anchors = find_smips_anchors(genome_data, evalue_threshold=evalue_threshold)
+
+    if reporter and log_file:
+        for a in anchors:
+            reporter.record(
+                log_file,
+                f"SMIPS anchor: locus_tag={a.cds.locus_tag}, type={a.backbone_type}, "
+                f"contig={a.cds.contig_id}, span={a.cds.start + 1}-{a.cds.end}, "
+                f"domains={','.join(a.domains)}, evalue={a.evalue:.2e}",
+            )
+        reporter.progress(
+            f"Detected {len(anchors)} secondary metabolite anchor gene(s)",
+            log_file=log_file,
+        )
 
     # Export SMIPS summary
     smips_rows = [
@@ -1453,10 +1477,19 @@ def run_smips(
         for r in smips_rows:
             writer.writerow(r)
 
-    if reporter:
-        reporter.initialization(
-            f"SMIPS: found {len(anchors)} anchor gene(s) across {len(genome_data.records)} contig(s). Results written to {sample_out}"
+    if reporter and log_file:
+        reporter.progress(
+            f"Results exported to {sample_out}",
+            log_file=log_file,
         )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
 
     return sample_out
 
@@ -1468,6 +1501,9 @@ def run_cassis(
     max_frequency: float = DEFAULT_MAX_FREQUENCY,
     evalue_threshold: float = DEFAULT_EVALUE_THRESHOLD,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
     """Execute CASSIS promoter-motif BGC prediction on a genome directory.
@@ -1478,27 +1514,37 @@ def run_cassis(
     sample_name = input_p.name
     sample_out = Path(output_dir).expanduser().resolve() / sample_name
     sample_out.mkdir(parents=True, exist_ok=True)
+    display_name = f"CASSIS ({sample_name})"
 
-    # Pre-flight check (Strictly zero downloads during runtime)
-    prepare_cassis(reporter=reporter)
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
 
-    if reporter:
-        reporter.initialization(f"Parsing genome inputs for sample {sample_name}...")
+    # Pre-flight check (Strictly zero downloads during runtime, verify silently)
+    prepare_cassis(reporter=None)
 
     genome_data = parse_genome_inputs(input_p)
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: {len(genome_data.records)} contig(s), {len(genome_data.all_cds)} CDS features. "
-            "Detecting secondary metabolite anchor genes with SMIPS..."
+    if reporter and log_file:
+        reporter.progress(
+            f"Input: {len(genome_data.records)} contig(s), {len(genome_data.all_cds)} CDS features",
+            log_file=log_file,
         )
 
     anchors = find_smips_anchors(genome_data, evalue_threshold=evalue_threshold)
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: detected {len(anchors)} SMIPS anchor gene(s). "
-            "Extracting promoter sequences and predicting CASSIS motif islands..."
+    if reporter and log_file:
+        for a in anchors:
+            reporter.record(
+                log_file,
+                f"SMIPS anchor: locus_tag={a.cds.locus_tag}, type={a.backbone_type}, "
+                f"contig={a.cds.contig_id}, span={a.cds.start + 1}-{a.cds.end}, "
+                f"domains={','.join(a.domains)}, evalue={a.evalue:.2e}",
+            )
+        reporter.progress(
+            f"SMIPS anchor detection: {len(anchors)} anchor gene(s) found",
+            log_file=log_file,
         )
 
     all_clusters: list[CASSISCluster] = []
@@ -1538,10 +1584,17 @@ def run_cassis(
     for idx, c in enumerate(all_clusters, start=1):
         c.cluster_id = f"{sample_name}_cassis_cluster_{idx:03d}"
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: delimited {len(all_clusters)} BGC cluster(s) with CASSIS. "
-            f"Exporting cluster artifacts to {sample_out}..."
+    if reporter and log_file:
+        for c in all_clusters:
+            reporter.record(
+                log_file,
+                f"CASSIS cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
+                f"genes={len(c.cds_features)}, anchor={c.anchor_gene} ({c.anchor_type}), "
+                f"motif={c.motif_consensus or 'none'}, score={c.score:.3f}",
+            )
+        reporter.progress(
+            f"CASSIS motif prediction: delimited {len(all_clusters)} BGC cluster(s)",
+            log_file=log_file,
         )
 
     export_cassis_artifacts(
@@ -1550,6 +1603,20 @@ def run_cassis(
         genome_data=genome_data,
         output_dir=sample_out,
     )
+
+    if reporter and log_file:
+        reporter.progress(
+            f"Exported cluster artifacts to {sample_out}",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
 
     return sample_out
 
@@ -1587,6 +1654,9 @@ class CASSISTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path,
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         gap_length = kwargs.get(
@@ -1605,6 +1675,9 @@ class CASSISTool(BaseTool):
             max_frequency=max_frequency,
             evalue_threshold=evalue_threshold,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 
@@ -1642,6 +1715,9 @@ class SMIPSTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path,
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         evalue_threshold = kwargs.get(
@@ -1655,6 +1731,9 @@ class SMIPSTool(BaseTool):
             output_dir=output_dir,
             evalue_threshold=evalue_threshold,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 

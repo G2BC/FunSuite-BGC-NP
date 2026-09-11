@@ -1131,6 +1131,9 @@ def run_toucan(
     successive: int = DEFAULT_SUCCESSIVE,
     min_genes: int = DEFAULT_MIN_GENES_PER_CLUSTER,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
     """Execute TOUCAN supervised BGC discovery on a genome directory.
@@ -1141,9 +1144,15 @@ def run_toucan(
     sample_name = input_p.name
     sample_out = Path(output_dir).expanduser().resolve() / sample_name
     sample_out.mkdir(parents=True, exist_ok=True)
+    display_name = f"TOUCAN ({sample_name})"
 
-    # Pre-flight check (Strictly zero downloads during runtime)
-    prepare_toucan(reporter=reporter, classifier=classifier)
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    # Pre-flight check (Strictly zero downloads during runtime, verify silently)
+    prepare_toucan(reporter=None, classifier=classifier)
 
     model_path = get_toucan_model_path(classifier)
     vocab_path = get_toucan_vocab_path()
@@ -1151,9 +1160,6 @@ def run_toucan(
 
     if not model_path or not vocab_path or not pfam_path:
         raise RuntimeError("TOUCAN assets missing after prepare_toucan check.")
-
-    if reporter:
-        reporter.initialization(f"Parsing genome inputs for sample {sample_name}...")
 
     genome_data = parse_genome_inputs(input_p)
 
@@ -1164,10 +1170,14 @@ def run_toucan(
             if cds.translation:
                 all_proteins.append((cds.id, cds.translation))
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: {len(genome_data.contigs)} contig(s), {len(all_proteins)} protein(s). "
-            f"Running Pfam domain profiling with PyHMMER against {pfam_path.name}..."
+    if reporter and log_file:
+        reporter.progress(
+            f"Input: {len(genome_data.contigs)} contig(s), {len(all_proteins)} protein(s)",
+            log_file=log_file,
+        )
+        reporter.progress(
+            f"Pfam profiling with PyHMMER against {pfam_path.name}...",
+            log_file=log_file,
         )
 
     protein_domains = run_pfam_annotation(
@@ -1175,6 +1185,12 @@ def run_toucan(
         hmm_path=pfam_path,
         evalue_threshold=kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD),
     )
+
+    if reporter and log_file:
+        reporter.record(
+            log_file,
+            f"Pfam annotation completed: {len(protein_domains)} proteins mapped to domain architectures",
+        )
 
     # Process each contig with sliding windows and scoring
     all_clusters: list[TOUCANCluster] = []
@@ -1221,11 +1237,29 @@ def run_toucan(
     for i, cluster in enumerate(all_clusters, start=1):
         cluster.cluster_id = f"{sample_name}_toucan_cluster_{i:03d}"
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: detected {len(all_clusters)} BGC cluster(s) using TOUCAN ({classifier}). "
-            f"Exporting cluster artifacts to {sample_out}..."
+    if reporter and log_file:
+        for c in all_clusters:
+            reporter.record(
+                log_file,
+                f"TOUCAN cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
+                f"genes={len(c.genes)}, score={c.score:.3f}",
+            )
+        reporter.progress(
+            f"TOUCAN: detected {len(all_clusters)} BGC cluster(s) ({classifier})",
+            log_file=log_file,
         )
+        reporter.progress(
+            f"Exported cluster artifacts to {sample_out}",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
 
     export_toucan_clusters(
         clusters=all_clusters,
@@ -1256,17 +1290,26 @@ class TOUCANTool(BaseTool):
     def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
         return bootstrap_toucan(reporter=reporter)
 
+    def prepare(self, reporter: PipelineReporter | None = None) -> None:
+        prepare_toucan(reporter=reporter)
+
     def run(
         self,
         input_path: str | Path,
         output_dir: str | Path,
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         return run_toucan(
             input_path=input_path,
             output_dir=output_dir,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 

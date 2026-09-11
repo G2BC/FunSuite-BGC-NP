@@ -247,6 +247,10 @@ def annotate_with_corefinder(
     corefinder_script: str | Path | None = None,
     model_dir: str | Path | None = None,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 2,
+    **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region.
 
@@ -263,7 +267,18 @@ def annotate_with_corefinder(
         else bootstrap_corefinder(reporter=reporter)[1]
     )
 
-    tool_log = reporter.start_tool(2, 1, 2, "CoreFinder") if reporter else None
+    display_name = "CoreFinder"
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(2, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    if reporter and log_file:
+        reporter.progress(
+            f"Model: {resolved_model.name} | Input clusters: {len(inputs)} GenBank file(s)",
+            log_file=log_file,
+        )
+
     rows: list[tuple[str, str]] = []
     for source in inputs:
         command = [
@@ -291,9 +306,9 @@ def annotate_with_corefinder(
         # PyTorch and Conda's scientific stack can load separate libomp copies on macOS.
         # Keep this compatibility setting isolated to the CoreFinder child process.
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
-        if reporter:
+        if reporter and log_file:
             reporter.run_command(
-                command, log_file=tool_log, cwd=script.parent, env=environment
+                command, log_file=log_file, cwd=script.parent, env=environment
             )
         else:
             subprocess.run(command, check=True, cwd=script.parent, env=environment)
@@ -304,8 +319,15 @@ def annotate_with_corefinder(
             )
         rows.append((str(source), str(output_file)))
 
-    if reporter:
-        reporter.complete_tool(2, 1, 2, "CoreFinder")
+    if reporter and log_file:
+        reporter.progress(
+            f"CoreFinder: annotated {len(rows)} BGC cluster(s) with deep learning embeddings",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                2, tool_idx, total_tools, display_name, details=str(output_path)
+            )
 
     manifest = output_path / "manifest.tsv"
     with manifest.open("w", newline="") as handle:
@@ -348,6 +370,9 @@ class CoreFinderTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path = "results/corefinder",
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 2,
         **kwargs: Any,
     ) -> Path:
         return annotate_with_corefinder(
@@ -356,6 +381,10 @@ class CoreFinderTool(BaseTool):
             corefinder_script=kwargs.get("corefinder_script"),
             model_dir=kwargs.get("model_dir"),
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
+            **kwargs,
         )
 
 

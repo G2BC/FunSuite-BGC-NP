@@ -7,6 +7,7 @@ from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.mining import (
     GenomeInputs,
     check_antismash_databases,
+    discover_bgcs,
     prepare_antismash,
     resolve_genome_inputs,
     run_antismash,
@@ -355,3 +356,137 @@ def test_antismash_cli_annotation_options() -> None:
     assert args_mine.antismash_annotation_profile == "minimal"
     assert args_mine.antismash_fullhmmer is True
     assert args_mine.antismash_no_clusterblast is True
+
+
+def test_run_antismash_accepts_arbitrary_kwargs(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        # Should not raise TypeError when tool-agnostic or other tool kwargs are passed
+        result = run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            cassis_gap_length=2,
+            cassis_max_frequency=0.01,
+            starfish_evalue=1e-4,
+            funbgcex_mode="all",
+        )
+
+    assert result == tmp_path / "results" / tmp_path.name
+    run.assert_called_once()
+
+
+def test_discover_bgcs_forwards_tool_kwargs(tmp_path: Path) -> None:
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        discover_bgcs(
+            [sample_dir],
+            output_dir=tmp_path / "results",
+            cpus=4,
+            tools=["antismash"],
+            cassis_gap_length=2,
+            cassis_max_frequency=0.01,
+            starfish_evalue=1e-4,
+            funbgcex_mode="all",
+        )
+
+    run.assert_called_once()
+
+
+def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) -> None:
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+
+    from funsuite_bgc_np.base import BaseTool, registry
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    class MockToolA(BaseTool):
+        name = "mocka"
+        step = 1
+        step_name = "BGC Identification"
+        description = "Mock Tool A"
+
+        def check_dependencies(self) -> bool:
+            return True
+
+        def bootstrap(self, reporter=None):
+            pass
+
+        def run(self, input_path, output_dir, reporter=None, log_file=None, **kwargs):
+            if reporter and log_file:
+                reporter.progress("MockToolA analyzed contigs", log_file=log_file)
+            out = Path(output_dir) / Path(input_path).name
+            out.mkdir(parents=True, exist_ok=True)
+            return out
+
+    class MockToolB(BaseTool):
+        name = "mockb"
+        step = 1
+        step_name = "BGC Identification"
+        description = "Mock Tool B"
+
+        def check_dependencies(self) -> bool:
+            return True
+
+        def bootstrap(self, reporter=None):
+            pass
+
+        def run(self, input_path, output_dir, reporter=None, log_file=None, **kwargs):
+            if reporter and log_file:
+                reporter.progress("MockToolB detected anchors", log_file=log_file)
+            out = Path(output_dir) / Path(input_path).name
+            out.mkdir(parents=True, exist_ok=True)
+            return out
+
+    registry.register(MockToolA())
+    registry.register(MockToolB())
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    reporter.initialization("Verified mock tools")
+    reporter.complete_initialization()
+
+    res = discover_bgcs(
+        [sample_dir],
+        output_dir=tmp_path / "results",
+        tools=["mocka", "mockb"],
+        reporter=reporter,
+    )
+
+    reporter.complete_step(1)
+    reporter.close()
+
+    assert "mocka" in res
+    assert "mockb" in res
+
+    # Check that initialization log has NO tool progress
+    init_content = reporter.initialization_log.read_text()
+    assert "Verified mock tools" in init_content
+    assert "MockToolA analyzed contigs" not in init_content
+    assert "MockToolB detected anchors" not in init_content
+
+    # Check that tool log files were created separately
+    step1_dir = reporter.run_dir / "step_01_bgc_identification"
+    assert step1_dir.is_dir()
+    tool_logs = list(step1_dir.glob("tool_*.log"))
+    assert len(tool_logs) == 2
+
+    log_a = next(f for f in tool_logs if "mocka" in f.name)
+    log_b = next(f for f in tool_logs if "mockb" in f.name)
+
+    assert "MockToolA analyzed contigs" in log_a.read_text()
+    assert "MockToolB detected anchors" not in log_a.read_text()
+
+    assert "MockToolB detected anchors" in log_b.read_text()
+    assert "MockToolA analyzed contigs" not in log_b.read_text()
+

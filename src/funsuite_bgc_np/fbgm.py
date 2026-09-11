@@ -340,26 +340,29 @@ def is_fbgm_complete(output_dir: Path) -> bool:
 def run_fbgm(
     input_path: str | Path,
     output_dir: str | Path = "results/fbgm",
-    *,
     fbgm_script: str | Path | None = None,
     pred_score_top_ratio: float | None = 0.01,
     pred_score_threshold: float | None = None,
     n_submodel: int = 16,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
+    **kwargs: Any,
 ) -> Path:
-    """Run f-BGM on a single genome folder.
+    """Execute f-BGM on a genome folder, generating putative BGC predictions.
 
-    f-BGM utilizes deep learning (f-DLC with self-attention) and protein language model
-    embeddings (f-ESM2) to identify fungal secondary metabolism gene clusters and core enzymes.
-
-    Parameters:
-        input_path: Genome directory containing either a GenBank file or a FASTA + GFF3 pair.
-        output_dir: Destination directory for f-BGM outputs.
-        fbgm_script: Optional path override to f-bgm.py script.
-        pred_score_top_ratio: Ratio of top-scoring predictions to retain as putative clusters (default: 0.01).
-        pred_score_threshold: Absolute confidence score threshold (overrides pred_score_top_ratio if set).
-        n_submodel: Number of ensemble submodels to evaluate (default: 16).
-        reporter: PipelineReporter instance for structured run logging.
+    Args:
+        input_path: Path to directory containing GenBank file or FASTA/GFF pair.
+        output_dir: Root output directory (sample subfolder will be created).
+        fbgm_script: Path to f-BGM main.py (auto-discovered if None).
+        pred_score_top_ratio: Top ratio threshold for prediction score.
+        pred_score_threshold: Direct threshold for prediction score.
+        n_submodel: Number of submodels to use (default: 16).
+        reporter: Pipeline reporter instance.
+        log_file: Dedicated tool log file.
+        tool_idx: Tool index in the execution sequence.
+        total_tools: Total number of tools to run.
 
     Returns:
         Path to the sample output directory containing 'putative_BGC.csv' and 'putative_BGC_detail/'.
@@ -372,13 +375,28 @@ def run_fbgm(
     output_root = Path(output_dir).expanduser().resolve()
     sample_name = resolved_input.name
     sample_output = output_root / sample_name
+    display_name = f"f-BGM ({sample_name})"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
 
     # Idempotency check: reuse complete runs
     if is_fbgm_complete(sample_output):
-        if reporter:
-            log = reporter.start_tool(1, 2, 2, "f-BGM")
-            reporter.record(log, f"Reused completed f-BGM output: {sample_output}")
-            reporter.complete_tool(1, 2, 2, "f-BGM")
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed f-BGM output: {sample_output}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_output),
+                )
         return sample_output
 
     script = find_fbgm_script(fbgm_script)
@@ -454,10 +472,12 @@ def run_fbgm(
         except OSError:
             pass
 
-    if reporter:
-        log = reporter.start_tool(1, 2, 2, "f-BGM")
-        reporter.run_command(command, log_file=log, cwd=script.parent, env=environment)
-        reporter.complete_tool(1, 2, 2, "f-BGM")
+    if reporter and log_file:
+        reporter.progress(
+            f"Model: deep learning BGC predictor (submodels: {n_submodel}) | Input: {genome_file.name}",
+            log_file=log_file,
+        )
+        reporter.run_command(command, log_file=log_file, cwd=script.parent, env=environment)
     else:
         subprocess.run(command, check=True, cwd=script.parent, env=environment)
 
@@ -468,8 +488,14 @@ def run_fbgm(
 
     # Expose convenience symlink / copy at sample_output root
     csv_candidates = sorted(sample_output.glob("prediction_result/*/putative_BGC.csv"))
+    num_bgcs = 0
     if csv_candidates:
         latest_csv = csv_candidates[-1]
+        try:
+            with open(latest_csv, encoding="utf-8") as fh:
+                num_bgcs = max(0, sum(1 for line in fh if line.strip()) - 1)
+        except OSError:
+            num_bgcs = 0
         top_csv = sample_output / "putative_BGC.csv"
         if not top_csv.exists():
             try:
@@ -483,6 +509,20 @@ def run_fbgm(
                 os.symlink(detail_dir, top_detail)
             except OSError:
                 pass
+
+    if reporter and log_file:
+        reporter.progress(
+            f"f-BGM: identified {num_bgcs} putative BGC cluster(s)",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_output),
+            )
 
     return sample_output
 
@@ -525,16 +565,23 @@ class FBGMTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path = "results/fbgm",
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         return run_fbgm(
             input_path,
             output_dir=output_dir,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             fbgm_script=kwargs.get("fbgm_script"),
             pred_score_top_ratio=kwargs.get("pred_score_top_ratio", 0.01),
             pred_score_threshold=kwargs.get("pred_score_threshold"),
             n_submodel=kwargs.get("n_submodel", 16),
+            **kwargs,
         )
 
 

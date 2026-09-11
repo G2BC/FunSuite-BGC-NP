@@ -154,6 +154,9 @@ def run_antismash(
     output_dir: str | Path = "results/antismash",
     cpus: int = 8,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     annotation_profile: str = "comprehensive",
     fullhmmer: bool = False,
     clusterblast: bool = True,
@@ -165,6 +168,7 @@ def run_antismash(
     pfam2go: bool = True,
     cc_mibig: bool = True,
     extra_args: list[str] | None = None,
+    **kwargs: Any,
 ) -> Path:
     """Run antiSMASH from the active Bioconda environment with automated annotation.
 
@@ -185,16 +189,31 @@ def run_antismash(
     output_path = Path(output_dir).expanduser().resolve()
     sample_name = resolved_input.name
     sample_output = output_path / sample_name
+    display_name = f"antiSMASH ({sample_name})"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
 
     # antiSMASH refuses to overwrite non-empty result directories, so completed
     # results are reused to make repeated pipeline commands idempotent.
     if (sample_output / "index.html").is_file() and any(
         sample_output.glob("*.region*.gbk")
     ):
-        if reporter:
-            log = reporter.start_tool(1, 1, 1, "antiSMASH")
-            reporter.record(log, f"Reused completed antiSMASH output: {sample_output}")
-            reporter.complete_tool(1, 1, 1, "antiSMASH")
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed antiSMASH output: {sample_output}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_output),
+                )
         return sample_output
     if sample_output.exists() and any(sample_output.iterdir()):
         raise RuntimeError(
@@ -268,10 +287,26 @@ def run_antismash(
     if bin_dir not in env.get("PATH", "").split(os.pathsep):
         env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
 
-    if reporter:
-        log = reporter.start_tool(1, 1, 1, "antiSMASH")
-        reporter.run_command(command, log_file=log, env=env)
-        reporter.complete_tool(1, 1, 1, "antiSMASH")
+    if reporter and log_file:
+        reporter.progress(
+            f"Profile: {profile} | Input: {genome_file.name}",
+            log_file=log_file,
+        )
+        reporter.run_command(command, log_file=log_file, env=env)
+
+        region_files = sorted(sample_output.glob("*.region*.gbk"))
+        reporter.progress(
+            f"Identified {len(region_files)} BGC region(s) with automated annotations",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_output),
+            )
     else:
         subprocess.run(command, env=env, check=True)
     return sample_output
@@ -310,11 +345,21 @@ class AntiSMASHTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path = "results/antismash",
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         cpus = kwargs.pop("cpus", 8)
         return run_antismash(
-            input_path, output_dir=output_dir, cpus=cpus, reporter=reporter, **kwargs
+            input_path,
+            output_dir=output_dir,
+            cpus=cpus,
+            reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
+            **kwargs,
         )
 
 
@@ -367,6 +412,8 @@ def discover_bgcs(
     tool_objects = registry.resolve_tools_for_step(
         step=1, requested=tools, default=["antismash"]
     )
+    total_tools = len(tool_objects) * len(genomes)
+    tool_counter = 0
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
 
     for tool in tool_objects:
@@ -377,14 +424,43 @@ def discover_bgcs(
             tool_out = output_path / tool.name if len(tool_objects) > 1 else output_path
 
         for genome in genomes:
+            tool_counter += 1
+            sample_name = Path(genome).name
+            display_name = (
+                f"{tool.name.upper()} ({sample_name})"
+                if len(genomes) > 1 or len(tool_objects) > 1
+                else tool.name.upper()
+            )
+
+            log_file = None
+            if reporter:
+                log_file = reporter.start_tool(
+                    step=1,
+                    tool=tool_counter,
+                    tool_count=total_tools,
+                    name=display_name,
+                )
+
             result_dir = tool.run(
                 Path(genome).expanduser(),
                 output_dir=tool_out,
                 reporter=reporter,
+                log_file=log_file,
+                tool_idx=tool_counter,
+                total_tools=total_tools,
                 cpus=cpus,
                 **kwargs,
             )
             results[tool.name].append(result_dir)
+
+            if reporter and log_file:
+                reporter.complete_tool(
+                    step=1,
+                    tool=tool_counter,
+                    tool_count=total_tools,
+                    name=display_name,
+                    details=str(result_dir),
+                )
 
     if len(tool_objects) == 1:
         return results[tool_objects[0].name]

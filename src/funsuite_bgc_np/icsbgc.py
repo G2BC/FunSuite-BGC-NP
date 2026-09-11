@@ -1019,6 +1019,9 @@ def run_icsbgc(
     output_dir: str | Path = "results/icsbgc",
     evalue_threshold: float = DEFAULT_EVALUE_THRESHOLD,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **_kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
@@ -1034,30 +1037,47 @@ def run_icsbgc(
     out_root = Path(output_dir).expanduser().resolve()
     sample_name = genome_path.name if genome_path.is_dir() else genome_path.stem
     sample_out = out_root if out_root.name == sample_name else out_root / sample_name
+    display_name = f"ICS-BGC ({sample_name})"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
 
     # Idempotent re-run guard: reuse existing completed results
     if is_icsbgc_complete(sample_out, sample_name):
-        if reporter:
-            reporter.initialization(f"Reusing existing ICS BGC results in {sample_out}")
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed ICS BGC results in {sample_out}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
         return sample_out
 
     sample_out.mkdir(parents=True, exist_ok=True)
-    prepare_icsbgc(reporter=reporter)
+    prepare_icsbgc(reporter=None)
 
     assets = icsbgc_assets_dir()
     hmm_path = assets / "PF05141.hmm"
     biosyn_set = load_biosynthetic_pfams()
 
-    if reporter:
-        reporter.initialization(
-            f"Parsing genome sequence and annotations for sample {sample_name}"
-        )
-
     genome_data = parse_genome_inputs(genome_path)
 
-    if reporter:
-        reporter.initialization(
-            f"Scanning {len(genome_data.all_cds)} CDS features against {PF05141_ACCESSION} HMM (E <= {evalue_threshold})"
+    if reporter and log_file:
+        reporter.progress(
+            f"Input: {len(genome_data.records)} contig(s), {len(genome_data.all_cds)} CDS features",
+            log_file=log_file,
+        )
+        reporter.progress(
+            f"Scanning against {PF05141_ACCESSION} HMM (E <= {evalue_threshold})...",
+            log_file=log_file,
         )
 
     hits = find_ics_anchors(
@@ -1065,10 +1085,19 @@ def run_icsbgc(
     )
 
     if not hits:
-        if reporter:
-            reporter.initialization(
-                f"Sample {sample_name}: 0 isocyanide synthase (ICS) BGCs detected."
+        if reporter and log_file:
+            reporter.progress(
+                "0 isocyanide synthase (ICS) BGCs detected",
+                log_file=log_file,
             )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
         tsv_out = sample_out / f"{sample_name}_ics_summary.tsv"
         with open(tsv_out, "w", encoding="utf-8") as fh:
             fh.write(
@@ -1079,9 +1108,16 @@ def run_icsbgc(
             json.dump([], fh, indent=2)
         return sample_out
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: detected {len(hits)} candidate ICS anchor enzyme(s). Predicting cluster boundaries..."
+    if reporter and log_file:
+        for h in hits:
+            reporter.record(
+                log_file,
+                f"ICS anchor hit: locus_tag={h.cds.locus_tag}, protein_id={h.cds.protein_id}, "
+                f"contig={h.cds.contig_id}, score={h.score:.1f}, evalue={h.evalue:.2e}",
+            )
+        reporter.progress(
+            f"Detected {len(hits)} candidate ICS anchor enzyme(s). Predicting cluster boundaries...",
+            log_file=log_file,
         )
 
     clusters = predict_ics_clusters(genome_data, hits=hits, output_dir=sample_out)
@@ -1093,10 +1129,29 @@ def run_icsbgc(
         biosynthetic_pfams=biosyn_set,
     )
 
-    if reporter:
-        reporter.initialization(
-            f"Sample {sample_name}: successfully generated {len(clusters)} ICS BGC cluster artifact(s) in {sample_out}"
+    if reporter and log_file:
+        for c in clusters:
+            reporter.record(
+                log_file,
+                f"ICS cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
+                f"method={c.method}, genes={len(c.cds_features)}",
+            )
+        reporter.progress(
+            f"ICS-BGC: successfully generated {len(clusters)} ICS BGC cluster artifact(s)",
+            log_file=log_file,
         )
+        reporter.progress(
+            f"Exported cluster artifacts to {sample_out}",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
 
     return sample_out
 
@@ -1121,11 +1176,17 @@ class ICSBGCTool(BaseTool):
     def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
         return bootstrap_icsbgc(reporter=reporter)
 
+    def prepare(self, reporter: PipelineReporter | None = None) -> None:
+        prepare_icsbgc(reporter=reporter)
+
     def run(
         self,
         input_path: str | Path,
         output_dir: str | Path,
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         evalue = kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD)
@@ -1134,6 +1195,9 @@ class ICSBGCTool(BaseTool):
             output_dir=output_dir,
             evalue_threshold=evalue,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 

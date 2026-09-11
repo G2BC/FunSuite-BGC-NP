@@ -315,6 +315,9 @@ def run_funbgcex(
     csv: bool = True,
     reporter: PipelineReporter | None = None,
     auto_download: bool = False,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
     """Run FunBGCeX on a genome input directory.
@@ -322,45 +325,36 @@ def run_funbgcex(
     FunBGCeX extracts fungal secondary metabolite BGCs by searching for core enzymes
     and cluster-correlated genes using profile HMMs and DIAMOND alignments against the
     manually curated FunBGCs database.
-
-    Parameters:
-        genome_folder: Directory containing the input genome GenBank file (.gbff, .gbk, .genbank).
-        output_dir: Destination directory for FunBGCeX outputs.
-        funbgcex_script: Optional path override to funbgcex executable or main.py.
-        mode: Extraction mode ('all', 'ripps', 'target', 'pfam', 'sre', 'human'). Default: 'all'.
-        fasta: Path to target protein FASTA file (required in 'target' mode).
-        pfam: Name of specific Pfam domain (required in 'pfam' mode).
-        gap: Maximum allowed nucleotide distance between adjacent cluster genes with no correlation. Default: 2500.
-        bgc_gap: Maximum allowed nucleotide distance between genes with weak correlation. Default: 15000.
-        min_length: Minimum protein length considered for biosynthetic enzyme detection. Default: 200.
-        num_checked: Number of genes checked flanking each core gene. Default: 20.
-        min_identity: Minimum sequence identity (%) for duplicated fungal protein detection. Default: 50.
-        additional_genes: Additional flanking genes to include outside predicted cluster. Default: 0.
-        no_core: Allow extraction of clusters lacking a standard core enzyme (target/pfam modes only).
-        no_usty: Allow extraction of RiPP BGCs lacking a UstY homologue.
-        no_kexb: Allow extraction of RiPP BGCs lacking precursor peptides with KexB cleavage sites.
-        workers: Number of concurrent worker processes. Default: 1.
-        csv: Produce analysis summary CSV files in addition to GenBank files. Default: True.
-        reporter: PipelineReporter instance for structured run logging.
-        auto_download: Unused at runtime; all assets must be pre-configured during installation.
-
-    Returns:
-        Path to the sample output directory containing 'allBGCs.csv', 'allBGCs.html', and 'all_clusters/'.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
     base_out = Path(output_dir).expanduser().resolve()
     sample_name = genome_path.name
     sample_out = base_out if base_out.name == sample_name else base_out / sample_name
+    display_name = f"FunBGCeX ({sample_name})"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
 
     if is_funbgcex_complete(sample_out):
-        if reporter:
-            reporter.initialization(
-                f"Reusing existing FunBGCeX results in {sample_out}"
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed FunBGCeX results in {sample_out}",
+                log_file=log_file,
             )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
         return sample_out
 
-    # Pre-flight check: verification only (no background downloads)
-    cmd_base = prepare_funbgcex(reporter=reporter, explicit_path=funbgcex_script)
+    # Pre-flight check: verification only (silent at runtime)
+    cmd_base = prepare_funbgcex(reporter=None, explicit_path=funbgcex_script)
 
     sample_out.mkdir(parents=True, exist_ok=True)
     staging_dir = sample_out / "_staged_gbk"
@@ -401,12 +395,15 @@ def run_funbgcex(
         if csv:
             command.append("--csv")
 
-        log = sample_out / f"{sample_name}.log"
-        if reporter:
-            reporter.initialization(f"Running FunBGCeX for sample {sample_name}")
-            reporter.run_command(command, log_file=log, cwd=sample_out)
+        cmd_log = log_file or (sample_out / f"{sample_name}.log")
+        if reporter and log_file:
+            reporter.progress(
+                f"Mode: {mode} | Staged input: {clean_input_dir.name}",
+                log_file=log_file,
+            )
+            reporter.run_command(command, log_file=cmd_log, cwd=sample_out)
         else:
-            with log.open("w", encoding="utf-8") as fh:
+            with cmd_log.open("w", encoding="utf-8") as fh:
                 subprocess.run(
                     command,
                     stdout=fh,
@@ -414,6 +411,29 @@ def run_funbgcex(
                     check=True,
                     cwd=sample_out,
                 )
+
+    bgc_count = 0
+    csv_file = sample_out / "allBGCs.csv"
+    if csv_file.is_file():
+        try:
+            with open(csv_file, encoding="utf-8") as fh:
+                bgc_count = max(0, sum(1 for line in fh if line.strip()) - 1)
+        except OSError:
+            bgc_count = 0
+
+    if reporter and log_file:
+        reporter.progress(
+            f"FunBGCeX: identified {bgc_count} BGC cluster(s)",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
 
     return sample_out
 
@@ -440,17 +460,26 @@ class FunBGCeXTool(BaseTool):
     def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
         return bootstrap_funbgcex(reporter=reporter)
 
+    def prepare(self, reporter: PipelineReporter | None = None) -> None:
+        prepare_funbgcex(reporter=reporter)
+
     def run(
         self,
         input_path: str | Path,
         output_dir: str | Path,
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         return run_funbgcex(
             genome_folder=input_path,
             output_dir=output_dir,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 

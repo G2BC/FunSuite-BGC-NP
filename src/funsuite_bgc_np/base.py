@@ -79,12 +79,16 @@ class ToolRegistry:
             if default is not None:
                 tool_names = default
             else:
-                step_tools = self.list_tools(step=step)
-                return step_tools
+                return self.list_tools(step=step)
         elif isinstance(requested, str):
+            if requested.strip().lower() == "all":
+                return self.list_tools(step=step)
             tool_names = [t.strip() for t in requested.split(",") if t.strip()]
         else:
             tool_names = requested
+
+        if len(tool_names) == 1 and str(tool_names[0]).lower() == "all":
+            return self.list_tools(step=step)
 
         tools: list[BaseTool] = []
         for name in tool_names:

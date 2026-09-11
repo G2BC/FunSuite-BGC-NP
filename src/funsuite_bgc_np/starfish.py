@@ -1330,13 +1330,12 @@ def run_starfish(
     min_dr: int = DEFAULT_MIN_DR_LEN,
     max_dr: int = DEFAULT_MAX_DR_LEN,
     reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+    tool_idx: int = 1,
+    total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
-    """Run Starfish BGC and giant mobile element mining on a genome.
-
-    Mandatory Rule:
-    Only pre-flight verification is performed; no network downloads occur.
-    """
+    """Execute Starfish giant mobile element & cargo BGC mining."""
     verify_starfish_dependencies()
 
     in_path = Path(input_path).expanduser().resolve()
@@ -1345,18 +1344,24 @@ def run_starfish(
     if sample_out.name != sample_name:
         sample_out = sample_out / sample_name
     sample_out.mkdir(parents=True, exist_ok=True)
+    display_name = f"Starfish ({sample_name})"
 
-    log_file = None
-    if reporter:
-        log_file = reporter.start_tool(1, 1, 1, "Starfish")
-        reporter.initialization(
-            f"Running Starfish on {sample_name}: evalue={evalue}, cargo_window={cargo_window}bp"
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    if reporter and log_file:
+        reporter.progress(
+            f"Scanning {sample_name}: evalue={evalue}, cargo_window={cargo_window}bp",
+            log_file=log_file,
         )
 
     genome_data = parse_genome_inputs(in_path)
-    if reporter:
-        reporter.initialization(
-            f"Parsed {len(genome_data.records)} contigs, {len(genome_data.all_cds)} CDS features from {sample_name}"
+    if reporter and log_file:
+        reporter.progress(
+            f"Input: {len(genome_data.records)} contig(s), {len(genome_data.all_cds)} CDS features",
+            log_file=log_file,
         )
 
     elements = predict_starships(
@@ -1367,19 +1372,37 @@ def run_starfish(
         max_dr_len=max_dr,
     )
 
+    if reporter and log_file:
+        for el in elements:
+            reporter.record(
+                log_file,
+                f"Starship element: id={el.element_id}, contig={el.contig}, span={el.start + 1}-{el.end}, "
+                f"captain={el.captain_locus_tag}, cargo_genes={len(el.cargo_cds)}, DR={el.target_site_dr or 'none'}",
+            )
+
     export_starship_clusters(
         elements=elements,
         genome_data=genome_data,
         output_dir=sample_out,
     )
 
-    msg = f"Starfish completed: identified {len(elements)} Starship elements & cargo BGCs in {sample_name}"
-    if reporter:
-        reporter.initialization(msg)
-        if log_file:
-            reporter.complete_tool(1, 1, 1, "Starfish")
+    if reporter and log_file:
+        reporter.progress(
+            f"Starfish: identified {len(elements)} Starship element(s) with cargo BGCs",
+            log_file=log_file,
+        )
+        if own_tool_lifecycle:
+            reporter.complete_tool(
+                1,
+                tool_idx,
+                total_tools,
+                display_name,
+                details=str(sample_out),
+            )
     else:
-        print(f"  ➜ {msg}")
+        print(
+            f"  ➜ Starfish completed: identified {len(elements)} Starship elements & cargo BGCs in {sample_name}"
+        )
 
     return sample_out
 
@@ -1409,6 +1432,9 @@ class StarfishTool(BaseTool):
         input_path: str | Path,
         output_dir: str | Path = "results/starfish",
         reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        tool_idx: int = 1,
+        total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
         evalue = float(kwargs.get("evalue", DEFAULT_EVALUE_THRESHOLD))
@@ -1426,6 +1452,9 @@ class StarfishTool(BaseTool):
             min_dr=min_dr,
             max_dr=max_dr,
             reporter=reporter,
+            log_file=log_file,
+            tool_idx=tool_idx,
+            total_tools=total_tools,
             **kwargs,
         )
 
