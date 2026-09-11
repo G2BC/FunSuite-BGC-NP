@@ -378,6 +378,7 @@ def discover_bgcs(
     cpus: int = 8,
     tools: list[str] | str | None = None,
     reporter: PipelineReporter | None = None,
+    consolidate: bool = True,
     **kwargs: Any,
 ) -> list[Path] | dict[str, list[Path]]:
     """Run Step 1 BGC mining tools for a collection of genome folders.
@@ -471,6 +472,26 @@ def discover_bgcs(
                     name=display_name,
                     details=str(result_dir),
                 )
+
+    # Automatic Step 1 Consensus Merging (Consolidate Stage)
+    if consolidate:
+        from .consolidation import consolidate_sample
+
+        for genome in genomes:
+            sample_name = extract_sample_name(genome)
+            sample_root = (
+                output_path if output_path.name == sample_name else output_path / sample_name
+            )
+            if sample_root.is_dir():
+                try:
+                    consolidate_sample(
+                        sample_dir=sample_root,
+                        assembly_path=genome,
+                        reporter=reporter,
+                    )
+                except (RuntimeError, ValueError, KeyError, OSError) as exc:
+                    if reporter:
+                        reporter.warn(f"Consolidation failed for sample {sample_name}: {exc}")
 
     if len(tool_objects) == 1:
         return results[tool_objects[0].name]

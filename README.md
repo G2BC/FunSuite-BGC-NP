@@ -92,6 +92,10 @@ For each execution, the pipeline creates **only one result folder named after th
 ```text
 results/
 └── <sample>/                   # Single result folder named after the input sample
+     ├── consolidated/          # Step 1 Consensus Merged database (JSON, TSV, GFF3)
+     │   ├── fungi_bgc_consolidated.json
+     │   ├── fungi_bgc_consolidated.tsv
+     │   └── fungi_bgc_consolidated.gff3
      ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
      ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries
      ├── fbgm/                  # f-BGM deep learning predictions & putative_BGC.csv
@@ -188,14 +192,17 @@ funsuite --help
 
 ### Step 1: BGC Identification & Annotation (BGC Mining)
 
-Run all Step 1 tools together or select specific tools:
+Run all Step 1 tools together or select specific tools. By default, **Consensus Consolidation (`mine-consolidate`) runs automatically** when mining completes across tools:
 
 ```bash
-# Run all Step 1 tools in canonical order on a genome directory
+# Run all Step 1 tools in canonical order with automatic consensus consolidation
 funsuite mine data/genomes/NC_007194.1 --tools all --output-dir results
 
 # Run selected Step 1 tools
 funsuite mine data/genomes/NC_007194.1 --tools antismash,corefinder,toucan --output-dir results
+
+# Skip automatic consensus consolidation
+funsuite mine data/genomes/NC_007194.1 --tools all --no-consolidate
 
 # Or run tools individually (each writes to results/<sample>/<tool>/)
 funsuite antismash data/genomes/NC_007194.1 --output-dir results
@@ -208,6 +215,26 @@ funsuite cassis data/genomes/NC_007194.1 --output-dir results
 funsuite icsbgc data/genomes/NC_007194.1 --output-dir results
 funsuite starfish data/genomes/NC_007194.1 --output-dir results
 ```
+
+### Step 1 Consensus Merging & Data Consolidation (`mine-consolidate`)
+
+The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) parses predictions across all tools, harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), cross-references Starfish giant mobile elements (Starships), and generates a unified consensus JSON database with zero data loss:
+
+```bash
+# Consolidate existing Step 1 predictions for a sample
+funsuite mine-consolidate results/NC_007194.1
+
+# Consolidate with explicit assembly for scaffold / gene model extraction
+funsuite mine-consolidate results/NC_007194.1 --assembly data/genomes/NC_007194.1/NC_007194.1_sequence.gbk
+
+# Alias:
+funsuite consolidate results/NC_007194.1
+```
+
+Consolidated outputs are written to `results/<sample>/consolidated/`:
+- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, raw tool evidence provenance, gene features, mobilome context, and MIBiG hits.
+- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), tools present, core genes, and Starship links.
+- `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track.
 
 ### Step 2: Data Aggregation & Annotation Normalization
 

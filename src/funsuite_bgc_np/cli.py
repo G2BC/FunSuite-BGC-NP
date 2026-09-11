@@ -13,6 +13,7 @@ from .cassis import (
     run_cassis,
     run_smips,
 )
+from .consolidation import consolidate_sample
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
@@ -52,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
+    )
+    mine_parser.add_argument(
+        "--no-consolidate",
+        action="store_true",
+        default=False,
+        help="Skip consensus merging / data consolidation step after mining tools finish.",
     )
     mine_parser.add_argument(
         "--cpus",
@@ -658,6 +665,41 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    consolidate_parser = subparsers.add_parser(
+        "mine-consolidate",
+        aliases=["consolidate"],
+        help="Step 1: Consolidate heterogeneous BGC predictions into a unified consensus JSON database.",
+    )
+    consolidate_parser.add_argument(
+        "sample_dir",
+        help="Path to sample results directory containing tool outputs (e.g. results/NC_007194.1).",
+    )
+    consolidate_parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Output directory for consolidated reports (defaults to <sample_dir>/consolidated).",
+    )
+    consolidate_parser.add_argument(
+        "--assembly",
+        default=None,
+        help="Path to primary GenBank assembly file for scaffold and gene model extraction.",
+    )
+    consolidate_parser.add_argument(
+        "--min-overlap-bp",
+        type=int,
+        default=1,
+        help="Minimum base-pair overlap to cluster predictions (default: 1).",
+    )
+    consolidate_parser.add_argument(
+        "--min-overlap-fraction",
+        type=float,
+        default=0.0,
+        help="Minimum reciprocal overlap fraction to cluster predictions (default: 0.0).",
+    )
+    consolidate_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
     annotate_parser = subparsers.add_parser("annotate", help="Annotate BGC outputs.")
     annotate_parser.add_argument(
         "input_dir", help="Directory containing BGC mining outputs."
@@ -777,6 +819,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
+            consolidate=not args.no_consolidate,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -1005,12 +1048,37 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_corefinder(reporter=reporter)
         reporter.close()
 
+    elif args.command in ("mine-consolidate", "consolidate"):
+        reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
+        log = reporter.start_tool(1, 1, 1, "Consensus Consolidation")
+        reporter.progress(
+            f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
+            log_file=log,
+        )
+        report = consolidate_sample(
+            sample_dir=Path(args.sample_dir),
+            output_dir=Path(args.output_dir) if args.output_dir else None,
+            assembly_path=Path(args.assembly) if args.assembly else None,
+            reporter=reporter,
+            log_file=log,
+            min_overlap_bp=args.min_overlap_bp,
+            min_overlap_fraction=args.min_overlap_fraction,
+        )
+        reporter.progress(
+            f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",
+            log_file=log,
+        )
+        reporter.complete_tool(1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir))
+        reporter.complete_step(1)
+        reporter.close()
+
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 2, 2, "FunSuite annotation")
         reporter.progress(f"Annotating BGC clusters from {args.input_dir}...", log_file=log)
-        annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir))
+        annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir), reporter=reporter, log_file=log)
         reporter.progress(f"Annotation complete in {args.output_dir}", log_file=log)
         reporter.complete_tool(2, 2, 2, "FunSuite annotation", details=str(args.output_dir))
         reporter.complete_step(2)

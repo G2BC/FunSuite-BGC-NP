@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+
+from .consolidation import consolidate_sample
 
 
 def annotate_bgc(
-    input_dir: str | Path, output_dir: str | Path = "results/annotations"
+    input_dir: str | Path,
+    output_dir: str | Path | None = None,
+    assembly_path: str | Path | None = None,
+    reporter: Any | None = None,
+    log_file: Path | None = None,
 ) -> Path:
-    """Create annotation outputs from antiSMASH or region-level data."""
-    source_dir = Path(input_dir)
-    target_dir = Path(output_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
+    """Consolidate and annotate multi-tool BGC mining predictions."""
+    source_dir = Path(input_dir).expanduser().resolve()
+    target_dir = Path(output_dir).expanduser().resolve() if output_dir else source_dir / "consolidated"
 
-    if source_dir.exists():
-        for item in source_dir.iterdir():
-            if item.is_dir():
-                (target_dir / item.name).mkdir(parents=True, exist_ok=True)
-
+    consolidate_sample(
+        sample_dir=source_dir,
+        output_dir=target_dir,
+        assembly_path=assembly_path,
+        reporter=reporter,
+        log_file=log_file,
+    )
     return target_dir
