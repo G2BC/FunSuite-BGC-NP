@@ -47,6 +47,10 @@ FunSuite-BGC-NP/
 │       ├── icsbgc.py           # Promoter-motif & syntenic pipeline for isocyanide synthases
 │       ├── toucan.py           # TOUCAN supervised ML pipeline & Pfam sliding-window engine
 │       ├── data/toucan/        # Bundled pre-trained models (RF, MLP, Logit) & feature vocab
+│       ├── cassis.py           # CASSIS promoter-motif & SMIPS domain anchor pipeline
+│       ├── data/cassis/        # Bundled SMIPS domain definitions & Pfam HMMs
+│       ├── starfish.py         # Starfish giant mobile element & cargo BGC pipeline
+│       ├── data/starfish/      # Bundled Starfish YR captain & accessory HMMs
 │       ├── corefinder.py       # CoreFinder/BGC-Finder orchestration
 │       ├── annotation.py       # Annotation normalization
 │       ├── prediction.py       # Bioactivity scoring
@@ -57,6 +61,8 @@ FunSuite-BGC-NP/
 │   ├── test_funbgcex.py
 │   ├── test_icsbgc.py
 │   ├── test_toucan.py
+│   ├── test_cassis.py
+│   ├── test_starfish.py
 │   ├── test_tools.py
 │   ├── test_corefinder.py
 │   └── test_reporting.py
@@ -68,14 +74,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **CASSIS / SMIPS** (Promoter-motif & island-gap predictor with SMIPS anchor classification) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc`<br>`funsuite toucan`<br>`funsuite cassis`<br>`funsuite smips` |
+| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **CASSIS / SMIPS** (Promoter-motif & island-gap predictor with SMIPS anchor classification)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc`<br>`funsuite toucan`<br>`funsuite cassis`<br>`funsuite smips`<br>`funsuite starfish` |
 | **2. BGC Annotation** | Assign BGC product & gene function labels, then normalize annotations. | • **CoreFinder** (ESM2 + RoBERTa)<br>• **FunSuite annotation** | `funsuite corefinder`<br>`funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite toucan`, `funsuite cassis`, `funsuite smips`, `funsuite corefinder`).
-- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis`).
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite toucan`, `funsuite cassis`, `funsuite smips`, `funsuite starfish`, `funsuite corefinder`).
+- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis,starfish`).
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Installation & Automated Setup
@@ -105,6 +111,7 @@ funsuite setup
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
 - Bundles and verifies TOUCAN pre-trained supervised models (Random Forest, MLP, Logistic Regression) and Pfam vocabulary in `src/funsuite_bgc_np/data/toucan/` and `~/.funsuite/toucan/`.
 - Bundles and verifies CASSIS & SMIPS domain profile HMMs and rule definitions in `src/funsuite_bgc_np/data/cassis/` and `~/.funsuite/cassis/`.
+- Bundles and verifies Starfish YR Captain (`YRsuperfams.p1-512.hmm`) and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`.
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -135,6 +142,9 @@ mamba env create -f envs/toucan.yaml
 
 # CASSIS / SMIPS environment (pyhmmer, MEME Suite)
 mamba env create -f envs/cassis.yaml
+
+# Starfish environment (pyhmmer, biopython, bedtools, blast)
+mamba env create -f envs/starfish.yaml
 
 # CoreFinder environment (PyTorch, Transformers, ESM2)
 mamba env create -f envs/corefinder.yaml
@@ -205,6 +215,9 @@ funsuite bootstrap-toucan
 
 # Pre-download & configure CASSIS & SMIPS source repositories & domain HMMs
 funsuite bootstrap-cassis
+
+# Pre-download & configure Starfish HMM databases & upstream source repository
+funsuite bootstrap-starfish
 ```
 
 ## Step 1 Tools
@@ -325,6 +338,33 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - `<sample>_cassis_summary.tsv` & `.json`: Delimited cluster coordinates, anchor genes, architectures, scores, and prediction methods.
   - `<sample>_smips_summary.tsv`: Genome-wide detected SMIPS anchors and domain architectures.
 
+### Starfish
+[Starfish](https://github.com/egluckthaler/starfish) (Gluck-Thaler & Vogan, *Nucleic Acids Research*, 2024, 52(10): 5496–5513, DOI: [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327)) is a modular toolkit for annotating giant eukaryotic mobile elements (**Starships**, typically 20 kb to >500 kb, up to 700 kb). In fungal genomes, secondary metabolite BGCs are frequently mobilized horizontally across lineages as **cargo** within Starships. Standard BGC mining tools often misidentify element boundaries or miss non-canonical cargo clusters.
+
+- **Conserved Starship Architecture**:
+  - **Captain**: Core tyrosine recombinase (YR) containing the `DUF3435` domain, categorized into 14 canonical superfamilies/clades (*hephaestusFam*, *tardisFam*, *voyagerFam*, *enterpriseFam*, *phoenixFam*, *galacticaFam*, *prometheusFam*, *serenityFam*, *moyaFam*, *arwingFam*, *family11*, *clade1*, *clade2*, *clade3*).
+  - **Accessory Genes**: Highly conserved Starship-associated loci: `DUF3723`, `FRE` (ferric reductases), `NLR` (NACHT immune receptors), `PLP` (patatin-like phospholipases), and `Myb` transcription factors.
+  - **Flanking Direct Repeats (DR) & Inverted Repeats (TIR)**: Target site duplications (4–40 bp) flanking element boundaries.
+  - **Cargo BGCs**: Secondary metabolite gene clusters (PKS, NRPS, Terpenes, DMATS, hybrid clusters) carried downstream of the Captain's 3' end.
+- **Scanning & Boundary Pipeline**:
+  - *In-memory PyHMMER profile screening*: Screens all CDS features against `YRsuperfams.p1-512.hmm` and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) with zero background downloads.
+  - *Repeat detection & boundary refinement*: Evaluates upstream and downstream flanking windows for exact or near-exact shared direct repeats (DRs) and inverted repeats (TIRs), refining element start and end coordinates.
+  - *BGC cargo classification*: Identifies secondary metabolism enzymes and determines cluster classes (Terpene, PKS, NRPS, DMATS, Biosynthetic-Tailoring).
+- **BiG-SCAPE Compatibility**: Exports standardized GenBank files annotated with `/gene_kind="biosynthetic"`, `/gene_functions="biosynthetic (rule-based-clusters) Starship Captain: <fam>"`, `/gene_functions="biosynthetic-additional Starship Accessory: <domain>"`, and `/starship_role` qualifiers.
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
+- **Key Options**:
+  - `--evalue`: HMM evalue threshold for Captain YR and accessory domain hits (default: `1e-4`).
+  - `--window-size`: Cargo search window size downstream/surrounding the Captain in bp (default: `100000`).
+  - `--min-dr`: Minimum direct repeat length in bp (default: `4`).
+  - `--max-dr`: Maximum direct repeat length in bp (default: `40`).
+- **Outputs**:
+  - `<sample>_starship_<NNN>.gbk`: BiG-SCAPE compatible GenBank cluster records.
+  - `starfish_elements.gff3`: Full element, captain, cargo, and repeat feature annotations.
+  - `starfish_elements.tsv`: Delimited table of contigs, boundaries, Captain families, scores, DR sequences, gene counts, and BGC classes.
+  - `starfish_summary.json`: Complete JSON summary.
+  - `starfish_elements.fna`: Multi-FASTA of predicted element nucleotide sequences.
+  - `starfish_captains.faa`: Multi-FASTA of detected Captain protein sequences.
+
 ## Step 2 Tools
 
 ### CoreFinder / BGC-Finder
@@ -353,6 +393,7 @@ tools:
     - toucan        # Optional: include TOUCAN ML pipeline in Step 1
     - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
     - smips         # Optional: include SMIPS anchor scanner in Step 1
+    - starfish      # Optional: include Starfish mobile element & BGC miner in Step 1
   step2:
     - corefinder
     - annotate

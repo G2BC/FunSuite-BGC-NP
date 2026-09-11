@@ -186,7 +186,7 @@ def bootstrap_icsbgc(
                                 hmm.write(out_f)
                             extracted = True
                             break
-        except (ImportError, OSError, ValueError):
+        except (ImportError, OSError, ValueError, RuntimeError):
             extracted = False
 
         if not extracted:

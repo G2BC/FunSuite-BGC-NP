@@ -202,7 +202,7 @@ def get_pfam_hmm_path() -> Path | None:
             for hmm_candidate in db_dir.glob("**/Pfam-A.hmm"):
                 if hmm_candidate.is_file() and hmm_candidate.stat().st_size > 0:
                     return hmm_candidate
-    except (ImportError, OSError, AttributeError):
+    except (ImportError, OSError, AttributeError, RuntimeError):
         pass
 
     return None

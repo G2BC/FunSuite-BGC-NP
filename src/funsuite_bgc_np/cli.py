@@ -24,6 +24,7 @@ from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
 from .setup_tools import ensure_tool_ready, setup_all_tools
+from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
 from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
 
@@ -34,10 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm, funbgcex, icsbgc)
+    # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm, funbgcex, icsbgc, toucan, cassis, smips, starfish)
     mine_parser = subparsers.add_parser(
         "mine",
-        help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, and/or ICSBGC.",
+        help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, ICSBGC, TOUCAN, CASSIS, and/or Starfish.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -46,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc', 'toucan', 'cassis', 'smips'). Default: antismash.",
+        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc', 'toucan', 'cassis', 'smips', 'starfish'). Default: antismash.",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
@@ -74,6 +75,30 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=1e-4,
         help="SMIPS anchor domain HMM evalue threshold (default: 1e-4).",
+    )
+    mine_parser.add_argument(
+        "--starfish-evalue",
+        type=float,
+        default=1e-4,
+        help="Starfish Captain & accessory HMM evalue threshold (default: 1e-4).",
+    )
+    mine_parser.add_argument(
+        "--starfish-window-size",
+        type=int,
+        default=100000,
+        help="Starfish cargo window search size in bp (default: 100000).",
+    )
+    mine_parser.add_argument(
+        "--starfish-min-dr",
+        type=int,
+        default=4,
+        help="Starfish minimum direct repeat length in bp (default: 4).",
+    )
+    mine_parser.add_argument(
+        "--starfish-max-dr",
+        type=int,
+        default=40,
+        help="Starfish maximum direct repeat length in bp (default: 40).",
     )
     mine_parser.add_argument(
         "--pred-score-top-ratio",
@@ -490,6 +515,64 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    starfish_parser = subparsers.add_parser(
+        "starfish",
+        help="Step 1: identify giant fungal mobile elements (Starships) and cargo BGCs with Starfish.",
+    )
+    starfish_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    starfish_parser.add_argument(
+        "--output-dir",
+        default="results/starfish",
+        help="Directory for Starfish output.",
+    )
+    starfish_parser.add_argument(
+        "--evalue",
+        type=float,
+        default=1e-4,
+        help="HMM evalue threshold for Captain YR and accessory domain hits (default: 1e-4).",
+    )
+    starfish_parser.add_argument(
+        "--window-size",
+        type=int,
+        default=100000,
+        help="Cargo search window size downstream/surrounding the Captain in bp (default: 100000).",
+    )
+    starfish_parser.add_argument(
+        "--min-dr",
+        type=int,
+        default=4,
+        help="Minimum direct repeat length in bp (default: 4).",
+    )
+    starfish_parser.add_argument(
+        "--max-dr",
+        type=int,
+        default=40,
+        help="Maximum direct repeat length in bp (default: 40).",
+    )
+    starfish_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=4,
+        help="CPU count for processing (default: 4).",
+    )
+    starfish_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bootstrap_starfish_parser = subparsers.add_parser(
+        "bootstrap-starfish",
+        help="Download, clone, and configure Starfish HMM databases and upstream tools.",
+    )
+    bootstrap_starfish_parser.add_argument(
+        "--assets-dir", help="Directory for Starfish managed assets."
+    )
+    bootstrap_starfish_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
     corefinder_parser = subparsers.add_parser(
         "corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder."
     )
@@ -607,6 +690,10 @@ def main(argv: list[str] | None = None) -> int:
             cassis_gap_length=getattr(args, "cassis_gap_length", 2),
             cassis_max_frequency=getattr(args, "cassis_max_frequency", 0.01),
             cassis_evalue=getattr(args, "cassis_evalue", 1e-4),
+            starfish_evalue=getattr(args, "starfish_evalue", 1e-4),
+            starfish_window_size=getattr(args, "starfish_window_size", 100000),
+            starfish_min_dr=getattr(args, "starfish_min_dr", 4),
+            starfish_max_dr=getattr(args, "starfish_max_dr", 40),
             pred_score_top_ratio=args.pred_score_top_ratio,
             pred_score_threshold=args.pred_score_threshold,
             n_submodel=args.n_submodel,
@@ -785,6 +872,30 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
         )
         reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "starfish":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("starfish", reporter=reporter, auto_download=False)
+        prepare_starfish(reporter=reporter)
+        run_starfish(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            evalue=args.evalue,
+            cargo_window=args.window_size,
+            min_dr=args.min_dr,
+            max_dr=args.max_dr,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-starfish":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_starfish(
+            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
+            reporter=reporter,
+        )
         reporter.close()
 
     elif args.command == "corefinder":

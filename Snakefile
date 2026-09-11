@@ -31,6 +31,8 @@ if GENOMES:
         TARGETS.extend(expand("results/cassis/{sample}", sample=GENOMES))
     if "smips" in STEP1_TOOLS:
         TARGETS.extend(expand("results/smips/{sample}", sample=GENOMES))
+    if "starfish" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/starfish/{sample}", sample=GENOMES))
     if "corefinder" in STEP2_TOOLS:
         TARGETS.extend(expand("results/corefinder/{sample}", sample=GENOMES))
     if "annotate" in STEP2_TOOLS:

@@ -26,6 +26,7 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .mining import check_antismash_databases, setup_antismash
 from .reporting import PipelineReporter
+from .starfish import bootstrap_starfish, check_starfish_assets, starfish_assets_dir
 from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
 
@@ -279,6 +280,36 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         for binary in ["meme", "fimo"]:
             status["binaries"][binary] = shutil.which(binary) is not None
 
+    elif name == "starfish":
+        starfish_modules = {
+            "pyhmmer": "pyhmmer",
+            "Bio": "biopython",
+            "pandas": "pandas",
+            "numpy": "numpy",
+        }
+        for mod, pkg in starfish_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
+
+        assets = starfish_assets_dir()
+        assets_ready = check_starfish_assets()
+        status["assets"]["models_and_databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"Starfish assets (YRsuperfams.p1-512.hmm and accessory HMMs) missing in {assets} or package data. "
+                "Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
+            )
+
+        # Optional binaries
+        for binary in ["starfish", "cnef", "metaeuk", "blastn", "bedtools"]:
+            status["binaries"][binary] = shutil.which(binary) is not None
+
     return status
 
 
@@ -339,6 +370,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name in ("cassis", "smips"):
         bootstrap_cassis(reporter=reporter)
         return True
+    elif name == "starfish":
+        bootstrap_starfish(reporter=reporter)
+        return True
     return True
 
 
@@ -364,6 +398,7 @@ def setup_all_tools(
         "icsbgc",
         "toucan",
         "cassis",
+        "starfish",
     ]
 
     # 1. Check and optionally install missing Python packages

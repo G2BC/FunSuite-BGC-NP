@@ -159,6 +159,34 @@ rule smips_mining:
         """
 
 
+rule starfish_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/starfish/{sample}"),
+    conda:
+        "../envs/starfish.yaml"
+    threads: 4
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        evalue=lambda wildcards: config.get("starfish_evalue", 1e-4),
+        window_size=lambda wildcards: config.get("starfish_window_size", 100000),
+        min_dr=lambda wildcards: config.get("starfish_min_dr", 4),
+        max_dr=lambda wildcards: config.get("starfish_max_dr", 40),
+    shell:
+        """
+        set -euo pipefail
+        funsuite starfish "{input}" --output-dir results/starfish \
+            --evalue {params.evalue} \
+            --window-size {params.window_size} \
+            --min-dr {params.min_dr} \
+            --max-dr {params.max_dr} \
+            --cpus {threads}
+        """
+
+
 rule corefinder_annotation:
     input:
         "results/antismash/{sample}",

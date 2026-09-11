@@ -291,6 +291,10 @@ def discover_bgcs(
         from . import cassis  # noqa: F401
     except ImportError:
         pass
+    try:
+        from . import starfish  # noqa: F401
+    except ImportError:
+        pass
 
     tool_objects = registry.resolve_tools_for_step(
         step=1, requested=tools, default=["antismash"]
