@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry, resolve_tool_output_dir
+from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 # Ordered from the preferred format to the fallback format when several files exist.
@@ -186,7 +186,7 @@ def run_antismash(
     genome_file = genome_info.genome
     annotation_file = genome_info.annotation
 
-    sample_name = resolved_input.name
+    sample_name = extract_sample_name(resolved_input)
     sample_output = resolve_tool_output_dir(resolved_input, output_dir, "antismash")
     display_name = f"antiSMASH ({sample_name})"
 
@@ -421,7 +421,7 @@ def discover_bgcs(
     for tool in tool_objects:
         for genome in genomes:
             tool_counter += 1
-            sample_name = Path(genome).name
+            sample_name = extract_sample_name(genome)
             display_name = (
                 f"{tool.name.upper()} ({sample_name})"
                 if len(genomes) > 1 or len(tool_objects) > 1

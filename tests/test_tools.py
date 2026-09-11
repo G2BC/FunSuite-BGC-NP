@@ -180,6 +180,21 @@ def test_resolve_tool_output_dir() -> None:
     res6 = resolve_tool_output_dir("results/sample_01/antismash", "results", "corefinder")
     assert res6 == Path("results/sample_01/corefinder").resolve()
 
+    # Case 7: input is dotted accession folder (e.g. NC_007194.1)
+    res7 = resolve_tool_output_dir("data/genomes/NC_007194.1", "results", "antismash")
+    assert res7 == Path("results/NC_007194.1/antismash").resolve()
+
+    # Case 8: input is dotted accession folder with explicit tool output dir (must not double nest)
+    res8 = resolve_tool_output_dir(
+        "data/genomes/NC_007194.1", "results/NC_007194.1/antismash", "antismash"
+    )
+    assert res8 == Path("results/NC_007194.1/antismash").resolve()
+
+    res9 = resolve_tool_output_dir(
+        "data/genomes/NC_007194.1", "results/NC_007194.1/corefinder", "corefinder"
+    )
+    assert res9 == Path("results/NC_007194.1/corefinder").resolve()
+
 
 def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
     sample = tmp_path / "sample_01"

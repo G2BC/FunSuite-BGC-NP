@@ -16,7 +16,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry, resolve_tool_output_dir
+from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
 
 # BGC-Finder accepts GenBank suffixes (.gb, .gbk), with staging support for .gbff and .genbank.
@@ -234,7 +234,7 @@ def find_corefinder_inputs(
         return region_files
 
     # 2. Check if antiSMASH outputs exist for this sample (e.g. from preceding antiSMASH step)
-    sample_name = path.name
+    sample_name = extract_sample_name(path)
     candidates: list[Path] = []
     if antismash_dir:
         candidates.append(Path(antismash_dir).expanduser().resolve())
@@ -276,6 +276,18 @@ def find_corefinder_inputs(
     )
 
 
+def is_corefinder_complete(output_path: Path, sample_name: str | None = None) -> bool:
+    """Check whether CoreFinder completed and produced manifest and summary outputs."""
+    out = Path(output_path)
+    if not out.is_dir():
+        return False
+    if not (out / "manifest.tsv").is_file():
+        return False
+    if sample_name:
+        return (out / f"{sample_name}_corefinder_summary.tsv").is_file()
+    return len(list(out.glob("*_corefinder_summary.tsv"))) > 0
+
+
 def annotate_with_corefinder(
     input_path: str | Path,
     output_dir: str | Path = "results",
@@ -294,6 +306,31 @@ def annotate_with_corefinder(
     <sample>_corefinder_summary.json alongside upstream pickle outputs.
     """
     output_path = resolve_tool_output_dir(input_path, output_dir, "corefinder")
+    input_p = Path(input_path).expanduser().resolve()
+    sample_name = extract_sample_name(input_p)
+    display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    if is_corefinder_complete(output_path, sample_name):
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed CoreFinder output: {output_path}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(output_path),
+                )
+        return output_path / "manifest.tsv"
+
     script = find_corefinder_script(corefinder_script)
     antismash_candidate = output_path.parent / "antismash"
     inputs = find_corefinder_inputs(
@@ -308,7 +345,7 @@ def annotate_with_corefinder(
     )
 
     input_p = Path(input_path).expanduser().resolve()
-    sample_name = input_p.stem if input_p.is_file() else input_p.name
+    sample_name = extract_sample_name(input_p)
     display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:

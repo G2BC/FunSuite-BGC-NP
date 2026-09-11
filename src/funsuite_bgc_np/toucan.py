@@ -116,6 +116,11 @@ class TOUCANCluster:
     pfam_domains: list[str]
     prediction_method: str
 
+    @property
+    def genes(self) -> list[CDSFeature]:
+        """Alias for cds_features for compatibility with cluster interfaces."""
+        return self.cds_features
+
 
 def toucan_assets_dir() -> Path:
     """Directory where managed TOUCAN assets (models, vocabs, HMMs) are stored."""
@@ -1150,6 +1155,22 @@ def run_toucan(
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
+    if is_toucan_complete(sample_out):
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed TOUCAN output: {sample_out}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
+        return sample_out
+
     # Pre-flight check (Strictly zero downloads during runtime, verify silently)
     prepare_toucan(reporter=None, classifier=classifier)
 
@@ -1241,7 +1262,7 @@ def run_toucan(
             reporter.record(
                 log_file,
                 f"TOUCAN cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
-                f"genes={len(c.genes)}, score={c.score:.3f}",
+                f"genes={len(c.cds_features)}, score={c.score:.3f}",
             )
         reporter.progress(
             f"TOUCAN: detected {len(all_clusters)} BGC cluster(s) ({classifier})",

@@ -398,3 +398,105 @@ def test_run_cassis_integration_real_genome(tmp_path: Path) -> None:
             assert gbk.is_file()
             rec = SeqIO.read(gbk, "genbank")
             assert len(rec.features) > 1
+
+
+def test_cassis_and_smips_compatibility_properties() -> None:
+    from funsuite_bgc_np.cassis import (
+        CASSISCluster,
+        CDSAnnotation,
+        SMIPSAnchor,
+        SMIPSDomainHit,
+    )
+
+    cds = CDSAnnotation(
+        contig_id="chr1",
+        locus_tag="L1",
+        protein_id="P1",
+        gene_name="g1",
+        product="core",
+        start=100,
+        end=2000,
+        strand=1,
+        protein_seq="M" * 50,
+    )
+    domain_hit = SMIPSDomainHit("L1", "PKS_KS", "KS", "PF00109", 50, 150, 120.0, 1e-15)
+    anchor = SMIPSAnchor(
+        cds=cds,
+        backbone_type="PKS_Type_I",
+        domains=["PF00109"],
+        domain_hits=[domain_hit],
+        architecture="PKS_KS",
+    )
+    assert anchor.evalue == 1e-15
+
+    cluster = CASSISCluster(
+        cluster_id="cid_01",
+        sample="s1",
+        contig="chr1",
+        anchor_gene="L1",
+        anchor_type="PKS_Type_I",
+        start=100,
+        end=5000,
+        start_gene="L1",
+        end_gene="L1",
+        score=0.88,
+        motif_consensus="TGACGTCA",
+        method="cassis_island",
+        cds_features=[cds],
+    )
+    assert cluster.genes == [cds]
+    assert len(cluster.genes) == 1
+
+
+def test_smips_and_cassis_reuse_completed_output(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cassis import (
+        is_cassis_complete,
+        is_smips_complete,
+        run_cassis,
+        run_smips,
+    )
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    # 1. Test SMIPS reuse
+    smips_dir = tmp_path / "results" / "sample" / "smips"
+    smips_dir.mkdir(parents=True)
+    (smips_dir / "sample_smips_summary.tsv").write_text("sample\n", encoding="utf-8")
+    assert is_smips_complete(smips_dir, "sample") is True
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log_smips = reporter.start_tool(1, 1, 2, "SMIPS (sample)")
+
+    with patch("funsuite_bgc_np.cassis.find_smips_anchors") as mock_anchors:
+        res = run_smips(
+            tmp_path / "sample",
+            output_dir=smips_dir,
+            reporter=reporter,
+            log_file=log_smips,
+        )
+        assert res == smips_dir
+        mock_anchors.assert_not_called()
+
+    reporter.complete_tool(1, 1, 2, "SMIPS (sample)")
+    assert "Reused completed SMIPS output:" in log_smips.read_text(encoding="utf-8")
+
+    # 2. Test CASSIS reuse
+    cassis_dir = tmp_path / "results" / "sample" / "cassis"
+    cassis_dir.mkdir(parents=True)
+    (cassis_dir / "sample_cassis_summary.tsv").write_text("sample\n", encoding="utf-8")
+    (cassis_dir / "sample_cassis_summary.json").write_text("[]", encoding="utf-8")
+    assert is_cassis_complete(cassis_dir) is True
+
+    log_cassis = reporter.start_tool(1, 2, 2, "CASSIS (sample)")
+    with patch("funsuite_bgc_np.cassis.find_smips_anchors") as mock_anchors2:
+        res_cassis = run_cassis(
+            tmp_path / "sample",
+            output_dir=cassis_dir,
+            reporter=reporter,
+            log_file=log_cassis,
+        )
+        assert res_cassis == cassis_dir
+        mock_anchors2.assert_not_called()
+
+    reporter.complete_tool(1, 2, 2, "CASSIS (sample)")
+    reporter.close()
+    assert "Reused completed CASSIS output:" in log_cassis.read_text(encoding="utf-8")

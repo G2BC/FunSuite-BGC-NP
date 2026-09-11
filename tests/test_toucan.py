@@ -368,3 +368,113 @@ def test_run_toucan_synthetic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         clusters = json.load(jf)
     assert len(clusters) >= 1
     assert "PF00109" in clusters[0]["pfam_domains"]
+
+
+def test_toucan_cluster_genes_property() -> None:
+    cds = CDSFeature("g1", "c1", 0, 100, 1, "p1", "l1", "prod", "M" * 30)
+    c = TOUCANCluster(
+        cluster_id="c1",
+        sample="s",
+        contig="c",
+        start=0,
+        end=100,
+        score=0.95,
+        cds_features=[cds],
+        pfam_domains=["PF00001"],
+        prediction_method="rf",
+    )
+    assert c.genes == [cds]
+    assert len(c.genes) == 1
+
+
+def test_run_toucan_with_pipeline_reporter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    sample_dir = tmp_path / "sample_rep"
+    sample_dir.mkdir()
+
+    contig = SeqRecord(Seq("ATGCGT" * 2000), id="contig1", description="test genome")
+    contig.annotations["molecule_type"] = "DNA"
+    for i in range(4):
+        feat = SeqFeature(
+            FeatureLocation(i * 1000, (i + 1) * 1000 - 100, strand=1),
+            type="CDS",
+            qualifiers={
+                "protein_id": [f"P{i:03d}"],
+                "locus_tag": [f"L{i:03d}"],
+                "product": ["biosynthetic enzyme"],
+                "translation": ["M" * 299],
+            },
+        )
+        contig.features.append(feat)
+
+    gbk_path = sample_dir / "sample_rep.gbk"
+    with open(gbk_path, "w", encoding="utf-8") as fh:
+        SeqIO.write(contig, fh, "genbank")
+
+    dummy_hmm = tmp_path / "dummy.hmm"
+    dummy_hmm.write_text("HMMER3/f\n", encoding="utf-8")
+    monkeypatch.setenv("FUNSUITE_PFAM_HMM", str(dummy_hmm))
+
+    mock_domains = {
+        "L000": ["PF00109", "PF00550"],
+        "L001": ["PF00067", "PF02801"],
+        "L002": ["PF00668"],
+        "L003": ["PF00501"],
+    }
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log_file = reporter.start_tool(1, 1, 1, "TOUCAN (sample_rep)")
+
+    with patch("funsuite_bgc_np.toucan.run_pfam_annotation", return_value=mock_domains):
+        out_dir = run_toucan(
+            input_path=sample_dir,
+            output_dir=tmp_path / "results",
+            window_length=500,
+            overlap=0.50,
+            threshold=0.30,
+            min_genes=2,
+            reporter=reporter,
+            log_file=log_file,
+        )
+
+    reporter.complete_tool(1, 1, 1, "TOUCAN (sample_rep)")
+    reporter.close()
+
+    assert out_dir.is_dir()
+    assert is_toucan_complete(out_dir)
+    log_content = log_file.read_text(encoding="utf-8")
+    assert "TOUCAN cluster: id=" in log_content
+    assert "genes=" in log_content
+
+
+def test_toucan_reuses_completed_output(tmp_path: Path) -> None:
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    out_dir = tmp_path / "results" / "sample" / "toucan"
+    out_dir.mkdir(parents=True)
+    (out_dir / "sample_toucan_summary.tsv").write_text("sample\n", encoding="utf-8")
+    (out_dir / "sample_toucan_summary.json").write_text("[]", encoding="utf-8")
+
+    assert is_toucan_complete(out_dir) is True
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log_file = reporter.start_tool(1, 1, 1, "TOUCAN (sample)")
+
+    with patch("funsuite_bgc_np.toucan.prepare_toucan") as mock_prep:
+        res = run_toucan(
+            tmp_path / "sample",
+            output_dir=out_dir,
+            reporter=reporter,
+            log_file=log_file,
+        )
+        assert res == out_dir
+        mock_prep.assert_not_called()
+
+    reporter.complete_tool(1, 1, 1, "TOUCAN (sample)")
+    reporter.close()
+
+    log_content = log_file.read_text(encoding="utf-8")
+    assert "Reused completed TOUCAN output:" in log_content

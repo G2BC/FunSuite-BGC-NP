@@ -301,6 +301,26 @@ class PredictedCluster:
     method: str
     genes: list[CDSAnnotation] = field(default_factory=list)
 
+    @property
+    def contig(self) -> str:
+        """Alias for contig_id."""
+        return self.contig_id
+
+    @property
+    def start(self) -> int:
+        """Alias for cluster_start."""
+        return self.cluster_start
+
+    @property
+    def end(self) -> int:
+        """Alias for cluster_end."""
+        return self.cluster_end
+
+    @property
+    def cds_features(self) -> list[CDSAnnotation]:
+        """Alias for genes."""
+        return self.genes
+
 
 def _clean_str(val: Any, default: str = "") -> str:
     """Recursively unpack and sanitize string from qualifiers."""
@@ -1048,6 +1068,7 @@ def run_icsbgc(
         if reporter and log_file:
             reporter.progress(
                 f"Reused completed ICS BGC results in {sample_out}",
+                f"Reused completed ICS-BGC output: {sample_out}",
                 log_file=log_file,
             )
             if own_tool_lifecycle:

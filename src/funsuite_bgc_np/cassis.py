@@ -137,6 +137,13 @@ class SMIPSAnchor:
         self.domain_hits = domain_hits
         self.architecture = architecture
 
+    @property
+    def evalue(self) -> float:
+        """Lowest E-value across detected domain hits."""
+        if not self.domain_hits:
+            return 0.0
+        return min(h.evalue for h in self.domain_hits)
+
 
 class PromoterInfo:
     """Extracted promoter sequence region for a gene."""
@@ -192,6 +199,11 @@ class CASSISCluster:
         self.motif_consensus = motif_consensus
         self.method = method
         self.cds_features = cds_features
+
+    @property
+    def genes(self) -> list[CDSAnnotation]:
+        """Alias for cds_features for compatibility with cluster interfaces."""
+        return self.cds_features
 
 
 # ==============================================================================
@@ -1399,6 +1411,16 @@ def is_cassis_complete(result_dir: Path) -> bool:
     return len(tsv_files) > 0 and len(json_files) > 0
 
 
+def is_smips_complete(result_dir: Path, sample_name: str | None = None) -> bool:
+    """Check whether SMIPS execution finished and produced summary outputs."""
+    res = Path(result_dir)
+    if not res.is_dir():
+        return False
+    if sample_name:
+        return (res / f"{sample_name}_smips_summary.tsv").is_file()
+    return len(list(res.glob("*_smips_summary.tsv"))) > 0
+
+
 def run_smips(
     input_path: str | Path,
     output_dir: str | Path = "results/smips",
@@ -1420,6 +1442,25 @@ def run_smips(
     if log_file is None and reporter is not None:
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
+
+    if is_smips_complete(sample_out, sample_name):
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed SMIPS output: {sample_out}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
+        return sample_out
+
+    prepare_cassis(reporter=None)
+    genome_data = parse_genome_inputs(input_path)
 
     if reporter and log_file:
         reporter.progress(
@@ -1518,6 +1559,22 @@ def run_cassis(
     if log_file is None and reporter is not None:
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
+
+    if is_cassis_complete(sample_out):
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed CASSIS output: {sample_out}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
+        return sample_out
 
     # Pre-flight check (Strictly zero downloads during runtime, verify silently)
     prepare_cassis(reporter=None)

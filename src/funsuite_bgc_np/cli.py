@@ -739,11 +739,6 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
 
         output_dir = Path(args.output_dir)
-        # If running just antiSMASH and user didn't specify a subfolder, keep results/antismash compatibility
-        if tool_names == ["antismash"] and output_dir.name != "antismash":
-            output_dir = (
-                output_dir / "antismash" if output_dir.name == "results" else output_dir
-            )
 
         discover_bgcs(
             [args.genome_folder],

@@ -220,6 +220,26 @@ class StarshipElement:
             g.pop("feature", None)
         return d
 
+    @property
+    def contig(self) -> str:
+        """Alias for contig_id."""
+        return self.contig_id
+
+    @property
+    def captain_locus_tag(self) -> str:
+        """Locus tag of the tyrosine recombinase captain."""
+        return self.captain.locus_tag
+
+    @property
+    def cargo_cds(self) -> list[CDSAnnotation]:
+        """Alias for cargo_genes."""
+        return self.cargo_genes
+
+    @property
+    def target_site_dr(self) -> str | None:
+        """Flanking direct repeat sequence, if identified."""
+        return self.flanking_repeat.dr_sequence if self.flanking_repeat else None
+
 
 # ==============================================================================
 # Asset Management & Pre-Flight Verification (Mandatory Zero-Download Rule)
@@ -1322,6 +1342,16 @@ def export_starship_clusters(
 # ==============================================================================
 
 
+def is_starfish_complete(output_dir: Path, sample_name: str | None = None) -> bool:
+    """Check whether Starfish execution finished and produced summary outputs."""
+    res = Path(output_dir)
+    if not res.is_dir():
+        return False
+    tsv_exists = (res / "starfish_elements.tsv").is_file() or len(list(res.glob("*starfish*.tsv"))) > 0
+    json_exists = (res / "starfish_summary.json").is_file() or len(list(res.glob("*starfish*.json"))) > 0
+    return tsv_exists and json_exists
+
+
 def run_starfish(
     input_path: str | Path,
     output_dir: str | Path = "results/starfish",
@@ -1347,6 +1377,24 @@ def run_starfish(
     if log_file is None and reporter is not None:
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
+
+    if is_starfish_complete(sample_out, sample_name):
+        if reporter and log_file:
+            reporter.progress(
+                f"Reused completed Starfish output: {sample_out}",
+                log_file=log_file,
+            )
+            if own_tool_lifecycle:
+                reporter.complete_tool(
+                    1,
+                    tool_idx,
+                    total_tools,
+                    display_name,
+                    details=str(sample_out),
+                )
+        return sample_out
+
+    verify_starfish_dependencies()
 
     if reporter and log_file:
         reporter.progress(

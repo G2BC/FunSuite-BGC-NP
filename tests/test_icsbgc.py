@@ -507,3 +507,37 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
             assert gbk_path.is_file()
             rec = SeqIO.read(gbk_path, "genbank")
             assert len(rec.features) > 1
+
+
+def test_predicted_cluster_compatibility_properties() -> None:
+    from funsuite_bgc_np.icsbgc import CDSAnnotation, ICSAnchorHit, PredictedCluster
+
+    cds = CDSAnnotation(
+        contig_id="chr1",
+        locus_tag="L1",
+        protein_id="P1",
+        gene_name="g1",
+        product="synthase",
+        start=100,
+        end=5000,
+        strand=1,
+        protein_seq="M" * 100,
+        feature=None,
+    )
+    hit = ICSAnchorHit(cds=cds, score=120.0, evalue=1e-20)
+    cluster = PredictedCluster(
+        cluster_id="c1",
+        anchor=hit,
+        contig_id="chr1",
+        cluster_start=100,
+        cluster_end=5000,
+        start_gene="L1",
+        end_gene="L1",
+        method="heuristic",
+        genes=[cds],
+    )
+
+    assert cluster.contig == "chr1"
+    assert cluster.start == 100
+    assert cluster.end == 5000
+    assert cluster.cds_features == [cds]

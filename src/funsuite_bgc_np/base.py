@@ -64,6 +64,64 @@ def _tool_sort_key(tool: BaseTool) -> tuple[int, int, str]:
     return (tool.step, index, tool_lower)
 
 
+GENOME_FILE_EXTENSIONS = {
+    ".gbk",
+    ".gbff",
+    ".gb",
+    ".genbank",
+    ".fna",
+    ".fasta",
+    ".fa",
+    ".gff",
+    ".gff3",
+    ".tsv",
+    ".csv",
+    ".json",
+    ".txt",
+}
+
+
+def extract_sample_name(input_path: str | Path) -> str:
+    """Extract authoritative sample name from a directory or file path.
+
+    Never strips dotted accession versions from folder names (e.g. NC_007194.1).
+    """
+    inp = Path(input_path).expanduser().resolve()
+    step1_tools = set(STEP_TOOL_ORDER.get(1, []))
+
+    # Real directory on disk -> always directory, keep full name
+    if inp.is_dir():
+        if inp.name.lower() in step1_tools:
+            return inp.parent.name
+        return inp.name
+
+    # Check if this represents a file (either exists or has known genome/annotation extension)
+    is_file = inp.is_file() or (not inp.exists() and inp.suffix.lower() in GENOME_FILE_EXTENSIONS)
+
+    if not is_file:
+        if inp.name.lower() in step1_tools:
+            return inp.parent.name
+        return inp.name
+
+    # antiSMASH region files: <sample>.region001.gbk
+    if ".region" in inp.name:
+        return inp.name.split(".region")[0]
+
+    # If file sits inside an explicit sample directory (e.g. data/genomes/NC_007194.1/sequence.gbk)
+    parent_name = inp.parent.name
+    if parent_name and parent_name.lower() not in (
+        "genomes",
+        "data",
+        "inputs",
+        "raw",
+        ".",
+        "",
+    ):
+        return parent_name
+
+    return inp.stem
+
+
 def resolve_tool_output_dir(
     input_path: str | Path,
     output_dir: str | Path,
@@ -73,40 +131,33 @@ def resolve_tool_output_dir(
 
     Guarantees that results are organized as a single result folder named
     after the input folder, containing subfolders for each individual tool.
+    Prevents duplicate nesting (e.g. <sample>/<sample_stem>/<tool>).
     """
-    inp = Path(input_path).expanduser().resolve()
-    if inp.suffix or inp.is_file():
-        stem = inp.stem
-        sample_name = stem.split(".region")[0] if ".region" in stem else stem
-    else:
-        if inp.name.lower() in (
-            "antismash",
-            "corefinder",
-            "fbgm",
-            "toucan",
-            "funbgcex",
-            "smips",
-            "cassis",
-            "icsbgc",
-            "starfish",
-        ):
-            sample_name = inp.parent.name
-        else:
-            sample_name = inp.name
-
+    sample_name = extract_sample_name(input_path)
     out = Path(output_dir).expanduser().resolve()
     t_name = tool_name.lower().strip()
 
-    # Case 1: output_dir is already <...>/<sample>/<tool>
-    if out.name.lower() == t_name and out.parent.name == sample_name:
-        target = out
+    def _matches_sample(val: str) -> bool:
+        return val.lower() == sample_name.lower() or val.split(".")[0].lower() == sample_name.split(".")[0].lower()
+
+    # Case 1: output_dir ends with tool_name (e.g. <root>/<sample>/<tool> or legacy <root>/<tool>)
+    if out.name.lower() == t_name:
+        if _matches_sample(out.parent.name):
+            # Check if double-nested like <root>/<sample>/<sample_stem>/<tool>
+            if (
+                out.parent.parent
+                and _matches_sample(out.parent.parent.name)
+                and out.parent.parent.name != out.parent.name
+            ):
+                target = out.parent.parent / t_name
+            else:
+                target = out
+        else:
+            target = out.parent / sample_name / t_name
     # Case 2: output_dir is <...>/<sample>
-    elif out.name == sample_name:
+    elif _matches_sample(out.name):
         target = out / t_name
-    # Case 3: output_dir ends with tool name e.g. results/antismash
-    elif out.name.lower() == t_name:
-        target = out.parent / sample_name / t_name
-    # Case 4: output_dir is root e.g. results or custom dir
+    # Case 3: output_dir is root e.g. results or custom directory
     else:
         target = out / sample_name / t_name
 

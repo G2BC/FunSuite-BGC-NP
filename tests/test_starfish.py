@@ -498,3 +498,76 @@ def test_detect_captains_and_accessories_direct() -> None:
     accessories = detect_accessory_genes([cds_dummy], db_dir=db_dir)
     assert isinstance(accessories, dict)
     assert len(accessories) == 0  # dummy does not match accessories
+
+
+def test_starship_element_compatibility_properties() -> None:
+    from funsuite_bgc_np.starfish import StarshipRepeat
+
+    cap = StarshipCaptain(
+        "CAP_01", "c1", 100, 500, 1, "hephaestusFam", 1e-12, 150.0, "M" * 100
+    )
+    repeat = StarshipRepeat(
+        dr_sequence="ACGTACGT",
+        dr_length=8,
+        upstream_coord=(50, 60),
+        downstream_coord=(990, 1000),
+    )
+    cds_cargo = CDSAnnotation(
+        contig_id="c1",
+        locus_tag="CARGO_01",
+        protein_id="P_CARGO",
+        gene_name="car1",
+        product="transferase",
+        start=600,
+        end=900,
+        strand=1,
+        protein_seq="M" * 50,
+    )
+    element = StarshipElement(
+        element_id="el_001",
+        sample="sample1",
+        contig_id="c1",
+        start=50,
+        end=1000,
+        strand=1,
+        length=950,
+        captain=cap,
+        cargo_genes=[cds_cargo],
+        flanking_repeat=repeat,
+    )
+
+    assert element.contig == "c1"
+    assert element.captain_locus_tag == "CAP_01"
+    assert element.cargo_cds == [cds_cargo]
+    assert element.target_site_dr == "ACGTACGT"
+
+
+def test_starfish_reuses_completed_output(tmp_path: Path) -> None:
+    from funsuite_bgc_np.reporting import PipelineReporter
+    from funsuite_bgc_np.starfish import is_starfish_complete
+
+    out_dir = tmp_path / "results" / "sample" / "starfish"
+    out_dir.mkdir(parents=True)
+    (out_dir / "starfish_elements.tsv").write_text("sample\n", encoding="utf-8")
+    (out_dir / "starfish_summary.json").write_text("{}", encoding="utf-8")
+
+    assert is_starfish_complete(out_dir) is True
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log_file = reporter.start_tool(1, 1, 1, "Starfish (sample)")
+
+    with patch("funsuite_bgc_np.starfish.predict_starships") as mock_pred:
+        res = run_starfish(
+            tmp_path / "sample",
+            output_dir=out_dir,
+            reporter=reporter,
+            log_file=log_file,
+        )
+        assert res == out_dir
+        mock_pred.assert_not_called()
+
+    reporter.complete_tool(1, 1, 1, "Starfish (sample)")
+    reporter.close()
+
+    log_content = log_file.read_text(encoding="utf-8")
+    assert "Reused completed Starfish output:" in log_content

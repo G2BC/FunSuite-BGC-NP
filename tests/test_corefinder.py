@@ -312,7 +312,8 @@ def test_annotation_exports_standard_summary_tsv_and_json(tmp_path: Path) -> Non
     out_dir = manifest.parent
 
     # Verify summary TSV
-    tsv_path = out_dir / f"{source.stem}_corefinder_summary.tsv"
+    sample_name = source.stem.split(".region")[0]
+    tsv_path = out_dir / f"{sample_name}_corefinder_summary.tsv"
     assert tsv_path.is_file()
     lines = tsv_path.read_text().splitlines()
     assert lines[0] == "sample\tregion\tproduct\tlocus_tag\tgene_function\tis_core\tis_tailoring"
@@ -322,7 +323,7 @@ def test_annotation_exports_standard_summary_tsv_and_json(tmp_path: Path) -> Non
     assert "gene_03\tregulatory\tFalse\tFalse" in lines[3]
 
     # Verify summary JSON
-    json_path = out_dir / f"{source.stem}_corefinder_summary.json"
+    json_path = out_dir / f"{sample_name}_corefinder_summary.json"
     assert json_path.is_file()
     data = json.loads(json_path.read_text())
     assert "sample" in data
@@ -367,4 +368,38 @@ def test_corefinder_tool_run_and_is_complete(tmp_path: Path) -> None:
 
     assert result_dir.is_dir()
     assert tool.is_complete(result_dir) is True
+
+
+def test_corefinder_reuses_completed_output(tmp_path: Path) -> None:
+    from funsuite_bgc_np.corefinder import (
+        annotate_with_corefinder,
+        is_corefinder_complete,
+    )
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    out_dir = tmp_path / "results" / "sample" / "corefinder"
+    out_dir.mkdir(parents=True)
+    (out_dir / "manifest.tsv").write_text("input\toutput\n", encoding="utf-8")
+    (out_dir / "sample_corefinder_summary.tsv").write_text("sample\n", encoding="utf-8")
+
+    assert is_corefinder_complete(out_dir, "sample") is True
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    log_file = reporter.start_tool(1, 1, 1, "CoreFinder (sample)")
+
+    with patch("funsuite_bgc_np.corefinder.bootstrap_corefinder") as mock_boot:
+        manifest = annotate_with_corefinder(
+            tmp_path / "sample",
+            output_dir=out_dir,
+            reporter=reporter,
+            log_file=log_file,
+        )
+        assert manifest == out_dir / "manifest.tsv"
+        mock_boot.assert_not_called()
+
+    reporter.complete_tool(1, 1, 1, "CoreFinder (sample)")
+    reporter.close()
+
+    log_content = log_file.read_text(encoding="utf-8")
+    assert "Reused completed CoreFinder output:" in log_content
 
