@@ -1432,8 +1432,6 @@ def run_smips(
     **kwargs: Any,
 ) -> Path:
     """Execute SMIPS secondary metabolite anchor discovery on a genome."""
-    prepare_cassis(reporter=None)
-    genome_data = parse_genome_inputs(input_path)
     sample_out = resolve_tool_output_dir(input_path, output_dir, "smips")
     sample_name = sample_out.parent.name
     display_name = f"SMIPS ({sample_name})"

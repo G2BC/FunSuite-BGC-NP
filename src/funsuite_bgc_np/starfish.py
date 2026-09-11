@@ -1366,8 +1366,6 @@ def run_starfish(
     **kwargs: Any,
 ) -> Path:
     """Execute Starfish giant mobile element & cargo BGC mining."""
-    verify_starfish_dependencies()
-
     in_path = Path(input_path).expanduser().resolve()
     sample_out = resolve_tool_output_dir(in_path, output_dir, "starfish")
     sample_name = sample_out.parent.name

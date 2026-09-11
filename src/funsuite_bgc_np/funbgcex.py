@@ -339,7 +339,6 @@ def run_funbgcex(
     if is_funbgcex_complete(sample_out):
         if reporter and log_file:
             reporter.progress(
-                f"Reused completed FunBGCeX results in {sample_out}",
                 f"Reused completed FunBGCeX output: {sample_out}",
                 log_file=log_file,
             )

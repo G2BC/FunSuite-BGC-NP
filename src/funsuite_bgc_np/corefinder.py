@@ -291,7 +291,6 @@ def is_corefinder_complete(output_path: Path, sample_name: str | None = None) ->
 def annotate_with_corefinder(
     input_path: str | Path,
     output_dir: str | Path = "results",
-    *,
     corefinder_script: str | Path | None = None,
     model_dir: str | Path | None = None,
     reporter: PipelineReporter | None = None,
@@ -343,14 +342,6 @@ def annotate_with_corefinder(
         if model_dir
         else bootstrap_corefinder(reporter=reporter)[1]
     )
-
-    input_p = Path(input_path).expanduser().resolve()
-    sample_name = extract_sample_name(input_p)
-    display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"
-    own_tool_lifecycle = False
-    if log_file is None and reporter is not None:
-        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
-        own_tool_lifecycle = True
 
     if reporter and log_file:
         reporter.progress(

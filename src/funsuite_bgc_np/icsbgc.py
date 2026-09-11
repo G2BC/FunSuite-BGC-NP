@@ -1067,7 +1067,6 @@ def run_icsbgc(
     if is_icsbgc_complete(sample_out, sample_name):
         if reporter and log_file:
             reporter.progress(
-                f"Reused completed ICS BGC results in {sample_out}",
                 f"Reused completed ICS-BGC output: {sample_out}",
                 log_file=log_file,
             )
