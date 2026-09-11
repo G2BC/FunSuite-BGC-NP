@@ -14,7 +14,9 @@ from funsuite_bgc_np.funbgcex import (
 )
 
 
-def test_funbgcex_assets_dir_environment_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_funbgcex_assets_dir_environment_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
     target = tmp_path / "custom_funbgcex"
     monkeypatch.setenv("FUNSUITE_FUNBGCEX_DIR", str(target))
     assert funbgcex_assets_dir() == target
@@ -27,7 +29,9 @@ def test_find_funbgcex_executable_prefers_explicit(tmp_path: Path):
     assert cmd[-1] == str(script.resolve())
 
 
-def test_find_funbgcex_executable_uses_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_find_funbgcex_executable_uses_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
     script = tmp_path / "env_funbgcex.py"
     script.write_text("print('env')", encoding="utf-8")
     monkeypatch.setenv("FUNSUITE_FUNBGCEX_SCRIPT", str(script))
@@ -39,7 +43,10 @@ def test_find_funbgcex_executable_missing_raises():
     with (
         pytest.raises(FileNotFoundError, match="Could not locate FunBGCeX executable"),
         patch("shutil.which", return_value=None),
-        patch("funsuite_bgc_np.funbgcex.funbgcex_assets_dir", return_value=Path("/nonexistent")),
+        patch(
+            "funsuite_bgc_np.funbgcex.funbgcex_assets_dir",
+            return_value=Path("/nonexistent"),
+        ),
         patch("importlib.util.find_spec", return_value=None),
     ):
         find_funbgcex_executable()
@@ -106,7 +113,9 @@ def test_verify_funbgcex_dependencies_reports_missing():
 def test_run_funbgcex_constructs_command(tmp_path: Path):
     genome_dir = tmp_path / "genome"
     genome_dir.mkdir()
-    (genome_dir / "test.gbk").write_text("LOCUS       test 1000 bp DNA linear\n//\n", encoding="utf-8")
+    (genome_dir / "test.gbk").write_text(
+        "LOCUS       test 1000 bp DNA linear\n//\n", encoding="utf-8"
+    )
 
     out_dir = tmp_path / "results" / "funbgcex"
     mock_run = MagicMock()
@@ -137,7 +146,9 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
         assert called_cmd[0] == "funbgcex"
         assert "-m" in called_cmd and called_cmd[called_cmd.index("-m") + 1] == "all"
         assert "-g" in called_cmd and called_cmd[called_cmd.index("-g") + 1] == "3000"
-        assert "-bg" in called_cmd and called_cmd[called_cmd.index("-bg") + 1] == "12000"
+        assert (
+            "-bg" in called_cmd and called_cmd[called_cmd.index("-bg") + 1] == "12000"
+        )
         assert "-ml" in called_cmd and called_cmd[called_cmd.index("-ml") + 1] == "150"
         assert "-w" in called_cmd and called_cmd[called_cmd.index("-w") + 1] == "2"
 
@@ -167,4 +178,3 @@ def test_bootstrap_funbgcex_clones_source(tmp_path: Path):
         assert clone_cmd[0] == "git"
         assert clone_cmd[1] == "clone"
         assert str(target / "source") in clone_cmd
-

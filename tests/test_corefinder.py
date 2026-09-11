@@ -54,7 +54,9 @@ def test_empty_corefinder_directory_is_rejected(tmp_path: Path) -> None:
         find_corefinder_inputs(tmp_path)
 
 
-def test_assets_directory_uses_environment_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_assets_directory_uses_environment_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("FUNSUITE_COREFINDER_DIR", str(tmp_path / "assets"))
 
     assert corefinder_assets_dir() == (tmp_path / "assets").resolve()
@@ -70,7 +72,9 @@ def test_script_discovery_prefers_explicit_path(tmp_path: Path) -> None:
     bootstrap.assert_not_called()
 
 
-def test_script_discovery_uses_environment_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_script_discovery_uses_environment_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     script = tmp_path / "main.py"
     script.touch()
     monkeypatch.setenv("COREFINDER_SCRIPT", str(script))
@@ -91,8 +95,14 @@ def test_annotation_writes_manifest_for_each_corefinder_output(tmp_path: Path) -
         (destination / f"{source.name}_annotations.pkl").touch()
 
     with (
-        patch("funsuite_bgc_np.corefinder.bootstrap_corefinder", return_value=(script, tmp_path / "model")),
-        patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=create_upstream_output) as run,
+        patch(
+            "funsuite_bgc_np.corefinder.bootstrap_corefinder",
+            return_value=(script, tmp_path / "model"),
+        ),
+        patch(
+            "funsuite_bgc_np.corefinder.subprocess.run",
+            side_effect=create_upstream_output,
+        ) as run,
     ):
         manifest = annotate_with_corefinder(source, output, corefinder_script=script)
 
@@ -119,7 +129,9 @@ def test_annotation_writes_manifest_for_each_corefinder_output(tmp_path: Path) -
     assert command[-2:] == ["-gf", str(output.resolve())]
 
 
-def test_annotation_processes_region_files_in_order_and_sets_hf_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_annotation_processes_region_files_in_order_and_sets_hf_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source_dir = tmp_path / "regions"
     source_dir.mkdir()
     sources = [source_dir / "sample.region002.gbk", source_dir / "sample.region001.gbk"]
@@ -130,7 +142,9 @@ def test_annotation_processes_region_files_in_order_and_sets_hf_home(tmp_path: P
     output = tmp_path / "out"
     commands: list[list[str]] = []
 
-    def create_upstream_output(command: list[str], env: dict[str, str], **_: object) -> None:
+    def create_upstream_output(
+        command: list[str], env: dict[str, str], **_: object
+    ) -> None:
         commands.append(command)
         destination = Path(command[command.index("-o") + 1])
         source = Path(command[command.index("-i") + 1])
@@ -139,13 +153,24 @@ def test_annotation_processes_region_files_in_order_and_sets_hf_home(tmp_path: P
         assert env["HF_HOME"] == str(corefinder_assets_dir() / "huggingface")
         assert env["KMP_DUPLICATE_LIB_OK"] == "TRUE"
 
-    with patch("funsuite_bgc_np.corefinder.bootstrap_corefinder", return_value=(script, tmp_path / "model")), patch(
-        "funsuite_bgc_np.corefinder.subprocess.run", side_effect=create_upstream_output
+    with (
+        patch(
+            "funsuite_bgc_np.corefinder.bootstrap_corefinder",
+            return_value=(script, tmp_path / "model"),
+        ),
+        patch(
+            "funsuite_bgc_np.corefinder.subprocess.run",
+            side_effect=create_upstream_output,
+        ),
     ):
-        manifest = annotate_with_corefinder(source_dir, output, corefinder_script=script)
+        manifest = annotate_with_corefinder(
+            source_dir, output, corefinder_script=script
+        )
 
     assert len(commands) == 2
-    assert [command[command.index("-i") + 1] for command in commands] == [str(path.resolve()) for path in sorted(sources)]
+    assert [command[command.index("-i") + 1] for command in commands] == [
+        str(path.resolve()) for path in sorted(sources)
+    ]
     assert len(manifest.read_text().splitlines()) == 3
 
 
@@ -159,7 +184,12 @@ def test_annotation_rejects_missing_upstream_output(tmp_path: Path) -> None:
         patch("funsuite_bgc_np.corefinder.subprocess.run"),
         pytest.raises(RuntimeError, match="without creating"),
     ):
-        annotate_with_corefinder(source, tmp_path / "out", corefinder_script=script, model_dir=tmp_path / "model")
+        annotate_with_corefinder(
+            source,
+            tmp_path / "out",
+            corefinder_script=script,
+            model_dir=tmp_path / "model",
+        )
 
 
 def test_bootstrap_downloads_source_and_model_once(tmp_path: Path) -> None:
@@ -178,10 +208,16 @@ def test_bootstrap_downloads_source_and_model_once(tmp_path: Path) -> None:
         (model / "config.json").touch()
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=clone_source) as clone,
+        patch(
+            "funsuite_bgc_np.corefinder.subprocess.run", side_effect=clone_source
+        ) as clone,
         patch.dict(
             sys.modules,
-            {"huggingface_hub": SimpleNamespace(disable_progress_bars=lambda: None, snapshot_download=download_model)},
+            {
+                "huggingface_hub": SimpleNamespace(
+                    disable_progress_bars=lambda: None, snapshot_download=download_model
+                )
+            },
         ),
     ):
         script, model_dir = bootstrap_corefinder(tmp_path)

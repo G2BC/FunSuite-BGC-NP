@@ -32,7 +32,9 @@ from funsuite_bgc_np.icsbgc import (
 )
 
 
-def test_icsbgc_assets_dir_environment_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_icsbgc_assets_dir_environment_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     custom_dir = tmp_path / "custom_ics"
     monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
     assert icsbgc_assets_dir() == custom_dir.resolve()
@@ -69,8 +71,14 @@ def test_verify_icsbgc_dependencies_reports_missing() -> None:
 
 def test_prepare_icsbgc_strict_rule() -> None:
     with (
-        patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=["Missing PF05141.hmm"]),
-        pytest.raises(RuntimeError, match="All downloads and configurations must occur during installation and NOT during initialization"),
+        patch(
+            "funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies",
+            return_value=["Missing PF05141.hmm"],
+        ),
+        pytest.raises(
+            RuntimeError,
+            match="All downloads and configurations must occur during installation and NOT during initialization",
+        ),
     ):
         prepare_icsbgc()
 
@@ -80,18 +88,16 @@ def test_prepare_icsbgc_succeeds_when_ready() -> None:
         prepare_icsbgc()  # Should not raise
 
 
-def test_load_biosynthetic_pfams(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_biosynthetic_pfams(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     custom_dir = tmp_path / "ics_assets"
     custom_dir.mkdir()
     monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
 
     pfam_file = custom_dir / "pfam_biosynthetic.txt"
     pfam_file.write_text(
-        "# Curated list\n"
-        "Accession\n"
-        "PF05141.15\n"
-        "PF00501.30\n"
-        "\n",
+        "# Curated list\nAccession\nPF05141.15\nPF00501.30\n\n",
         encoding="utf-8",
     )
 
@@ -206,7 +212,9 @@ def test_extract_promoter_sequences() -> None:
         feature=SeqFeature(),
     )
 
-    promoters = extract_promoter_sequences([cds_fwd, cds_rev], contig_rec=rec, upstream=500, downstream=10)
+    promoters = extract_promoter_sequences(
+        [cds_fwd, cds_rev], contig_rec=rec, upstream=500, downstream=10
+    )
     assert "cds_fwd" in promoters
     assert "cds_rev" in promoters
     assert len(promoters["cds_fwd"]) == 510
@@ -241,7 +249,9 @@ def test_predict_syntenic_boundary() -> None:
         )
 
     anchor_hit = ICSAnchorHit(cds=cds_list[2], score=250.0, evalue=1e-50)
-    start_gene, end_gene, method = predict_syntenic_boundary(anchor_hit, cds_list, max_genes=6, max_intergenic_gap=8000)
+    start_gene, end_gene, method = predict_syntenic_boundary(
+        anchor_hit, cds_list, max_genes=6, max_intergenic_gap=8000
+    )
 
     assert start_gene == "g0"
     assert end_gene == "g3"  # Stopped before g4 due to large gap
@@ -280,7 +290,9 @@ def test_run_cassis_motif_boundary_fallback() -> None:
 
     # When meme/fimo binaries do not exist
     with patch("shutil.which", return_value=None):
-        start_gene, _end_gene, method = run_cassis_motif_boundary(anchor, cds_list, rec, work_dir=Path("/tmp"))
+        start_gene, _end_gene, method = run_cassis_motif_boundary(
+            anchor, cds_list, rec, work_dir=Path("/tmp")
+        )
         assert start_gene == "g1"
         assert method == "synteny_heuristic"
 
@@ -290,11 +302,46 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     gdata = GenomeData(
         sample_name="sample_test",
         records={"contig_1": rec},
-        cds_by_contig={"contig_1": [
-            CDSAnnotation("contig_1", "gene1", "p1", "gene1", "oxidoreductase", 1000, 2000, 1, "M" * 50, SeqFeature()),
-            CDSAnnotation("contig_1", "gene2", "p2", "gene2", "isocyanide synthase", 3000, 5000, 1, "M" * 150, SeqFeature()),
-            CDSAnnotation("contig_1", "gene3", "p3", "gene3", "methyltransferase", 6000, 7500, -1, "M" * 100, SeqFeature()),
-        ]},
+        cds_by_contig={
+            "contig_1": [
+                CDSAnnotation(
+                    "contig_1",
+                    "gene1",
+                    "p1",
+                    "gene1",
+                    "oxidoreductase",
+                    1000,
+                    2000,
+                    1,
+                    "M" * 50,
+                    SeqFeature(),
+                ),
+                CDSAnnotation(
+                    "contig_1",
+                    "gene2",
+                    "p2",
+                    "gene2",
+                    "isocyanide synthase",
+                    3000,
+                    5000,
+                    1,
+                    "M" * 150,
+                    SeqFeature(),
+                ),
+                CDSAnnotation(
+                    "contig_1",
+                    "gene3",
+                    "p3",
+                    "gene3",
+                    "methyltransferase",
+                    6000,
+                    7500,
+                    -1,
+                    "M" * 100,
+                    SeqFeature(),
+                ),
+            ]
+        },
         all_cds=[],
     )
     gdata.all_cds = gdata.cds_by_contig["contig_1"]
@@ -343,7 +390,9 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     assert len(cds_features) == 3
 
     # Anchor gene must have standard biosynthetic tags for BiG-SCAPE compatibility
-    anchor_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene2"])
+    anchor_cds = next(
+        f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene2"]
+    )
     assert anchor_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
     assert "PF05141" in anchor_cds.qualifiers.get("gene_functions", [""])[0]
 
@@ -363,7 +412,9 @@ def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
     genome_dir.mkdir()
     rec = _make_dummy_genbank_record()
     # Remove gene2 (the anchor)
-    rec.features = [f for f in rec.features if f.qualifiers.get("locus_tag") != ["gene2"]]
+    rec.features = [
+        f for f in rec.features if f.qualifiers.get("locus_tag") != ["gene2"]
+    ]
     with open(genome_dir / "genome.gbk", "w", encoding="utf-8") as fh:
         SeqIO.write(rec, fh, "genbank")
 
@@ -399,7 +450,9 @@ def test_run_icsbgc_reuses_complete_results(tmp_path: Path) -> None:
     genome_dir.mkdir()
     out_dir = tmp_path / "out" / "genome"
     out_dir.mkdir(parents=True)
-    (out_dir / "genome_ics_summary.tsv").write_text("sample\tcluster_id\n", encoding="utf-8")
+    (out_dir / "genome_ics_summary.tsv").write_text(
+        "sample\tcluster_id\n", encoding="utf-8"
+    )
 
     with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as mock_prep:
         res = run_icsbgc(genome_dir, output_dir=tmp_path / "out")
@@ -416,7 +469,9 @@ def test_icsbgc_tool_wrapper() -> None:
 
     with (
         patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=[]),
-        patch("funsuite_bgc_np.icsbgc.run_icsbgc", return_value=Path("/tmp/out")) as mock_run,
+        patch(
+            "funsuite_bgc_np.icsbgc.run_icsbgc", return_value=Path("/tmp/out")
+        ) as mock_run,
     ):
         assert tool.check_dependencies() is True
         res = tool.run(input_path="/dummy/in", output_dir="/dummy/out")
@@ -427,7 +482,9 @@ def test_icsbgc_tool_wrapper() -> None:
 def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
     real_genome = Path("data/genomes/GCF_000002655.1")
     if not real_genome.is_dir() or not check_icsbgc_assets():
-        pytest.skip("Real genome data or ICS BGC assets are not available for integration test.")
+        pytest.skip(
+            "Real genome data or ICS BGC assets are not available for integration test."
+        )
 
     out_dir = tmp_path / "integration_results"
     res = run_icsbgc(real_genome, output_dir=out_dir)

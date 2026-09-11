@@ -18,7 +18,9 @@ class DummyStep1Tool(BaseTool):
     def check_dependencies(self) -> bool:
         return True
 
-    def run(self, input_path: str | Path, output_dir: str | Path, **kwargs: object) -> Path:
+    def run(
+        self, input_path: str | Path, output_dir: str | Path, **kwargs: object
+    ) -> Path:
         out = Path(output_dir) / Path(input_path).name
         out.mkdir(parents=True, exist_ok=True)
         (out / "dummy1.out").touch()
@@ -34,7 +36,9 @@ class DummyStep2Tool(BaseTool):
     def check_dependencies(self) -> bool:
         return True
 
-    def run(self, input_path: str | Path, output_dir: str | Path, **kwargs: object) -> Path:
+    def run(
+        self, input_path: str | Path, output_dir: str | Path, **kwargs: object
+    ) -> Path:
         out = Path(output_dir) / Path(input_path).name
         out.mkdir(parents=True, exist_ok=True)
         (out / "dummy2.out").touch()
@@ -96,10 +100,22 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
     out_root = tmp_path / "results"
 
     with (
-        patch("funsuite_bgc_np.mining.run_antismash", return_value=out_root / "antismash" / "sample_01") as mock_as,
-        patch("funsuite_bgc_np.fbgm.run_fbgm", return_value=out_root / "fbgm" / "sample_01") as mock_fbgm,
-        patch("funsuite_bgc_np.funbgcex.run_funbgcex", return_value=out_root / "funbgcex" / "sample_01") as mock_funbgcex,
-        patch("funsuite_bgc_np.icsbgc.run_icsbgc", return_value=out_root / "icsbgc" / "sample_01") as mock_icsbgc,
+        patch(
+            "funsuite_bgc_np.mining.run_antismash",
+            return_value=out_root / "antismash" / "sample_01",
+        ) as mock_as,
+        patch(
+            "funsuite_bgc_np.fbgm.run_fbgm",
+            return_value=out_root / "fbgm" / "sample_01",
+        ) as mock_fbgm,
+        patch(
+            "funsuite_bgc_np.funbgcex.run_funbgcex",
+            return_value=out_root / "funbgcex" / "sample_01",
+        ) as mock_funbgcex,
+        patch(
+            "funsuite_bgc_np.icsbgc.run_icsbgc",
+            return_value=out_root / "icsbgc" / "sample_01",
+        ) as mock_icsbgc,
     ):
         # 1. Run antismash only
         single_res = discover_bgcs([sample], output_dir=out_root, tools="antismash")
@@ -155,8 +171,12 @@ def test_check_tool_health_antismash() -> None:
     from funsuite_bgc_np.setup_tools import check_tool_health
 
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"),
-        patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True),
+        patch(
+            "funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
+        ),
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is True
@@ -165,7 +185,9 @@ def test_check_tool_health_antismash() -> None:
 
     with (
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
-        patch("funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=False),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=False
+        ),
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is False
@@ -177,8 +199,13 @@ def test_check_tool_health_corefinder(tmp_path: Path) -> None:
 
     # Mock incomplete assets
     with (
-        patch("funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
     ):
         health = check_tool_health("corefinder")
         assert health["ready"] is False
@@ -194,8 +221,13 @@ def test_check_tool_health_corefinder(tmp_path: Path) -> None:
     model_file.touch()
 
     with (
-        patch("funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
     ):
         health = check_tool_health("corefinder")
         assert health["ready"] is True
@@ -208,7 +240,10 @@ def test_check_tool_health_fbgm(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
     ):
         health = check_tool_health("fbgm")
         assert health["ready"] is False
@@ -223,7 +258,10 @@ def test_check_tool_health_fbgm(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
     ):
         health = check_tool_health("fbgm")
         assert health["ready"] is True
@@ -235,7 +273,9 @@ def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
     # When missing binaries or assets
     with (
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
+        ),
         patch("funsuite_bgc_np.setup_tools.check_funbgcex_assets", return_value=False),
     ):
         health = check_tool_health("funbgcex")
@@ -245,7 +285,10 @@ def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
     # When all present
     with (
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
         patch("funsuite_bgc_np.setup_tools.check_funbgcex_assets", return_value=True),
     ):
         health = check_tool_health("funbgcex")
@@ -257,7 +300,9 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
 
     # When missing assets
     with (
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
+        ),
         patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=False),
     ):
         health = check_tool_health("icsbgc")
@@ -266,10 +311,65 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
 
     # When all present
     with (
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
         patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
     ):
         health = check_tool_health("icsbgc")
+        assert health["ready"] is True
+
+
+def test_check_tool_health_toucan(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    # When missing assets
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_toucan_assets", return_value=False),
+    ):
+        health = check_tool_health("toucan")
+        assert health["ready"] is False
+        assert len(health["errors"]) >= 1
+
+    # When all present
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_toucan_assets", return_value=True),
+    ):
+        health = check_tool_health("toucan")
+        assert health["ready"] is True
+
+
+def test_check_tool_health_cassis(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    # When missing assets
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=False),
+    ):
+        health = check_tool_health("cassis")
+        assert health["ready"] is False
+        assert len(health["errors"]) >= 1
+
+    # When all present
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+    ):
+        health = check_tool_health("cassis")
         assert health["ready"] is True
 
 
@@ -281,7 +381,10 @@ def test_ensure_tool_ready_rejects_missing_assets_at_initialization() -> None:
             "funsuite_bgc_np.setup_tools.check_tool_health",
             return_value={"name": "fbgm", "ready": False, "errors": ["Missing models"]},
         ),
-        pytest.raises(RuntimeError, match="All downloads and configurations must occur during installation and NOT during initialization"),
+        pytest.raises(
+            RuntimeError,
+            match="All downloads and configurations must occur during installation and NOT during initialization",
+        ),
     ):
         # auto_download=False (default for initialization)
         ensure_tool_ready("fbgm", auto_download=False)
@@ -309,7 +412,10 @@ def test_setup_all_tools_check_only() -> None:
     from funsuite_bgc_np.setup_tools import setup_all_tools
 
     with (
-        patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"name": "test", "ready": True, "packages": {}, "errors": []}),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health",
+            return_value={"name": "test", "ready": True, "packages": {}, "errors": []},
+        ),
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
     ):
         setup_all_tools(check_only=True)
@@ -320,23 +426,44 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
     from funsuite_bgc_np.setup_tools import setup_all_tools
 
     with (
-        patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"name": "test", "ready": True, "packages": {}, "errors": []}),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health",
+            return_value={"name": "test", "ready": True, "packages": {}, "errors": []},
+        ),
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
     ):
         setup_all_tools(check_only=False, auto_install_deps=False)
-        assert mock_boot.call_count == 5  # antismash, corefinder, fbgm, funbgcex, icsbgc
+        assert (
+            mock_boot.call_count == 7
+        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis
 
 
 def test_preflight_check_tools_verifies_enabled() -> None:
     from funsuite_bgc_np.setup_tools import preflight_check_tools
 
     with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure:
-        preflight_check_tools(tools={"step1": ["antismash", "fbgm", "funbgcex", "icsbgc"]}, auto_download=False)
-        assert mock_ensure.call_count == 4
+        preflight_check_tools(
+            tools={
+                "step1": [
+                    "antismash",
+                    "fbgm",
+                    "funbgcex",
+                    "icsbgc",
+                    "toucan",
+                    "cassis",
+                    "smips",
+                ]
+            },
+            auto_download=False,
+        )
+        assert mock_ensure.call_count == 7
         mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("funbgcex", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("icsbgc", reporter=None, auto_download=False)
+        mock_ensure.assert_any_call("toucan", reporter=None, auto_download=False)
+        mock_ensure.assert_any_call("cassis", reporter=None, auto_download=False)
+        mock_ensure.assert_any_call("smips", reporter=None, auto_download=False)
 
 
 def test_cli_setup_command(tmp_path: Path) -> None:
@@ -346,4 +473,3 @@ def test_cli_setup_command(tmp_path: Path) -> None:
         ret = main(["setup", "--check-only", "--log-dir", str(tmp_path)])
         assert ret == 0
         mock_setup.assert_called_once()
-

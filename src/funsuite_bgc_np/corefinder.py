@@ -21,7 +21,9 @@ GENBANK_EXTENSIONS = (".gb", ".gbk")
 COREFINDER_REPOSITORY = "https://github.com/HUST-NingKang-Lab/BGC-Finder.git"
 COREFINDER_MODEL_REPOSITORY = "KangHuggingface/BGC-Finder"
 COREFINDER_RUNTIME_MODULES = ("pkg_resources", "torch", "transformers", "tqdm")
-UPSTREAM_ESM_LOAD = "EsmModel.from_pretrained(embedder_path, output_hidden_states=True).to(device)"
+UPSTREAM_ESM_LOAD = (
+    "EsmModel.from_pretrained(embedder_path, output_hidden_states=True).to(device)"
+)
 PATCHED_ESM_LOAD = """EsmModel.from_pretrained(
         embedder_path, output_hidden_states=True, add_pooling_layer=False
     ).to(device)"""
@@ -29,7 +31,11 @@ PATCHED_ESM_LOAD = """EsmModel.from_pretrained(
 
 def _project_root() -> Path:
     """Find the checkout root, preferring the directory from which FunSuite runs."""
-    for candidate in (Path.cwd(), *Path.cwd().parents, Path(__file__).resolve().parents[2]):
+    for candidate in (
+        Path.cwd(),
+        *Path.cwd().parents,
+        Path(__file__).resolve().parents[2],
+    ):
         if (candidate / "pyproject.toml").is_file():
             return candidate
     return Path.cwd()
@@ -38,12 +44,20 @@ def _project_root() -> Path:
 def corefinder_assets_dir() -> Path:
     """Return the managed, repository-local location for CoreFinder assets."""
     configured = os.environ.get("FUNSUITE_COREFINDER_DIR")
-    return Path(configured).expanduser().resolve() if configured else _project_root() / "third_party" / "corefinder"
+    return (
+        Path(configured).expanduser().resolve()
+        if configured
+        else _project_root() / "third_party" / "corefinder"
+    )
 
 
 def verify_corefinder_dependencies() -> None:
     """Fail before analysis if CoreFinder's Python runtime is incomplete."""
-    missing = [module for module in COREFINDER_RUNTIME_MODULES if importlib.util.find_spec(module) is None]
+    missing = [
+        module
+        for module in COREFINDER_RUNTIME_MODULES
+        if importlib.util.find_spec(module) is None
+    ]
     if missing:
         packages = ", ".join(missing)
         raise RuntimeError(
@@ -97,7 +111,9 @@ def _disable_unused_esm_pooler(script: Path) -> None:
     if PATCHED_ESM_LOAD in source:
         return
     if UPSTREAM_ESM_LOAD not in source:
-        raise RuntimeError(f"Unsupported BGC-Finder annotate.py layout: {annotation_source}")
+        raise RuntimeError(
+            f"Unsupported BGC-Finder annotate.py layout: {annotation_source}"
+        )
     annotation_source.write_text(source.replace(UPSTREAM_ESM_LOAD, PATCHED_ESM_LOAD))
 
 
@@ -127,7 +143,11 @@ def bootstrap_corefinder(
     The download is idempotent. Source is stored in ``source/`` and the model in
     ``model/corefinder_model/``, matching the path expected by upstream code.
     """
-    assets = Path(assets_dir).expanduser().resolve() if assets_dir else corefinder_assets_dir()
+    assets = (
+        Path(assets_dir).expanduser().resolve()
+        if assets_dir
+        else corefinder_assets_dir()
+    )
     source_dir = assets / "source"
     script = source_dir / "main.py"
     model_dir = assets / "model"
@@ -136,8 +156,17 @@ def bootstrap_corefinder(
     with _bootstrap_lock(assets):
         if not script.is_file():
             if source_dir.exists() and any(source_dir.iterdir()):
-                raise RuntimeError(f"Incomplete CoreFinder source directory: {source_dir}")
-            command = ["git", "clone", "--depth", "1", COREFINDER_REPOSITORY, str(source_dir)]
+                raise RuntimeError(
+                    f"Incomplete CoreFinder source directory: {source_dir}"
+                )
+            command = [
+                "git",
+                "clone",
+                "--depth",
+                "1",
+                COREFINDER_REPOSITORY,
+                str(source_dir),
+            ]
             if reporter:
                 reporter.initialization("downloading CoreFinder source")
                 reporter.run_command(command, log_file=reporter.initialization_log)
@@ -158,7 +187,10 @@ def bootstrap_corefinder(
             snapshot_download(repo_id=COREFINDER_MODEL_REPOSITORY, local_dir=str(model))
         _disable_unused_esm_pooler(script)
         if reporter:
-            reporter.version("CoreFinder source", ["git", "-C", str(source_dir), "rev-parse", "--short", "HEAD"])
+            reporter.version(
+                "CoreFinder source",
+                ["git", "-C", str(source_dir), "rev-parse", "--short", "HEAD"],
+            )
             reporter.initialization(f"CoreFinder model: {COREFINDER_MODEL_REPOSITORY}")
 
     return script, model_dir
@@ -188,15 +220,23 @@ def find_corefinder_inputs(input_path: str | Path) -> list[Path]:
             raise ValueError(f"CoreFinder input must be a GenBank file: {path}")
         return [path]
 
-    region_files = sorted(path.glob("*.region*.gbk"), key=lambda item: item.name.lower())
+    region_files = sorted(
+        path.glob("*.region*.gbk"), key=lambda item: item.name.lower()
+    )
     if region_files:
         return region_files
     genbank_files = sorted(
-        (item for item in path.iterdir() if item.is_file() and item.suffix.lower() in GENBANK_EXTENSIONS),
+        (
+            item
+            for item in path.iterdir()
+            if item.is_file() and item.suffix.lower() in GENBANK_EXTENSIONS
+        ),
         key=lambda item: item.name.lower(),
     )
     if not genbank_files:
-        raise FileNotFoundError(f"No GenBank files were found in CoreFinder input: {path}")
+        raise FileNotFoundError(
+            f"No GenBank files were found in CoreFinder input: {path}"
+        )
     return genbank_files
 
 
@@ -217,7 +257,11 @@ def annotate_with_corefinder(
     inputs = find_corefinder_inputs(input_path)
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
-    resolved_model = Path(model_dir).expanduser().resolve() if model_dir else bootstrap_corefinder(reporter=reporter)[1]
+    resolved_model = (
+        Path(model_dir).expanduser().resolve()
+        if model_dir
+        else bootstrap_corefinder(reporter=reporter)[1]
+    )
 
     tool_log = reporter.start_tool(2, 1, 2, "CoreFinder") if reporter else None
     rows: list[tuple[str, str]] = []
@@ -248,12 +292,16 @@ def annotate_with_corefinder(
         # Keep this compatibility setting isolated to the CoreFinder child process.
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
         if reporter:
-            reporter.run_command(command, log_file=tool_log, cwd=script.parent, env=environment)
+            reporter.run_command(
+                command, log_file=tool_log, cwd=script.parent, env=environment
+            )
         else:
             subprocess.run(command, check=True, cwd=script.parent, env=environment)
         output_file = output_path / f"{source.name}_annotations.pkl"
         if not output_file.is_file():
-            raise RuntimeError(f"CoreFinder completed without creating its expected output: {output_file}")
+            raise RuntimeError(
+                f"CoreFinder completed without creating its expected output: {output_file}"
+            )
         rows.append((str(source), str(output_file)))
 
     if reporter:
@@ -280,7 +328,11 @@ class CoreFinderTool(BaseTool):
         assets = corefinder_assets_dir()
         script = assets / "source" / "main.py"
         model_dir = assets / "model" / "corefinder_model"
-        if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
+        if (
+            not script.is_file()
+            or not model_dir.is_dir()
+            or not any(model_dir.iterdir())
+        ):
             raise RuntimeError(
                 f"CoreFinder source or model is missing in {assets}.\n"
                 "All downloads and configurations must occur during installation and not during initialization.\n"

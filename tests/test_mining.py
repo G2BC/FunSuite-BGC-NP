@@ -52,7 +52,9 @@ def test_genbank_extension_preference_is_deterministic(tmp_path: Path) -> None:
         (("genome.txt", "genes.gff3"), "must contain"),
     ],
 )
-def test_incomplete_folder_is_rejected(tmp_path: Path, files: tuple[str, ...], error: str) -> None:
+def test_incomplete_folder_is_rejected(
+    tmp_path: Path, files: tuple[str, ...], error: str
+) -> None:
     touch_files(tmp_path, *files)
 
     with pytest.raises(FileNotFoundError, match=error):
@@ -103,7 +105,10 @@ def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
 
 def test_setup_antismash_downloads_databases() -> None:
     with (
-        patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
+        patch(
+            "funsuite_bgc_np.mining.shutil.which",
+            side_effect=["antismash", "download-antismash-databases"],
+        ),
         patch("funsuite_bgc_np.mining.subprocess.run") as run,
     ):
         setup_antismash()
@@ -115,7 +120,10 @@ def test_setup_antismash_downloads_databases() -> None:
 
 def test_prepare_antismash_does_not_download_during_initialization() -> None:
     with (
-        patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
+        patch(
+            "funsuite_bgc_np.mining.shutil.which",
+            side_effect=["antismash", "download-antismash-databases"],
+        ),
         patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=True),
         patch("funsuite_bgc_np.mining.subprocess.run") as run,
     ):
@@ -126,9 +134,15 @@ def test_prepare_antismash_does_not_download_during_initialization() -> None:
 
 def test_prepare_antismash_rejects_missing_databases_during_initialization() -> None:
     with (
-        patch("funsuite_bgc_np.mining.shutil.which", side_effect=["antismash", "download-antismash-databases"]),
+        patch(
+            "funsuite_bgc_np.mining.shutil.which",
+            side_effect=["antismash", "download-antismash-databases"],
+        ),
         patch("funsuite_bgc_np.mining.check_antismash_databases", return_value=False),
-        pytest.raises(RuntimeError, match="All downloads and configurations must occur during installation"),
+        pytest.raises(
+            RuntimeError,
+            match="All downloads and configurations must occur during installation",
+        ),
     ):
         prepare_antismash()
 

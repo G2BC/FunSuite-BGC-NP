@@ -127,7 +127,9 @@ def check_funbgcex_assets(assets_dir: Path | None = None) -> bool:
     assets = assets_dir or funbgcex_assets_dir()
     source_dir = assets / "source"
     main_py = source_dir / "funbgcex" / "main.py"
-    diamond_db = source_dir / "funbgcex" / "data" / "DIAMOND" / "fungal_SM_proteins.dmnd"
+    diamond_db = (
+        source_dir / "funbgcex" / "data" / "DIAMOND" / "fungal_SM_proteins.dmnd"
+    )
     hmm_file = source_dir / "funbgcex" / "data" / "hmm" / "fungalSM" / "fungalSM.hmm"
     return main_py.is_file() and diamond_db.is_file() and hmm_file.is_file()
 
@@ -139,22 +141,32 @@ def verify_funbgcex_dependencies() -> list[str]:
     # Check required binaries
     for binary in FUNBGCEX_RUNTIME_BINARIES:
         if not shutil.which(binary):
-            missing.append(f"Binary '{binary}' not found on PATH (install via conda: conda install -c bioconda {binary})")
+            missing.append(
+                f"Binary '{binary}' not found on PATH (install via conda: conda install -c bioconda {binary})"
+            )
 
     # Check Python modules
     for mod, pkg in FUNBGCEX_RUNTIME_MODULES.items():
         if importlib.util.find_spec(mod) is None:
-            missing.append(f"Python package '{pkg}' is missing (install via pip: pip install {pkg})")
+            missing.append(
+                f"Python package '{pkg}' is missing (install via pip: pip install {pkg})"
+            )
 
     # Check funbgcex package or executable
     funbgcex_installed = importlib.util.find_spec("funbgcex") is not None
     funbgcex_bin = shutil.which("funbgcex") is not None
-    managed_source = (funbgcex_assets_dir() / "source" / "funbgcex" / "main.py").is_file()
+    managed_source = (
+        funbgcex_assets_dir() / "source" / "funbgcex" / "main.py"
+    ).is_file()
     if not (funbgcex_installed or funbgcex_bin or managed_source):
-        missing.append("FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'")
+        missing.append(
+            "FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'"
+        )
 
     if not check_funbgcex_assets():
-        missing.append("FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex'")
+        missing.append(
+            "FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex'"
+        )
 
     return missing
 
@@ -178,7 +190,9 @@ def bootstrap_funbgcex(
 
     if clone_repo and not (source_dir / "funbgcex" / "main.py").is_file():
         if reporter:
-            reporter.initialization(f"Cloning FunBGCeX repository: {FUNBGCEX_REPOSITORY}")
+            reporter.initialization(
+                f"Cloning FunBGCeX repository: {FUNBGCEX_REPOSITORY}"
+            )
         else:
             print(f"  ➜ Cloning FunBGCeX repository into {source_dir}...")
         source_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -195,11 +209,24 @@ def bootstrap_funbgcex(
         else:
             print("  ➜ Installing funbgcex package via pip...")
         try:
-            subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"], check=True)
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"],
+                check=True,
+            )
         except subprocess.CalledProcessError:
-            if (source_dir / "setup.py").is_file() or (source_dir / "setup.cfg").is_file():
+            if (source_dir / "setup.py").is_file() or (
+                source_dir / "setup.cfg"
+            ).is_file():
                 subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "--no-deps", "-e", str(source_dir)],
+                    [
+                        sys.executable,
+                        "-m",
+                        "pip",
+                        "install",
+                        "--no-deps",
+                        "-e",
+                        str(source_dir),
+                    ],
                     check=True,
                 )
 
@@ -233,7 +260,9 @@ def is_funbgcex_complete(output_dir: Path) -> bool:
     # Check for allBGCs.csv (written on completion) or all_clusters directory
     summary_csv = output_dir / "allBGCs.csv"
     clusters_dir = output_dir / "all_clusters"
-    return summary_csv.is_file() or (clusters_dir.is_dir() and any(clusters_dir.iterdir()))
+    return summary_csv.is_file() or (
+        clusters_dir.is_dir() and any(clusters_dir.iterdir())
+    )
 
 
 @contextmanager
@@ -325,7 +354,9 @@ def run_funbgcex(
 
     if is_funbgcex_complete(sample_out):
         if reporter:
-            reporter.initialization(f"Reusing existing FunBGCeX results in {sample_out}")
+            reporter.initialization(
+                f"Reusing existing FunBGCeX results in {sample_out}"
+            )
         return sample_out
 
     # Pre-flight check: verification only (no background downloads)
@@ -376,7 +407,13 @@ def run_funbgcex(
             reporter.run_command(command, log_file=log, cwd=sample_out)
         else:
             with log.open("w", encoding="utf-8") as fh:
-                subprocess.run(command, stdout=fh, stderr=subprocess.STDOUT, check=True, cwd=sample_out)
+                subprocess.run(
+                    command,
+                    stdout=fh,
+                    stderr=subprocess.STDOUT,
+                    check=True,
+                    cwd=sample_out,
+                )
 
     return sample_out
 
@@ -387,13 +424,16 @@ class FunBGCeXTool(BaseTool):
     name = "funbgcex"
     step = 1
     step_name = "BGC Identification"
-    description = "Fungal BGC identification using profile HMMs and the curated FunBGCs database"
+    description = (
+        "Fungal BGC identification using profile HMMs and the curated FunBGCs database"
+    )
 
     def check_dependencies(self) -> bool:
         missing = verify_funbgcex_dependencies()
         if missing:
             raise RuntimeError(
-                "FunBGCeX dependencies or assets are missing:\n  - " + "\n  - ".join(missing)
+                "FunBGCeX dependencies or assets are missing:\n  - "
+                + "\n  - ".join(missing)
             )
         return True
 

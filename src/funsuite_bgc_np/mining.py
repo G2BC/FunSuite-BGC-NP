@@ -123,7 +123,9 @@ def resolve_genome_inputs(input_path: str | Path) -> GenomeInputs:
         raise ValueError(f"The antiSMASH input must be a folder: {path}")
 
     files = [item for item in path.iterdir() if item.is_file()]
-    genbank_files = [item for item in files if item.suffix.lower() in GENBANK_EXTENSIONS]
+    genbank_files = [
+        item for item in files if item.suffix.lower() in GENBANK_EXTENSIONS
+    ]
     if genbank_files:
         # Never mix a lower-priority FASTA/GFF pair with an annotated GenBank input.
         return GenomeInputs(genome=_choose_best_file(genbank_files, GENBANK_EXTENSIONS))
@@ -161,7 +163,9 @@ def run_antismash(
 
     # antiSMASH refuses to overwrite non-empty result directories, so completed
     # results are reused to make repeated pipeline commands idempotent.
-    if (sample_output / "index.html").is_file() and any(sample_output.glob("*.region*.gbk")):
+    if (sample_output / "index.html").is_file() and any(
+        sample_output.glob("*.region*.gbk")
+    ):
         if reporter:
             log = reporter.start_tool(1, 1, 1, "antiSMASH")
             reporter.record(log, f"Reused completed antiSMASH output: {sample_output}")
@@ -211,7 +215,9 @@ class AntiSMASHTool(BaseTool):
     name = "antismash"
     step = 1
     step_name = "BGC Identification"
-    description = "Fungal BGC identification using rule-based profile HMMs and ClusterBlast"
+    description = (
+        "Fungal BGC identification using rule-based profile HMMs and ClusterBlast"
+    )
 
     def check_dependencies(self) -> bool:
         antismash_path = shutil.which("antismash")
@@ -239,7 +245,9 @@ class AntiSMASHTool(BaseTool):
         **kwargs: Any,
     ) -> Path:
         cpus = kwargs.get("cpus", 8)
-        return run_antismash(input_path, output_dir=output_dir, cpus=cpus, reporter=reporter)
+        return run_antismash(
+            input_path, output_dir=output_dir, cpus=cpus, reporter=reporter
+        )
 
 
 registry.register(AntiSMASHTool())
@@ -275,8 +283,18 @@ def discover_bgcs(
         from . import icsbgc  # noqa: F401
     except ImportError:
         pass
+    try:
+        from . import toucan  # noqa: F401
+    except ImportError:
+        pass
+    try:
+        from . import cassis  # noqa: F401
+    except ImportError:
+        pass
 
-    tool_objects = registry.resolve_tools_for_step(step=1, requested=tools, default=["antismash"])
+    tool_objects = registry.resolve_tools_for_step(
+        step=1, requested=tools, default=["antismash"]
+    )
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
 
     for tool in tool_objects:

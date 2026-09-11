@@ -26,8 +26,14 @@ class PipelineReporter:
         self.run_dir = Path(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
         self.run_dir.mkdir(parents=True, exist_ok=False)
         self.initialization_log = self.run_dir / "initialization.log"
-        self._write(self.initialization_log, f"FunSuite run started: {datetime.now(UTC).isoformat()}\n")
-        self._write(self.initialization_log, f"Python: {sys.version}\nPlatform: {platform.platform()}\n")
+        self._write(
+            self.initialization_log,
+            f"FunSuite run started: {datetime.now(UTC).isoformat()}\n",
+        )
+        self._write(
+            self.initialization_log,
+            f"Python: {sys.version}\nPlatform: {platform.platform()}\n",
+        )
         print(f"FunSuite-BGC-NP  •  logs: {self.run_dir}")
         print("  ○ Initialization")
 
@@ -40,7 +46,9 @@ class PipelineReporter:
     def initialization(self, message: str, complete: bool = False) -> None:
         status = "✓" if complete else "→"
         print(f"  {status} Initialization: {message}")
-        self._write(self.initialization_log, f"[{datetime.now(UTC).isoformat()}] {message}\n")
+        self._write(
+            self.initialization_log, f"[{datetime.now(UTC).isoformat()}] {message}\n"
+        )
 
     def version(self, label: str, command: Sequence[str]) -> None:
         """Record a tool version without displaying its raw output."""
@@ -51,7 +59,11 @@ class PipelineReporter:
     def start_tool(self, step: int, tool: int, tool_count: int, name: str) -> Path:
         step_name = STEPS[step - 1]
         print(f"\nStep {step}/4 — {step_name}\n  → Tool {tool}/{tool_count}: {name}")
-        return self.run_dir / f"step_{step:02d}_{step_name.lower().replace(' ', '_')}" / f"tool_{tool:02d}_{name.lower().replace(' ', '_')}.log"
+        return (
+            self.run_dir
+            / f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
+            / f"tool_{tool:02d}_{name.lower().replace(' ', '_')}.log"
+        )
 
     def complete_tool(self, step: int, tool: int, tool_count: int, name: str) -> None:
         print(f"  ✓ Tool {tool}/{tool_count}: {name}")
@@ -92,4 +104,7 @@ class PipelineReporter:
 
     def close(self) -> None:
         print("✓ Run complete")
-        self._write(self.initialization_log, f"FunSuite run completed: {datetime.now(UTC).isoformat()}\n")
+        self._write(
+            self.initialization_log,
+            f"FunSuite run completed: {datetime.now(UTC).isoformat()}\n",
+        )

@@ -83,6 +83,82 @@ rule icsbgc_mining:
         """
 
 
+rule toucan_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/toucan/{sample}"),
+    conda:
+        "../envs/toucan.yaml"
+    threads: 4
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        classifier=lambda wildcards: config.get("toucan_classifier", "randomforest"),
+        threshold=lambda wildcards: config.get("toucan_threshold", 0.50),
+        window_length=lambda wildcards: config.get("toucan_window_length", 7000),
+        overlap=lambda wildcards: config.get("toucan_overlap", 0.50),
+        successive=lambda wildcards: config.get("toucan_successive", 1),
+        min_genes=lambda wildcards: config.get("toucan_min_genes", 2),
+    shell:
+        """
+        set -euo pipefail
+        funsuite toucan "{input}" --output-dir results/toucan \
+            --classifier {params.classifier} \
+            --threshold {params.threshold} \
+            --window-length {params.window_length} \
+            --overlap {params.overlap} \
+            --successive {params.successive} \
+            --min-genes {params.min_genes}
+        """
+
+
+rule cassis_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/cassis/{sample}"),
+    conda:
+        "../envs/cassis.yaml"
+    threads: 2
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        gap_length=lambda wildcards: config.get("cassis_gap_length", 2),
+        max_frequency=lambda wildcards: config.get("cassis_max_frequency", 0.01),
+        evalue=lambda wildcards: config.get("cassis_evalue", 1e-4),
+    shell:
+        """
+        set -euo pipefail
+        funsuite cassis "{input}" --output-dir results/cassis \
+            --gap-length {params.gap_length} \
+            --max-frequency {params.max_frequency} \
+            --evalue {params.evalue}
+        """
+
+
+rule smips_mining:
+    input:
+        "data/genomes/{sample}",
+    output:
+        directory("results/smips/{sample}"),
+    conda:
+        "../envs/cassis.yaml"
+    threads: 2
+    resources:
+        mem_mb=4000,
+        time_min=60,
+    params:
+        evalue=lambda wildcards: config.get("smips_evalue", 1e-4),
+    shell:
+        """
+        set -euo pipefail
+        funsuite smips "{input}" --output-dir results/smips --evalue {params.evalue}
+        """
+
+
 rule corefinder_annotation:
     input:
         "results/antismash/{sample}",

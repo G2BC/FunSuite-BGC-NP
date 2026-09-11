@@ -56,7 +56,9 @@ class ToolRegistry:
         key = name.lower().strip()
         if key not in self._tools:
             available = ", ".join(sorted(self._tools.keys()))
-            raise KeyError(f"Tool '{name}' is not registered. Available tools: {available}")
+            raise KeyError(
+                f"Tool '{name}' is not registered. Available tools: {available}"
+            )
         return self._tools[key]
 
     def list_tools(self, step: int | None = None) -> list[BaseTool]:
@@ -67,7 +69,10 @@ class ToolRegistry:
         return sorted(tools, key=lambda t: (t.step, t.name))
 
     def resolve_tools_for_step(
-        self, step: int, requested: list[str] | str | None = None, default: list[str] | None = None
+        self,
+        step: int,
+        requested: list[str] | str | None = None,
+        default: list[str] | None = None,
     ) -> list[BaseTool]:
         """Resolve a list of tool names for a step into tool instances."""
         if requested is None or requested == []:
@@ -85,11 +90,12 @@ class ToolRegistry:
         for name in tool_names:
             tool = self.get(name)
             if tool.step != step:
-                raise ValueError(f"Tool '{tool.name}' belongs to Step {tool.step}, not Step {step}.")
+                raise ValueError(
+                    f"Tool '{tool.name}' belongs to Step {tool.step}, not Step {step}."
+                )
             tools.append(tool)
         return tools
 
 
 # Global singleton registry
 registry = ToolRegistry()
-

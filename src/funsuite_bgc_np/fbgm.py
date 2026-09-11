@@ -77,7 +77,9 @@ def _patch_fbgm_compat(source_dir: Path) -> None:
             "'R','Y','S','W','K','M','B','D','H','V','r','y','s','w','k','m','b','d','h','v'}"
         )
         if old_alpha in content:
-            precheck_file.write_text(content.replace(old_alpha, new_alpha), encoding="utf-8")
+            precheck_file.write_text(
+                content.replace(old_alpha, new_alpha), encoding="utf-8"
+            )
 
     pfam_file = source_dir / "src" / "input_processing" / "generate_pfam_annotation.py"
     if pfam_file.is_file():
@@ -98,6 +100,8 @@ def _patch_fbgm_compat(source_dir: Path) -> None:
         if old_snippet in content:
             content = content.replace(old_snippet, new_snippet)
             pfam_file.write_text(content, encoding="utf-8")
+
+
 FBGM_RUNTIME_MODULES = {
     "torch": "torch",
     "Bio": "biopython",
@@ -111,7 +115,11 @@ FBGM_RUNTIME_MODULES = {
 
 def _project_root() -> Path:
     """Find the checkout root, preferring the directory from which FunSuite runs."""
-    for candidate in (Path.cwd(), *Path.cwd().parents, Path(__file__).resolve().parents[2]):
+    for candidate in (
+        Path.cwd(),
+        *Path.cwd().parents,
+        Path(__file__).resolve().parents[2],
+    ):
         if (candidate / "pyproject.toml").is_file():
             return candidate
     return Path.cwd()
@@ -120,14 +128,22 @@ def _project_root() -> Path:
 def fbgm_assets_dir() -> Path:
     """Return the managed location for f-BGM assets."""
     configured = os.environ.get("FUNSUITE_FBGM_DIR")
-    return Path(configured).expanduser().resolve() if configured else _project_root() / "third_party" / "fbgm"
+    return (
+        Path(configured).expanduser().resolve()
+        if configured
+        else _project_root() / "third_party" / "fbgm"
+    )
 
 
 def verify_fbgm_dependencies() -> None:
     """Verify runtime dependencies required for f-BGM."""
     import importlib.util
 
-    missing = [pkg for mod, pkg in FBGM_RUNTIME_MODULES.items() if importlib.util.find_spec(mod) is None]
+    missing = [
+        pkg
+        for mod, pkg in FBGM_RUNTIME_MODULES.items()
+        if importlib.util.find_spec(mod) is None
+    ]
     if missing:
         packages_list = ", ".join(missing)
         pip_install = " ".join(missing)
@@ -194,7 +210,9 @@ def _bootstrap_lock(assets_dir: Path) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _download_and_extract_figshare_zip(zip_name: str, target_dir: Path, reporter: PipelineReporter | None = None) -> None:
+def _download_and_extract_figshare_zip(
+    zip_name: str, target_dir: Path, reporter: PipelineReporter | None = None
+) -> None:
     """Download an asset zip from the f-BGM Figshare article and extract it."""
     try:
         req = urllib.request.Request(
@@ -257,7 +275,9 @@ def bootstrap_fbgm(
 
     Returns (script_path, model_dir, external_file_dir).
     """
-    assets = Path(assets_dir).expanduser().resolve() if assets_dir else fbgm_assets_dir()
+    assets = (
+        Path(assets_dir).expanduser().resolve() if assets_dir else fbgm_assets_dir()
+    )
     source_dir = assets / "source"
     script = source_dir / "f-bgm.py"
     model_dir = assets / "model"
@@ -276,17 +296,24 @@ def bootstrap_fbgm(
 
         if download_models:
             if not model_dir.is_dir() or not any(model_dir.iterdir()):
-                _download_and_extract_figshare_zip("model.zip", model_dir, reporter=reporter)
+                _download_and_extract_figshare_zip(
+                    "model.zip", model_dir, reporter=reporter
+                )
 
             if not external_dir.is_dir() or not any(external_dir.iterdir()):
-                _download_and_extract_figshare_zip("external_file.zip", external_dir, reporter=reporter)
+                _download_and_extract_figshare_zip(
+                    "external_file.zip", external_dir, reporter=reporter
+                )
 
         # Apply compatibility patches for PyHMMER and IUPAC nucleotides
         if source_dir.is_dir():
             _patch_fbgm_compat(source_dir)
 
         if reporter:
-            reporter.version("f-BGM source", ["git", "-C", str(source_dir), "rev-parse", "--short", "HEAD"])
+            reporter.version(
+                "f-BGM source",
+                ["git", "-C", str(source_dir), "rev-parse", "--short", "HEAD"],
+            )
             reporter.initialization(f"f-BGM Figshare DOI: {FBGM_FIGSHARE_DOI}")
 
     return script, model_dir, external_dir
@@ -398,7 +425,9 @@ def run_fbgm(
     else:
         actual_model = managed_assets / "model"
 
-    if (managed_assets / "external_file" / "Pfam-A.hmm.dat").exists() or (managed_assets / "external_file" / "Pfam-A.hmm.h3i").exists():
+    if (managed_assets / "external_file" / "Pfam-A.hmm.dat").exists() or (
+        managed_assets / "external_file" / "Pfam-A.hmm.h3i"
+    ).exists():
         actual_external = managed_assets / "external_file"
     elif (managed_assets / "external_file" / "external_file").exists():
         actual_external = managed_assets / "external_file" / "external_file"
@@ -433,7 +462,9 @@ def run_fbgm(
         subprocess.run(command, check=True, cwd=script.parent, env=environment)
 
     if not is_fbgm_complete(sample_output):
-        raise RuntimeError(f"f-BGM completed without creating putative_BGC.csv in {sample_output}")
+        raise RuntimeError(
+            f"f-BGM completed without creating putative_BGC.csv in {sample_output}"
+        )
 
     # Expose convenience symlink / copy at sample_output root
     csv_candidates = sorted(sample_output.glob("prediction_result/*/putative_BGC.csv"))
@@ -484,7 +515,9 @@ class FBGMTool(BaseTool):
             )
         return True
 
-    def bootstrap(self, reporter: PipelineReporter | None = None) -> tuple[Path, Path, Path]:
+    def bootstrap(
+        self, reporter: PipelineReporter | None = None
+    ) -> tuple[Path, Path, Path]:
         return bootstrap_fbgm(reporter=reporter)
 
     def run(

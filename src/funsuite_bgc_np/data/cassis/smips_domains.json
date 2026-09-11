@@ -1,0 +1,122 @@
+{
+  "source": "SMIPS (Wolf et al., Bioinformatics 2016, DOI: 10.1093/bioinformatics/btv713)",
+  "domains": {
+    "KS": {
+      "type": "PKS",
+      "description": "Beta-ketoacyl synthase",
+      "pfams": ["PF00109", "PF02801"]
+    },
+    "AT": {
+      "type": "PKS",
+      "description": "Acyl transferase",
+      "pfams": ["PF00698"]
+    },
+    "PP": {
+      "type": "PKS/NRPS",
+      "description": "Phosphopantetheine attachment site / ACP / PCP",
+      "pfams": ["PF00550"]
+    },
+    "A": {
+      "type": "NRPS",
+      "description": "Adenylation domain",
+      "pfams": ["PF00501", "PF13193"]
+    },
+    "C": {
+      "type": "NRPS",
+      "description": "Condensation domain",
+      "pfams": ["PF00668"]
+    },
+    "TE": {
+      "type": "PKS/NRPS",
+      "description": "Thioesterase",
+      "pfams": ["PF00975"]
+    },
+    "KR": {
+      "type": "PKS",
+      "description": "Beta-ketoacyl reductase",
+      "pfams": ["PF08659"]
+    },
+    "DH": {
+      "type": "PKS",
+      "description": "Dehydratase",
+      "pfams": ["PF14765"]
+    },
+    "ER": {
+      "type": "PKS",
+      "description": "Enoylreductase",
+      "pfams": ["PF04449"]
+    },
+    "MT": {
+      "type": "PKS/NRPS",
+      "description": "Methyltransferase",
+      "pfams": ["PF01222", "PF08241", "PF08242"]
+    },
+    "Cyc": {
+      "type": "PKS",
+      "description": "Cyclase",
+      "pfams": ["PF04675"]
+    },
+    "Prenyltransferase": {
+      "type": "DMATS",
+      "description": "Dimethylallyl tryptophan synthase / Prenyltransferase",
+      "pfams": ["PF11991", "PF02742"]
+    },
+    "xPKS": {
+      "type": "PKS",
+      "description": "General PKS domain",
+      "pfams": ["PF08545"]
+    },
+    "xNRPS": {
+      "type": "NRPS",
+      "description": "General NRPS domain",
+      "pfams": ["PF13193"]
+    }
+  },
+  "ipr_to_domain": {
+    "IPR015083": "xPKS",
+    "IPR013601": "xPKS",
+    "IPR006765": "Cyc",
+    "IPR014043": "AT",
+    "IPR020801": "AT",
+    "IPR016035": "AT",
+    "IPR016036": "AT",
+    "IPR014030": "KS",
+    "IPR014031": "KS",
+    "IPR020841": "KS",
+    "IPR018201": "KS",
+    "IPR013968": "KR",
+    "IPR020842": "KR",
+    "IPR020807": "DH",
+    "IPR020843": "ER",
+    "IPR011032": "ER",
+    "IPR013154": "ER",
+    "IPR013149": "ER",
+    "IPR013217": "MT",
+    "IPR013216": "MT",
+    "IPR004033": "MT",
+    "IPR020803": "MT",
+    "IPR029063": "MT",
+    "IPR010060": "xNRPS",
+    "IPR013624": "xNRPS",
+    "IPR012728": "xNRPS",
+    "IPR010071": "A",
+    "IPR000873": "A",
+    "IPR020845": "A",
+    "IPR025110": "A",
+    "IPR001242": "C",
+    "IPR009081": "PP",
+    "IPR020806": "PP",
+    "IPR006162": "PP",
+    "IPR003231": "PP",
+    "IPR008278": "PP",
+    "IPR004568": "PP",
+    "IPR001031": "TE",
+    "IPR020802": "TE",
+    "IPR010080": "TE",
+    "IPR017795": "Prenyltransferase",
+    "IPR012148": "Prenyltransferase",
+    "IPR017796": "Prenyltransferase",
+    "IPR000537": "Prenyltransferase"
+  }
+}
+

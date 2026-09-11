@@ -58,7 +58,9 @@ def check_icsbgc_assets() -> bool:
 
     has_hmm = hmm_file.is_file() and hmm_file.stat().st_size > 0
     has_biosyn = (biosyn_file.is_file() and biosyn_file.stat().st_size > 0) or (
-        pkg_biosyn is not None and pkg_biosyn.is_file() and pkg_biosyn.stat().st_size > 0
+        pkg_biosyn is not None
+        and pkg_biosyn.is_file()
+        and pkg_biosyn.stat().st_size > 0
     )
     return has_hmm and has_biosyn
 
@@ -88,7 +90,9 @@ def verify_icsbgc_dependencies() -> list[str]:
     }
     for mod, pkg in required_modules.items():
         if importlib.util.find_spec(mod) is None:
-            missing.append(f"Missing Python package '{pkg}' (install via: pip install {pkg} or conda)")
+            missing.append(
+                f"Missing Python package '{pkg}' (install via: pip install {pkg} or conda)"
+            )
 
     if not check_icsbgc_assets():
         assets = icsbgc_assets_dir()
@@ -119,9 +123,13 @@ def prepare_icsbgc(reporter: PipelineReporter | None = None) -> None:
         meme_path = shutil.which("meme")
         fimo_path = shutil.which("fimo")
         if meme_path and fimo_path:
-            reporter.initialization(f"icsbgc: MEME ({meme_path}) and FIMO ({fimo_path}) available for motif discovery")
+            reporter.initialization(
+                f"icsbgc: MEME ({meme_path}) and FIMO ({fimo_path}) available for motif discovery"
+            )
         else:
-            reporter.initialization("icsbgc: using native synteny-anchored cluster boundary heuristic")
+            reporter.initialization(
+                "icsbgc: using native synteny-anchored cluster boundary heuristic"
+            )
 
 
 def bootstrap_icsbgc(
@@ -168,7 +176,9 @@ def bootstrap_icsbgc(
             if pfam_hmm_files:
                 source_hmm = pfam_hmm_files[0]
                 if reporter:
-                    reporter.initialization(f"Extracting PF05141 from local antiSMASH database: {source_hmm}")
+                    reporter.initialization(
+                        f"Extracting PF05141 from local antiSMASH database: {source_hmm}"
+                    )
                 with pyhmmer.plan7.HMMFile(source_hmm) as hmm_file:
                     for hmm in hmm_file:
                         if hmm.accession and PF05141_ACCESSION in hmm.accession:
@@ -185,8 +195,12 @@ def bootstrap_icsbgc(
 
             url = f"https://www.ebi.ac.uk/interpro/wwwapi//entry/pfam/{PF05141_ACCESSION}?annotation=hmm"
             if reporter:
-                reporter.initialization(f"Downloading {PF05141_ACCESSION}.hmm from InterPro API")
-            req = urllib.request.Request(url, headers={"User-Agent": "FunSuite-BGC-NP/1.0"})
+                reporter.initialization(
+                    f"Downloading {PF05141_ACCESSION}.hmm from InterPro API"
+                )
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "FunSuite-BGC-NP/1.0"}
+            )
             with urllib.request.urlopen(req) as resp:
                 data = resp.read()
                 # InterPro returns gzip compressed content
@@ -203,12 +217,16 @@ def bootstrap_icsbgc(
             if idx_file.is_file():
                 idx_file.unlink()
         try:
-            subprocess.run([hmmpress_bin, "-f", str(target_hmm)], check=True, capture_output=True)
+            subprocess.run(
+                [hmmpress_bin, "-f", str(target_hmm)], check=True, capture_output=True
+            )
         except (subprocess.SubprocessError, OSError):
             pass
 
     if not check_icsbgc_assets():
-        raise RuntimeError(f"ICS BGC asset bootstrap failed. Assets in {assets} are incomplete.")
+        raise RuntimeError(
+            f"ICS BGC asset bootstrap failed. Assets in {assets} are incomplete."
+        )
 
     return assets
 
@@ -301,11 +319,19 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
         target_files = [input_path]
         sample_name = input_path.stem
     else:
-        target_files = [f for f in input_path.iterdir() if f.is_file() and not f.name.startswith(".")]
+        target_files = [
+            f
+            for f in input_path.iterdir()
+            if f.is_file() and not f.name.startswith(".")
+        ]
         sample_name = input_path.name
 
-    gbk_files = [f for f in target_files if f.suffix.lower() in [".gbk", ".gbff", ".genbank"]]
-    fasta_files = [f for f in target_files if f.suffix.lower() in [".fna", ".fa", ".fasta"]]
+    gbk_files = [
+        f for f in target_files if f.suffix.lower() in [".gbk", ".gbff", ".genbank"]
+    ]
+    fasta_files = [
+        f for f in target_files if f.suffix.lower() in [".fna", ".fa", ".fasta"]
+    ]
     gff_files = [f for f in target_files if f.suffix.lower() in [".gff", ".gff3"]]
 
     records: dict[str, SeqRecord] = {}
@@ -322,9 +348,13 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
             for feat in rec.features:
                 if feat.type == "CDS":
                     quals = feat.qualifiers
-                    locus_tag = _clean_str(quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds")
+                    locus_tag = _clean_str(
+                        quals.get("locus_tag") or quals.get("ID") or f"{rec.id}_cds"
+                    )
                     protein_id = _clean_str(quals.get("protein_id") or locus_tag)
-                    gene_name = _clean_str(quals.get("gene") or quals.get("Name") or locus_tag)
+                    gene_name = _clean_str(
+                        quals.get("gene") or quals.get("Name") or locus_tag
+                    )
                     product = _clean_str(quals.get("product") or "hypothetical protein")
                     strand = int(feat.location.strand) if feat.location.strand else 1
                     start = int(feat.location.start)
@@ -369,7 +399,17 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                 parts = line.strip().split("\t")
                 if len(parts) < 9:
                     continue
-                seq_id, _source, ftype, start_s, end_s, _score, strand_s, _phase, attr_s = parts
+                (
+                    seq_id,
+                    _source,
+                    ftype,
+                    start_s,
+                    end_s,
+                    _score,
+                    strand_s,
+                    _phase,
+                    attr_s,
+                ) = parts
                 if ftype != "CDS":
                     continue
                 if seq_id not in records:
@@ -385,7 +425,10 @@ def parse_genome_inputs(input_path: Path) -> GenomeData:
                         k, v = item.split("=", 1)
                         attrs[k.strip()] = v.strip()
 
-                locus_tag = attrs.get("locus_tag", attrs.get("ID", attrs.get("Name", f"{seq_id}_{start}_{end}")))
+                locus_tag = attrs.get(
+                    "locus_tag",
+                    attrs.get("ID", attrs.get("Name", f"{seq_id}_{start}_{end}")),
+                )
                 protein_id = attrs.get("protein_id", locus_tag)
                 gene_name = attrs.get("gene", attrs.get("Name", locus_tag))
                 product = attrs.get("product", "hypothetical protein")
@@ -475,7 +518,11 @@ def find_ics_anchors(
 
         for top_hit in search_results:
             if top_hit.evalue <= evalue_threshold:
-                target_key = top_hit.name if isinstance(top_hit.name, str) else top_hit.name.decode("utf-8")
+                target_key = (
+                    top_hit.name
+                    if isinstance(top_hit.name, str)
+                    else top_hit.name.decode("utf-8")
+                )
                 if target_key in cds_map:
                     hits.append(
                         ICSAnchorHit(
@@ -532,7 +579,9 @@ def run_cassis_motif_boundary(
 
     promoters = extract_promoter_sequences(flanking_cds, contig_rec)
     anchor_tag = anchor.cds.locus_tag
-    anchor_idx = next((i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), -1)
+    anchor_idx = next(
+        (i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), -1
+    )
     if anchor_idx == -1 or len(flanking_cds) < 3:
         return predict_syntenic_boundary(anchor, flanking_cds)
 
@@ -637,7 +686,9 @@ def predict_syntenic_boundary(
     remains within typical fungal BGC thresholds (default: max 6 genes each side, max gap 8 kb).
     """
     anchor_tag = anchor.cds.locus_tag
-    anchor_idx = next((i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), 0)
+    anchor_idx = next(
+        (i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), 0
+    )
 
     left_idx = anchor_idx
     for i in range(anchor_idx - 1, max(-1, anchor_idx - max_genes - 1), -1):
@@ -684,7 +735,9 @@ def predict_ics_clusters(
         if not contig_cds or not contig_rec:
             continue
 
-        anchor_idx = next((i for i, c in enumerate(contig_cds) if c.locus_tag == anchor_tag), -1)
+        anchor_idx = next(
+            (i for i, c in enumerate(contig_cds) if c.locus_tag == anchor_tag), -1
+        )
         if anchor_idx == -1:
             continue
 
@@ -763,13 +816,18 @@ def export_cluster_artifacts(
         )
         cluster_gbk_rec.annotations["molecule_type"] = "DNA"
         cluster_gbk_rec.annotations["topology"] = "linear"
-        cluster_gbk_rec.annotations["source"] = "FunSuite-BGC-NP icsbgc (Nicholas et al., 2023)"
+        cluster_gbk_rec.annotations["source"] = (
+            "FunSuite-BGC-NP icsbgc (Nicholas et al., 2023)"
+        )
         cluster_gbk_rec.annotations["organism"] = genome_data.sample_name
 
         src_feat = SeqFeature(
             FeatureLocation(0, len(cluster_slice_seq), strand=1),
             type="source",
-            qualifiers={"organism": [genome_data.sample_name], "mol_type": ["genomic DNA"]},
+            qualifiers={
+                "organism": [genome_data.sample_name],
+                "mol_type": ["genomic DNA"],
+            },
         )
         cluster_gbk_rec.features.append(src_feat)
 
@@ -809,7 +867,9 @@ def export_cluster_artifacts(
 
             if cds.locus_tag == cluster.anchor.cds.locus_tag:
                 cds_quals["gene_kind"] = ["biosynthetic"]
-                cds_quals["gene_functions"] = [f"biosynthetic (rule-based-clusters) isocyanide: {PF05141_ACCESSION}"]
+                cds_quals["gene_functions"] = [
+                    f"biosynthetic (rule-based-clusters) isocyanide: {PF05141_ACCESSION}"
+                ]
                 cds_quals["sec_met_domain"] = [
                     f"{PF05141_ACCESSION} (E-value: {cluster.anchor.evalue:.2e}, bitscore: {cluster.anchor.score:.1f})"
                 ]
@@ -845,7 +905,9 @@ def export_cluster_artifacts(
 
                 if is_biosyn:
                     cds_quals["gene_kind"] = ["biosynthetic"]
-                    cds_quals["gene_functions"] = ["biosynthetic-additional (rule-based-clusters)"]
+                    cds_quals["gene_functions"] = [
+                        "biosynthetic-additional (rule-based-clusters)"
+                    ]
 
             cds_feat = SeqFeature(loc, type="CDS", qualifiers=cds_quals)
             cluster_gbk_rec.features.append(cds_feat)
@@ -873,7 +935,10 @@ def export_cluster_artifacts(
                 attr_tokens: list[str] = []
                 for k, v in feat.qualifiers.items():
                     if isinstance(v, (list, tuple)):
-                        flat_v = ",".join(str(item).replace(";", "%3B").replace("=", "%3D") for item in v)
+                        flat_v = ",".join(
+                            str(item).replace(";", "%3B").replace("=", "%3D")
+                            for item in v
+                        )
                     else:
                         flat_v = str(v).replace(";", "%3B").replace("=", "%3D")
                     attr_tokens.append(f"{k}={flat_v}")
@@ -984,7 +1049,9 @@ def run_icsbgc(
     biosyn_set = load_biosynthetic_pfams()
 
     if reporter:
-        reporter.initialization(f"Parsing genome sequence and annotations for sample {sample_name}")
+        reporter.initialization(
+            f"Parsing genome sequence and annotations for sample {sample_name}"
+        )
 
     genome_data = parse_genome_inputs(genome_path)
 
@@ -993,14 +1060,20 @@ def run_icsbgc(
             f"Scanning {len(genome_data.all_cds)} CDS features against {PF05141_ACCESSION} HMM (E <= {evalue_threshold})"
         )
 
-    hits = find_ics_anchors(genome_data, hmm_path=hmm_path, evalue_threshold=evalue_threshold)
+    hits = find_ics_anchors(
+        genome_data, hmm_path=hmm_path, evalue_threshold=evalue_threshold
+    )
 
     if not hits:
         if reporter:
-            reporter.initialization(f"Sample {sample_name}: 0 isocyanide synthase (ICS) BGCs detected.")
+            reporter.initialization(
+                f"Sample {sample_name}: 0 isocyanide synthase (ICS) BGCs detected."
+            )
         tsv_out = sample_out / f"{sample_name}_ics_summary.tsv"
         with open(tsv_out, "w", encoding="utf-8") as fh:
-            fh.write("sample\tcluster_id\tcontig\tstart\tend\tlength_bp\tanchor_locus_tag\tanchor_protein_id\tanchor_score\tanchor_evalue\tboundary_start_gene\tboundary_end_gene\tprediction_method\tgene_count\tgbk_file\n")
+            fh.write(
+                "sample\tcluster_id\tcontig\tstart\tend\tlength_bp\tanchor_locus_tag\tanchor_protein_id\tanchor_score\tanchor_evalue\tboundary_start_gene\tboundary_end_gene\tprediction_method\tgene_count\tgbk_file\n"
+            )
         json_out = sample_out / f"{sample_name}_ics_summary.json"
         with open(json_out, "w", encoding="utf-8") as fh:
             json.dump([], fh, indent=2)
@@ -1040,7 +1113,8 @@ class ICSBGCTool(BaseTool):
         missing = verify_icsbgc_dependencies()
         if missing:
             raise RuntimeError(
-                "ICS BGC tool dependencies or assets are missing:\n  - " + "\n  - ".join(missing)
+                "ICS BGC tool dependencies or assets are missing:\n  - "
+                + "\n  - ".join(missing)
             )
         return True
 

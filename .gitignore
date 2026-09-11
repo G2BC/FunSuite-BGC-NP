@@ -95,3 +95,4 @@ third_party/
 Thumbs.db
 *.log
 *.tmp
+.licenses/

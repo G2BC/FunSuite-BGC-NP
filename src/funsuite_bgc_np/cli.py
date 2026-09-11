@@ -6,6 +6,12 @@ import argparse
 from pathlib import Path
 
 from .annotation import annotate_bgc
+from .cassis import (
+    bootstrap_cassis,
+    prepare_cassis,
+    run_cassis,
+    run_smips,
+)
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
@@ -18,6 +24,7 @@ from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
 from .setup_tools import ensure_tool_ready, setup_all_tools
+from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,7 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # Step 1: mining entry point (supports one or multiple tools: antismash, fbgm, funbgcex, icsbgc)
-    mine_parser = subparsers.add_parser("mine", help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, and/or ICSBGC.")
+    mine_parser = subparsers.add_parser(
+        "mine",
+        help="Step 1: identify BGCs with antiSMASH, f-BGM, FunBGCeX, and/or ICSBGC.",
+    )
     mine_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
@@ -36,80 +46,285 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc'). Default: antismash.",
+        help="Comma-separated tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'icsbgc', 'toucan', 'cassis', 'smips'). Default: antismash.",
     )
-    mine_parser.add_argument("--output-dir", default="results", help="Root directory for Step 1 outputs.")
-    mine_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH / mining tools.")
-    mine_parser.add_argument("--pred-score-top-ratio", type=float, default=0.01, help="f-BGM top ratio threshold.")
-    mine_parser.add_argument("--pred-score-threshold", type=float, default=None, help="f-BGM prediction threshold.")
-    mine_parser.add_argument("--n-submodel", type=int, default=16, help="f-BGM submodel count (default: 16).")
-    mine_parser.add_argument("--funbgcex-mode", default="all", help="FunBGCeX mode: all, ripps, target, pfam, sre, human.")
-    mine_parser.add_argument("--funbgcex-fasta", help="FunBGCeX target protein FASTA file (target mode).")
-    mine_parser.add_argument("--funbgcex-pfam", help="FunBGCeX target Pfam domain name (pfam mode).")
-    mine_parser.add_argument("--funbgcex-gap", type=int, default=2500, help="FunBGCeX max allowed gap between adjacent genes.")
-    mine_parser.add_argument("--funbgcex-bgc-gap", type=int, default=15000, help="FunBGCeX max allowed gap with weak correlation.")
-    mine_parser.add_argument("--funbgcex-min-length", type=int, default=200, help="FunBGCeX min protein length.")
-    mine_parser.add_argument("--funbgcex-num-checked", type=int, default=20, help="FunBGCeX number of genes checked around core.")
-    mine_parser.add_argument("--funbgcex-min-identity", type=int, default=50, help="FunBGCeX min identity for duplication.")
-    mine_parser.add_argument("--funbgcex-additional-genes", type=int, default=0, help="FunBGCeX additional genes outside BGC.")
-    mine_parser.add_argument("--funbgcex-no-core", action="store_true", help="FunBGCeX extract BGCs without core enzyme.")
-    mine_parser.add_argument("--funbgcex-no-usty", action="store_true", help="FunBGCeX extract RiPPs without UstY homologue.")
-    mine_parser.add_argument("--funbgcex-no-kexb", action="store_true", help="FunBGCeX extract RiPPs without KexB cleavage.")
-    mine_parser.add_argument("--funbgcex-workers", type=int, default=1, help="FunBGCeX concurrent workers.")
-    mine_parser.add_argument("--funbgcex-script", help="Custom path to funbgcex executable or main.py.")
-    mine_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    mine_parser.add_argument(
+        "--output-dir", default="results", help="Root directory for Step 1 outputs."
+    )
+    mine_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=8,
+        help="CPU count passed to antiSMASH / mining tools.",
+    )
+    mine_parser.add_argument(
+        "--cassis-gap-length",
+        type=int,
+        default=2,
+        help="CASSIS max non-motif gap length (default: 2).",
+    )
+    mine_parser.add_argument(
+        "--cassis-max-frequency",
+        type=float,
+        default=0.01,
+        help="CASSIS max motif frequency threshold (default: 0.01).",
+    )
+    mine_parser.add_argument(
+        "--cassis-evalue",
+        type=float,
+        default=1e-4,
+        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4).",
+    )
+    mine_parser.add_argument(
+        "--pred-score-top-ratio",
+        type=float,
+        default=0.01,
+        help="f-BGM top ratio threshold.",
+    )
+    mine_parser.add_argument(
+        "--pred-score-threshold",
+        type=float,
+        default=None,
+        help="f-BGM prediction threshold.",
+    )
+    mine_parser.add_argument(
+        "--n-submodel", type=int, default=16, help="f-BGM submodel count (default: 16)."
+    )
+    mine_parser.add_argument(
+        "--funbgcex-mode",
+        default="all",
+        help="FunBGCeX mode: all, ripps, target, pfam, sre, human.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-fasta", help="FunBGCeX target protein FASTA file (target mode)."
+    )
+    mine_parser.add_argument(
+        "--funbgcex-pfam", help="FunBGCeX target Pfam domain name (pfam mode)."
+    )
+    mine_parser.add_argument(
+        "--funbgcex-gap",
+        type=int,
+        default=2500,
+        help="FunBGCeX max allowed gap between adjacent genes.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-bgc-gap",
+        type=int,
+        default=15000,
+        help="FunBGCeX max allowed gap with weak correlation.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-min-length",
+        type=int,
+        default=200,
+        help="FunBGCeX min protein length.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-num-checked",
+        type=int,
+        default=20,
+        help="FunBGCeX number of genes checked around core.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-min-identity",
+        type=int,
+        default=50,
+        help="FunBGCeX min identity for duplication.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-additional-genes",
+        type=int,
+        default=0,
+        help="FunBGCeX additional genes outside BGC.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-no-core",
+        action="store_true",
+        help="FunBGCeX extract BGCs without core enzyme.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-no-usty",
+        action="store_true",
+        help="FunBGCeX extract RiPPs without UstY homologue.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-no-kexb",
+        action="store_true",
+        help="FunBGCeX extract RiPPs without KexB cleavage.",
+    )
+    mine_parser.add_argument(
+        "--funbgcex-workers", type=int, default=1, help="FunBGCeX concurrent workers."
+    )
+    mine_parser.add_argument(
+        "--funbgcex-script", help="Custom path to funbgcex executable or main.py."
+    )
+    mine_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     # Dedicated tool commands for maximum isolation & replaceability
-    antismash_parser = subparsers.add_parser("antismash", help="Step 1, Tool: identify BGCs with antiSMASH.")
-    antismash_parser.add_argument("genome_folder", help="Folder containing genome sequences.")
-    antismash_parser.add_argument("--output-dir", default="results/antismash", help="Directory for antiSMASH output.")
-    antismash_parser.add_argument("--cpus", type=int, default=8, help="CPU count passed to antiSMASH.")
-    antismash_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    antismash_parser = subparsers.add_parser(
+        "antismash", help="Step 1, Tool: identify BGCs with antiSMASH."
+    )
+    antismash_parser.add_argument(
+        "genome_folder", help="Folder containing genome sequences."
+    )
+    antismash_parser.add_argument(
+        "--output-dir",
+        default="results/antismash",
+        help="Directory for antiSMASH output.",
+    )
+    antismash_parser.add_argument(
+        "--cpus", type=int, default=8, help="CPU count passed to antiSMASH."
+    )
+    antismash_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
-    fbgm_parser = subparsers.add_parser("fbgm", help="Step 1, Tool: identify BGCs with f-BGM (deep learning).")
-    fbgm_parser.add_argument("genome_folder", help="Folder containing genome sequences.")
-    fbgm_parser.add_argument("--output-dir", default="results/fbgm", help="Directory for f-BGM output.")
+    fbgm_parser = subparsers.add_parser(
+        "fbgm", help="Step 1, Tool: identify BGCs with f-BGM (deep learning)."
+    )
+    fbgm_parser.add_argument(
+        "genome_folder", help="Folder containing genome sequences."
+    )
+    fbgm_parser.add_argument(
+        "--output-dir", default="results/fbgm", help="Directory for f-BGM output."
+    )
     fbgm_parser.add_argument("--fbgm-script", help="Path to f-bgm.py script.")
-    fbgm_parser.add_argument("--pred-score-top-ratio", type=float, default=0.01, help="Top ratio threshold for putative BGCs.")
-    fbgm_parser.add_argument("--pred-score-threshold", type=float, default=None, help="Score threshold for putative BGCs.")
-    fbgm_parser.add_argument("--n-submodel", type=int, default=16, help="Submodel number for prediction.")
-    fbgm_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    fbgm_parser.add_argument(
+        "--pred-score-top-ratio",
+        type=float,
+        default=0.01,
+        help="Top ratio threshold for putative BGCs.",
+    )
+    fbgm_parser.add_argument(
+        "--pred-score-threshold",
+        type=float,
+        default=None,
+        help="Score threshold for putative BGCs.",
+    )
+    fbgm_parser.add_argument(
+        "--n-submodel", type=int, default=16, help="Submodel number for prediction."
+    )
+    fbgm_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     bootstrap_fbgm_parser = subparsers.add_parser(
-        "bootstrap-fbgm", help="Download f-BGM source and Figshare model files into third_party/fbgm."
+        "bootstrap-fbgm",
+        help="Download f-BGM source and Figshare model files into third_party/fbgm.",
     )
-    bootstrap_fbgm_parser.add_argument("--assets-dir", help="Directory for f-BGM managed assets.")
-    bootstrap_fbgm_parser.add_argument("--no-models", action="store_true", help="Skip downloading Figshare models.")
-    bootstrap_fbgm_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    bootstrap_fbgm_parser.add_argument(
+        "--assets-dir", help="Directory for f-BGM managed assets."
+    )
+    bootstrap_fbgm_parser.add_argument(
+        "--no-models", action="store_true", help="Skip downloading Figshare models."
+    )
+    bootstrap_fbgm_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     funbgcex_parser = subparsers.add_parser(
-        "funbgcex", help="Step 1, Tool: identify BGCs with FunBGCeX (manually curated fungal BGC database)."
+        "funbgcex",
+        help="Step 1, Tool: identify BGCs with FunBGCeX (manually curated fungal BGC database).",
     )
-    funbgcex_parser.add_argument("genome_folder", help="Folder containing genome sequences (GenBank format).")
-    funbgcex_parser.add_argument("--output-dir", default="results/funbgcex", help="Directory for FunBGCeX output.")
-    funbgcex_parser.add_argument("-m", "--mode", default="all", help="Search mode: all, ripps, target, pfam, sre, human.")
-    funbgcex_parser.add_argument("-f", "--fasta", help="FASTA query file for target mode.")
+    funbgcex_parser.add_argument(
+        "genome_folder", help="Folder containing genome sequences (GenBank format)."
+    )
+    funbgcex_parser.add_argument(
+        "--output-dir",
+        default="results/funbgcex",
+        help="Directory for FunBGCeX output.",
+    )
+    funbgcex_parser.add_argument(
+        "-m",
+        "--mode",
+        default="all",
+        help="Search mode: all, ripps, target, pfam, sre, human.",
+    )
+    funbgcex_parser.add_argument(
+        "-f", "--fasta", help="FASTA query file for target mode."
+    )
     funbgcex_parser.add_argument("-p", "--pfam", help="Pfam domain name for pfam mode.")
-    funbgcex_parser.add_argument("-g", "--gap", type=int, default=2500, help="Max gap between adjacent genes in cluster (bp).")
-    funbgcex_parser.add_argument("-bg", "--bgc-gap", type=int, default=15000, help="Max gap with weak correlation (bp).")
-    funbgcex_parser.add_argument("-ml", "--min-length", type=int, default=200, help="Min protein length considered.")
-    funbgcex_parser.add_argument("-n", "--num-checked", type=int, default=20, help="Number of genes checked around core.")
-    funbgcex_parser.add_argument("-mi", "--min-identity", type=int, default=50, help="Min identity for duplication (percentage).")
-    funbgcex_parser.add_argument("-ag", "--additional-genes", type=int, default=0, help="Additional genes outside predicted BGC.")
-    funbgcex_parser.add_argument("--no-core", action="store_true", help="Extract BGCs without core enzyme.")
-    funbgcex_parser.add_argument("--no-usty", action="store_true", help="Extract RiPPs without UstY.")
-    funbgcex_parser.add_argument("--no-kexb", action="store_true", help="Extract RiPPs without KexB cleavage.")
-    funbgcex_parser.add_argument("-w", "--workers", type=int, default=1, help="Concurrent worker count.")
-    funbgcex_parser.add_argument("--funbgcex-script", help="Custom path to funbgcex executable or main.py.")
-    funbgcex_parser.add_argument("--no-csv", action="store_true", help="Do not include analysis CSV files in output.")
-    funbgcex_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    funbgcex_parser.add_argument(
+        "-g",
+        "--gap",
+        type=int,
+        default=2500,
+        help="Max gap between adjacent genes in cluster (bp).",
+    )
+    funbgcex_parser.add_argument(
+        "-bg",
+        "--bgc-gap",
+        type=int,
+        default=15000,
+        help="Max gap with weak correlation (bp).",
+    )
+    funbgcex_parser.add_argument(
+        "-ml",
+        "--min-length",
+        type=int,
+        default=200,
+        help="Min protein length considered.",
+    )
+    funbgcex_parser.add_argument(
+        "-n",
+        "--num-checked",
+        type=int,
+        default=20,
+        help="Number of genes checked around core.",
+    )
+    funbgcex_parser.add_argument(
+        "-mi",
+        "--min-identity",
+        type=int,
+        default=50,
+        help="Min identity for duplication (percentage).",
+    )
+    funbgcex_parser.add_argument(
+        "-ag",
+        "--additional-genes",
+        type=int,
+        default=0,
+        help="Additional genes outside predicted BGC.",
+    )
+    funbgcex_parser.add_argument(
+        "--no-core", action="store_true", help="Extract BGCs without core enzyme."
+    )
+    funbgcex_parser.add_argument(
+        "--no-usty", action="store_true", help="Extract RiPPs without UstY."
+    )
+    funbgcex_parser.add_argument(
+        "--no-kexb", action="store_true", help="Extract RiPPs without KexB cleavage."
+    )
+    funbgcex_parser.add_argument(
+        "-w", "--workers", type=int, default=1, help="Concurrent worker count."
+    )
+    funbgcex_parser.add_argument(
+        "--funbgcex-script", help="Custom path to funbgcex executable or main.py."
+    )
+    funbgcex_parser.add_argument(
+        "--no-csv",
+        action="store_true",
+        help="Do not include analysis CSV files in output.",
+    )
+    funbgcex_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     bootstrap_funbgcex_parser = subparsers.add_parser(
-        "bootstrap-funbgcex", help="Download FunBGCeX source repository into third_party/funbgcex."
+        "bootstrap-funbgcex",
+        help="Download FunBGCeX source repository into third_party/funbgcex.",
     )
-    bootstrap_funbgcex_parser.add_argument("--assets-dir", help="Directory for FunBGCeX managed assets.")
-    bootstrap_funbgcex_parser.add_argument("--no-pip-install", action="store_true", help="Skip pip install of funbgcex.")
-    bootstrap_funbgcex_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    bootstrap_funbgcex_parser.add_argument(
+        "--assets-dir", help="Directory for FunBGCeX managed assets."
+    )
+    bootstrap_funbgcex_parser.add_argument(
+        "--no-pip-install", action="store_true", help="Skip pip install of funbgcex."
+    )
+    bootstrap_funbgcex_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
@@ -119,38 +334,216 @@ def build_parser() -> argparse.ArgumentParser:
         "genome_folder",
         help="Folder containing either a GenBank/GBFF/GBK file, or one FASTA/FNA file and one GFF/GFF3 file.",
     )
-    icsbgc_parser.add_argument("--output-dir", default="results/icsbgc", help="Directory for ICS BGC output.")
-    icsbgc_parser.add_argument("--evalue", type=float, default=1e-4, help="E-value threshold for PF05141 HMM search.")
-    icsbgc_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    icsbgc_parser.add_argument(
+        "--output-dir", default="results/icsbgc", help="Directory for ICS BGC output."
+    )
+    icsbgc_parser.add_argument(
+        "--evalue",
+        type=float,
+        default=1e-4,
+        help="E-value threshold for PF05141 HMM search.",
+    )
+    icsbgc_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     bootstrap_ics_parser = subparsers.add_parser(
         "bootstrap-icsbgc",
         help="Configure PF05141 HMM and biosynthetic domain assets for the ICS BGC miner.",
     )
-    bootstrap_ics_parser.add_argument("--assets-dir", help="Directory for ICS BGC managed assets.")
-    bootstrap_ics_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    bootstrap_ics_parser.add_argument(
+        "--assets-dir", help="Directory for ICS BGC managed assets."
+    )
+    bootstrap_ics_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
-    corefinder_parser = subparsers.add_parser("corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder.")
-    corefinder_parser.add_argument("input_path", help="antiSMASH result directory or a GenBank region file.")
-    corefinder_parser.add_argument("--output-dir", default="results/corefinder", help="Directory for CoreFinder output.")
-    corefinder_parser.add_argument("--corefinder-script", help="Path to BGC-Finder's main.py entry point.")
-    corefinder_parser.add_argument("--model-dir", help="Path to the downloaded CoreFinder model directory.")
-    corefinder_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    toucan_parser = subparsers.add_parser(
+        "toucan",
+        help="Step 1: identify fungal BGCs with TOUCAN (supervised learning framework).",
+    )
+    toucan_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    toucan_parser.add_argument(
+        "--output-dir", default="results/toucan", help="Directory for TOUCAN output."
+    )
+    toucan_parser.add_argument(
+        "--classifier",
+        default="randomforest",
+        choices=["randomforest", "mlp", "logit"],
+        help="Classifier model for prediction (default: randomforest).",
+    )
+    toucan_parser.add_argument(
+        "--threshold",
+        type=float,
+        default=0.50,
+        help="Confidence score threshold for BGC prediction.",
+    )
+    toucan_parser.add_argument(
+        "--window-length",
+        type=int,
+        default=7000,
+        help="Sliding window length in amino acids (default: 7000).",
+    )
+    toucan_parser.add_argument(
+        "--overlap",
+        type=float,
+        default=0.50,
+        help="Window overlap fraction from 0.0 to 1.0 (default: 0.50).",
+    )
+    toucan_parser.add_argument(
+        "--successive",
+        type=int,
+        default=1,
+        help="Successive positive window extension distance (default: 1).",
+    )
+    toucan_parser.add_argument(
+        "--min-genes",
+        type=int,
+        default=2,
+        help="Minimum genes required per cluster (default: 2).",
+    )
+    toucan_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bootstrap_toucan_parser = subparsers.add_parser(
+        "bootstrap-toucan",
+        help="Download benchmark datasets, train models, and configure Pfam HMM assets for TOUCAN.",
+    )
+    bootstrap_toucan_parser.add_argument(
+        "--assets-dir", help="Directory for TOUCAN managed assets."
+    )
+    bootstrap_toucan_parser.add_argument(
+        "--force-retrain",
+        action="store_true",
+        help="Force retrain models from benchmark dataset.",
+    )
+    bootstrap_toucan_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    cassis_parser = subparsers.add_parser(
+        "cassis",
+        help="Step 1: identify fungal BGCs via promoter motifs & island borders with CASSIS.",
+    )
+    cassis_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    cassis_parser.add_argument(
+        "--output-dir", default="results/cassis", help="Directory for CASSIS output."
+    )
+    cassis_parser.add_argument(
+        "--gap-length",
+        type=int,
+        default=2,
+        help="Max non-motif gap length (default: 2).",
+    )
+    cassis_parser.add_argument(
+        "--max-frequency",
+        type=float,
+        default=0.01,
+        help="Max motif frequency threshold (default: 0.01).",
+    )
+    cassis_parser.add_argument(
+        "--evalue",
+        type=float,
+        default=1e-4,
+        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4).",
+    )
+    cassis_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bootstrap_cassis_parser = subparsers.add_parser(
+        "bootstrap-cassis",
+        help="Download, clone, and configure CASSIS & SMIPS models and domain assets.",
+    )
+    bootstrap_cassis_parser.add_argument(
+        "--assets-dir", help="Directory for CASSIS managed assets."
+    )
+    bootstrap_cassis_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    smips_parser = subparsers.add_parser(
+        "smips",
+        help="Step 1: identify secondary metabolite anchor genes and domain architectures with SMIPS.",
+    )
+    smips_parser.add_argument(
+        "genome_folder",
+        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+    )
+    smips_parser.add_argument(
+        "--output-dir", default="results/smips", help="Directory for SMIPS output."
+    )
+    smips_parser.add_argument(
+        "--evalue",
+        type=float,
+        default=1e-4,
+        help="Domain HMM evalue threshold (default: 1e-4).",
+    )
+    smips_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    corefinder_parser = subparsers.add_parser(
+        "corefinder", help="Step 2, Tool 1: annotate BGC regions with CoreFinder."
+    )
+    corefinder_parser.add_argument(
+        "input_path", help="antiSMASH result directory or a GenBank region file."
+    )
+    corefinder_parser.add_argument(
+        "--output-dir",
+        default="results/corefinder",
+        help="Directory for CoreFinder output.",
+    )
+    corefinder_parser.add_argument(
+        "--corefinder-script", help="Path to BGC-Finder's main.py entry point."
+    )
+    corefinder_parser.add_argument(
+        "--model-dir", help="Path to the downloaded CoreFinder model directory."
+    )
+    corefinder_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     bootstrap_cf_parser = subparsers.add_parser(
-        "bootstrap-corefinder", help="Pre-download CoreFinder source code and model into third_party/corefinder."
+        "bootstrap-corefinder",
+        help="Pre-download CoreFinder source code and model into third_party/corefinder.",
     )
-    bootstrap_cf_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    bootstrap_cf_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     annotate_parser = subparsers.add_parser("annotate", help="Annotate BGC outputs.")
-    annotate_parser.add_argument("input_dir", help="Directory containing BGC mining outputs.")
-    annotate_parser.add_argument("--output-dir", default="results/annotations", help="Directory for annotation outputs.")
-    annotate_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    annotate_parser.add_argument(
+        "input_dir", help="Directory containing BGC mining outputs."
+    )
+    annotate_parser.add_argument(
+        "--output-dir",
+        default="results/annotations",
+        help="Directory for annotation outputs.",
+    )
+    annotate_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
-    predict_parser = subparsers.add_parser("predict", help="Predict chemical bioactivity from BGC features.")
+    predict_parser = subparsers.add_parser(
+        "predict", help="Predict chemical bioactivity from BGC features."
+    )
     predict_parser.add_argument("input_file", help="BGC annotation or feature file.")
-    predict_parser.add_argument("--output", default="results/predictions/predictions.tsv", help="Prediction output path.")
-    predict_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    predict_parser.add_argument(
+        "--output",
+        default="results/predictions/predictions.tsv",
+        help="Prediction output path.",
+    )
+    predict_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     setup_parser = subparsers.add_parser(
         "setup",
@@ -166,7 +559,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip auto-installing missing Python packages via pip.",
     )
-    setup_parser.add_argument("--log-dir", default="logs", help="Directory for structured run logs.")
+    setup_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
 
     return parser
 
@@ -189,11 +584,19 @@ def main(argv: list[str] | None = None) -> int:
             prepare_fbgm(reporter=reporter)
         if "funbgcex" in tool_names:
             prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
+        if "icsbgc" in tool_names:
+            prepare_icsbgc(reporter=reporter)
+        if "toucan" in tool_names:
+            prepare_toucan(reporter=reporter)
+        if "cassis" in tool_names or "smips" in tool_names:
+            prepare_cassis(reporter=reporter)
 
         output_dir = Path(args.output_dir)
         # If running just antiSMASH and user didn't specify a subfolder, keep results/antismash compatibility
         if tool_names == ["antismash"] and output_dir.name != "antismash":
-            output_dir = output_dir / "antismash" if output_dir.name == "results" else output_dir
+            output_dir = (
+                output_dir / "antismash" if output_dir.name == "results" else output_dir
+            )
 
         discover_bgcs(
             [args.genome_folder],
@@ -201,6 +604,9 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             tools=args.tools,
             reporter=reporter,
+            cassis_gap_length=getattr(args, "cassis_gap_length", 2),
+            cassis_max_frequency=getattr(args, "cassis_max_frequency", 0.01),
+            cassis_evalue=getattr(args, "cassis_evalue", 1e-4),
             pred_score_top_ratio=args.pred_score_top_ratio,
             pred_score_threshold=args.pred_score_threshold,
             n_submodel=args.n_submodel,
@@ -226,7 +632,13 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
         prepare_antismash(reporter=reporter)
-        discover_bgcs([args.genome_folder], output_dir=Path(args.output_dir), cpus=args.cpus, tools=["antismash"], reporter=reporter)
+        discover_bgcs(
+            [args.genome_folder],
+            output_dir=Path(args.output_dir),
+            cpus=args.cpus,
+            tools=["antismash"],
+            reporter=reporter,
+        )
         reporter.complete_step(1)
         reporter.close()
 
@@ -248,7 +660,11 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "bootstrap-fbgm":
         reporter = PipelineReporter(args.log_dir)
-        bootstrap_fbgm(assets_dir=args.assets_dir, reporter=reporter, download_models=not args.no_models)
+        bootstrap_fbgm(
+            assets_dir=args.assets_dir,
+            reporter=reporter,
+            download_models=not args.no_models,
+        )
         reporter.close()
 
     elif args.command == "funbgcex":
@@ -306,6 +722,69 @@ def main(argv: list[str] | None = None) -> int:
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
         )
+        reporter.close()
+
+    elif args.command == "toucan":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("toucan", reporter=reporter, auto_download=False)
+        prepare_toucan(reporter=reporter, classifier=args.classifier)
+        run_toucan(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            classifier=args.classifier,
+            threshold=args.threshold,
+            window_length=args.window_length,
+            overlap=args.overlap,
+            successive=args.successive,
+            min_genes=args.min_genes,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-toucan":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_toucan(
+            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
+            force_retrain=args.force_retrain,
+            reporter=reporter,
+        )
+        reporter.close()
+
+    elif args.command == "cassis":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("cassis", reporter=reporter, auto_download=False)
+        prepare_cassis(reporter=reporter)
+        run_cassis(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            gap_length=args.gap_length,
+            max_frequency=args.max_frequency,
+            evalue_threshold=args.evalue,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-cassis":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_cassis(
+            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
+            reporter=reporter,
+        )
+        reporter.close()
+
+    elif args.command == "smips":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("smips", reporter=reporter, auto_download=False)
+        prepare_cassis(reporter=reporter)
+        run_smips(
+            args.genome_folder,
+            output_dir=Path(args.output_dir),
+            evalue_threshold=args.evalue,
+            reporter=reporter,
+        )
+        reporter.complete_step(1)
         reporter.close()
 
     elif args.command == "corefinder":

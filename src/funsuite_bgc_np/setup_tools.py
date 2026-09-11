@@ -13,6 +13,7 @@ import subprocess
 import sys
 from typing import Any
 
+from .cassis import bootstrap_cassis, cassis_assets_dir, check_cassis_assets
 from .corefinder import bootstrap_corefinder, corefinder_assets_dir
 from .fbgm import bootstrap_fbgm, fbgm_assets_dir
 from .funbgcex import (
@@ -25,9 +26,12 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .mining import check_antismash_databases, setup_antismash
 from .reporting import PipelineReporter
+from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
 
-def install_missing_packages(packages: list[str], reporter: PipelineReporter | None = None) -> None:
+def install_missing_packages(
+    packages: list[str], reporter: PipelineReporter | None = None
+) -> None:
     """Install missing Python packages via pip into the current environment during setup."""
     if not packages:
         return
@@ -38,9 +42,14 @@ def install_missing_packages(packages: list[str], reporter: PipelineReporter | N
         print(f"  ➜ {msg}")
     general_pkgs = [p for p in packages if p.lower() != "funbgcex"]
     if general_pkgs:
-        subprocess.run([sys.executable, "-m", "pip", "install", *general_pkgs], check=True)
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", *general_pkgs], check=True
+        )
     if any(p.lower() == "funbgcex" for p in packages):
-        subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"], check=True)
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"],
+            check=True,
+        )
 
 
 def check_tool_health(tool_name: str) -> dict[str, Any]:
@@ -62,10 +71,14 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         status["binaries"]["download-antismash-databases"] = downloader_bin is not None
         if not antismash_bin:
             status["ready"] = False
-            status["errors"].append("antiSMASH binary not found on PATH. Install via conda: conda install -c bioconda antismash")
+            status["errors"].append(
+                "antiSMASH binary not found on PATH. Install via conda: conda install -c bioconda antismash"
+            )
         if not downloader_bin:
             status["ready"] = False
-            status["errors"].append("download-antismash-databases binary not found on PATH.")
+            status["errors"].append(
+                "download-antismash-databases binary not found on PATH."
+            )
 
         db_ready = check_antismash_databases()
         status["assets"]["databases"] = db_ready
@@ -88,7 +101,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["packages"][pkg] = present
             if not present:
                 status["ready"] = False
-                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
 
         assets = corefinder_assets_dir()
         source_ready = (assets / "source" / "main.py").is_file()
@@ -119,12 +134,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["packages"][pkg] = present
             if not present:
                 status["ready"] = False
-                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
 
         assets = fbgm_assets_dir()
         source_ready = (assets / "source" / "f-bgm.py").is_file()
         model_ready = (assets / "model").is_dir() and any((assets / "model").iterdir())
-        external_ready = (assets / "external_file").is_dir() and any((assets / "external_file").iterdir())
+        external_ready = (assets / "external_file").is_dir() and any(
+            (assets / "external_file").iterdir()
+        )
         status["assets"]["source"] = source_ready
         status["assets"]["model"] = model_ready
         status["assets"]["external_file"] = external_ready
@@ -149,7 +168,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["packages"][pkg] = present
             if not present:
                 status["ready"] = False
-                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
 
         funbgcex_pkg = importlib.util.find_spec("funbgcex") is not None
         funbgcex_bin = shutil.which("funbgcex") is not None
@@ -158,7 +179,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         status["packages"]["funbgcex"] = funbgcex_pkg or funbgcex_bin or managed_source
         if not (funbgcex_pkg or funbgcex_bin or managed_source):
             status["ready"] = False
-            status["errors"].append("FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'")
+            status["errors"].append(
+                "FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'"
+            )
 
         assets_ready = check_funbgcex_assets()
         status["assets"]["databases"] = assets_ready
@@ -180,7 +203,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["packages"][pkg] = present
             if not present:
                 status["ready"] = False
-                status["errors"].append(f"Missing Python package: {pkg} (run: pip install {pkg})")
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
 
         assets = icsbgc_assets_dir()
         assets_ready = check_icsbgc_assets()
@@ -195,6 +220,64 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         for binary in ["meme", "fimo", "hmmer"]:
             found = shutil.which(binary) is not None
             status["binaries"][binary] = found
+
+    elif name == "toucan":
+        toucan_modules = {
+            "sklearn": "scikit-learn",
+            "joblib": "joblib",
+            "pyhmmer": "pyhmmer",
+            "Bio": "biopython",
+            "pandas": "pandas",
+            "numpy": "numpy",
+        }
+        for mod, pkg in toucan_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
+
+        assets = toucan_assets_dir()
+        assets_ready = check_toucan_assets()
+        status["assets"]["models_and_databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"TOUCAN assets (models/vocab/Pfam HMM) missing in {assets} or package data. "
+                "Run 'funsuite setup' or 'funsuite bootstrap-toucan'."
+            )
+
+    elif name in ("cassis", "smips"):
+        cassis_modules = {
+            "pyhmmer": "pyhmmer",
+            "Bio": "biopython",
+            "pandas": "pandas",
+            "numpy": "numpy",
+        }
+        for mod, pkg in cassis_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run: pip install {pkg})"
+                )
+
+        assets = cassis_assets_dir()
+        assets_ready = check_cassis_assets()
+        status["assets"]["models_and_databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                f"CASSIS/SMIPS assets (smips_domains.json / smips_pfam.hmm) missing in {assets} or package data. "
+                "Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+            )
+
+        # Optional external motif binaries (MEME suite)
+        for binary in ["meme", "fimo"]:
+            status["binaries"][binary] = shutil.which(binary) is not None
 
     return status
 
@@ -250,6 +333,12 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "icsbgc":
         bootstrap_icsbgc(reporter=reporter)
         return True
+    elif name == "toucan":
+        bootstrap_toucan(reporter=reporter)
+        return True
+    elif name in ("cassis", "smips"):
+        bootstrap_cassis(reporter=reporter)
+        return True
     return True
 
 
@@ -267,7 +356,15 @@ def setup_all_tools(
     print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
     print("=" * 70)
 
-    tools = ["antismash", "corefinder", "fbgm", "funbgcex", "icsbgc"]
+    tools = [
+        "antismash",
+        "corefinder",
+        "fbgm",
+        "funbgcex",
+        "icsbgc",
+        "toucan",
+        "cassis",
+    ]
 
     # 1. Check and optionally install missing Python packages
     if auto_install_deps and not check_only:
@@ -336,9 +433,18 @@ def preflight_check_tools(
         tool_set = {"antismash", "corefinder"}
 
     # Filter to known tools
-    known = {"antismash", "corefinder", "fbgm", "funbgcex", "icsbgc"}
+    known = {
+        "antismash",
+        "corefinder",
+        "fbgm",
+        "funbgcex",
+        "icsbgc",
+        "toucan",
+        "cassis",
+        "smips",
+    }
     for tool in sorted(tool_set):
         if tool.lower() in known:
-            ensure_tool_ready(tool.lower(), reporter=reporter, auto_download=auto_download)
-
-
+            ensure_tool_ready(
+                tool.lower(), reporter=reporter, auto_download=auto_download
+            )

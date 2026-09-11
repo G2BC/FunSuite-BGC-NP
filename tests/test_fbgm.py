@@ -20,7 +20,9 @@ def touch_files(folder: Path, *names: str) -> None:
         (folder / name).touch()
 
 
-def test_fbgm_assets_dir_environment_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fbgm_assets_dir_environment_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     custom_dir = tmp_path / "custom_fbgm"
     monkeypatch.setenv("FUNSUITE_FBGM_DIR", str(custom_dir))
     assert fbgm_assets_dir() == custom_dir.resolve()
@@ -32,7 +34,9 @@ def test_find_fbgm_script_prefers_explicit(tmp_path: Path) -> None:
     assert find_fbgm_script(script) == script.resolve()
 
 
-def test_find_fbgm_script_environment_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_find_fbgm_script_environment_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     script = tmp_path / "f-bgm.py"
     script.touch()
     monkeypatch.setenv("FBGM_SCRIPT", str(script))
@@ -119,7 +123,9 @@ def test_run_fbgm_reuses_complete_results(tmp_path: Path) -> None:
     (csv_dir / "putative_BGC.csv").touch()
 
     with patch("funsuite_bgc_np.fbgm.subprocess.run") as run:
-        result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=tmp_path / "fake.py")
+        result = run_fbgm(
+            tmp_path, output_dir=output_dir, fbgm_script=tmp_path / "fake.py"
+        )
 
     assert result == sample_out.resolve()
     run.assert_not_called()
@@ -142,7 +148,9 @@ def test_bootstrap_fbgm_clones_source(tmp_path: Path) -> None:
         (dest / "f-bgm.py").touch()
 
     with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_clone) as run:
-        script, model_dir, ext_dir = bootstrap_fbgm(assets_dir=tmp_path, download_models=False)
+        script, model_dir, ext_dir = bootstrap_fbgm(
+            assets_dir=tmp_path, download_models=False
+        )
 
     assert script == source_dir / "f-bgm.py"
     assert model_dir == tmp_path / "model"

@@ -29,10 +29,11 @@ FunSuite-BGC-NP/
 │   ├── fbgm.yaml               # Isolated f-BGM environment
 │   ├── funbgcex.yaml           # Isolated FunBGCeX environment
 │   ├── icsbgc.yaml             # Isolated ICS BGC environment
+│   ├── toucan.yaml             # Isolated TOUCAN environment
 │   └── corefinder.yaml         # Isolated CoreFinder environment
 ├── rules/
 │   ├── common.smk
-│   ├── bgc_mining.smk          # Step 1 (antiSMASH, f-BGM, FunBGCeX, icsbgc) & Step 2 (CoreFinder)
+│   ├── bgc_mining.smk          # Step 1 (antiSMASH, f-BGM, FunBGCeX, icsbgc, toucan) & Step 2 (CoreFinder)
 │   ├── annotation.smk          # Step 2 (FunSuite annotation normalizer)
 │   └── prediction.smk          # Step 4 (bioactivity prediction)
 ├── src/
@@ -44,6 +45,8 @@ FunSuite-BGC-NP/
 │       ├── fbgm.py             # f-BGM orchestration & Figshare asset manager
 │       ├── funbgcex.py         # FunBGCeX orchestration & compatibility engine
 │       ├── icsbgc.py           # Promoter-motif & syntenic pipeline for isocyanide synthases
+│       ├── toucan.py           # TOUCAN supervised ML pipeline & Pfam sliding-window engine
+│       ├── data/toucan/        # Bundled pre-trained models (RF, MLP, Logit) & feature vocab
 │       ├── corefinder.py       # CoreFinder/BGC-Finder orchestration
 │       ├── annotation.py       # Annotation normalization
 │       ├── prediction.py       # Bioactivity scoring
@@ -53,6 +56,7 @@ FunSuite-BGC-NP/
 │   ├── test_fbgm.py
 │   ├── test_funbgcex.py
 │   ├── test_icsbgc.py
+│   ├── test_toucan.py
 │   ├── test_tools.py
 │   ├── test_corefinder.py
 │   └── test_reporting.py
@@ -64,14 +68,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc` |
+| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **CASSIS / SMIPS** (Promoter-motif & island-gap predictor with SMIPS anchor classification) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc`<br>`funsuite toucan`<br>`funsuite cassis`<br>`funsuite smips` |
 | **2. BGC Annotation** | Assign BGC product & gene function labels, then normalize annotations. | • **CoreFinder** (ESM2 + RoBERTa)<br>• **FunSuite annotation** | `funsuite corefinder`<br>`funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite corefinder`).
-- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc`).
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite toucan`, `funsuite cassis`, `funsuite smips`, `funsuite corefinder`).
+- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis`).
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Installation & Automated Setup
@@ -99,6 +103,8 @@ funsuite setup
 - Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
 - Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
+- Bundles and verifies TOUCAN pre-trained supervised models (Random Forest, MLP, Logistic Regression) and Pfam vocabulary in `src/funsuite_bgc_np/data/toucan/` and `~/.funsuite/toucan/`.
+- Bundles and verifies CASSIS & SMIPS domain profile HMMs and rule definitions in `src/funsuite_bgc_np/data/cassis/` and `~/.funsuite/cassis/`.
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -121,6 +127,15 @@ mamba env create -f envs/fbgm.yaml
 # FunBGCeX environment (DIAMOND, HMMER, TensorFlow)
 mamba env create -f envs/funbgcex.yaml
 
+# ICS BGC environment (PyHMMER, BioPython)
+mamba env create -f envs/icsbgc.yaml
+
+# TOUCAN environment (scikit-learn, joblib, PyHMMER)
+mamba env create -f envs/toucan.yaml
+
+# CASSIS / SMIPS environment (pyhmmer, MEME Suite)
+mamba env create -f envs/cassis.yaml
+
 # CoreFinder environment (PyTorch, Transformers, ESM2)
 mamba env create -f envs/corefinder.yaml
 ```
@@ -133,20 +148,23 @@ funsuite --help
 
 ### Step 1: BGC Identification
 
-You can run antiSMASH, f-BGM, FunBGCeX, or any combination:
+You can run antiSMASH, f-BGM, FunBGCeX, icsbgc, TOUCAN, CASSIS, SMIPS, or any combination:
 
 ```bash
 # Default: antiSMASH mining
 funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
 
 # Run multiple Step 1 tools together
-funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex,icsbgc --output-dir results
+funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis --output-dir results
 
 # Or run tools individually
 funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01
 funsuite fbgm data/genomes/sample_01 --output-dir results/fbgm/sample_01
 funsuite funbgcex data/genomes/sample_01 --output-dir results/funbgcex/sample_01 -m all
 funsuite icsbgc data/genomes/sample_01 --output-dir results/icsbgc/sample_01
+funsuite toucan data/genomes/sample_01 --output-dir results/toucan/sample_01
+funsuite cassis data/genomes/sample_01 --output-dir results/cassis/sample_01
+funsuite smips data/genomes/sample_01 --output-dir results/smips/sample_01
 ```
 
 ### Step 2: BGC Annotation
@@ -181,6 +199,12 @@ funsuite bootstrap-funbgcex
 
 # Pre-download & configure ICS BGC assets (PF05141.hmm & biosynthetic domain list)
 funsuite bootstrap-icsbgc
+
+# Pre-configure & optionally retrain TOUCAN ML models from benchmark dataset
+funsuite bootstrap-toucan
+
+# Pre-download & configure CASSIS & SMIPS source repositories & domain HMMs
+funsuite bootstrap-cassis
 ```
 
 ## Step 1 Tools
@@ -251,6 +275,56 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - `<sample>_ics_summary.tsv`: Tabular summary of detected ICS anchor loci, E-values, bitscores, boundary genes, and prediction method.
   - `<sample>_ics_summary.json`: JSON summary data.
 
+### TOUCAN
+[TOUCAN](https://github.com/bioinfoUQAM/TOUCAN) (Almeida et al., *NAR Genomics and Bioinformatics*, 2020, DOI: [10.1093/nargab/lqaa098](https://doi.org/10.1093/nargab/lqaa098)) is a supervised machine learning framework for fungal BGC detection based on sliding windows and Pfam domain profile frequency vectors. FunSuite incorporates a modern, pure-Python execution engine that eliminates legacy dependencies (PySpark, Perl) while achieving F1 > 0.93 across benchmark fungal genomes.
+
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
+- **Pre-trained Bundled Models**: Packaged inside `src/funsuite_bgc_np/data/toucan/`:
+  - `randomforest` (default): 100-estimator Random Forest classifier (`toucan_rf.joblib`, 292 KB).
+  - `mlp`: Multi-layer Perceptron neural network (`toucan_mlp.joblib`, 1.5 MB).
+  - `logit`: L2-penalized Logistic Regression (`toucan_logit.joblib`, 8.6 KB).
+  - Feature domain vocabulary (`toucan_vocab.json`, 1,641 Pfam profiles).
+- **Scanning & Boundary Pipeline**:
+  - *Sliding window partitioning*: Default 7,000 aa window with 50% step overlap across contig CDS sequences.
+  - *PyHMMER domain profiling*: Fast multi-threaded HMM scanning filtered to the 1,641 candidate Pfams.
+  - *Prediction & Merging*: Confidence scores evaluated with threshold (default: `0.5`). Successive merge (`succ=1`) bridges single non-BGC window gaps without cascade propagation. Overlapping window predictions are collapsed into gene-level BGC boundaries via majority voting.
+- **BiG-SCAPE Compatibility**: Standard GenBank cluster output records with `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic (rule-based-clusters) TOUCAN: score=..."`.
+- **Key Options**:
+  - `--classifier`: Classifier architecture: `randomforest` (default), `mlp`, or `logit`.
+  - `--threshold`: Probability decision threshold (default: `0.5`).
+  - `--window-length`: Sliding window size in amino acids (default: `7000`).
+  - `--overlap`: Window overlap fraction (default: `0.5`).
+  - `--successive`: Maximum intervening non-BGC windows merged (default: `1`).
+  - `--min-genes`: Minimum gene count required to retain a cluster (default: `3`).
+- **Outputs**:
+  - `<sample>_toucan_cluster_<NNN>.gbk`: BiG-SCAPE compatible GenBank cluster records.
+  - `<sample>_toucan_cluster_<NNN>.fna`: Cluster nucleotide FASTA.
+  - `<sample>_toucan_cluster_<NNN>.gff`: GFF3 feature coordinates.
+  - `<sample>_toucan_summary.tsv`: Tabular summary of cluster coordinates, length, gene count, Pfam domains, and confidence scores.
+  - `<sample>_toucan_summary.json`: JSON summary data.
+
+### CASSIS & SMIPS
+[CASSIS / SMIPS](https://sbi.hki-jena.de/cassis) (Wolf et al., *Bioinformatics*, 2016, 32(8): 1138–1143, DOI: [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713)) is a secondary metabolite gene cluster prediction suite for fungal genomes. It couples genome-wide anchor enzyme discovery (SMIPS) with promoter motif and island-gap border prediction (CASSIS):
+- **SMIPS (Secondary Metabolites from InterProScan / Domain Profiling)**:
+  - Scans protein sequences with profile HMMs to classify fungal core megasynthases into PKS, NRPS, DMATS (prenyltransferases), and hybrid enzymes.
+  - Evaluates minimal domain requirements (e.g. KS + AT + PP for PKS, A + C + PP for NRPS, Prenyltransferase for DMATS) in-memory with PyHMMER in <2 seconds.
+- **CASSIS (Cluster Assignment by Islands of Sites)**:
+  - Evaluates -1000/+50 bp promoter sequences around detected anchor genes respecting contig boundaries and intergenic distances.
+  - Identifies shared transcription factor binding site (TFBS) motifs via MEME and FIMO (or de novo k-mer consensus when external binaries are not installed).
+  - Delimits cluster boundaries using an island-gap heuristic (maximum 2 consecutive promoters without motif hits).
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
+- **BiG-SCAPE Compatibility**: Exports standardized `.gbk` files annotated with `/gene_kind="biosynthetic"` and `/gene_functions` qualifiers, fully compatible with BiG-SCAPE and clinker.
+- **Key Options**:
+  - `--gap-length`: Maximum consecutive non-motif promoters permitted within cluster (default: `2`).
+  - `--max-frequency`: Maximum genome-wide promoter frequency threshold before fallback to syntenic heuristics (default: `0.01`).
+  - `--evalue`: SMIPS domain HMM search E-value threshold (default: `1e-4`).
+- **Outputs**:
+  - `<sample>_cassis_cluster_<NNN>.gbk`: BiG-SCAPE compatible GenBank cluster records.
+  - `<sample>_cassis_cluster_<NNN>.fna`: Cluster nucleotide FASTA.
+  - `<sample>_cassis_cluster_<NNN>.gff`: GFF3 feature coordinates.
+  - `<sample>_cassis_summary.tsv` & `.json`: Delimited cluster coordinates, anchor genes, architectures, scores, and prediction methods.
+  - `<sample>_smips_summary.tsv`: Genome-wide detected SMIPS anchors and domain architectures.
+
 ## Step 2 Tools
 
 ### CoreFinder / BGC-Finder
@@ -276,6 +350,9 @@ tools:
     - fbgm          # Optional: include f-BGM in Step 1
     - funbgcex      # Optional: include FunBGCeX in Step 1
     - icsbgc        # Optional: include ICS BGC pipeline in Step 1
+    - toucan        # Optional: include TOUCAN ML pipeline in Step 1
+    - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
+    - smips         # Optional: include SMIPS anchor scanner in Step 1
   step2:
     - corefinder
     - annotate
