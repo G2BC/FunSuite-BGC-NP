@@ -3,8 +3,10 @@ from unittest.mock import patch
 
 import pytest
 
+from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.mining import (
     GenomeInputs,
+    check_antismash_databases,
     prepare_antismash,
     resolve_genome_inputs,
     run_antismash,
@@ -177,3 +179,179 @@ def test_run_antismash_rejects_incomplete_output(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError, match="does not contain a complete result"):
         run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
+
+
+def test_run_antismash_comprehensive_profile(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        result = run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            annotation_profile="comprehensive",
+        )
+
+    command = run.call_args.args[0]
+    assert result == tmp_path / "results" / tmp_path.name
+    # All 9 comprehensive automated annotation flags present
+    assert "--clusterhmmer" in command
+    assert "--asf" in command
+    assert "--cb-knownclusters" in command
+    assert "--cb-subclusters" in command
+    assert "--cb-general" in command
+    assert "--pfam2go" in command
+    assert "--smcog-trees" in command
+    assert "--tigrfam" in command
+    assert "--cc-mibig" in command
+
+
+def test_run_antismash_standard_profile(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            annotation_profile="standard",
+        )
+
+    command = run.call_args.args[0]
+    assert "--clusterhmmer" in command
+    assert "--cb-knownclusters" in command
+    assert "--cb-subclusters" in command
+    # General 4.7 GB clusterblast should be omitted in standard profile
+    assert "--cb-general" not in command
+
+
+def test_run_antismash_minimal_profile(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            annotation_profile="minimal",
+        )
+
+    command = run.call_args.args[0]
+    assert "--clusterhmmer" not in command
+    assert "--asf" not in command
+    assert "--cb-knownclusters" not in command
+    assert "--cb-general" not in command
+
+
+def test_run_antismash_fullhmmer_flag(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            annotation_profile="comprehensive",
+            fullhmmer=True,
+        )
+
+    command = run.call_args.args[0]
+    assert "--fullhmmer" in command
+    assert "--clusterhmmer" not in command
+
+
+def test_run_antismash_custom_overrides(tmp_path: Path) -> None:
+    touch_files(tmp_path, "genome.gbff")
+
+    with (
+        patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
+        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+    ):
+        run_antismash(
+            tmp_path,
+            output_dir=tmp_path / "results",
+            cpus=4,
+            annotation_profile="comprehensive",
+            clusterblast=False,
+            smcog_trees=False,
+            extra_args=["--tta-threshold", "0.70"],
+        )
+
+    command = run.call_args.args[0]
+    assert "--cb-general" not in command
+    assert "--smcog-trees" not in command
+    assert "--tta-threshold" in command
+    assert "0.70" in command
+
+
+def test_check_antismash_databases_comprehensive(tmp_path: Path) -> None:
+    pkg_dir = tmp_path / "fake_antismash"
+    db_dir = pkg_dir / "databases"
+    db_dir.mkdir(parents=True)
+
+    class FakeAntiSMASH:
+        __file__ = str(pkg_dir / "__init__.py")
+
+    with patch.dict("sys.modules", {"antismash": FakeAntiSMASH}):
+        # Incomplete databases
+        assert check_antismash_databases() is False
+
+        # Add only pfam
+        (db_dir / "pfam").mkdir()
+        assert check_antismash_databases() is False
+
+        # Add all required
+        (db_dir / "knownclusterblast").mkdir()
+        (db_dir / "clusterblast").mkdir()
+        (db_dir / "tigrfam").mkdir()
+        (db_dir / "nrps_pks").mkdir()
+        assert check_antismash_databases() is True
+
+
+def test_antismash_cli_annotation_options() -> None:
+    parser = build_parser()
+    args_anti = parser.parse_args(
+        [
+            "antismash",
+            "data/genomes/NC_007194.1",
+            "--annotation-profile",
+            "standard",
+            "--fullhmmer",
+            "--no-clusterblast",
+            "--no-smcog-trees",
+        ]
+    )
+    assert args_anti.command == "antismash"
+    assert args_anti.annotation_profile == "standard"
+    assert args_anti.fullhmmer is True
+    assert args_anti.clusterblast is False
+    assert args_anti.smcog_trees is False
+
+    args_mine = parser.parse_args(
+        [
+            "mine",
+            "data/genomes/NC_007194.1",
+            "--tools",
+            "antismash",
+            "--antismash-annotation-profile",
+            "minimal",
+            "--antismash-fullhmmer",
+            "--antismash-no-clusterblast",
+        ]
+    )
+    assert args_mine.command == "mine"
+    assert args_mine.antismash_annotation_profile == "minimal"
+    assert args_mine.antismash_fullhmmer is True
+    assert args_mine.antismash_no_clusterblast is True

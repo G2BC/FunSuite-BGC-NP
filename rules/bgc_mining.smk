@@ -9,10 +9,15 @@ rule antismash_mining:
     resources:
         mem_mb=12000,
         time_min=240,
+    params:
+        annotation_profile=lambda wildcards: config.get("antismash_annotation_profile", "comprehensive"),
+        extra_args=lambda wildcards: config.get("antismash_extra_args", ""),
     shell:
         """
         set -euo pipefail
-        funsuite antismash "{input}" --output-dir results/antismash --cpus {threads}
+        EXTRA_ARG=""
+        if [ -n "{params.extra_args}" ]; then EXTRA_ARG="{params.extra_args}"; fi
+        funsuite antismash "{input}" --output-dir results/antismash --cpus {threads} --annotation-profile {params.annotation_profile} $EXTRA_ARG
         """
 
 

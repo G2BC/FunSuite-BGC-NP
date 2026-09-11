@@ -59,6 +59,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="CPU count passed to antiSMASH / mining tools.",
     )
     mine_parser.add_argument(
+        "--antismash-annotation-profile",
+        choices=["comprehensive", "standard", "minimal"],
+        default="comprehensive",
+        help="Automated annotation profile for antiSMASH ('comprehensive', 'standard', 'minimal'). Default: comprehensive.",
+    )
+    mine_parser.add_argument(
+        "--antismash-fullhmmer",
+        action="store_true",
+        default=False,
+        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+    )
+    mine_parser.add_argument(
+        "--antismash-no-clusterblast",
+        action="store_true",
+        default=False,
+        help="Disable general ClusterBlast against antiSMASH database in antiSMASH.",
+    )
+    mine_parser.add_argument(
         "--cassis-gap-length",
         type=int,
         default=2,
@@ -201,6 +219,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     antismash_parser.add_argument(
         "--cpus", type=int, default=8, help="CPU count passed to antiSMASH."
+    )
+    antismash_parser.add_argument(
+        "--annotation-profile",
+        choices=["comprehensive", "standard", "minimal"],
+        default="comprehensive",
+        help=(
+            "Automated annotation depth: 'comprehensive' (all gene, domain, active site, and comparative "
+            "annotations), 'standard' (all annotations except general 4.7 GB clusterblast), or 'minimal' "
+            "(detection only). Default: comprehensive."
+        ),
+    )
+    antismash_parser.add_argument(
+        "--fullhmmer",
+        action="store_true",
+        default=False,
+        help="Run whole-genome Pfam HMMER scanning instead of cluster-limited scanning.",
+    )
+    antismash_parser.add_argument(
+        "--no-clusterblast",
+        dest="clusterblast",
+        action="store_false",
+        default=True,
+        help="Disable general ClusterBlast against the 4.7 GB antiSMASH database.",
+    )
+    antismash_parser.add_argument(
+        "--no-smcog-trees",
+        dest="smcog_trees",
+        action="store_false",
+        default=True,
+        help="Disable smCOG phylogenetic tree inference.",
     )
     antismash_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -711,6 +759,11 @@ def main(argv: list[str] | None = None) -> int:
             no_kexb=args.funbgcex_no_kexb,
             workers=args.funbgcex_workers,
             funbgcex_script=args.funbgcex_script,
+            annotation_profile=getattr(
+                args, "antismash_annotation_profile", "comprehensive"
+            ),
+            fullhmmer=getattr(args, "antismash_fullhmmer", False),
+            clusterblast=not getattr(args, "antismash_no_clusterblast", False),
         )
         reporter.complete_step(1)
         reporter.close()
@@ -725,6 +778,10 @@ def main(argv: list[str] | None = None) -> int:
             cpus=args.cpus,
             tools=["antismash"],
             reporter=reporter,
+            annotation_profile=args.annotation_profile,
+            fullhmmer=args.fullhmmer,
+            clusterblast=args.clusterblast,
+            smcog_trees=args.smcog_trees,
         )
         reporter.complete_step(1)
         reporter.close()

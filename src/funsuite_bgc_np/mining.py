@@ -18,7 +18,7 @@ FASTA_EXTENSIONS = (".fna", ".fasta", ".fa")
 GFF_EXTENSIONS = (".gff3", ".gff")
 
 
-def check_antismash_databases() -> bool:
+def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
     """Check if antiSMASH databases are configured and present on disk."""
     try:
         import antismash
@@ -27,10 +27,17 @@ def check_antismash_databases() -> bool:
         if not db_dir.is_dir():
             return False
         # antiSMASH 7/8 requires pfam, resfams, tigrfam, etc.
-        pfam = db_dir / "pfam"
-        if not pfam.is_dir():
-            return False
-        # If at least one key database directory exists and is populated, it is configured
+        targets = required_dbs or (
+            "pfam",
+            "knownclusterblast",
+            "clusterblast",
+            "tigrfam",
+            "nrps_pks",
+        )
+        for db in targets:
+            sub = db_dir / db
+            if not sub.is_dir():
+                return False
         return any(db_dir.iterdir())
     except (ImportError, OSError, AttributeError):
         return False
@@ -147,10 +154,28 @@ def run_antismash(
     output_dir: str | Path = "results/antismash",
     cpus: int = 8,
     reporter: PipelineReporter | None = None,
+    annotation_profile: str = "comprehensive",
+    fullhmmer: bool = False,
+    clusterblast: bool = True,
+    subclusters: bool = True,
+    knownclusters: bool = True,
+    smcog_trees: bool = True,
+    asf: bool = True,
+    tigrfam: bool = True,
+    pfam2go: bool = True,
+    cc_mibig: bool = True,
+    extra_args: list[str] | None = None,
 ) -> Path:
-    """Run antiSMASH from the active Bioconda environment.
+    """Run antiSMASH from the active Bioconda environment with automated annotation.
 
     The input folder contains either a GenBank-family file or a FASTA/FNA plus GFF/GFF3 pair.
+
+    Annotation profiles:
+    - comprehensive (default): activates --clusterhmmer, --asf, --cb-knownclusters,
+      --cb-subclusters, --cb-general, --pfam2go, --smcog-trees, --tigrfam, --cc-mibig.
+    - standard: same as comprehensive but omits --cb-general (skips 4.7 GB clusterblast
+      search while retaining all gene-level, domain-level, and MIBiG annotations).
+    - minimal: basic cluster detection only without automated annotation flags.
     """
     resolved_input = Path(input_path).expanduser().resolve()
     genome_info = resolve_genome_inputs(resolved_input)
@@ -194,18 +219,61 @@ def run_antismash(
         "--cpus",
         str(cpus),
     ]
+
+    # Automated annotation flags based on profile
+    profile = (annotation_profile or "comprehensive").lower().strip()
+    if profile in ("comprehensive", "standard"):
+        if fullhmmer:
+            command.append("--fullhmmer")
+        else:
+            command.append("--clusterhmmer")
+
+        if asf:
+            command.append("--asf")
+        if knownclusters:
+            command.append("--cb-knownclusters")
+        if subclusters:
+            command.append("--cb-subclusters")
+        if profile == "comprehensive" and clusterblast:
+            command.append("--cb-general")
+        if pfam2go:
+            command.append("--pfam2go")
+        if smcog_trees:
+            command.append("--smcog-trees")
+        if tigrfam:
+            command.append("--tigrfam")
+        if cc_mibig:
+            command.append("--cc-mibig")
+    elif profile == "minimal":
+        if fullhmmer:
+            command.append("--fullhmmer")
+    else:
+        raise ValueError(
+            f"Unknown antiSMASH annotation profile: {annotation_profile}. "
+            "Choose from: 'comprehensive', 'standard', 'minimal'."
+        )
+
+    if extra_args:
+        command.extend(extra_args)
+
     if annotation_file is None:
         # GenBank already contains the annotations, so antiSMASH must not rerun gene finding.
         command.extend(["--genefinding-tool", "none"])
     else:
         # Keep FASTA and GFF3 separate; antiSMASH reads the native GFF3 annotations directly.
         command.extend(["--genefinding-gff3", str(annotation_file)])
+
+    env = os.environ.copy()
+    bin_dir = str(Path(antismash_path).parent)
+    if bin_dir not in env.get("PATH", "").split(os.pathsep):
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+
     if reporter:
         log = reporter.start_tool(1, 1, 1, "antiSMASH")
-        reporter.run_command(command, log_file=log)
+        reporter.run_command(command, log_file=log, env=env)
         reporter.complete_tool(1, 1, 1, "antiSMASH")
     else:
-        subprocess.run(command, check=True)
+        subprocess.run(command, env=env, check=True)
     return sample_output
 
 
@@ -244,9 +312,9 @@ class AntiSMASHTool(BaseTool):
         reporter: PipelineReporter | None = None,
         **kwargs: Any,
     ) -> Path:
-        cpus = kwargs.get("cpus", 8)
+        cpus = kwargs.pop("cpus", 8)
         return run_antismash(
-            input_path, output_dir=output_dir, cpus=cpus, reporter=reporter
+            input_path, output_dir=output_dir, cpus=cpus, reporter=reporter, **kwargs
         )
 
 

@@ -223,9 +223,34 @@ funsuite bootstrap-starfish
 ## Step 1 Tools
 
 ### antiSMASH 8
-Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery.
+Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and comprehensive automated annotation. Beyond detecting core megasynthases, FunSuite-BGC-NP automatically annotates all surrounding cluster genes (tailoring enzymes, transporters, transcription factors), catalytic active sites, MIBiG homology, and smCOGs.
+
 - **Inputs**: Annotated GenBank files (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`, `.fa`) + GFF3 (`.gff3`, `.gff`) pairs.
-- **Outputs**: Complete antiSMASH interactive HTML reports and GenBank region files in `results/antismash/<sample>/`.
+- **Outputs**: Complete antiSMASH interactive HTML reports, GenBank region files (`.region*.gbk`) with rich Pfam, smCOG, GO, and MIBiG annotations in `results/antismash/<sample>/`.
+- **Automated Annotation Profiles**:
+  - `comprehensive` (**default**): Activates full automated annotation suite:
+    - `--clusterhmmer`: HMMER3 Pfam domain annotation of every CDS feature in every detected BGC.
+    - `--asf`: Active Site Finder for PKS/NRPS catalytic residues, catalytic triads (KS, AT, TE), and phosphopantetheine binding sites.
+    - `--cb-knownclusters`: KnownClusterBlast comparison against the MIBiG database of characterized BGCs.
+    - `--cb-subclusters`: SubClusterBlast for precursor and tailoring subclusters.
+    - `--cb-general`: General ClusterBlast against antiSMASH database of predicted clusters.
+    - `--pfam2go`: Mapping detected Pfam domains to Gene Ontology (GO) terms.
+    - `--smcog-trees`: Secondary Metabolism COG classification and FastTree phylogenetic tree inference.
+    - `--tigrfam`: TIGRFAM profile search across all cluster genes.
+    - `--cc-mibig`: ClusterCompare against MIBiG reference clusters.
+  - `standard`: Runs all above annotations except general ClusterBlast (`--cb-general`), saving runtime by skipping the 4.7 GB database search while retaining complete gene, domain, active site, and MIBiG annotations.
+  - `minimal`: Bare cluster detection only without automated annotation flags.
+- **CLI Options**:
+  ```bash
+  # Run antiSMASH with default comprehensive annotation
+  funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01 --cpus 8
+
+  # Run with standard profile (faster, full gene/domain/MIBiG annotations, skips general blast)
+  funsuite antismash data/genomes/sample_01 --annotation-profile standard
+
+  # Run whole-genome Pfam scanning
+  funsuite antismash data/genomes/sample_01 --fullhmmer
+  ```
 
 ### f-BGM
 [f-BGM](https://github.com/bingozhyr/f-BGM) (*f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, bioRxiv DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
