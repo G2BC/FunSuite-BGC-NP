@@ -149,6 +149,12 @@ def resolve_genome_inputs(input_path: str | Path) -> GenomeInputs:
     )
 
 
+def is_antismash_complete(output_dir: str | Path) -> bool:
+    """Check whether antiSMASH output directory contains complete results."""
+    out = Path(output_dir)
+    return out.is_dir() and (out / "index.html").is_file() and any(out.glob("*.region*.gbk"))
+
+
 def run_antismash(
     input_path: str | Path,
     output_dir: str | Path = "results",
@@ -197,9 +203,7 @@ def run_antismash(
 
     # antiSMASH refuses to overwrite non-empty result directories, so completed
     # results are reused to make repeated pipeline commands idempotent.
-    if (sample_output / "index.html").is_file() and any(
-        sample_output.glob("*.region*.gbk")
-    ):
+    if is_antismash_complete(sample_output):
         if reporter and log_file:
             reporter.progress(
                 f"Reused completed antiSMASH output: {sample_output}",
@@ -360,6 +364,9 @@ class AntiSMASHTool(BaseTool):
             total_tools=total_tools,
             **kwargs,
         )
+
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return is_antismash_complete(result_dir)
 
 
 registry.register(AntiSMASHTool())

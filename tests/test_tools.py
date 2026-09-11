@@ -577,3 +577,32 @@ def test_cli_setup_command(tmp_path: Path) -> None:
         ret = main(["setup", "--check-only", "--log-dir", str(tmp_path)])
         assert ret == 0
         mock_setup.assert_called_once()
+
+
+def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
+    """Verify that all Step 1 tools implement the is_complete method."""
+    import importlib
+
+    from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry
+
+    for mod in (
+        "funsuite_bgc_np.mining",
+        "funsuite_bgc_np.corefinder",
+        "funsuite_bgc_np.fbgm",
+        "funsuite_bgc_np.toucan",
+        "funsuite_bgc_np.funbgcex",
+        "funsuite_bgc_np.cassis",
+        "funsuite_bgc_np.icsbgc",
+        "funsuite_bgc_np.starfish",
+    ):
+        importlib.import_module(mod)
+
+    empty_dir = tmp_path / "empty_dir"
+    empty_dir.mkdir()
+
+    for tool_name in STEP_TOOL_ORDER[1]:
+        tool = registry.get(tool_name)
+        assert hasattr(tool, "is_complete"), f"Tool {tool_name} must have an is_complete method"
+        assert callable(tool.is_complete), f"Tool {tool_name}.is_complete must be callable"
+        # On an empty directory, is_complete should return False
+        assert tool.is_complete(empty_dir) is False

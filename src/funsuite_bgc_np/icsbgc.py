@@ -1224,5 +1224,8 @@ class ICSBGCTool(BaseTool):
             **ics_kwargs,
         )
 
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return is_icsbgc_complete(Path(result_dir))
+
 
 registry.register(ICSBGCTool())

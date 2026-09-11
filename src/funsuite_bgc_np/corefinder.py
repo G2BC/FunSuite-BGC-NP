@@ -550,7 +550,7 @@ class CoreFinderTool(BaseTool):
     def run(
         self,
         input_path: str | Path,
-        output_dir: str | Path = "results/corefinder",
+        output_dir: str | Path = "results",
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         tool_idx: int = 1,
@@ -574,9 +574,8 @@ class CoreFinderTool(BaseTool):
         )
         return manifest.parent
 
-    def is_complete(self, result_dir: Path) -> bool:
-        res = Path(result_dir)
-        return bool(res.is_dir() and (res / "manifest.tsv").is_file())
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return is_corefinder_complete(Path(result_dir))
 
 
 registry.register(CoreFinderTool())

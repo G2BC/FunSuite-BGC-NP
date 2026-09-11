@@ -74,15 +74,45 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Identification** | Detect candidate BGC regions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **CASSIS / SMIPS** (Promoter-motif & island-gap predictor with SMIPS anchor classification)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite fbgm`<br>`funsuite funbgcex`<br>`funsuite icsbgc`<br>`funsuite toucan`<br>`funsuite cassis`<br>`funsuite smips`<br>`funsuite starfish` |
-| **2. BGC Annotation** | Assign BGC product & gene function labels, then normalize annotations. | • **CoreFinder** (ESM2 + RoBERTa)<br>• **FunSuite annotation** | `funsuite corefinder`<br>`funsuite annotate` |
+| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish` |
+| **2. Data Aggregation & Normalization** | Aggregate all Step 1 mining results into unified reports and standardized GFF3/TSV outputs. | • **FunSuite annotation aggregator** (multi-tool harmonizer) | `funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite fbgm`, `funsuite funbgcex`, `funsuite icsbgc`, `funsuite toucan`, `funsuite cassis`, `funsuite smips`, `funsuite starfish`, `funsuite corefinder`).
-- Stage execution commands accept `--tools` to select which tools to run (e.g. `funsuite mine --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis,starfish`).
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`).
+- Stage execution commands accept `--tools` to select which tools to run in canonical order (e.g. `funsuite mine --tools antismash,corefinder,fbgm,toucan,funbgcex,smips,cassis,icsbgc,starfish` or `--tools all`).
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
+
+## Results Directory Hierarchy & Idempotent Reuse
+
+### Sample-Centric Results Organization
+For each execution, the pipeline creates **only one result folder named after the input folder (the sample)**, with subfolders for each executed tool:
+
+```text
+results/
+└── <sample>/                   # Single result folder named after the input sample
+     ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
+     ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries
+     ├── fbgm/                  # f-BGM deep learning predictions & putative_BGC.csv
+     ├── toucan/                # TOUCAN Pfam ML predictions & cluster GenBank records
+     ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
+     ├── smips/                 # SMIPS anchor gene summary TSV
+     ├── cassis/                # CASSIS motif island predictions & cluster GenBanks
+     ├── icsbgc/                # ICS BGC isocyanide synthase predictions & GenBanks
+     └── starfish/              # Starfish mobile elements, captain & cargo BGC records
+```
+
+- **Preservation of Version Dotted Accessions**: Inputs like `NC_007194.1` or `GCF_000002655.1` retain their full accession version string, preventing double-nested folders (e.g. `results/NC_007194.1/corefinder` instead of `results/NC_007194.1/NC_007194/corefinder`).
+
+### Universal Output Reuse (Caching)
+All 9 Step 1 tools automatically detect if complete results already exist in `results/<sample>/<tool>/`. When existing results are verified, the tool skips redundant execution and immediately informs the user:
+```text
+• Reused completed antiSMASH output: /path/to/results/NC_007194.1/antismash
+• Reused completed CoreFinder output: /path/to/results/NC_007194.1/corefinder
+• Reused completed TOUCAN output: /path/to/results/NC_007194.1/toucan
+```
+This guarantees fast, idempotent reruns across the entire suite.
 
 ## Installation & Automated Setup
 
@@ -128,26 +158,26 @@ mamba env create -f envs/antismash.yaml
 conda activate funsuite-antismash
 download-antismash-databases
 
+# CoreFinder environment (PyTorch, Transformers, ESM2)
+mamba env create -f envs/corefinder.yaml
+
 # f-BGM environment (PyTorch, PyHMMER, Augustus)
 mamba env create -f envs/fbgm.yaml
-
-# FunBGCeX environment (DIAMOND, HMMER, TensorFlow)
-mamba env create -f envs/funbgcex.yaml
-
-# ICS BGC environment (PyHMMER, BioPython)
-mamba env create -f envs/icsbgc.yaml
 
 # TOUCAN environment (scikit-learn, joblib, PyHMMER)
 mamba env create -f envs/toucan.yaml
 
+# FunBGCeX environment (DIAMOND, HMMER, TensorFlow)
+mamba env create -f envs/funbgcex.yaml
+
 # CASSIS / SMIPS environment (pyhmmer, MEME Suite)
 mamba env create -f envs/cassis.yaml
 
+# ICS BGC environment (PyHMMER, BioPython)
+mamba env create -f envs/icsbgc.yaml
+
 # Starfish environment (pyhmmer, biopython, bedtools, blast)
 mamba env create -f envs/starfish.yaml
-
-# CoreFinder environment (PyTorch, Transformers, ESM2)
-mamba env create -f envs/corefinder.yaml
 ```
 
 ## CLI Usage
@@ -156,41 +186,40 @@ mamba env create -f envs/corefinder.yaml
 funsuite --help
 ```
 
-### Step 1: BGC Identification
+### Step 1: BGC Identification & Annotation (BGC Mining)
 
-You can run antiSMASH, f-BGM, FunBGCeX, icsbgc, TOUCAN, CASSIS, SMIPS, or any combination:
+Run all Step 1 tools together or select specific tools:
 
 ```bash
-# Default: antiSMASH mining
-funsuite mine data/genomes/sample_01 --output-dir results/antismash --cpus 8
+# Run all Step 1 tools in canonical order on a genome directory
+funsuite mine data/genomes/NC_007194.1 --tools all --output-dir results
 
-# Run multiple Step 1 tools together
-funsuite mine data/genomes/sample_01 --tools antismash,fbgm,funbgcex,icsbgc,toucan,cassis --output-dir results
+# Run selected Step 1 tools
+funsuite mine data/genomes/NC_007194.1 --tools antismash,corefinder,toucan --output-dir results
 
-# Or run tools individually
-funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01
-funsuite fbgm data/genomes/sample_01 --output-dir results/fbgm/sample_01
-funsuite funbgcex data/genomes/sample_01 --output-dir results/funbgcex/sample_01 -m all
-funsuite icsbgc data/genomes/sample_01 --output-dir results/icsbgc/sample_01
-funsuite toucan data/genomes/sample_01 --output-dir results/toucan/sample_01
-funsuite cassis data/genomes/sample_01 --output-dir results/cassis/sample_01
-funsuite smips data/genomes/sample_01 --output-dir results/smips/sample_01
+# Or run tools individually (each writes to results/<sample>/<tool>/)
+funsuite antismash data/genomes/NC_007194.1 --output-dir results
+funsuite corefinder data/genomes/NC_007194.1 --output-dir results
+funsuite fbgm data/genomes/NC_007194.1 --output-dir results
+funsuite toucan data/genomes/NC_007194.1 --output-dir results
+funsuite funbgcex data/genomes/NC_007194.1 --output-dir results
+funsuite smips data/genomes/NC_007194.1 --output-dir results
+funsuite cassis data/genomes/NC_007194.1 --output-dir results
+funsuite icsbgc data/genomes/NC_007194.1 --output-dir results
+funsuite starfish data/genomes/NC_007194.1 --output-dir results
 ```
 
-### Step 2: BGC Annotation
+### Step 2: Data Aggregation & Annotation Normalization
 
 ```bash
-# Step 2, Tool 1: CoreFinder BGC/gene annotation
-funsuite corefinder results/antismash/sample_01 --output-dir results/corefinder/sample_01
-
-# Step 2, Tool 2: normalize annotations
-funsuite annotate results/corefinder/sample_01 --output-dir results/annotations
+# Normalize annotations from Step 1 results into unified GFF3 and TSV tables
+funsuite annotate results/NC_007194.1 --output-dir results/NC_007194.1/annotations
 ```
 
 ### Step 4: Bioactivity Prediction
 
 ```bash
-funsuite predict results/annotations/example.gff3 --output results/predictions/example.tsv
+funsuite predict results/NC_007194.1/annotations/sample.gff3 --output results/NC_007194.1/predictions/sample.tsv
 ```
 
 ### External Tool Bootstrapping
@@ -243,13 +272,34 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
 - **CLI Options**:
   ```bash
   # Run antiSMASH with default comprehensive annotation
-  funsuite antismash data/genomes/sample_01 --output-dir results/antismash/sample_01 --cpus 8
+  funsuite antismash data/genomes/NC_007194.1 --output-dir results --cpus 8
 
   # Run with standard profile (faster, full gene/domain/MIBiG annotations, skips general blast)
-  funsuite antismash data/genomes/sample_01 --annotation-profile standard
+  funsuite antismash data/genomes/NC_007194.1 --annotation-profile standard
 
   # Run whole-genome Pfam scanning
-  funsuite antismash data/genomes/sample_01 --fullhmmer
+  funsuite antismash data/genomes/NC_007194.1 --fullhmmer
+  ```
+
+### CoreFinder / BGC-Finder
+[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder immediately follows antiSMASH to enrich candidate regions or entire genomes with fine-grained gene role classifications (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and broad BGC product typing.
+
+- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or antiSMASH region files (`.region*.gbk`). When run on a genome, CoreFinder automatically locates upstream antiSMASH regions in the sibling `results/<sample>/antismash/` directory.
+- **Source & Pretrained Models**: Cloned into `third_party/corefinder/source/` and model weights downloaded from Hugging Face (`KangHuggingface/BGC-Finder`) into `third_party/corefinder/model/corefinder_model/`. Configured automatically via `funsuite setup`.
+- **Gene Role Annotations**:
+  - `Core`: Primary megasynthase or catalytic enzyme driving the pathway.
+  - `Tailoring`: Auxiliary enzymes (oxidoreductases, methyltransferases, halogenases, glycosyltransferases, etc.) modifying the scaffold.
+  - `Regulatory`: Transcription factors and pathway-specific regulators.
+  - `Transport`: Efflux pumps and ABC/MFS transporters.
+  - `Other`: Structural, housekeeping, or uncharacterized flanking genes.
+- **Outputs**:
+  - `manifest.tsv`: Inventory of processed region GenBank files and sequence identifiers.
+  - `<sample>_corefinder_summary.tsv`: Tabular report of every CDS feature, predicted role, confidence score, and cluster product type.
+  - `<sample>_corefinder_summary.json`: JSON summary.
+- **CLI Options**:
+  ```bash
+  # Run CoreFinder on genome / antiSMASH regions
+  funsuite corefinder data/genomes/NC_007194.1 --output-dir results
   ```
 
 ### f-BGM
@@ -392,8 +442,15 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 
 ## Step 2 Tools
 
-### CoreFinder / BGC-Finder
-[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) uses ESM2 protein embeddings and a RoBERTa token classifier to label genes as biosynthetic, regulatory, transport, or other, and classifies the cluster product type.
+### FunSuite Annotation Aggregator
+Aggregates and harmonizes predictions from all Step 1 tools into a single, standardized BGC catalog with consolidated GFF3 feature annotations and TSV summary tables for downstream analysis.
+
+- **Inputs**: Sample result directory containing tool subfolders (`results/<sample>/`).
+- **Outputs**: Harmonized BGC catalog in `results/<sample>/annotations/`.
+- **CLI Options**:
+  ```bash
+  funsuite annotate results/NC_007194.1 --output-dir results/NC_007194.1/annotations
+  ```
 
 ## Snakemake Workflow
 
@@ -412,15 +469,15 @@ Tools can be selectively enabled or disabled via `config.yaml`:
 tools:
   step1:
     - antismash
+    - corefinder    # Optional: include CoreFinder in Step 1
     - fbgm          # Optional: include f-BGM in Step 1
-    - funbgcex      # Optional: include FunBGCeX in Step 1
-    - icsbgc        # Optional: include ICS BGC pipeline in Step 1
     - toucan        # Optional: include TOUCAN ML pipeline in Step 1
-    - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
+    - funbgcex      # Optional: include FunBGCeX in Step 1
     - smips         # Optional: include SMIPS anchor scanner in Step 1
+    - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
+    - icsbgc        # Optional: include ICS BGC pipeline in Step 1
     - starfish      # Optional: include Starfish mobile element & BGC miner in Step 1
   step2:
-    - corefinder
     - annotate
   step4:
     - predict

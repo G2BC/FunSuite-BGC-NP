@@ -339,7 +339,7 @@ def is_fbgm_complete(output_dir: Path) -> bool:
 
 def run_fbgm(
     input_path: str | Path,
-    output_dir: str | Path = "results/fbgm",
+    output_dir: str | Path = "results",
     fbgm_script: str | Path | None = None,
     pred_score_top_ratio: float | None = 0.01,
     pred_score_threshold: float | None = None,
@@ -587,6 +587,9 @@ class FBGMTool(BaseTool):
             n_submodel=n_submodel,
             **fbgm_kwargs,
         )
+
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return is_fbgm_complete(Path(result_dir))
 
 
 # Register in tool registry

@@ -40,6 +40,14 @@ class BaseTool(ABC):
         """Execute the tool on the specified input."""
         ...
 
+    def is_complete(self, result_dir: str | Path) -> bool:
+        """Check whether completed results for this tool exist in result_dir.
+
+        Subclasses should inspect artifact files and manifests to determine
+        if an earlier run finished successfully, enabling idempotent caching.
+        """
+        return False
+
 
 STEP_TOOL_ORDER: dict[int, list[str]] = {
     1: [
@@ -84,7 +92,16 @@ GENOME_FILE_EXTENSIONS = {
 def extract_sample_name(input_path: str | Path) -> str:
     """Extract authoritative sample name from a directory or file path.
 
-    Never strips dotted accession versions from folder names (e.g. NC_007194.1).
+    Handles accession numbers with version decimals (e.g. ``NC_007194.1`` or
+    ``GCF_000002655.1``) without inadvertently stripping the decimal as a file
+    extension. Also extracts sample names from sequence files and antiSMASH
+    region files (e.g. ``sample.region001.gbk`` -> ``sample``).
+
+    Args:
+        input_path: Path to genome folder, sequence file, or region artifact.
+
+    Returns:
+        Authoritative sample name string.
     """
     inp = Path(input_path).expanduser().resolve()
     step1_tools = set(STEP_TOOL_ORDER.get(1, []))
@@ -130,8 +147,16 @@ def resolve_tool_output_dir(
     """Resolve sample-centric output directory: <output_root>/<sample>/<tool>.
 
     Guarantees that results are organized as a single result folder named
-    after the input folder, containing subfolders for each individual tool.
-    Prevents duplicate nesting (e.g. <sample>/<sample_stem>/<tool>).
+    after the input folder (the sample), containing subfolders for each
+    individual tool. Prevents duplicate nesting (e.g. <sample>/<sample_stem>/<tool>).
+
+    Args:
+        input_path: Path to input genome folder, sequence file, or previous tool artifact.
+        output_dir: Target root or subfolder directory passed by caller.
+        tool_name: Canonical tool name (e.g. "antismash", "corefinder", "toucan").
+
+    Returns:
+        Resolved Path to `<sample_root>/<tool_name>` guaranteed to exist on disk.
     """
     sample_name = extract_sample_name(input_path)
     out = Path(output_dir).expanduser().resolve()

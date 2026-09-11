@@ -297,7 +297,7 @@ def stage_genbank_inputs(genome_folder: Path, stage_dir: Path) -> Iterator[Path]
 
 def run_funbgcex(
     genome_folder: str | Path,
-    output_dir: str | Path = "results/funbgcex",
+    output_dir: str | Path = "results",
     funbgcex_script: str | Path | None = None,
     mode: str = "all",
     fasta: str | Path | None = None,
@@ -481,6 +481,9 @@ class FunBGCeXTool(BaseTool):
             total_tools=total_tools,
             **kwargs,
         )
+
+    def is_complete(self, result_dir: str | Path) -> bool:
+        return is_funbgcex_complete(Path(result_dir))
 
 
 # Register FunBGCeX with global registry
