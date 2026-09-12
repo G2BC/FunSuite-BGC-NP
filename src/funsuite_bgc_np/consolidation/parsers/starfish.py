@@ -34,29 +34,32 @@ class StarfishParser(BaseParser):
         raw_bgcs: list[RawBGC] = []
 
         for s in starships:
-            # If the element carries biosynthetic cargo, represent it as a candidate BGC
-            classes = [c for c in s.bgc_classes if c and c.lower() != "starship-unclassified"]
-            if classes:
-                raw_class = ", ".join(classes)
-                core_genes = [s.captain_locus] if s.captain_locus else []
-                raw_bgcs.append(
-                    RawBGC(
-                        tool_name=self.tool_name,
-                        original_id=s.element_id,
-                        scaffold=s.scaffold,
-                        start=s.start,
-                        end=s.end,
-                        raw_class=raw_class,
-                        core_genes=core_genes,
-                        all_genes=list(s.cargo_genes),
-                        metadata={
-                            "captain_family": s.captain_family,
-                            "has_dr": s.has_dr,
-                            "dr_sequence": s.dr_sequence,
-                            "is_starship_cargo": True,
-                        },
-                    )
+            # Preserve all predicted Starships under Zero Data Loss
+            raw_class = ", ".join(s.bgc_classes) if s.bgc_classes else "Starship"
+            core_genes = [s.captain_locus] if s.captain_locus else []
+            cargo_genes = [
+                g if isinstance(g, str) else str(g.get("locus_tag", ""))
+                for g in s.cargo_genes
+            ]
+            cargo_genes = [g for g in cargo_genes if g]
+            raw_bgcs.append(
+                RawBGC(
+                    tool_name=self.tool_name,
+                    original_id=s.element_id,
+                    scaffold=s.scaffold,
+                    start=s.start,
+                    end=s.end,
+                    raw_class=raw_class,
+                    core_genes=core_genes,
+                    all_genes=cargo_genes,
+                    metadata={
+                        "captain_family": s.captain_family,
+                        "has_dr": s.has_dr,
+                        "dr_sequence": s.dr_sequence,
+                        "is_starship_cargo": True,
+                    },
                 )
+            )
 
         return raw_bgcs
 
@@ -100,7 +103,12 @@ class StarfishParser(BaseParser):
             rec = {k.lower().strip(): v for k, v in row.items()}
 
             element_id = rec.get("element_id") or rec.get("element") or "starship"
-            contig = rec.get("contig") or rec.get("scaffold") or sample_name
+            contig = (
+                rec.get("contig")
+                or rec.get("contig_id")
+                or rec.get("scaffold")
+                or sample_name
+            )
             scaffold = standardize_scaffold_name(str(contig), known_scaffolds)
 
             try:
@@ -114,15 +122,26 @@ class StarfishParser(BaseParser):
             except ValueError:
                 strand = 1
 
-            captain_locus = rec.get("captain_locus") or rec.get("captain_gene")
+            captain_locus = (
+                rec.get("captain_locus")
+                or rec.get("captain_gene")
+                or rec.get("captain_locus_tag")
+            )
             captain_fam = rec.get("captain_family")
-            has_dr = str(rec.get("has_dr", "")).lower() == "true"
-            dr_seq = rec.get("dr_sequence")
+            dr_seq = rec.get("dr_sequence") or rec.get("target_site_dr")
+            has_dr = str(rec.get("has_dr", "")).lower() == "true" or bool(dr_seq)
 
             bgc_classes_str = rec.get("bgc_classes") or rec.get("bgc_cargo") or ""
             bgc_classes = (
                 [c.strip() for c in bgc_classes_str.split(",") if c.strip()]
                 if bgc_classes_str
+                else []
+            )
+
+            cargo_genes_str = rec.get("cargo_genes") or rec.get("cargo_cds") or ""
+            cargo_genes = (
+                [g.strip() for g in cargo_genes_str.split(",") if g.strip()]
+                if cargo_genes_str
                 else []
             )
 
@@ -137,6 +156,7 @@ class StarfishParser(BaseParser):
                     captain_family=captain_fam,
                     dr_sequence=dr_seq,
                     has_dr=has_dr,
+                    cargo_genes=cargo_genes,
                     bgc_classes=bgc_classes,
                     metadata={"accessory_types": rec.get("accessory_types")},
                 )
@@ -152,8 +172,35 @@ class StarfishParser(BaseParser):
     ) -> list[RawStarship]:
         starships: list[RawStarship] = []
         for el in elements:
-            contig = el.get("contig", sample_name)
+            contig = (
+                el.get("contig_id")
+                or el.get("contig")
+                or el.get("scaffold")
+                or sample_name
+            )
             scaffold = standardize_scaffold_name(str(contig), known_scaffolds)
+
+            captain_info = el.get("captain") if isinstance(el.get("captain"), dict) else {}
+            captain_locus = (
+                el.get("captain_locus_tag")
+                or el.get("captain_locus")
+                or captain_info.get("locus_tag")
+            )
+            captain_family = el.get("captain_family") or captain_info.get("family")
+            dr_seq = el.get("target_site_dr") or el.get("dr_sequence")
+            has_dr = bool(dr_seq or el.get("has_dr"))
+
+            cargo_genes: list[str] = []
+            for g in el.get("cargo_genes") or el.get("cargo_cds") or []:
+                if isinstance(g, str):
+                    cargo_genes.append(g)
+                elif isinstance(g, dict) and g.get("locus_tag"):
+                    cargo_genes.append(str(g["locus_tag"]))
+
+            bgc_classes = el.get("bgc_classes") or []
+            if isinstance(bgc_classes, str):
+                bgc_classes = [c.strip() for c in bgc_classes.split(",") if c.strip()]
+
             starships.append(
                 RawStarship(
                     element_id=el.get("element_id", "starship"),
@@ -161,12 +208,12 @@ class StarfishParser(BaseParser):
                     start=int(el.get("start", 1)),
                     end=int(el.get("end", 1)),
                     strand=int(el.get("strand", 1)),
-                    captain_locus=el.get("captain_locus_tag") or el.get("captain_locus"),
-                    captain_family=el.get("captain_family"),
-                    dr_sequence=el.get("target_site_dr") or el.get("dr_sequence"),
-                    has_dr=bool(el.get("target_site_dr") or el.get("has_dr")),
-                    cargo_genes=el.get("cargo_cds", []),
-                    bgc_classes=el.get("bgc_classes", []),
+                    captain_locus=captain_locus,
+                    captain_family=captain_family,
+                    dr_sequence=dr_seq,
+                    has_dr=has_dr,
+                    cargo_genes=cargo_genes,
+                    bgc_classes=bgc_classes,
                     metadata=el,
                 )
             )

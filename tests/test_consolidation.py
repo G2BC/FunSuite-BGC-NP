@@ -6,28 +6,31 @@ import json
 from pathlib import Path
 
 import pytest
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.consolidation import (
     AntiSMASHParser,
-    CASSISParser,
     ConsensusMerger,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     CoreFinderParser,
     FBGMParser,
-    FunBGCeXParser,
     GeneFeature,
-    ICSBGCParser,
     MobilomeContext,
     RawBGC,
     RawStarship,
-    SMIPSParser,
     StarfishParser,
-    TOUCANParser,
     ToolEvidence,
     calculate_interval_overlap,
     consolidate_sample,
+    create_records_from_fasta_gff,
+    export_consolidated_genbank,
+    extract_comprehensive_gene_annotations,
+    resolve_sample_genome_sources,
     standardize_product_class,
     standardize_scaffold_name,
     synthesize_consensus_class,
@@ -271,17 +274,65 @@ class TestParsers:
         tsv_content = (
             "Element_ID\tScaffold\tStart\tEnd\tLength\tCaptain_Gene\tCaptain_Family\tBGC_Cargo\n"
             "ship_01\tscaffold_1\t10000\t45000\t35000\tcapt_01\tCaptain_A\tNRPS\n"
+            "ship_02\tscaffold_1\t50000\t70000\t20000\tcapt_02\tCaptain_B\tStarship-Unclassified\n"
         )
         (sf_dir / "starfish_elements.tsv").write_text(tsv_content, encoding="utf-8")
         parser = StarfishParser()
         assert parser.can_parse(sf_dir) is True
         bgcs = parser.parse(sf_dir, "sample")
-        assert len(bgcs) == 1
+        assert len(bgcs) == 2
         assert bgcs[0].tool_name == "starfish"
+        assert bgcs[0].raw_class == "NRPS"
+        assert bgcs[1].tool_name == "starfish"
+        assert bgcs[1].raw_class == "Starship-Unclassified"
         starships = parser.parse_starships(sf_dir, "sample")
-        assert len(starships) == 1
+        assert len(starships) == 2
         assert starships[0].element_id == "ship_01"
         assert starships[0].captain_locus == "capt_01"
+        assert starships[1].element_id == "ship_02"
+
+    def test_starfish_json_parser(self, tmp_path):
+        sf_dir = tmp_path / "starfish"
+        sf_dir.mkdir()
+        json_data = {
+            "sample": "test_sample",
+            "total_elements": 1,
+            "elements": [
+                {
+                    "element_id": "ship_json_01",
+                    "contig_id": "scaffold_1",
+                    "start": 10000,
+                    "end": 45000,
+                    "strand": -1,
+                    "captain": {
+                        "locus_tag": "capt_json",
+                        "family": "galacticaFam",
+                        "score": 450.0,
+                    },
+                    "cargo_genes": [{"locus_tag": "cargo_1"}],
+                    "bgc_classes": ["PKS"],
+                    "target_site_dr": "ACGT",
+                }
+            ],
+        }
+        import json
+
+        (sf_dir / "starfish_summary.json").write_text(json.dumps(json_data), encoding="utf-8")
+        parser = StarfishParser()
+        starships = parser.parse_starships(sf_dir, "test_sample")
+        assert len(starships) == 1
+        assert starships[0].element_id == "ship_json_01"
+        assert starships[0].captain_locus == "capt_json"
+        assert starships[0].captain_family == "galacticaFam"
+        assert starships[0].has_dr is True
+        assert starships[0].dr_sequence == "ACGT"
+        assert starships[0].cargo_genes == ["cargo_1"]
+        bgcs = parser.parse(sf_dir, "test_sample")
+        assert len(bgcs) == 1
+        assert bgcs[0].original_id == "ship_json_01"
+        assert bgcs[0].core_genes == ["capt_json"]
+        assert bgcs[0].all_genes == ["cargo_1"]
+
 
 
 class TestConsensusMerger:
@@ -330,8 +381,8 @@ class TestIntegrationRealData:
 
     def test_consolidate_sample_real_dataset(self, tmp_path):
         sample_dir = Path("results/NC_007194.1")
-        if not sample_dir.is_dir():
-            pytest.skip("results/NC_007194.1 does not exist in test environment")
+        if not sample_dir.is_dir() or not any(f.is_file() for f in sample_dir.glob("**/*")):
+            pytest.skip("results/NC_007194.1 does not contain tool outputs in test environment")
 
         out_dir = tmp_path / "consolidated"
         report = consolidate_sample(
@@ -397,3 +448,257 @@ class TestCliIntegration:
         args = parser.parse_args(["mine", "data/genomes/NC_007194.1", "--no-consolidate"])
         assert args.command == "mine"
         assert args.no_consolidate is True
+
+    def test_cli_view_args(self):
+        parser = build_parser()
+        args = parser.parse_args(["view", "results/Palbidus_MPD161", "--port", "9090", "--no-browser"])
+        assert args.command == "view"
+        assert args.results_path == "results/Palbidus_MPD161"
+        assert args.port == 9090
+        assert args.no_browser is True
+
+
+class TestAnnotationExtraction:
+    """Test extraction of all 13+ annotation categories from CDS and gene features."""
+
+    def test_extract_all_14_annotation_categories(self):
+        feat = SeqFeature(
+            FeatureLocation(100, 2000, strand=1),
+            type="CDS",
+            qualifiers={
+                "gene": ["pksA"],
+                "product": ["polyketide synthase"],
+                "EC_number": ["2.3.1.225"],
+                "db_xref": ["PFAM:PF00109", "InterPro:IPR001234"],
+                "note": [
+                    (
+                        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:ENOG503P79H; "
+                        "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
+                        "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
+                    )
+                ],
+            },
+        )
+        extracted = extract_comprehensive_gene_annotations(feat)
+
+        assert extracted["gene_name"] == "pksA"
+        assert extracted["product"] == "polyketide synthase"
+        assert extracted["ec_numbers"] == ["2.3.1.225"]
+        assert extracted["busco"] == ["EOG092R0510"]
+        assert extracted["pfam"] == ["PF00109"]
+        assert extracted["interpro"] == ["IPR001234"]
+        assert extracted["eggnog"] == ["ENOG503P79H"]
+        assert extracted["cog"] == ["S"]
+        assert any("GO:0016586" in g for g in extracted["go_terms"])
+        assert any("SignalP" in s for s in extracted["secreted"])
+        assert any("1" in m for m in extracted["membrane"])
+        assert any("MER0045095" in p for p in extracted["protease"])
+        assert any("GT22" in c for c in extracted["cazyme"])
+        assert "custom_tag" in extracted["annotations"]["note"][0]
+
+        # Verify GeneFeature schema validation
+        gene = GeneFeature(
+            locus_tag="TEST_LOCUS_1",
+            start=100,
+            end=2000,
+            strand=1,
+            is_core=True,
+            **extracted,
+        )
+        assert gene.gene_name == "pksA"
+        assert gene.busco == ["EOG092R0510"]
+        assert gene.cazyme == ["GT22"]
+        dumped = gene.model_dump()
+        assert dumped["busco"] == ["EOG092R0510"]
+        assert dumped["cazyme"] == ["GT22"]
+
+    def test_extract_annotations_with_separate_gene_feature(self):
+        gene_feat = SeqFeature(
+            FeatureLocation(100, 2000, strand=1),
+            type="gene",
+            qualifiers={"gene": ["nrps1"], "note": ["COG:Q"]},
+        )
+        cds_feat = SeqFeature(
+            FeatureLocation(100, 2000, strand=1),
+            type="CDS",
+            qualifiers={
+                "product": ["nonribosomal peptide synthetase"],
+                "db_xref": ["InterPro:IPR000873"],
+            },
+        )
+        extracted = extract_comprehensive_gene_annotations(cds_feat, related_gene_feat=gene_feat)
+        assert extracted["gene_name"] == "nrps1"
+        assert extracted["product"] == "nonribosomal peptide synthetase"
+        assert extracted["cog"] == ["Q"]
+        assert extracted["interpro"] == ["IPR000873"]
+
+
+class TestFastaGffSynthesis:
+    """Test GenBank record synthesis from FASTA + GFF3 files."""
+
+    def test_create_records_from_fasta_gff_basic(self, tmp_path):
+        fasta_file = tmp_path / "genome.fasta"
+        # 60 bp coding sequence: ATGGCA...TAA -> Met Ala ... Stop
+        seq = "ATGGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTTAA"
+        fasta_file.write_text(f">scaffold_01\n{seq}\n", encoding="utf-8")
+
+        gff_file = tmp_path / "genome.gff3"
+        gff_content = (
+            "##gff-version 3\n"
+            "scaffold_01\ttest\tgene\t1\t60\t.\t+\t.\tID=gene01;Name=synthA\n"
+            "scaffold_01\ttest\tmRNA\t1\t60\t.\t+\t.\tID=rna01;Parent=gene01;product=test enzyme;EC_number=1.2.3.4;Dbxref=InterPro:IPR00001,PFAM:PF00001;Ontology_term=GO:0008150;note=BUSCO:EOG092R0001\n"
+            "scaffold_01\ttest\tCDS\t1\t60\t.\t+\t0\tID=cds01;Parent=rna01\n"
+        )
+        gff_file.write_text(gff_content, encoding="utf-8")
+
+        records = create_records_from_fasta_gff(fasta_file, gff_file, sample_name="test_sample")
+        assert "scaffold_01" in records
+        rec = records["scaffold_01"]
+        assert rec.annotations.get("molecule_type") == "DNA"
+
+        cds_feats = [f for f in rec.features if f.type == "CDS"]
+        assert len(cds_feats) == 1
+        cds = cds_feats[0]
+        assert "translation" in cds.qualifiers
+        assert cds.qualifiers["product"] == ["test enzyme"]
+        assert cds.qualifiers["EC_number"] == ["1.2.3.4"]
+        assert "IPR00001" in str(cds.qualifiers.get("db_xref", []))
+        assert "PF00001" in str(cds.qualifiers.get("db_xref", []))
+
+
+class TestGenbankExport:
+    """Test GenBank export with consensus regions, tool predictions, and mobilome context."""
+
+    def test_export_consolidated_genbank(self, tmp_path):
+        seq = Seq("ATGGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTTAA" * 50)
+        rec = SeqRecord(seq, id="scaffold_01", name="scaffold_01", description="Test Scaffold")
+        rec.annotations["molecule_type"] = "DNA"
+
+        # Existing CDS feature
+        cds = SeqFeature(
+            FeatureLocation(100, 1000, strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": ["GENE_001"], "product": ["core synthetase"]},
+        )
+        rec.features.append(cds)
+        records_dict = {"scaffold_01": rec}
+
+        # Mock report
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_001_scaffold_01",
+            scaffold="scaffold_01",
+            consensus_class="PKS",
+            consensus_tier="High",
+            max_start=50,
+            max_end=1500,
+            cassis_boundaries=(80, 1200),
+            genes=[
+                GeneFeature(
+                    locus_tag="GENE_001",
+                    start=100,
+                    end=1000,
+                    strand=1,
+                    is_core=True,
+                )
+            ],
+            tool_predictions=[
+                ToolEvidence(
+                    tool_name="antismash",
+                    original_id="r1",
+                    raw_class="t1pks",
+                    start=50,
+                    end=1400,
+                ),
+                ToolEvidence(
+                    tool_name="CoreFinder",
+                    original_id="cf1",
+                    raw_class="PKS",
+                    start=100,
+                    end=1000,
+                ),
+            ],
+            mobilome=MobilomeContext(
+                is_starship_linked=True,
+                element_id="starship_01",
+                captain_gene="capt_01",
+                distance_to_bgc=500,
+                tir_boundaries=(10, 40),
+            ),
+        )
+
+        report = ConsolidatedSampleReport(
+            sample_id="SAMPLE_X",
+            assembly_id="scaffold_01",
+            created_at="2026-09-11T12:00:00Z",
+            tools_detected=["antismash", "CoreFinder"],
+            total_consolidated_bgcs=1,
+            tier_summary={"High": 1},
+            class_summary={"PKS": 1},
+            bgcs=[bgc],
+            mobilome_elements=[
+                {
+                    "element_id": "starship_01",
+                    "scaffold": "scaffold_01",
+                    "start": 10,
+                    "end": 40,
+                    "captain_locus": "capt_01",
+                }
+            ],
+        )
+
+        out_gbk = tmp_path / "fungi_bgc_consolidated.gbk"
+        exported_path = export_consolidated_genbank(records_dict, report, out_gbk)
+        assert exported_path.is_file()
+
+        # Parse back with SeqIO to ensure validity
+        loaded_recs = list(SeqIO.parse(str(exported_path), "genbank"))
+        assert len(loaded_recs) == 1
+        loaded_rec = loaded_recs[0]
+
+        feature_types = [f.type for f in loaded_rec.features]
+        assert "region" in feature_types
+        assert "cand_cluster" in feature_types
+        assert "mobile_element" in feature_types
+
+        # Check region attributes
+        reg = next(f for f in loaded_rec.features if f.type == "region")
+        assert reg.qualifiers["product"] == ["PKS"]
+        assert reg.qualifiers["consensus_tier"] == ["High"]
+        assert "starship_linked" in reg.qualifiers
+
+        # Check mobile element
+        mob = next(f for f in loaded_rec.features if f.type == "mobile_element")
+        assert "Starship" in mob.qualifiers["mobile_element_type"][0]
+        assert mob.qualifiers["element_id"] == ["starship_01"]
+
+        # Check CDS enrichment
+        loaded_cds = next(f for f in loaded_rec.features if f.type == "CDS")
+        assert loaded_cds.qualifiers.get("core_gene") == ["true"]
+        assert loaded_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
+
+
+class TestGenomeSourcesResolution:
+    """Test resolution of genome input sources."""
+
+    def test_resolve_sources_gbk(self, tmp_path):
+        sample_dir = tmp_path / "results" / "SAMPLE_1"
+        sample_dir.mkdir(parents=True)
+        gbk_file = sample_dir / "my_genome.gbk"
+        gbk_file.write_text("LOCUS scaffold 100 bp DNA linear\n//\n", encoding="utf-8")
+
+        sources = resolve_sample_genome_sources(sample_dir)
+        assert sources.gbk_path == gbk_file
+        assert sources.original_stem == "my_genome"
+
+    def test_resolve_sources_fasta_gff(self, tmp_path):
+        sample_dir = tmp_path / "results" / "SAMPLE_2"
+        sample_dir.mkdir(parents=True)
+        fa_file = sample_dir / "my_genome.fna"
+        fa_file.write_text(">scaffold_1\nACGT\n", encoding="utf-8")
+        gff_file = sample_dir / "my_genome.gff3"
+        gff_file.write_text("##gff-version 3\n", encoding="utf-8")
+
+        sources = resolve_sample_genome_sources(sample_dir)
+        assert sources.fasta_path == fa_file
+        assert sources.gff_path == gff_file
+

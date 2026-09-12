@@ -12,6 +12,8 @@ def annotate_bgc(
     input_dir: str | Path,
     output_dir: str | Path | None = None,
     assembly_path: str | Path | None = None,
+    fasta_path: str | Path | None = None,
+    gff_path: str | Path | None = None,
     reporter: Any | None = None,
     log_file: Path | None = None,
 ) -> Path:
@@ -23,6 +25,8 @@ def annotate_bgc(
         sample_dir=source_dir,
         output_dir=target_dir,
         assembly_path=assembly_path,
+        fasta_path=fasta_path,
+        gff_path=gff_path,
         reporter=reporter,
         log_file=log_file,
     )

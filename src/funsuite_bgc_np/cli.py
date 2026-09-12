@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 from pathlib import Path
 
 from .annotation import annotate_bgc
@@ -682,7 +683,17 @@ def build_parser() -> argparse.ArgumentParser:
     consolidate_parser.add_argument(
         "--assembly",
         default=None,
-        help="Path to primary GenBank assembly file for scaffold and gene model extraction.",
+        help="Path to primary GenBank assembly file, or genome directory containing GBK or FASTA+GFF3.",
+    )
+    consolidate_parser.add_argument(
+        "--fasta",
+        default=None,
+        help="Path to genome FASTA file (used with --gff when GenBank is absent).",
+    )
+    consolidate_parser.add_argument(
+        "--gff",
+        default=None,
+        help="Path to genome GFF/GFF3 file (used with --fasta when GenBank is absent).",
     )
     consolidate_parser.add_argument(
         "--min-overlap-bp",
@@ -697,6 +708,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum reciprocal overlap fraction to cluster predictions (default: 0.0).",
     )
     consolidate_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    view_parser = subparsers.add_parser(
+        "view",
+        help="Launch interactive FungiBGC-View web interface for consolidated results.",
+    )
+    view_parser.add_argument(
+        "results_path",
+        nargs="?",
+        default="results",
+        help="Path to sample results directory, consolidated directory, or fungi_bgc_consolidated.json.",
+    )
+    view_parser.add_argument(
+        "--port",
+        type=int,
+        default=8080,
+        help="Port for local visualization web server (default: 8080).",
+    )
+    view_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Do not automatically open browser.",
+    )
+    view_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -745,6 +781,71 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def run_view(results_path: str = "results", port: int = 8080, no_browser: bool = False) -> int:
+    """Start local web server for FungiBGC-View interactive visualizer."""
+    import http.server
+    import shutil
+    import socketserver
+    import webbrowser
+    from functools import partial
+
+    target = Path(results_path).resolve()
+    json_path: Path | None = None
+    if target.is_file() and target.suffix.lower() == ".json":
+        json_path = target
+    elif target.is_dir():
+        candidates = [
+            target / "consolidated" / "fungi_bgc_consolidated.json",
+            target / "fungi_bgc_consolidated.json",
+        ] + list(target.glob("**/fungi_bgc_consolidated.json"))
+        for c in candidates:
+            if c.is_file():
+                json_path = c
+                break
+
+    dist_dir = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
+    if not dist_dir.is_dir():
+        cwd_dist = Path("web/dist").resolve()
+        if cwd_dist.is_dir():
+            dist_dir = cwd_dist
+        else:
+            print(f"Error: Web visualizer dist directory not found at {dist_dir}.")
+            print("Please build the web frontend first: cd web && npm run build")
+            return 1
+
+    if json_path and json_path.is_file():
+        data_dir = dist_dir / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copy2(json_path, data_dir / "Palbidus_MPD161.json")
+            sample_stem = json_path.parent.parent.name
+            shutil.copy2(json_path, data_dir / f"{sample_stem}.json")
+            print(f"Loaded consolidated data from {json_path}")
+        except OSError as e:
+            print(f"Notice: Could not copy dataset to dist/data: {e}")
+
+    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(dist_dir))
+    url = f"http://localhost:{port}"
+
+    print("\n=======================================================")
+    print("  FungiBGC-View — Consolidated Fungal BGC Explorer")
+    print(f"  Web server running at: {url}")
+    print(f"  Serving files from: {dist_dir}")
+    print("  Press Ctrl+C to stop the server.")
+    print("=======================================================\n")
+
+    if not no_browser:
+        with contextlib.suppress(webbrowser.Error, OSError):
+            webbrowser.open(url)
+
+    try:
+        with socketserver.TCPServer(("", port), handler) as httpd:
+            httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping FungiBGC-View server.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1060,6 +1161,8 @@ def main(argv: list[str] | None = None) -> int:
             sample_dir=Path(args.sample_dir),
             output_dir=Path(args.output_dir) if args.output_dir else None,
             assembly_path=Path(args.assembly) if args.assembly else None,
+            fasta_path=Path(args.fasta) if args.fasta else None,
+            gff_path=Path(args.gff) if args.gff else None,
             reporter=reporter,
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,
@@ -1072,6 +1175,13 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_tool(1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir))
         reporter.complete_step(1)
         reporter.close()
+
+    elif args.command == "view":
+        return run_view(
+            results_path=args.results_path,
+            port=args.port,
+            no_browser=args.no_browser,
+        )
 
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)

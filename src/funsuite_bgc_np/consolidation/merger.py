@@ -192,9 +192,7 @@ class ConsensusMerger:
         if not candidates:
             return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
 
-        best_ship: RawStarship | None = None
-        min_dist = float("inf")
-
+        linked_ships: list[tuple[int, RawStarship]] = []
         for s in candidates:
             # Overlapping
             if start <= s.end and end >= s.start:
@@ -202,20 +200,35 @@ class ConsensusMerger:
             else:
                 dist = min(abs(start - s.end), abs(s.start - end))
 
-            if dist < min_dist:
-                min_dist = dist
-                best_ship = s
+            if dist <= self.starship_distance_cutoff:
+                linked_ships.append((int(dist), s))
 
-        if best_ship is not None and min_dist <= self.starship_distance_cutoff:
-            return MobilomeContext(
-                is_starship_linked=True,
-                element_id=best_ship.element_id,
-                captain_gene=best_ship.captain_locus,
-                distance_to_bgc=int(min_dist),
-                tir_boundaries=(best_ship.start, best_ship.end),
+        if not linked_ships:
+            return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
+
+        # Sort: closest distance first, then prefer elements carrying secondary metabolism cargo
+        linked_ships.sort(
+            key=lambda item: (
+                item[0],
+                0
+                if (
+                    item[1].bgc_classes
+                    and any("unclassified" not in c.lower() for c in item[1].bgc_classes)
+                )
+                else 1,
             )
+        )
 
-        return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
+        best_dist, best_ship = linked_ships[0]
+        all_ids = [s.element_id for _, s in linked_ships]
+
+        return MobilomeContext(
+            is_starship_linked=True,
+            element_id=", ".join(all_ids),
+            captain_gene=best_ship.captain_locus,
+            distance_to_bgc=best_dist,
+            tir_boundaries=(best_ship.start, best_ship.end),
+        )
 
     def _consolidate_genes(
         self,
@@ -251,7 +264,17 @@ class ConsensusMerger:
                 if not r_id or r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:
                     rec = assembly_record
 
+        from .genome_io import extract_comprehensive_gene_annotations
+
         if rec is not None and hasattr(rec, "features"):
+            # Index corresponding 'gene' features for symbol lookups
+            gene_feat_map = {}
+            for f in rec.features:
+                if f.type == "gene":
+                    tag = f.qualifiers.get("locus_tag", [None])[0]
+                    if tag:
+                        gene_feat_map[tag] = f
+
             for feat in rec.features:
                 if feat.type == "CDS":
                     f_start = int(feat.location.start) + 1  # 1-based inclusive
@@ -260,13 +283,31 @@ class ConsensusMerger:
                         locus = feat.qualifiers.get("locus_tag", [None])[0]
                         if locus:
                             strand = feat.location.strand if feat.location.strand is not None else 1
+                            ann = extract_comprehensive_gene_annotations(
+                                feat, related_gene_feat=gene_feat_map.get(locus)
+                            )
                             gene_map[locus] = {
                                 "locus_tag": locus,
+                                "gene_name": ann["gene_name"],
+                                "product": ann["product"],
                                 "start": f_start,
                                 "end": f_end,
                                 "strand": strand,
                                 "function": "other",
                                 "is_core": False,
+                                "ec_numbers": ann["ec_numbers"],
+                                "busco": ann["busco"],
+                                "pfam": ann["pfam"],
+                                "interpro": ann["interpro"],
+                                "eggnog": ann["eggnog"],
+                                "cog": ann["cog"],
+                                "go_terms": ann["go_terms"],
+                                "secreted": ann["secreted"],
+                                "membrane": ann["membrane"],
+                                "protease": ann["protease"],
+                                "cazyme": ann["cazyme"],
+                                "db_xrefs": ann["db_xrefs"],
+                                "annotations": ann["annotations"],
                                 "domains": [],
                                 "origins": [],
                             }
@@ -345,11 +386,26 @@ class ConsensusMerger:
             features.append(
                 GeneFeature(
                     locus_tag=g_data["locus_tag"],
+                    gene_name=g_data.get("gene_name"),
+                    product=g_data.get("product"),
                     start=g_data["start"],
                     end=g_data["end"],
                     strand=g_data["strand"],
                     function=g_data["function"],
                     is_core=g_data["is_core"],
+                    ec_numbers=g_data.get("ec_numbers", []),
+                    busco=g_data.get("busco", []),
+                    pfam=g_data.get("pfam", []),
+                    interpro=g_data.get("interpro", []),
+                    eggnog=g_data.get("eggnog", []),
+                    cog=g_data.get("cog", []),
+                    go_terms=g_data.get("go_terms", []),
+                    secreted=g_data.get("secreted", []),
+                    membrane=g_data.get("membrane", []),
+                    protease=g_data.get("protease", []),
+                    cazyme=g_data.get("cazyme", []),
+                    db_xrefs=g_data.get("db_xrefs", []),
+                    annotations=g_data.get("annotations", {}),
                     domains=g_data["domains"],
                     origins=g_data["origins"],
                 )

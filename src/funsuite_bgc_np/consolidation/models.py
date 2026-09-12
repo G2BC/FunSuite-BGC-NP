@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -26,11 +27,26 @@ class GeneFeature(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     locus_tag: str
+    gene_name: str | None = None
+    product: str | None = None
     start: int
     end: int
     strand: int
-    function: str
-    is_core: bool
+    function: str = "biosynthetic"
+    is_core: bool = False
+    ec_numbers: list[str] = Field(default_factory=list)
+    busco: list[str] = Field(default_factory=list)
+    pfam: list[str] = Field(default_factory=list)
+    interpro: list[str] = Field(default_factory=list)
+    eggnog: list[str] = Field(default_factory=list)
+    cog: list[str] = Field(default_factory=list)
+    go_terms: list[str] = Field(default_factory=list)
+    secreted: list[str] = Field(default_factory=list)
+    membrane: list[str] = Field(default_factory=list)
+    protease: list[str] = Field(default_factory=list)
+    cazyme: list[str] = Field(default_factory=list)
+    db_xrefs: list[str] = Field(default_factory=list)
+    annotations: dict[str, Any] = Field(default_factory=dict)
     domains: list[dict[str, Any]] = Field(default_factory=list)
     origins: list[ToolEvidence] = Field(default_factory=list)
 

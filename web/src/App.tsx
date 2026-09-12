@@ -1,0 +1,96 @@
+import React, { useState, useEffect } from 'react';
+import { BgcDataProvider, useBgcData } from './context/BgcDataContext';
+import { Navbar } from './components/layout/Navbar';
+import { Footer } from './components/layout/Footer';
+import { DashboardPage } from './pages/DashboardPage';
+import { ExplorerPage } from './pages/ExplorerPage';
+import { VisualizerPage } from './pages/VisualizerPage';
+import { NetworkPage } from './pages/NetworkPage';
+import { AlertCircle, Loader2 } from 'lucide-react';
+
+const AppContent: React.FC = () => {
+  const [currentRoute, setCurrentRoute] = useState<string>(window.location.hash || '#/');
+  const { isLoading, error } = useBgcData();
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setCurrentRoute(window.location.hash || '#/');
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigate = (route: string) => {
+    window.location.hash = route;
+    setCurrentRoute(route);
+  };
+
+  // Route matching
+  const renderRoute = () => {
+    if (isLoading) {
+      return (
+        <div className="py-32 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+          <p className="text-sm font-medium">Loading Consolidated Fungal BGC Dataset...</p>
+        </div>
+      );
+    }
+
+    if (error) {
+      return (
+        <div className="py-24 max-w-lg mx-auto text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-bold text-white">Failed to Load Dataset</h3>
+          <p className="text-xs text-slate-400">{error}</p>
+          <button
+            onClick={() => navigate('#/')}
+            className="px-4 py-2 rounded-xl bg-dark-800 border border-slate-700 hover:bg-dark-750 text-xs font-semibold text-slate-200"
+          >
+            Reset to Test Dataset
+          </button>
+        </div>
+      );
+    }
+
+    // Match #/bgcs/:id
+    if (currentRoute.startsWith('#/bgcs/')) {
+      const bgcId = currentRoute.replace('#/bgcs/', '').trim();
+      return <VisualizerPage bgcId={bgcId} navigate={navigate} />;
+    }
+
+    // Match #/bgcs
+    if (currentRoute === '#/bgcs') {
+      return <ExplorerPage navigate={navigate} />;
+    }
+
+    // Match #/gcf-network
+    if (currentRoute === '#/gcf-network') {
+      return <NetworkPage navigate={navigate} />;
+    }
+
+    // Default: Dashboard
+    return <DashboardPage navigate={navigate} />;
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-dark-950 text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200">
+      <Navbar currentRoute={currentRoute} navigate={navigate} />
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        {renderRoute()}
+      </main>
+      <Footer />
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <BgcDataProvider>
+      <AppContent />
+    </BgcDataProvider>
+  );
+};
+
+export default App;

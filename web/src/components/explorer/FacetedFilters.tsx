@@ -1,0 +1,174 @@
+import React from 'react';
+import { Search, Filter, RotateCcw, Sparkles } from 'lucide-react';
+import { useBgcData } from '../../context/BgcDataContext';
+
+export const FacetedFilters: React.FC = () => {
+  const {
+    report,
+    searchQuery,
+    setSearchQuery,
+    scaffoldFilter,
+    setScaffoldFilter,
+    classFilter,
+    setClassFilter,
+    tierFilter,
+    setTierFilter,
+    starshipFilter,
+    setStarshipFilter,
+    minSimilarity,
+    setMinSimilarity,
+    resetFilters,
+    filteredBgcs,
+  } = useBgcData();
+
+  const bgcs = report.bgcs || [];
+
+  // Scaffolds list
+  const scaffolds = Array.from(new Set(bgcs.map((b) => b.scaffold))).sort();
+
+  // Classes list
+  const classes = Array.from(new Set(bgcs.map((b) => b.consensus_class))).sort();
+
+  const isFiltered =
+    searchQuery !== '' ||
+    scaffoldFilter !== 'All' ||
+    classFilter !== 'All' ||
+    tierFilter !== 'All' ||
+    starshipFilter !== 'All' ||
+    minSimilarity > 0;
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Filter className="w-4 h-4 text-cyan-400" />
+          <h3 className="text-sm font-semibold text-slate-200">Faceted Explorer Filters</h3>
+          <span className="text-xs text-slate-400 font-mono">
+            (Showing <span className="text-cyan-400 font-bold">{filteredBgcs.length}</span> of{' '}
+            <span className="text-slate-300 font-bold">{bgcs.length}</span> BGCs)
+          </span>
+        </div>
+
+        {isFiltered && (
+          <button
+            onClick={resetFilters}
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Filters</span>
+          </button>
+        )}
+      </div>
+
+      {/* Row 1: Search and Main Selects */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Search */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search BGC, gene, Pfam, CAZyme..."
+            className="w-full pl-9 pr-3 py-2 bg-dark-950 border border-slate-700/80 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+          />
+        </div>
+
+        {/* Scaffold Filter */}
+        <div>
+          <select
+            value={scaffoldFilter}
+            onChange={(e) => setScaffoldFilter(e.target.value)}
+            className="w-full px-3 py-2 bg-dark-950 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
+          >
+            <option value="All">All Scaffolds ({scaffolds.length})</option>
+            {scaffolds.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Biosynthetic Class */}
+        <div>
+          <select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            className="w-full px-3 py-2 bg-dark-950 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
+          >
+            <option value="All">All Biosynthetic Classes</option>
+            {classes.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* comBGC Consensus Tier */}
+        <div>
+          <select
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value)}
+            className="w-full px-3 py-2 bg-dark-950 border border-slate-700/80 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
+          >
+            <option value="All">All Consensus Tiers</option>
+            <option value="High">High Tier (≥4 tools)</option>
+            <option value="Medium">Medium Tier (2-3 tools)</option>
+            <option value="Low">Low Tier (1 tool)</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Row 2: Starship Filter & MIBiG Similarity Slider */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 border-t border-slate-800/80 text-xs">
+        {/* Starship Pills */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <span className="text-slate-400 font-medium">Starship Mobilome:</span>
+          <div className="inline-flex rounded-lg border border-slate-800 bg-dark-950 p-0.5">
+            {(['All', 'Linked', 'NotLinked'] as const).map((mode) => {
+              const active = starshipFilter === mode;
+              const label =
+                mode === 'All'
+                  ? 'All'
+                  : mode === 'Linked'
+                  ? '🌟 Linked Only'
+                  : 'Non-Starship';
+              return (
+                <button
+                  key={mode}
+                  onClick={() => setStarshipFilter(mode)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* MIBiG Match Similarity Slider */}
+        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <span className="text-slate-400 font-medium">Min MIBiG Match:</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            value={minSimilarity}
+            onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
+            className="w-32 accent-cyan-500 cursor-pointer"
+          />
+          <span className="font-mono text-cyan-400 font-bold w-10 text-right">
+            {minSimilarity}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

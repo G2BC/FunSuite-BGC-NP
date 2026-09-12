@@ -80,6 +80,11 @@ CLASS_MAP = {
     "unclassified": "Other",
     "biosynthetic-tailoring": "Other",
     "putative": "Other",
+    "starship": "Other",
+    "starship-unclassified": "Other",
+    "starship unclassified": "Other",
+    "starship-cargo": "Other",
+    "starship cargo": "Other",
 }
 
 

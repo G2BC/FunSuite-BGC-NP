@@ -5,12 +5,14 @@ from __future__ import annotations
 import csv
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
-
-from Bio import SeqIO
 
 from ..base import extract_sample_name
 from ..reporting import PipelineReporter
+from .genome_io import (
+    export_consolidated_genbank,
+    load_or_synthesize_genome_records,
+    resolve_sample_genome_sources,
+)
 from .merger import ConsensusMerger
 from .models import ConsolidatedSampleReport
 from .parsers import (
@@ -59,6 +61,8 @@ class ConsolidationEngine:
         sample_results_dir: str | Path,
         output_dir: str | Path | None = None,
         assembly_path: str | Path | None = None,
+        fasta_path: str | Path | None = None,
+        gff_path: str | Path | None = None,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
     ) -> ConsolidatedSampleReport:
@@ -80,9 +84,28 @@ class ConsolidationEngine:
                 log_file=log_file,
             )
 
-        # 1. Locate primary assembly / GenBank for scaffold and gene models
-        assembly_recs, primary_scaffolds = self._load_assembly_records(sample_dir, assembly_path)
+        # 1. Locate primary assembly / GenBank for scaffold and gene models, or synthesize from FASTA + GFF3
+        sources = resolve_sample_genome_sources(
+            sample_dir=sample_dir,
+            sample_name=sample_name,
+            assembly_path=assembly_path,
+            fasta_path=fasta_path,
+            gff_path=gff_path,
+        )
+        assembly_recs, _orig_name, was_synthesized = load_or_synthesize_genome_records(sources)
+        primary_scaffolds = set(assembly_recs.keys()) if assembly_recs else set()
         known_scaffolds = primary_scaffolds if primary_scaffolds else {sample_name}
+
+        if was_synthesized and reporter:
+            reporter.progress(
+                f"GenBank missing from input: synthesized new GenBank collection from {sources.fasta_path.name if sources.fasta_path else 'FASTA'} and {sources.gff_path.name if sources.gff_path else 'GFF3'}",
+                log_file=log_file,
+            )
+        elif sources.gbk_path and reporter:
+            reporter.progress(
+                f"Loaded primary genomic assembly from {sources.gbk_path.name}",
+                log_file=log_file,
+            )
 
         # 2. Extract: parse all tool predictions
         raw_bgcs: list[RawBGC] = []
@@ -148,10 +171,23 @@ class ConsolidationEngine:
             },
         )
 
-        # 5. Load / Serialize: JSON, TSV, and GFF3 outputs
+        # 5. Load / Serialize: JSON, TSV, GFF3, and GenBank outputs
         self._export_json(report, target_out / "fungi_bgc_consolidated.json")
         self._export_tsv(report, target_out / "fungi_bgc_consolidated.tsv")
         self._export_gff3(report, target_out / "fungi_bgc_consolidated.gff3")
+
+        if assembly_recs:
+            gbk_out = target_out / "fungi_bgc_consolidated.gbk"
+            export_consolidated_genbank(assembly_recs, report, gbk_out)
+            if sources.original_stem and sources.original_stem != "fungi_bgc_consolidated":
+                alt_gbk = target_out / f"{sources.original_stem}_consolidated.gbk"
+                import shutil
+                shutil.copyfile(gbk_out, alt_gbk)
+            if reporter:
+                reporter.progress(
+                    f"Exported augmented GenBank assembly with Step 1 annotations to {gbk_out.name}",
+                    log_file=log_file,
+                )
 
         if reporter:
             reporter.progress(
@@ -161,40 +197,6 @@ class ConsolidationEngine:
             )
 
         return report
-
-    def _load_assembly_records(
-        self, sample_dir: Path, assembly_path: str | Path | None
-    ) -> tuple[dict[str, Any], set[str]]:
-        """Find and parse primary GenBank assembly file, returning ({scaffold_id: SeqRecord}, primary_scaffolds)."""
-        candidates = []
-        if assembly_path:
-            candidates.append(Path(assembly_path).expanduser().resolve())
-
-        # Check antiSMASH directory for full sequence GenBank
-        candidates.extend(list(sample_dir.glob("antismash/*_sequence.gbk")))
-        candidates.extend(list(sample_dir.glob("antismash/*.gbk")))
-
-        # Check data/genomes/<sample>/
-        genomes_dir = sample_dir.parent.parent / "data" / "genomes" / sample_dir.name
-        if genomes_dir.is_dir():
-            candidates.extend(list(genomes_dir.glob("*.gbk")) + list(genomes_dir.glob("*.gbff")))
-
-        for cand in candidates:
-            if cand.is_file() and not ".region" in cand.name:
-                try:
-                    recs = list(SeqIO.parse(str(cand), "genbank"))
-                    if recs:
-                        primary_scaffolds = {r.id for r in recs}
-                        rec_map = {}
-                        for r in recs:
-                            rec_map[r.id] = r
-                            if "." in r.id:
-                                rec_map[r.id.split(".")[0]] = r
-                        return rec_map, primary_scaffolds
-                except (OSError, ValueError, KeyError):
-                    continue
-
-        return {}, set()
 
     def _export_json(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
         """Write validated JSON database strictly matching schema."""
@@ -291,6 +293,8 @@ def consolidate_sample(
     sample_dir: str | Path,
     output_dir: str | Path | None = None,
     assembly_path: str | Path | None = None,
+    fasta_path: str | Path | None = None,
+    gff_path: str | Path | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
     min_overlap_bp: int = 1,
@@ -305,6 +309,8 @@ def consolidate_sample(
         sample_results_dir=sample_dir,
         output_dir=output_dir,
         assembly_path=assembly_path,
+        fasta_path=fasta_path,
+        gff_path=gff_path,
         reporter=reporter,
         log_file=log_file,
     )

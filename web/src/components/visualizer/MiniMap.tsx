@@ -1,0 +1,100 @@
+import React from 'react';
+import { formatBp } from '../../utils/coordinateMath';
+import { getGeneRoleColor } from '../../utils/colorScales';
+import { GeneFeature } from '../../types/bgc';
+
+interface MiniMapProps {
+  totalStart: number;
+  totalEnd: number;
+  viewStart: number;
+  viewEnd: number;
+  genes: GeneFeature[];
+  onSeek: (start: number, end: number) => void;
+  width?: number;
+  height?: number;
+}
+
+export const MiniMap: React.FC<MiniMapProps> = ({
+  totalStart,
+  totalEnd,
+  viewStart,
+  viewEnd,
+  genes,
+  onSeek,
+  width = 720,
+  height = 34,
+}) => {
+  const totalSpan = Math.max(1, totalEnd - totalStart);
+
+  const scaleX = (pos: number) => {
+    return Math.max(0, Math.min(width, ((pos - totalStart) / totalSpan) * width));
+  };
+
+  const windowX1 = scaleX(viewStart);
+  const windowX2 = scaleX(viewEnd);
+  const windowWidth = Math.max(12, windowX2 - windowX1);
+
+  const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const viewSpan = viewEnd - viewStart;
+    const centerBp = totalStart + (clickX / width) * totalSpan;
+    const newStart = Math.max(totalStart, Math.round(centerBp - viewSpan / 2));
+    const newEnd = Math.min(totalEnd, newStart + viewSpan);
+    onSeek(newStart, newEnd);
+  };
+
+  return (
+    <div className="w-full bg-dark-950/80 rounded-xl border border-slate-800/80 p-2 select-none">
+      <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono mb-1 px-1">
+        <span>{formatBp(totalStart)}</span>
+        <span className="text-slate-400">Mini-Map (Click to navigate viewport)</span>
+        <span>{formatBp(totalEnd)}</span>
+      </div>
+
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="cursor-crosshair overflow-hidden rounded-lg bg-dark-900 border border-slate-800"
+        onMouseDown={handleMouseDown}
+      >
+        {/* Baseline */}
+        <line x1={0} y1={height / 2} x2={width} y2={height / 2} stroke="#334155" strokeWidth={1.5} />
+
+        {/* Mini Gene Blocks */}
+        {genes.map((g) => {
+          const gx = scaleX(g.start);
+          const gw = Math.max(2, scaleX(g.end) - gx);
+          const color = getGeneRoleColor(g).bg;
+
+          return (
+            <rect
+              key={g.locus_tag}
+              x={gx}
+              y={height / 2 - 5}
+              width={gw}
+              height={10}
+              rx={1}
+              fill={color}
+              opacity={0.85}
+            />
+          );
+        })}
+
+        {/* Viewport Window Indicator */}
+        <rect
+          x={windowX1}
+          y={1}
+          width={windowWidth}
+          height={height - 2}
+          rx={4}
+          fill="rgba(6, 182, 212, 0.15)"
+          stroke="#06b6d4"
+          strokeWidth={1.5}
+          className="pointer-events-none"
+        />
+      </svg>
+    </div>
+  );
+};
