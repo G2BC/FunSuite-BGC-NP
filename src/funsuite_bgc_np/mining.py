@@ -419,8 +419,19 @@ def discover_bgcs(
     except ImportError:
         pass
 
+    if tools == "all" or (isinstance(tools, list) and "all" in tools):
+        # Initial pre-consolidation mining runs cluster detection tools;
+        # CoreFinder runs post-consolidation across all consolidated BGCs.
+        requested_tools = [
+            t.name for t in registry.list_tools(step=1) if t.name != "corefinder"
+        ]
+    elif tools is not None:
+        requested_tools = tools
+    else:
+        requested_tools = ["antismash"]
+
     tool_objects = registry.resolve_tools_for_step(
-        step=1, requested=tools, default=["antismash"]
+        step=1, requested=requested_tools, default=["antismash"]
     )
     total_tools = len(tool_objects) * len(genomes)
     tool_counter = 0
@@ -488,6 +499,9 @@ def discover_bgcs(
                         sample_dir=sample_root,
                         assembly_path=genome,
                         reporter=reporter,
+                        run_corefinder=kwargs.get("run_corefinder", not kwargs.get("skip_corefinder", False)),
+                        skip_corefinder=kwargs.get("skip_corefinder", False),
+                        **kwargs,
                     )
                 except (RuntimeError, ValueError, KeyError, OSError) as exc:
                     if reporter:

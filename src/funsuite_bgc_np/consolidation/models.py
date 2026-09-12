@@ -34,6 +34,7 @@ class GeneFeature(BaseModel):
     strand: int
     function: str = "biosynthetic"
     is_core: bool = False
+    is_tailoring: bool = False
     ec_numbers: list[str] = Field(default_factory=list)
     busco: list[str] = Field(default_factory=list)
     pfam: list[str] = Field(default_factory=list)

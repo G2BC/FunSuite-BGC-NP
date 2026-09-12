@@ -74,14 +74,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish` |
+| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish` |
 | **2. Data Aggregation & Normalization** | Aggregate all Step 1 mining results into unified reports and standardized GFF3/TSV outputs. | • **FunSuite annotation aggregator** (multi-tool harmonizer) | `funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`).
-- Stage execution commands accept `--tools` to select which tools to run in canonical order (e.g. `funsuite mine --tools antismash,corefinder,fbgm,toucan,funbgcex,smips,cassis,icsbgc,starfish` or `--tools all`).
+- Stage execution commands accept `--tools` to select which tools to run in canonical order (e.g. `funsuite mine --tools antismash,fbgm,toucan,funbgcex,smips,cassis,icsbgc,starfish` or `--tools all`). Post-consolidation CoreFinder runs automatically on all consolidated BGCs.
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Results Directory Hierarchy & Idempotent Reuse
@@ -92,12 +92,16 @@ For each execution, the pipeline creates **only one result folder named after th
 ```text
 results/
 └── <sample>/                   # Single result folder named after the input sample
-     ├── consolidated/          # Step 1 Consensus Merged database (JSON, TSV, GFF3)
+     ├── consolidated/          # Step 1 Consensus Merged database (JSON, TSV, GFF3, GBK)
      │   ├── fungi_bgc_consolidated.json
      │   ├── fungi_bgc_consolidated.tsv
-     │   └── fungi_bgc_consolidated.gff3
+     │   ├── fungi_bgc_consolidated.gff3
+     │   ├── fungi_bgc_consolidated.gbk
+     │   └── clusters/          # Sliced regional GenBank files for each consolidated BGC
+     │       ├── <sample>_BGC001.gbk
+     │       └── ...
      ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
-     ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries
+     ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries (across all consolidated BGCs)
      ├── fbgm/                  # f-BGM deep learning predictions & putative_BGC.csv
      ├── toucan/                # TOUCAN Pfam ML predictions & cluster GenBank records
      ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
@@ -195,18 +199,19 @@ funsuite --help
 Run all Step 1 tools together or select specific tools. By default, **Consensus Consolidation (`mine-consolidate`) runs automatically** when mining completes across tools:
 
 ```bash
-# Run all Step 1 tools in canonical order with automatic consensus consolidation
+# Run all Step 1 tools in canonical order with automatic consensus consolidation and post-consolidation CoreFinder
 funsuite mine data/genomes/NC_007194.1 --tools all --output-dir results
 
 # Run selected Step 1 tools
-funsuite mine data/genomes/NC_007194.1 --tools antismash,corefinder,toucan --output-dir results
+funsuite mine data/genomes/NC_007194.1 --tools antismash,toucan --output-dir results
 
-# Skip automatic consensus consolidation
+# Skip automatic consensus consolidation or skip post-consolidation CoreFinder
 funsuite mine data/genomes/NC_007194.1 --tools all --no-consolidate
+funsuite mine data/genomes/NC_007194.1 --tools all --skip-corefinder
 
 # Or run tools individually (each writes to results/<sample>/<tool>/)
 funsuite antismash data/genomes/NC_007194.1 --output-dir results
-funsuite corefinder data/genomes/NC_007194.1 --output-dir results
+funsuite corefinder results/NC_007194.1 --output-dir results
 funsuite fbgm data/genomes/NC_007194.1 --output-dir results
 funsuite toucan data/genomes/NC_007194.1 --output-dir results
 funsuite funbgcex data/genomes/NC_007194.1 --output-dir results
@@ -218,14 +223,17 @@ funsuite starfish data/genomes/NC_007194.1 --output-dir results
 
 ### Step 1 Consensus Merging & Data Consolidation (`mine-consolidate`)
 
-The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) parses predictions across all tools, harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), cross-references Starfish giant mobile elements (Starships), and generates a unified consensus JSON database with zero data loss:
+The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) parses predictions across all tools, harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), cross-references Starfish giant mobile elements (Starships), extracts sliced regional GenBank records into `clusters/`, and executes **CoreFinder** across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss:
 
 ```bash
-# Consolidate existing Step 1 predictions for a sample
+# Consolidate existing Step 1 predictions for a sample (runs CoreFinder automatically)
 funsuite mine-consolidate results/NC_007194.1
 
 # Consolidate with explicit assembly for scaffold / gene model extraction
 funsuite mine-consolidate results/NC_007194.1 --assembly data/genomes/NC_007194.1/NC_007194.1_sequence.gbk
+
+# Skip CoreFinder during consolidation if desired
+funsuite mine-consolidate results/NC_007194.1 --skip-corefinder
 
 # Alias:
 funsuite consolidate results/NC_007194.1
@@ -235,6 +243,8 @@ Consolidated outputs are written to `results/<sample>/consolidated/`:
 - `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, raw tool evidence provenance, gene features, mobilome context, and MIBiG hits.
 - `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), tools present, core genes, and Starship links.
 - `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track.
+- `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations.
+- `clusters/`: Sliced regional GenBank files for each consolidated BGC cluster (`<sample>_BGC001.gbk`, etc.) containing all CDS features with in-frame translations, used directly by CoreFinder and downstream tools.
 
 ### Step 2: Data Aggregation & Annotation Normalization
 
@@ -309,9 +319,9 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   ```
 
 ### CoreFinder / BGC-Finder
-[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder immediately follows antiSMASH to enrich candidate regions or entire genomes with fine-grained gene role classifications (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and broad BGC product typing.
+[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder runs post-consolidation across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`), enabling deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, TOUCAN, FunBGCeX, antiSMASH, etc.).
 
-- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or antiSMASH region files (`.region*.gbk`). When run on a genome, CoreFinder automatically locates upstream antiSMASH regions in the sibling `results/<sample>/antismash/` directory.
+- **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). When run on a sample directory, CoreFinder automatically evaluates consolidated clusters, falling back to antiSMASH regions or whole-genome GenBanks if needed.
 - **Source & Pretrained Models**: Cloned into `third_party/corefinder/source/` and model weights downloaded from Hugging Face (`KangHuggingface/BGC-Finder`) into `third_party/corefinder/model/corefinder_model/`. Configured automatically via `funsuite setup`.
 - **Gene Role Annotations**:
   - `Core`: Primary megasynthase or catalytic enzyme driving the pathway.
@@ -320,12 +330,15 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   - `Transport`: Efflux pumps and ABC/MFS transporters.
   - `Other`: Structural, housekeeping, or uncharacterized flanking genes.
 - **Outputs**:
-  - `manifest.tsv`: Inventory of processed region GenBank files and sequence identifiers.
+  - `manifest.tsv`: Inventory of processed cluster/region GenBank files and sequence identifiers.
   - `<sample>_corefinder_summary.tsv`: Tabular report of every CDS feature, predicted role, confidence score, and cluster product type.
-  - `<sample>_corefinder_summary.json`: JSON summary.
+  - `<sample>_corefinder_summary.json`: JSON summary integrated into `fungi_bgc_consolidated.json`.
 - **CLI Options**:
   ```bash
-  # Run CoreFinder on genome / antiSMASH regions
+  # Run CoreFinder on a consolidated sample folder (evaluates all consolidated clusters)
+  funsuite corefinder results/NC_007194.1 --output-dir results
+
+  # Run CoreFinder directly on input genome / antiSMASH regions
   funsuite corefinder data/genomes/NC_007194.1 --output-dir results
   ```
 
@@ -496,7 +509,6 @@ Tools can be selectively enabled or disabled via `config.yaml`:
 tools:
   step1:
     - antismash
-    - corefinder    # Optional: include CoreFinder in Step 1
     - fbgm          # Optional: include f-BGM in Step 1
     - toucan        # Optional: include TOUCAN ML pipeline in Step 1
     - funbgcex      # Optional: include FunBGCeX in Step 1
@@ -504,6 +516,7 @@ tools:
     - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
     - icsbgc        # Optional: include ICS BGC pipeline in Step 1
     - starfish      # Optional: include Starfish mobile element & BGC miner in Step 1
+    - corefinder    # Post-consolidation: annotate all consolidated BGC clusters
   step2:
     - annotate
   step4:

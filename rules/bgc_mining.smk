@@ -194,7 +194,7 @@ rule starfish_mining:
 
 rule corefinder_annotation:
     input:
-        "results/{sample}/antismash",
+        "results/{sample}",
     output:
         directory("results/{sample}/corefinder"),
     conda:

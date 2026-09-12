@@ -62,6 +62,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip consensus merging / data consolidation step after mining tools finish.",
     )
     mine_parser.add_argument(
+        "--skip-corefinder",
+        action="store_true",
+        default=False,
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
+    )
+    mine_parser.add_argument(
         "--cpus",
         type=int,
         default=8,
@@ -708,6 +714,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum reciprocal overlap fraction to cluster predictions (default: 0.0).",
     )
     consolidate_parser.add_argument(
+        "--skip-corefinder",
+        action="store_true",
+        default=False,
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
+    )
+    consolidate_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -921,6 +933,7 @@ def main(argv: list[str] | None = None) -> int:
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
+            skip_corefinder=args.skip_corefinder,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -1125,13 +1138,37 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
         prepare_corefinder(reporter=reporter)
         reporter.complete_initialization()
-        annotate_with_corefinder(
-            args.input_path,
-            output_dir=Path(args.output_dir),
-            corefinder_script=args.corefinder_script,
-            model_dir=args.model_dir,
-            reporter=reporter,
+        in_p = Path(args.input_path).expanduser().resolve()
+        cand_json = (
+            in_p / "consolidated" / "fungi_bgc_consolidated.json"
+            if (in_p / "consolidated").is_dir()
+            else (
+                in_p / "fungi_bgc_consolidated.json"
+                if in_p.is_dir()
+                else in_p
+            )
         )
+        if cand_json.is_file() and cand_json.name == "fungi_bgc_consolidated.json":
+            from .consolidation import ConsolidationEngine
+
+            sample_dir = in_p if (in_p / "consolidated").is_dir() else in_p.parent
+            engine = ConsolidationEngine()
+            engine.consolidate_sample(
+                sample_results_dir=sample_dir,
+                output_dir=Path(args.output_dir) if args.output_dir != "results" else None,
+                reporter=reporter,
+                run_corefinder=True,
+                corefinder_script=args.corefinder_script,
+                model_dir=args.model_dir,
+            )
+        else:
+            annotate_with_corefinder(
+                args.input_path,
+                output_dir=Path(args.output_dir),
+                corefinder_script=args.corefinder_script,
+                model_dir=args.model_dir,
+                reporter=reporter,
+            )
         reporter.complete_step(1)
         reporter.close()
 
@@ -1167,6 +1204,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,
             min_overlap_fraction=args.min_overlap_fraction,
+            skip_corefinder=args.skip_corefinder,
         )
         reporter.progress(
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",

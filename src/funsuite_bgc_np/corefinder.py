@@ -226,12 +226,25 @@ def find_corefinder_inputs(
             raise ValueError(f"CoreFinder input must be a GenBank file: {path}")
         return [path]
 
-    # 1. antiSMASH region files directly in input_path
-    region_files = sorted(
-        path.glob("*.region*.gbk"), key=lambda item: item.name.lower()
+    # 1. Direct cluster or region GenBank files in input_path
+    region_or_clusters = sorted(
+        (
+            item
+            for item in path.iterdir()
+            if item.is_file()
+            and item.suffix.lower() in GENBANK_EXTENSIONS
+            and (
+                ".region" in item.name.lower()
+                or "_bgc" in item.name.lower()
+                or "cluster" in item.name.lower()
+                or "cluster" in path.name.lower()
+                or "consolidated" in path.name.lower()
+            )
+        ),
+        key=lambda item: item.name.lower(),
     )
-    if region_files:
-        return region_files
+    if region_or_clusters:
+        return region_or_clusters
 
     # 2. Check if antiSMASH outputs exist for this sample (e.g. from preceding antiSMASH step)
     sample_name = extract_sample_name(path)
@@ -259,8 +272,8 @@ def find_corefinder_inputs(
             if cand_regions:
                 return cand_regions
 
-    # 3. Direct GenBank files in input directory
-    genbank_files = sorted(
+    # 3. Direct GenBank files in input directory (fallback for whole-genome GenBank)
+    direct_genbanks = sorted(
         (
             item
             for item in path.iterdir()
@@ -268,8 +281,8 @@ def find_corefinder_inputs(
         ),
         key=lambda item: item.name.lower(),
     )
-    if genbank_files:
-        return genbank_files
+    if direct_genbanks:
+        return direct_genbanks
 
     raise FileNotFoundError(
         f"No GenBank files or antiSMASH regions were found in CoreFinder input: {path}"

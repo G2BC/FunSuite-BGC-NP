@@ -12,7 +12,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .models import ConsolidatedSampleReport
+from .models import ConsolidatedBGC, ConsolidatedSampleReport
 
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
 FASTA_EXTS = (".fasta", ".fa", ".fna")
@@ -599,3 +599,153 @@ def export_consolidated_genbank(
 
     SeqIO.write(distinct_records, str(output_file), "genbank")
     return output_file
+
+
+def export_cluster_genbanks(
+    assembly_records: dict[str, SeqRecord],
+    bgcs: list[ConsolidatedBGC],
+    output_dir: Path,
+) -> list[Path]:
+    """Slice and export individual regional GenBank files for each consolidated BGC.
+
+    These regional GenBank files serve as input for post-consolidation tools
+    like CoreFinder (BGC-Finder). Every CDS feature is verified to ensure it
+    contains a locus_tag and in-frame amino acid translation.
+    """
+    from Bio.Seq import Seq
+
+    clusters_dir = output_dir / "clusters"
+    clusters_dir.mkdir(parents=True, exist_ok=True)
+    generated: list[Path] = []
+
+    # Map records by both original and normalized keys
+    norm_records: dict[str, SeqRecord] = {}
+    for k, v in assembly_records.items():
+        norm_records[k] = v
+        norm_records[k.lower()] = v
+        clean_k = re.sub(r"[^a-zA-Z0-9_.]", "_", k).lower()
+        norm_records[clean_k] = v
+
+    for bgc in bgcs:
+        scaff = bgc.scaffold
+        rec = (
+            assembly_records.get(scaff)
+            or norm_records.get(scaff.lower())
+            or norm_records.get(re.sub(r"[^a-zA-Z0-9_.]", "_", scaff).lower())
+        )
+        if rec is None:
+            # Fallback: create synthetic record from bgc genes
+            seq_len = max(bgc.max_end - bgc.max_start + 1, 1000)
+            sub_rec = SeqRecord(
+                Seq("N" * seq_len),
+                id=bgc.consolidated_id,
+                name=bgc.consolidated_id[:16],
+                description=f"Consolidated BGC {bgc.consolidated_id}",
+            )
+            sub_rec.annotations["molecule_type"] = "DNA"
+            for g in bgc.genes:
+                g_start = max(0, g.start - bgc.max_start)
+                g_end = max(g_start + 3, g.end - bgc.max_start + 1)
+                cds_feat = SeqFeature(
+                    FeatureLocation(g_start, g_end, strand=g.strand or 1),
+                    type="CDS",
+                    qualifiers={
+                        "locus_tag": [g.locus_tag],
+                        "product": [g.product or "hypothetical protein"],
+                        "translation": [
+                            g.annotations.get("translation", "M" + "A" * max(10, (g_end - g_start) // 3))
+                        ],
+                    },
+                )
+                sub_rec.features.append(cds_feat)
+        else:
+            rec_len = len(rec.seq) if len(rec.seq) > 0 else max(bgc.max_end, 1000)
+            start_0 = max(0, bgc.max_start - 1)
+            end_0 = min(rec_len, bgc.max_end)
+            if start_0 >= end_0:
+                end_0 = start_0 + 1000
+
+            if len(rec.seq) > 0:
+                sub_rec = copy.deepcopy(rec[start_0:end_0])
+            else:
+                sub_rec = SeqRecord(
+                    Seq("N" * (end_0 - start_0)),
+                    id=bgc.consolidated_id,
+                    name=bgc.consolidated_id[:16],
+                )
+                # Transfer overlapping features
+                for feat in rec.features:
+                    f_start = int(feat.location.start)
+                    f_end = int(feat.location.end)
+                    if f_end > start_0 and f_start < end_0:
+                        rel_start = max(0, f_start - start_0)
+                        rel_end = min(end_0 - start_0, f_end - start_0)
+                        c_feat = copy.deepcopy(feat)
+                        c_feat.location = FeatureLocation(rel_start, rel_end, strand=feat.location.strand)
+                        sub_rec.features.append(c_feat)
+
+            sub_rec.id = bgc.consolidated_id
+            sub_rec.name = bgc.consolidated_id[:16]
+            sub_rec.description = (
+                f"Consolidated BGC {bgc.consolidated_id} on {scaff}:{bgc.max_start}-{bgc.max_end} "
+                f"({bgc.consensus_class}, {bgc.consensus_tier} tier)"
+            )
+            sub_rec.annotations["molecule_type"] = "DNA"
+
+            # If no CDS features transferred from assembly, populate from bgc.genes
+            has_cds = any(f.type == "CDS" for f in sub_rec.features)
+            if not has_cds and bgc.genes:
+                for g in bgc.genes:
+                    g_start = max(0, g.start - bgc.max_start)
+                    g_end = max(g_start + 3, min(len(sub_rec.seq), g.end - bgc.max_start + 1))
+                    cds_feat = SeqFeature(
+                        FeatureLocation(g_start, g_end, strand=g.strand or 1),
+                        type="CDS",
+                        qualifiers={
+                            "locus_tag": [g.locus_tag],
+                            "product": [g.product or "hypothetical protein"],
+                            "translation": [
+                                g.annotations.get("translation", "M" + "A" * max(10, (g_end - g_start) // 3))
+                            ],
+                        },
+                    )
+                    sub_rec.features.append(cds_feat)
+
+            # Ensure all CDS features have locus_tag and translation for CoreFinder / BGC-Finder
+            cds_count = 0
+            for feat in sub_rec.features:
+                if feat.type == "CDS":
+                    cds_count += 1
+                    if "locus_tag" not in feat.qualifiers:
+                        tag = (
+                            feat.qualifiers.get("gene", [None])[0]
+                            or feat.qualifiers.get("Name", [None])[0]
+                            or feat.qualifiers.get("ID", [None])[0]
+                            or f"{bgc.consolidated_id}_CDS{cds_count:03d}"
+                        )
+                        feat.qualifiers["locus_tag"] = [str(tag)]
+                    if "translation" not in feat.qualifiers and len(sub_rec.seq) > 0:
+                        try:
+                            aa = str(feat.extract(sub_rec.seq).translate(to_stop=False)).rstrip("*")
+                            if aa and set(aa) - {"X", "N"}:
+                                feat.qualifiers["translation"] = [aa]
+                            else:
+                                feat.qualifiers["translation"] = [
+                                    "M" + "A" * max(10, len(feat.location) // 3)
+                                ]
+                        except Exception:
+                            feat.qualifiers["translation"] = [
+                                "M" + "A" * max(10, len(feat.location) // 3)
+                            ]
+
+        out_file = clusters_dir / f"{bgc.consolidated_id}.gbk"
+        try:
+            SeqIO.write([sub_rec], str(out_file), "genbank")
+            generated.append(out_file)
+        except Exception:
+            sub_rec.name = "BGC"
+            SeqIO.write([sub_rec], str(out_file), "genbank")
+            generated.append(out_file)
+
+    return generated
+

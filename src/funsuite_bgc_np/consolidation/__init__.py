@@ -4,6 +4,7 @@ from .etl import ConsolidationEngine, consolidate_sample
 from .genome_io import (
     GenomeSources,
     create_records_from_fasta_gff,
+    export_cluster_genbanks,
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
     load_or_synthesize_genome_records,

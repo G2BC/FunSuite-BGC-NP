@@ -9,12 +9,13 @@ from pathlib import Path
 from ..base import extract_sample_name
 from ..reporting import PipelineReporter
 from .genome_io import (
+    export_cluster_genbanks,
     export_consolidated_genbank,
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
 )
 from .merger import ConsensusMerger
-from .models import ConsolidatedSampleReport
+from .models import ConsolidatedBGC, ConsolidatedSampleReport, ToolEvidence
 from .parsers import (
     AntiSMASHParser,
     CASSISParser,
@@ -65,6 +66,9 @@ class ConsolidationEngine:
         gff_path: str | Path | None = None,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
+        run_corefinder: bool = True,
+        skip_corefinder: bool = False,
+        **kwargs: Any,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample."""
         sample_dir = Path(sample_results_dir).expanduser().resolve()
@@ -170,6 +174,26 @@ class ConsolidationEngine:
                 "total_starships": len(starships),
             },
         )
+
+        # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
+        if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:
+            self.run_and_integrate_corefinder(
+                report=report,
+                assembly_records=assembly_recs,
+                sample_dir=sample_dir,
+                target_out=target_out,
+                sample_name=sample_name,
+                reporter=reporter,
+                log_file=log_file,
+                **kwargs,
+            )
+            tier_counts = {"High": 0, "Medium": 0, "Low": 0}
+            class_counts = {}
+            for bgc in report.bgcs:
+                tier_counts[bgc.consensus_tier] = tier_counts.get(bgc.consensus_tier, 0) + 1
+                class_counts[bgc.consensus_class] = class_counts.get(bgc.consensus_class, 0) + 1
+            report.tier_summary = tier_counts
+            report.class_summary = class_counts
 
         # 5. Load / Serialize: JSON, TSV, GFF3, and GenBank outputs
         self._export_json(report, target_out / "fungi_bgc_consolidated.json")
@@ -289,6 +313,349 @@ class ConsolidationEngine:
                     )
 
 
+    def run_and_integrate_corefinder(
+        self,
+        report: ConsolidatedSampleReport,
+        assembly_records: dict[str, Any],
+        sample_dir: Path,
+        target_out: Path,
+        sample_name: str,
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs."""
+        if not report.bgcs:
+            return
+
+        # 1. Export individual cluster GenBanks for all consolidated BGCs
+        clusters_dir = target_out / "clusters"
+        cluster_files = export_cluster_genbanks(
+            assembly_records=assembly_records,
+            bgcs=report.bgcs,
+            output_dir=target_out,
+        )
+
+        cf_dir = sample_dir / "corefinder"
+
+        # 2. Check if already complete
+        from ..corefinder import is_corefinder_complete
+
+        if is_corefinder_complete(cf_dir, sample_name):
+            if reporter and log_file:
+                reporter.progress(
+                    f"Reused completed CoreFinder output: {cf_dir}",
+                    log_file=log_file,
+                )
+            self.integrate_corefinder_results(
+                report, cf_dir, reporter=reporter, log_file=log_file
+            )
+            return
+
+        # 3. Check if CoreFinder dependencies and assets are available
+        try:
+            from ..corefinder import (
+                annotate_with_corefinder,
+                corefinder_assets_dir,
+                verify_corefinder_dependencies,
+            )
+
+            verify_corefinder_dependencies()
+            assets = corefinder_assets_dir()
+            script = assets / "source" / "main.py"
+            model_dir = assets / "model" / "corefinder_model"
+            if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
+                raise RuntimeError(
+                    f"CoreFinder source or model is missing in {assets}.\n"
+                    "Run 'funsuite setup' during installation to configure CoreFinder."
+                )
+
+            if reporter and log_file:
+                reporter.progress(
+                    f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s)...",
+                    log_file=log_file,
+                )
+
+            annotate_with_corefinder(
+                clusters_dir,
+                output_dir=cf_dir,
+                reporter=reporter,
+                log_file=log_file,
+                **kwargs,
+            )
+            self.integrate_corefinder_results(
+                report, cf_dir, reporter=reporter, log_file=log_file
+            )
+        except Exception as exc:
+            if reporter and log_file:
+                reporter.progress(
+                    f"CoreFinder post-consolidation run skipped: {exc}",
+                    log_file=log_file,
+                )
+
+    def integrate_corefinder_results(
+        self,
+        report: ConsolidatedSampleReport,
+        corefinder_source: Path | dict[str, Any],
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+    ) -> int:
+        """Merge CoreFinder annotations into an existing ConsolidatedSampleReport.
+
+        Adds CoreFinder as ToolEvidence for matching BGCs, and updates GeneFeatures
+        with biosynthetic (core) and biosynthetic-additional (tailoring) classifications.
+        Returns the number of BGCs enriched with CoreFinder evidence.
+        """
+        import json
+        import pickle
+
+        regions_data: dict[str, dict[str, Any]] = {}
+
+        if isinstance(corefinder_source, dict):
+            regions_data = corefinder_source.get("regions", corefinder_source)
+        else:
+            p = Path(corefinder_source).expanduser().resolve()
+            if p.is_file():
+                if p.suffix.lower() == ".json":
+                    try:
+                        with open(p, encoding="utf-8") as fh:
+                            data = json.load(fh)
+                        regions_data = data.get("regions", {})
+                    except Exception:
+                        pass
+                elif p.suffix.lower() == ".tsv":
+                    try:
+                        with open(p, encoding="utf-8") as fh:
+                            reader = csv.DictReader(fh, delimiter="\t")
+                            for row in reader:
+                                reg = row.get("region", "")
+                                if not reg:
+                                    continue
+                                entry = regions_data.setdefault(
+                                    reg,
+                                    {
+                                        "product": row.get("product", "Other"),
+                                        "core_genes": [],
+                                        "tailoring_genes": [],
+                                        "genes": [],
+                                    },
+                                )
+                                locus = row.get("locus_tag", "")
+                                is_core = str(row.get("is_core", "")).lower() == "true"
+                                is_tailoring = str(row.get("is_tailoring", "")).lower() == "true"
+                                func = row.get("gene_function", "")
+                                if locus:
+                                    if is_core and locus not in entry["core_genes"]:
+                                        entry["core_genes"].append(locus)
+                                    if is_tailoring and locus not in entry["tailoring_genes"]:
+                                        entry["tailoring_genes"].append(locus)
+                                    entry["genes"].append(
+                                        {
+                                            "locus_tag": locus,
+                                            "gene_function": func,
+                                            "is_core": is_core,
+                                            "is_tailoring": is_tailoring,
+                                        }
+                                    )
+                    except Exception:
+                        pass
+            elif p.is_dir():
+                json_files = list(p.glob("*_corefinder_summary.json"))
+                if json_files:
+                    try:
+                        with open(json_files[0], encoding="utf-8") as fh:
+                            data = json.load(fh)
+                        regions_data = data.get("regions", {})
+                    except Exception:
+                        pass
+                if not regions_data:
+                    tsv_files = list(p.glob("*_corefinder_summary.tsv"))
+                    if tsv_files:
+                        try:
+                            with open(tsv_files[0], encoding="utf-8") as fh:
+                                reader = csv.DictReader(fh, delimiter="\t")
+                                for row in reader:
+                                    reg = row.get("region", "")
+                                    if not reg:
+                                        continue
+                                    entry = regions_data.setdefault(
+                                        reg,
+                                        {
+                                            "product": row.get("product", "Other"),
+                                            "core_genes": [],
+                                            "tailoring_genes": [],
+                                            "genes": [],
+                                        },
+                                    )
+                                    locus = row.get("locus_tag", "")
+                                    is_core = str(row.get("is_core", "")).lower() == "true"
+                                    is_tailoring = str(row.get("is_tailoring", "")).lower() == "true"
+                                    func = row.get("gene_function", "")
+                                    if locus:
+                                        if is_core and locus not in entry["core_genes"]:
+                                            entry["core_genes"].append(locus)
+                                        if is_tailoring and locus not in entry["tailoring_genes"]:
+                                            entry["tailoring_genes"].append(locus)
+                                        entry["genes"].append(
+                                            {
+                                                "locus_tag": locus,
+                                                "gene_function": func,
+                                                "is_core": is_core,
+                                                "is_tailoring": is_tailoring,
+                                            }
+                                        )
+                        except Exception:
+                            pass
+                if not regions_data:
+                    pkl_files = list(p.glob("*_annotations.pkl"))
+                    for pkl in pkl_files:
+                        reg_id = pkl.name.replace(".gbk_annotations.pkl", "").replace("_annotations.pkl", "")
+                        try:
+                            with open(pkl, "rb") as fh:
+                                pdata = pickle.load(fh)
+                            prod = str(pdata.get("product", "Other"))
+                            names = pdata.get("gene_name", [])
+                            funcs = pdata.get("gene_function", [])
+                            core_g = [names[i] for i, f in enumerate(funcs) if str(f).lower() == "biosynthetic"]
+                            tail_g = [names[i] for i, f in enumerate(funcs) if str(f).lower() == "biosynthetic-additional"]
+                            gene_list = [
+                                {
+                                    "locus_tag": names[i],
+                                    "gene_function": funcs[i],
+                                    "is_core": names[i] in core_g,
+                                    "is_tailoring": names[i] in tail_g,
+                                }
+                                for i in range(min(len(names), len(funcs)))
+                            ]
+                            regions_data[reg_id] = {
+                                "product": prod,
+                                "core_genes": core_g,
+                                "tailoring_genes": tail_g,
+                                "genes": gene_list,
+                            }
+                        except Exception:
+                            pass
+
+        if not regions_data:
+            return 0
+
+        # Standardize keys in regions_data for matching
+        norm_cf: dict[str, dict[str, Any]] = {}
+        for k, v in regions_data.items():
+            norm_cf[k] = v
+            norm_cf[k.lower()] = v
+            norm_cf[k.replace("_", "-")] = v
+            norm_cf[k.replace("-", "_")] = v
+            norm_cf[k.replace(".region", "_region")] = v
+            norm_cf[k.replace("_region", "")] = v
+
+        enriched_count = 0
+        for bgc in report.bgcs:
+            bid = bgc.consolidated_id
+            cf_match = (
+                norm_cf.get(bid)
+                or norm_cf.get(bid.lower())
+                or norm_cf.get(bid.replace("-", "_").lower())
+                or norm_cf.get(bid.replace("_", "-").lower())
+            )
+
+            if not cf_match:
+                for ev in bgc.tool_predictions:
+                    orig = ev.original_id
+                    if orig in norm_cf:
+                        cf_match = norm_cf[orig]
+                        break
+                    orig_clean = orig.replace(".region", "_region")
+                    if orig_clean in norm_cf:
+                        cf_match = norm_cf[orig_clean]
+                        break
+
+            if not cf_match:
+                bgc_tags = {g.locus_tag for g in bgc.genes}
+                best_overlap = 0
+                best_entry = None
+                for reg_k, rdata in regions_data.items():
+                    cf_tags = {
+                        g.get("locus_tag")
+                        for g in rdata.get("genes", [])
+                        if isinstance(g, dict) and g.get("locus_tag")
+                    }
+                    overlap = len(bgc_tags & cf_tags)
+                    if overlap > best_overlap and overlap >= 2:
+                        best_overlap = overlap
+                        best_entry = rdata
+                if best_entry:
+                    cf_match = best_entry
+
+            if cf_match:
+                enriched_count += 1
+                cf_product = cf_match.get("product", "Other")
+                cf_core = set(cf_match.get("core_genes", []))
+                cf_tailoring = set(cf_match.get("tailoring_genes", []))
+                gene_func_map = {
+                    g.get("locus_tag"): g.get("gene_function", "")
+                    for g in cf_match.get("genes", [])
+                    if isinstance(g, dict) and g.get("locus_tag")
+                }
+
+                existing_ev = next(
+                    (p for p in bgc.tool_predictions if p.tool_name.lower() == "corefinder"),
+                    None,
+                )
+                if existing_ev:
+                    existing_ev.raw_class = cf_product
+                    existing_ev.metadata["core_genes"] = list(cf_core)
+                    existing_ev.metadata["tailoring_genes"] = list(cf_tailoring)
+                else:
+                    bgc.tool_predictions.append(
+                        ToolEvidence(
+                            tool_name="CoreFinder",
+                            original_id=bid,
+                            start=bgc.max_start,
+                            end=bgc.max_end,
+                            raw_class=cf_product,
+                            score=1.0,
+                            metadata={
+                                "core_genes": list(cf_core),
+                                "tailoring_genes": list(cf_tailoring),
+                            },
+                        )
+                    )
+
+                for gene in bgc.genes:
+                    lt = gene.locus_tag
+                    if lt in cf_core:
+                        gene.is_core = True
+                        gene.function = "biosynthetic"
+                        gene.annotations["corefinder_role"] = "biosynthetic"
+                        gene.annotations["corefinder_function"] = "biosynthetic"
+                    elif lt in cf_tailoring:
+                        gene.is_tailoring = True
+                        gene.annotations["corefinder_role"] = "biosynthetic-additional"
+                        gene.annotations["corefinder_function"] = "biosynthetic-additional"
+                    elif lt in gene_func_map:
+                        gene.annotations["corefinder_function"] = gene_func_map[lt]
+
+                if bgc.consensus_class == "Other" and cf_product and cf_product.lower() != "other":
+                    from .ontology import standardize_product_class
+
+                    mapped_cls = standardize_product_class(cf_product)
+                    if mapped_cls != "Other":
+                        bgc.consensus_class = mapped_cls
+
+        if enriched_count > 0 and "CoreFinder" not in report.tools_detected:
+            report.tools_detected.append("CoreFinder")
+            report.tools_detected.sort()
+
+        if reporter and log_file:
+            reporter.progress(
+                f"Integrated CoreFinder results across {enriched_count} consolidated BGC(s)",
+                log_file=log_file,
+            )
+
+        return enriched_count
+
+
 def consolidate_sample(
     sample_dir: str | Path,
     output_dir: str | Path | None = None,
@@ -299,6 +666,9 @@ def consolidate_sample(
     log_file: Path | None = None,
     min_overlap_bp: int = 1,
     min_overlap_fraction: float = 0.0,
+    run_corefinder: bool = True,
+    skip_corefinder: bool = False,
+    **kwargs: Any,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation."""
     engine = ConsolidationEngine(
@@ -313,4 +683,7 @@ def consolidate_sample(
         gff_path=gff_path,
         reporter=reporter,
         log_file=log_file,
+        run_corefinder=run_corefinder,
+        skip_corefinder=skip_corefinder,
+        **kwargs,
     )

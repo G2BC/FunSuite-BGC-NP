@@ -17,6 +17,7 @@ from funsuite_bgc_np.consolidation import (
     ConsensusMerger,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
+    ConsolidationEngine,
     CoreFinderParser,
     FBGMParser,
     GeneFeature,
@@ -28,6 +29,7 @@ from funsuite_bgc_np.consolidation import (
     calculate_interval_overlap,
     consolidate_sample,
     create_records_from_fasta_gff,
+    export_cluster_genbanks,
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
     resolve_sample_genome_sources,
@@ -701,4 +703,229 @@ class TestGenomeSourcesResolution:
         sources = resolve_sample_genome_sources(sample_dir)
         assert sources.fasta_path == fa_file
         assert sources.gff_path == gff_file
+
+
+class TestPostConsolidationCoreFinder:
+    """Test slicing cluster GenBanks and integrating CoreFinder post-consolidation."""
+
+    def test_export_cluster_genbanks(self, tmp_path):
+        seq_str = "ATG" + "A" * 900 + "TAA"
+        rec = SeqRecord(Seq(seq_str), id="scaffold_1", name="scaffold_1")
+        cds1 = SeqFeature(
+            FeatureLocation(0, 300, strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": ["gene_01"], "product": ["polyketide synthase"]},
+        )
+        cds2 = SeqFeature(
+            FeatureLocation(400, 700, strand=-1),
+            type="CDS",
+            qualifiers={"locus_tag": ["gene_02"], "product": ["oxygenase"]},
+        )
+        rec.features = [cds1, cds2]
+        records_dict = {"scaffold_1": rec}
+
+        bgc = ConsolidatedBGC(
+            consolidated_id="TEST_SAMPLE_BGC001",
+            scaffold="scaffold_1",
+            consensus_class="PKS",
+            consensus_tier="High",
+            max_start=1,
+            max_end=800,
+            genes=[
+                GeneFeature(
+                    locus_tag="gene_01",
+                    start=1,
+                    end=300,
+                    strand=1,
+                    product="polyketide synthase",
+                ),
+                GeneFeature(
+                    locus_tag="gene_02",
+                    start=401,
+                    end=700,
+                    strand=-1,
+                    product="oxygenase",
+                ),
+            ],
+            tool_predictions=[
+                ToolEvidence(
+                    tool_name="antiSMASH",
+                    original_id="reg1",
+                    raw_class="T1PKS",
+                    start=1,
+                    end=800,
+                )
+            ],
+            mobilome=MobilomeContext(is_starship_linked=False),
+        )
+
+        cluster_files = export_cluster_genbanks(records_dict, [bgc], tmp_path)
+        assert len(cluster_files) == 1
+        cluster_file = cluster_files[0]
+        assert cluster_file.is_file()
+        assert cluster_file.name == "TEST_SAMPLE_BGC001.gbk"
+
+        # Verify parsed sliced record
+        parsed = SeqIO.read(str(cluster_file), "genbank")
+        assert len(parsed.seq) == 800
+        cds_feats = [f for f in parsed.features if f.type == "CDS"]
+        assert len(cds_feats) == 2
+        for f in cds_feats:
+            assert "locus_tag" in f.qualifiers
+            assert "translation" in f.qualifiers
+            assert len(f.qualifiers["translation"][0]) > 0
+
+    def test_integrate_corefinder_results(self):
+        engine = ConsolidationEngine()
+        bgc = ConsolidatedBGC(
+            consolidated_id="TEST_BGC001",
+            scaffold="scaffold_1",
+            consensus_class="Other",
+            consensus_tier="Low",
+            max_start=100,
+            max_end=2000,
+            genes=[
+                GeneFeature(locus_tag="g1", start=100, end=800, strand=1),
+                GeneFeature(locus_tag="g2", start=900, end=1500, strand=1),
+            ],
+            tool_predictions=[
+                ToolEvidence(
+                    tool_name="f-BGM",
+                    original_id="fbgm_01",
+                    raw_class="Other",
+                    start=100,
+                    end=2000,
+                )
+            ],
+            mobilome=MobilomeContext(is_starship_linked=False),
+        )
+        report = ConsolidatedSampleReport(
+            sample_id="SAMPLE_X",
+            created_at="2026-09-12T00:00:00Z",
+            tools_detected=["f-BGM"],
+            total_consolidated_bgcs=1,
+            tier_summary={"Low": 1},
+            class_summary={"Other": 1},
+            bgcs=[bgc],
+        )
+
+        mock_cf_data = {
+            "regions": {
+                "TEST_BGC001": {
+                    "product": "Polyketide",
+                    "core_genes": ["g1"],
+                    "tailoring_genes": ["g2"],
+                    "genes": [
+                        {"locus_tag": "g1", "gene_function": "biosynthetic", "is_core": True, "is_tailoring": False},
+                        {"locus_tag": "g2", "gene_function": "biosynthetic-additional", "is_core": False, "is_tailoring": True},
+                    ],
+                }
+            }
+        }
+
+        enriched = engine.integrate_corefinder_results(report, mock_cf_data)
+        assert enriched == 1
+        assert "CoreFinder" in report.tools_detected
+
+        # Check that CoreFinder was added to tool_predictions
+        cf_preds = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        assert len(cf_preds) == 1
+        assert cf_preds[0].raw_class == "Polyketide"
+        assert cf_preds[0].metadata["core_genes"] == ["g1"]
+        assert cf_preds[0].metadata["tailoring_genes"] == ["g2"]
+
+        # Check GeneFeature updates
+        g1 = next(g for g in bgc.genes if g.locus_tag == "g1")
+        assert g1.is_core is True
+        assert g1.function == "biosynthetic"
+        assert g1.annotations["corefinder_role"] == "biosynthetic"
+
+        g2 = next(g for g in bgc.genes if g.locus_tag == "g2")
+        assert g2.is_tailoring is True
+        assert g2.annotations["corefinder_role"] == "biosynthetic-additional"
+
+        # Check consensus class was updated from Other to PKS / Polyketide
+        assert bgc.consensus_class in ("PKS", "Polyketide")
+
+    def test_consolidate_sample_runs_and_integrates_corefinder(self, tmp_path, monkeypatch):
+        sample_dir = tmp_path / "SAMPLE_Z"
+        sample_dir.mkdir()
+        as_dir = sample_dir / "antismash"
+        as_dir.mkdir()
+
+        # Dummy antiSMASH region
+        gbk_text = (
+            "LOCUS       scaffold_1        1000 bp    DNA     linear   BCT 01-JAN-2026\n"
+            "FEATURES             Location/Qualifiers\n"
+            "     source          1..1000\n"
+            "     region          1..1000\n"
+            "                     /product=\"terpene\"\n"
+            "     CDS             100..400\n"
+            "                     /locus_tag=\"GENE_A\"\n"
+            "                     /translation=\"MAAAAAAAA\"\n"
+            "     CDS             500..800\n"
+            "                     /locus_tag=\"GENE_B\"\n"
+            "                     /translation=\"MEEEEEEEE\"\n"
+            "ORIGIN\n"
+            "        1 aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n"
+            "//\n"
+        )
+        (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
+        (sample_dir / "genome.gbk").write_text(gbk_text)
+
+        # Mock annotate_with_corefinder to produce mock output in sample_dir/corefinder
+        def mock_annotate(input_dir, output_dir, **kwargs):
+            out_p = Path(output_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            (out_p / "manifest.tsv").write_text("input\toutput\n")
+            summary_json = out_p / "SAMPLE_Z_corefinder_summary.json"
+            # Find cluster file in input_dir
+            cluster_files = list(Path(input_dir).glob("*.gbk"))
+            reg_name = cluster_files[0].stem if cluster_files else "scaffold_1_region001"
+            data = {
+                "sample": "SAMPLE_Z",
+                "regions": {
+                    reg_name: {
+                        "product": "Terpene",
+                        "core_genes": ["GENE_A"],
+                        "tailoring_genes": ["GENE_B"],
+                        "genes": [
+                            {"locus_tag": "GENE_A", "gene_function": "biosynthetic", "is_core": True, "is_tailoring": False},
+                            {"locus_tag": "GENE_B", "gene_function": "biosynthetic-additional", "is_core": False, "is_tailoring": True},
+                        ],
+                    }
+                },
+            }
+            summary_json.write_text(json.dumps(data))
+            return out_p / "manifest.tsv"
+
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.verify_corefinder_dependencies", lambda: None)
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.corefinder_assets_dir", lambda: tmp_path)
+        source_dir = tmp_path / "source"
+        source_dir.mkdir(parents=True, exist_ok=True)
+        (source_dir / "main.py").touch()
+        model_dir = tmp_path / "model" / "corefinder_model"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        (model_dir / "config.json").touch()
+
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", mock_annotate)
+
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=sample_dir / "genome.gbk",
+            run_corefinder=True,
+        )
+
+        assert report.total_consolidated_bgcs == 1
+        assert "CoreFinder" in report.tools_detected
+        bgc = report.bgcs[0]
+        cf_preds = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
+        assert len(cf_preds) == 1
+        assert cf_preds[0].raw_class == "Terpene"
+
+        # Check clusters directory created
+        clusters_dir = sample_dir / "consolidated" / "clusters"
+        assert clusters_dir.is_dir()
+        assert len(list(clusters_dir.glob("*.gbk"))) == 1
+
 
