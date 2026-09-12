@@ -24,6 +24,7 @@ dependencies:
   - bokeh>=3.3.0
   - plotly>=5.18.0
   - diamond>=2.1.13
+  - bigscape>=2.0.3
   - hmmer>=3.4
   - natsort>=8.4
   - pydantic>=2.0

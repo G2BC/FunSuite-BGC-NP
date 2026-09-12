@@ -310,6 +310,51 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         for binary in ["starfish", "cnef", "metaeuk", "blastn", "bedtools"]:
             status["binaries"][binary] = shutil.which(binary) is not None
 
+    elif name == "bigscape":
+        has_module = importlib.util.find_spec("big_scape") is not None
+        bigscape_bin = shutil.which("bigscape")
+        status["packages"]["big_scape"] = has_module
+        status["binaries"]["bigscape"] = bigscape_bin is not None
+        if not has_module and not bigscape_bin:
+            status["ready"] = False
+            status["errors"].append(
+                "BiG-SCAPE is not installed. Install via conda: conda install -c bioconda bigscape>=2.0.3"
+            )
+
+        try:
+            from .bigscape import find_pfam_database
+
+            pfam_path = find_pfam_database()
+            status["assets"]["pfam"] = pfam_path.is_file()
+        except FileNotFoundError:
+            status["assets"]["pfam"] = False
+            status["ready"] = False
+            status["errors"].append(
+                "Pfam-A.hmm not found on disk. Run 'funsuite setup' or 'download-antismash-databases'."
+            )
+
+    elif name == "mibig_blast":
+        has_diamond = shutil.which("diamond") is not None
+        has_blastp = shutil.which("blastp") is not None
+        status["binaries"]["diamond"] = has_diamond
+        status["binaries"]["blastp"] = has_blastp
+        if not has_diamond and not has_blastp:
+            status["ready"] = False
+            status["errors"].append("Neither 'diamond' nor 'blastp' binary was found on PATH.")
+
+        try:
+            from .mibig_blast import find_mibig_database
+
+            dmnd, _, clusters = find_mibig_database()
+            status["assets"]["mibig_dmnd"] = dmnd.is_file()
+            status["assets"]["clusters_txt"] = clusters.is_file()
+        except FileNotFoundError:
+            status["assets"]["mibig_dmnd"] = False
+            status["ready"] = False
+            status["errors"].append(
+                "MIBiG database (proteins.dmnd, clusters.txt) not found. Run 'funsuite setup' or 'download-antismash-databases'."
+            )
+
     return status
 
 
@@ -373,6 +418,31 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "starfish":
         bootstrap_starfish(reporter=reporter)
         return True
+    elif name == "bigscape":
+        bootstrap_bigscape(reporter=reporter)
+        return True
+    elif name == "mibig_blast":
+        setup_antismash(reporter=reporter)
+        return True
+    return True
+
+
+def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
+    """Verify BiG-SCAPE dependencies, Pfam-A.hmm, and set up MIBiG references."""
+    from .bigscape import find_pfam_database, verify_bigscape_dependencies
+
+    try:
+        verify_bigscape_dependencies()
+        if reporter:
+            reporter.initialization("BiG-SCAPE binary and Pfam database verified.")
+    except RuntimeError as err:
+        if reporter:
+            reporter.warning(f"BiG-SCAPE verification notice: {err}")
+        print(f"  ➜ {err}")
+
+    # Ensure ~/.funsuite/bigscape/mibig directory exists for reference BGCs
+    bs_mibig_dir = Path.home() / ".funsuite" / "bigscape" / "mibig"
+    bs_mibig_dir.mkdir(parents=True, exist_ok=True)
     return True
 
 
@@ -399,6 +469,8 @@ def setup_all_tools(
         "toucan",
         "cassis",
         "starfish",
+        "bigscape",
+        "mibig_blast",
     ]
 
     # 1. Check and optionally install missing Python packages
@@ -478,6 +550,8 @@ def preflight_check_tools(
         "cassis",
         "smips",
         "starfish",
+        "bigscape",
+        "mibig_blast",
     }
     for tool in sorted(tool_set):
         if tool.lower() in known:

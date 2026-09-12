@@ -211,3 +211,65 @@ rule corefinder_annotation:
         if [ -n "{params.model_dir}" ]; then MODEL_ARG="--model-dir {params.model_dir}"; fi
         funsuite corefinder "{input}" --output-dir results $SCRIPT_ARG $MODEL_ARG
         """
+
+
+rule mibig_blast:
+    input:
+        "results/{sample}",
+    output:
+        directory("results/{sample}/mibig_blast"),
+    threads: 4
+    resources:
+        mem_mb=8000,
+        time_min=60,
+    params:
+        evalue=lambda wildcards: config.get("mibig_evalue", 1e-5),
+    shell:
+        """
+        set -euo pipefail
+        funsuite mibig-blast "{input}" --output-dir "{output}" --cpus {threads} --evalue {params.evalue}
+        """
+
+
+rule bigscape_clustering:
+    input:
+        "results/{sample}",
+    output:
+        directory("results/{sample}/bigscape"),
+    conda:
+        "../envs/bigscape.yaml"
+    threads: 4
+    resources:
+        mem_mb=8000,
+        time_min=120,
+    params:
+        cutoff=lambda wildcards: config.get("bigscape_cutoff", 0.30),
+    shell:
+        """
+        set -euo pipefail
+        funsuite bigscape "{input}" --output-dir "{output}" --cpus {threads} --cutoff {params.cutoff}
+        """
+
+
+rule bgc_consolidation:
+    input:
+        "results/{sample}",
+    output:
+        "results/{sample}/consolidated/fungi_bgc_consolidated.json",
+    params:
+        min_overlap_bp=lambda wildcards: config.get("min_overlap_bp", 1),
+        min_overlap_fraction=lambda wildcards: config.get("min_overlap_fraction", 0.0),
+        skip_bigscape=lambda wildcards: "--skip-bigscape" if config.get("skip_bigscape", False) else "",
+        skip_mibig_blast=lambda wildcards: "--skip-mibig-blast" if config.get("skip_mibig_blast", False) else "",
+        skip_corefinder=lambda wildcards: "--skip-corefinder" if config.get("skip_corefinder", False) else "",
+    shell:
+        """
+        set -euo pipefail
+        funsuite consolidate "{input}" \
+            --min-overlap-bp {params.min_overlap_bp} \
+            --min-overlap-fraction {params.min_overlap_fraction} \
+            {params.skip_bigscape} \
+            {params.skip_mibig_blast} \
+            {params.skip_corefinder}
+        """
+

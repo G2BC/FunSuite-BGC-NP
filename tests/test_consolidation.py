@@ -928,4 +928,105 @@ class TestPostConsolidationCoreFinder:
         assert clusters_dir.is_dir()
         assert len(list(clusters_dir.glob("*.gbk"))) == 1
 
+    def test_consolidation_with_bigscape_and_mibig(self, tmp_path: Path, monkeypatch):
+        """Verify that pre-consolidation BiG-SCAPE and MIBiG hits enrich ConsolidatedBGC and exports."""
+        sample_dir = tmp_path / "SAMPLE_ENRICH"
+        sample_dir.mkdir(parents=True)
+
+        seq = Seq("ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGATAG" * 20)
+        rec = SeqRecord(seq, id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.features.append(
+            SeqFeature(
+                FeatureLocation(0, 60, strand=1),
+                type="CDS",
+                qualifiers={"locus_tag": ["GENE_E1"], "translation": ["MKVLVLGSGGIGSR"]},
+            )
+        )
+        genome_gbk = sample_dir / "genome.gbk"
+        SeqIO.write(rec, str(genome_gbk), "genbank")
+
+        # Mock tool output (antiSMASH)
+        as_dir = sample_dir / "antismash"
+        as_dir.mkdir()
+        as_bgc = SeqRecord(seq[:100], id="as_bgc1", name="as_bgc1")
+        as_bgc.annotations["molecule_type"] = "DNA"
+        as_bgc.features.append(
+            SeqFeature(FeatureLocation(0, 100), type="region", qualifiers={"product": ["NRPS"]})
+        )
+        as_bgc.features.append(
+            SeqFeature(FeatureLocation(0, 60), type="CDS", qualifiers={"locus_tag": ["GENE_E1"]})
+        )
+        SeqIO.write(as_bgc, str(as_dir / "sample.region001.gbk"), "genbank")
+
+        # Mock MIBiG annotation
+        def mock_mibig(raw_bgcs, **kwargs):
+            for b in raw_bgcs:
+                b.mibig_top_hit = {
+                    "accession": "BGC0000001",
+                    "description": "Aflatoxin B1",
+                    "cluster_type": "Polyketide",
+                    "similarity": 75.0,
+                    "matched_genes": ["GENE_E1"],
+                    "bitscore": 450.0,
+                    "evalue": 1e-45,
+                }
+            return len(raw_bgcs)
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", mock_mibig)
+
+        # Mock BiG-SCAPE clustering
+        def mock_bigscape(self_engine, raw_bgcs, **kwargs):
+            for b in raw_bgcs:
+                b.metadata["gcf_id"] = "FAM_00777"
+            return {"as_bgc1": "FAM_00777"}, []
+
+        monkeypatch.setattr(ConsolidationEngine, "run_and_integrate_bigscape", mock_bigscape)
+
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=genome_gbk,
+            run_corefinder=False,
+            run_bigscape=True,
+            run_mibig_blast=True,
+        )
+
+        assert report.total_consolidated_bgcs == 1
+        bgc = report.bgcs[0]
+        assert bgc.gcf_id == "FAM_00777"
+        assert bgc.mibig_top_hit is not None
+        assert bgc.mibig_top_hit["accession"] == "BGC0000001"
+        assert bgc.mibig_top_hit["similarity"] == 75.0
+
+        # Check JSON export
+        json_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        assert json_file.is_file()
+        with open(json_file, encoding="utf-8") as fh:
+            data = json.load(fh)
+        assert data["bgcs"][0]["gcf_id"] == "FAM_00777"
+        assert data["bgcs"][0]["mibig_top_hit"]["accession"] == "BGC0000001"
+
+        # Check TSV export contains gcf_id
+        tsv_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.tsv"
+        assert tsv_file.is_file()
+        tsv_content = tsv_file.read_text(encoding="utf-8")
+        assert "gcf_id" in tsv_content
+        assert "FAM_00777" in tsv_content
+
+        # Check GFF3 export contains gcf_id
+        gff_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.gff3"
+        assert gff_file.is_file()
+        gff_content = gff_file.read_text(encoding="utf-8")
+        assert "gcf_id=FAM_00777" in gff_content
+
+        # Check GenBank export contains gcf_id qualifier
+        gbk_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.gbk"
+        assert gbk_file.is_file()
+        gbk_recs = list(SeqIO.parse(str(gbk_file), "genbank"))
+        assert len(gbk_recs) == 1
+        reg_feats = [f for f in gbk_recs[0].features if f.type == "region"]
+        assert len(reg_feats) >= 1
+        assert reg_feats[0].qualifiers.get("gcf_id") == ["FAM_00777"]
+
+
 

@@ -7,6 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..base import extract_sample_name
+from ..bigscape import (
+    annotate_raw_bgcs_with_bigscape,
+    parse_bigscape_results,
+    run_bigscape,
+    stage_predicted_bgcs,
+)
+from ..mibig_blast import annotate_raw_bgcs_with_mibig
 from ..reporting import PipelineReporter
 from .genome_io import (
     export_cluster_genbanks,
@@ -66,6 +73,10 @@ class ConsolidationEngine:
         gff_path: str | Path | None = None,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
+        run_mibig_blast: bool = True,
+        skip_mibig_blast: bool = False,
+        run_bigscape: bool = True,
+        skip_bigscape: bool = False,
         run_corefinder: bool = True,
         skip_corefinder: bool = False,
         **kwargs: Any,
@@ -142,6 +153,42 @@ class ConsolidationEngine:
                             f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
                             log_file=log_file,
                         )
+
+        # 2.5 Pre-Consolidation Enrichment:
+        # A. antiSMASH-style MIBiG DIAMOND/BLAST across all raw_bgcs
+        if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
+            try:
+                mibig_count = annotate_raw_bgcs_with_mibig(
+                    raw_bgcs=raw_bgcs,
+                    assembly_records=assembly_recs,
+                    output_dir=sample_dir / "mibig_blast",
+                    sample_name=sample_name,
+                    reporter=reporter,
+                )
+                if reporter and mibig_count > 0:
+                    reporter.progress(
+                        f"Enriched candidate BGCs with antiSMASH-style MIBiG KnownClusterBlast hits ({mibig_count} hit(s))",
+                        log_file=log_file,
+                    )
+            except Exception as err:
+                if reporter:
+                    reporter.warning(f"MIBiG BLAST evaluation encountered error: {err}")
+
+        # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs
+        if run_bigscape and not skip_bigscape and raw_bgcs:
+            try:
+                self.run_and_integrate_bigscape(
+                    sample_dir=sample_dir,
+                    raw_bgcs=raw_bgcs,
+                    assembly_records=assembly_recs,
+                    sample_name=sample_name,
+                    reporter=reporter,
+                    log_file=log_file,
+                    **kwargs,
+                )
+            except Exception as err:
+                if reporter:
+                    reporter.warning(f"BiG-SCAPE clustering encountered error: {err}")
 
         # 3. Transform & Merge: comBGC consensus algorithm
         consolidated = self.merger.merge(
@@ -237,6 +284,7 @@ class ConsolidationEngine:
             "length_bp",
             "consensus_class",
             "consensus_tier",
+            "gcf_id",
             "tool_count",
             "tools",
             "gene_count",
@@ -268,6 +316,7 @@ class ConsolidationEngine:
                         b.max_end - b.max_start + 1,
                         b.consensus_class,
                         b.consensus_tier,
+                        b.gcf_id or "None",
                         len(tools),
                         ",".join(tools),
                         len(b.genes),
@@ -294,6 +343,8 @@ class ConsolidationEngine:
                     f"tools={tools_str}",
                     f"is_starship_linked={b.mobilome.is_starship_linked}",
                 ]
+                if b.gcf_id:
+                    attrs.append(f"gcf_id={b.gcf_id}")
                 if b.mibig_top_hit:
                     attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
                 fh.write(
@@ -312,6 +363,51 @@ class ConsolidationEngine:
                         f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
                     )
 
+    def run_and_integrate_bigscape(
+        self,
+        sample_dir: Path,
+        raw_bgcs: list[RawBGC],
+        assembly_records: dict[str, Any] | None,
+        sample_name: str,
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        bigscape_cores: int = 4,
+        bigscape_cutoff: float = 0.30,
+        **kwargs: Any,
+    ) -> int:
+        """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs."""
+        staging_dir = sample_dir / "predicted_bgcs"
+        staged_files = stage_predicted_bgcs(
+            raw_bgcs=raw_bgcs,
+            assembly_records=assembly_records,
+            staging_dir=staging_dir,
+        )
+        if not staged_files:
+            return 0
+
+        out_bigscape = sample_dir / "bigscape"
+        try:
+            run_bigscape(
+                input_dir=staging_dir,
+                output_dir=out_bigscape,
+                cores=bigscape_cores,
+                cutoff=bigscape_cutoff,
+                reporter=reporter,
+                log_file=log_file,
+            )
+            gcf_map, _edges = parse_bigscape_results(out_bigscape)
+            annotated = annotate_raw_bgcs_with_bigscape(raw_bgcs, gcf_map)
+            unique_gcfs = len(set(gcf_map.values()))
+            if reporter:
+                reporter.progress(
+                    f"BiG-SCAPE clustered {len(staged_files)} candidate BGC(s) into {unique_gcfs} GCF(s)",
+                    log_file=log_file,
+                )
+            return annotated
+        except Exception as err:
+            if reporter:
+                reporter.warning(f"BiG-SCAPE execution failed: {err}")
+            return 0
 
     def run_and_integrate_corefinder(
         self,
@@ -666,6 +762,10 @@ def consolidate_sample(
     log_file: Path | None = None,
     min_overlap_bp: int = 1,
     min_overlap_fraction: float = 0.0,
+    run_mibig_blast: bool = True,
+    skip_mibig_blast: bool = False,
+    run_bigscape: bool = True,
+    skip_bigscape: bool = False,
     run_corefinder: bool = True,
     skip_corefinder: bool = False,
     **kwargs: Any,
@@ -683,6 +783,10 @@ def consolidate_sample(
         gff_path=gff_path,
         reporter=reporter,
         log_file=log_file,
+        run_mibig_blast=run_mibig_blast,
+        skip_mibig_blast=skip_mibig_blast,
+        run_bigscape=run_bigscape,
+        skip_bigscape=skip_bigscape,
         run_corefinder=run_corefinder,
         skip_corefinder=skip_corefinder,
         **kwargs,

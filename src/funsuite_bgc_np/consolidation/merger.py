@@ -139,11 +139,26 @@ class ConsensusMerger:
         # Lossless tool predictions (Zero Data Loss)
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
 
-        # Check top MIBiG hit
+        # Check top MIBiG hit across predictions (favoring highest similarity/bitscore)
         top_mibig: dict[str, Any] | None = None
         for p in predictions:
             if p.mibig_top_hit:
-                top_mibig = p.mibig_top_hit
+                if top_mibig is None:
+                    top_mibig = p.mibig_top_hit
+                else:
+                    cur_sim = top_mibig.get("similarity") or 0.0
+                    new_sim = p.mibig_top_hit.get("similarity") or 0.0
+                    cur_bit = top_mibig.get("bitscore") or 0.0
+                    new_bit = p.mibig_top_hit.get("bitscore") or 0.0
+                    if (new_sim, new_bit) > (cur_sim, cur_bit):
+                        top_mibig = p.mibig_top_hit
+
+        # Check GCF ID assigned from BiG-SCAPE
+        assigned_gcf: str | None = None
+        for p in predictions:
+            gcf = p.metadata.get("gcf_id") or p.metadata.get("bigscape_family")
+            if gcf:
+                assigned_gcf = gcf
                 break
 
         # Mobilome linking (Starfish Starships)
@@ -161,6 +176,13 @@ class ConsensusMerger:
 
         consolidated_id = f"BGC_{cluster_idx:03d}_{scaffold}"
 
+        meta_dict: dict[str, Any] = {
+            "tool_count": tool_count,
+            "tools": sorted(unique_tools),
+        }
+        if assigned_gcf:
+            meta_dict["gcf_id"] = assigned_gcf
+
         return ConsolidatedBGC(
             consolidated_id=consolidated_id,
             scaffold=scaffold,
@@ -172,12 +194,9 @@ class ConsensusMerger:
             genes=genes,
             tool_predictions=tool_evidences,
             mobilome=mobilome,
-            gcf_id=None,
+            gcf_id=assigned_gcf,
             mibig_top_hit=top_mibig,
-            metadata={
-                "tool_count": tool_count,
-                "tools": sorted(unique_tools),
-            },
+            metadata=meta_dict,
         )
 
     def _link_mobilome(

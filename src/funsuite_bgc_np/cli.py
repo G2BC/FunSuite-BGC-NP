@@ -14,12 +14,15 @@ from .cassis import (
     run_cassis,
     run_smips,
 )
+from .bigscape import run_bigscape, verify_bigscape_dependencies
 from .consolidation import consolidate_sample
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
     prepare_corefinder,
 )
+from .mibig_blast import annotate_raw_bgcs_with_mibig
+from .setup_tools import bootstrap_bigscape
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -66,6 +69,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
+    )
+    mine_parser.add_argument(
+        "--skip-bigscape",
+        action="store_true",
+        default=False,
+        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs.",
+    )
+    mine_parser.add_argument(
+        "--skip-mibig-blast",
+        action="store_true",
+        default=False,
+        help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
     mine_parser.add_argument(
         "--cpus",
@@ -720,6 +735,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip post-consolidation CoreFinder analysis over consolidated BGCs.",
     )
     consolidate_parser.add_argument(
+        "--skip-bigscape",
+        action="store_true",
+        default=False,
+        help="Skip pre-consolidation BiG-SCAPE 2 GCF clustering across candidate BGCs.",
+    )
+    consolidate_parser.add_argument(
+        "--skip-mibig-blast",
+        action="store_true",
+        default=False,
+        help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
+    )
+    consolidate_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -771,6 +798,82 @@ def build_parser() -> argparse.ArgumentParser:
         help="Prediction output path.",
     )
     predict_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bigscape_parser = subparsers.add_parser(
+        "bigscape",
+        help="Run BiG-SCAPE 2 GCF clustering on candidate or consolidated BGCs.",
+    )
+    bigscape_parser.add_argument(
+        "input_path",
+        help="Directory containing BGC GenBank (.gbk) files or a sample directory.",
+    )
+    bigscape_parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Directory for BiG-SCAPE output (default: <input_path>/bigscape).",
+    )
+    bigscape_parser.add_argument(
+        "--pfam-path",
+        default=None,
+        help="Custom path to Pfam-A.hmm file.",
+    )
+    bigscape_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=4,
+        help="Number of CPU cores for BiG-SCAPE (default: 4).",
+    )
+    bigscape_parser.add_argument(
+        "--cutoff",
+        type=float,
+        default=0.30,
+        help="Clustering cutoff distance (default: 0.30).",
+    )
+    bigscape_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bootstrap_bs_parser = subparsers.add_parser(
+        "bootstrap-bigscape",
+        help="Verify and configure BiG-SCAPE 2 binary and Pfam database assets.",
+    )
+    bootstrap_bs_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    mibig_parser = subparsers.add_parser(
+        "mibig-blast",
+        help="Run antiSMASH-style KnownClusterBlast against MIBiG database.",
+    )
+    mibig_parser.add_argument(
+        "input_path",
+        help="Directory containing candidate BGCs or sample results.",
+    )
+    mibig_parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="Directory for MIBiG BLAST outputs.",
+    )
+    mibig_parser.add_argument(
+        "--mibig-dir",
+        default=None,
+        help="Path to custom MIBiG database directory (containing proteins.dmnd and clusters.txt).",
+    )
+    mibig_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=4,
+        help="Number of CPU threads for DIAMOND BLAST.",
+    )
+    mibig_parser.add_argument(
+        "--evalue",
+        type=float,
+        default=1e-5,
+        help="E-value threshold for DIAMOND BLAST (default: 1e-5).",
+    )
+    mibig_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -934,6 +1037,8 @@ def main(argv: list[str] | None = None) -> int:
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
             skip_corefinder=args.skip_corefinder,
+            skip_bigscape=args.skip_bigscape,
+            skip_mibig_blast=args.skip_mibig_blast,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -1205,12 +1310,60 @@ def main(argv: list[str] | None = None) -> int:
             min_overlap_bp=args.min_overlap_bp,
             min_overlap_fraction=args.min_overlap_fraction,
             skip_corefinder=args.skip_corefinder,
+            skip_bigscape=args.skip_bigscape,
+            skip_mibig_blast=args.skip_mibig_blast,
         )
         reporter.progress(
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",
             log_file=log,
         )
         reporter.complete_tool(1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir))
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bigscape":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        in_p = Path(args.input_path).expanduser().resolve()
+        out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else in_p / "bigscape"
+        log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
+        run_bigscape(
+            input_dir=in_p,
+            output_dir=out_dir,
+            pfam_path=Path(args.pfam_path) if args.pfam_path else None,
+            cores=args.cpus,
+            cutoff=args.cutoff,
+            reporter=reporter,
+            log_file=log,
+        )
+        reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(out_dir))
+        reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bootstrap-bigscape":
+        reporter = PipelineReporter(args.log_dir)
+        bootstrap_bigscape(reporter=reporter)
+        reporter.close()
+
+    elif args.command == "mibig-blast":
+        reporter = PipelineReporter(args.log_dir)
+        ensure_tool_ready("mibig_blast", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        in_p = Path(args.input_path).expanduser().resolve()
+        out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else in_p / "mibig_blast"
+        log = reporter.start_tool(1, 1, 1, "MIBiG KnownClusterBlast")
+        from .consolidation import ConsolidationEngine
+        engine = ConsolidationEngine()
+        engine.consolidate_sample(
+            sample_results_dir=in_p,
+            output_dir=out_dir.parent if out_dir.name == "mibig_blast" else out_dir,
+            reporter=reporter,
+            run_mibig_blast=True,
+            skip_bigscape=True,
+            skip_corefinder=True,
+        )
+        reporter.complete_tool(1, 1, 1, "MIBiG KnownClusterBlast", details=str(out_dir))
         reporter.complete_step(1)
         reporter.close()
 

@@ -145,7 +145,18 @@ class AntiSMASHParser(BaseParser):
                 for rec in SeqIO.parse(str(r_file), "genbank"):
                     orig_start = 1
                     orig_end = len(rec)
-                    scaffold = standardize_scaffold_name(sample_name, known_scaffolds)
+                    candidate_scaff = r_file.name.split(".region")[0] if ".region" in r_file.name else sample_name
+                    if known_scaffolds:
+                        if candidate_scaff in known_scaffolds:
+                            scaffold = candidate_scaff
+                        elif rec.id in known_scaffolds:
+                            scaffold = rec.id
+                        elif len(known_scaffolds) == 1:
+                            scaffold = next(iter(known_scaffolds))
+                        else:
+                            scaffold = standardize_scaffold_name(candidate_scaff, known_scaffolds)
+                    else:
+                        scaffold = candidate_scaff
 
                     # Extract Orig. start and Orig. end from record comments
                     for comment in rec.annotations.get("comment", "").split("\n"):

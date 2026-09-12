@@ -51,6 +51,8 @@ FunSuite-BGC-NP/
 │       ├── data/cassis/        # Bundled SMIPS domain definitions & Pfam HMMs
 │       ├── starfish.py         # Starfish giant mobile element & cargo BGC pipeline
 │       ├── data/starfish/      # Bundled Starfish YR captain & accessory HMMs
+│       ├── bigscape.py         # BiG-SCAPE 2 candidate BGC GCF family clustering
+│       ├── mibig_blast.py      # antiSMASH KnownClusterBlast MIBiG similarity scoring
 │       ├── corefinder.py       # CoreFinder/BGC-Finder orchestration
 │       ├── annotation.py       # Annotation normalization
 │       ├── prediction.py       # Bioactivity scoring
@@ -63,6 +65,8 @@ FunSuite-BGC-NP/
 │   ├── test_toucan.py
 │   ├── test_cassis.py
 │   ├── test_starfish.py
+│   ├── test_bigscape.py
+│   ├── test_mibig_blast.py
 │   ├── test_tools.py
 │   ├── test_corefinder.py
 │   └── test_reporting.py
@@ -74,14 +78,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish` |
+| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **2. Data Aggregation & Normalization** | Aggregate all Step 1 mining results into unified reports and standardized GFF3/TSV outputs. | • **FunSuite annotation aggregator** (multi-tool harmonizer) | `funsuite annotate` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
 Each tool is **optional and isolated**:
-- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`).
-- Stage execution commands accept `--tools` to select which tools to run in canonical order (e.g. `funsuite mine --tools antismash,fbgm,toucan,funbgcex,smips,cassis,icsbgc,starfish` or `--tools all`). Post-consolidation CoreFinder runs automatically on all consolidated BGCs.
+- Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
+- Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder runs automatically on all consolidated BGCs.
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Results Directory Hierarchy & Idempotent Reuse
@@ -108,7 +112,9 @@ results/
      ├── smips/                 # SMIPS anchor gene summary TSV
      ├── cassis/                # CASSIS motif island predictions & cluster GenBanks
      ├── icsbgc/                # ICS BGC isocyanide synthase predictions & GenBanks
-     └── starfish/              # Starfish mobile elements, captain & cargo BGC records
+     ├── starfish/              # Starfish mobile elements, captain & cargo BGC records
+     ├── bigscape/              # BiG-SCAPE 2 GCF clustering results, networks, and output.db
+     └── mibig_blast/           # antiSMASH-style MIBiG DIAMOND KnownClusterBlast TSV and JSON summaries
 ```
 
 - **Preservation of Version Dotted Accessions**: Inputs like `NC_007194.1` or `GCF_000002655.1` retain their full accession version string, preventing double-nested folders (e.g. `results/NC_007194.1/corefinder` instead of `results/NC_007194.1/NC_007194/corefinder`).
@@ -150,6 +156,8 @@ funsuite setup
 - Bundles and verifies TOUCAN pre-trained supervised models (Random Forest, MLP, Logistic Regression) and Pfam vocabulary in `src/funsuite_bgc_np/data/toucan/` and `~/.funsuite/toucan/`.
 - Bundles and verifies CASSIS & SMIPS domain profile HMMs and rule definitions in `src/funsuite_bgc_np/data/cassis/` and `~/.funsuite/cassis/`.
 - Bundles and verifies Starfish YR Captain (`YRsuperfams.p1-512.hmm`) and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`.
+- Verifies BiG-SCAPE 2 binary, Pfam profile HMM database (`Pfam-A.hmm`), and reference directories.
+- Verifies antiSMASH-style MIBiG KnownClusterBlast DIAMOND database (`proteins.dmnd`, `clusters.txt`).
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -219,31 +227,37 @@ funsuite smips data/genomes/NC_007194.1 --output-dir results
 funsuite cassis data/genomes/NC_007194.1 --output-dir results
 funsuite icsbgc data/genomes/NC_007194.1 --output-dir results
 funsuite starfish data/genomes/NC_007194.1 --output-dir results
+funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape
+funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_blast
 ```
 
 ### Step 1 Consensus Merging & Data Consolidation (`mine-consolidate`)
 
-The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) parses predictions across all tools, harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), cross-references Starfish giant mobile elements (Starships), extracts sliced regional GenBank records into `clusters/`, and executes **CoreFinder** across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss:
+The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
+1. **Pre-Consolidation MIBiG KnownClusterBlast**: Runs high-speed antiSMASH-style DIAMOND blastp against the local MIBiG database across all candidate BGCs from all tools, calculating percentage similarity, core/tailoring matches, cumulative bitscore, and e-values.
+2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Standardizes candidate BGCs into BiG-SCAPE compliant GenBank files with `/gene_kind="biosynthetic"` and LOCUS tags $\le 16$ characters, executing BiG-SCAPE 2 (`cutoff=0.30`) to cluster BGCs into Gene Cluster Families (GCFs).
+3. **Consensus Merging**: Harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
+4. **Post-Consolidation CoreFinder**: Executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 
 ```bash
-# Consolidate existing Step 1 predictions for a sample (runs CoreFinder automatically)
+# Consolidate existing Step 1 predictions for a sample (runs MIBiG BLAST, BiG-SCAPE 2, and CoreFinder automatically)
 funsuite mine-consolidate results/NC_007194.1
 
 # Consolidate with explicit assembly for scaffold / gene model extraction
 funsuite mine-consolidate results/NC_007194.1 --assembly data/genomes/NC_007194.1/NC_007194.1_sequence.gbk
 
-# Skip CoreFinder during consolidation if desired
-funsuite mine-consolidate results/NC_007194.1 --skip-corefinder
+# Fine-tune pre- and post-consolidation steps
+funsuite mine-consolidate results/NC_007194.1 --skip-bigscape --skip-mibig-blast --skip-corefinder
 
 # Alias:
 funsuite consolidate results/NC_007194.1
 ```
 
 Consolidated outputs are written to `results/<sample>/consolidated/`:
-- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, raw tool evidence provenance, gene features, mobilome context, and MIBiG hits.
-- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), tools present, core genes, and Starship links.
-- `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track.
-- `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations.
+- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG KnownClusterBlast hit (`mibig_top_hit`), raw tool evidence provenance, gene features, and mobilome context.
+- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), top MIBiG compound and similarity %, tools present, core genes, and Starship links.
+- `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track containing `gcf_id` and MIBiG attributes.
+- `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations including `/gcf_id` and `/mibig_hit` qualifiers.
 - `clusters/`: Sliced regional GenBank files for each consolidated BGC cluster (`<sample>_BGC001.gbk`, etc.) containing all CDS features with in-frame translations, used directly by CoreFinder and downstream tools.
 
 ### Step 2: Data Aggregation & Annotation Normalization

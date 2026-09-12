@@ -1,0 +1,576 @@
+"""antiSMASH-style MIBiG DIAMOND/BLAST Engine for Candidate BGCs.
+
+Executes DIAMOND blastp (or NCBI blastp fallback) against the local MIBiG
+protein database and calculates KnownClusterBlast scores, percentage similarity,
+matched core/tailoring genes, and bitscore rankings for all predicted BGCs
+prior to consensus consolidation.
+
+Rule:
+All database lookups check local disk only. If the required database files are
+missing, fails upfront with diagnostic instructions to run 'funsuite setup'.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from Bio import SeqIO
+from Bio.Seq import Seq
+from Bio.SeqFeature import SeqFeature
+from Bio.SeqRecord import SeqRecord
+
+from .reporting import PipelineReporter
+
+
+@dataclass
+class MibigClusterDef:
+    """Parsed MIBiG reference cluster definition from clusters.txt."""
+
+    accession: str
+    description: str
+    cluster_number: str
+    cluster_type: str
+    core_proteins: list[str] = field(default_factory=list)
+    all_proteins: list[str] = field(default_factory=list)
+
+
+def resolve_binary(binary_name: str) -> str | None:
+    """Resolve executable in sys.prefix/bin or PATH."""
+    bin_dir = Path(sys.prefix) / "bin"
+    candidate = bin_dir / binary_name
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    return shutil.which(binary_name)
+
+
+def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Path]:
+    """Locate local MIBiG DIAMOND database, FASTA, and cluster definitions.
+
+    Returns:
+        tuple[Path, Path, Path]: (proteins.dmnd, proteins.fasta, clusters.txt)
+
+    Raises:
+        FileNotFoundError: If database files are missing.
+    """
+    candidates: list[Path] = []
+    if custom_dir:
+        candidates.append(Path(custom_dir))
+
+    # Environment variable override
+    env_db = os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")
+    if env_db:
+        candidates.append(Path(env_db))
+
+    # ~/.funsuite/mibig
+    candidates.append(Path.home() / ".funsuite" / "mibig")
+
+    # antiSMASH databases directory
+    as_db_root = Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages" / "antismash" / "databases" / "knownclusterblast"
+    if as_db_root.is_dir():
+        for v in sorted(as_db_root.iterdir(), reverse=True):
+            if v.is_dir():
+                candidates.append(v)
+
+    # Fallback to general antismash root
+    candidates.append(as_db_root)
+
+    for d in candidates:
+        dmnd = d / "proteins.dmnd"
+        fasta = d / "proteins.fasta"
+        clusters = d / "clusters.txt"
+        if dmnd.is_file() and clusters.is_file():
+            return dmnd, fasta if fasta.is_file() else dmnd, clusters
+
+    err_msg = (
+        "MIBiG KnownClusterBlast database not found on local disk. "
+        "FunSuite enforces that all databases must be configured during installation.\n"
+        "Please run 'funsuite setup' or 'download-antismash-databases' to initialize MIBiG assets."
+    )
+    raise FileNotFoundError(err_msg)
+
+
+def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
+    """Parse antiSMASH clusters.txt into a dictionary of MibigClusterDef."""
+    clusters: dict[str, MibigClusterDef] = {}
+    with open(clusters_file, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or "\t" not in line:
+                continue
+            parts = line.split("\t")
+            if len(parts) < 6:
+                continue
+            accession = parts[0].strip()
+            description = parts[1].strip()
+            cluster_num = parts[2].strip()
+            cluster_type = parts[3].strip()
+            core_prots = [p.strip() for p in parts[4].split(";") if p.strip()]
+            all_prots = [p.strip() for p in parts[5].split(";") if p.strip()]
+
+            cdef = MibigClusterDef(
+                accession=accession,
+                description=description,
+                cluster_number=cluster_num,
+                cluster_type=cluster_type,
+                core_proteins=core_prots,
+                all_proteins=all_prots,
+            )
+            clusters[accession] = cdef
+            # Also key by prefix if accession has version (e.g. BGC0000004 for BGC0000004.3)
+            base_acc = accession.split(".")[0]
+            if base_acc not in clusters:
+                clusters[base_acc] = cdef
+    return clusters
+
+
+def extract_bgc_cds_proteins(
+    bgc_id: str,
+    raw_bgc: Any,
+    assembly_records: dict[str, SeqRecord] | None = None,
+) -> list[tuple[str, str]]:
+    """Extract (query_id, translation_seq) tuples for all CDS in a candidate BGC."""
+    cds_list: list[tuple[str, str]] = []
+
+    # 1. If raw_bgc has an associated .gbk file, read features directly
+    gbk_path = getattr(raw_bgc, "gbk_path", None)
+    if gbk_path and Path(gbk_path).is_file():
+        try:
+            for rec in SeqIO.parse(str(gbk_path), "genbank"):
+                for feat in rec.features:
+                    if feat.type == "CDS":
+                        lt = feat.qualifiers.get("locus_tag", [None])[0] or feat.qualifiers.get("gene", [None])[0]
+                        if not lt:
+                            lt = f"{bgc_id}_cds_{len(cds_list)+1}"
+                        trans = feat.qualifiers.get("translation", [None])[0]
+                        if not trans and feat.location:
+                            try:
+                                subseq = feat.extract(rec.seq)
+                                trans = str(subseq.translate(to_stop=True))
+                            except Exception:
+                                trans = ""
+                        if trans and len(trans) >= 10:
+                            cds_list.append((f"{bgc_id}___{lt}", trans))
+            if cds_list:
+                return cds_list
+        except Exception:
+            pass
+
+    # 2. If assembly record is available, slice CDS within [start, end]
+    scaffold = getattr(raw_bgc, "scaffold", "")
+    start = int(getattr(raw_bgc, "start", 1))
+    end = int(getattr(raw_bgc, "end", start))
+    if assembly_records and scaffold in assembly_records:
+        rec = assembly_records[scaffold]
+        for feat in rec.features:
+            if feat.type == "CDS" and feat.location:
+                f_start = int(feat.location.start) + 1
+                f_end = int(feat.location.end)
+                if f_start <= end and f_end >= start:
+                    lt = feat.qualifiers.get("locus_tag", [None])[0] or feat.qualifiers.get("gene", [None])[0]
+                    if not lt:
+                        lt = f"{scaffold}_{f_start}_{f_end}"
+                    trans = feat.qualifiers.get("translation", [None])[0]
+                    if not trans:
+                        try:
+                            subseq = feat.extract(rec.seq)
+                            trans = str(subseq.translate(to_stop=True))
+                        except Exception:
+                            trans = ""
+                    if trans and len(trans) >= 10:
+                        cds_list.append((f"{bgc_id}___{lt}", trans))
+        if cds_list:
+            return cds_list
+
+    # 3. Fallback to gene annotations if translations were parsed
+    gene_annotations = getattr(raw_bgc, "gene_annotations", {})
+    for lt, ann in gene_annotations.items():
+        trans = ann.get("translation")
+        if trans and len(trans) >= 10:
+            cds_list.append((f"{bgc_id}___{lt}", trans))
+
+    return cds_list
+
+
+def run_diamond_search(
+    query_fasta: Path,
+    dmnd_path: Path,
+    evalue: float = 1e-5,
+    max_target_seqs: int = 10000,
+    threads: int = 4,
+) -> list[dict[str, Any]]:
+    """Run DIAMOND blastp against MIBiG proteins.dmnd and parse tabular results."""
+    diamond_bin = resolve_binary("diamond")
+    if not diamond_bin:
+        # Check blastp fallback
+        return run_blastp_fallback(query_fasta, dmnd_path, evalue=evalue, max_target_seqs=max_target_seqs)
+
+    with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as tmp_out:
+        out_tsv = tmp_out.name
+
+    cmd = [
+        diamond_bin,
+        "blastp",
+        "--query",
+        str(query_fasta),
+        "--db",
+        str(dmnd_path),
+        "--evalue",
+        str(evalue),
+        "--max-target-seqs",
+        str(max_target_seqs),
+        "--threads",
+        str(threads),
+        "--outfmt",
+        "6",
+        "qseqid",
+        "sseqid",
+        "pident",
+        "length",
+        "mismatch",
+        "gapopen",
+        "qstart",
+        "qend",
+        "sstart",
+        "send",
+        "evalue",
+        "bitscore",
+        "--out",
+        out_tsv,
+        "--quiet",
+    ]
+
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        return parse_blast_tabular(Path(out_tsv))
+    finally:
+        if os.path.exists(out_tsv):
+            os.unlink(out_tsv)
+
+
+def run_blastp_fallback(
+    query_fasta: Path,
+    dmnd_or_fasta_path: Path,
+    evalue: float = 1e-5,
+    max_target_seqs: int = 10000,
+) -> list[dict[str, Any]]:
+    """Fallback runner using NCBI blastp if diamond is absent."""
+    blastp_bin = resolve_binary("blastp")
+    if not blastp_bin:
+        raise RuntimeError("Neither 'diamond' nor 'blastp' binary was found on PATH.")
+
+    fasta_path = dmnd_or_fasta_path.with_suffix(".fasta")
+    if not fasta_path.is_file():
+        raise FileNotFoundError(f"BLAST fasta database missing: {fasta_path}")
+
+    with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as tmp_out:
+        out_tsv = tmp_out.name
+
+    cmd = [
+        blastp_bin,
+        "-query",
+        str(query_fasta),
+        "-db",
+        str(fasta_path),
+        "-evalue",
+        str(evalue),
+        "-max_target_seqs",
+        str(max_target_seqs),
+        "-outfmt",
+        "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore",
+        "-out",
+        out_tsv,
+    ]
+
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        return parse_blast_tabular(Path(out_tsv))
+    finally:
+        if os.path.exists(out_tsv):
+            os.unlink(out_tsv)
+
+
+def parse_blast_tabular(tsv_path: Path) -> list[dict[str, Any]]:
+    """Parse standard blast outfmt 6 tabular records."""
+    hits: list[dict[str, Any]] = []
+    if not tsv_path.is_file():
+        return hits
+
+    with open(tsv_path, encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.strip().split("\t")
+            if len(parts) < 12:
+                continue
+            hits.append(
+                {
+                    "qseqid": parts[0],
+                    "sseqid": parts[1],
+                    "pident": float(parts[2]),
+                    "length": int(parts[3]),
+                    "mismatch": int(parts[4]),
+                    "gapopen": int(parts[5]),
+                    "qstart": int(parts[6]),
+                    "qend": int(parts[7]),
+                    "sstart": int(parts[8]),
+                    "send": int(parts[9]),
+                    "evalue": float(parts[10]),
+                    "bitscore": float(parts[11]),
+                }
+            )
+    return hits
+
+
+def score_knownclusterblast_hits(
+    blast_hits: list[dict[str, Any]],
+    clusters_dict: dict[str, MibigClusterDef],
+    min_identity: float = 30.0,
+    max_evalue: float = 1e-5,
+) -> dict[str, list[dict[str, Any]]]:
+    """Score and rank MIBiG hits per candidate BGC using antiSMASH KnownClusterBlast metrics.
+
+    Returns:
+        dict[bgc_id, list[hit_dict]] sorted by score descending.
+    """
+    bgc_mibig_hits: dict[str, dict[str, list[dict[str, Any]]]] = {}
+
+    # Build reverse lookup: protein ID -> cluster accession
+    prot_to_cluster: dict[str, str] = {}
+    for acc, cdef in clusters_dict.items():
+        for p in cdef.all_proteins:
+            prot_to_cluster[p] = cdef.accession
+
+    for h in blast_hits:
+        if h["pident"] < min_identity or h["evalue"] > max_evalue:
+            continue
+
+        qseqid = h.get("qseqid") or h.get("query") or ""
+        if "___" in qseqid:
+            bgc_id, locus_tag = qseqid.split("___", 1)
+        else:
+            bgc_id, locus_tag = qseqid, qseqid
+
+        sseqid = h.get("sseqid") or h.get("target") or ""
+        # Format of sseqid in antismash MIBiG: BGC0000001.5|c1|1-1083|+|AEK75490.1|...
+        mibig_acc = sseqid.split("|")[0].strip() if "|" in sseqid else sseqid.split(".")[0].strip()
+        prot_id = ""
+        if "|" in sseqid:
+            fields = sseqid.split("|")
+            if len(fields) >= 5:
+                prot_id = fields[4].strip()
+        if not prot_id:
+            prot_id = sseqid
+
+        # Fallback: if mibig_acc is not directly recognized, resolve via protein membership
+        if mibig_acc not in clusters_dict and prot_id in prot_to_cluster:
+            mibig_acc = prot_to_cluster[prot_id]
+
+        if bgc_id not in bgc_mibig_hits:
+            bgc_mibig_hits[bgc_id] = {}
+        if mibig_acc not in bgc_mibig_hits[bgc_id]:
+            bgc_mibig_hits[bgc_id][mibig_acc] = []
+
+        h_copy = dict(h)
+        h_copy["locus_tag"] = locus_tag
+        h_copy["mibig_protein"] = prot_id
+        bgc_mibig_hits[bgc_id][mibig_acc].append(h_copy)
+
+    results: dict[str, list[dict[str, Any]]] = {}
+
+    for bgc_id, mibig_map in bgc_mibig_hits.items():
+        cluster_scores: list[dict[str, Any]] = []
+
+        for mibig_acc, hits in mibig_map.items():
+            cdef = clusters_dict.get(mibig_acc)
+            if not cdef:
+                base_acc = mibig_acc.split(".")[0]
+                cdef = clusters_dict.get(base_acc)
+
+            total_prots = len(cdef.all_proteins) if cdef and cdef.all_proteins else 1
+            core_prots = set(cdef.core_proteins) if cdef else set()
+
+            matched_mibig_prots: set[str] = set()
+            matched_query_genes: set[str] = set()
+            best_evalue = 1.0
+
+            prot_best_bits: dict[str, float] = {}
+            for hit in hits:
+                mprot = hit["mibig_protein"]
+                matched_mibig_prots.add(mprot)
+                matched_query_genes.add(hit["locus_tag"])
+                bs = hit["bitscore"]
+                if mprot not in prot_best_bits or bs > prot_best_bits[mprot]:
+                    prot_best_bits[mprot] = bs
+                if hit["evalue"] < best_evalue:
+                    best_evalue = hit["evalue"]
+
+            total_bitscore = sum(prot_best_bits.values())
+            matched_count = len(matched_mibig_prots)
+            similarity = round((matched_count / total_prots) * 100.0, 1) if total_prots > 0 else 0.0
+
+            core_hits = len(matched_mibig_prots.intersection(core_prots))
+            ranking_score = (matched_count * 10.0) + (core_hits * 15.0) + (total_bitscore * 0.01)
+
+            entry = {
+                "accession": cdef.accession if cdef else mibig_acc,
+                "description": cdef.description if cdef else "Unknown compound",
+                "cluster_type": cdef.cluster_type if cdef else "Other",
+                "similarity": similarity,
+                "matched_genes_count": len(matched_query_genes),
+                "matched_mibig_count": matched_count,
+                "total_mibig_genes": total_prots,
+                "core_genes_matched": core_hits,
+                "bitscore": round(total_bitscore, 1),
+                "evalue": best_evalue,
+                "score": round(ranking_score, 2),
+                "matched_genes": sorted(list(matched_query_genes)),
+            }
+            cluster_scores.append(entry)
+
+        cluster_scores.sort(key=lambda x: (x["score"], x["similarity"], x["bitscore"]), reverse=True)
+        results[bgc_id] = cluster_scores
+
+    return results
+
+
+def annotate_raw_bgcs_with_mibig(
+    raw_bgcs: list[Any],
+    assembly_records: dict[str, SeqRecord] | None = None,
+    output_dir: Path | None = None,
+    sample_name: str = "sample",
+    reporter: PipelineReporter | None = None,
+    custom_db_dir: Path | None = None,
+) -> int:
+    """Run DIAMOND blastp against MIBiG for all candidate BGCs and decorate RawBGC instances.
+
+    Returns:
+        int: Number of candidate BGCs annotated with MIBiG hits.
+    """
+    if not raw_bgcs:
+        return 0
+
+    try:
+        dmnd_path, fasta_path, clusters_path = find_mibig_database(custom_db_dir)
+    except FileNotFoundError as err:
+        if reporter:
+            reporter.warning(f"Skipping MIBiG BLAST: {err}")
+        return 0
+
+    clusters_dict = parse_mibig_clusters_txt(clusters_path)
+
+    # 1. Collect all CDS proteins across candidate BGCs
+    all_queries: list[tuple[str, str]] = []
+    bgc_id_map: dict[str, Any] = {}
+
+    for idx, bgc in enumerate(raw_bgcs):
+        tool_name = getattr(bgc, "tool_name", "tool")
+        orig_id = getattr(bgc, "original_id", f"bgc_{idx+1}")
+        bgc_key = f"{tool_name}_{orig_id}".replace(" ", "_")
+        bgc_id_map[bgc_key] = bgc
+
+        # If antiSMASH already has a verified top hit, we can preserve it
+        existing_hit = getattr(bgc, "mibig_top_hit", None)
+        if existing_hit and isinstance(existing_hit, dict) and existing_hit.get("accession"):
+            continue
+
+        queries = extract_bgc_cds_proteins(bgc_key, bgc, assembly_records)
+        all_queries.extend(queries)
+
+    if not all_queries:
+        return sum(1 for b in raw_bgcs if getattr(b, "mibig_top_hit", None))
+
+    if reporter:
+        reporter.progress(
+            f"Running antiSMASH KnownClusterBlast against MIBiG for {len(all_queries)} proteins across candidate BGCs..."
+        )
+
+    # 2. Write queries to temporary FASTA
+    with tempfile.NamedTemporaryFile("w", suffix=".faa", delete=False) as qf:
+        query_fasta = Path(qf.name)
+        for qid, seq in all_queries:
+            qf.write(f">{qid}\n{seq}\n")
+
+    try:
+        blast_hits = run_diamond_search(query_fasta, dmnd_path)
+        ranked_results = score_knownclusterblast_hits(blast_hits, clusters_dict)
+    finally:
+        if query_fasta.is_file():
+            query_fasta.unlink()
+
+    # 3. Decorate RawBGC instances
+    annotated_count = 0
+    all_summary_rows: list[dict[str, Any]] = []
+
+    for bgc_key, bgc in bgc_id_map.items():
+        ranking = ranked_results.get(bgc_key, [])
+        if ranking:
+            top_hit = ranking[0]
+            hit_payload = {
+                "accession": top_hit["accession"],
+                "description": top_hit["description"],
+                "cluster_type": top_hit["cluster_type"],
+                "similarity": top_hit["similarity"],
+                "matched_genes": top_hit["matched_genes"],
+                "bitscore": top_hit["bitscore"],
+                "evalue": top_hit["evalue"],
+            }
+            bgc.mibig_top_hit = hit_payload
+            bgc.metadata["mibig_hits"] = ranking[:10]
+            annotated_count += 1
+
+            all_summary_rows.append(
+                {
+                    "bgc_key": bgc_key,
+                    "tool": getattr(bgc, "tool_name", ""),
+                    "scaffold": getattr(bgc, "scaffold", ""),
+                    "start": getattr(bgc, "start", 0),
+                    "end": getattr(bgc, "end", 0),
+                    "top_mibig_accession": top_hit["accession"],
+                    "top_mibig_compound": top_hit["description"],
+                    "top_mibig_type": top_hit["cluster_type"],
+                    "similarity_percent": top_hit["similarity"],
+                    "matched_genes_count": top_hit["matched_genes_count"],
+                    "bitscore": top_hit["bitscore"],
+                    "evalue": top_hit["evalue"],
+                }
+            )
+
+    # 4. Save summary artifacts if output_dir provided
+    if output_dir:
+        out_p = Path(output_dir)
+        mibig_out_dir = out_p if ("mibig" in out_p.name.lower()) else out_p / "mibig_blast"
+        mibig_out_dir.mkdir(parents=True, exist_ok=True)
+
+        summary_tsv = mibig_out_dir / f"{sample_name}_mibig_blast.tsv"
+        with open(summary_tsv, "w", newline="", encoding="utf-8") as fh:
+            fieldnames = [
+                "bgc_key",
+                "tool",
+                "scaffold",
+                "start",
+                "end",
+                "top_mibig_accession",
+                "top_mibig_compound",
+                "top_mibig_type",
+                "similarity_percent",
+                "matched_genes_count",
+                "bitscore",
+                "evalue",
+            ]
+            writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+            writer.writeheader()
+            for row in all_summary_rows:
+                writer.writerow(row)
+
+        summary_json = mibig_out_dir / f"{sample_name}_mibig_blast.json"
+        with open(summary_json, "w", encoding="utf-8") as fh:
+            json.dump({"sample": sample_name, "bgcs": ranked_results}, fh, indent=2)
+
+    return annotated_count

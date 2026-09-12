@@ -35,6 +35,12 @@ if GENOMES:
         TARGETS.extend(expand("results/{sample}/icsbgc", sample=GENOMES))
     if "starfish" in STEP1_TOOLS:
         TARGETS.extend(expand("results/{sample}/starfish", sample=GENOMES))
+    if "mibig_blast" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/mibig_blast", sample=GENOMES))
+    if "bigscape" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/bigscape", sample=GENOMES))
+    if "consolidate" in STEP1_TOOLS or "consolidation" in STEP1_TOOLS:
+        TARGETS.extend(expand("results/{sample}/consolidated/fungi_bgc_consolidated.json", sample=GENOMES))
     if "corefinder" in STEP2_TOOLS:
         TARGETS.extend(expand("results/{sample}/corefinder", sample=GENOMES))
     if "annotate" in STEP2_TOOLS:

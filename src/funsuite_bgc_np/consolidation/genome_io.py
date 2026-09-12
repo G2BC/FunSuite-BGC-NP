@@ -509,6 +509,8 @@ def export_consolidated_genbank(
             reg_qualifiers["mibig_hit"] = [
                 f"{bgc.mibig_top_hit.get('accession')}: {bgc.mibig_top_hit.get('description')}"
             ]
+        if bgc.gcf_id:
+            reg_qualifiers["gcf_id"] = [bgc.gcf_id]
         if bgc.mobilome.is_starship_linked:
             reg_qualifiers["starship_linked"] = ["true"]
             reg_qualifiers["starship_element"] = [bgc.mobilome.element_id or ""]
