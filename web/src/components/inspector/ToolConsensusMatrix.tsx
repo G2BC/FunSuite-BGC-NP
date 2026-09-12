@@ -1,82 +1,91 @@
 import React from 'react';
-import { Layers, CheckCircle2 } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
-import { TOOL_COLORS } from '../../utils/colorScales';
+import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
 
 export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const preds = bgc.tool_predictions || [];
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-cyan-400" />
-          <h4 className="text-sm font-semibold text-slate-200">Ensemble Tool Consensus Breakdown</h4>
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 sm:p-6 shadow-sm dark:shadow-lg backdrop-blur-xs space-y-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-cyan-500/10 dark:bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center">
+            <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          </div>
+          <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Ensemble Tool Consensus Breakdown
+          </h4>
         </div>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
           {preds.length} raw prediction interval{preds.length > 1 ? 's' : ''} contributed to consensus
         </span>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-slate-800 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-              <th className="pb-2.5 pl-2">Tool Name</th>
-              <th className="pb-2.5">Original Cluster ID</th>
-              <th className="pb-2.5">Detected Class</th>
-              <th className="pb-2.5">Predicted Coordinates</th>
-              <th className="pb-2.5">Length</th>
-              <th className="pb-2.5">Confidence Score</th>
-              <th className="pb-2.5">Agreement with Consensus</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
+              <th className="pb-3 pl-2">Tool Name</th>
+              <th className="pb-3">Original Cluster ID</th>
+              <th className="pb-3">Detected Class</th>
+              <th className="pb-3">Predicted Coordinates</th>
+              <th className="pb-3">Length</th>
+              <th className="pb-3">Confidence Score</th>
+              <th className="pb-3">Agreement with Consensus</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {preds.map((p, idx) => {
-              const toolColor = TOOL_COLORS[p.tool_name] || '#38bdf8';
+              const displayName = formatToolDisplayName(p.tool_name);
+              const toolColor = TOOL_COLORS[displayName] || TOOL_COLORS[p.tool_name] || '#38bdf8';
               const pSpan = Math.abs(p.end - p.start + 1);
               const maxSpan = Math.abs(bgc.max_end - bgc.max_start + 1);
-              const overlapPct = Math.round((Math.min(p.end, bgc.max_end) - Math.max(p.start, bgc.max_start)) / maxSpan * 100);
+              const overlapPct = Math.round(
+                ((Math.min(p.end, bgc.max_end) - Math.max(p.start, bgc.max_start)) / maxSpan) * 100
+              );
 
               return (
-                <tr key={idx} className="hover:bg-dark-800/50 transition-colors">
+                <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-dark-800/50 transition-colors">
                   <td className="py-3 pl-2">
-                    <div className="flex items-center gap-2 font-medium text-slate-200">
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: toolColor }} />
-                      <span>{p.tool_name}</span>
+                    <div className="flex items-center gap-2.5 font-medium text-slate-800 dark:text-slate-200">
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: toolColor }} />
+                      <span className="font-semibold">{displayName}</span>
                     </div>
                   </td>
-                  <td className="py-3 font-mono text-slate-300 text-[11px]">
+                  <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {p.original_id}
                   </td>
                   <td className="py-3">
-                    <span className="px-2 py-0.5 rounded bg-dark-800 border border-slate-700 text-slate-300 font-medium">
+                    <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-xs">
                       {p.raw_class}
                     </span>
                   </td>
-                  <td className="py-3 font-mono text-slate-300 text-[11px]">
+                  <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {formatCoords(p.start, p.end)}
                   </td>
-                  <td className="py-3 font-mono text-cyan-400">
+                  <td className="py-3 font-mono text-cyan-600 dark:text-cyan-400 font-medium text-xs">
                     {formatBp(pSpan)}
                   </td>
-                  <td className="py-3 font-mono">
+                  <td className="py-3 font-mono text-xs">
                     {p.score !== undefined && p.score !== null ? (
-                      <span className="text-emerald-400 font-bold">{p.score.toFixed(3)}</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">{p.score.toFixed(3)}</span>
                     ) : (
-                      <span className="text-slate-500 italic">Rule-based</span>
+                      <span className="text-slate-400 italic">Rule-based</span>
                     )}
                   </td>
                   <td className="py-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-16 bg-dark-950 h-1.5 rounded-full overflow-hidden border border-slate-800">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
                         <div
                           className="h-full bg-cyan-500 rounded-full"
                           style={{ width: `${Math.max(10, overlapPct)}%` }}
                         />
                       </div>
-                      <span className="text-[11px] font-mono text-slate-400">{overlapPct}% span</span>
+                      <span className="text-xs font-mono text-slate-500 dark:text-slate-400 font-medium">
+                        {overlapPct}% span
+                      </span>
                     </div>
                   </td>
                 </tr>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0891b2" />
+      <stop offset="50%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#9333ea" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded Base -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bgGrad)" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.5" />
+  <!-- Stylized DNA Helix / Bio Motif -->
+  <g fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Outer Strand 1 -->
+    <path d="M19 14 C 27 18, 37 26, 45 32 C 37 38, 27 46, 19 50" stroke-opacity="0.95" />
+    <!-- Outer Strand 2 -->
+    <path d="M45 14 C 37 18, 27 26, 19 32 C 27 38, 37 46, 45 50" stroke-opacity="0.95" />
+    <!-- Rungs / Base Pairs -->
+    <line x1="22" y1="16" x2="42" y2="16" stroke-width="2.5" stroke-opacity="0.75" />
+    <line x1="25" y1="23" x2="39" y2="23" stroke-width="2.5" stroke-opacity="0.8" />
+    <circle cx="32" cy="32" r="3" fill="#ffffff" stroke="none" />
+    <line x1="25" y1="41" x2="39" y2="41" stroke-width="2.5" stroke-opacity="0.8" />
+    <line x1="22" y1="48" x2="42" y2="48" stroke-width="2.5" stroke-opacity="0.75" />
+  </g>
+</svg>

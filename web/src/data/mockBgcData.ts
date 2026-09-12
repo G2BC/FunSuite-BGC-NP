@@ -5,7 +5,7 @@ export const MOCK_REPORT_FOR_TESTS: ConsolidatedSampleReport = {
   assembly_id: 'Palbidus_v1',
   created_at: new Date().toISOString(),
   tools_detected: [
-    'antiSMASH_8',
+    'antiSMASH',
     'CoreFinder',
     'f-BGM',
     'TOUCAN',
@@ -74,7 +74,7 @@ export const MOCK_REPORT_FOR_TESTS: ConsolidatedSampleReport = {
         cargo_genes: ['GENE_PKS_01', 'GENE_NRPS_02', 'GENE_P450_03'],
       },
       tool_predictions: [
-        { tool_name: 'antiSMASH_8', original_id: 'region01', raw_class: 't1pks-nrps', start: 452000, end: 525000, score: 0.98 },
+        { tool_name: 'antiSMASH', original_id: 'region01', raw_class: 't1pks-nrps', start: 452000, end: 525000, score: 0.98 },
         { tool_name: 'CoreFinder', original_id: 'CF_BGC_01', raw_class: 'Hybrid PKS-NRPS', start: 450200, end: 526000, score: 0.96 },
         { tool_name: 'f-BGM', original_id: 'fBGM_14', raw_class: 'hybrid', start: 453000, end: 528700, score: 0.92 },
         { tool_name: 'TOUCAN', original_id: 'TUC_02', raw_class: 'PKS-NRPS', start: 450500, end: 523000, score: 0.89 },
@@ -227,7 +227,7 @@ export const MOCK_REPORT_FOR_TESTS: ConsolidatedSampleReport = {
         distance_to_bgc: -1,
       },
       tool_predictions: [
-        { tool_name: 'antiSMASH_8', original_id: 'region01', raw_class: 'terpene', start: 12000, end: 45500, score: 0.91 },
+        { tool_name: 'antiSMASH', original_id: 'region01', raw_class: 'terpene', start: 12000, end: 45500, score: 0.91 },
         { tool_name: 'CoreFinder', original_id: 'CF_BGC_04', raw_class: 'Terpene', start: 18000, end: 39000, score: 0.94 },
         { tool_name: 'f-BGM', original_id: 'fBGM_42', raw_class: 'terpene', start: 15000, end: 42000, score: 0.88 },
         { tool_name: 'CASSIS', original_id: 'CAS_04', raw_class: 'co-regulated', start: 18500, end: 38300, score: 0.96 },

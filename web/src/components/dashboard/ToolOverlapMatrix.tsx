@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { TOOL_COLORS } from '../../utils/colorScales';
+import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -11,7 +11,7 @@ export const ToolOverlapMatrix: React.FC = () => {
 
   // Actual pipeline tools detected in sample or across consolidated results
   const standardTools = [
-    'antiSMASH_8',
+    'antiSMASH',
     'CoreFinder',
     'f-BGM',
     'TOUCAN',
@@ -24,16 +24,7 @@ export const ToolOverlapMatrix: React.FC = () => {
 
   // Map tool variants to canonical display
   const canonicalToolName = (raw: string) => {
-    if (raw.toLowerCase().includes('antismash')) return 'antiSMASH_8';
-    if (raw.toLowerCase().includes('corefinder')) return 'CoreFinder';
-    if (raw.toLowerCase().includes('f-bgm') || raw.toLowerCase().includes('fbgm')) return 'f-BGM';
-    if (raw.toLowerCase().includes('toucan')) return 'TOUCAN';
-    if (raw.toLowerCase().includes('funbgcex')) return 'FunBGCeX';
-    if (raw.toLowerCase().includes('smips')) return 'SMIPS';
-    if (raw.toLowerCase().includes('cassis')) return 'CASSIS';
-    if (raw.toLowerCase().includes('icsbgc')) return 'ICSBGC';
-    if (raw.toLowerCase().includes('starfish') || raw.toLowerCase().includes('starship')) return 'starfish';
-    return raw;
+    return formatToolDisplayName(raw);
   };
 
   // Calculate per-tool detection count
@@ -63,31 +54,48 @@ export const ToolOverlapMatrix: React.FC = () => {
     comboCounts[key].count += 1;
   }
 
-  // Top combinations sorted by count descending
   const topCombos = Object.values(comboCounts)
     .sort((a, b) => b.count - a.count)
-    .slice(0, 10);
+    .slice(0, 12);
 
-  // Dimensions for UpSet / matrix layout
-  const width = 680;
-  const height = 300;
-  const leftMargin = 120;
-  const topMargin = 100;
-  const colWidth = Math.max(36, Math.min(50, (width - leftMargin - 40) / Math.max(1, topCombos.length)));
-  const rowHeight = 22;
-  const maxBarHeight = 70;
   const maxComboCount = Math.max(1, ...topCombos.map((c) => c.count));
 
+  // Layout geometry
+  const leftMargin = 140;
+  const topMargin = 95;
+  const colWidth = 38;
+  const rowHeight = 24;
+  const maxBarHeight = 65;
+
+  const width = Math.max(500, leftMargin + topCombos.length * colWidth + 25);
+  const height = topMargin + displayTools.length * rowHeight + 35;
+
+  const exportLegend = displayTools.map((t) => ({
+    label: t,
+    color: TOOL_COLORS[t] || '#06b6d4',
+    badge: toolCounts[t] || 0,
+  }));
+
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-200">Multi-Tool Consensus Overlap Matrix</h3>
-          <p className="text-xs text-slate-400">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Multi-Tool Consensus Overlap Matrix
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Ensemble prediction intersections across {displayTools.length} active mining tools
           </p>
         </div>
-        <ExportButton targetRef={svgRef} filename="consensus_overlap_matrix" size="sm" />
+        <ExportButton
+          targetRef={svgRef}
+          filename="consensus_overlap_matrix"
+          size="sm"
+          title="Multi-Tool Consensus Overlap Matrix"
+          subtitle={`Ensemble prediction intersections across ${displayTools.length} mining tools`}
+          metadata="FungiBGC-View UpSet Matrix"
+          legend={exportLegend}
+        />
       </div>
 
       <div className="overflow-x-auto">
@@ -96,7 +104,7 @@ export const ToolOverlapMatrix: React.FC = () => {
           width={width}
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          className="min-w-full font-sans select-none"
+          className="min-w-full font-sans select-none overflow-visible"
         >
           {/* Top Bar Chart (Frequency of each intersection combination) */}
           <g>
@@ -122,7 +130,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     x={x}
                     y={y - 4}
                     textAnchor="middle"
-                    className="fill-slate-300 font-mono text-[10px] font-semibold"
+                    className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
                   >
                     {combo.count}
                   </text>
@@ -140,82 +148,93 @@ export const ToolOverlapMatrix: React.FC = () => {
 
               return (
                 <g key={tool}>
+                  {/* Tool Dot Swatch */}
+                  <circle cx={14} cy={y} r={4.5} fill={toolColor} />
                   {/* Tool Label */}
-                  <circle cx={14} cy={y} r={4} fill={toolColor} />
                   <text
-                    x={24}
-                    y={y + 3.5}
-                    className="fill-slate-300 font-medium text-xs text-left"
+                    x={26}
+                    y={y + 4}
+                    className="fill-slate-800 dark:fill-slate-200 font-semibold text-xs text-left"
                   >
                     {tool}
                   </text>
                   {/* Tool Total Count Pill */}
                   <text
                     x={leftMargin - 12}
-                    y={y + 3.5}
+                    y={y + 4}
                     textAnchor="end"
-                    className="fill-slate-400 font-mono text-[11px]"
+                    className="fill-slate-500 dark:fill-slate-400 font-mono text-xs font-medium"
                   >
                     {count}
                   </text>
-                  {/* Alternating Row background */}
-                  <line
-                    x1={leftMargin - 8}
-                    y1={y}
-                    x2={leftMargin + topCombos.length * colWidth}
-                    y2={y}
-                    stroke="#1e293b"
-                    strokeWidth={1}
-                    strokeDasharray="2 2"
-                  />
                 </g>
               );
             })}
           </g>
 
-          {/* Matrix Dots & Connecting Lines */}
+          {/* Horizontal Row Striping Gridlines */}
           <g>
-            {topCombos.map((combo, colIdx) => {
-              const x = leftMargin + colIdx * colWidth + colWidth / 2;
-              const toolIndices = combo.tools
+            {displayTools.map((_, rIdx) => {
+              const y = topMargin + rIdx * rowHeight;
+              return (
+                <line
+                  key={rIdx}
+                  x1={leftMargin}
+                  y1={y + rowHeight / 2}
+                  x2={leftMargin + topCombos.length * colWidth}
+                  y2={y + rowHeight / 2}
+                  stroke="#cbd5e1"
+                  className="stroke-slate-200 dark:stroke-slate-800"
+                  strokeWidth={1}
+                />
+              );
+            })}
+          </g>
+
+          {/* Intersection Matrix: Connected Dots */}
+          <g>
+            {topCombos.map((combo, cIdx) => {
+              const colX = leftMargin + cIdx * colWidth + colWidth / 2;
+              const activeRowIndices = combo.tools
                 .map((t) => displayTools.indexOf(t))
-                .filter((idx) => idx !== -1)
+                .filter((i) => i !== -1)
                 .sort((a, b) => a - b);
 
-              if (toolIndices.length === 0) return null;
+              if (activeRowIndices.length === 0) return null;
 
-              const minY = topMargin + toolIndices[0] * rowHeight + rowHeight / 2;
-              const maxY = topMargin + toolIndices[toolIndices.length - 1] * rowHeight + rowHeight / 2;
+              const minY = topMargin + activeRowIndices[0] * rowHeight + rowHeight / 2;
+              const maxY = topMargin + activeRowIndices[activeRowIndices.length - 1] * rowHeight + rowHeight / 2;
 
               return (
-                <g key={colIdx}>
+                <g key={cIdx}>
                   {/* Vertical connecting line */}
-                  {toolIndices.length > 1 && (
+                  {activeRowIndices.length > 1 && (
                     <line
-                      x1={x}
+                      x1={colX}
                       y1={minY}
-                      x2={x}
+                      x2={colX}
                       y2={maxY}
                       stroke="#06b6d4"
                       strokeWidth={3}
-                      strokeOpacity={0.8}
+                      strokeLinecap="round"
                     />
                   )}
 
-                  {/* Grid Dots */}
+                  {/* All dots for this combination */}
                   {displayTools.map((tool, rIdx) => {
-                    const y = topMargin + rIdx * rowHeight + rowHeight / 2;
+                    const rowY = topMargin + rIdx * rowHeight + rowHeight / 2;
                     const isActive = combo.tools.includes(tool);
 
                     return (
                       <circle
                         key={tool}
-                        cx={x}
-                        cy={y}
+                        cx={colX}
+                        cy={rowY}
                         r={isActive ? 6 : 3.5}
-                        fill={isActive ? '#06b6d4' : '#1e293b'}
-                        stroke={isActive ? '#ffffff' : '#334155'}
-                        strokeWidth={isActive ? 1.5 : 1}
+                        fill={isActive ? '#06b6d4' : '#94a3b8'}
+                        className={isActive ? 'fill-cyan-500' : 'fill-slate-300 dark:fill-slate-700'}
+                        stroke={isActive ? '#ffffff' : 'none'}
+                        strokeWidth={isActive ? 1.5 : 0}
                       />
                     );
                   })}
@@ -224,6 +243,26 @@ export const ToolOverlapMatrix: React.FC = () => {
             })}
           </g>
         </svg>
+      </div>
+
+      <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-4">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <span>High Agreement (&ge;3 tools)</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+            <span>2-tool agreement</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+            <span>Single tool</span>
+          </span>
+        </div>
+        <span className="text-xs font-mono">
+          Top {topCombos.length} of {Object.keys(comboCounts).length} patterns
+        </span>
       </div>
     </div>
   );

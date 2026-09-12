@@ -118,21 +118,35 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             <span>Starship Mobilome Overlay ({starshipCount})</span>
           </button>
 
-          <ExportButton targetRef={svgRef} filename="gcf_mobilome_network" size="sm" />
+          <ExportButton
+            targetRef={svgRef}
+            filename="gcf_mobilome_network"
+            size="sm"
+            title="Gene Cluster Family (GCF) & Mobilome Dispersal Network"
+            subtitle={`BiG-SCAPE GCF network with starfish transposon co-localization • ${nodes.length} nodes, ${edges.length} edges`}
+            metadata="FungiBGC-View Network"
+            legend={[
+              { label: 'PKS Clusters', color: '#6366f1' },
+              { label: 'NRPS Clusters', color: '#8b5cf6' },
+              { label: 'Hybrid Clusters', color: '#ec4899' },
+              { label: 'Terpene Clusters', color: '#10b981' },
+              { label: 'Starship-linked GCF', color: '#f59e0b' },
+            ]}
+          />
         </div>
       </div>
 
       {/* Main Network Canvas */}
-      <div className="relative overflow-hidden rounded-xl bg-dark-950 border border-slate-800 p-2">
+      <div className="relative overflow-hidden rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2">
         <svg
           ref={svgRef}
           width="100%"
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          className="select-none font-sans"
+          className="select-none font-sans overflow-visible"
         >
           {/* Background */}
-          <rect x={0} y={0} width={width} height={height} fill="#06090e" />
+          <rect x={0} y={0} width={width} height={height} className="fill-white dark:fill-[#06090e]" />
 
           {/* Edges */}
           <g>
@@ -208,7 +222,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                       x={node.x}
                       y={node.y - r - 6}
                       textAnchor="middle"
-                      className="fill-cyan-300 font-mono text-[10px] font-bold"
+                      className="fill-cyan-600 dark:fill-cyan-300 font-mono text-xs font-bold"
                     >
                       {node.label || node.id}
                     </text>

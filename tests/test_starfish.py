@@ -405,7 +405,7 @@ def test_run_starfish_on_real_genome(tmp_path: Path) -> None:
     )
 
     assert result_path.is_dir()
-    sample_res = out_dir / "GCF_000002655.1"
+    sample_res = result_path
     assert (sample_res / "starfish_elements.gff3").is_file()
     assert (sample_res / "starfish_elements.tsv").is_file()
     assert (sample_res / "starfish_summary.json").is_file()

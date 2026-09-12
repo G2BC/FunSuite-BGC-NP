@@ -78,15 +78,38 @@ export const CLASS_COLORS: Record<string, string> = {
 export const TOOL_COLORS: Record<string, string> = {
   antiSMASH: '#3b82f6',
   antiSMASH_8: '#3b82f6',
+  antismash: '#3b82f6',
   CoreFinder: '#8b5cf6',
+  corefinder: '#8b5cf6',
   'f-BGM': '#06b6d4',
+  fbgm: '#06b6d4',
   TOUCAN: '#10b981',
+  toucan: '#10b981',
   FunBGCeX: '#f59e0b',
+  funbgcex: '#f59e0b',
   SMIPS: '#ec4899',
+  smips: '#ec4899',
   CASSIS: '#f43f5e',
+  cassis: '#f43f5e',
   ICSBGC: '#eab308',
+  icsbgc: '#eab308',
   starfish: '#e11d48',
 };
+
+export function formatToolDisplayName(tool: string): string {
+  if (!tool) return '';
+  const lower = tool.toLowerCase().trim();
+  if (lower.startsWith('antismash')) return 'antiSMASH';
+  if (lower === 'corefinder') return 'CoreFinder';
+  if (lower === 'fbgm' || lower === 'f-bgm') return 'f-BGM';
+  if (lower === 'toucan') return 'TOUCAN';
+  if (lower === 'funbgcex') return 'FunBGCeX';
+  if (lower === 'smips') return 'SMIPS';
+  if (lower === 'cassis') return 'CASSIS';
+  if (lower === 'icsbgc') return 'ICSBGC';
+  if (lower === 'starfish') return 'starfish';
+  return tool;
+}
 
 export const TIER_CONFIG: Record<string, { badgeBg: string; text: string; border: string }> = {
   High: {

@@ -26,19 +26,19 @@ export const StarshipBadge: React.FC<StarshipBadgeProps> = ({
     <span
       className={`inline-flex items-center gap-1.5 font-medium rounded-full border transition-all duration-300 ${
         isSmall
-          ? 'px-2 py-0.5 text-[11px]'
+          ? 'px-2.5 py-0.5 text-xs'
           : isLarge
           ? 'px-3.5 py-1 text-sm'
           : 'px-2.5 py-0.5 text-xs'
-      } bg-gradient-to-r from-amber-500/15 via-purple-500/15 to-amber-500/15 border-amber-500/40 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.2)]`}
+      } bg-gradient-to-r from-amber-500/15 via-purple-500/15 to-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300 shadow-xs`}
       title={`Starship Mobilome Element: ${mobilome.element_id || 'Linked'} | Captain: ${mobilome.captain_gene || 'Recombinase'} | Distance: ${mobilome.distance_to_bgc} bp`}
     >
-      <Sparkles className={`${isSmall ? 'w-3 h-3' : isLarge ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-amber-400 animate-pulse`} />
+      <Sparkles className={`${isSmall ? 'w-3 h-3' : isLarge ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-amber-500 dark:text-amber-400 animate-pulse`} />
       <span className="font-semibold tracking-wide">
         Starship: {mobilome.element_id || 'Active'}
       </span>
       {showDetails && mobilome.captain_gene && (
-        <span className="text-purple-300 opacity-90 hidden sm:inline">
+        <span className="text-purple-700 dark:text-purple-300 opacity-90 hidden sm:inline">
           | Cap: {mobilome.captain_gene}
         </span>
       )}

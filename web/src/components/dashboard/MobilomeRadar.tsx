@@ -8,45 +8,38 @@ export const MobilomeRadar: React.FC = () => {
   const svgRef = useRef<SVGSVGElement>(null);
 
   const bgcs = report.bgcs || [];
-  const classes = ['Hybrid PKS-NRPS', 'PKS', 'NRPS', 'Terpene', 'RiPP', 'Other'];
 
-  // Count how many BGCs in each class are Starship-associated vs total
+  // Count starship-associated clusters per class
   const starshipCounts: Record<string, number> = {};
   const totalCounts: Record<string, number> = {};
 
-  classes.forEach((c) => {
-    starshipCounts[c] = 0;
-    totalCounts[c] = 0;
-  });
-
-  bgcs.forEach((b) => {
-    const cls = classes.includes(b.consensus_class) ? b.consensus_class : 'Other';
+  for (const b of bgcs) {
+    const cls = b.consensus_class || 'Other';
     totalCounts[cls] = (totalCounts[cls] || 0) + 1;
-    if (b.mobilome && b.mobilome.is_starship_linked) {
+    if (b.mobilome?.is_starship_linked) {
       starshipCounts[cls] = (starshipCounts[cls] || 0) + 1;
     }
-  });
+  }
 
-  // Calculate percentages (or absolute counts)
-  const maxVal = Math.max(1, ...classes.map((c) => starshipCounts[c] || 0));
+  const classes = Object.keys(totalCounts).slice(0, 6);
+  if (classes.length === 0) classes.push('PKS', 'NRPS', 'Terpene', 'RiPP');
 
-  const size = 300;
+  const size = 260;
   const center = size / 2;
-  const radius = 95;
-  const levels = 3;
-
-  // Compute vertices
+  const radius = 85;
+  const levels = 4;
   const angleStep = (2 * Math.PI) / classes.length;
-  const getCoordinates = (index: number, val: number) => {
+
+  const maxVal = Math.max(1, ...Object.values(starshipCounts));
+
+  const getCoordinates = (index: number, value: number) => {
     const angle = index * angleStep - Math.PI / 2;
-    const r = (val / maxVal) * radius;
-    return {
-      x: center + r * Math.cos(angle),
-      y: center + r * Math.sin(angle),
-    };
+    const r = (value / maxVal) * radius;
+    const x = center + r * Math.cos(angle);
+    const y = center + r * Math.sin(angle);
+    return { x, y };
   };
 
-  // Data polygon points
   const points = classes
     .map((c, i) => {
       const val = starshipCounts[c] || 0;
@@ -55,16 +48,31 @@ export const MobilomeRadar: React.FC = () => {
     })
     .join(' ');
 
+  const exportLegend = [
+    { label: 'Starship-linked BGCs', color: '#f59e0b', badge: Object.values(starshipCounts).reduce((a, b) => a + b, 0) },
+    { label: 'Unlinked BGCs', color: '#64748b' },
+  ];
+
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-slate-200">Starship Mobilome Radar</h3>
+          <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Starship Mobilome Radar
+          </h3>
         </div>
-        <ExportButton targetRef={svgRef} filename="starship_association_radar" size="sm" />
+        <ExportButton
+          targetRef={svgRef}
+          filename="starship_association_radar"
+          size="sm"
+          title="Starship Mobilome Association Radar"
+          subtitle="BGC classes located inside or within 50 kb of Starfish mobile elements"
+          metadata="FungiBGC-View Mobilome"
+          legend={exportLegend}
+        />
       </div>
-      <p className="text-xs text-slate-400 mb-3">
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
         BGC classes located inside or within 50 kb of Starfish mobile elements
       </p>
 
@@ -93,7 +101,8 @@ export const MobilomeRadar: React.FC = () => {
                 key={l}
                 points={ringPoints}
                 fill="none"
-                stroke="#1e293b"
+                stroke="#cbd5e1"
+                className="stroke-slate-200 dark:stroke-slate-800"
                 strokeWidth={1}
                 strokeDasharray="3 3"
               />
@@ -112,7 +121,8 @@ export const MobilomeRadar: React.FC = () => {
                 y1={center}
                 x2={x2}
                 y2={y2}
-                stroke="#334155"
+                stroke="#cbd5e1"
+                className="stroke-slate-300 dark:stroke-slate-700"
                 strokeWidth={1}
               />
             );
@@ -124,7 +134,7 @@ export const MobilomeRadar: React.FC = () => {
             fill="rgba(245, 158, 11, 0.25)"
             stroke="#f59e0b"
             strokeWidth={2}
-            className="filter drop-shadow-[0_0_10px_rgba(245,158,11,0.4)]"
+            className="filter drop-shadow-md"
           />
 
           {/* Data Points */}
@@ -136,9 +146,9 @@ export const MobilomeRadar: React.FC = () => {
                 key={c}
                 cx={x}
                 cy={y}
-                r={val > 0 ? 4.5 : 2}
+                r={val > 0 ? 5 : 2.5}
                 fill={val > 0 ? '#fbbf24' : '#64748b'}
-                stroke="#0a0f18"
+                stroke="#ffffff"
                 strokeWidth={1.5}
               />
             );
@@ -160,7 +170,7 @@ export const MobilomeRadar: React.FC = () => {
                 y={y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="fill-slate-300 font-sans text-[10px] font-medium"
+                className="fill-slate-700 dark:fill-slate-300 font-sans text-xs font-semibold"
               >
                 {c} ({val}/{total})
               </text>

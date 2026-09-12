@@ -1,24 +1,37 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Copy, Check, Download, FileJson } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Sparkles,
+  Copy,
+  Check,
+  FileJson,
+  Layers,
+} from 'lucide-react';
+import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { StarshipBadge } from '../common/StarshipBadge';
-import { formatCoords, formatBp } from '../../utils/coordinateMath';
-import { ConsolidatedBGC } from '../../types/bgc';
+import { formatBp } from '../../utils/coordinateMath';
 import { useBgcData } from '../../context/BgcDataContext';
 
-export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ onInspectBgc }) => {
-  const { filteredBgcs } = useBgcData();
+interface BgcDataGridProps {
+  bgcs?: ConsolidatedBGC[];
+  onInspectBgc: (bgcId: string) => void;
+}
+
+export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) => {
+  const { filteredBgcs, report } = useBgcData();
+  const effectiveBgcs = bgcs || filteredBgcs || report.bgcs || [];
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState<number>(1);
   const pageSize = 15;
 
-  const totalPages = Math.ceil(filteredBgcs.length / pageSize) || 1;
-  const paginatedBgcs = filteredBgcs.slice((page - 1) * pageSize, page * pageSize);
+  const totalPages = Math.ceil(effectiveBgcs.length / pageSize);
+  const paginatedBgcs = effectiveBgcs.slice((page - 1) * pageSize, page * pageSize);
 
   const handleCopyCoords = (bgc: ConsolidatedBGC, e: React.MouseEvent) => {
     e.stopPropagation();
-    const str = `${bgc.scaffold}:${bgc.max_start}-${bgc.max_end}`;
-    navigator.clipboard.writeText(str);
+    const coordStr = `${bgc.scaffold}:${bgc.max_start}-${bgc.max_end}`;
+    navigator.clipboard.writeText(coordStr);
     setCopiedId(bgc.consolidated_id);
     setTimeout(() => setCopiedId(null), 1500);
   };
@@ -35,23 +48,23 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 shadow-lg backdrop-blur-sm overflow-hidden flex flex-col">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 shadow-sm dark:shadow-lg backdrop-blur-xs overflow-hidden flex flex-col">
       <div className="overflow-x-auto flex-1">
-        <table className="w-full text-left text-xs">
+        <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-slate-800 bg-dark-950/60 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-              <th className="py-3 pl-4">Cluster ID</th>
-              <th className="py-3">Biosynthetic Class</th>
-              <th className="py-3">Coordinates & Length</th>
-              <th className="py-3">Consensus Tier</th>
-              <th className="py-3">Starship Mobilome</th>
-              <th className="py-3">CASSIS Refinement</th>
-              <th className="py-3">Top MIBiG Hit</th>
-              <th className="py-3">GCF ID</th>
-              <th className="py-3 text-right pr-4">Actions</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
+              <th className="py-3.5 pl-4">Cluster ID</th>
+              <th className="py-3.5">Biosynthetic Class</th>
+              <th className="py-3.5">Coordinates & Length</th>
+              <th className="py-3.5">Consensus Tier</th>
+              <th className="py-3.5">Starship Mobilome</th>
+              <th className="py-3.5">CASSIS Refinement</th>
+              <th className="py-3.5">Top MIBiG Hit</th>
+              <th className="py-3.5">GCF ID</th>
+              <th className="py-3.5 text-right pr-4">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {paginatedBgcs.length === 0 ? (
               <tr>
                 <td colSpan={9} className="py-12 text-center text-slate-400 italic">
@@ -68,26 +81,26 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
                   <tr
                     key={bgc.consolidated_id}
                     onClick={() => onInspectBgc(bgc.consolidated_id)}
-                    className="hover:bg-dark-800/60 transition-colors group cursor-pointer"
+                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer"
                   >
                     {/* Cluster ID */}
-                    <td className="py-3.5 pl-4 font-mono font-medium text-cyan-300 group-hover:underline whitespace-nowrap">
+                    <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-600 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
                       {bgc.consolidated_id}
                     </td>
 
                     {/* Class */}
                     <td className="py-3.5 whitespace-nowrap">
-                      <span className="px-2.5 py-0.5 rounded-md bg-dark-800 border border-slate-700 text-slate-200 font-medium">
+                      <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-xs">
                         {bgc.consensus_class}
                       </span>
                     </td>
 
                     {/* Coordinates */}
-                    <td className="py-3.5 text-slate-300 font-mono text-[11px] whitespace-nowrap">
-                      <div className="font-semibold text-slate-200">{bgc.scaffold}</div>
-                      <div className="text-slate-400">
+                    <td className="py-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs whitespace-nowrap">
+                      <div className="font-semibold text-slate-900 dark:text-slate-200">{bgc.scaffold}</div>
+                      <div className="text-slate-500 dark:text-slate-400">
                         {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp{' '}
-                        <span className="text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
+                        <span className="text-cyan-600 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
                       </div>
                     </td>
 
@@ -102,43 +115,45 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
                     </td>
 
                     {/* CASSIS Refinement */}
-                    <td className="py-3.5 whitespace-nowrap font-mono text-[11px]">
+                    <td className="py-3.5 whitespace-nowrap font-mono text-xs">
                       {bgc.cassis_boundaries ? (
                         <span
-                          className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
+                          className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20 font-medium"
                           title={`Refined co-regulated island: ${bgc.cassis_boundaries[0].toLocaleString()} - ${bgc.cassis_boundaries[1].toLocaleString()} bp`}
                         >
                           Refined [{formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
                         </span>
                       ) : (
-                        <span className="text-slate-500 italic">Default</span>
+                        <span className="text-slate-400 dark:text-slate-500 italic">Default</span>
                       )}
                     </td>
 
                     {/* MIBiG Hit */}
-                    <td className="py-3.5 max-w-xs">
+                    <td className="py-3.5 max-w-xs text-xs">
                       {bgc.mibig_top_hit ? (
                         <div className="space-y-1">
-                          <div className="text-slate-200 font-medium truncate">
+                          <div className="text-slate-800 dark:text-slate-200 font-medium truncate">
                             {bgc.mibig_top_hit.compound || bgc.mibig_top_hit.description}
                           </div>
                           <div className="flex items-center gap-2">
-                            <div className="w-16 bg-dark-950 h-1.5 rounded-full overflow-hidden border border-slate-800">
+                            <div className="w-16 bg-slate-200 dark:bg-dark-950 h-1.5 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
                               <div
                                 className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
                                 style={{ width: `${sim}%` }}
                               />
                             </div>
-                            <span className="font-mono text-[10px] text-slate-400">{sim}%</span>
+                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 font-medium">
+                              {sim}%
+                            </span>
                           </div>
                         </div>
                       ) : (
-                        <span className="text-slate-500 italic">Novel candidate</span>
+                        <span className="text-slate-400 dark:text-slate-500 italic">Novel candidate</span>
                       )}
                     </td>
 
                     {/* GCF ID */}
-                    <td className="py-3.5 font-mono text-slate-400 whitespace-nowrap">
+                    <td className="py-3.5 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap text-xs">
                       {bgc.gcf_id || 'GCF_Unclustered'}
                     </td>
 
@@ -147,15 +162,15 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
                       <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={(e) => handleCopyCoords(bgc, e)}
-                          className="p-1.5 rounded-lg bg-dark-800 border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 transition-colors"
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors cursor-pointer"
                           title="Copy genomic coordinates"
                         >
-                          {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
 
                         <button
                           onClick={(e) => handleExportClusterJson(bgc, e)}
-                          className="p-1.5 rounded-lg bg-dark-800 border border-slate-700 text-slate-300 hover:text-purple-400 hover:border-purple-500/40 transition-colors"
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer"
                           title="Export cluster JSON"
                         >
                           <FileJson className="w-3.5 h-3.5" />
@@ -163,7 +178,7 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
 
                         <button
                           onClick={() => onInspectBgc(bgc.consolidated_id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
@@ -180,23 +195,23 @@ export const BgcDataGrid: React.FC<{ onInspectBgc: (id: string) => void }> = ({ 
 
       {/* Pagination Footer */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800/80 bg-dark-950/40 text-xs text-slate-400">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-dark-950/40 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            Page <span className="text-slate-200 font-bold">{page}</span> of{' '}
-            <span className="text-slate-200 font-bold">{totalPages}</span>
+            Page <span className="text-slate-900 dark:text-slate-200 font-bold">{page}</span> of{' '}
+            <span className="text-slate-900 dark:text-slate-200 font-bold">{totalPages}</span>
           </div>
           <div className="flex items-center gap-1">
             <button
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-700 bg-dark-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-dark-750"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer"
             >
               Previous
             </button>
             <button
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-700 bg-dark-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-dark-750"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer"
             >
               Next
             </button>

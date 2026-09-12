@@ -62,27 +62,39 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             <span>MIBiG Entry</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
-          <ExportButton targetRef={svgRef} filename={`${bgc.consolidated_id}_synteny`} size="sm" />
+          <ExportButton
+            targetRef={svgRef}
+            filename={`${bgc.consolidated_id}_synteny`}
+            size="sm"
+            title={`KnownClusterBlast Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
+            subtitle={`Synteny Identity: ${hit.similarity}% • ${hit.description || 'MIBiG reference cluster alignment'}`}
+            metadata="FungiBGC-View Synteny"
+            legend={[
+              { label: 'Query Gene', color: '#6366f1' },
+              { label: 'MIBiG Homolog', color: '#06b6d4' },
+              { label: 'Synteny Ortholog Match', color: '#10b981' },
+            ]}
+          />
         </div>
       </div>
 
       {/* Dual Track Synteny SVG */}
-      <div className="overflow-x-auto bg-dark-950 rounded-xl border border-slate-800 p-2">
+      <div className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2">
         <svg
           ref={svgRef}
           width="100%"
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          className="select-none font-sans"
+          className="select-none font-sans overflow-visible"
         >
           {/* Track 1 Label (Query BGC) */}
-          <text x={20} y={topTrackY - 18} className="fill-slate-300 font-mono text-[11px] font-semibold">
+          <text x={20} y={topTrackY - 18} className="fill-slate-800 dark:fill-slate-200 font-mono text-xs font-semibold">
             Query: {bgc.consolidated_id} ({bgc.consensus_class})
           </text>
-          <line x1={50} y1={topTrackY} x2={width - 50} y2={topTrackY} stroke="#334155" strokeWidth={2} />
+          <line x1={50} y1={topTrackY} x2={width - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
 
           {/* Track 2 Label (MIBiG Reference) */}
-          <text x={20} y={bottomTrackY + 30} className="fill-purple-300 font-mono text-[11px] font-semibold">
+          <text x={20} y={bottomTrackY + 30} className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold">
             Reference: {hit.accession} ({hit.compound || 'MIBiG Compound'})
           </text>
           <line x1={50} y1={bottomTrackY} x2={width - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
@@ -116,7 +128,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     x={(qx1 + rx1) / 2 + 15}
                     y={(topTrackY + bottomTrackY) / 2}
                     textAnchor="middle"
-                    className="fill-cyan-300 font-mono text-[9px] font-bold"
+                    className="fill-cyan-600 dark:fill-cyan-300 font-mono text-xs font-bold"
                   >
                     {idt.toFixed(0)}%
                   </text>

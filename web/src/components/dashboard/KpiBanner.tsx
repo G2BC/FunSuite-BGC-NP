@@ -39,7 +39,7 @@ export const KpiBanner: React.FC = () => {
       icon: Layers,
       color: 'from-cyan-500/20 to-blue-500/20',
       border: 'border-cyan-500/30',
-      text: 'text-cyan-400',
+      text: 'text-cyan-600 dark:text-cyan-400',
     },
     {
       label: 'Multi-Tool Agreement',
@@ -48,7 +48,7 @@ export const KpiBanner: React.FC = () => {
       icon: CheckCircle2,
       color: 'from-emerald-500/20 to-teal-500/20',
       border: 'border-emerald-500/30',
-      text: 'text-emerald-400',
+      text: 'text-emerald-600 dark:text-emerald-400',
     },
     {
       label: 'Starship-Associated',
@@ -57,7 +57,7 @@ export const KpiBanner: React.FC = () => {
       icon: Sparkles,
       color: 'from-amber-500/20 via-purple-500/20 to-amber-500/20',
       border: 'border-amber-500/40',
-      text: 'text-amber-300',
+      text: 'text-amber-600 dark:text-amber-300',
       highlight: true,
     },
     {
@@ -67,7 +67,7 @@ export const KpiBanner: React.FC = () => {
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',
-      text: 'text-purple-400',
+      text: 'text-purple-600 dark:text-purple-400',
     },
   ];
 
@@ -78,26 +78,26 @@ export const KpiBanner: React.FC = () => {
         return (
           <div
             key={i}
-            className={`relative overflow-hidden rounded-2xl border bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm transition-all hover:bg-dark-850 hover:shadow-xl ${
+            className={`relative overflow-hidden rounded-2xl border bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
               card.border
             } ${card.highlight ? 'shadow-[0_0_20px_rgba(245,158,11,0.15)] ring-1 ring-amber-500/20' : ''}`}
           >
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {card.label}
               </span>
               <div
-                className={`w-9 h-9 rounded-xl bg-gradient-to-br ${card.color} flex items-center justify-center border border-white/10`}
+                className={`w-9 h-9 rounded-xl bg-gradient-to-br ${card.color} flex items-center justify-center border border-slate-200 dark:border-white/10`}
               >
                 <Icon className={`w-4 h-4 ${card.text}`} />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-white font-mono">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
                 {card.value}
               </span>
             </div>
-            <div className="text-xs text-slate-400 mt-1 font-medium">{card.subvalue}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">{card.subvalue}</div>
           </div>
         );
       })}
