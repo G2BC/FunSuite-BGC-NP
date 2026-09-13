@@ -142,7 +142,10 @@ To create the environment and download all required databases and models in a si
 mamba env create -f envs/mamba_env.yaml
 conda activate funsuite-bgc-np
 
-# 2. Run automated setup to download and configure all models & databases
+# 2. Install FunSuite package in editable mode
+pip install -e .
+
+# 3. Run automated setup to download and configure all models & databases
 funsuite setup
 ```
 

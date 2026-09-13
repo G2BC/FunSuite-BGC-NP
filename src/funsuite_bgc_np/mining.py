@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,8 +19,51 @@ FASTA_EXTENSIONS = (".fna", ".fasta", ".fa")
 GFF_EXTENSIONS = (".gff3", ".gff")
 
 
+def resolve_binary(binary_name: str) -> str | None:
+    """Resolve executable in PATH or sys.prefix/bin."""
+    found = shutil.which(binary_name)
+    if found:
+        return found
+    bin_dir = Path(sys.prefix) / "bin"
+    candidate = bin_dir / binary_name
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    return None
+
+
+def ensure_nrpys_ready(reporter: PipelineReporter | None = None) -> None:
+    """Ensure nrpys is cleanly loadable on current architecture.
+
+    Bioconda packages nrpys 0.1.1 as a noarch package with pre-compiled Linux x86_64
+    binaries. On macOS (Apple Silicon / ARM64), this causes a dlopen slice error.
+    If nrpys fails to load, this automatically compiles and installs the local
+    macOS ARM64 version from the workspace nrpys directory.
+    """
+    try:
+        import nrpys  # noqa: F401
+        return
+    except (ImportError, OSError):
+        pass
+
+    candidates = [
+        Path(__file__).resolve().parent.parent.parent / "nrpys",
+        Path.cwd() / "nrpys",
+    ]
+    for nrpys_dir in candidates:
+        if nrpys_dir.is_dir() and (nrpys_dir / "pyproject.toml").is_file():
+            if reporter:
+                reporter.initialization("Building native nrpys extension for local architecture...")
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "-e", str(nrpys_dir)],
+                check=True,
+                capture_output=True,
+            )
+            return
+
+
 def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
     """Check if antiSMASH databases are configured and present on disk."""
+    ensure_nrpys_ready()
     try:
         import antismash
 
@@ -46,8 +90,9 @@ def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bo
 
 def setup_antismash(reporter: PipelineReporter | None = None) -> None:
     """Download and configure antiSMASH databases during the installation phase."""
-    antismash_path = shutil.which("antismash")
-    downloader_path = shutil.which("download-antismash-databases")
+    ensure_nrpys_ready(reporter=reporter)
+    antismash_path = resolve_binary("antismash")
+    downloader_path = resolve_binary("download-antismash-databases")
     if not antismash_path or not downloader_path:
         raise RuntimeError(
             "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
@@ -73,8 +118,9 @@ def prepare_antismash(
     All downloads and configurations must occur during installation and not during initialization.
     During initialization, this function only verifies that antiSMASH and its databases exist.
     """
-    antismash_path = shutil.which("antismash")
-    downloader_path = shutil.which("download-antismash-databases")
+    ensure_nrpys_ready(reporter=reporter)
+    antismash_path = resolve_binary("antismash")
+    downloader_path = resolve_binary("download-antismash-databases")
     if not antismash_path or not downloader_path:
         raise RuntimeError(
             "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."

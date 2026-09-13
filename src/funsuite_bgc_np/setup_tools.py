@@ -11,6 +11,7 @@ import importlib.util
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from .cassis import bootstrap_cassis, cassis_assets_dir, check_cassis_assets
@@ -24,7 +25,12 @@ from .funbgcex import (
     funbgcex_assets_dir,
 )
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
-from .mining import check_antismash_databases, setup_antismash
+from .mining import (
+    check_antismash_databases,
+    ensure_nrpys_ready,
+    resolve_binary,
+    setup_antismash,
+)
 from .reporting import PipelineReporter
 from .starfish import bootstrap_starfish, check_starfish_assets, starfish_assets_dir
 from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
@@ -66,6 +72,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
     }
 
     if name == "antismash":
+        ensure_nrpys_ready()
         antismash_bin = shutil.which("antismash")
         downloader_bin = shutil.which("download-antismash-databases")
         status["binaries"]["antismash"] = antismash_bin is not None

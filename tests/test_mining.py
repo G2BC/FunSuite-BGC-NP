@@ -152,7 +152,7 @@ def test_prepare_antismash_rejects_missing_databases_during_initialization() -> 
 
 def test_prepare_antismash_rejects_incomplete_installation() -> None:
     with (
-        patch("funsuite_bgc_np.mining.shutil.which", return_value=None),
+        patch("funsuite_bgc_np.mining.resolve_binary", return_value=None),
         pytest.raises(RuntimeError, match="not fully installed"),
     ):
         prepare_antismash()

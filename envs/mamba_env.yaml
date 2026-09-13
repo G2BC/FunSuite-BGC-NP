@@ -33,4 +33,3 @@ dependencies:
       - fair-esm>=2.0.0
       - tensorflow
       - funbgcex>=1.0.1
-      - -e .
