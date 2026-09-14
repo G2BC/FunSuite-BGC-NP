@@ -759,7 +759,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     className="transition-all duration-150"
                   />
 
-                  {/* Hover or Selected Node GCF Label - No background rectangle */}
+                  {/* Hover or Selected Node Label - No background rectangle */}
                   {(isSelected || isHovered) && (
                     <g className="pointer-events-none">
                       <text
@@ -767,17 +767,17 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                         y={node.y - r - 10}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize="11"
-                        fontWeight="800"
+                        fontSize="10"
+                        fontWeight="700"
                         fill="#0e7490"
                         stroke="white"
-                        strokeWidth={3}
+                        strokeWidth={2.5}
                         strokeLinejoin="round"
                         paintOrder="stroke fill"
                         className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-xs"
                         fontFamily="'JetBrains Mono', Menlo, monospace"
                       >
-                        {node.gcf_id}
+                        {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
                       </text>
                     </g>
                   )}
@@ -808,26 +808,28 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     onMouseLeave={() => setHoveredGcfId(null)}
                   />
 
-                  {/* GCF Hover Label - Rendered strictly on hover/selection, without background rectangle */}
-                  {isClusterActive && (
-                    <text
-                      x={cluster.labelX}
-                      y={cluster.labelY}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="12"
-                      fontWeight="800"
-                      fontFamily="'JetBrains Mono', Menlo, monospace"
-                      fill="#0e7490"
-                      stroke="white"
-                      strokeWidth={3.5}
-                      strokeLinejoin="round"
-                      paintOrder="stroke fill"
-                      className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-sm"
-                    >
-                      {cluster.gcf_id}
-                    </text>
-                  )}
+                  {/* Permanent GCF Label across all clusters - Same position and color as hover/active, without background rect */}
+                  <text
+                    x={cluster.labelX}
+                    y={cluster.labelY}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize="11"
+                    fontWeight="800"
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
+                    fill="#0e7490"
+                    stroke="white"
+                    strokeWidth={3}
+                    strokeLinejoin="round"
+                    paintOrder="stroke fill"
+                    className={
+                      isClusterActive
+                        ? 'fill-cyan-600 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
+                        : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-xs'
+                    }
+                  >
+                    {cluster.gcf_id}
+                  </text>
                 </g>
               );
             })}
