@@ -32,6 +32,7 @@ interface NetworkNode {
   element_id?: string | null;
   gcf_id: string;
   similarity_to_mibig: number;
+  mibig_compound?: string | null;
   family_size: number;
   x: number;
   y: number;
@@ -183,6 +184,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
             is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
             gcf_id: gcfKey, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
             x: Math.max(25, Math.min(width - 25, nx)),
             y: Math.max(25, Math.min(height - 25, ny)),
@@ -271,6 +273,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
             is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
             gcf_id: gcfKey, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
             x: Math.max(25, Math.min(width - 25, nx)),
             y: Math.max(25, Math.min(height - 25, ny)),
@@ -816,14 +819,32 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                 </span>
               </div>
 
-              {selectedNode.similarity_to_mibig > 0 && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-slate-500 dark:text-slate-400">MIBiG Similarity:</span>
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                    {(selectedNode.similarity_to_mibig * 100).toFixed(0)}%
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-slate-500 dark:text-slate-400">MIBiG Similarity:</span>
+                {selectedNode.similarity_to_mibig > 0 ? (
+                  <span
+                    className="font-semibold text-emerald-700 dark:text-emerald-400 text-right truncate max-w-[170px]"
+                    title={
+                      selectedNode.mibig_compound
+                        ? `${selectedNode.mibig_compound} • ${Math.round(selectedNode.similarity_to_mibig > 1 ? selectedNode.similarity_to_mibig : selectedNode.similarity_to_mibig * 100)}%`
+                        : undefined
+                    }
+                  >
+                    {Math.round(
+                      selectedNode.similarity_to_mibig > 1
+                        ? selectedNode.similarity_to_mibig
+                        : selectedNode.similarity_to_mibig * 100
+                    )}%
+                    {selectedNode.mibig_compound && (
+                      <span className="text-[11px] font-normal text-slate-600 dark:text-slate-300 ml-1">
+                        ({selectedNode.mibig_compound})
+                      </span>
+                    )}
                   </span>
-                </div>
-              )}
+                ) : (
+                  <span className="text-slate-400 dark:text-slate-500 italic">Novel candidate</span>
+                )}
+              </div>
 
               {selectedNode.is_starship_linked && (
                 <div className="flex justify-between items-center py-0.5">
