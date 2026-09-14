@@ -29,15 +29,16 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     urlBuilder: (item: string) => string,
     badgeClassName: string,
     moreBadgeClassName: string,
-    linkTitlePrefix: string
+    linkTitlePrefix: string,
+    maxVisible: number = 1
   ) => {
     if (!items || items.length === 0) {
       return <span className="text-slate-400 dark:text-slate-600">-</span>;
     }
 
     const isExpanded = !!expandedFields[fieldKey];
-    const displayItems = isExpanded || items.length <= 2 ? items : items.slice(0, 2);
-    const remainingCount = items.length - 2;
+    const displayItems = isExpanded || items.length <= maxVisible ? items : items.slice(0, maxVisible);
+    const remainingCount = items.length - maxVisible;
 
     return (
       <div className="flex flex-wrap items-center gap-1 py-0.5">
@@ -54,12 +55,12 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             {item}
           </a>
         ))}
-        {items.length > 2 && (
+        {items.length > maxVisible && (
           <button
             type="button"
             onClick={(e) => toggleExpand(fieldKey, e)}
             className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap ${moreBadgeClassName}`}
-            title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(2).join(', ')}`}
+            title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(maxVisible).join(', ')}`}
           >
             {isExpanded ? '−' : `+${remainingCount}`}
           </button>
@@ -110,8 +111,8 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               <th className="py-3">Role</th>
               <th className="py-3">Coordinates (Strand)</th>
               <th className="py-3">Functional Product</th>
-              <th className="py-3">PFAM</th>
-              <th className="py-3">InterPro</th>
+              <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">PFAM</th>
+              <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">InterPro</th>
               <th className="py-3">EC Number</th>
               <th className="py-3">Features & Tags</th>
             </tr>
@@ -160,26 +161,28 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </td>
 
                   {/* PFAM */}
-                  <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
+                  <td className="py-3 font-mono text-xs min-w-[95px] max-w-[115px] w-[105px]">
                     {renderBadgeList(
                       gene.pfam,
                       `${gene.locus_tag}_pfam`,
                       (p) => `https://www.ebi.ac.uk/interpro/entry/pfam/${p}`,
                       'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 hover:bg-purple-500/30',
                       'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 hover:bg-purple-500/35',
-                      'View in InterPro/Pfam:'
+                      'View in InterPro/Pfam:',
+                      1
                     )}
                   </td>
 
                   {/* InterPro */}
-                  <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
+                  <td className="py-3 font-mono text-xs min-w-[95px] max-w-[115px] w-[105px]">
                     {renderBadgeList(
                       gene.interpro,
                       `${gene.locus_tag}_ipr`,
                       (ipr) => `https://www.ebi.ac.uk/interpro/entry/${ipr}`,
                       'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/30',
                       'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/35',
-                      'View in InterPro:'
+                      'View in InterPro:',
+                      1
                     )}
                   </td>
 
