@@ -72,44 +72,20 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
             return [sys.executable, str(path)]
         return [str(path)]
 
-    # 2. Check if funbgcex is an importable python package.
-    # We launch via Python with sys.modules['pyarrow'] = None to prevent
-    # macOS Apple Silicon C++ Protobuf duplicate symbol collisions between pyarrow and tensorflow,
-    # and configure pandas to maintain object dtype for strings (avoiding Pandas 3.0 StringDtype crashes).
-    launcher_preamble = (
-        "import sys\n"
-        "sys.modules['pyarrow'] = None\n"
-        "sys.modules['pyarrow.lib'] = None\n"
-        "import pandas as pd\n"
-        "if hasattr(pd.options, 'future') and hasattr(pd.options.future, 'infer_string'):\n"
-        "    pd.options.future.infer_string = False\n"
-        "try:\n"
-        "    import funbgcex.BGfinder as bgf\n"
-        "    _orig_repeat = bgf.RepeatSeqFinder\n"
-        "    bgf.RepeatSeqFinder = lambda *a, **k: (lambda r: (r[0], str(r[1]) if r[1] is not None else r[1]))(_orig_repeat(*a, **k))\n"
-        "except Exception:\n"
-        "    pass\n"
-    )
+    # 2. Check if funbgcex is available (via package or third_party clone)
+    # We invoke funsuite_bgc_np.funbgcex_launcher to cleanly guard against PyArrow/Protobuf
+    # duplicate symbol collisions and configure Pandas 3.0+ compatibility without polluting CLI logs.
+    launcher_file = Path(__file__).resolve().parent / "funbgcex_launcher.py"
+    if launcher_file.is_file() and (
+        importlib.util.find_spec("funbgcex") is not None
+        or (funbgcex_assets_dir() / "source" / "funbgcex" / "main.py").is_file()
+    ):
+        return [sys.executable, "-m", "funsuite_bgc_np.funbgcex_launcher"]
 
-    if importlib.util.find_spec("funbgcex") is not None:
-        return [
-            sys.executable,
-            "-c",
-            f"{launcher_preamble}from funbgcex.main import main\nsys.exit(main())",
-        ]
-
-    # 3. Check third_party source clone
+    # 3. Check third_party source clone fallback directly
     managed_main = funbgcex_assets_dir() / "source" / "funbgcex" / "main.py"
     if managed_main.is_file():
-        source_root = managed_main.parents[1]
-        return [
-            sys.executable,
-            "-c",
-            (
-                f"import sys; sys.path.insert(0, {str(source_root)!r})\n"
-                f"{launcher_preamble}from funbgcex.main import main\nsys.exit(main())"
-            ),
-        ]
+        return [sys.executable, str(managed_main)]
 
     # 4. Check PATH binary fallback
     binary = shutil.which("funbgcex")
