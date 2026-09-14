@@ -74,12 +74,28 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
 
     # 2. Check if funbgcex is an importable python package.
     # We launch via Python with sys.modules['pyarrow'] = None to prevent
-    # macOS Apple Silicon C++ Protobuf duplicate symbol collisions between pyarrow and tensorflow.
+    # macOS Apple Silicon C++ Protobuf duplicate symbol collisions between pyarrow and tensorflow,
+    # and configure pandas to maintain object dtype for strings (avoiding Pandas 3.0 StringDtype crashes).
+    launcher_preamble = (
+        "import sys\n"
+        "sys.modules['pyarrow'] = None\n"
+        "sys.modules['pyarrow.lib'] = None\n"
+        "import pandas as pd\n"
+        "if hasattr(pd.options, 'future') and hasattr(pd.options.future, 'infer_string'):\n"
+        "    pd.options.future.infer_string = False\n"
+        "try:\n"
+        "    import funbgcex.BGfinder as bgf\n"
+        "    _orig_repeat = bgf.RepeatSeqFinder\n"
+        "    bgf.RepeatSeqFinder = lambda *a, **k: (lambda r: (r[0], str(r[1]) if r[1] is not None else r[1]))(_orig_repeat(*a, **k))\n"
+        "except Exception:\n"
+        "    pass\n"
+    )
+
     if importlib.util.find_spec("funbgcex") is not None:
         return [
             sys.executable,
             "-c",
-            "import sys; sys.modules['pyarrow']=None; sys.modules['pyarrow.lib']=None; from funbgcex.main import main; sys.exit(main())",
+            f"{launcher_preamble}from funbgcex.main import main\nsys.exit(main())",
         ]
 
     # 3. Check third_party source clone
@@ -90,8 +106,8 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
             sys.executable,
             "-c",
             (
-                "import sys; sys.modules['pyarrow']=None; sys.modules['pyarrow.lib']=None; "
-                f"sys.path.insert(0, {str(source_root)!r}); from funbgcex.main import main; sys.exit(main())"
+                f"import sys; sys.path.insert(0, {str(source_root)!r})\n"
+                f"{launcher_preamble}from funbgcex.main import main\nsys.exit(main())"
             ),
         ]
 
@@ -230,7 +246,31 @@ def bootstrap_funbgcex(
                     check=True,
                 )
 
+    _patch_funbgcex_pandas_compatibility(target)
     return target
+
+
+def _patch_funbgcex_pandas_compatibility(target_dir: Path | None = None) -> None:
+    """Ensure FunBGCeX BGfinder.py safely casts repeat_count to string for Pandas 3.0+ compatibility."""
+    candidates: list[Path] = []
+    if target_dir:
+        candidates.append(target_dir / "funbgcex" / "BGfinder.py")
+        candidates.append(target_dir / "source" / "funbgcex" / "BGfinder.py")
+    spec = importlib.util.find_spec("funbgcex")
+    if spec and spec.origin:
+        candidates.append(Path(spec.origin).parent / "BGfinder.py")
+
+    target_code = 'df.loc[df["locus_tag"] == locus_tag_list[i], "repeat_count"] = count'
+    replacement_code = 'df.loc[df["locus_tag"] == locus_tag_list[i], "repeat_count"] = str(count)'
+
+    for path in candidates:
+        if path.is_file():
+            try:
+                content = path.read_text(encoding="utf-8")
+                if target_code in content:
+                    path.write_text(content.replace(target_code, replacement_code), encoding="utf-8")
+            except OSError:
+                pass
 
 
 def prepare_funbgcex(

@@ -541,17 +541,36 @@ def discover_bgcs(
             )
             if sample_root.is_dir():
                 try:
+                    cons_kwargs = dict(kwargs)
+                    run_mibig = cons_kwargs.pop(
+                        "run_mibig_blast", not cons_kwargs.pop("skip_mibig_blast", False)
+                    )
+                    skip_mibig = not run_mibig
+                    run_bs = cons_kwargs.pop(
+                        "run_bigscape", not cons_kwargs.pop("skip_bigscape", False)
+                    )
+                    skip_bs = not run_bs
+                    run_cf = cons_kwargs.pop(
+                        "run_corefinder", not cons_kwargs.pop("skip_corefinder", False)
+                    )
+                    skip_cf = not run_cf
+
+                    # Remove parameters passed explicitly
+                    cons_kwargs.pop("sample_dir", None)
+                    cons_kwargs.pop("assembly_path", None)
+                    cons_kwargs.pop("reporter", None)
+
                     consolidate_sample(
                         sample_dir=sample_root,
                         assembly_path=genome,
                         reporter=reporter,
-                        run_mibig_blast=kwargs.get("run_mibig_blast", not kwargs.get("skip_mibig_blast", False)),
-                        skip_mibig_blast=kwargs.get("skip_mibig_blast", False),
-                        run_bigscape=kwargs.get("run_bigscape", not kwargs.get("skip_bigscape", False)),
-                        skip_bigscape=kwargs.get("skip_bigscape", False),
-                        run_corefinder=kwargs.get("run_corefinder", not kwargs.get("skip_corefinder", False)),
-                        skip_corefinder=kwargs.get("skip_corefinder", False),
-                        **kwargs,
+                        run_mibig_blast=run_mibig,
+                        skip_mibig_blast=skip_mibig,
+                        run_bigscape=run_bs,
+                        skip_bigscape=skip_bs,
+                        run_corefinder=run_cf,
+                        skip_corefinder=skip_cf,
+                        **cons_kwargs,
                     )
                 except (RuntimeError, ValueError, KeyError, OSError) as exc:
                     if reporter:

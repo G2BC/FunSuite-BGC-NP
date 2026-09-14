@@ -100,6 +100,29 @@ class PipelineReporter:
         if log_file:
             self.record(log_file, message)
 
+    def warn(
+        self,
+        message: str,
+        *,
+        log_file: Path | None = None,
+        stdout: bool = True,
+    ) -> None:
+        """Report a warning bullet to stdout and/or tool log."""
+        if stdout:
+            print(f"      ⚠ {message}")
+        if log_file:
+            self.record(log_file, f"WARNING: {message}")
+
+    def warning(
+        self,
+        message: str,
+        *,
+        log_file: Path | None = None,
+        stdout: bool = True,
+    ) -> None:
+        """Alias for warn."""
+        self.warn(message, log_file=log_file, stdout=stdout)
+
     def complete_tool(
         self,
         step: int,

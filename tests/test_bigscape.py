@@ -14,8 +14,10 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
+    find_bigscape_db,
     find_pfam_database,
     parse_bigscape_results,
+    run_bigscape,
     sanitize_locus_tag,
     stage_predicted_bgcs,
     verify_bigscape_dependencies,
@@ -152,4 +154,63 @@ class TestBigscape:
         assert count == 2
         assert raw_bgc1.metadata["gcf_id"] == "FAM_00100"
         assert raw_bgc2.metadata["gcf_id"] == "FAM_00200"
+
+    def test_find_bigscape_db(self, tmp_path: Path):
+        bs_dir = tmp_path / "bigscape"
+        bs_dir.mkdir()
+        assert find_bigscape_db(bs_dir) is None
+
+        # BiG-SCAPE 2 default name: <dirname>.db
+        db_file = bs_dir / "bigscape.db"
+        db_file.write_text("sqlite")
+        assert find_bigscape_db(bs_dir) == db_file
+
+    def test_run_bigscape_command_generation(self, tmp_path: Path, monkeypatch):
+        in_dir = tmp_path / "input_gbks"
+        in_dir.mkdir()
+        out_dir = tmp_path / "output_bs"
+
+        fake_pfam = tmp_path / "Pfam-A.hmm"
+        fake_pfam.write_text("HMMER3/f")
+
+        monkeypatch.setattr(
+            "funsuite_bgc_np.bigscape.verify_bigscape_dependencies",
+            lambda: None,
+        )
+        monkeypatch.setattr(
+            "funsuite_bgc_np.bigscape.find_pfam_database",
+            lambda *args, **kwargs: fake_pfam,
+        )
+
+        recorded_cmd = []
+
+        def mock_run(cmd, *args, **kwargs):
+            nonlocal recorded_cmd
+            recorded_cmd = list(cmd)
+            res = MagicMock()
+            res.returncode = 0
+            res.stdout = ""
+            res.stderr = ""
+            return res
+
+        monkeypatch.setattr("subprocess.run", mock_run)
+
+        run_bigscape(
+            input_dir=in_dir,
+            output_dir=out_dir,
+            pfam_path=fake_pfam,
+            cutoff=0.30,
+            cores=2,
+        )
+
+        assert "--cutoffs" not in recorded_cmd
+        assert "--gcf-cutoffs" in recorded_cmd
+        cutoff_idx = recorded_cmd.index("--gcf-cutoffs")
+        assert recorded_cmd[cutoff_idx + 1] == "0.3"
+        assert "--no-trees" in recorded_cmd
+        assert "--force-gbk" in recorded_cmd
+        assert "--include-gbk" in recorded_cmd
+        assert "--mix" not in recorded_cmd
+        assert "--include-singletons" not in recorded_cmd
+
 

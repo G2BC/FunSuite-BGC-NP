@@ -237,16 +237,34 @@ def stage_predicted_bgcs(
     return staged_files
 
 
+def find_bigscape_db(bs_dir: str | Path) -> Path | None:
+    """Locate SQLite database file produced by BiG-SCAPE."""
+    p = Path(bs_dir).expanduser().resolve()
+    candidates = [
+        p / f"{p.name}.db",
+        p / "output.db",
+        p / "bigscape.db",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    dbs = sorted(p.glob("*.db"))
+    if dbs:
+        return dbs[0]
+    return None
+
+
 def run_bigscape(
     input_dir: str | Path,
     output_dir: str | Path,
     pfam_path: Path | None = None,
     mibig_ref_dir: Path | None = None,
-    cores: int = 4,
-    cutoff: float = 0.30,
-    mix: bool = True,
-    include_singletons: bool = True,
+    cores: int | None = 4,
+    cutoff: float | None = 0.30,
+    mix: bool = False,
+    include_singletons: bool = False,
     force_gbk: bool = True,
+    no_trees: bool = True,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
 ) -> Path:
@@ -255,9 +273,9 @@ def run_bigscape(
     out_p = Path(output_dir).expanduser().resolve()
     out_p.mkdir(parents=True, exist_ok=True)
 
-    # 1. Caching check: if output.db exists and has family rows, reuse completed output
-    db_file = out_p / "output.db"
-    if db_file.is_file():
+    # 1. Caching check: if database exists and has family rows, reuse completed output
+    db_file = find_bigscape_db(out_p)
+    if db_file and db_file.is_file():
         try:
             conn = sqlite3.connect(str(db_file))
             count = conn.cursor().execute("SELECT count(*) FROM family").fetchone()[0]
@@ -286,15 +304,19 @@ def run_bigscape(
         str(out_p),
         "-p",
         str(resolved_pfam),
-        "--cutoffs",
-        str(cutoff),
-        "--cores",
-        str(cores),
         "--include-gbk",
         "*",
         "--quiet",
     ]
 
+    if cores:
+        cmd.extend(["--cores", str(cores)])
+
+    if cutoff is not None:
+        cmd.extend(["--gcf-cutoffs", str(cutoff)])
+
+    if no_trees:
+        cmd.append("--no-trees")
     if force_gbk:
         cmd.append("--force-gbk")
     if mix:
@@ -306,9 +328,10 @@ def run_bigscape(
     if resolved_mibig_ref and resolved_mibig_ref.is_dir():
         cmd.extend(["--reference-dir", str(resolved_mibig_ref)])
 
+    cutoff_display = cutoff if cutoff is not None else 0.30
     if reporter:
         reporter.progress(
-            f"Executing BiG-SCAPE 2 (cutoff={cutoff}) on {in_p.name}...",
+            f"Executing BiG-SCAPE 2 (cutoff={cutoff_display}) on {in_p.name}...",
             log_file=log_file,
         )
 
@@ -353,9 +376,9 @@ def parse_bigscape_results(
         except Exception:
             continue
 
-    # 2. If TSV didn't yield results, check SQLite output.db
-    db_file = bs_dir / "output.db"
-    if not gcf_map and db_file.is_file():
+    # 2. If TSV didn't yield results, check SQLite database
+    db_file = find_bigscape_db(bs_dir)
+    if not gcf_map and db_file and db_file.is_file():
         try:
             conn = sqlite3.connect(str(db_file))
             cur = conn.cursor()
