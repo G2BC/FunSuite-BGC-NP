@@ -695,9 +695,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                       x={(sx1 + sx2) / 2}
                       y={starshipTrackY + 4}
                       textAnchor="middle"
-                      className="fill-amber-800 dark:fill-amber-200 font-sans text-xs font-bold tracking-wide"
+                      className="fill-amber-800 dark:fill-amber-200 font-mono text-xs font-bold tracking-wide"
                     >
-                      Starship {bgc.mobilome.element_id || 'Element'} ({formatBp(tirEnd - tirStart)})
+                      {bgc.mobilome.element_id || 'Element'}
                     </text>
                   </>
                 );

@@ -63,7 +63,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
   const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null);
   const [classFilter, setClassFilter] = useState<string>('All');
-  const [viewMode, setViewMode] = useState<'all' | 'clustered' | 'starship'>('all');
+  const [viewMode, setViewMode] = useState<'clustered' | 'starship' | 'singletons' | 'all'>('clustered');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
@@ -88,7 +88,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         allNodes: mockNodes,
         allEdges: mockEdges,
         gcfClusters: [],
-        stats: { totalBgcs: mockNodes.length, totalGcfs: 1, clusteredCount: mockNodes.length, starshipCount: 1 },
+        stats: { totalBgcs: mockNodes.length, totalGcfs: 1, clusteredCount: mockNodes.length, starshipCount: 1, singletonCount: 0 },
       };
     }
 
@@ -226,6 +226,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
     const starshipCount = nodesList.filter((n) => n.is_starship_linked).length;
     const clusteredCount = nodesList.filter((n) => !n.is_singleton).length;
+    const singletonCount = nodesList.filter((n) => n.is_singleton).length;
 
     return {
       allNodes: nodesList,
@@ -236,6 +237,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         totalGcfs: gcfKeys.length,
         clusteredCount,
         starshipCount,
+        singletonCount,
       },
     };
   }, [bgcs, layoutMode]);
@@ -248,6 +250,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       resultNodes = resultNodes.filter((n) => !n.is_singleton);
     } else if (viewMode === 'starship') {
       resultNodes = resultNodes.filter((n) => n.is_starship_linked);
+    } else if (viewMode === 'singletons') {
+      resultNodes = resultNodes.filter((n) => n.is_singleton);
     }
 
     if (classFilter !== 'All') {
@@ -408,22 +412,13 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Clustering View Filter */}
           <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
             <button
-              onClick={() => setViewMode('all')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                viewMode === 'all'
-                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              All ({allNodes.length})
-            </button>
-            <button
               onClick={() => setViewMode('clustered')}
               className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                 viewMode === 'clustered'
                   ? 'bg-white dark:bg-dark-800 text-purple-600 dark:text-purple-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
+              title="Show only BGCs clustered into GCF families (excludes singletons)"
             >
               GCFs ({stats.clusteredCount})
             </button>
@@ -434,9 +429,32 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   ? 'bg-white dark:bg-dark-800 text-amber-600 dark:text-amber-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
+              title="Show only BGCs mobilized by Starship transposons"
             >
               <Sparkles className="w-3 h-3 text-amber-500" />
               <span>Starship ({stats.starshipCount})</span>
+            </button>
+            <button
+              onClick={() => setViewMode('singletons')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'singletons'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Show only singleton BGCs (unclustered candidates)"
+            >
+              Singletons ({stats.singletonCount})
+            </button>
+            <button
+              onClick={() => setViewMode('all')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'all'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Show all BGCs (GCF families + Singletons)"
+            >
+              All ({allNodes.length})
             </button>
           </div>
 
@@ -493,7 +511,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Background */}
           <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
 
-          {viewMode === 'all' && (
+          {(viewMode === 'all' || viewMode === 'singletons') && (
             <ellipse cx={baseWidth / 2} cy={baseHeight / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
           )}
 
@@ -626,7 +644,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
           {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
           <g className="pointer-events-none select-none">
-            {gcfClusters.map((cluster) => {
+            {viewMode !== 'singletons' && gcfClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
               const haloR = Math.max(28, 16 + cluster.count * 5);
               const labelWidth = Math.max(76, cluster.gcf_id.length * 8 + 18);
