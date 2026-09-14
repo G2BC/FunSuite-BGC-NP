@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import { Network, ExternalLink, Award, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
@@ -9,12 +9,32 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const hit = bgc.mibig_top_hit;
 
+  const syntenyPairs = useMemo(() => {
+    if (!hit) return [];
+    return hit.synteny_genes || [
+      { source_locus: bgc.genes[0]?.locus_tag || 'gene_1', target_locus: 'ref_01', identity: hit.similarity },
+      { source_locus: bgc.genes[1]?.locus_tag || 'gene_2', target_locus: 'ref_02', identity: Math.max(50, hit.similarity - 5) },
+    ];
+  }, [hit, bgc.genes]);
+
+  // Set of locus tags with detected synteny
+  const syntenyLocusTags = useMemo(() => {
+    const set = new Set<string>();
+    syntenyPairs.forEach((pair, idx) => {
+      const g = bgc.genes.find((gene) => gene.locus_tag === pair.source_locus) || bgc.genes[idx];
+      if (g?.locus_tag) {
+        set.add(g.locus_tag);
+      }
+    });
+    return set;
+  }, [syntenyPairs, bgc.genes]);
+
   if (!hit) {
     return (
-      <div className="py-12 text-center text-slate-400 bg-dark-950/40 rounded-2xl border border-slate-800 p-6">
+      <div className="py-12 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
         <Award className="w-8 h-8 text-cyan-500 mx-auto mb-2 opacity-80" />
-        <h4 className="text-sm font-semibold text-slate-200">Novel Candidate Biosynthetic Cluster</h4>
-        <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Novel Candidate Biosynthetic Cluster</h4>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
           No significant KnownClusterBlast homology detected in MIBiG 4.0 (similarity &lt; 15%). This cluster represents a high-priority candidate for novel natural product pathway discovery.
         </p>
       </div>
@@ -34,25 +54,20 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     return 60 + ((bp - bgc.max_start) / span) * (currentWidth - 120);
   };
 
-  const syntenyPairs = hit.synteny_genes || [
-    { source_locus: bgc.genes[0]?.locus_tag || 'gene_1', target_locus: 'ref_01', identity: hit.similarity },
-    { source_locus: bgc.genes[1]?.locus_tag || 'gene_2', target_locus: 'ref_02', identity: Math.max(50, hit.similarity - 5) },
-  ];
-
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <Award className="w-4 h-4 text-cyan-400" />
-            <h4 className="text-sm font-semibold text-slate-200">
+            <Award className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               KnownClusterBlast Synteny: {hit.compound || hit.accession}
             </h4>
-            <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
               {hit.similarity}% Synteny Identity
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">{hit.description}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -187,6 +202,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const gx2 = scaleX(g.end);
               const gw = Math.max(14, gx2 - gx1);
               const color = getGeneRoleColor(g).bg;
+              const hasSynteny = syntenyLocusTags.has(g.locus_tag);
 
               return (
                 <rect
@@ -197,16 +213,21 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   height={20}
                   rx={3}
                   fill={color}
-                  stroke="#ffffff"
-                  strokeWidth={1}
-                />
+                  stroke={hasSynteny ? '#06b6d4' : '#ffffff'}
+                  strokeWidth={hasSynteny ? 2 : 1}
+                >
+                  <title>{`${g.locus_tag} (${g.gene_name || g.product || 'Unknown'})${hasSynteny ? ' • Synteny Homolog' : ''}`}</title>
+                </rect>
               );
             })}
           </g>
 
-          {/* Query Gene Locus Tag Labels - Guaranteed Always in Front */}
+          {/* Query Gene Locus Tag Labels - Shown only when synteny is detected; black in light mode, white in dark mode */}
           <g className="pointer-events-none select-none">
             {bgc.genes.map((g) => {
+              // Show only locus_tag when synteny is detected
+              if (!syntenyLocusTags.has(g.locus_tag)) return null;
+
               const gx1 = scaleX(g.start);
               const gx2 = scaleX(g.end);
               const gw = Math.max(14, gx2 - gx1);
@@ -217,7 +238,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   x={gx1 + gw / 2}
                   y={topTrackY + 3.5}
                   textAnchor="middle"
-                  className="fill-white font-mono text-[9px] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                  className="fill-black dark:fill-white font-mono text-[9px] font-bold dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
                 >
                   {g.locus_tag}
                 </text>
@@ -245,12 +266,14 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     fill="#8b5cf6"
                     stroke="#c084fc"
                     strokeWidth={1}
-                  />
+                  >
+                    <title>{`${pair.target_locus} (MIBiG ${hit.accession} • ${pair.identity.toFixed(0)}% synteny match)`}</title>
+                  </rect>
                   <text
                     x={rx1 + rw / 2}
                     y={bottomTrackY + 3.5}
                     textAnchor="middle"
-                    className="fill-white font-mono text-[9px] font-medium pointer-events-none"
+                    className="fill-black dark:fill-white font-mono text-[9px] font-bold pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
                   >
                     {pair.target_locus}
                   </text>
