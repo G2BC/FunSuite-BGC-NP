@@ -153,8 +153,14 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     </td>
 
                     {/* GCF ID */}
-                    <td className="py-3.5 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap text-xs">
-                      {bgc.gcf_id || 'GCF_Unclustered'}
+                    <td className="py-3.5 font-mono whitespace-nowrap text-xs">
+                      {bgc.gcf_id ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30">
+                          {bgc.gcf_id}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-500 italic text-xs">Unclustered</span>
+                      )}
                     </td>
 
                     {/* Actions */}

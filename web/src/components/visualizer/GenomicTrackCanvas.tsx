@@ -5,6 +5,7 @@ import {
   RotateCcw,
   Sparkles,
   Layers,
+  Network,
 } from 'lucide-react';
 import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
 import {
@@ -190,6 +191,16 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <span className="text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 font-semibold text-cyan-700 dark:text-cyan-300">
               {bgc.consensus_class}
             </span>
+            {bgc.gcf_id ? (
+              <span className="text-xs px-2.5 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/30 font-semibold font-mono text-purple-700 dark:text-purple-300 flex items-center gap-1 shadow-2xs">
+                <Network className="w-3 h-3 text-purple-500" />
+                <span>GCF: {bgc.gcf_id}</span>
+              </span>
+            ) : (
+              <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800/80 border border-slate-300 dark:border-slate-700/60 font-mono text-slate-500 dark:text-slate-400">
+                Singleton
+              </span>
+            )}
             <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
               {bgc.scaffold}:{bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp (
               {formatBp(clusterSpan)})

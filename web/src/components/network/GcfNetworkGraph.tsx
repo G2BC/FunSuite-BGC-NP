@@ -1,58 +1,164 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { Network, Sparkles, Filter, Info, ArrowUpRight, Compass } from 'lucide-react';
+import {
+  Network,
+  Sparkles,
+  Filter,
+  Info,
+  ArrowUpRight,
+  Compass,
+  Search,
+  Layers,
+  RotateCcw,
+  Eye,
+  Check,
+} from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
 import { MOCK_GCF_NETWORK_FOR_TESTS } from '../../data/mockBgcData';
 
+interface NetworkNode {
+  id: string;
+  bgc_id: string;
+  label: string;
+  cluster_class: string;
+  tier: string;
+  scaffold: string;
+  is_starship_linked: boolean;
+  element_id?: string | null;
+  gcf_id: string;
+  is_singleton: boolean;
+  similarity_to_mibig: number;
+  family_size: number;
+  x: number;
+  y: number;
+}
+
+interface NetworkEdge {
+  source: string;
+  target: string;
+  weight: number;
+  gcf_id: string;
+}
+
+interface GcfClusterMeta {
+  gcf_id: string;
+  label: string;
+  cx: number;
+  cy: number;
+  count: number;
+  dominant_class: string;
+}
+
 export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> = ({ onInspectBgc }) => {
   const { report, setSelectedBgcId } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
 
+  // View state & filters
   const [starshipOverlay, setStarshipOverlay] = useState<boolean>(true);
-  const [selectedNode, setSelectedNode] = useState<any | null>(null);
-  const [hoveredNode, setHoveredNode] = useState<any | null>(null);
+  const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
+  const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null);
+  const [classFilter, setClassFilter] = useState<string>('All');
+  const [viewMode, setViewMode] = useState<'all' | 'clustered' | 'starship'>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const bgcs = report.bgcs || [];
 
-  // Generate or extract nodes & edges dynamically from current report
-  const { nodes, edges } = useMemo(() => {
-    if (bgcs.length <= 5 && MOCK_GCF_NETWORK_FOR_TESTS.nodes.length > 0) {
-      return MOCK_GCF_NETWORK_FOR_TESTS;
+  // 1. Group BGCs into BiG-SCAPE GCF families and singletons
+  const { allNodes, allEdges, gcfClusters, stats } = useMemo(() => {
+    if (bgcs.length === 0 && MOCK_GCF_NETWORK_FOR_TESTS.nodes.length > 0) {
+      const mockNodes: NetworkNode[] = MOCK_GCF_NETWORK_FOR_TESTS.nodes.map((n, i) => ({
+        ...n,
+        is_singleton: false,
+        family_size: 2,
+        x: 300 + (i % 3) * 120,
+        y: 200 + Math.floor(i / 3) * 100,
+      }));
+      const mockEdges: NetworkEdge[] = MOCK_GCF_NETWORK_FOR_TESTS.edges.map((e) => ({
+        ...e,
+        gcf_id: 'FAM_MOCK',
+      }));
+      return {
+        allNodes: mockNodes,
+        allEdges: mockEdges,
+        gcfClusters: [],
+        stats: { totalBgcs: mockNodes.length, totalGcfs: 1, clusteredCount: mockNodes.length, starshipCount: 1 },
+      };
     }
 
-    // Group BGCs into clusters based on gcf_id or similarity
     const gcfGroups: Record<string, ConsolidatedBGC[]> = {};
+    const singletons: ConsolidatedBGC[] = [];
+
     bgcs.forEach((b) => {
-      const gcf = b.gcf_id || `GCF_${b.consensus_class}_${Math.floor(b.max_start / 200000)}`;
-      if (!gcfGroups[gcf]) gcfGroups[gcf] = [];
-      gcfGroups[gcf].push(b);
+      if (b.gcf_id) {
+        if (!gcfGroups[b.gcf_id]) gcfGroups[b.gcf_id] = [];
+        gcfGroups[b.gcf_id].push(b);
+      } else {
+        singletons.push(b);
+      }
     });
 
-    const dynamicNodes: any[] = [];
-    const dynamicEdges: any[] = [];
+    const gcfKeys = Object.keys(gcfGroups).sort();
+    const width = 960;
+    const height = 540;
+    const center = { x: width / 2, y: height / 2 - 10 };
 
-    // Layout simulation in a 800x500 space
-    const width = 800;
-    const height = 480;
-    const center = { x: width / 2, y: height / 2 };
+    const nodesList: NetworkNode[] = [];
+    const edgesList: NetworkEdge[] = [];
+    const clustersMeta: GcfClusterMeta[] = [];
 
-    const gcfKeys = Object.keys(gcfGroups).slice(0, 16);
+    // Distribute GCF families in concentric rings
+    const numGcfs = gcfKeys.length;
+    const innerCount = Math.min(8, numGcfs);
+    const middleCount = Math.min(14, Math.max(0, numGcfs - innerCount));
+    const outerCount = Math.max(0, numGcfs - innerCount - middleCount);
+
     gcfKeys.forEach((gcfKey, gIdx) => {
-      const groupBgcs = gcfGroups[gcfKey].slice(0, 6);
-      const groupAngle = (gIdx / gcfKeys.length) * 2 * Math.PI;
-      const groupRadius = 150 + (gIdx % 3) * 40;
-      const groupCenterX = center.x + groupRadius * Math.cos(groupAngle);
-      const groupCenterY = center.y + groupRadius * Math.sin(groupAngle);
+      const members = gcfGroups[gcfKey];
+      let ringRadius = 140;
+      let angle = 0;
 
-      groupBgcs.forEach((b, bIdx) => {
-        const subAngle = (bIdx / groupBgcs.length) * 2 * Math.PI;
-        const subR = 28 + (bIdx % 2) * 12;
-        const nx = groupCenterX + subR * Math.cos(subAngle);
-        const ny = groupCenterY + subR * Math.sin(subAngle);
+      if (gIdx < innerCount) {
+        ringRadius = 135;
+        angle = (gIdx / innerCount) * 2 * Math.PI;
+      } else if (gIdx < innerCount + middleCount) {
+        ringRadius = 235;
+        const subIdx = gIdx - innerCount;
+        angle = (subIdx / Math.max(1, middleCount)) * 2 * Math.PI + 0.25;
+      } else {
+        ringRadius = 325;
+        const subIdx = gIdx - innerCount - middleCount;
+        angle = (subIdx / Math.max(1, outerCount)) * 2 * Math.PI + 0.5;
+      }
 
-        const nodeObj = {
+      const cx = center.x + ringRadius * Math.cos(angle);
+      const cy = center.y + ringRadius * Math.sin(angle);
+
+      // Dominant biosynthetic class in GCF
+      const classFreq: Record<string, number> = {};
+      members.forEach((m) => {
+        classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1;
+      });
+      const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
+
+      clustersMeta.push({
+        gcf_id: gcfKey,
+        label: gcfKey,
+        cx,
+        cy,
+        count: members.length,
+        dominant_class: domClass,
+      });
+
+      // Position member BGCs around cluster centroid
+      const clusterR = Math.max(22, 14 + members.length * 5);
+      members.forEach((b, mIdx) => {
+        const subAngle = (mIdx / members.length) * 2 * Math.PI;
+        const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
+        const ny = members.length === 1 ? cy : cy + clusterR * Math.sin(subAngle);
+
+        nodesList.push({
           id: b.consolidated_id,
           bgc_id: b.consolidated_id,
           label: b.consolidated_id,
@@ -62,82 +168,283 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           is_starship_linked: !!(b.mobilome && b.mobilome.is_starship_linked),
           element_id: b.mobilome?.element_id,
           gcf_id: gcfKey,
+          is_singleton: false,
           similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
-          x: Math.max(30, Math.min(width - 30, nx)),
-          y: Math.max(30, Math.min(height - 30, ny)),
-        };
-        dynamicNodes.push(nodeObj);
+          family_size: members.length,
+          x: Math.max(25, Math.min(width - 25, nx)),
+          y: Math.max(25, Math.min(height - 25, ny)),
+        });
 
-        // Edges within cluster
-        if (bIdx > 0) {
-          dynamicEdges.push({
-            source: groupBgcs[bIdx - 1].consolidated_id,
+        // Add intra-GCF edges connecting members
+        if (mIdx > 0) {
+          edgesList.push({
+            source: members[mIdx - 1].consolidated_id,
             target: b.consolidated_id,
+            weight: 0.85,
+            gcf_id: gcfKey,
+          });
+        }
+        if (members.length > 2 && mIdx === members.length - 1) {
+          // close the loop for triangle or ring
+          edgesList.push({
+            source: b.consolidated_id,
+            target: members[0].consolidated_id,
             weight: 0.75,
+            gcf_id: gcfKey,
           });
         }
       });
     });
 
-    return { nodes: dynamicNodes, edges: dynamicEdges };
+    // Position unclustered singletons in a spacious outer orbit
+    const singletonRadius = 390;
+    singletons.forEach((b, sIdx) => {
+      const sAngle = (sIdx / Math.max(1, singletons.length)) * 2 * Math.PI;
+      const sx = center.x + singletonRadius * Math.cos(sAngle);
+      const sy = center.y + (singletonRadius * 0.58) * Math.sin(sAngle);
+
+      nodesList.push({
+        id: b.consolidated_id,
+        bgc_id: b.consolidated_id,
+        label: b.consolidated_id,
+        cluster_class: b.consensus_class,
+        tier: b.consensus_tier,
+        scaffold: b.scaffold,
+        is_starship_linked: !!(b.mobilome && b.mobilome.is_starship_linked),
+        element_id: b.mobilome?.element_id,
+        gcf_id: 'Singleton',
+        is_singleton: true,
+        similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+        family_size: 1,
+        x: Math.max(25, Math.min(width - 25, sx)),
+        y: Math.max(25, Math.min(height - 25, sy)),
+      });
+    });
+
+    const starshipCount = nodesList.filter((n) => n.is_starship_linked).length;
+    const clusteredCount = nodesList.filter((n) => !n.is_singleton).length;
+
+    return {
+      allNodes: nodesList,
+      allEdges: edgesList,
+      gcfClusters: clustersMeta,
+      stats: {
+        totalBgcs: nodesList.length,
+        totalGcfs: gcfKeys.length,
+        clusteredCount,
+        starshipCount,
+      },
+    };
   }, [bgcs]);
 
-  const width = 800;
-  const height = 480;
+  // 2. Filter nodes and edges based on user selections
+  const { filteredNodes, filteredEdges, classCounts } = useMemo(() => {
+    let resultNodes = allNodes;
 
-  // Starship linked nodes count
-  const starshipCount = nodes.filter((n) => n.is_starship_linked).length;
+    // View mode filter
+    if (viewMode === 'clustered') {
+      resultNodes = resultNodes.filter((n) => !n.is_singleton);
+    } else if (viewMode === 'starship') {
+      resultNodes = resultNodes.filter((n) => n.is_starship_linked);
+    }
+
+    // Class filter
+    if (classFilter !== 'All') {
+      resultNodes = resultNodes.filter((n) => n.cluster_class === classFilter);
+    }
+
+    // Search query filter
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      resultNodes = resultNodes.filter(
+        (n) =>
+          n.id.toLowerCase().includes(q) ||
+          n.gcf_id.toLowerCase().includes(q) ||
+          n.scaffold.toLowerCase().includes(q) ||
+          n.cluster_class.toLowerCase().includes(q)
+      );
+    }
+
+    const visibleNodeIds = new Set(resultNodes.map((n) => n.id));
+    const resultEdges = allEdges.filter(
+      (e) => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)
+    );
+
+    // Compute class counts across all available nodes
+    const counts: Record<string, number> = {};
+    allNodes.forEach((n) => {
+      counts[n.cluster_class] = (counts[n.cluster_class] || 0) + 1;
+    });
+
+    return {
+      filteredNodes: resultNodes,
+      filteredEdges: resultEdges,
+      classCounts: counts,
+    };
+  }, [allNodes, allEdges, viewMode, classFilter, searchQuery]);
+
+  // 3. Dynamic Export Legend Generation
+  const exportLegend = useMemo(() => {
+    const legendItems: Array<{ label: string; color: string }> = [];
+
+    // Distinct classes present in data
+    Object.entries(classCounts)
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([cls, count]) => {
+        legendItems.push({
+          label: `${cls} Clusters (${count})`,
+          color: CLASS_COLORS[cls] || '#64748b',
+        });
+      });
+
+    // Starship indicator
+    if (stats.starshipCount > 0) {
+      legendItems.push({
+        label: `Starship-Mobilized Cargo (${stats.starshipCount})`,
+        color: '#f59e0b',
+      });
+    }
+
+    // Syntenic edge
+    legendItems.push({
+      label: `BiG-SCAPE GCF Syntenic Edge (Cutoff ≤ 0.30)`,
+      color: '#06b6d4',
+    });
+
+    return legendItems;
+  }, [classCounts, stats]);
+
+  const width = 960;
+  const height = 540;
+
+  // Active family check
+  const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || null;
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm dark:shadow-xl backdrop-blur-md space-y-4">
       {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800/80">
         <div>
-          <div className="flex items-center gap-2">
-            <Network className="w-4 h-4 text-purple-400" />
-            <h3 className="text-sm font-semibold text-slate-200">
-              GCF Gene Cluster Family & Mobilome Dispersal Network
-            </h3>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-400">
+              <Network className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                  GCF Gene Cluster Family & Mobilome Dispersal Network
+                </h3>
+                <span className="text-xs px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono font-bold border border-purple-500/30">
+                  BiG-SCAPE 2
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Syntenic GCF clustering (Pfam domain similarity cutoff ≤ 0.30) co-localized with Starship transposons
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-400">
-            Syntenic clustering (BiG-SCAPE / BiG-SLiCE) linking homologous BGCs and Starship mobilome vectors
-          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Action Controls & Filters */}
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+          {/* Quick Search */}
+          <div className="relative flex-1 sm:flex-none sm:w-48">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search BGC or GCF..."
+              className="w-full pl-8 pr-2.5 py-1.5 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:border-cyan-500 font-mono"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* Biosynthetic Class Filter */}
+          <select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            className="px-2.5 py-1.5 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs"
+          >
+            <option value="All">All Classes ({allNodes.length})</option>
+            {Object.keys(classCounts).map((c) => (
+              <option key={c} value={c}>
+                {c} ({classCounts[c]})
+              </option>
+            ))}
+          </select>
+
+          {/* Clustering View Filter */}
+          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
+            <button
+              onClick={() => setViewMode('all')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'all'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              All ({allNodes.length})
+            </button>
+            <button
+              onClick={() => setViewMode('clustered')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'clustered'
+                  ? 'bg-white dark:bg-dark-800 text-purple-600 dark:text-purple-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              GCFs ({stats.clusteredCount})
+            </button>
+            <button
+              onClick={() => setViewMode('starship')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+                viewMode === 'starship'
+                  ? 'bg-white dark:bg-dark-800 text-amber-600 dark:text-amber-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3 h-3 text-amber-500" />
+              <span>Starship ({stats.starshipCount})</span>
+            </button>
+          </div>
+
           {/* Starship Overlay Toggle */}
           <button
             onClick={() => setStarshipOverlay(!starshipOverlay)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
               starshipOverlay
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
-                : 'bg-dark-800 text-slate-400 border-slate-700 hover:text-slate-200'
+                ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 shadow-xs'
+                : 'bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
             }`}
+            title="Toggle Starship Mobilome Visual Aura"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${starshipOverlay ? 'text-amber-400 animate-pulse' : 'text-slate-400'}`} />
-            <span>Starship Mobilome Overlay ({starshipCount})</span>
+            <Sparkles className={`w-3.5 h-3.5 ${starshipOverlay ? 'text-amber-500 animate-pulse' : 'text-slate-400'}`} />
+            <span className="hidden sm:inline">Transposon Halo</span>
           </button>
 
+          {/* Publication Export Button */}
           <ExportButton
             targetRef={svgRef}
-            filename="gcf_mobilome_network"
+            filename={`bigscape_gcf_network_${report.sample_id}`}
             size="sm"
-            title="Gene Cluster Family (GCF) & Mobilome Dispersal Network"
-            subtitle={`BiG-SCAPE GCF network with starfish transposon co-localization • ${nodes.length} nodes, ${edges.length} edges`}
-            metadata="FungiBGC-View Network"
-            legend={[
-              { label: 'PKS Clusters', color: '#6366f1' },
-              { label: 'NRPS Clusters', color: '#8b5cf6' },
-              { label: 'Hybrid Clusters', color: '#ec4899' },
-              { label: 'Terpene Clusters', color: '#10b981' },
-              { label: 'Starship-linked GCF', color: '#f59e0b' },
-            ]}
+            title={`BiG-SCAPE 2 Gene Cluster Family (GCF) & Mobilome Dispersal Network • ${report.sample_id}`}
+            subtitle={`Syntenic distance network (cutoff ≤ 0.30) • ${filteredNodes.length} candidate BGC nodes, ${filteredEdges.length} syntenic edges, ${stats.totalGcfs} GCF families`}
+            metadata={`FungiBGC-View • Sample: ${report.sample_id}`}
+            legend={exportLegend}
           />
         </div>
       </div>
 
       {/* Main Network Canvas */}
-      <div className="relative overflow-hidden rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2">
+      <div className="relative overflow-hidden rounded-xl bg-slate-50/70 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2 shadow-inner">
         <svg
           ref={svgRef}
           width="100%"
@@ -148,26 +455,68 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Background */}
           <rect x={0} y={0} width={width} height={height} className="fill-white dark:fill-[#06090e]" />
 
+          {/* Concentric Guide Orbits */}
+          <circle cx={width / 2} cy={height / 2 - 10} r={135} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          <circle cx={width / 2} cy={height / 2 - 10} r={235} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          <circle cx={width / 2} cy={height / 2 - 10} r={325} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          {viewMode === 'all' && (
+            <ellipse cx={width / 2} cy={height / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
+          )}
+
+          {/* GCF Cluster Centroids & Labels */}
+          <g>
+            {gcfClusters.map((cluster) => {
+              const isClusterActive = activeGcfId === cluster.gcf_id;
+              return (
+                <g key={cluster.gcf_id} className="pointer-events-none">
+                  <circle
+                    cx={cluster.cx}
+                    cy={cluster.cy}
+                    r={Math.max(26, 14 + cluster.count * 5)}
+                    fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                    fillOpacity={isClusterActive ? 0.12 : 0.04}
+                    stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                    strokeWidth={isClusterActive ? 1.5 : 0.8}
+                    strokeDasharray={isClusterActive ? 'none' : '3 3'}
+                  />
+                  <text
+                    x={cluster.cx}
+                    y={cluster.cy + 3}
+                    textAnchor="middle"
+                    className={`font-mono text-[9px] font-bold ${
+                      isClusterActive
+                        ? 'fill-cyan-600 dark:fill-cyan-300'
+                        : 'fill-slate-400 dark:fill-slate-500'
+                    }`}
+                  >
+                    {cluster.gcf_id}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+
           {/* Edges */}
           <g>
-            {edges.map((e, idx) => {
-              const src = nodes.find((n) => n.id === e.source);
-              const tgt = nodes.find((n) => n.id === e.target);
+            {filteredEdges.map((e, idx) => {
+              const src = filteredNodes.find((n) => n.id === e.source);
+              const tgt = filteredNodes.find((n) => n.id === e.target);
               if (!src || !tgt) return null;
 
-              const isConnectedToSelected =
-                selectedNode && (selectedNode.id === src.id || selectedNode.id === tgt.id);
+              const isEdgeActive =
+                activeGcfId && (activeGcfId === e.gcf_id || selectedNode?.id === src.id || selectedNode?.id === tgt.id);
 
               return (
                 <line
-                  key={idx}
+                  key={`edge_${idx}`}
                   x1={src.x}
                   y1={src.y}
                   x2={tgt.x}
                   y2={tgt.y}
-                  stroke={isConnectedToSelected ? '#06b6d4' : '#334155'}
-                  strokeWidth={isConnectedToSelected ? 2.5 : 1.2}
-                  strokeOpacity={isConnectedToSelected ? 0.9 : 0.45}
+                  stroke={isEdgeActive ? '#06b6d4' : '#94a3b8'}
+                  strokeWidth={isEdgeActive ? 2.5 : 1.2}
+                  strokeOpacity={isEdgeActive ? 0.95 : 0.4}
+                  strokeDasharray={isEdgeActive ? 'none' : 'none'}
                 />
               );
             })}
@@ -175,13 +524,15 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
           {/* Nodes */}
           <g>
-            {nodes.map((node) => {
+            {filteredNodes.map((node) => {
               const isSelected = selectedNode?.id === node.id;
               const isHovered = hoveredNode?.id === node.id;
+              const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
               const isStarship = node.is_starship_linked && starshipOverlay;
               const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
 
-              const r = isSelected ? 12 : isHovered ? 10 : 8;
+              const baseRadius = node.is_singleton ? 6 : 8;
+              const r = isSelected ? 12 : isHovered ? 11 : isFamilyActive ? baseRadius + 2 : baseRadius;
 
               return (
                 <g
@@ -191,17 +542,43 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   onMouseLeave={() => setHoveredNode(null)}
                   className="cursor-pointer"
                 >
-                  {/* Starship Halo / Aura */}
+                  {/* Starship Transposon Halo */}
                   {isStarship && (
                     <circle
                       cx={node.x}
                       cy={node.y}
-                      r={r + 6}
+                      r={r + 5}
                       fill="none"
                       stroke="#f59e0b"
                       strokeWidth={2}
                       strokeDasharray="3 2"
-                      className="animate-spin-slow opacity-80"
+                      className="opacity-90"
+                    />
+                  )}
+
+                  {/* Active Family Glow */}
+                  {isFamilyActive && !isSelected && (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={r + 4}
+                      fill="#06b6d4"
+                      fillOpacity={0.2}
+                      stroke="#06b6d4"
+                      strokeWidth={1.5}
+                    />
+                  )}
+
+                  {/* Selected Node Halo */}
+                  {isSelected && (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={r + 6}
+                      fill="#06b6d4"
+                      fillOpacity={0.25}
+                      stroke="#06b6d4"
+                      strokeWidth={2}
                     />
                   )}
 
@@ -211,21 +588,32 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     cy={node.y}
                     r={r}
                     fill={classColor}
-                    stroke={isSelected ? '#ffffff' : isStarship ? '#f59e0b' : '#0a0f18'}
+                    stroke={isSelected ? '#ffffff' : isStarship ? '#f59e0b' : '#0f172a'}
                     strokeWidth={isSelected ? 3 : isStarship ? 2 : 1}
-                    filter={isStarship ? 'drop-shadow(0 0 8px rgba(245,158,11,0.6))' : 'none'}
+                    className="transition-all duration-150"
                   />
 
-                  {/* Label on hover or selected */}
+                  {/* Hover or Selected BGC Label */}
                   {(isSelected || isHovered) && (
-                    <text
-                      x={node.x}
-                      y={node.y - r - 6}
-                      textAnchor="middle"
-                      className="fill-cyan-600 dark:fill-cyan-300 font-mono text-xs font-bold"
-                    >
-                      {node.label || node.id}
-                    </text>
+                    <g className="pointer-events-none">
+                      <rect
+                        x={node.x - 55}
+                        y={node.y - r - 22}
+                        width={110}
+                        height={16}
+                        rx={4}
+                        fill="#0f172a"
+                        fillOpacity={0.9}
+                      />
+                      <text
+                        x={node.x}
+                        y={node.y - r - 10}
+                        textAnchor="middle"
+                        className="fill-cyan-300 font-mono text-[10px] font-bold"
+                      >
+                        {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
+                      </text>
+                    </g>
                   )}
                 </g>
               );
@@ -233,49 +621,216 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           </g>
         </svg>
 
-        {/* Selected Node Drawer / Info Card */}
+        {/* Selected Node Details Drawer */}
         {selectedNode && (
-          <div className="absolute top-4 right-4 w-72 rounded-xl bg-dark-900/95 border border-slate-700 shadow-2xl p-4 backdrop-blur-md text-xs space-y-2 z-20">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="font-mono font-bold text-cyan-300">{selectedNode.id}</span>
+          <div className="absolute top-4 right-4 w-80 rounded-2xl bg-white/95 dark:bg-dark-900/95 border border-slate-200 dark:border-slate-700 shadow-2xl p-4.5 backdrop-blur-md text-xs space-y-3 z-20">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <div className="flex items-center gap-1.5">
+                <Network className="w-4 h-4 text-purple-500" />
+                <span className="font-mono font-bold text-slate-900 dark:text-cyan-300 text-xs">
+                  {selectedNode.id}
+                </span>
+              </div>
               <button
                 onClick={() => setSelectedNode(null)}
-                className="text-slate-400 hover:text-white"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 cursor-pointer"
+                title="Close"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-1">
-              <div>
-                <span className="text-slate-400">Class: </span>
-                <span className="text-slate-200 font-medium">{selectedNode.cluster_class}</span>
+            <div className="space-y-2">
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-slate-500 dark:text-slate-400">BiG-SCAPE GCF:</span>
+                {selectedNode.is_singleton ? (
+                  <span className="font-mono text-slate-400 italic">Unclustered Singleton</span>
+                ) : (
+                  <span className="font-mono font-bold text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/30">
+                    {selectedNode.gcf_id} ({selectedNode.family_size} member{selectedNode.family_size > 1 ? 's' : ''})
+                  </span>
+                )}
               </div>
-              <div>
-                <span className="text-slate-400">Scaffold: </span>
-                <span className="text-slate-200 font-mono">{selectedNode.scaffold}</span>
+
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-slate-500 dark:text-slate-400">Biosynthetic Class:</span>
+                <span
+                  className="font-semibold px-2 py-0.5 rounded-md text-white text-[11px]"
+                  style={{ backgroundColor: CLASS_COLORS[selectedNode.cluster_class] || '#64748b' }}
+                >
+                  {selectedNode.cluster_class}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-400">GCF Family: </span>
-                <span className="text-purple-400 font-mono">{selectedNode.gcf_id}</span>
+
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-slate-500 dark:text-slate-400">Consensus Tier:</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">
+                  {selectedNode.tier}
+                </span>
               </div>
+
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-slate-500 dark:text-slate-400">Genomic Scaffold:</span>
+                <span className="font-mono text-slate-700 dark:text-slate-300 truncate max-w-[150px]">
+                  {selectedNode.scaffold}
+                </span>
+              </div>
+
+              {selectedNode.similarity_to_mibig > 0 && (
+                <div className="flex justify-between items-center py-0.5">
+                  <span className="text-slate-500 dark:text-slate-400">MIBiG Similarity:</span>
+                  <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                    {selectedNode.similarity_to_mibig}%
+                  </span>
+                </div>
+              )}
+
               {selectedNode.is_starship_linked && (
-                <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-medium flex items-center gap-1.5 mt-2">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Starship-Mobilized Cargo</span>
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-medium flex items-center gap-2 mt-2">
+                  <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                  <div>
+                    <div className="font-bold">Starship Mobilized Cargo</div>
+                    <div className="text-[11px] text-amber-700/80 dark:text-amber-400/80 font-mono">
+                      {selectedNode.element_id || 'Active transposon vector'}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
             <button
               onClick={() => onInspectBgc(selectedNode.bgc_id)}
-              className="w-full mt-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full mt-2 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
             >
               <span>Inspect in Visualizer</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
+      </div>
+
+      {/* COMPREHENSIVE ON-SCREEN LEGEND PANEL */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-dark-950/60 p-4 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-2.5">
+          <div className="flex items-center gap-2">
+            <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              Network Visual Legend & Annotation Guide
+            </h4>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
+            <span>
+              Total: <strong className="text-slate-900 dark:text-white">{stats.totalBgcs}</strong> BGCs
+            </span>
+            <span>•</span>
+            <span>
+              GCFs: <strong className="text-purple-600 dark:text-purple-400">{stats.totalGcfs}</strong> Families
+            </span>
+            <span>•</span>
+            <span>
+              Clustered: <strong className="text-cyan-600 dark:text-cyan-400">{stats.clusteredCount}</strong> ({Math.round((stats.clusteredCount / Math.max(1, stats.totalBgcs)) * 100)}%)
+            </span>
+            {stats.starshipCount > 0 && (
+              <>
+                <span>•</span>
+                <span className="text-amber-600 dark:text-amber-400">
+                  Transposons: <strong>{stats.starshipCount}</strong>
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Legend Content Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          {/* Column 1: Biosynthetic Classes */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+              Biosynthetic Classes (Node Fill)
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(classCounts)
+                .sort((a, b) => b[1] - a[1])
+                .map(([cls, count]) => {
+                  const color = CLASS_COLORS[cls] || '#64748b';
+                  const isFiltered = classFilter === cls;
+                  return (
+                    <button
+                      key={cls}
+                      onClick={() => setClassFilter(isFiltered ? 'All' : cls)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
+                        isFiltered
+                          ? 'bg-slate-200 dark:bg-dark-800 border-cyan-500 text-slate-900 dark:text-white shadow-xs'
+                          : 'bg-white dark:bg-dark-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700'
+                      }`}
+                      title={`Filter by ${cls}`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+                      <span>{cls}</span>
+                      <span className="font-mono text-slate-400 text-[10px]">({count})</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* Column 2: Mobilome & Structural Topology */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+              Mobilome & Node Structure
+            </span>
+            <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full border-2 border-dashed border-amber-500 bg-amber-500/20 inline-block shrink-0" />
+                <span>
+                  <strong>Starship Transposon Cargo</strong>: mobilized BGC vector
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-4 h-4 rounded-full border-2 border-cyan-400 bg-cyan-500/20 inline-block shrink-0" />
+                <span>
+                  <strong>Selected BGC Node</strong>: active cluster focus
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full bg-slate-400 dark:bg-slate-500 inline-block shrink-0" />
+                <span>
+                  <strong>Singleton BGC</strong>: candidate without close syntenic homolog
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Column 3: BiG-SCAPE Syntenic Distances */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+              BiG-SCAPE Syntenic Topology
+            </span>
+            <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-0.5 bg-slate-400 dark:bg-slate-500 inline-block shrink-0" />
+                <span>
+                  <strong>GCF Syntenic Edge</strong>: distance cutoff ≤ 0.30
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-1 bg-cyan-500 inline-block shrink-0" />
+                <span>
+                  <strong>Active Family Network</strong>: selected GCF co-clustering
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-1.5 py-0.5 rounded-sm bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-mono text-[10px] font-bold">
+                  FAM_XXXXX
+                </span>
+                <span>
+                  <strong>Cluster Centroid</strong>: BiG-SCAPE Gene Cluster Family
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

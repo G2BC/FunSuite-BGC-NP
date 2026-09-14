@@ -34,9 +34,10 @@ const BgcDataContext = createContext<BgcContextType | undefined>(undefined);
 
 export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [report, setReport] = useState<ConsolidatedSampleReport>(MOCK_REPORT_FOR_TESTS);
-  const [activeSampleName, setActiveSampleName] = useState<string>('Palbidus_MPD161 (Real Results)');
+  const [activeSampleName, setActiveSampleName] = useState<string>('GCA_014839625.1 (Real Results)');
   const [availableSamples, setAvailableSamples] = useState([
-    { id: 'Palbidus_MPD161', name: 'Palbidus_MPD161 (Real Run)', isReal: true },
+    { id: 'GCA_014839625.1', name: 'GCA_014839625.1 (BiG-SCAPE 2 & CoreFinder)', isReal: true },
+    { id: 'Palbidus_MPD161', name: 'Palbidus_MPD161 (Pleurotus albidus)', isReal: true },
     { id: 'mock_test', name: 'Test Mock Dataset (3 Model Cases)', isReal: false },
   ]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -51,13 +52,15 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [starshipFilter, setStarshipFilter] = useState<'All' | 'Linked' | 'NotLinked'>('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
-  // Initial load: Attempt to load real Palbidus_MPD161.json first
+  // Initial load: Attempt to load real GCA_014839625.1.json first
   useEffect(() => {
-    loadSampleById('Palbidus_MPD161').catch(() => {
-      // Fallback to test mock data
-      setReport(MOCK_REPORT_FOR_TESTS);
-      setActiveSampleName('Test Mock Dataset');
-      setIsLoading(false);
+    loadSampleById('GCA_014839625.1').catch(() => {
+      // Fallback to Palbidus_MPD161, then mock test data
+      loadSampleById('Palbidus_MPD161').catch(() => {
+        setReport(MOCK_REPORT_FOR_TESTS);
+        setActiveSampleName('Test Mock Dataset');
+        setIsLoading(false);
+      });
     });
   }, []);
 
@@ -171,7 +174,8 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
         const matchesStarship = b.mobilome.element_id?.toLowerCase().includes(q) ||
           b.mobilome.captain_gene?.toLowerCase().includes(q);
-        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesStarship) {
+        const matchesGcf = b.gcf_id?.toLowerCase().includes(q);
+        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesStarship && !matchesGcf) {
           return false;
         }
       }
