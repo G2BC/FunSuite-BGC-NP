@@ -463,7 +463,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               { label: 'Transport / Efflux', color: '#f59e0b' },
               { label: 'Regulator / TF', color: '#10b981' },
               { label: 'Resistance', color: '#ec4899' },
-              { label: 'Other / Unknown', color: '#64748b' },
+              { label: 'Unknown', color: '#64748b' },
               ...(isStarshipLinked
                 ? [{ label: 'Starship Mobilome (starfish)', color: '#f59e0b' }]
                 : []),

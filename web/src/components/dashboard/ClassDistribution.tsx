@@ -120,10 +120,8 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
               y={center - 6}
               textAnchor="middle"
               fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-              fontSize="26"
+              fontSize="28"
               fontWeight="800"
-              fill="currentColor"
-              style={{ fill: 'var(--donut-center-fill, #0f172a)' }}
               className="fill-slate-900 dark:fill-white font-mono font-bold"
             >
               {hoveredClass ? classCounts[hoveredClass] : total}
@@ -134,9 +132,8 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
               textAnchor="middle"
               fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
               fontSize="10"
-              fontWeight="500"
-              fill="#64748b"
-              className="font-sans uppercase tracking-wider"
+              fontWeight="600"
+              className="fill-slate-500 dark:fill-slate-400 font-sans uppercase tracking-wider"
             >
               {hoveredClass || 'Total BGCs'}
             </text>

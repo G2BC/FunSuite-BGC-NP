@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowUpRight,
-  Sparkles,
-  Copy,
-  Check,
   FileJson,
-  Layers,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
@@ -21,20 +17,11 @@ interface BgcDataGridProps {
 export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) => {
   const { filteredBgcs, report } = useBgcData();
   const effectiveBgcs = bgcs || filteredBgcs || report.bgcs || [];
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [page, setPage] = useState<number>(1);
   const pageSize = 15;
 
   const totalPages = Math.ceil(effectiveBgcs.length / pageSize);
   const paginatedBgcs = effectiveBgcs.slice((page - 1) * pageSize, page * pageSize);
-
-  const handleCopyCoords = (bgc: ConsolidatedBGC, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const coordStr = `${bgc.scaffold}:${bgc.max_start}-${bgc.max_end}`;
-    navigator.clipboard.writeText(coordStr);
-    setCopiedId(bgc.consolidated_id);
-    setTimeout(() => setCopiedId(null), 1500);
-  };
 
   const handleExportClusterJson = (bgc: ConsolidatedBGC, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -73,9 +60,9 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               </tr>
             ) : (
               paginatedBgcs.map((bgc) => {
-                const isCopied = copiedId === bgc.consolidated_id;
                 const sim = bgc.mibig_top_hit?.similarity || 0;
                 const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
+                const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
 
                 return (
                   <tr
@@ -95,12 +82,14 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       </span>
                     </td>
 
-                    {/* Coordinates */}
+                    {/* Coordinates & Length */}
                     <td className="py-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs whitespace-nowrap">
-                      <div className="font-semibold text-slate-900 dark:text-slate-200">{bgc.scaffold}</div>
-                      <div className="text-slate-500 dark:text-slate-400">
-                        {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp{' '}
+                      <div className="font-semibold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
+                        <span>{bgc.scaffold}</span>
                         <span className="text-cyan-600 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
+                      </div>
+                      <div className="text-slate-500 dark:text-slate-400">
+                        {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
                       </div>
                     </td>
 
@@ -129,26 +118,24 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     </td>
 
                     {/* MIBiG Hit */}
-                    <td className="py-3.5 max-w-xs text-xs">
+                    <td className="py-3.5 whitespace-nowrap text-xs">
                       {bgc.mibig_top_hit ? (
-                        <div className="space-y-1">
-                          <div className="text-slate-800 dark:text-slate-200 font-medium truncate">
-                            {bgc.mibig_top_hit.compound || bgc.mibig_top_hit.description}
+                        <div
+                          className="inline-flex items-center gap-2 cursor-help"
+                          title={`Natural Product: ${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}% synteny match`}
+                        >
+                          <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
+                            <div
+                              className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
+                              style={{ width: `${sim}%` }}
+                            />
                           </div>
-                          <div className="flex items-center gap-2">
-                            <div className="w-16 bg-slate-200 dark:bg-dark-950 h-1.5 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                              <div
-                                className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
-                                style={{ width: `${sim}%` }}
-                              />
-                            </div>
-                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400 font-medium">
-                              {sim}%
-                            </span>
-                          </div>
+                          <span className="font-mono text-xs text-slate-600 dark:text-slate-300 font-semibold">
+                            {sim}%
+                          </span>
                         </div>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500 italic">Novel candidate</span>
+                        <span className="text-slate-400 dark:text-slate-500 italic" title="No significant known cluster match">Novel candidate</span>
                       )}
                     </td>
 
@@ -166,14 +153,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Actions */}
                     <td className="py-3.5 text-right pr-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={(e) => handleCopyCoords(bgc, e)}
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors cursor-pointer"
-                          title="Copy genomic coordinates"
-                        >
-                          {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-
                         <button
                           onClick={(e) => handleExportClusterJson(bgc, e)}
                           className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer"

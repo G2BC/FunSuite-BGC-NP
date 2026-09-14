@@ -109,9 +109,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </td>
 
                   {/* PFAM */}
-                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[180px]">
+                  <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
                     {gene.pfam && gene.pfam.length > 0 ? (
-                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                      <div className="flex flex-wrap items-center gap-1 py-0.5">
                         {gene.pfam.map((p) => (
                           <a
                             key={p}
@@ -119,7 +119,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 transition-colors font-medium"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
                             title={`View ${p} in InterPro/Pfam`}
                           >
                             {p}
@@ -132,9 +132,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </td>
 
                   {/* InterPro */}
-                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[180px]">
+                  <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
                     {gene.interpro && gene.interpro.length > 0 ? (
-                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                      <div className="flex flex-wrap items-center gap-1 py-0.5">
                         {gene.interpro.map((ipr) => (
                           <a
                             key={ipr}
@@ -142,7 +142,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors font-medium"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
                             title={`View ${ipr} in InterPro`}
                           >
                             {ipr}
@@ -155,9 +155,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </td>
 
                   {/* EC Number */}
-                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[160px]">
+                  <td className="py-3 font-mono text-xs min-w-[110px] max-w-[170px]">
                     {gene.ec_numbers && gene.ec_numbers.length > 0 ? (
-                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                      <div className="flex flex-wrap items-center gap-1 py-0.5">
                         {gene.ec_numbers.map((ec) => (
                           <a
                             key={ec}
@@ -165,7 +165,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors font-medium"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
                             title={`View EC ${ec} on ExPASy`}
                           >
                             {ec}

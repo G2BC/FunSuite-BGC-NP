@@ -172,8 +172,8 @@ export const MobilomeRadar: React.FC = () => {
                 dominantBaseline="central"
                 fontSize="11"
                 fontWeight="600"
-                fill="#334155"
                 fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
+                className="fill-slate-800 dark:fill-slate-200"
               >
                 {c} ({val}/{total})
               </text>

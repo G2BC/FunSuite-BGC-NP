@@ -35,7 +35,7 @@ export const StarshipBadge: React.FC<StarshipBadgeProps> = ({
     >
       <Sparkles className={`${isSmall ? 'w-3 h-3' : isLarge ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-amber-500 dark:text-amber-400 animate-pulse`} />
       <span className="font-semibold tracking-wide">
-        Starship: {mobilome.element_id || 'Active'}
+        {mobilome.element_id || 'Active'}
       </span>
       {showDetails && mobilome.captain_gene && (
         <span className="text-purple-700 dark:text-purple-300 opacity-90 hidden sm:inline">

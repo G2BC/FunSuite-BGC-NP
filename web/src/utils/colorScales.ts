@@ -39,7 +39,7 @@ export const ROLE_COLORS: Record<string, { bg: string; border: string; text: str
     bg: '#64748b', // Slate
     border: '#475569',
     text: '#ffffff',
-    label: 'Other / Unknown',
+    label: 'Unknown',
   },
 };
 

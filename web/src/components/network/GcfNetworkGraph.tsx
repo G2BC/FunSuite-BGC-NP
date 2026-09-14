@@ -66,7 +66,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
   const [viewMode, setViewMode] = useState<'all' | 'clustered' | 'starship'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid' | 'force' | 'radial'>('concentric');
+  const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
 
   const bgcs = report.bgcs || [];
 
@@ -154,178 +154,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         });
       });
 
-    } else if (layoutMode === 'radial') {
-      // ── Radial (class-sector) layout ─────────────────────────────
-      // Group GCFs by dominant biosynthetic class, place each class in a wedge
-      const classSectors: Record<string, string[]> = {};
-      gcfKeys.forEach((gcfKey) => {
-        const members = gcfGroups[gcfKey];
-        const classFreq: Record<string, number> = {};
-        members.forEach((m) => { classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1; });
-        const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
-        if (!classSectors[domClass]) classSectors[domClass] = [];
-        classSectors[domClass].push(gcfKey);
-      });
-
-      const sectorClasses = Object.keys(classSectors).sort();
-      const totalSectors = sectorClasses.length;
-
-      sectorClasses.forEach((cls, sIdx) => {
-        const sectorKeys = classSectors[cls];
-        const sectorStart = (sIdx / totalSectors) * 2 * Math.PI - Math.PI / 2;
-        const sectorEnd = ((sIdx + 1) / totalSectors) * 2 * Math.PI - Math.PI / 2;
-
-        sectorKeys.forEach((gcfKey, gIdx) => {
-          const members = gcfGroups[gcfKey];
-          const t = sectorKeys.length === 1 ? 0.5 : gIdx / (sectorKeys.length - 1);
-          const angle = sectorStart + t * (sectorEnd - sectorStart);
-          const ringR = 200 + (members.length > 3 ? 60 : members.length > 1 ? 30 : 0);
-          const cx = center.x + ringR * Math.cos(angle);
-          const cy = center.y + ringR * Math.sin(angle);
-
-          const classFreq: Record<string, number> = {};
-          members.forEach((m) => { classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1; });
-          const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
-
-          clustersMeta.push({ gcf_id: gcfKey, label: gcfKey, cx, cy, count: members.length, dominant_class: domClass });
-
-          const clusterR = Math.max(22, 14 + members.length * 5);
-          members.forEach((b, mIdx) => {
-            const subAngle = (mIdx / members.length) * 2 * Math.PI;
-            const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
-            const ny = members.length === 1 ? cy : cy + clusterR * Math.sin(subAngle);
-
-            nodesList.push({
-              id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
-              cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-              is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
-              gcf_id: gcfKey, is_singleton: false, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
-              family_size: members.length,
-              x: Math.max(25, Math.min(width - 25, nx)),
-              y: Math.max(25, Math.min(height - 25, ny)),
-            });
-
-            if (mIdx > 0) edgesList.push({ source: members[mIdx - 1].consolidated_id, target: b.consolidated_id, weight: 0.85, gcf_id: gcfKey });
-            if (members.length > 2 && mIdx === members.length - 1)
-              edgesList.push({ source: b.consolidated_id, target: members[0].consolidated_id, weight: 0.75, gcf_id: gcfKey });
-          });
-        });
-      });
-
-    } else if (layoutMode === 'force') {
-      // ── Force-directed layout (spring + Coulomb repulsion) ────────
-      // First, seed positions using concentric algorithm
-      const innerCount = Math.min(8, numGcfs);
-      const middleCount = Math.min(14, Math.max(0, numGcfs - innerCount));
-
-      // Build temporary node positions
-      const pos: { x: number; y: number }[] = [];
-      gcfKeys.forEach((gcfKey, gIdx) => {
-        const members = gcfGroups[gcfKey];
-        let ringRadius = 200, angle = 0;
-        if (gIdx < innerCount) { ringRadius = 160; angle = (gIdx / innerCount) * 2 * Math.PI; }
-        else if (gIdx < innerCount + middleCount) { ringRadius = 280; angle = ((gIdx - innerCount) / Math.max(1, middleCount)) * 2 * Math.PI + 0.25; }
-        else { ringRadius = 380; angle = ((gIdx - innerCount - middleCount) / Math.max(1, numGcfs - innerCount - middleCount)) * 2 * Math.PI + 0.5; }
-        const clusterR = Math.max(22, 14 + members.length * 5);
-        members.forEach((_, mIdx) => {
-          const subAngle = (mIdx / members.length) * 2 * Math.PI;
-          pos.push({
-            x: center.x + ringRadius * Math.cos(angle) + (members.length === 1 ? 0 : clusterR * Math.cos(subAngle)),
-            y: center.y + ringRadius * Math.sin(angle) + (members.length === 1 ? 0 : clusterR * Math.sin(subAngle)),
-          });
-        });
-      });
-
-      // Build flat node list for force simulation
-      const tempNodes: Array<{ id: string; x: number; y: number; vx: number; vy: number; gcf_id: string; bgc: ConsolidatedBGC }> = [];
-      const tempEdges: Array<{ si: number; ti: number }> = [];
-
-      let pIdx = 0;
-      gcfKeys.forEach((gcfKey, gIdx) => {
-        const members = gcfGroups[gcfKey];
-        const startPIdx = pIdx;
-        members.forEach((b, mIdx) => {
-          tempNodes.push({ id: b.consolidated_id, x: pos[pIdx].x, y: pos[pIdx].y, vx: 0, vy: 0, gcf_id: gcfKey, bgc: b });
-          pIdx++;
-          if (mIdx > 0) tempEdges.push({ si: startPIdx + mIdx - 1, ti: startPIdx + mIdx });
-          if (members.length > 2 && mIdx === members.length - 1) tempEdges.push({ si: startPIdx + mIdx, ti: startPIdx });
-        });
-
-        const classFreq: Record<string, number> = {};
-        members.forEach((m) => { classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1; });
-        const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
-        const cx = tempNodes.slice(startPIdx, pIdx).reduce((s, n) => s + n.x, 0) / members.length;
-        const cy = tempNodes.slice(startPIdx, pIdx).reduce((s, n) => s + n.y, 0) / members.length;
-        clustersMeta.push({ gcf_id: gcfKey, label: gcfKey, cx, cy, count: members.length, dominant_class: domClass });
-        void gIdx;
-      });
-
-      // Spring + repulsion simulation (200 iterations)
-      const REPULSION = 18000;
-      const SPRING_LEN = 60;
-      const SPRING_K = 0.08;
-      const DAMPING = 0.75;
-      const DT = 0.6;
-
-      for (let iter = 0; iter < 200; iter++) {
-        const fx = new Float64Array(tempNodes.length);
-        const fy = new Float64Array(tempNodes.length);
-
-        // Coulomb repulsion between all pairs
-        for (let i = 0; i < tempNodes.length; i++) {
-          for (let j = i + 1; j < tempNodes.length; j++) {
-            const dx = tempNodes[i].x - tempNodes[j].x;
-            const dy = tempNodes[i].y - tempNodes[j].y;
-            const dist2 = Math.max(1, dx * dx + dy * dy);
-            const dist = Math.sqrt(dist2);
-            const f = REPULSION / dist2;
-            fx[i] += f * dx / dist; fy[i] += f * dy / dist;
-            fx[j] -= f * dx / dist; fy[j] -= f * dy / dist;
-          }
-        }
-
-        // Hooke spring attraction on edges
-        for (const { si, ti } of tempEdges) {
-          const dx = tempNodes[ti].x - tempNodes[si].x;
-          const dy = tempNodes[ti].y - tempNodes[si].y;
-          const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-          const f = SPRING_K * (dist - SPRING_LEN);
-          fx[si] += f * dx / dist; fy[si] += f * dy / dist;
-          fx[ti] -= f * dx / dist; fy[ti] -= f * dy / dist;
-        }
-
-        // Center gravity (mild)
-        for (let i = 0; i < tempNodes.length; i++) {
-          fx[i] += (center.x - tempNodes[i].x) * 0.005;
-          fy[i] += (center.y - tempNodes[i].y) * 0.005;
-        }
-
-        // Integrate
-        for (let i = 0; i < tempNodes.length; i++) {
-          tempNodes[i].vx = (tempNodes[i].vx + fx[i] * DT) * DAMPING;
-          tempNodes[i].vy = (tempNodes[i].vy + fy[i] * DT) * DAMPING;
-          tempNodes[i].x = Math.max(30, Math.min(width - 30, tempNodes[i].x + tempNodes[i].vx * DT));
-          tempNodes[i].y = Math.max(30, Math.min(height - 30, tempNodes[i].y + tempNodes[i].vy * DT));
-        }
-      }
-
-      // Map temp nodes back to NetworkNode[]
-      tempNodes.forEach((tn) => {
-        const b = tn.bgc;
-        nodesList.push({
-          id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
-          cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-          is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
-          gcf_id: tn.gcf_id, is_singleton: false, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
-          family_size: gcfGroups[tn.gcf_id]?.length || 1,
-          x: tn.x, y: tn.y,
-        });
-      });
-      tempEdges.forEach(({ si, ti }) => {
-        const src = tempNodes[si], tgt = tempNodes[ti];
-        edgesList.push({ source: src.id, target: tgt.id, weight: 0.85, gcf_id: src.gcf_id });
-      });
-
     } else {
       // ── Concentric orbit layout (default) ────────────────────────
       const innerCount = Math.min(8, numGcfs);
@@ -379,7 +207,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
     }
 
     // ── Singletons (outer scatter ring, all modes) ────────────────
-    const singletonRadius = layoutMode === 'force' ? 470 : 440;
+    const singletonRadius = 440;
     singletons.forEach((b, sIdx) => {
       const sAngle = (sIdx / Math.max(1, singletons.length)) * 2 * Math.PI;
       const sx = center.x + singletonRadius * Math.cos(sAngle);
@@ -550,30 +378,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
               Orbits
             </button>
             <button
-              onClick={() => setLayoutMode('force')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
-                layoutMode === 'force'
-                  ? 'bg-white dark:bg-dark-800 text-emerald-600 dark:text-emerald-300 font-bold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Force-Directed Layout — Coulomb repulsion + Hooke spring simulation (organic clustering)"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Force</span>
-            </button>
-            <button
-              onClick={() => setLayoutMode('radial')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
-                layoutMode === 'radial'
-                  ? 'bg-white dark:bg-dark-800 text-purple-600 dark:text-purple-300 font-bold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Radial Class-Sector Layout — BGC classes arranged in wedge sectors"
-            >
-              <Compass className="w-3 h-3" />
-              <span>Radial</span>
-            </button>
-            <button
               onClick={() => setLayoutMode('grid')}
               className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
                 layoutMode === 'grid'
@@ -689,45 +493,9 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Background */}
           <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
 
-          {/* Concentric Guide Orbits */}
-          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={135} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
-          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={235} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
-          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={325} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
           {viewMode === 'all' && (
             <ellipse cx={baseWidth / 2} cy={baseHeight / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
           )}
-
-          {/* GCF Cluster Centroids & Labels */}
-          <g>
-            {gcfClusters.map((cluster) => {
-              const isClusterActive = activeGcfId === cluster.gcf_id;
-              return (
-                <g key={cluster.gcf_id} className="pointer-events-none">
-                  <circle
-                    cx={cluster.cx}
-                    cy={cluster.cy}
-                    r={Math.max(26, 14 + cluster.count * 5)}
-                    fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    fillOpacity={isClusterActive ? 0.12 : 0.04}
-                    stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    strokeWidth={isClusterActive ? 1.5 : 0.8}
-                    strokeDasharray={isClusterActive ? 'none' : '3 3'}
-                  />
-                  <text
-                    x={cluster.cx}
-                    y={cluster.cy + 3}
-                    textAnchor="middle"
-                    fontSize="9"
-                    fontWeight="700"
-                    fill={isClusterActive ? '#0891b2' : '#94a3b8'}
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                  >
-                    {cluster.gcf_id}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
 
           {/* Edges */}
           <g>
@@ -851,6 +619,56 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                       </text>
                     </g>
                   )}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
+          <g className="pointer-events-none">
+            {gcfClusters.map((cluster) => {
+              const isClusterActive = activeGcfId === cluster.gcf_id;
+              const labelWidth = Math.max(76, cluster.gcf_id.length * 8 + 18);
+              const labelHeight = 22;
+
+              return (
+                <g key={cluster.gcf_id}>
+                  {/* Cluster boundary halo */}
+                  <circle
+                    cx={cluster.cx}
+                    cy={cluster.cy}
+                    r={Math.max(28, 16 + cluster.count * 5)}
+                    fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                    fillOpacity={isClusterActive ? 0.16 : 0.05}
+                    stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                    strokeWidth={isClusterActive ? 2 : 1}
+                    strokeDasharray={isClusterActive ? 'none' : '4 4'}
+                  />
+                  {/* High-contrast Pill Badge behind label so it's always legible and completely in front */}
+                  <rect
+                    x={cluster.cx - labelWidth / 2}
+                    y={cluster.cy - labelHeight / 2}
+                    width={labelWidth}
+                    height={labelHeight}
+                    rx={6}
+                    className="fill-white dark:fill-dark-900 stroke-slate-300 dark:stroke-slate-700"
+                    strokeWidth={1.5}
+                  />
+                  <text
+                    x={cluster.cx}
+                    y={cluster.cy + 4}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="800"
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
+                    className={
+                      isClusterActive
+                        ? 'fill-cyan-600 dark:fill-cyan-300'
+                        : 'fill-purple-700 dark:fill-purple-300'
+                    }
+                  >
+                    {cluster.gcf_id}
+                  </text>
                 </g>
               );
             })}

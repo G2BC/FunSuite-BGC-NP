@@ -110,6 +110,19 @@ export function inlineComputedStyles(root: SVGElement): void {
 // 2. Normalize a cloned SVG tree to a clean light palette
 // ---------------------------------------------------------------------------
 
+function isLightColor(str: string): boolean {
+  if (DARK_TEXT_FILLS.has(str)) return true;
+  const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (m) {
+    const r = parseInt(m[1], 10);
+    const g = parseInt(m[2], 10);
+    const b = parseInt(m[3], 10);
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness > 160;
+  }
+  return false;
+}
+
 function normalizeLightTheme(svg: SVGSVGElement): void {
   // -- Background rects → white
   svg.querySelectorAll('rect').forEach((rect) => {
@@ -134,7 +147,7 @@ function normalizeLightTheme(svg: SVGSVGElement): void {
     const insideColoredShape = !!(parentPath || parentRect);
 
     if (!insideColoredShape) {
-      if (DARK_TEXT_FILLS.has(fill) ||
+      if (isLightColor(fill) ||
           cls.includes('fill-white') || cls.includes('text-white') ||
           cls.includes('fill-slate-100') || cls.includes('fill-slate-200') ||
           cls.includes('fill-slate-300')) {

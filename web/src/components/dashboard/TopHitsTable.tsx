@@ -3,7 +3,7 @@ import { Award, ArrowUpRight, Sparkles } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { StarshipBadge } from '../common/StarshipBadge';
-import { formatCoords } from '../../utils/coordinateMath';
+import { formatBp, formatCoords } from '../../utils/coordinateMath';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface TopHitsTableProps {
@@ -48,9 +48,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th className="pb-3 pl-2">Cluster ID</th>
               <th className="pb-3">Class</th>
-              <th className="pb-3">Coordinates</th>
-              <th className="pb-3">Consensus</th>
-              <th className="pb-3">Mobilome (Starship)</th>
+              <th className="pb-3">Coordinates & Length</th>
+              <th className="pb-3">Consensus Tier</th>
+              <th className="pb-3">Starship Mobilome</th>
               <th className="pb-3">Top MIBiG Hit</th>
               <th className="pb-3 text-right pr-2">Action</th>
             </tr>
@@ -58,6 +58,8 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {topHits.map((bgc) => {
               const sim = bgc.mibig_top_hit?.similarity || 0;
+              const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
+              const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
               return (
                 <tr
                   key={bgc.consolidated_id}
@@ -73,8 +75,13 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     </span>
                   </td>
                   <td className="py-3 text-slate-600 dark:text-slate-400 font-mono text-xs whitespace-nowrap">
-                    <div className="text-slate-900 dark:text-slate-200 font-semibold">{bgc.scaffold}</div>
-                    <div>{formatCoords(bgc.max_start, bgc.max_end)}</div>
+                    <div className="text-slate-900 dark:text-slate-200 font-semibold flex items-center gap-1.5">
+                      <span>{bgc.scaffold}</span>
+                      <span className="text-cyan-600 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
+                    </div>
+                    <div className="text-slate-500 dark:text-slate-400">
+                      {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
+                    </div>
                   </td>
                   <td className="py-3 whitespace-nowrap">
                     <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
@@ -82,26 +89,24 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   <td className="py-3 whitespace-nowrap">
                     <StarshipBadge mobilome={bgc.mobilome} size="sm" />
                   </td>
-                  <td className="py-3 max-w-xs text-xs">
+                  <td className="py-3 whitespace-nowrap text-xs">
                     {bgc.mibig_top_hit ? (
-                      <div className="space-y-1">
-                        <div className="text-slate-800 dark:text-slate-200 font-medium truncate">
-                          {bgc.mibig_top_hit.compound || bgc.mibig_top_hit.description}
+                      <div
+                        className="inline-flex items-center gap-2 cursor-help"
+                        title={`Natural Product: ${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}% synteny match`}
+                      >
+                        <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
+                          <div
+                            className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
+                            style={{ width: `${sim}%` }}
+                          />
                         </div>
-                        <div className="flex items-center gap-2">
-                          <div className="w-20 bg-slate-200 dark:bg-dark-950 h-1.5 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                            <div
-                              className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
-                              style={{ width: `${sim}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 font-medium">
-                            {sim}% match
-                          </span>
-                        </div>
+                        <span className="font-mono text-xs text-slate-600 dark:text-slate-300 font-semibold">
+                          {sim}%
+                        </span>
                       </div>
                     ) : (
-                      <span className="text-slate-400 dark:text-slate-500 italic">No MIBiG match (Novel candidate)</span>
+                      <span className="text-slate-400 dark:text-slate-500 italic" title="No significant known cluster match">Novel candidate</span>
                     )}
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">
