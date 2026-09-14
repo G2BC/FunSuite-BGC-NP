@@ -456,7 +456,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             subtitle={`Scaffold: ${bgc.scaffold} (${bgc.max_start.toLocaleString()} – ${bgc.max_end.toLocaleString()} bp, ${formatBp(
               clusterSpan
             )}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
-            metadata="FungiBGC-View Multi-Track"
+            metadata="FunSuite-BGC-Map Multi-Track"
             legend={[
               { label: 'Core Biosynthetic', color: '#6366f1' },
               { label: 'Additional / Tailoring', color: '#06b6d4' },

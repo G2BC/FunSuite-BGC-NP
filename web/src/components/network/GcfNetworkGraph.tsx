@@ -11,6 +11,9 @@ import {
   RotateCcw,
   Eye,
   Check,
+  ZoomIn,
+  ZoomOut,
+  LayoutGrid,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
@@ -62,6 +65,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
   const [classFilter, setClassFilter] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'all' | 'clustered' | 'starship'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
 
   const bgcs = report.bgcs || [];
 
@@ -100,104 +105,163 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
     });
 
     const gcfKeys = Object.keys(gcfGroups).sort();
-    const width = 960;
-    const height = 540;
+    const width = 1100;
+    const height = 650;
     const center = { x: width / 2, y: height / 2 - 10 };
 
     const nodesList: NetworkNode[] = [];
     const edgesList: NetworkEdge[] = [];
     const clustersMeta: GcfClusterMeta[] = [];
 
-    // Distribute GCF families in concentric rings
     const numGcfs = gcfKeys.length;
-    const innerCount = Math.min(8, numGcfs);
-    const middleCount = Math.min(14, Math.max(0, numGcfs - innerCount));
-    const outerCount = Math.max(0, numGcfs - innerCount - middleCount);
 
-    gcfKeys.forEach((gcfKey, gIdx) => {
-      const members = gcfGroups[gcfKey];
-      let ringRadius = 140;
-      let angle = 0;
+    if (layoutMode === 'grid') {
+      const cols = Math.ceil(Math.sqrt(Math.max(1, numGcfs)));
+      const cellW = width / Math.max(1, cols);
+      const cellH = height / Math.max(1, Math.ceil(numGcfs / cols));
 
-      if (gIdx < innerCount) {
-        ringRadius = 135;
-        angle = (gIdx / innerCount) * 2 * Math.PI;
-      } else if (gIdx < innerCount + middleCount) {
-        ringRadius = 235;
-        const subIdx = gIdx - innerCount;
-        angle = (subIdx / Math.max(1, middleCount)) * 2 * Math.PI + 0.25;
-      } else {
-        ringRadius = 325;
-        const subIdx = gIdx - innerCount - middleCount;
-        angle = (subIdx / Math.max(1, outerCount)) * 2 * Math.PI + 0.5;
-      }
+      gcfKeys.forEach((gcfKey, gIdx) => {
+        const members = gcfGroups[gcfKey];
+        const r = Math.floor(gIdx / cols);
+        const c = gIdx % cols;
+        const cx = cellW * c + cellW / 2;
+        const cy = cellH * r + cellH / 2;
 
-      const cx = center.x + ringRadius * Math.cos(angle);
-      const cy = center.y + ringRadius * Math.sin(angle);
+        const classFreq: Record<string, number> = {};
+        members.forEach((m) => {
+          classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1;
+        });
+        const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
 
-      // Dominant biosynthetic class in GCF
-      const classFreq: Record<string, number> = {};
-      members.forEach((m) => {
-        classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1;
-      });
-      const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
-
-      clustersMeta.push({
-        gcf_id: gcfKey,
-        label: gcfKey,
-        cx,
-        cy,
-        count: members.length,
-        dominant_class: domClass,
-      });
-
-      // Position member BGCs around cluster centroid
-      const clusterR = Math.max(22, 14 + members.length * 5);
-      members.forEach((b, mIdx) => {
-        const subAngle = (mIdx / members.length) * 2 * Math.PI;
-        const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
-        const ny = members.length === 1 ? cy : cy + clusterR * Math.sin(subAngle);
-
-        nodesList.push({
-          id: b.consolidated_id,
-          bgc_id: b.consolidated_id,
-          label: b.consolidated_id,
-          cluster_class: b.consensus_class,
-          tier: b.consensus_tier,
-          scaffold: b.scaffold,
-          is_starship_linked: !!(b.mobilome && b.mobilome.is_starship_linked),
-          element_id: b.mobilome?.element_id,
+        clustersMeta.push({
           gcf_id: gcfKey,
-          is_singleton: false,
-          similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
-          family_size: members.length,
-          x: Math.max(25, Math.min(width - 25, nx)),
-          y: Math.max(25, Math.min(height - 25, ny)),
+          label: gcfKey,
+          cx,
+          cy,
+          count: members.length,
+          dominant_class: domClass,
         });
 
-        // Add intra-GCF edges connecting members
-        if (mIdx > 0) {
-          edgesList.push({
-            source: members[mIdx - 1].consolidated_id,
-            target: b.consolidated_id,
-            weight: 0.85,
-            gcf_id: gcfKey,
-          });
-        }
-        if (members.length > 2 && mIdx === members.length - 1) {
-          // close the loop for triangle or ring
-          edgesList.push({
-            source: b.consolidated_id,
-            target: members[0].consolidated_id,
-            weight: 0.75,
-            gcf_id: gcfKey,
-          });
-        }
-      });
-    });
+        const clusterR = Math.max(20, 12 + members.length * 4);
+        members.forEach((b, mIdx) => {
+          const subAngle = (mIdx / members.length) * 2 * Math.PI;
+          const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
+          const ny = members.length === 1 ? cy : cy + clusterR * Math.sin(subAngle);
 
-    // Position unclustered singletons in a spacious outer orbit
-    const singletonRadius = 390;
+          nodesList.push({
+            id: b.consolidated_id,
+            bgc_id: b.consolidated_id,
+            label: b.consolidated_id,
+            cluster_class: b.consensus_class,
+            tier: b.consensus_tier,
+            scaffold: b.scaffold,
+            is_starship_linked: !!(b.mobilome && b.mobilome.is_starship_linked),
+            element_id: b.mobilome?.element_id,
+            gcf_id: gcfKey,
+            is_singleton: false,
+            similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            family_size: members.length,
+            x: Math.max(25, Math.min(width - 25, nx)),
+            y: Math.max(25, Math.min(height - 25, ny)),
+          });
+
+          if (mIdx > 0) {
+            edgesList.push({
+              source: members[mIdx - 1].consolidated_id,
+              target: b.consolidated_id,
+              weight: 0.85,
+              gcf_id: gcfKey,
+            });
+          }
+        });
+      });
+    } else {
+      // Concentric orbit distribution
+      const innerCount = Math.min(8, numGcfs);
+      const middleCount = Math.min(14, Math.max(0, numGcfs - innerCount));
+      const outerCount = Math.max(0, numGcfs - innerCount - middleCount);
+
+      gcfKeys.forEach((gcfKey, gIdx) => {
+        const members = gcfGroups[gcfKey];
+        let ringRadius = 160;
+        let angle = 0;
+
+        if (gIdx < innerCount) {
+          ringRadius = 150;
+          angle = (gIdx / innerCount) * 2 * Math.PI;
+        } else if (gIdx < innerCount + middleCount) {
+          ringRadius = 260;
+          const subIdx = gIdx - innerCount;
+          angle = (subIdx / Math.max(1, middleCount)) * 2 * Math.PI + 0.25;
+        } else {
+          ringRadius = 360;
+          const subIdx = gIdx - innerCount - middleCount;
+          angle = (subIdx / Math.max(1, outerCount)) * 2 * Math.PI + 0.5;
+        }
+
+        const cx = center.x + ringRadius * Math.cos(angle);
+        const cy = center.y + ringRadius * Math.sin(angle);
+
+        const classFreq: Record<string, number> = {};
+        members.forEach((m) => {
+          classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1;
+        });
+        const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
+
+        clustersMeta.push({
+          gcf_id: gcfKey,
+          label: gcfKey,
+          cx,
+          cy,
+          count: members.length,
+          dominant_class: domClass,
+        });
+
+        const clusterR = Math.max(22, 14 + members.length * 5);
+        members.forEach((b, mIdx) => {
+          const subAngle = (mIdx / members.length) * 2 * Math.PI;
+          const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
+          const ny = members.length === 1 ? cy : cy + clusterR * Math.sin(subAngle);
+
+          nodesList.push({
+            id: b.consolidated_id,
+            bgc_id: b.consolidated_id,
+            label: b.consolidated_id,
+            cluster_class: b.consensus_class,
+            tier: b.consensus_tier,
+            scaffold: b.scaffold,
+            is_starship_linked: !!(b.mobilome && b.mobilome.is_starship_linked),
+            element_id: b.mobilome?.element_id,
+            gcf_id: gcfKey,
+            is_singleton: false,
+            similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            family_size: members.length,
+            x: Math.max(25, Math.min(width - 25, nx)),
+            y: Math.max(25, Math.min(height - 25, ny)),
+          });
+
+          if (mIdx > 0) {
+            edgesList.push({
+              source: members[mIdx - 1].consolidated_id,
+              target: b.consolidated_id,
+              weight: 0.85,
+              gcf_id: gcfKey,
+            });
+          }
+          if (members.length > 2 && mIdx === members.length - 1) {
+            edgesList.push({
+              source: b.consolidated_id,
+              target: members[0].consolidated_id,
+              weight: 0.75,
+              gcf_id: gcfKey,
+            });
+          }
+        });
+      });
+    }
+
+    // Singletons
+    const singletonRadius = 430;
     singletons.forEach((b, sIdx) => {
       const sAngle = (sIdx / Math.max(1, singletons.length)) * 2 * Math.PI;
       const sx = center.x + singletonRadius * Math.cos(sAngle);
@@ -235,25 +299,22 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         starshipCount,
       },
     };
-  }, [bgcs]);
+  }, [bgcs, layoutMode]);
 
   // 2. Filter nodes and edges based on user selections
   const { filteredNodes, filteredEdges, classCounts } = useMemo(() => {
     let resultNodes = allNodes;
 
-    // View mode filter
     if (viewMode === 'clustered') {
       resultNodes = resultNodes.filter((n) => !n.is_singleton);
     } else if (viewMode === 'starship') {
       resultNodes = resultNodes.filter((n) => n.is_starship_linked);
     }
 
-    // Class filter
     if (classFilter !== 'All') {
       resultNodes = resultNodes.filter((n) => n.cluster_class === classFilter);
     }
 
-    // Search query filter
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       resultNodes = resultNodes.filter(
@@ -270,7 +331,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       (e) => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)
     );
 
-    // Compute class counts across all available nodes
     const counts: Record<string, number> = {};
     allNodes.forEach((n) => {
       counts[n.cluster_class] = (counts[n.cluster_class] || 0) + 1;
@@ -283,11 +343,10 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
     };
   }, [allNodes, allEdges, viewMode, classFilter, searchQuery]);
 
-  // 3. Dynamic Export Legend Generation
+  // Dynamic Export Legend
   const exportLegend = useMemo(() => {
     const legendItems: Array<{ label: string; color: string }> = [];
 
-    // Distinct classes present in data
     Object.entries(classCounts)
       .sort((a, b) => b[1] - a[1])
       .forEach(([cls, count]) => {
@@ -297,7 +356,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         });
       });
 
-    // Starship indicator
     if (stats.starshipCount > 0) {
       legendItems.push({
         label: `Starship-Mobilized Cargo (${stats.starshipCount})`,
@@ -305,7 +363,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       });
     }
 
-    // Syntenic edge
     legendItems.push({
       label: `BiG-SCAPE GCF Syntenic Edge (Cutoff ≤ 0.30)`,
       color: '#06b6d4',
@@ -314,8 +371,12 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
     return legendItems;
   }, [classCounts, stats]);
 
-  const width = 960;
-  const height = 540;
+  const baseWidth = 1100;
+  const baseHeight = 650;
+  const viewBoxW = baseWidth / zoomLevel;
+  const viewBoxH = baseHeight / zoomLevel;
+  const viewBoxX = (baseWidth - viewBoxW) / 2;
+  const viewBoxY = (baseHeight - viewBoxH) / 2;
 
   // Active family check
   const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || null;
@@ -332,11 +393,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                  GCF Gene Cluster Family & Mobilome Dispersal Network
+                  GCF Network
                 </h3>
-                <span className="text-xs px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 font-mono font-bold border border-purple-500/30">
-                  BiG-SCAPE 2
-                </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Syntenic GCF clustering (Pfam domain similarity cutoff ≤ 0.30) co-localized with Starship transposons
@@ -348,7 +406,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         {/* Action Controls & Filters */}
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
           {/* Quick Search */}
-          <div className="relative flex-1 sm:flex-none sm:w-48">
+          <div className="relative flex-1 sm:flex-none sm:w-44">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -365,6 +423,33 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                 ✕
               </button>
             )}
+          </div>
+
+          {/* Layout Mode Selector */}
+          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
+            <button
+              onClick={() => setLayoutMode('concentric')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                layoutMode === 'concentric'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Concentric Orbit Layout"
+            >
+              Orbits
+            </button>
+            <button
+              onClick={() => setLayoutMode('grid')}
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+                layoutMode === 'grid'
+                  ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Grid Matrix Layout"
+            >
+              <LayoutGrid className="w-3 h-3" />
+              <span>Grid</span>
+            </button>
           </div>
 
           {/* Biosynthetic Class Filter */}
@@ -416,51 +501,65 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             </button>
           </div>
 
-          {/* Starship Overlay Toggle */}
-          <button
-            onClick={() => setStarshipOverlay(!starshipOverlay)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-              starshipOverlay
-                ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 shadow-xs'
-                : 'bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white'
-            }`}
-            title="Toggle Starship Mobilome Visual Aura"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${starshipOverlay ? 'text-amber-500 animate-pulse' : 'text-slate-400'}`} />
-            <span className="hidden sm:inline">Transposon Halo</span>
-          </button>
-
           {/* Publication Export Button */}
           <ExportButton
             targetRef={svgRef}
-            filename={`bigscape_gcf_network_${report.sample_id}`}
+            filename={`gcf_network_${report.sample_id}`}
             size="sm"
-            title={`BiG-SCAPE 2 Gene Cluster Family (GCF) & Mobilome Dispersal Network • ${report.sample_id}`}
+            title={`Gene Cluster Family (GCF) Network • ${report.sample_id}`}
             subtitle={`Syntenic distance network (cutoff ≤ 0.30) • ${filteredNodes.length} candidate BGC nodes, ${filteredEdges.length} syntenic edges, ${stats.totalGcfs} GCF families`}
-            metadata={`FungiBGC-View • Sample: ${report.sample_id}`}
+            metadata={`FunSuite-BGC-Map • Sample: ${report.sample_id}`}
             legend={exportLegend}
           />
         </div>
       </div>
 
-      {/* Main Network Canvas */}
-      <div className="relative overflow-hidden rounded-xl bg-slate-50/70 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2 shadow-inner">
+      {/* Main Maxed Viewport Network Canvas */}
+      <div className="relative overflow-hidden rounded-xl bg-slate-50/70 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2 shadow-inner h-[calc(100vh-220px)] min-h-[580px] w-full flex items-center justify-center">
+        {/* Floating Zoom Controls Overlay */}
+        <div className="absolute top-4 left-4 z-10 flex items-center gap-1 bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-1 shadow-md backdrop-blur-md">
+          <button
+            onClick={() => setZoomLevel((prev) => Math.min(3.0, prev + 0.25))}
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            title="Zoom In (+)"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setZoomLevel((prev) => Math.max(0.5, prev - 0.25))}
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            title="Zoom Out (-)"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setZoomLevel(1)}
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            title="Reset Zoom (100%)"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <span className="px-2 py-0.5 text-xs font-mono font-bold text-slate-600 dark:text-slate-400 border-l border-slate-200 dark:border-slate-800">
+            {Math.round(zoomLevel * 100)}%
+          </span>
+        </div>
+
         <svg
           ref={svgRef}
           width="100%"
-          height={height}
-          viewBox={`0 0 ${width} ${height}`}
-          className="select-none font-sans overflow-visible"
+          height="100%"
+          viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxW} ${viewBoxH}`}
+          className="select-none font-sans overflow-visible w-full h-full"
         >
           {/* Background */}
-          <rect x={0} y={0} width={width} height={height} className="fill-white dark:fill-[#06090e]" />
+          <rect x={0} y={0} width={baseWidth} height={baseHeight} className="fill-white dark:fill-[#06090e]" />
 
           {/* Concentric Guide Orbits */}
-          <circle cx={width / 2} cy={height / 2 - 10} r={135} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
-          <circle cx={width / 2} cy={height / 2 - 10} r={235} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
-          <circle cx={width / 2} cy={height / 2 - 10} r={325} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={135} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={235} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
+          <circle cx={baseWidth / 2} cy={baseHeight / 2 - 10} r={325} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 4" className="dark:stroke-slate-800/40" />
           {viewMode === 'all' && (
-            <ellipse cx={width / 2} cy={height / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
+            <ellipse cx={baseWidth / 2} cy={baseHeight / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
           )}
 
           {/* GCF Cluster Centroids & Labels */}

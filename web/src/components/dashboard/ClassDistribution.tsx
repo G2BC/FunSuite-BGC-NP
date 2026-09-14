@@ -76,7 +76,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
           size="sm"
           title="Biosynthetic Class Distribution"
           subtitle={`Consolidated product classification breakdown • Total: ${total} BGCs`}
-          metadata="FungiBGC-View Summary"
+          metadata="FunSuite-BGC-Map Summary"
           legend={exportLegend}
         />
       </div>

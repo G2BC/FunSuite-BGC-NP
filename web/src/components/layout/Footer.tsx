@@ -7,6 +7,7 @@ export const Footer: React.FC = () => {
 
   const pipelineTools = [
     { name: 'antiSMASH', version: 'v8.0.0' },
+    { name: 'BiG-SCAPE', version: 'v2.1.0' },
     { name: 'CoreFinder', version: 'v1.0.0' },
     { name: 'f-BGM', version: 'v1.0.0' },
     { name: 'TOUCAN', version: 'v1.0.0' },
@@ -26,10 +27,10 @@ export const Footer: React.FC = () => {
           </div>
           <div>
             <div className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
-              FungiBGC-View
+              FunSuite-BGC-Map
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              Consolidated Fungal Secondary Metabolism & Mobilome Mining Platform
+              Step 1 BGC Mining (Identification & Annotation)
             </div>
           </div>
         </div>
@@ -38,7 +39,7 @@ export const Footer: React.FC = () => {
         <div className="flex flex-col items-center lg:items-end gap-2">
           <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Step 1 Mining Ensemble (9 Tools Verified):</span>
+            <span>Step 1 Mining Ensemble (10 Tools Verified):</span>
           </div>
           <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-2.5 gap-y-1 text-xs font-mono text-slate-500 dark:text-slate-400">
             {pipelineTools.map((t, idx) => (

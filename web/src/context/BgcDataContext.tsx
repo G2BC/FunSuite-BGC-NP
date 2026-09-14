@@ -34,11 +34,11 @@ const BgcDataContext = createContext<BgcContextType | undefined>(undefined);
 
 export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [report, setReport] = useState<ConsolidatedSampleReport>(MOCK_REPORT_FOR_TESTS);
-  const [activeSampleName, setActiveSampleName] = useState<string>('GCA_014839625.1 (Real Results)');
+  const [activeSampleName, setActiveSampleName] = useState<string>('GCA_014839625.1');
   const [availableSamples, setAvailableSamples] = useState([
-    { id: 'GCA_014839625.1', name: 'GCA_014839625.1 (BiG-SCAPE 2 & CoreFinder)', isReal: true },
-    { id: 'Palbidus_MPD161', name: 'Palbidus_MPD161 (Pleurotus albidus)', isReal: true },
-    { id: 'mock_test', name: 'Test Mock Dataset (3 Model Cases)', isReal: false },
+    { id: 'GCA_014839625.1', name: '"GCA_014839625.1" (Aspergillus niger CBS 513.88)', isReal: true },
+    { id: 'Palbidus_MPD161', name: '"Palbidus_MPD161" (Pleurotus albidus MPD161)', isReal: true },
+    { id: 'mock_test', name: '"mock_test" (Pleurotus albidus MPD161)', isReal: false },
   ]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Fallback to Palbidus_MPD161, then mock test data
       loadSampleById('Palbidus_MPD161').catch(() => {
         setReport(MOCK_REPORT_FOR_TESTS);
-        setActiveSampleName('Test Mock Dataset');
+        setActiveSampleName('Palbidus_MPD161');
         setIsLoading(false);
       });
     });
@@ -70,7 +70,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       if (id === 'mock_test') {
         setReport(MOCK_REPORT_FOR_TESTS);
-        setActiveSampleName('Test Mock Dataset');
+        setActiveSampleName('mock_test');
         setSelectedBgcId(MOCK_REPORT_FOR_TESTS.bgcs[0]?.consolidated_id || null);
         setIsLoading(false);
         return;
@@ -94,7 +94,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (loadedData && loadedData.bgcs) {
         setReport(loadedData);
-        setActiveSampleName(`${loadedData.sample_id || id} (Real Results)`);
+        setActiveSampleName(loadedData.sample_id || id);
         setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
       } else {
         throw new Error(`Could not load dataset for ${id}`);
@@ -102,7 +102,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (err: unknown) {
       console.warn('Real dataset fetch failed, falling back to mock test data:', err);
       setReport(MOCK_REPORT_FOR_TESTS);
-      setActiveSampleName('Test Mock Dataset');
+      setActiveSampleName('mock_test');
       setSelectedBgcId(MOCK_REPORT_FOR_TESTS.bgcs[0]?.consolidated_id || null);
     } finally {
       setIsLoading(false);
@@ -129,9 +129,13 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setReport(parsed);
       const sampleId = parsed.sample_id || filename.replace('.json', '');
+      const speciesName = parsed.species || parsed.organism || 'Fungal species';
+      const strainName = parsed.strain || '';
+      const displayName = `"${sampleId}" (${speciesName}${strainName ? ' ' + strainName : ''})`;
+
       setActiveSampleName(sampleId);
       setAvailableSamples((prev) => [
-        { id: sampleId, name: `${sampleId} (Uploaded)`, isReal: true },
+        { id: sampleId, name: displayName, isReal: true },
         ...prev.filter((s) => s.id !== sampleId),
       ]);
       setSelectedBgcId(parsed.bgcs[0]?.consolidated_id || null);

@@ -59,7 +59,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               <th className="py-3">Role</th>
               <th className="py-3">Coordinates (Strand)</th>
               <th className="py-3">Functional Product</th>
-              <th className="py-3">Domains / Pfam</th>
+              <th className="py-3">PFAM</th>
               <th className="py-3">InterPro</th>
               <th className="py-3">EC Number</th>
               <th className="py-3">Features & Tags</th>
@@ -108,18 +108,23 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     {gene.product || 'Uncharacterized protein'}
                   </td>
 
-                  {/* Pfam / Domains */}
-                  <td className="py-3 font-mono text-xs text-purple-700 dark:text-purple-300 whitespace-nowrap">
+                  {/* PFAM */}
+                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[180px]">
                     {gene.pfam && gene.pfam.length > 0 ? (
-                      <div className="flex flex-wrap gap-1 max-w-xs">
-                        {gene.pfam.slice(0, 3).map((p) => (
-                          <span key={p} className="px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/25">
+                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                        {gene.pfam.map((p) => (
+                          <a
+                            key={p}
+                            href={`https://www.ebi.ac.uk/interpro/entry/pfam/${p}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 transition-colors font-medium"
+                            title={`View ${p} in InterPro/Pfam`}
+                          >
                             {p}
-                          </span>
+                          </a>
                         ))}
-                        {gene.pfam.length > 3 && (
-                          <span className="text-slate-500 dark:text-slate-400 text-xs">+{gene.pfam.length - 3}</span>
-                        )}
                       </div>
                     ) : (
                       <span className="text-slate-400 dark:text-slate-600">-</span>
@@ -127,26 +132,52 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </td>
 
                   {/* InterPro */}
-                  <td className="py-3 font-mono text-xs text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[180px]">
                     {gene.interpro && gene.interpro.length > 0 ? (
-                      <span title={gene.interpro.join(', ')}>
-                        {gene.interpro[0]} {gene.interpro.length > 1 ? `(+${gene.interpro.length - 1})` : ''}
-                      </span>
+                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                        {gene.interpro.map((ipr) => (
+                          <a
+                            key={ipr}
+                            href={`https://www.ebi.ac.uk/interpro/entry/${ipr}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors font-medium"
+                            title={`View ${ipr} in InterPro`}
+                          >
+                            {ipr}
+                          </a>
+                        ))}
+                      </div>
                     ) : (
                       <span className="text-slate-400 dark:text-slate-600">-</span>
                     )}
                   </td>
 
                   {/* EC Number */}
-                  <td className="py-3 font-mono text-xs text-emerald-600 dark:text-emerald-400 whitespace-nowrap font-medium">
+                  <td className="py-3 font-mono text-xs whitespace-nowrap max-w-[160px]">
                     {gene.ec_numbers && gene.ec_numbers.length > 0 ? (
-                      gene.ec_numbers.join(', ')
+                      <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+                        {gene.ec_numbers.map((ec) => (
+                          <a
+                            key={ec}
+                            href={`https://enzyme.expasy.org/EC/${ec}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors font-medium"
+                            title={`View EC ${ec} on ExPASy`}
+                          >
+                            {ec}
+                          </a>
+                        ))}
+                      </div>
                     ) : (
                       <span className="text-slate-400 dark:text-slate-600">-</span>
                     )}
                   </td>
 
-                  {/* Extra Biological Categories */}
+                  {/* Extra Biological Categories & Clickable Database Links */}
                   <td className="py-3">
                     <div className="flex flex-wrap gap-1 text-xs font-mono">
                       {gene.busco && gene.busco.length > 0 && (
@@ -155,9 +186,21 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         </span>
                       )}
                       {gene.cazyme && gene.cazyme.length > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                          CAZy:{gene.cazyme[0]}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          {gene.cazyme.map((caz) => (
+                            <a
+                              key={caz}
+                              href={`http://www.cazy.org/${caz}.html`}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                              title={`View ${caz} in CAZy`}
+                            >
+                              CAZy:{caz}
+                            </a>
+                          ))}
+                        </div>
                       )}
                       {gene.secreted && gene.secreted.length > 0 && (
                         <span className="px-1.5 py-0.5 rounded bg-pink-500/15 text-pink-700 dark:text-pink-300 border border-pink-500/30">
@@ -175,9 +218,21 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         </span>
                       )}
                       {gene.cog && gene.cog.length > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          COG:{gene.cog[0]}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          {gene.cog.map((cg) => (
+                            <a
+                              key={cg}
+                              href="https://www.ncbi.nlm.nih.gov/research/cog#"
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 transition-colors"
+                              title={`View COG ${cg} in NCBI COG`}
+                            >
+                              COG:{cg}
+                            </a>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </td>

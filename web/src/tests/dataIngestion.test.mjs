@@ -3,8 +3,12 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 
-describe('FungiBGC-View Data Ingestion & Schema Conformance', () => {
-  const samplePath = path.resolve('../results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json');
+describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
+  const candidatePaths = [
+    path.resolve('../results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json'),
+    path.resolve('../results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json'),
+  ];
+  const samplePath = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
 
   it('should parse real consolidated JSON output without error', () => {
     assert.ok(fs.existsSync(samplePath), `Expected sample file at ${samplePath}`);

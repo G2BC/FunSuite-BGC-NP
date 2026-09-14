@@ -1,11 +1,12 @@
-import React, { useRef } from 'react';
-import { Network, ExternalLink, Award } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Network, ExternalLink, Award, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { getGeneRoleColor } from '../../utils/colorScales';
 
 export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
   const hit = bgc.mibig_top_hit;
 
   if (!hit) {
@@ -21,14 +22,18 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   }
 
   // Synteny Visualization Dimensions
-  const width = 860;
+  const baseWidth = 860;
   const height = 260;
   const topTrackY = 55;
   const bottomTrackY = 190;
   const span = Math.max(1, bgc.max_end - bgc.max_start);
 
+  const viewBoxW = baseWidth / zoomLevel;
+  const viewBoxH = height;
+  const viewBoxX = (baseWidth - viewBoxW) / 2;
+
   const scaleX = (bp: number) => {
-    return 60 + ((bp - bgc.max_start) / span) * (width - 120);
+    return 60 + ((bp - bgc.max_start) / span) * (baseWidth - 120);
   };
 
   const syntenyPairs = hit.synteny_genes || [
@@ -53,6 +58,31 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Zoom controls */}
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5 text-xs">
+            <button
+              onClick={() => setZoomLevel((prev) => Math.min(3.0, prev + 0.25))}
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              title="Zoom In"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setZoomLevel((prev) => Math.max(0.5, prev - 0.25))}
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              title="Zoom Out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setZoomLevel(1)}
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              title="Reset Zoom"
+            >
+              <RotateCcw className="w-3 h-3" />
+            </button>
+          </div>
+
           <a
             href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
             target="_blank"
@@ -68,7 +98,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             size="sm"
             title={`KnownClusterBlast Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
             subtitle={`Synteny Identity: ${hit.similarity}% • ${hit.description || 'MIBiG reference cluster alignment'}`}
-            metadata="FungiBGC-View Synteny"
+            metadata="FunSuite-BGC-Map Synteny"
             legend={[
               { label: 'Query Gene', color: '#6366f1' },
               { label: 'MIBiG Homolog', color: '#06b6d4' },
@@ -84,20 +114,20 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           ref={svgRef}
           width="100%"
           height={height}
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`${viewBoxX} 0 ${viewBoxW} ${height}`}
           className="select-none font-sans overflow-visible"
         >
           {/* Track 1 Label (Query BGC) */}
           <text x={20} y={topTrackY - 18} className="fill-slate-800 dark:fill-slate-200 font-mono text-xs font-semibold">
             Query: {bgc.consolidated_id} ({bgc.consensus_class})
           </text>
-          <line x1={50} y1={topTrackY} x2={width - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
+          <line x1={50} y1={topTrackY} x2={baseWidth - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
 
           {/* Track 2 Label (MIBiG Reference) */}
           <text x={20} y={bottomTrackY + 30} className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold">
             Reference: {hit.accession} ({hit.compound || 'MIBiG Compound'})
           </text>
-          <line x1={50} y1={bottomTrackY} x2={width - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
+          <line x1={50} y1={bottomTrackY} x2={baseWidth - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
 
           {/* Synteny Connecting Trapezoids */}
           <g>

@@ -54,6 +54,52 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
 
+  const species =
+    report.species ||
+    (report.metadata?.species as string) ||
+    (report.metadata?.organism as string) ||
+    (activeSampleName.includes('Palbidus')
+      ? 'Pleurotus albidus'
+      : activeSampleName.includes('GCA_014839625')
+      ? 'Aspergillus niger'
+      : 'Fungal Species');
+  const strain =
+    report.strain ||
+    (report.metadata?.strain as string) ||
+    (activeSampleName.includes('Palbidus')
+      ? 'MPD161'
+      : activeSampleName.includes('GCA_014839625')
+      ? 'CBS 513.88'
+      : 'Strain');
+
+  const taxonomy =
+    report.taxonomy ||
+    (report.metadata?.taxonomy as string[]) ||
+    (activeSampleName.includes('Palbidus')
+      ? [
+          'Eukaryota',
+          'Fungi',
+          'Dikarya',
+          'Basidiomycota',
+          'Agaricomycotina',
+          'Agaricomycetes',
+          'Agaricales',
+          'Pleurotaceae',
+          'Pleurotus',
+          'Pleurotus albidus',
+        ]
+      : [
+          'Eukaryota',
+          'Fungi',
+          'Dikarya',
+          'Ascomycota',
+          'Eurotiomycetes',
+          'Eurotiales',
+          'Aspergillaceae',
+          'Aspergillus',
+          'Aspergillus niger',
+        ]);
+
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-dark-950/90 backdrop-blur-md shadow-xs">
       {/* LINE 1: Static Information & Platform Identity */}
@@ -70,33 +116,43 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
-                  FungiBGC-View
+                  FunSuite-BGC-Map
                 </h1>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 uppercase tracking-wider">
-                  Consolidated
-                </span>
               </div>
               <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <span>Step 1 Consensus Platform</span>
-                <span className="text-slate-300 dark:text-slate-600">•</span>
-                <span className="hidden md:inline">Fungal Secondary Metabolism & Mobilome Mining</span>
+                <span>Step 1 BGC Mining (Identification & Annotation)</span>
               </p>
             </div>
           </div>
 
-          {/* Active Dataset Summary Pill (Static Metadata) */}
+          {/* Active Dataset Summary & Taxonomy Pill */}
           <div className="hidden sm:flex items-center gap-3 bg-slate-100/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-xl shadow-xs">
-            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-mono">
-              <Layers className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-              <span>Sample:</span>
-              <strong className="text-slate-900 dark:text-slate-200 font-semibold">{activeSampleName}</strong>
+            {/* Species / Strain with Taxonomy Tooltip */}
+            <div className="relative group/tax">
+              <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-mono cursor-help">
+                <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span className="font-semibold text-slate-900 dark:text-white italic">{species}</span>
+                <span className="text-slate-500 dark:text-slate-400">{strain}</span>
+              </div>
+
+              {/* Taxonomy Popover Tooltip */}
+              <div className="absolute left-0 top-full mt-2 hidden group-hover/tax:block w-72 p-3 bg-slate-900 dark:bg-dark-900 text-white rounded-xl shadow-2xl border border-slate-700 text-xs z-50 animate-in fade-in duration-150">
+                <div className="font-bold text-cyan-400 mb-1 border-b border-slate-700 pb-1 flex items-center justify-between">
+                  <span>Taxonomy Information</span>
+                  <span className="font-mono text-[10px] text-slate-400">{strain}</span>
+                </div>
+                <div className="font-mono text-[11px] text-slate-300 leading-relaxed break-words">
+                  {taxonomy.join(' > ')}
+                </div>
+              </div>
             </div>
 
             <span className="text-slate-300 dark:text-slate-700">|</span>
 
+            {/* Clean BGC Counter */}
             <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
               <span className="text-cyan-600 dark:text-cyan-400 font-bold">{report.total_consolidated_bgcs}</span> BGCs
-              <span className="text-slate-400 dark:text-slate-500 text-[11px] ml-1">({uniqueScaffolds} scaf.)</span>
+              <span className="text-slate-400 dark:text-slate-500 text-[11px] ml-1">({uniqueScaffolds} scaffolds)</span>
             </div>
 
             {starshipCount > 0 && (
@@ -114,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
       {/* LINE 2: User-Interactive Options & Navigation */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4">
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs with High Contrast Dark Mode Active State */}
         <nav className="flex items-center gap-1.5 bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -127,13 +183,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               <button
                 key={item.id}
                 onClick={() => navigate(item.path)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-white dark:bg-gradient-to-r dark:from-cyan-500/20 dark:to-indigo-500/20 text-cyan-600 dark:text-cyan-300 shadow-xs border border-slate-200 dark:border-cyan-500/30'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-dark-800'
+                    ? 'bg-cyan-600 text-white dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/20 border border-cyan-500 dark:border-cyan-400'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                <Icon className={`w-4 h-4 ${isActive ? 'text-white dark:text-slate-950' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>{item.label}</span>
               </button>
             );

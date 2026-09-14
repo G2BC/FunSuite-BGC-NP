@@ -68,7 +68,7 @@ export const MobilomeRadar: React.FC = () => {
           size="sm"
           title="Starship Mobilome Association Radar"
           subtitle="BGC classes located inside or within 50 kb of Starfish mobile elements"
-          metadata="FungiBGC-View Mobilome"
+          metadata="FunSuite-BGC-Map Mobilome"
           legend={exportLegend}
         />
       </div>

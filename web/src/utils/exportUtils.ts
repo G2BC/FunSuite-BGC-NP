@@ -187,7 +187,7 @@ export function buildPublicationSvgDocument(
     metaText.setAttribute('font-size', '11');
     metaText.setAttribute('font-weight', '600');
     metaText.setAttribute('fill', '#0891b2');
-    metaText.textContent = metadata || 'FungiBGC-View • Step 1 Consensus';
+    metaText.textContent = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
     doc.appendChild(metaText);
   }
 
@@ -290,7 +290,7 @@ export function buildPublicationSvgDocument(
   creditText.setAttribute('font-size', '10');
   creditText.setAttribute('font-weight', '500');
   creditText.setAttribute('fill', '#94a3b8');
-  creditText.textContent = `FungiBGC-View Consolidated Fungal Genome Mining Platform • ${
+  creditText.textContent = `FunSuite-BGC-Map Fungal BGC Mining Platform • ${
     new Date().toISOString().split('T')[0]
   }`;
   doc.appendChild(creditText);
@@ -300,7 +300,7 @@ export function buildPublicationSvgDocument(
 
 export function exportSvg(
   svgElement: SVGSVGElement,
-  filename: string = 'fungibgc-figure.svg',
+  filename: string = 'funsuite_bgc_map_figure.svg',
   options: FigureExportOptions = {}
 ): void {
   try {
@@ -323,7 +323,7 @@ export function exportSvg(
 
 export function exportPng(
   svgElement: SVGSVGElement,
-  filename: string = 'fungibgc-figure_300dpi.png',
+  filename: string = 'funsuite_bgc_map_figure_300dpi.png',
   options: FigureExportOptions = {},
   dpiMultiplier: number = 4 // 4x multiplier produces 300+ DPI
 ): Promise<void> {

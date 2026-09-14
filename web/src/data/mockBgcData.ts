@@ -25,6 +25,21 @@ export const MOCK_REPORT_FOR_TESTS: ConsolidatedSampleReport = {
     Terpene: 1,
     NRPS: 1,
   },
+  species: 'Pleurotus albidus',
+  strain: 'MPD161',
+  organism: 'Pleurotus albidus MPD161',
+  taxonomy: [
+    'Eukaryota',
+    'Fungi',
+    'Dikarya',
+    'Basidiomycota',
+    'Agaricomycotina',
+    'Agaricomycetes',
+    'Agaricales',
+    'Pleurotaceae',
+    'Pleurotus',
+    'Pleurotus albidus',
+  ],
   mobilome_elements: [
     {
       element_id: 'Vessel-12',

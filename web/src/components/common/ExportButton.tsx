@@ -15,7 +15,7 @@ interface ExportButtonProps {
 
 export const ExportButton: React.FC<ExportButtonProps> = ({
   targetRef,
-  filename = 'fungibgc-figure',
+  filename = 'funsuite_bgc_map_figure',
   className = '',
   size = 'md',
   title,

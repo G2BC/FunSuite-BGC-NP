@@ -93,7 +93,7 @@ export const ToolOverlapMatrix: React.FC = () => {
           size="sm"
           title="Multi-Tool Consensus Overlap Matrix"
           subtitle={`Ensemble prediction intersections across ${displayTools.length} mining tools`}
-          metadata="FungiBGC-View UpSet Matrix"
+          metadata="FunSuite-BGC-Map UpSet Matrix"
           legend={exportLegend}
         />
       </div>

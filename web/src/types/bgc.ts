@@ -124,6 +124,10 @@ export interface ConsolidatedSampleReport {
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
   mobilome_elements?: MobilomeElementRecord[];
+  species?: string;
+  strain?: string;
+  organism?: string;
+  taxonomy?: string[];
   metadata?: JsonObject;
 }
 
