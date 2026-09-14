@@ -111,20 +111,29 @@ export function formatToolDisplayName(tool: string): string {
   return tool;
 }
 
-export const TIER_CONFIG: Record<string, { badgeBg: string; text: string; border: string }> = {
+export const TIER_CONFIG: Record<
+  string,
+  { badgeBg: string; text: string; border: string; pillBg: string; pillText: string }
+> = {
   High: {
-    badgeBg: 'bg-emerald-500/15',
-    text: 'text-emerald-400',
-    border: 'border-emerald-500/30',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-500/15',
+    text: 'text-emerald-800 dark:text-emerald-300',
+    border: 'border-emerald-300 dark:border-emerald-500/30',
+    pillBg: 'bg-emerald-200/80 dark:bg-black/40',
+    pillText: 'text-emerald-950 dark:text-emerald-200',
   },
   Medium: {
-    badgeBg: 'bg-cyan-500/15',
-    text: 'text-cyan-400',
-    border: 'border-cyan-500/30',
+    badgeBg: 'bg-cyan-50 dark:bg-cyan-500/15',
+    text: 'text-cyan-800 dark:text-cyan-300',
+    border: 'border-cyan-300 dark:border-cyan-500/30',
+    pillBg: 'bg-cyan-200/80 dark:bg-black/40',
+    pillText: 'text-cyan-950 dark:text-cyan-200',
   },
   Low: {
-    badgeBg: 'bg-slate-500/15',
-    text: 'text-slate-400',
-    border: 'border-slate-500/30',
+    badgeBg: 'bg-slate-100 dark:bg-slate-500/15',
+    text: 'text-slate-700 dark:text-slate-300',
+    border: 'border-slate-300 dark:border-slate-500/30',
+    pillBg: 'bg-slate-200/80 dark:bg-black/40',
+    pillText: 'text-slate-900 dark:text-slate-200',
   },
 };

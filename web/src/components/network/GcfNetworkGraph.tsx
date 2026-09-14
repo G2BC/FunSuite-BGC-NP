@@ -52,6 +52,15 @@ interface GcfClusterMeta {
   cy: number;
   count: number;
   dominant_class: string;
+  haloR: number;
+  labelWidth: number;
+  labelHeight: number;
+  labelX: number;
+  labelY: number;
+  stemX1: number;
+  stemY1: number;
+  stemX2: number;
+  stemY2: number;
 }
 
 export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> = ({ onInspectBgc }) => {
@@ -88,7 +97,14 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         allNodes: mockNodes,
         allEdges: mockEdges,
         gcfClusters: [],
-        stats: { totalBgcs: mockNodes.length, totalGcfs: 1, clusteredCount: mockNodes.length, starshipCount: 1, singletonCount: 0 },
+        stats: {
+          totalBgcs: mockNodes.length,
+          totalGcfs: 1,
+          clusteredCount: mockNodes.length,
+          starshipCount: 1,
+          starshipGcfCount: 1,
+          singletonCount: 0,
+        },
       };
     }
 
@@ -132,9 +148,36 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         members.forEach((m) => { classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1; });
         const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
 
-        clustersMeta.push({ gcf_id: gcfKey, label: gcfKey, cx, cy, count: members.length, dominant_class: domClass });
-
         const clusterR = Math.max(20, 12 + members.length * 4);
+        const haloR = clusterR + 8;
+        const labelWidth = Math.max(76, gcfKey.length * 8 + 18);
+        const labelHeight = 22;
+        const placeAbove = cy - haloR - 20 >= 25;
+        const labelX = cx;
+        const labelY = placeAbove ? cy - haloR - 14 : cy + haloR + 14;
+        const stemX1 = cx;
+        const stemY1 = placeAbove ? cy - haloR : cy + haloR;
+        const stemX2 = cx;
+        const stemY2 = placeAbove ? labelY + labelHeight / 2 : labelY - labelHeight / 2;
+
+        clustersMeta.push({
+          gcf_id: gcfKey,
+          label: gcfKey,
+          cx,
+          cy,
+          count: members.length,
+          dominant_class: domClass,
+          haloR,
+          labelWidth,
+          labelHeight,
+          labelX,
+          labelY,
+          stemX1,
+          stemY1,
+          stemX2,
+          stemY2,
+        });
+
         members.forEach((b, mIdx) => {
           const subAngle = (mIdx / members.length) * 2 * Math.PI;
           const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
@@ -151,26 +194,31 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           });
 
           if (mIdx > 0) edgesList.push({ source: members[mIdx - 1].consolidated_id, target: b.consolidated_id, weight: 0.85, gcf_id: gcfKey });
+          if (members.length > 2 && mIdx === members.length - 1)
+            edgesList.push({ source: b.consolidated_id, target: members[0].consolidated_id, weight: 0.75, gcf_id: gcfKey });
         });
       });
 
     } else {
       // ── Concentric orbit layout (default) ────────────────────────
-      const innerCount = Math.min(8, numGcfs);
-      const middleCount = Math.min(16, Math.max(0, numGcfs - innerCount));
+      const innerCount = Math.min(6, numGcfs);
+      const middleCount = Math.min(12, Math.max(0, numGcfs - innerCount));
       const outerCount = Math.max(0, numGcfs - innerCount - middleCount);
 
       gcfKeys.forEach((gcfKey, gIdx) => {
         const members = gcfGroups[gcfKey];
-        let ringRadius = 160, angle = 0;
+        let ringRadius = 135, angle = 0;
 
         if (gIdx < innerCount) {
-          ringRadius = 160; angle = (gIdx / innerCount) * 2 * Math.PI;
+          ringRadius = 135;
+          angle = (gIdx / innerCount) * 2 * Math.PI;
         } else if (gIdx < innerCount + middleCount) {
-          ringRadius = 280; const subIdx = gIdx - innerCount;
+          ringRadius = 250;
+          const subIdx = gIdx - innerCount;
           angle = (subIdx / Math.max(1, middleCount)) * 2 * Math.PI + 0.25;
         } else {
-          ringRadius = 400; const subIdx = gIdx - innerCount - middleCount;
+          ringRadius = 365;
+          const subIdx = gIdx - innerCount - middleCount;
           angle = (subIdx / Math.max(1, outerCount)) * 2 * Math.PI + 0.5;
         }
 
@@ -181,9 +229,43 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         members.forEach((m) => { classFreq[m.consensus_class] = (classFreq[m.consensus_class] || 0) + 1; });
         const domClass = Object.entries(classFreq).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Other';
 
-        clustersMeta.push({ gcf_id: gcfKey, label: gcfKey, cx, cy, count: members.length, dominant_class: domClass });
+        const clusterR = Math.max(20, 12 + members.length * 4.5);
+        const haloR = clusterR + 8;
+        const angleFromCenter = Math.atan2(cy - center.y, cx - center.x);
+        const labelWidth = Math.max(76, gcfKey.length * 8 + 18);
+        const labelHeight = 22;
+        const labelDist = haloR + 20;
 
-        const clusterR = Math.max(22, 14 + members.length * 5);
+        let labelX = cx + labelDist * Math.cos(angleFromCenter);
+        let labelY = cy + labelDist * Math.sin(angleFromCenter);
+
+        // Clamp safely within canvas boundaries
+        labelX = Math.max(labelWidth / 2 + 15, Math.min(width - labelWidth / 2 - 15, labelX));
+        labelY = Math.max(labelHeight / 2 + 15, Math.min(height - labelHeight / 2 - 15, labelY));
+
+        const stemX1 = cx + haloR * Math.cos(angleFromCenter);
+        const stemY1 = cy + haloR * Math.sin(angleFromCenter);
+        const stemX2 = labelX - (labelWidth / 2 - 8) * Math.cos(angleFromCenter);
+        const stemY2 = labelY - (labelHeight / 2 - 2) * Math.sin(angleFromCenter);
+
+        clustersMeta.push({
+          gcf_id: gcfKey,
+          label: gcfKey,
+          cx,
+          cy,
+          count: members.length,
+          dominant_class: domClass,
+          haloR,
+          labelWidth,
+          labelHeight,
+          labelX,
+          labelY,
+          stemX1,
+          stemY1,
+          stemX2,
+          stemY2,
+        });
+
         members.forEach((b, mIdx) => {
           const subAngle = (mIdx / members.length) * 2 * Math.PI;
           const nx = members.length === 1 ? cx : cx + clusterR * Math.cos(subAngle);
@@ -206,27 +288,78 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       });
     }
 
-    // ── Singletons (outer scatter ring, all modes) ────────────────
-    const singletonRadius = 440;
-    singletons.forEach((b, sIdx) => {
-      const sAngle = (sIdx / Math.max(1, singletons.length)) * 2 * Math.PI;
-      const sx = center.x + singletonRadius * Math.cos(sAngle);
-      const sy = center.y + (singletonRadius * 0.6) * Math.sin(sAngle);
+    // ── Singletons Layout ──────────────────────────────────────────
+    if (viewMode === 'singletons') {
+      // Dedicated, spacious centered layout for Singletons mode — never overlaps other elements
+      const numS = singletons.length;
+      const cols = Math.max(3, Math.min(7, Math.ceil(Math.sqrt(numS * 1.4))));
+      const rows = Math.ceil(numS / cols);
+      const cellW = Math.min(140, 800 / Math.max(1, cols));
+      const cellH = Math.min(110, 600 / Math.max(1, rows));
+      const startX = center.x - ((cols - 1) * cellW) / 2;
+      const startY = center.y - ((rows - 1) * cellH) / 2;
 
-      nodesList.push({
-        id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
-        cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-        is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
-        gcf_id: 'Singleton', is_singleton: true, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
-        family_size: 1,
-        x: Math.max(25, Math.min(width - 25, sx)),
-        y: Math.max(25, Math.min(height - 25, sy)),
+      singletons.forEach((b, sIdx) => {
+        const col = sIdx % cols;
+        const row = Math.floor(sIdx / cols);
+        const sx = startX + col * cellW;
+        const sy = startY + row * cellH;
+
+        nodesList.push({
+          id: b.consolidated_id,
+          bgc_id: b.consolidated_id,
+          label: b.consolidated_id,
+          cluster_class: b.consensus_class,
+          tier: b.consensus_tier,
+          scaffold: b.scaffold,
+          is_starship_linked: !!(b.mobilome?.is_starship_linked),
+          element_id: b.mobilome?.element_id,
+          gcf_id: 'Singleton',
+          is_singleton: true,
+          similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+          family_size: 1,
+          x: Math.max(60, Math.min(width - 60, sx)),
+          y: Math.max(60, Math.min(height - 60, sy)),
+        });
       });
-    });
+    } else {
+      // Outer halo ring for 'all' mode, positioned safely beyond the outermost GCF ring (radius 445px)
+      const singletonRadius = 445;
+      singletons.forEach((b, sIdx) => {
+        const sAngle = (sIdx / Math.max(1, singletons.length)) * 2 * Math.PI;
+        const sx = center.x + singletonRadius * Math.cos(sAngle);
+        const sy = center.y + (singletonRadius * 0.88) * Math.sin(sAngle);
+
+        nodesList.push({
+          id: b.consolidated_id,
+          bgc_id: b.consolidated_id,
+          label: b.consolidated_id,
+          cluster_class: b.consensus_class,
+          tier: b.consensus_tier,
+          scaffold: b.scaffold,
+          is_starship_linked: !!(b.mobilome?.is_starship_linked),
+          element_id: b.mobilome?.element_id,
+          gcf_id: 'Singleton',
+          is_singleton: true,
+          similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+          family_size: 1,
+          x: Math.max(30, Math.min(width - 30, sx)),
+          y: Math.max(30, Math.min(height - 30, sy)),
+        });
+      });
+    }
 
     const starshipCount = nodesList.filter((n) => n.is_starship_linked).length;
     const clusteredCount = nodesList.filter((n) => !n.is_singleton).length;
     const singletonCount = nodesList.filter((n) => n.is_singleton).length;
+
+    // Identify GCF families harboring Starship transposons
+    const starshipGcfIds = new Set<string>();
+    nodesList.forEach((n) => {
+      if (n.is_starship_linked && !n.is_singleton && n.gcf_id && n.gcf_id !== 'Singleton') {
+        starshipGcfIds.add(n.gcf_id);
+      }
+    });
 
     return {
       allNodes: nodesList,
@@ -237,10 +370,11 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         totalGcfs: gcfKeys.length,
         clusteredCount,
         starshipCount,
+        starshipGcfCount: starshipGcfIds.size,
         singletonCount,
       },
     };
-  }, [bgcs, layoutMode]);
+  }, [bgcs, layoutMode, viewMode]);
 
   // 2. Filter nodes and edges based on user selections
   const { filteredNodes, filteredEdges, classCounts } = useMemo(() => {
@@ -249,7 +383,13 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
     if (viewMode === 'clustered') {
       resultNodes = resultNodes.filter((n) => !n.is_singleton);
     } else if (viewMode === 'starship') {
-      resultNodes = resultNodes.filter((n) => n.is_starship_linked);
+      // Keep only GCF families that contain Starships, all other elements must be removed
+      const starshipGcfIds = new Set(
+        allNodes
+          .filter((n) => n.is_starship_linked && !n.is_singleton && n.gcf_id !== 'Singleton')
+          .map((n) => n.gcf_id)
+      );
+      resultNodes = resultNodes.filter((n) => !n.is_singleton && starshipGcfIds.has(n.gcf_id));
     } else if (viewMode === 'singletons') {
       resultNodes = resultNodes.filter((n) => n.is_singleton);
     }
@@ -285,6 +425,16 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       classCounts: counts,
     };
   }, [allNodes, allEdges, viewMode, classFilter, searchQuery]);
+
+  // Derive visible clusters based on visible nodes
+  const visibleGcfIds = useMemo(() => {
+    return new Set(filteredNodes.map((n) => n.gcf_id));
+  }, [filteredNodes]);
+
+  const visibleClusters = useMemo(() => {
+    if (viewMode === 'singletons') return [];
+    return gcfClusters.filter((c) => visibleGcfIds.has(c.gcf_id));
+  }, [gcfClusters, visibleGcfIds, viewMode]);
 
   // Dynamic Export Legend
   const exportLegend = useMemo(() => {
@@ -429,10 +579,10 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   ? 'bg-white dark:bg-dark-800 text-amber-600 dark:text-amber-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
-              title="Show only BGCs mobilized by Starship transposons"
+              title="Show only GCF families harboring Starship transposons (removes all non-starship elements)"
             >
               <Sparkles className="w-3 h-3 text-amber-500" />
-              <span>Starship ({stats.starshipCount})</span>
+              <span>Starship ({stats.starshipGcfCount} GCF{stats.starshipGcfCount === 1 ? '' : 's'})</span>
             </button>
             <button
               onClick={() => setViewMode('singletons')}
@@ -510,10 +660,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         >
           {/* Background */}
           <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
-
-          {(viewMode === 'all' || viewMode === 'singletons') && (
-            <ellipse cx={baseWidth / 2} cy={baseHeight / 2 - 10} rx={390} ry={226} fill="none" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="2 6" className="dark:stroke-slate-800/30" />
-          )}
 
           {/* Edges */}
           <g>
@@ -621,16 +767,21 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                         width={110}
                         height={16}
                         rx={4}
-                        fill="#0f172a"
-                        fillOpacity={0.9}
+                        fill="white"
+                        stroke="#cbd5e1"
+                        strokeWidth={1}
+                        className="dark:fill-slate-900 dark:stroke-slate-700"
+                        filter="drop-shadow(0 1px 3px rgba(0,0,0,0.15))"
                       />
                       <text
                         x={node.x}
-                        y={node.y - r - 10}
+                        y={node.y - r - 11}
                         textAnchor="middle"
+                        dominantBaseline="central"
                         fontSize="10"
                         fontWeight="700"
-                        fill="#22d3ee"
+                        fill="#0e7490"
+                        className="dark:fill-cyan-300"
                         fontFamily="'JetBrains Mono', Menlo, monospace"
                       >
                         {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
@@ -644,15 +795,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
           {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
           <g className="pointer-events-none select-none">
-            {viewMode !== 'singletons' && gcfClusters.map((cluster) => {
+            {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
-              const haloR = Math.max(28, 16 + cluster.count * 5);
-              const labelWidth = Math.max(76, cluster.gcf_id.length * 8 + 18);
-              const labelHeight = 22;
-
-              // Position label outside the cluster perimeter so it NEVER overlaps nodes or edges
-              const placeAbove = cluster.cy - haloR - 20 >= 25;
-              const labelY = placeAbove ? cluster.cy - haloR - 14 : cluster.cy + haloR + 14;
 
               return (
                 <g key={cluster.gcf_id}>
@@ -660,7 +804,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   <circle
                     cx={cluster.cx}
                     cy={cluster.cy}
-                    r={haloR}
+                    r={cluster.haloR}
                     fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                     fillOpacity={isClusterActive ? 0.14 : 0.04}
                     stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
@@ -670,38 +814,42 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
                   {/* Indicator stem connecting halo to label */}
                   <line
-                    x1={cluster.cx}
-                    y1={placeAbove ? cluster.cy - haloR : cluster.cy + haloR}
-                    x2={cluster.cx}
-                    y2={placeAbove ? labelY + labelHeight / 2 : labelY - labelHeight / 2}
+                    x1={cluster.stemX1}
+                    y1={cluster.stemY1}
+                    x2={cluster.stemX2}
+                    y2={cluster.stemY2}
                     stroke={isClusterActive ? '#06b6d4' : '#94a3b8'}
                     strokeWidth={1}
                     strokeDasharray="2 2"
                     strokeOpacity={0.6}
                   />
 
-                  {/* High-contrast Pill Badge - completely clear of nodes and edges */}
+                  {/* High-contrast Pill Badge - Guaranteed light and dark mode compliance */}
                   <rect
-                    x={cluster.cx - labelWidth / 2}
-                    y={labelY - labelHeight / 2}
-                    width={labelWidth}
-                    height={labelHeight}
+                    x={cluster.labelX - cluster.labelWidth / 2}
+                    y={cluster.labelY - cluster.labelHeight / 2}
+                    width={cluster.labelWidth}
+                    height={cluster.labelHeight}
                     rx={6}
-                    className="fill-white/98 dark:fill-dark-900/98 stroke-slate-300 dark:stroke-slate-700"
+                    fill="white"
+                    stroke="#cbd5e1"
                     strokeWidth={1.5}
-                    filter="drop-shadow(0 2px 4px rgba(0,0,0,0.15))"
+                    className="dark:fill-slate-900 dark:stroke-slate-700"
+                    filter="drop-shadow(0 2px 4px rgba(0,0,0,0.12))"
                   />
                   <text
-                    x={cluster.cx}
-                    y={labelY + 4}
+                    x={cluster.labelX}
+                    y={cluster.labelY}
                     textAnchor="middle"
+                    dominantBaseline="central"
                     fontSize="10"
                     fontWeight="800"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
+                    fill={isClusterActive ? '#0e7490' : '#6b21a8'}
                     className={
                       isClusterActive
-                        ? 'fill-cyan-600 dark:fill-cyan-300'
-                        : 'fill-purple-700 dark:fill-purple-300'
+                        ? 'dark:fill-cyan-300'
+                        : 'dark:fill-purple-300'
                     }
                   >
                     {cluster.gcf_id}

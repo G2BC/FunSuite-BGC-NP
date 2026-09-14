@@ -580,9 +580,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             ))}
           </g>
 
-          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front */}
+          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes) */}
           <g className="pointer-events-none select-none">
             {bgc.genes.map((gene) => {
+              const role = getGeneRoleColor(gene);
+              if (role.label === 'Unknown') return null;
+
               const gx1 = bpToX(gene.start);
               const gx2 = bpToX(gene.end);
               const xLeft = Math.min(gx1, gx2);

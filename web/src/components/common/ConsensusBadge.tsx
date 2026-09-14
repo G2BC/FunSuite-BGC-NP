@@ -24,7 +24,7 @@ export const ConsensusBadge: React.FC<ConsensusBadgeProps> = ({
         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold border ${cfg.badgeBg} ${cfg.text} ${cfg.border}`}
       >
         {count > 0 && <span>{count} tool{count > 1 ? 's' : ''}</span>}
-        <span className="text-xs px-1.5 py-0.2 rounded bg-black/20 dark:bg-black/40 uppercase tracking-wider font-bold">
+        <span className={`text-xs px-1.5 py-0.5 rounded ${cfg.pillBg} ${cfg.pillText} uppercase tracking-wider font-bold`}>
           {tier}
         </span>
       </span>
