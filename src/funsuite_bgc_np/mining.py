@@ -36,13 +36,18 @@ def ensure_nrpys_ready(reporter: PipelineReporter | None = None) -> None:
 
     Bioconda packages nrpys 0.1.1 as a noarch package with pre-compiled Linux x86_64
     binaries. On macOS (Apple Silicon / ARM64), this causes a dlopen slice error.
-    If nrpys fails to load, this automatically compiles and installs the local
-    macOS ARM64 version from the workspace nrpys directory.
+    Additionally, an empty local directory named 'nrpys' on sys.path can cause Python to
+    import an empty namespace module instead of the real package.
+
+    If nrpys fails to load or is an empty namespace package, this function compiles
+    and installs a native version from local sources if available, or falls back to
+    installing native nrpys via pip.
     """
     try:
-        import nrpys  # noqa: F401
-        return
-    except (ImportError, OSError):
+        import nrpys
+        if getattr(nrpys, "__file__", None) is not None and hasattr(nrpys, "run"):
+            return
+    except (ImportError, OSError, AttributeError):
         pass
 
     candidates = [
@@ -59,6 +64,14 @@ def ensure_nrpys_ready(reporter: PipelineReporter | None = None) -> None:
                 capture_output=True,
             )
             return
+
+    if reporter:
+        reporter.initialization("Installing native nrpys via pip...")
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--force-reinstall", "nrpys"],
+        check=True,
+        capture_output=True,
+    )
 
 
 def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
