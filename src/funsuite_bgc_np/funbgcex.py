@@ -189,11 +189,12 @@ def bootstrap_funbgcex(
             print(f"  ➜ Cloning FunBGCeX repository into {source_dir}...")
         source_dir.parent.mkdir(parents=True, exist_ok=True)
         if source_dir.exists():
-            shutil.rmtree(source_dir)
-        subprocess.run(
-            ["git", "clone", "--depth", "1", FUNBGCEX_REPOSITORY, str(source_dir)],
-            check=True,
-        )
+            shutil.rmtree(source_dir, ignore_errors=True)
+        command = ["git", "clone", "--depth", "1", FUNBGCEX_REPOSITORY, str(source_dir)]
+        if reporter:
+            reporter.run_command(command, log_file=reporter.initialization_log)
+        else:
+            subprocess.run(command, check=True)
 
     if install_package and importlib.util.find_spec("funbgcex") is None:
         if reporter:

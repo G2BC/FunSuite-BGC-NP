@@ -178,7 +178,15 @@ def bootstrap_corefinder(
 
         if not model.is_dir() or not any(model.iterdir()):
             try:
-                from huggingface_hub import disable_progress_bars, snapshot_download
+                from huggingface_hub import snapshot_download
+                try:
+                    from huggingface_hub import disable_progress_bars
+                except ImportError:
+                    try:
+                        from huggingface_hub.utils import disable_progress_bars
+                    except ImportError:
+                        def disable_progress_bars() -> None:
+                            pass
             except ImportError as error:
                 raise RuntimeError(
                     "CoreFinder bootstrap requires huggingface-hub. Reinstall FunSuite-BGC-NP to install it."
