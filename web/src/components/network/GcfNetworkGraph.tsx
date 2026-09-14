@@ -625,11 +625,16 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           </g>
 
           {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
-          <g className="pointer-events-none">
+          <g className="pointer-events-none select-none">
             {gcfClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
+              const haloR = Math.max(28, 16 + cluster.count * 5);
               const labelWidth = Math.max(76, cluster.gcf_id.length * 8 + 18);
               const labelHeight = 22;
+
+              // Position label outside the cluster perimeter so it NEVER overlaps nodes or edges
+              const placeAbove = cluster.cy - haloR - 20 >= 25;
+              const labelY = placeAbove ? cluster.cy - haloR - 14 : cluster.cy + haloR + 14;
 
               return (
                 <g key={cluster.gcf_id}>
@@ -637,26 +642,40 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   <circle
                     cx={cluster.cx}
                     cy={cluster.cy}
-                    r={Math.max(28, 16 + cluster.count * 5)}
+                    r={haloR}
                     fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    fillOpacity={isClusterActive ? 0.16 : 0.05}
+                    fillOpacity={isClusterActive ? 0.14 : 0.04}
                     stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                     strokeWidth={isClusterActive ? 2 : 1}
                     strokeDasharray={isClusterActive ? 'none' : '4 4'}
                   />
-                  {/* High-contrast Pill Badge behind label so it's always legible and completely in front */}
+
+                  {/* Indicator stem connecting halo to label */}
+                  <line
+                    x1={cluster.cx}
+                    y1={placeAbove ? cluster.cy - haloR : cluster.cy + haloR}
+                    x2={cluster.cx}
+                    y2={placeAbove ? labelY + labelHeight / 2 : labelY - labelHeight / 2}
+                    stroke={isClusterActive ? '#06b6d4' : '#94a3b8'}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                    strokeOpacity={0.6}
+                  />
+
+                  {/* High-contrast Pill Badge - completely clear of nodes and edges */}
                   <rect
                     x={cluster.cx - labelWidth / 2}
-                    y={cluster.cy - labelHeight / 2}
+                    y={labelY - labelHeight / 2}
                     width={labelWidth}
                     height={labelHeight}
                     rx={6}
-                    className="fill-white dark:fill-dark-900 stroke-slate-300 dark:stroke-slate-700"
+                    className="fill-white/98 dark:fill-dark-900/98 stroke-slate-300 dark:stroke-slate-700"
                     strokeWidth={1.5}
+                    filter="drop-shadow(0 2px 4px rgba(0,0,0,0.15))"
                   />
                   <text
                     x={cluster.cx}
-                    y={cluster.cy + 4}
+                    y={labelY + 4}
                     textAnchor="middle"
                     fontSize="10"
                     fontWeight="800"

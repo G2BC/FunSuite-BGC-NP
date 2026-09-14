@@ -85,16 +85,6 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
           className="transition-all duration-150 hover:brightness-110"
           filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
         />
-        {w >= 36 && (
-          <text
-            x={xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4)}
-            y={y + arrowHeight / 2 + 4}
-            textAnchor="middle"
-            className="fill-white font-mono text-xs font-semibold pointer-events-none"
-          >
-            {gene.gene_name || gene.locus_tag.replace('GENE_', '')}
-          </text>
-        )}
       </g>
     );
   }
@@ -588,6 +578,41 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 onHover={setHoveredGene}
               />
             ))}
+          </g>
+
+          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front */}
+          <g className="pointer-events-none select-none">
+            {bgc.genes.map((gene) => {
+              const gx1 = bpToX(gene.start);
+              const gx2 = bpToX(gene.end);
+              const xLeft = Math.min(gx1, gx2);
+              const xRight = Math.max(gx1, gx2);
+              const w = Math.max(12, xRight - xLeft);
+              const strand = gene.strand || 1;
+              const arrowHeight = 22;
+              const headWidth = Math.min(10, w * 0.35);
+              const isSel = selectedGene?.locus_tag === gene.locus_tag;
+              const isHov = hoveredGene?.locus_tag === gene.locus_tag;
+              const cx = xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4);
+              const cy = comBgcTrackY + 4;
+
+              if (cx < -50 || cx > canvasWidth + 50) return null;
+
+              return (
+                <text
+                  key={`lbl_${gene.locus_tag}`}
+                  x={cx}
+                  y={cy}
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight={isSel || isHov ? '800' : '700'}
+                  fontFamily="'JetBrains Mono', Menlo, monospace"
+                  className="fill-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                >
+                  {gene.locus_tag}
+                </text>
+              );
+            })}
           </g>
 
           {/* Track 2: starfish Mobilome Track */}

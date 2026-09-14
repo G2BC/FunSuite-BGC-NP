@@ -15,7 +15,58 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   onSelectGene,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [expandedFields, setExpandedFields] = useState<Record<string, boolean>>({});
   const genes = bgc.genes || [];
+
+  const toggleExpand = (key: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderBadgeList = (
+    items: string[] | undefined,
+    fieldKey: string,
+    urlBuilder: (item: string) => string,
+    badgeClassName: string,
+    moreBadgeClassName: string,
+    linkTitlePrefix: string
+  ) => {
+    if (!items || items.length === 0) {
+      return <span className="text-slate-400 dark:text-slate-600">-</span>;
+    }
+
+    const isExpanded = !!expandedFields[fieldKey];
+    const displayItems = isExpanded || items.length <= 2 ? items : items.slice(0, 2);
+    const remainingCount = items.length - 2;
+
+    return (
+      <div className="flex flex-wrap items-center gap-1 py-0.5">
+        {displayItems.map((item) => (
+          <a
+            key={item}
+            href={urlBuilder(item)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border transition-colors font-medium text-[11px] whitespace-nowrap ${badgeClassName}`}
+            title={`${linkTitlePrefix} ${item}`}
+          >
+            {item}
+          </a>
+        ))}
+        {items.length > 2 && (
+          <button
+            type="button"
+            onClick={(e) => toggleExpand(fieldKey, e)}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap ${moreBadgeClassName}`}
+            title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(2).join(', ')}`}
+          >
+            {isExpanded ? '−' : `+${remainingCount}`}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const filteredGenes = genes.filter((g) => {
     const term = searchTerm.toLowerCase();
@@ -110,70 +161,37 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
                   {/* PFAM */}
                   <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
-                    {gene.pfam && gene.pfam.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1 py-0.5">
-                        {gene.pfam.map((p) => (
-                          <a
-                            key={p}
-                            href={`https://www.ebi.ac.uk/interpro/entry/pfam/${p}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
-                            title={`View ${p} in InterPro/Pfam`}
-                          >
-                            {p}
-                          </a>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-600">-</span>
+                    {renderBadgeList(
+                      gene.pfam,
+                      `${gene.locus_tag}_pfam`,
+                      (p) => `https://www.ebi.ac.uk/interpro/entry/pfam/${p}`,
+                      'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 hover:bg-purple-500/30',
+                      'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 hover:bg-purple-500/35',
+                      'View in InterPro/Pfam:'
                     )}
                   </td>
 
                   {/* InterPro */}
                   <td className="py-3 font-mono text-xs min-w-[130px] max-w-[200px]">
-                    {gene.interpro && gene.interpro.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1 py-0.5">
-                        {gene.interpro.map((ipr) => (
-                          <a
-                            key={ipr}
-                            href={`https://www.ebi.ac.uk/interpro/entry/${ipr}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
-                            title={`View ${ipr} in InterPro`}
-                          >
-                            {ipr}
-                          </a>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-600">-</span>
+                    {renderBadgeList(
+                      gene.interpro,
+                      `${gene.locus_tag}_ipr`,
+                      (ipr) => `https://www.ebi.ac.uk/interpro/entry/${ipr}`,
+                      'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/30',
+                      'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/35',
+                      'View in InterPro:'
                     )}
                   </td>
 
                   {/* EC Number */}
                   <td className="py-3 font-mono text-xs min-w-[110px] max-w-[170px]">
-                    {gene.ec_numbers && gene.ec_numbers.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1 py-0.5">
-                        {gene.ec_numbers.map((ec) => (
-                          <a
-                            key={ec}
-                            href={`https://enzyme.expasy.org/EC/${ec}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors font-medium text-[11px] whitespace-nowrap"
-                            title={`View EC ${ec} on ExPASy`}
-                          >
-                            {ec}
-                          </a>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 dark:text-slate-600">-</span>
+                    {renderBadgeList(
+                      gene.ec_numbers,
+                      `${gene.locus_tag}_ec`,
+                      (ec) => `https://enzyme.expasy.org/EC/${ec}`,
+                      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/30',
+                      'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/35',
+                      'View on ExPASy:'
                     )}
                   </td>
 

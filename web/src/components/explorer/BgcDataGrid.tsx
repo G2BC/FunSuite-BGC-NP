@@ -122,7 +122,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       {bgc.mibig_top_hit ? (
                         <div
                           className="inline-flex items-center gap-2 cursor-help"
-                          title={`Natural Product: ${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}% synteny match`}
+                          title={`${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}%`}
                         >
                           <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
                             <div

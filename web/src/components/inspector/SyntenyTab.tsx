@@ -28,12 +28,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const bottomTrackY = 190;
   const span = Math.max(1, bgc.max_end - bgc.max_start);
 
-  const viewBoxW = baseWidth / zoomLevel;
-  const viewBoxH = height;
-  const viewBoxX = (baseWidth - viewBoxW) / 2;
+  const currentWidth = Math.max(baseWidth, Math.round(baseWidth * zoomLevel));
 
   const scaleX = (bp: number) => {
-    return 60 + ((bp - bgc.max_start) / span) * (baseWidth - 120);
+    return 60 + ((bp - bgc.max_start) / span) * (currentWidth - 120);
   };
 
   const syntenyPairs = hit.synteny_genes || [
@@ -68,7 +66,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={() => setZoomLevel((prev) => Math.max(0.5, prev - 0.25))}
+              onClick={() => setZoomLevel((prev) => Math.max(0.75, prev - 0.25))}
               className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               title="Zoom Out"
             >
@@ -81,6 +79,9 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             >
               <RotateCcw className="w-3 h-3" />
             </button>
+            <span className="px-1.5 py-0.5 text-xs font-mono font-bold text-slate-600 dark:text-slate-300 border-l border-slate-300 dark:border-slate-800 ml-0.5">
+              {Math.round(zoomLevel * 100)}%
+            </span>
           </div>
 
           <a
@@ -112,28 +113,31 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
       <div className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2">
         <svg
           ref={svgRef}
-          width="100%"
+          width={currentWidth}
           height={height}
-          viewBox={`${viewBoxX} 0 ${viewBoxW} ${height}`}
-          className="select-none font-sans overflow-visible"
+          viewBox={`0 0 ${currentWidth} ${height}`}
+          style={{ minWidth: `${currentWidth}px` }}
+          className="select-none font-sans"
         >
           {/* Track 1 Label (Query BGC) */}
           <text x={20} y={topTrackY - 18}
-            fontSize="11" fontWeight="700" fill="#1e293b"
+            fontSize="11" fontWeight="700"
             fontFamily="'JetBrains Mono', Menlo, monospace"
+            className="fill-slate-800 dark:fill-slate-100"
           >
             Query: {bgc.consolidated_id} ({bgc.consensus_class})
           </text>
-          <line x1={50} y1={topTrackY} x2={baseWidth - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
+          <line x1={50} y1={topTrackY} x2={currentWidth - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
 
           {/* Track 2 Label (MIBiG Reference) */}
           <text x={20} y={bottomTrackY + 30}
-            fontSize="11" fontWeight="700" fill="#7c3aed"
+            fontSize="11" fontWeight="700"
             fontFamily="'JetBrains Mono', Menlo, monospace"
+            className="fill-purple-700 dark:fill-purple-300"
           >
             Reference: {hit.accession} ({hit.compound || 'MIBiG Compound'})
           </text>
-          <line x1={50} y1={bottomTrackY} x2={baseWidth - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
+          <line x1={50} y1={bottomTrackY} x2={currentWidth - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
 
           {/* Synteny Connecting Trapezoids */}
           <g>
@@ -176,7 +180,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             })}
           </g>
 
-          {/* Query Genes (Top Track) */}
+          {/* Query Genes (Top Track 1) */}
           <g>
             {bgc.genes.map((g) => {
               const gx1 = scaleX(g.start);
@@ -185,26 +189,38 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const color = getGeneRoleColor(g).bg;
 
               return (
-                <g key={g.locus_tag}>
-                  <rect
-                    x={gx1}
-                    y={topTrackY - 10}
-                    width={gw}
-                    height={20}
-                    rx={3}
-                    fill={color}
-                    stroke="#ffffff"
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={gx1 + gw / 2}
-                    y={topTrackY + 3.5}
-                    textAnchor="middle"
-                    className="fill-white font-mono text-[9px] font-medium pointer-events-none"
-                  >
-                    {g.gene_name || g.locus_tag.slice(-5)}
-                  </text>
-                </g>
+                <rect
+                  key={`rect_${g.locus_tag}`}
+                  x={gx1}
+                  y={topTrackY - 10}
+                  width={gw}
+                  height={20}
+                  rx={3}
+                  fill={color}
+                  stroke="#ffffff"
+                  strokeWidth={1}
+                />
+              );
+            })}
+          </g>
+
+          {/* Query Gene Locus Tag Labels - Guaranteed Always in Front */}
+          <g className="pointer-events-none select-none">
+            {bgc.genes.map((g) => {
+              const gx1 = scaleX(g.start);
+              const gx2 = scaleX(g.end);
+              const gw = Math.max(14, gx2 - gx1);
+
+              return (
+                <text
+                  key={`text_${g.locus_tag}`}
+                  x={gx1 + gw / 2}
+                  y={topTrackY + 3.5}
+                  textAnchor="middle"
+                  className="fill-white font-mono text-[9px] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                >
+                  {g.locus_tag}
+                </text>
               );
             })}
           </g>
