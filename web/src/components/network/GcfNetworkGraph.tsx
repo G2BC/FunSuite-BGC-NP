@@ -758,35 +758,12 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     strokeWidth={isSelected ? 3 : isStarship ? 2 : 1}
                     className="transition-all duration-150"
                   />
-
-                  {/* Hover or Selected Node Label - No background rectangle */}
-                  {(isSelected || isHovered) && (
-                    <g className="pointer-events-none">
-                      <text
-                        x={node.x}
-                        y={node.y - r - 10}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fontSize="10"
-                        fontWeight="700"
-                        fill="#0e7490"
-                        stroke="white"
-                        strokeWidth={2.5}
-                        strokeLinejoin="round"
-                        paintOrder="stroke fill"
-                        className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-xs"
-                        fontFamily="'JetBrains Mono', Menlo, monospace"
-                      >
-                        {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
-                      </text>
-                    </g>
-                  )}
                 </g>
               );
             })}
           </g>
 
-          {/* GCF Cluster Centroids & Hover Labels - Rendered in FRONT of edges and nodes */}
+          {/* GCF Cluster Centroids & Permanent Labels */}
           <g className="select-none pointer-events-none">
             {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
@@ -833,6 +810,48 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                 </g>
               );
             })}
+          </g>
+
+          {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in FRONT of everything */}
+          <g className="select-none pointer-events-none">
+            {selectedNode && (
+              <text
+                x={selectedNode.x}
+                y={selectedNode.y - 18}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize="11"
+                fontWeight="800"
+                fill="#0e7490"
+                stroke="white"
+                strokeWidth={3.5}
+                strokeLinejoin="round"
+                paintOrder="stroke fill"
+                className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
+                fontFamily="'JetBrains Mono', Menlo, monospace"
+              >
+                {selectedNode.id}
+              </text>
+            )}
+            {hoveredNode && hoveredNode.id !== selectedNode?.id && (
+              <text
+                x={hoveredNode.x}
+                y={hoveredNode.y - 16}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize="11"
+                fontWeight="800"
+                fill="#0e7490"
+                stroke="white"
+                strokeWidth={3.5}
+                strokeLinejoin="round"
+                paintOrder="stroke fill"
+                className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
+                fontFamily="'JetBrains Mono', Menlo, monospace"
+              >
+                {hoveredNode.id}
+              </text>
+            )}
           </g>
         </svg>
 
