@@ -21,9 +21,19 @@ interface VisualizerPageProps {
   navigate: (route: string) => void;
 }
 
+type TabId = 'mobilome' | 'consensus' | 'synteny' | 'genes';
+
+interface TabItem {
+  id: TabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  count?: number;
+  highlight?: boolean;
+}
+
 export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate }) => {
   const { report, selectedBgc, setSelectedBgcId } = useBgcData();
-  const [activeTab, setActiveTab] = useState<'mobilome' | 'consensus' | 'synteny' | 'genes'>('genes');
+  const [activeTab, setActiveTab] = useState<TabId>('genes');
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
 
   const bgcs = report.bgcs || [];
@@ -69,7 +79,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
   const isStarshipLinked = currentBgc.mobilome && currentBgc.mobilome.is_starship_linked;
 
-  const tabs = [
+  const tabs: TabItem[] = [
     {
       id: 'genes',
       label: 'Gene & Domain Features',
@@ -162,7 +172,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-white dark:bg-dark-850 text-cyan-600 dark:text-cyan-300 border-t-2 border-t-cyan-500 border-x border-slate-200 dark:border-slate-800 shadow-xs'

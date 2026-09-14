@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from .consolidator import (
+    calculate_boundary_span,
+    compute_consensus_tier,
+    link_starship_elements,
+    sweep_combgc_windows,
+)
 from .models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
 from .ontology import (
     calculate_interval_overlap,
@@ -54,39 +60,11 @@ class ConsensusMerger:
 
         # 2. Sweeping interval window on each scaffold
         for scaffold, bgc_list in by_scaffold.items():
-            # Sort by start coordinate
-            bgc_list.sort(key=lambda b: (b.start, b.end))
-
-            # Connected components / sweeping window
-            components: list[list[RawBGC]] = []
-            current_comp: list[RawBGC] = []
-            curr_max_end = -1
-
-            for bgc in bgc_list:
-                if not current_comp:
-                    current_comp = [bgc]
-                    curr_max_end = bgc.end
-                else:
-                    # Check overlap with current component
-                    comp_start = min(b.start for b in current_comp)
-                    overlap = calculate_interval_overlap(comp_start, curr_max_end, bgc.start, bgc.end)
-                    is_overlapping = overlap >= self.min_overlap_bp
-
-                    if is_overlapping and self.min_overlap_fraction > 0:
-                        min_len = min(curr_max_end - comp_start + 1, bgc.end - bgc.start + 1)
-                        if (overlap / min_len) < self.min_overlap_fraction:
-                            is_overlapping = False
-
-                    if is_overlapping:
-                        current_comp.append(bgc)
-                        curr_max_end = max(curr_max_end, bgc.end)
-                    else:
-                        components.append(current_comp)
-                        current_comp = [bgc]
-                        curr_max_end = bgc.end
-
-            if current_comp:
-                components.append(current_comp)
+            components = sweep_combgc_windows(
+                bgc_list,
+                min_overlap_bp=self.min_overlap_bp,
+                min_overlap_fraction=self.min_overlap_fraction,
+            )
 
             # 3. Build ConsolidatedBGC for each component
             for comp in components:
@@ -112,8 +90,7 @@ class ConsensusMerger:
         assembly_record: Any | None,
         unplaced_bgcs: list[RawBGC],
     ) -> ConsolidatedBGC:
-        max_start = min(p.start for p in predictions)
-        max_end = max(p.end for p in predictions)
+        max_start, max_end = calculate_boundary_span(predictions)
 
         # Refined CASSIS promoter boundaries
         cassis_bounds: tuple[int, int] | None = None
@@ -125,12 +102,7 @@ class ConsensusMerger:
         # Agreement scoring (Consensus Tier)
         unique_tools = {p.tool_name for p in predictions}
         tool_count = len(unique_tools)
-        if tool_count >= 4:
-            consensus_tier = "High"
-        elif tool_count >= 2:
-            consensus_tier = "Medium"
-        else:
-            consensus_tier = "Low"
+        consensus_tier = compute_consensus_tier(tool_count)
 
         # Consensus Class
         classes = [p.raw_class for p in predictions]
@@ -207,46 +179,12 @@ class ConsensusMerger:
         starships: list[RawStarship],
     ) -> MobilomeContext:
         """Cross-reference with Starfish giant mobile elements."""
-        candidates = [s for s in starships if s.scaffold == scaffold]
-        if not candidates:
-            return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
-
-        linked_ships: list[tuple[int, RawStarship]] = []
-        for s in candidates:
-            # Overlapping
-            if start <= s.end and end >= s.start:
-                dist = 0
-            else:
-                dist = min(abs(start - s.end), abs(s.start - end))
-
-            if dist <= self.starship_distance_cutoff:
-                linked_ships.append((int(dist), s))
-
-        if not linked_ships:
-            return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
-
-        # Sort: closest distance first, then prefer elements carrying secondary metabolism cargo
-        linked_ships.sort(
-            key=lambda item: (
-                item[0],
-                0
-                if (
-                    item[1].bgc_classes
-                    and any("unclassified" not in c.lower() for c in item[1].bgc_classes)
-                )
-                else 1,
-            )
-        )
-
-        best_dist, best_ship = linked_ships[0]
-        all_ids = [s.element_id for _, s in linked_ships]
-
-        return MobilomeContext(
-            is_starship_linked=True,
-            element_id=", ".join(all_ids),
-            captain_gene=best_ship.captain_locus,
-            distance_to_bgc=best_dist,
-            tir_boundaries=(best_ship.start, best_ship.end),
+        return link_starship_elements(
+            scaffold=scaffold,
+            start=start,
+            end=end,
+            starships=starships,
+            distance_cutoff=self.starship_distance_cutoff,
         )
 
     def _consolidate_genes(

@@ -1,0 +1,600 @@
+"""Unit and integration tests for Step 1 BGC Consolidator and comBGC Consensus Engine.
+
+Tests:
+1. Parser Resilience: Mocked, empty (0-byte), corrupted, and truncated inputs across all 9 tools.
+2. comBGC Sweeping Window Logic: Overlapping, nested, disjoint, adjacent, and identical interval scenarios.
+3. Boundary Span Calculation: Verified max_start = min(starts) and max_end = max(ends).
+4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification.
+5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold.
+6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from funsuite_bgc_np.consolidation.consolidator import (
+    Consolidator,
+    calculate_boundary_span,
+    compute_consensus_tier,
+    link_starship_elements,
+    sweep_combgc_windows,
+)
+from funsuite_bgc_np.consolidation.models import (
+    ConsolidatedBGC,
+    GeneFeature,
+    MobilomeContext,
+    ToolEvidence,
+)
+from funsuite_bgc_np.consolidation.ontology import (
+    calculate_interval_overlap,
+    synthesize_consensus_class,
+)
+from funsuite_bgc_np.consolidation.parsers import (
+    AntiSMASHParser,
+    CASSISParser,
+    CoreFinderParser,
+    FBGMParser,
+    FunBGCeXParser,
+    ICSBGCParser,
+    RawBGC,
+    RawStarship,
+    SMIPSParser,
+    StarfishParser,
+    TOUCANParser,
+)
+
+
+# =============================================================================
+# 1. PARSER RESILIENCE TESTS (Mocked, Empty, Corrupted, Truncated)
+# =============================================================================
+
+
+class TestParserResilience:
+    """Test that all Step 1 tool parsers fail gracefully on malformed or empty inputs."""
+
+    @pytest.fixture
+    def empty_dir(self, tmp_path: Path) -> Path:
+        p = tmp_path / "empty_tool_dir"
+        p.mkdir()
+        return p
+
+    @pytest.fixture
+    def corrupted_dir(self, tmp_path: Path) -> Path:
+        p = tmp_path / "corrupted_tool_dir"
+        p.mkdir()
+        # Corrupted JSON
+        (p / "bad_antismash.json").write_text("{ unclosed json", encoding="utf-8")
+        # Empty (0-byte) files
+        (p / "putative_BGC.csv").touch()
+        (p / "allBGCs.csv").touch()
+        (p / "starfish_elements.tsv").touch()
+        (p / "test_corefinder_summary.tsv").touch()
+        (p / "test_toucan_summary.json").write_text("not a json", encoding="utf-8")
+        (p / "test_cassis_summary.tsv").touch()
+        (p / "test_smips_summary.tsv").touch()
+        (p / "test_ics_summary.tsv").touch()
+        return p
+
+    def test_antismash_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = AntiSMASHParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_antismash_valid_mock(self, tmp_path: Path):
+        tool_dir = tmp_path / "antismash_valid"
+        tool_dir.mkdir()
+        data = {
+            "records": [
+                {
+                    "id": "scaffold_1",
+                    "areas": [
+                        {
+                            "start": 1000,
+                            "end": 25000,
+                            "products": ["NRPS"],
+                            "protoclusters": [{"core_genes": ["GENE_01", "GENE_02"]}],
+                        }
+                    ],
+                    "modules": {},
+                }
+            ]
+        }
+        (tool_dir / "sample_sequence.json").write_text(json.dumps(data), encoding="utf-8")
+
+        parser = AntiSMASHParser()
+        assert parser.can_parse(tool_dir) is True
+        results = parser.parse(tool_dir, "sample")
+        assert len(results) == 1
+        assert results[0].start == 1000
+        assert results[0].end == 25000
+        assert results[0].raw_class == "NRPS"
+        assert results[0].core_genes == ["GENE_01", "GENE_02"]
+
+    def test_fbgm_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = FBGMParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_fbgm_valid_mock(self, tmp_path: Path):
+        tool_dir = tmp_path / "fbgm_valid"
+        tool_dir.mkdir()
+        csv_content = (
+            "BGC_id,contig,start,end,classes,putative_core_enzyme,pep_id,confidence_score\n"
+            "BGC_01,scaffold_1,5000,18000,PKS,\"{'GENE_03': ['PKS']}\",\"['GENE_03', 'GENE_04']\",0.94\n"
+        )
+        (tool_dir / "putative_BGC.csv").write_text(csv_content, encoding="utf-8")
+
+        parser = FBGMParser()
+        assert parser.can_parse(tool_dir) is True
+        results = parser.parse(tool_dir, "sample")
+        assert len(results) == 1
+        assert results[0].original_id == "BGC_01"
+        assert results[0].start == 5000
+        assert results[0].end == 18000
+        assert results[0].core_genes == ["GENE_03"]
+        assert results[0].score == 0.94
+
+    def test_starfish_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = StarfishParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_starfish_valid_mock(self, tmp_path: Path):
+        tool_dir = tmp_path / "starfish_valid"
+        tool_dir.mkdir()
+        tsv_content = (
+            "element_id\tcontig\tstart\tend\tstrand\tcaptain_locus\tcaptain_family\tcargo_genes\n"
+            "ship_1\tscaffold_1\t40000\t85000\t1\tcap_01\tyr\tgeneA,geneB\n"
+        )
+        (tool_dir / "starfish_elements.tsv").write_text(tsv_content, encoding="utf-8")
+
+        parser = StarfishParser()
+        assert parser.can_parse(tool_dir) is True
+        starships = parser.parse_starships(tool_dir, "sample")
+        assert len(starships) == 1
+        assert starships[0].element_id == "ship_1"
+        assert starships[0].start == 40000
+        assert starships[0].end == 85000
+        assert starships[0].captain_locus == "cap_01"
+
+    def test_corefinder_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = CoreFinderParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_toucan_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = TOUCANParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_funbgcex_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = FunBGCeXParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_cassis_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = CASSISParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_smips_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = SMIPSParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+    def test_icsbgc_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
+        parser = ICSBGCParser()
+        assert parser.parse(empty_dir, "sample1") == []
+        assert parser.parse(corrupted_dir, "sample1") == []
+
+
+# =============================================================================
+# 2. comBGC SWEEPING WINDOW CONSENSUS LOGIC TESTS
+# =============================================================================
+
+
+class TestComBgcSweepingLogic:
+    """Rigorous tests for interval sweeping window clustering."""
+
+    def test_overlapping_clusters_merge(self):
+        """Two overlapping BGC predictions on same scaffold must merge into one component."""
+        p1 = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="reg1",
+            scaffold="scaffold_1",
+            start=1000,
+            end=15000,
+            raw_class="PKS",
+        )
+        p2 = RawBGC(
+            tool_name="f-BGM",
+            original_id="fbgm1",
+            scaffold="scaffold_1",
+            start=12000,
+            end=25000,
+            raw_class="PKS",
+        )
+
+        components = sweep_combgc_windows([p1, p2], min_overlap_bp=1)
+        assert len(components) == 1
+        assert len(components[0]) == 2
+
+        max_start, max_end = calculate_boundary_span(components[0])
+        assert max_start == 1000
+        assert max_end == 25000
+
+    def test_nested_cluster_absorbs_completely(self):
+        """A smaller prediction nested entirely inside a larger one must be absorbed."""
+        outer = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="outer",
+            scaffold="scaffold_1",
+            start=1000,
+            end=50000,
+            raw_class="NRPS",
+        )
+        inner = RawBGC(
+            tool_name="CoreFinder",
+            original_id="inner",
+            scaffold="scaffold_1",
+            start=15000,
+            end=25000,
+            raw_class="NRPS",
+        )
+        trailing = RawBGC(
+            tool_name="TOUCAN",
+            original_id="trailing",
+            scaffold="scaffold_1",
+            start=45000,
+            end=60000,
+            raw_class="NRPS",
+        )
+
+        components = sweep_combgc_windows([outer, inner, trailing], min_overlap_bp=1)
+        assert len(components) == 1
+        assert len(components[0]) == 3
+
+        max_start, max_end = calculate_boundary_span(components[0])
+        assert max_start == 1000
+        assert max_end == 60000
+
+    def test_completely_disjoint_clusters_separate(self):
+        """Clusters that do not overlap must remain distinct components."""
+        c1 = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="c1",
+            scaffold="scaffold_1",
+            start=1000,
+            end=5000,
+            raw_class="Terpene",
+        )
+        c2 = RawBGC(
+            tool_name="f-BGM",
+            original_id="c2",
+            scaffold="scaffold_1",
+            start=20000,
+            end=30000,
+            raw_class="PKS",
+        )
+
+        components = sweep_combgc_windows([c1, c2], min_overlap_bp=1)
+        assert len(components) == 2
+        assert len(components[0]) == 1
+        assert len(components[1]) == 1
+
+        s1, e1 = calculate_boundary_span(components[0])
+        s2, e2 = calculate_boundary_span(components[1])
+        assert (s1, e1) == (1000, 5000)
+        assert (s2, e2) == (20000, 30000)
+
+    def test_adjacent_touching_boundary_threshold(self):
+        """Test exact 0-bp vs 1-bp coordinate contact."""
+        # Touch at coordinate 5000: overlap is 1 bp [5000, 5000]
+        p1 = RawBGC(
+            tool_name="toolA", original_id="a", scaffold="chr1", start=1000, end=5000, raw_class="Other"
+        )
+        p2 = RawBGC(
+            tool_name="toolB", original_id="b", scaffold="chr1", start=5000, end=9000, raw_class="Other"
+        )
+        assert sweep_combgc_windows([p1, p2], min_overlap_bp=1) == [[p1, p2]]
+
+        # Separated by 1 bp (end=5000, start=5001)
+        p3 = RawBGC(
+            tool_name="toolC", original_id="c", scaffold="chr1", start=5001, end=9000, raw_class="Other"
+        )
+        comps = sweep_combgc_windows([p1, p3], min_overlap_bp=1)
+        assert len(comps) == 2
+
+    def test_identical_coordinates_multiple_tools(self):
+        """Predictions with identical start and end coordinates must group together."""
+        tools = ["antiSMASH_8", "f-BGM", "CoreFinder", "FunBGCeX"]
+        preds = [
+            RawBGC(
+                tool_name=t,
+                original_id=f"id_{t}",
+                scaffold="scaffold_X",
+                start=10000,
+                end=35000,
+                raw_class="PKS",
+            )
+            for t in tools
+        ]
+
+        components = sweep_combgc_windows(preds, min_overlap_bp=1)
+        assert len(components) == 1
+        assert len(components[0]) == 4
+
+        span = calculate_boundary_span(components[0])
+        assert span == (10000, 35000)
+
+    def test_unsorted_input_ordering(self):
+        """Input list in random order must sort automatically and produce correct groups."""
+        p_last = RawBGC(tool_name="T1", original_id="3", scaffold="s1", start=50000, end=60000, raw_class="A")
+        p_first = RawBGC(tool_name="T2", original_id="1", scaffold="s1", start=1000, end=10000, raw_class="B")
+        p_mid = RawBGC(tool_name="T3", original_id="2", scaffold="s1", start=8000, end=15000, raw_class="B")
+
+        comps = sweep_combgc_windows([p_last, p_first, p_mid], min_overlap_bp=1)
+        assert len(comps) == 2
+        # First component merges p_first and p_mid
+        assert len(comps[0]) == 2
+        assert calculate_boundary_span(comps[0]) == (1000, 15000)
+        # Second component is p_last
+        assert len(comps[1]) == 1
+        assert calculate_boundary_span(comps[1]) == (50000, 60000)
+
+
+# =============================================================================
+# 3. CONSENSUS TIER & CLASSIFICATION TESTS
+# =============================================================================
+
+
+class TestConsensusTierAndClass:
+    """Test consensus scoring tier and product class synthesis."""
+
+    def test_tier_thresholds(self):
+        assert compute_consensus_tier(4) == "High"
+        assert compute_consensus_tier(5) == "High"
+        assert compute_consensus_tier(9) == "High"
+        assert compute_consensus_tier(2) == "Medium"
+        assert compute_consensus_tier(3) == "Medium"
+        assert compute_consensus_tier(1) == "Low"
+        assert compute_consensus_tier(0) == "Low"
+
+    def test_class_synthesis_hybrid(self):
+        assert synthesize_consensus_class(["PKS", "NRPS"]) == "Hybrid PKS-NRPS"
+        assert synthesize_consensus_class(["T1PKS", "NRPS-like"]) == "Hybrid PKS-NRPS"
+
+    def test_class_synthesis_pure(self):
+        assert synthesize_consensus_class(["PKS", "T1PKS", "Polyketide"]) == "PKS"
+        assert synthesize_consensus_class(["Terpene", "terpene"]) == "Terpene"
+        assert synthesize_consensus_class(["Isocyanide", "ICS"]) == "Isocyanide"
+        assert synthesize_consensus_class([]) == "Other"
+
+
+# =============================================================================
+# 4. STARSHIP MOBILOME PROXIMITY LINKING TESTS
+# =============================================================================
+
+
+class TestStarshipMobilomeLinking:
+    """Test Starfish mobile element proximity calculations and 50kb threshold."""
+
+    def test_within_50kb_threshold_links(self):
+        """Starship at distance 12,000 bp must link."""
+        starship = RawStarship(
+            element_id="starship_MPD_1",
+            scaffold="scaffold_1",
+            start=50000,
+            end=90000,
+            captain_locus="cap_01",
+        )
+        ctx = link_starship_elements(
+            scaffold="scaffold_1",
+            start=10000,
+            end=38000,  # distance = 50000 - 38000 = 12000 bp
+            starships=[starship],
+            distance_cutoff=50000,
+        )
+        assert ctx.is_starship_linked is True
+        assert ctx.distance_to_bgc == 12000
+        assert ctx.element_id == "starship_MPD_1"
+        assert ctx.captain_gene == "cap_01"
+        assert ctx.tir_boundaries == (50000, 90000)
+
+    def test_direct_overlap_distance_zero(self):
+        """Starship directly overlapping the BGC coordinates must have distance 0."""
+        starship = RawStarship(
+            element_id="starship_cargo",
+            scaffold="scaffold_1",
+            start=20000,
+            end=80000,
+            captain_locus="cap_cargo",
+        )
+        ctx = link_starship_elements(
+            scaffold="scaffold_1",
+            start=30000,
+            end=45000,
+            starships=[starship],
+            distance_cutoff=50000,
+        )
+        assert ctx.is_starship_linked is True
+        assert ctx.distance_to_bgc == 0
+
+    def test_beyond_50kb_threshold_rejected(self):
+        """Starship at distance 50,001 bp must not be linked."""
+        starship = RawStarship(
+            element_id="distant_ship",
+            scaffold="scaffold_1",
+            start=70001,
+            end=100000,
+        )
+        ctx = link_starship_elements(
+            scaffold="scaffold_1",
+            start=1000,
+            end=20000,  # distance = 70001 - 20000 = 50001 bp
+            starships=[starship],
+            distance_cutoff=50000,
+        )
+        assert ctx.is_starship_linked is False
+        assert ctx.distance_to_bgc == -1
+        assert ctx.element_id is None
+
+    def test_different_scaffold_never_links(self):
+        """Starship on a different scaffold must never link."""
+        starship = RawStarship(
+            element_id="other_scaff_ship",
+            scaffold="scaffold_2",
+            start=1000,
+            end=20000,
+        )
+        ctx = link_starship_elements(
+            scaffold="scaffold_1",
+            start=1000,
+            end=20000,
+            starships=[starship],
+            distance_cutoff=50000,
+        )
+        assert ctx.is_starship_linked is False
+        assert ctx.distance_to_bgc == -1
+
+    def test_closest_starship_prioritized(self):
+        """When multiple starships are on the scaffold, the closest is prioritized."""
+        ship_far = RawStarship(
+            element_id="ship_far",
+            scaffold="scaffold_1",
+            start=80000,
+            end=120000,
+            captain_locus="cap_far",
+        )
+        ship_near = RawStarship(
+            element_id="ship_near",
+            scaffold="scaffold_1",
+            start=55000,
+            end=75000,
+            captain_locus="cap_near",
+        )
+        ctx = link_starship_elements(
+            scaffold="scaffold_1",
+            start=10000,
+            end=50000,  # dist to near: 5000 bp; dist to far: 30000 bp
+            starships=[ship_far, ship_near],
+            distance_cutoff=50000,
+        )
+        assert ctx.is_starship_linked is True
+        assert ctx.distance_to_bgc == 5000
+        assert ctx.captain_gene == "cap_near"
+
+
+# =============================================================================
+# 5. ALGORITHMIC SCALING / COMPLEXITY TESTS
+# =============================================================================
+
+
+class TestAlgorithmicComplexity:
+    """Verify O(N log N) scaling and performance under large interval sets."""
+
+    def test_thousand_intervals_sweep_speed(self):
+        """Sweeping 1,000 synthetic intervals on a scaffold must execute in < 100ms."""
+        import random
+
+        random.seed(42)
+        intervals: list[RawBGC] = []
+        # Generate 1,000 synthetic predictions with controlled overlaps
+        curr = 1000
+        for i in range(1000):
+            span = random.randint(5000, 20000)
+            step = random.randint(-5000, 15000)  # sometimes overlaps, sometimes disjoint
+            curr = max(1000, curr + step)
+            intervals.append(
+                RawBGC(
+                    tool_name=f"tool_{i % 5}",
+                    original_id=f"synth_{i}",
+                    scaffold="chr_large",
+                    start=curr,
+                    end=curr + span,
+                    raw_class="PKS",
+                )
+            )
+
+        t0 = time.perf_counter()
+        components = sweep_combgc_windows(intervals, min_overlap_bp=1)
+        elapsed = time.perf_counter() - t0
+
+        assert elapsed < 0.1, f"Sweeping 1,000 intervals took {elapsed:.4f}s (expected < 0.1s)"
+        assert len(components) > 0
+
+        # Verify invariant: each component's predictions are contiguous
+        for comp in components:
+            span_start, span_end = calculate_boundary_span(comp)
+            assert span_start <= span_end
+
+
+# =============================================================================
+# 6. CONSOLIDATOR FACADE & LOSSLESS PROVENANCE
+# =============================================================================
+
+
+class TestConsolidatorFacade:
+    """Test the complete Consolidator class facade."""
+
+    def test_group_by_scaffold_filters_invalid_coords(self):
+        consolidator = Consolidator()
+        valid = RawBGC(tool_name="T1", original_id="v1", scaffold="s1", start=1000, end=5000, raw_class="A")
+        invalid_negative = RawBGC(
+            tool_name="T2", original_id="inv1", scaffold="s1", start=-10, end=5000, raw_class="B"
+        )
+        invalid_reversed = RawBGC(
+            tool_name="T3", original_id="inv2", scaffold="s1", start=8000, end=2000, raw_class="C"
+        )
+
+        placed, unplaced = consolidator.group_by_scaffold([valid, invalid_negative, invalid_reversed])
+        assert len(placed["s1"]) == 1
+        assert placed["s1"][0].original_id == "v1"
+        assert len(unplaced) == 2
+
+    def test_lossless_tool_evidence_retention(self):
+        """Every raw prediction must be preserved inside ConsolidatedBGC.tool_predictions."""
+        consolidator = Consolidator()
+        p1 = RawBGC(
+            tool_name="antiSMASH_8",
+            original_id="as_01",
+            scaffold="scaffold_1",
+            start=2000,
+            end=18000,
+            raw_class="NRPS",
+            score=0.98,
+        )
+        p2 = RawBGC(
+            tool_name="CoreFinder",
+            original_id="cf_01",
+            scaffold="scaffold_1",
+            start=5000,
+            end=12000,
+            raw_class="NRPS",
+            score=0.91,
+        )
+
+        bgc = consolidator.synthesize_cluster(
+            cluster_idx=1,
+            scaffold="scaffold_1",
+            predictions=[p1, p2],
+        )
+
+        assert bgc.consolidated_id == "BGC_001_scaffold_1"
+        assert bgc.consensus_tier == "Medium"
+        assert bgc.max_start == 2000
+        assert bgc.max_end == 18000
+        assert len(bgc.tool_predictions) == 2
+
+        # Verify tool evidence details
+        tools_in_evidence = {e.tool_name: e for e in bgc.tool_predictions}
+        assert "antiSMASH_8" in tools_in_evidence
+        assert tools_in_evidence["antiSMASH_8"].score == 0.98
+        assert "CoreFinder" in tools_in_evidence
+        assert tools_in_evidence["CoreFinder"].score == 0.91
+

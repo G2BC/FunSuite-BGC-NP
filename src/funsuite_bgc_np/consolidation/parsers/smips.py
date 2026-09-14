@@ -6,7 +6,7 @@ import csv
 from pathlib import Path
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, safe_read_tabular
 
 
 class SMIPSParser(BaseParser):
@@ -29,10 +29,9 @@ class SMIPSParser(BaseParser):
         if not tsv_files:
             return []
 
+        records = safe_read_tabular(tsv_files[0], delimiter="\t")
         raw_bgcs: list[RawBGC] = []
-        with open(tsv_files[0], encoding="utf-8") as fh:
-            reader = csv.DictReader(fh, delimiter="\t")
-            for row in reader:
+        for row in records:
                 gene_id = row.get("gene_id", "smips_anchor")
                 contig_raw = row.get("contig", sample_name)
                 scaffold = standardize_scaffold_name(contig_raw, known_scaffolds)

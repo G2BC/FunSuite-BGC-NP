@@ -99,7 +99,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       } else {
         throw new Error(`Could not load dataset for ${id}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Real dataset fetch failed, falling back to mock test data:', err);
       setReport(MOCK_REPORT_FOR_TESTS);
       setActiveSampleName('Test Mock Dataset');
@@ -135,8 +135,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...prev.filter((s) => s.id !== sampleId),
       ]);
       setSelectedBgcId(parsed.bgcs[0]?.consolidated_id || null);
-    } catch (err: any) {
-      setError(err.message || 'Failed to parse JSON file');
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to parse JSON file';
+      setError(errMsg);
       console.error(err);
     } finally {
       setIsLoading(false);

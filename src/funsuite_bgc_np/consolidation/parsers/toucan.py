@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
 
 
 class TOUCANParser(BaseParser):
@@ -34,18 +34,14 @@ class TOUCANParser(BaseParser):
         tsv_files = list(tool_dir.glob("*_toucan_summary.tsv"))
 
         if json_files:
-            try:
-                with open(json_files[0], encoding="utf-8") as fh:
-                    records = json.load(fh)
+            records = safe_read_json(json_files[0])
+            if isinstance(records, list):
                 return self._parse_records(records, sample_name, known_scaffolds)
-            except (OSError, ValueError, KeyError, json.JSONDecodeError):
-                pass
 
         if tsv_files:
-            with open(tsv_files[0], encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, delimiter="\t")
-                records = list(reader)
-            return self._parse_records(records, sample_name, known_scaffolds)
+            records = safe_read_tabular(tsv_files[0], delimiter="\t")
+            if records:
+                return self._parse_records(records, sample_name, known_scaffolds)
 
         return []
 

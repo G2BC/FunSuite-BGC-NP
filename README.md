@@ -20,58 +20,68 @@ The repository is organized around:
 ```text
 FunSuite-BGC-NP/
 ├── pyproject.toml
+├── environment.yml             # Exact version-pinned Miniforge3 / Conda configuration
 ├── Snakefile
 ├── README.md
 ├── .gitignore
-├── envs/
+├── envs/                       # Modular conda environments
 │   ├── mamba_env.yaml          # Unified development environment
 │   ├── antismash.yaml          # Isolated antiSMASH environment
 │   ├── fbgm.yaml               # Isolated f-BGM environment
 │   ├── funbgcex.yaml           # Isolated FunBGCeX environment
 │   ├── icsbgc.yaml             # Isolated ICS BGC environment
 │   ├── toucan.yaml             # Isolated TOUCAN environment
+│   ├── cassis.yaml             # Isolated CASSIS / SMIPS environment
 │   └── corefinder.yaml         # Isolated CoreFinder environment
-├── rules/
+├── data/
+│   ├── raw/                    # Immutable raw genomic sequences (FASTA/GFF3)
+│   ├── processed/              # Verified, standardized genomic inputs
+│   └── genomes/                # Active input genome assemblies
+├── docs/
+│   ├── data_dictionary.md      # Formal entity and attribute dictionary for Step 1
+│   └── data_management_plan.md # Research Data Management Plan (DMP) standards
+├── scripts/
+│   └── run_step1_etl.py        # Standalone reproducible Step 1 consensus ETL script
+├── rules/                      # Snakemake pipeline rules
 │   ├── common.smk
-│   ├── bgc_mining.smk          # Step 1 (antiSMASH, f-BGM, FunBGCeX, icsbgc, toucan) & Step 2 (CoreFinder)
-│   ├── annotation.smk          # Step 2 (FunSuite annotation normalizer)
-│   └── prediction.smk          # Step 4 (bioactivity prediction)
+│   ├── bgc_mining.smk          # Step 1 Mining, Consolidation & GCF clustering
+│   ├── annotation.smk          # Step 2 Annotation normalization
+│   └── prediction.smk          # Step 4 Bioactivity prediction
 ├── src/
 │   └── funsuite_bgc_np/
 │       ├── __init__.py
+│       ├── consolidator.py     # Top-level facade for comBGC consensus engine
+│       ├── consolidation/      # Production BGC Consensus Consolidation Package
+│       │   ├── consolidator.py # Pure comBGC sweeping window & mobilome linking
+│       │   ├── etl.py          # ConsolidationEngine & multi-tool orchestrator
+│       │   ├── merger.py       # ConsensusMerger facade
+│       │   ├── genome_io.py    # GenBank / FASTA / GFF3 export & synthesis
+│       │   ├── models.py       # Pydantic schemas (ConsolidatedBGC, Report, etc.)
+│       │   ├── ontology.py     # MIBiG 3.1 product class & coordinate math
+│       │   └── parsers/        # Hardened, zero-crash parsers for all 9 tools
 │       ├── base.py             # BaseTool abstraction & ToolRegistry
 │       ├── cli.py              # CLI entry point
-│       ├── mining.py           # antiSMASH orchestration & multi-tool Step 1 coordinator
+│       ├── mining.py           # antiSMASH orchestration & multi-tool coordinator
 │       ├── fbgm.py             # f-BGM orchestration & Figshare asset manager
 │       ├── funbgcex.py         # FunBGCeX orchestration & compatibility engine
 │       ├── icsbgc.py           # Promoter-motif & syntenic pipeline for isocyanide synthases
-│       ├── toucan.py           # TOUCAN supervised ML pipeline & Pfam sliding-window engine
-│       ├── data/toucan/        # Bundled pre-trained models (RF, MLP, Logit) & feature vocab
+│       ├── toucan.py           # TOUCAN supervised ML pipeline & Pfam engine
 │       ├── cassis.py           # CASSIS promoter-motif & SMIPS domain anchor pipeline
-│       ├── data/cassis/        # Bundled SMIPS domain definitions & Pfam HMMs
 │       ├── starfish.py         # Starfish giant mobile element & cargo BGC pipeline
-│       ├── data/starfish/      # Bundled Starfish YR captain & accessory HMMs
 │       ├── bigscape.py         # BiG-SCAPE 2 candidate BGC GCF family clustering
 │       ├── mibig_blast.py      # antiSMASH KnownClusterBlast MIBiG similarity scoring
-│       ├── corefinder.py       # CoreFinder/BGC-Finder orchestration
-│       ├── annotation.py       # Annotation normalization
-│       ├── prediction.py       # Bioactivity scoring
-│       └── reporting.py        # Structured logging & progress reporter
+│       └── corefinder.py       # CoreFinder/BGC-Finder orchestration
 ├── tests/
-│   ├── test_mining.py
-│   ├── test_fbgm.py
-│   ├── test_funbgcex.py
-│   ├── test_icsbgc.py
-│   ├── test_toucan.py
-│   ├── test_cassis.py
-│   ├── test_starfish.py
-│   ├── test_bigscape.py
-│   ├── test_mibig_blast.py
-│   ├── test_tools.py
-│   ├── test_corefinder.py
-│   └── test_reporting.py
-└── data/
-    └── genomes/
+│   ├── test_consolidator.py    # Unit & integration tests for consensus engine
+│   ├── test_consolidation.py   # Full pipeline backward compatibility tests
+│   └── test_*.py               # Individual tool unit test suites
+└── web/                        # FungiBGC-View React / Vite interactive web application
+    ├── package.json
+    ├── src/
+    │   ├── components/         # Multi-track visualizer, GCF graph, DataGrid
+    │   ├── types/bgc.ts        # Strict TypeScript interfaces matching Pydantic schemas
+    │   └── tests/              # Frontend schema ingestion & export tests
+    └── vite.config.ts
 ```
 
 ## Pipeline Architecture & Modular Tools
@@ -262,6 +272,106 @@ Consolidated outputs are written to `results/<sample>/consolidated/`:
 - `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track containing `gcf_id` and MIBiG attributes.
 - `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations including `/gcf_id` and `/mibig_hit` qualifiers.
 - `clusters/`: Sliced regional GenBank files for each consolidated BGC cluster (`<sample>_BGC001.gbk`, etc.) containing all CDS features with in-frame translations, used directly by CoreFinder and downstream tools.
+
+### Step 1 Data Flow Architecture
+
+```mermaid
+flowchart TD
+    subgraph INPUTS["Genomic Inputs (data/raw/ & data/genomes/)"]
+        FASTA["Assembly FASTA"]
+        GFF["Genome GFF3"]
+        GBK["Assembly GenBank"]
+    end
+
+    subgraph ENSEMBLE["Step 1 Mining Tool Ensemble"]
+        AS["antiSMASH 8.0 (Profile HMMs)"]
+        FBGM["f-BGM (Deep Learning)"]
+        STARFISH["Starfish (Starship Mobilome)"]
+        TOUCAN["TOUCAN (Supervised ML)"]
+        FUNBGCEX["FunBGCeX (Curated DB)"]
+        SMIPS["SMIPS (Anchor Enzymes)"]
+        CASSIS["CASSIS (TFBS Motifs)"]
+        ICSBGC["ICSBGC (Isocyanide)"]
+    end
+
+    subgraph PRE_ENRICH["Pre-Consolidation Enrichment"]
+        MIBIG["MIBiG BLAST+ (Homology Scoring)"]
+        BIGSCAPE["BiG-SCAPE 2 (GCF Clustering)"]
+    end
+
+    subgraph CONSOLIDATOR["comBGC Consensus Engine (consolidator.py)"]
+        SWEEP["comBGC Sweeping Window O(N log N)"]
+        SPAN["Boundary Calculation (min start, max end)"]
+        TIER["Consensus Tiering (High/Med/Low)"]
+        MOBILOME["Starfish 50kb Mobilome Linking"]
+    end
+
+    subgraph POST_ENRICH["Post-Consolidation Deep Learning"]
+        COREFINDER["CoreFinder (ESM-2 + RoBERTa Classifier)"]
+    end
+
+    subgraph OUTPUTS["Consolidated Database (results/<sample>/consolidated/)"]
+        JSON_DB["fungi_bgc_consolidated.json"]
+        GBK_DB["fungi_bgc_consolidated.gbk"]
+        TSV_DB["fungi_bgc_consolidated.tsv"]
+        GFF_DB["fungi_bgc_consolidated.gff3"]
+    end
+
+    subgraph FRONTEND["Interactive Visualizer (FungiBGC-View)"]
+        VIEW["GenomicTrackCanvas (60fps Pan/Zoom)"]
+        GRAPH["GCF Family Network Graph"]
+        EXPORT["Publication Figures (Lossless SVG / 300+ DPI PNG)"]
+    end
+
+    INPUTS --> ENSEMBLE
+    ENSEMBLE --> PRE_ENRICH
+    PRE_ENRICH --> CONSOLIDATOR
+    CONSOLIDATOR --> POST_ENRICH
+    POST_ENRICH --> OUTPUTS
+    OUTPUTS --> FRONTEND
+```
+
+### Reproducible Standalone ETL Execution
+
+You can run consensus consolidation directly using the standalone CLI script in `scripts/`:
+
+```bash
+# Run Step 1 consensus merging directly
+python scripts/run_step1_etl.py results/NC_007194.1
+
+# With custom overlap and starship thresholds
+python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starship-cutoff 50000
+```
+
+### FungiBGC-View Interactive Frontend
+
+`FungiBGC-View` is a React + Vite + TailwindCSS application for exploring consolidated BGC architectures, tool agreement matrices, Starfish mobilome contexts, and BiG-SCAPE 2 GCF networks.
+
+```bash
+cd web
+
+# 1. Install frontend dependencies
+npm install
+
+# 2. Launch development server with hot reload (http://localhost:5173)
+npm run dev
+
+# 3. Run frontend schema ingestion and conformance tests
+npm test
+
+# 4. Compile optimized production build
+npm run build
+```
+
+**Key Frontend Capabilities:**
+- **GenomicTrackCanvas**: Multi-track SVG visualizer with hardware-accelerated, throttled 60fps pan/zoom drag interactions.
+- **BiG-SCAPE Network Graph**: Dynamic force-directed graph illustrating all 29 GCF families with dedicated color legends.
+- **Lossless Publication Export**: Pure white background export for vector SVG and 300+ DPI PNG figures with embedded titles, coordinates, and full legends.
+
+### Data Management Plan & Data Dictionary
+
+- **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`.
+- **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 
 ### Step 2: Data Aggregation & Annotation Normalization
 

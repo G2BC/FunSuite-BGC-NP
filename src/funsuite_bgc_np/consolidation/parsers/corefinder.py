@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
 
 
 class CoreFinderParser(BaseParser):
@@ -37,21 +37,16 @@ class CoreFinderParser(BaseParser):
         scaffold = standardize_scaffold_name(sample_name, known_scaffolds)
 
         if json_files:
-            try:
-                with open(json_files[0], encoding="utf-8") as fh:
-                    data = json.load(fh)
-                if isinstance(data, dict) and "regions" in data:
-                    return self._parse_json_dict(data, scaffold)
-                if isinstance(data, list):
-                    return self._parse_records(data, scaffold)
-            except (OSError, ValueError, KeyError, json.JSONDecodeError):
-                pass
+            data = safe_read_json(json_files[0])
+            if isinstance(data, dict) and "regions" in data:
+                return self._parse_json_dict(data, scaffold)
+            if isinstance(data, list):
+                return self._parse_records(data, scaffold)
 
         if tsv_files:
-            with open(tsv_files[0], encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, delimiter="\t")
-                records = list(reader)
-            return self._parse_records(records, scaffold)
+            records = safe_read_tabular(tsv_files[0], delimiter="\t")
+            if records:
+                return self._parse_records(records, scaffold)
 
         return []
 

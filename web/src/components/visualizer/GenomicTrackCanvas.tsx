@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -7,7 +7,7 @@ import {
   Layers,
   Network,
 } from 'lucide-react';
-import { ConsolidatedBGC, GeneFeature } from '../../types/bgc';
+import { ConsolidatedBGC, GeneFeature, ToolEvidence } from '../../types/bgc';
 import {
   getGeneRoleColor,
   TOOL_COLORS,
@@ -26,6 +26,199 @@ interface GenomicTrackCanvasProps {
   onNextBgc?: () => void;
 }
 
+// ---------------------------------------------------------------------------
+// Memoized Subcomponents to Prevent Unnecessary Re-Renders
+// ---------------------------------------------------------------------------
+
+interface GeneArrowProps {
+  gene: GeneFeature;
+  bpToX: (bp: number) => number;
+  trackY: number;
+  isSelected: boolean;
+  isHovered: boolean;
+  onSelect: (gene: GeneFeature) => void;
+  onHover: (gene: GeneFeature | null) => void;
+}
+
+const GeneArrow: React.FC<GeneArrowProps> = React.memo(
+  ({ gene, bpToX, trackY, isSelected, isHovered, onSelect, onHover }) => {
+    const gx1 = bpToX(gene.start);
+    const gx2 = bpToX(gene.end);
+    const xLeft = Math.min(gx1, gx2);
+    const xRight = Math.max(gx1, gx2);
+    const w = Math.max(12, xRight - xLeft);
+    const strand = gene.strand || 1;
+    const arrowHeight = 22;
+    const headWidth = Math.min(10, w * 0.35);
+    const y = trackY - arrowHeight / 2;
+
+    const roleCol = getGeneRoleColor(gene);
+
+    const pathData =
+      strand === 1
+        ? `M ${xLeft} ${y} L ${xRight - headWidth} ${y} L ${xRight} ${
+            y + arrowHeight / 2
+          } L ${xRight - headWidth} ${y + arrowHeight} L ${xLeft} ${
+            y + arrowHeight
+          } Z`
+        : `M ${xRight} ${y} L ${xLeft + headWidth} ${y} L ${xLeft} ${
+            y + arrowHeight / 2
+          } L ${xLeft + headWidth} ${y + arrowHeight} L ${xRight} ${
+            y + arrowHeight
+          } Z`;
+
+    return (
+      <g
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(gene);
+        }}
+        onMouseEnter={() => onHover(gene)}
+        onMouseLeave={() => onHover(null)}
+        className="cursor-pointer"
+      >
+        <path
+          d={pathData}
+          fill={roleCol.bg}
+          stroke={isSelected ? '#0f172a' : isHovered ? '#38bdf8' : roleCol.border}
+          strokeWidth={isSelected ? 2.5 : 1}
+          className="transition-all duration-150 hover:brightness-110"
+          filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
+        />
+        {w >= 36 && (
+          <text
+            x={xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4)}
+            y={y + arrowHeight / 2 + 4}
+            textAnchor="middle"
+            className="fill-white font-mono text-xs font-semibold pointer-events-none"
+          >
+            {gene.gene_name || gene.locus_tag.replace('GENE_', '')}
+          </text>
+        )}
+      </g>
+    );
+  }
+);
+GeneArrow.displayName = 'GeneArrow';
+
+interface RulerTrackProps {
+  ticks: Array<{ pos: number; label: string }>;
+  bpToX: (bp: number) => number;
+  rulerY: number;
+  canvasWidth: number;
+}
+
+const RulerTrack: React.FC<RulerTrackProps> = React.memo(
+  ({ ticks, bpToX, rulerY, canvasWidth }) => (
+    <g>
+      <line
+        x1={0}
+        y1={rulerY}
+        x2={canvasWidth}
+        y2={rulerY}
+        className="stroke-slate-300 dark:stroke-slate-700"
+        strokeWidth={1.5}
+      />
+      {ticks.map((t) => {
+        const tx = bpToX(t.pos);
+        if (tx < 0 || tx > canvasWidth) return null;
+        return (
+          <g key={t.pos}>
+            <line
+              x1={tx}
+              y1={rulerY - 5}
+              x2={tx}
+              y2={rulerY + 5}
+              className="stroke-slate-400 dark:stroke-slate-600"
+              strokeWidth={1}
+            />
+            <text
+              x={tx}
+              y={rulerY - 9}
+              textAnchor="middle"
+              className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
+            >
+              {t.label}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  )
+);
+RulerTrack.displayName = 'RulerTrack';
+
+interface ToolEvidenceTrackProps {
+  uniqueTools: string[];
+  toolPredictions: ToolEvidence[];
+  bpToX: (bp: number) => number;
+  trackStartY: number;
+  rowHeight: number;
+  barHeight: number;
+}
+
+const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
+  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight }) => (
+    <g>
+      {uniqueTools.map((toolName, tIdx) => {
+        const ty = trackStartY + tIdx * rowHeight + 6;
+        const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
+        const preds = toolPredictions.filter(
+          (t) => formatToolDisplayName(t.tool_name) === toolName
+        );
+
+        return (
+          <g key={toolName}>
+            <text
+              x={14}
+              y={ty + barHeight / 2 + 4}
+              className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
+            >
+              {toolName}
+            </text>
+            {preds.map((p, pIdx) => {
+              const px1 = bpToX(p.start);
+              const px2 = bpToX(p.end);
+              const pw = Math.max(4, px2 - px1);
+
+              return (
+                <g key={pIdx}>
+                  <rect
+                    x={px1}
+                    y={ty}
+                    width={pw}
+                    height={barHeight}
+                    rx={3}
+                    fill={toolColor}
+                    fillOpacity={0.85}
+                    stroke="#ffffff"
+                    strokeWidth={1}
+                  />
+                  {pw > 60 && (
+                    <text
+                      x={px1 + pw / 2}
+                      y={ty + barHeight / 2 + 4}
+                      textAnchor="middle"
+                      className="fill-white font-mono text-xs font-semibold pointer-events-none"
+                    >
+                      {p.raw_class} {p.score ? `(${p.score.toFixed(2)})` : ''}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+    </g>
+  )
+);
+ToolEvidenceTrack.displayName = 'ToolEvidenceTrack';
+
+// ---------------------------------------------------------------------------
+// Main Component
+// ---------------------------------------------------------------------------
+
 export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   bgc,
   selectedGene,
@@ -36,6 +229,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const rafIdRef = useRef<number | null>(null);
 
   // Buffer around BGC coordinates
   const clusterStart = bgc.max_start;
@@ -46,9 +240,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const defaultStart = Math.max(0, clusterStart - bufferBp);
   const defaultEnd = clusterEnd + bufferBp;
 
-  // Viewport state (in bp)
-  const [viewStart, setViewStart] = useState<number>(defaultStart);
-  const [viewEnd, setViewEnd] = useState<number>(defaultEnd);
+  // Viewport state (single unified object to halve re-renders)
+  const [viewport, setViewport] = useState<{ start: number; end: number }>({
+    start: defaultStart,
+    end: defaultEnd,
+  });
 
   // Pan state
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -64,9 +260,38 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   // Reset viewport when BGC changes
   useEffect(() => {
-    setViewStart(defaultStart);
-    setViewEnd(defaultEnd);
+    setViewport({ start: defaultStart, end: defaultEnd });
   }, [bgc.consolidated_id]);
+
+  const viewSpan = Math.max(1, viewport.end - viewport.start);
+  const canvasWidth = 980;
+
+  // Memoized coordinate mapper
+  const bpToX = useCallback(
+    (bp: number) => {
+      return ((bp - viewport.start) / viewSpan) * canvasWidth;
+    },
+    [viewport.start, viewSpan, canvasWidth]
+  );
+
+  const zoomFactor = clusterSpan / viewSpan;
+  const isZoomedIn = zoomFactor >= 2.0;
+
+  // Zoom function centered on midpoint
+  const handleZoom = useCallback(
+    (factor: number) => {
+      const mid = (viewport.start + viewport.end) / 2;
+      const newSpan = Math.max(1500, Math.min(clusterSpan * 4, viewSpan * factor));
+      const newStart = Math.max(0, Math.round(mid - newSpan / 2));
+      const newEnd = Math.round(newStart + newSpan);
+      setViewport({ start: newStart, end: newEnd });
+    },
+    [viewport.start, viewport.end, clusterSpan, viewSpan]
+  );
+
+  const handleResetZoom = useCallback(() => {
+    setViewport({ start: defaultStart, end: defaultEnd });
+  }, [defaultStart, defaultEnd]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -89,43 +314,16 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewStart, viewEnd, onPrevBgc, onNextBgc]);
+  }, [handleZoom, handleResetZoom, onPrevBgc, onNextBgc]);
 
-  const viewSpan = Math.max(1, viewEnd - viewStart);
-  const canvasWidth = 980;
-
-  // Coordinate mapper
-  const bpToX = (bp: number) => {
-    return ((bp - viewStart) / viewSpan) * canvasWidth;
-  };
-
-  const zoomFactor = clusterSpan / viewSpan;
-  const isZoomedIn = zoomFactor >= 2.0;
-
-  // Zoom function centered on midpoint
-  const handleZoom = (factor: number) => {
-    const mid = (viewStart + viewEnd) / 2;
-    const newSpan = Math.max(1500, Math.min(clusterSpan * 4, viewSpan * factor));
-    const newStart = Math.max(0, Math.round(mid - newSpan / 2));
-    const newEnd = Math.round(newStart + newSpan);
-    setViewStart(newStart);
-    setViewEnd(newEnd);
-  };
-
-  const handleResetZoom = () => {
-    setViewStart(defaultStart);
-    setViewEnd(defaultEnd);
-  };
-
-  // Mouse pan handlers
+  // Mouse pan handlers with requestAnimationFrame throttling
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
     setDragStartX(e.clientX);
-    setDragStartView({ start: viewStart, end: viewEnd });
+    setDragStartView({ start: viewport.start, end: viewport.end });
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    // Measure coordinates relative to the actual canvas box
     const canvasRect = canvasBoxRef.current?.getBoundingClientRect();
     if (canvasRect) {
       setMousePos({
@@ -135,35 +333,55 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     }
 
     if (!isDragging) return;
-    const dx = e.clientX - dragStartX;
-    const bpDelta = (dx / canvasWidth) * (dragStartView.end - dragStartView.start);
-    const newStart = Math.max(0, Math.round(dragStartView.start - bpDelta));
-    const newEnd = Math.round(newStart + (dragStartView.end - dragStartView.start));
-    setViewStart(newStart);
-    setViewEnd(newEnd);
+
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+    }
+
+    const clientX = e.clientX;
+    rafIdRef.current = requestAnimationFrame(() => {
+      const dx = clientX - dragStartX;
+      const currentSpan = dragStartView.end - dragStartView.start;
+      const bpDelta = (dx / canvasWidth) * currentSpan;
+      const newStart = Math.max(0, Math.round(dragStartView.start - bpDelta));
+      const newEnd = Math.round(newStart + currentSpan);
+      setViewport({ start: newStart, end: newEnd });
+    });
   };
 
   const handleMouseUp = () => {
     setIsDragging(false);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
   };
 
   // Track Layout Positions
   const rulerY = 32;
   const comBgcTrackY = 80;
-  const domainTrackY = isZoomedIn ? 145 : 125;
   const starshipTrackY = isZoomedIn ? 195 : 170;
   const toolTrackStartY = isZoomedIn ? 260 : 225;
 
-  // Tool predictions
-  const uniqueTools = Array.from(
-    new Set((bgc.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name)))
+  // Tool predictions memoized
+  const uniqueTools = useMemo(
+    () =>
+      Array.from(
+        new Set((bgc.tool_predictions || []).map((t) => formatToolDisplayName(t.tool_name)))
+      ),
+    [bgc.tool_predictions]
   );
+
   const toolBarHeight = 16;
   const toolRowHeight = 24;
   const totalSvgHeight = toolTrackStartY + uniqueTools.length * toolRowHeight + 45;
 
-  // Ruler ticks
-  const ticks = calculateTicks(viewStart, viewEnd, 8);
+  // Ruler ticks memoized
+  const ticks = useMemo(
+    () => calculateTicks(viewport.start, viewport.end, 8),
+    [viewport.start, viewport.end]
+  );
+
   const isStarshipLinked = bgc.mobilome && bgc.mobilome.is_starship_linked;
 
   const currentBoxWidth = canvasBoxRef.current?.clientWidth || canvasWidth;
@@ -181,77 +399,63 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           : 'border-slate-200 dark:border-slate-800'
       }`}
     >
-      {/* Top Banner & Controls */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+      {/* Top Header / View Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
         <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-lg sm:text-xl font-bold font-mono text-slate-900 dark:text-white tracking-tight">
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
               {bgc.consolidated_id}
-            </h2>
-            <span className="text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 font-semibold text-cyan-700 dark:text-cyan-300">
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
               {bgc.consensus_class}
             </span>
-            {bgc.gcf_id ? (
-              <span className="text-xs px-2.5 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/30 font-semibold font-mono text-purple-700 dark:text-purple-300 flex items-center gap-1 shadow-2xs">
-                <Network className="w-3 h-3 text-purple-500" />
-                <span>GCF: {bgc.gcf_id}</span>
-              </span>
-            ) : (
-              <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800/80 border border-slate-300 dark:border-slate-700/60 font-mono text-slate-500 dark:text-slate-400">
-                Singleton
+            {isStarshipLinked && (
+              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shadow-xs animate-pulse">
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                <span>Starship Mobilome Cargo</span>
               </span>
             )}
-            <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-              {bgc.scaffold}:{bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp (
-              {formatBp(clusterSpan)})
-            </span>
           </div>
-
-          {/* Starship Context Banner */}
-          {isStarshipLinked && (
-            <div className="mt-2 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-lg">
-              <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400 animate-pulse" />
-              <span className="font-semibold">
-                🌟 Mobilome Dispersal Flag: Starship {bgc.mobilome.element_id}
-              </span>
-              {bgc.mobilome.captain_gene && (
-                <span className="text-purple-700 dark:text-purple-300 hidden md:inline">
-                  (Captain: {bgc.mobilome.captain_gene} | {bgc.mobilome.captain_family || 'Tyr-Recombinase'})
-                </span>
-              )}
-            </div>
-          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
+            {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
+            {formatBp(clusterSpan)}) • {bgc.genes.length} Genes
+          </p>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <button
-            onClick={() => handleZoom(0.75)}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors shadow-xs cursor-pointer"
-            title="Zoom In (+)"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => handleZoom(1.33)}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors shadow-xs cursor-pointer"
-            title="Zoom Out (-)"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleResetZoom}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors shadow-xs cursor-pointer"
-            title="Reset Zoom (Space)"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
+        {/* Action Buttons: Zoom, Reset, Export */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-lg border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-dark-800 p-0.5">
+            <button
+              onClick={() => handleZoom(0.75)}
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              title="Zoom In (+)"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => handleZoom(1.33)}
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              title="Zoom Out (-)"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleResetZoom}
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              title="Reset Zoom (Space)"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          </div>
+
           <ExportButton
             targetRef={svgRef}
             filename={`${bgc.consolidated_id}_multitrack`}
             size="sm"
             title={`Consolidated BGC Architecture: ${bgc.consolidated_id} (${bgc.consensus_class})`}
-            subtitle={`Scaffold: ${bgc.scaffold} (${bgc.max_start.toLocaleString()} – ${bgc.max_end.toLocaleString()} bp, ${formatBp(clusterSpan)}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
+            subtitle={`Scaffold: ${bgc.scaffold} (${bgc.max_start.toLocaleString()} – ${bgc.max_end.toLocaleString()} bp, ${formatBp(
+              clusterSpan
+            )}) • Consensus: ${bgc.consensus_tier || 'High'} (${uniqueTools.length} Tools)`}
             metadata="FungiBGC-View Multi-Track"
             legend={[
               { label: 'Core Biosynthetic', color: '#6366f1' },
@@ -260,7 +464,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               { label: 'Regulator / TF', color: '#10b981' },
               { label: 'Resistance', color: '#ec4899' },
               { label: 'Other / Unknown', color: '#64748b' },
-              ...(isStarshipLinked ? [{ label: 'Starship Mobilome (starfish)', color: '#f59e0b' }] : []),
+              ...(isStarshipLinked
+                ? [{ label: 'Starship Mobilome (starfish)', color: '#f59e0b' }]
+                : []),
             ]}
           />
         </div>
@@ -271,12 +477,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         <MiniMap
           totalStart={defaultStart}
           totalEnd={defaultEnd}
-          viewStart={viewStart}
-          viewEnd={viewEnd}
+          viewStart={viewport.start}
+          viewEnd={viewport.end}
           genes={bgc.genes}
           onSeek={(s, e) => {
-            setViewStart(s);
-            setViewEnd(e);
+            setViewport({ start: s, end: e });
           }}
           width={canvasWidth}
         />
@@ -310,40 +515,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           />
 
           {/* Genomic Ruler Track */}
-          <g>
-            <line
-              x1={0}
-              y1={rulerY}
-              x2={canvasWidth}
-              y2={rulerY}
-              className="stroke-slate-300 dark:stroke-slate-700"
-              strokeWidth={1.5}
-            />
-            {ticks.map((t) => {
-              const tx = bpToX(t.pos);
-              if (tx < 0 || tx > canvasWidth) return null;
-              return (
-                <g key={t.pos}>
-                  <line
-                    x1={tx}
-                    y1={rulerY - 5}
-                    x2={tx}
-                    y2={rulerY + 5}
-                    className="stroke-slate-400 dark:stroke-slate-600"
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={tx}
-                    y={rulerY - 9}
-                    textAnchor="middle"
-                    className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
-                  >
-                    {t.label}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
+          <RulerTrack
+            ticks={ticks}
+            bpToX={bpToX}
+            rulerY={rulerY}
+            canvasWidth={canvasWidth}
+          />
 
           {/* Track 1 Label: Consolidated comBGC CDS Arrows */}
           <text
@@ -388,7 +565,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                       textAnchor="middle"
                       className="fill-rose-500 dark:fill-rose-400 font-mono text-xs font-bold"
                     >
-                      CASSIS Co-regulated Island [{formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
+                      CASSIS Co-regulated Island [
+                      {formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
                     </text>
                   </>
                 );
@@ -396,79 +574,20 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </g>
           )}
 
-          {/* CDS Directed Arrow Glyphs */}
+          {/* CDS Directed Arrow Glyphs (Memoized Items) */}
           <g>
-            {bgc.genes.map((gene) => {
-              const gx1 = bpToX(gene.start);
-              const gx2 = bpToX(gene.end);
-              const xLeft = Math.min(gx1, gx2);
-              const xRight = Math.max(gx1, gx2);
-              const w = Math.max(12, xRight - xLeft);
-              const strand = gene.strand || 1;
-              const arrowHeight = 22;
-              const headWidth = Math.min(10, w * 0.35);
-              const y = comBgcTrackY - arrowHeight / 2;
-
-              const roleCol = getGeneRoleColor(gene);
-              const isSelected = selectedGene?.locus_tag === gene.locus_tag;
-              const isHovered = hoveredGene?.locus_tag === gene.locus_tag;
-
-              // Polygon path for directed arrow
-              let pathData = '';
-              if (strand === 1) {
-                pathData = `
-                  M ${xLeft} ${y}
-                  L ${xRight - headWidth} ${y}
-                  L ${xRight} ${y + arrowHeight / 2}
-                  L ${xRight - headWidth} ${y + arrowHeight}
-                  L ${xLeft} ${y + arrowHeight}
-                  Z
-                `;
-              } else {
-                pathData = `
-                  M ${xRight} ${y}
-                  L ${xLeft + headWidth} ${y}
-                  L ${xLeft} ${y + arrowHeight / 2}
-                  L ${xLeft + headWidth} ${y + arrowHeight}
-                  L ${xRight} ${y + arrowHeight}
-                  Z
-                `;
-              }
-
-              return (
-                <g
-                  key={gene.locus_tag}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectGene(gene);
-                  }}
-                  onMouseEnter={() => setHoveredGene(gene)}
-                  onMouseLeave={() => setHoveredGene(null)}
-                  className="cursor-pointer"
-                >
-                  <path
-                    d={pathData}
-                    fill={roleCol.bg}
-                    stroke={isSelected ? '#0f172a' : isHovered ? '#38bdf8' : roleCol.border}
-                    strokeWidth={isSelected ? 2.5 : 1}
-                    className="transition-all duration-150 hover:brightness-110"
-                    filter={isSelected || isHovered ? 'drop-shadow(0 0 6px rgba(6,182,212,0.5))' : 'none'}
-                  />
-
-                  {/* Gene Locus Tag Text (shown if wide enough) */}
-                  {w >= 36 && (
-                    <text
-                      x={xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4)}
-                      y={y + arrowHeight / 2 + 4}
-                      textAnchor="middle"
-                      className="fill-white font-mono text-xs font-semibold pointer-events-none"
-                    >
-                      {gene.gene_name || gene.locus_tag.replace('GENE_', '')}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {bgc.genes.map((gene) => (
+              <GeneArrow
+                key={gene.locus_tag}
+                gene={gene}
+                bpToX={bpToX}
+                trackY={comBgcTrackY}
+                isSelected={selectedGene?.locus_tag === gene.locus_tag}
+                isHovered={hoveredGene?.locus_tag === gene.locus_tag}
+                onSelect={onSelectGene}
+                onHover={setHoveredGene}
+              />
+            ))}
           </g>
 
           {/* Track 2: starfish Mobilome Track */}
@@ -492,8 +611,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           {isStarshipLinked && (
             <g>
               {(() => {
-                const tirStart = bgc.mobilome.tir_boundaries ? bgc.mobilome.tir_boundaries[0] : bgc.max_start - 10000;
-                const tirEnd = bgc.mobilome.tir_boundaries ? bgc.mobilome.tir_boundaries[1] : bgc.max_end + 10000;
+                const tirStart = bgc.mobilome.tir_boundaries
+                  ? bgc.mobilome.tir_boundaries[0]
+                  : bgc.max_start - 10000;
+                const tirEnd = bgc.mobilome.tir_boundaries
+                  ? bgc.mobilome.tir_boundaries[1]
+                  : bgc.max_end + 10000;
                 const sx1 = bpToX(tirStart);
                 const sx2 = bpToX(tirEnd);
                 const sw = Math.max(20, sx2 - sx1);
@@ -515,7 +638,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
                     {/* Flanking TIR Markers */}
                     <polygon
-                      points={`${sx1},${starshipTrackY - 12} ${sx1 + 8},${starshipTrackY} ${sx1},${starshipTrackY + 12}`}
+                      points={`${sx1},${starshipTrackY - 12} ${sx1 + 8},${starshipTrackY} ${sx1},${
+                        starshipTrackY + 12
+                      }`}
                       fill="#fbbf24"
                     />
                     <text
@@ -527,7 +652,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                     </text>
 
                     <polygon
-                      points={`${sx2},${starshipTrackY - 12} ${sx2 - 8},${starshipTrackY} ${sx2},${starshipTrackY + 12}`}
+                      points={`${sx2},${starshipTrackY - 12} ${sx2 - 8},${starshipTrackY} ${sx2},${
+                        starshipTrackY + 12
+                      }`}
                       fill="#fbbf24"
                     />
                     <text
@@ -571,61 +698,14 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             strokeDasharray="3 3"
           />
 
-          <g>
-            {uniqueTools.map((toolName, tIdx) => {
-              const ty = toolTrackStartY + tIdx * toolRowHeight + 6;
-              const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
-              const preds = (bgc.tool_predictions || []).filter(
-                (t) => formatToolDisplayName(t.tool_name) === toolName
-              );
-
-              return (
-                <g key={toolName}>
-                  {/* Tool Label */}
-                  <text
-                    x={14}
-                    y={ty + toolBarHeight / 2 + 4}
-                    className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
-                  >
-                    {toolName}
-                  </text>
-
-                  {/* Horizontal Range Bars */}
-                  {preds.map((p, pIdx) => {
-                    const px1 = bpToX(p.start);
-                    const px2 = bpToX(p.end);
-                    const pw = Math.max(4, px2 - px1);
-
-                    return (
-                      <g key={pIdx}>
-                        <rect
-                          x={px1}
-                          y={ty}
-                          width={pw}
-                          height={toolBarHeight}
-                          rx={3}
-                          fill={toolColor}
-                          fillOpacity={0.85}
-                          stroke="#ffffff"
-                          strokeWidth={1}
-                        />
-                        {pw > 60 && (
-                          <text
-                            x={px1 + pw / 2}
-                            y={ty + toolBarHeight / 2 + 4}
-                            textAnchor="middle"
-                            className="fill-white font-mono text-xs font-semibold pointer-events-none"
-                          >
-                            {p.raw_class} {p.score ? `(${p.score.toFixed(2)})` : ''}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
-              );
-            })}
-          </g>
+          <ToolEvidenceTrack
+            uniqueTools={uniqueTools}
+            toolPredictions={bgc.tool_predictions || []}
+            bpToX={bpToX}
+            trackStartY={toolTrackStartY}
+            rowHeight={toolRowHeight}
+            barHeight={toolBarHeight}
+          />
         </svg>
 
         {/* Rich Hover Popover - Positioned Smartly with Zero Clipping */}

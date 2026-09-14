@@ -37,7 +37,7 @@ class FBGMParser(BaseParser):
             if sub_csvs:
                 csv_file = sub_csvs[0]
 
-        if not csv_file.is_file():
+        if not csv_file.is_file() or csv_file.stat().st_size == 0:
             return []
 
         raw_bgcs: list[RawBGC] = []

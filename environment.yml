@@ -1,0 +1,40 @@
+name: funsuite-bgc-np
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.11.8
+  - pip=24.0
+  - setuptools<81
+  - biopython=1.81
+  - numpy=1.26.4
+  - pandas=2.2.1
+  - scikit-learn=1.4.1.post1
+  - snakemake-minimal>=8.5.3
+  - pyyaml=6.0.1
+  - click=8.1.7
+  - antismash>=7.1.0
+  - pytorch>=2.2.0
+  - transformers>=4.40.0
+  - huggingface_hub>=0.24.0
+  - tqdm=4.66.2
+  - pyhmmer=0.10.12
+  - augustus=3.5.0
+  - bokeh=3.3.4
+  - plotly=5.19.0
+  - diamond=2.1.13
+  - bigscape=2.0.3
+  - hmmer=3.4
+  - natsort=8.4.0
+  - pydantic=2.6.4
+  - pytest=8.0.2
+  - pytest-cov=4.1.0
+  - ruff=0.3.0
+  - black=24.2.0
+  - pip:
+      - pygustus>=0.8.3
+      - fair-esm>=2.0.0
+      - tensorflow
+      - funbgcex>=1.0.1
+

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import json
+import logging
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
@@ -10,6 +13,33 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..models import ToolEvidence
 from ..ontology import standardize_product_class
+
+logger = logging.getLogger(__name__)
+
+
+def safe_read_json(file_path: Path) -> Any | None:
+    """Safely read and deserialize a JSON file with error trapping and size checks."""
+    if not file_path.is_file() or file_path.stat().st_size == 0:
+        return None
+    try:
+        with open(file_path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        logger.warning("Failed to read JSON from %s: %s", file_path, e)
+        return None
+
+
+def safe_read_tabular(file_path: Path, delimiter: str = "\t") -> list[dict[str, str]]:
+    """Safely read delimited tabular records with error trapping and empty checks."""
+    if not file_path.is_file() or file_path.stat().st_size == 0:
+        return []
+    try:
+        with open(file_path, encoding="utf-8", errors="replace") as fh:
+            reader = csv.DictReader(fh, delimiter=delimiter)
+            return [row for row in reader if row]
+    except (OSError, ValueError, csv.Error) as e:
+        logger.warning("Failed to read tabular data from %s: %s", file_path, e)
+        return []
 
 
 class RawBGC(BaseModel):

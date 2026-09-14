@@ -9,11 +9,11 @@ from typing import Any
 from Bio import SeqIO
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, safe_read_json
 
 
 class AntiSMASHParser(BaseParser):
-    """Parses antiSMASH JSON reports and region GenBank records."""
+    """Parses antiSMASH 8.0 JSON reports and region GenBank records."""
 
     tool_name = "antiSMASH_8"
 
@@ -38,7 +38,7 @@ class AntiSMASHParser(BaseParser):
                 res = self._parse_json(jf, sample_name, known_scaffolds)
                 if res:
                     return res
-            except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            except (OSError, ValueError, KeyError):
                 continue
 
         return self._parse_region_gbks(tool_dir, sample_name, known_scaffolds)
@@ -49,8 +49,9 @@ class AntiSMASHParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
-        with open(json_path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = safe_read_json(json_path)
+        if not data or not isinstance(data, dict):
+            return []
 
         raw_bgcs: list[RawBGC] = []
         records = data.get("records", [])

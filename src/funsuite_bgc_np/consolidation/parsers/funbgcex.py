@@ -27,7 +27,7 @@ class FunBGCeXParser(BaseParser):
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
         csv_file = tool_dir / "allBGCs.csv"
-        if not csv_file.is_file():
+        if not csv_file.is_file() or csv_file.stat().st_size == 0:
             return []
 
         raw_bgcs: list[RawBGC] = []

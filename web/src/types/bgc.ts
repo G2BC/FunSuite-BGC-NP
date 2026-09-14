@@ -1,3 +1,18 @@
+/**
+ * Strict TypeScript interfaces for FungiBGC Consolidated Database.
+ * Perfectly mirrors the backend Pydantic schemas in funsuite_bgc_np.consolidation.models.
+ */
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export type JsonObject = Record<string, JsonValue | unknown>;
+
 export interface ToolEvidence {
   tool_name: string;
   original_id: string;
@@ -5,7 +20,7 @@ export interface ToolEvidence {
   start: number;
   end: number;
   score?: number | null;
-  metadata?: Record<string, any>;
+  metadata?: JsonObject;
 }
 
 export interface DomainFeature {
@@ -27,6 +42,7 @@ export interface GeneFeature {
   strand: number;
   function: string; // "core", "biosynthetic", "tailoring", "transport", "regulator", "other"
   is_core: boolean;
+  is_tailoring?: boolean;
   ec_numbers?: string[];
   busco?: string[];
   pfam?: string[];
@@ -39,7 +55,7 @@ export interface GeneFeature {
   protease?: string[];
   cazyme?: string[];
   db_xrefs?: string[];
-  annotations?: Record<string, any>;
+  annotations?: JsonObject;
   domains?: DomainFeature[];
   origins?: ToolEvidence[];
 }
@@ -81,7 +97,21 @@ export interface ConsolidatedBGC {
   mobilome: MobilomeContext;
   gcf_id?: string | null;
   mibig_top_hit?: MibigHit | null;
-  metadata?: Record<string, any>;
+  metadata?: JsonObject;
+}
+
+export interface MobilomeElementRecord {
+  element_id: string;
+  scaffold: string;
+  start: number;
+  end: number;
+  strand?: number;
+  captain_locus?: string;
+  captain_family?: string;
+  bgc_classes?: string[];
+  dr_sequence?: string;
+  cargo_genes?: string[];
+  [key: string]: unknown;
 }
 
 export interface ConsolidatedSampleReport {
@@ -93,20 +123,8 @@ export interface ConsolidatedSampleReport {
   tier_summary: Record<string, number>;
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
-  mobilome_elements?: Array<{
-    element_id: string;
-    scaffold: string;
-    start: number;
-    end: number;
-    strand?: number;
-    captain_locus?: string;
-    captain_family?: string;
-    bgc_classes?: string[];
-    dr_sequence?: string;
-    cargo_genes?: string[];
-    [key: string]: any;
-  }>;
-  metadata?: Record<string, any>;
+  mobilome_elements?: MobilomeElementRecord[];
+  metadata?: JsonObject;
 }
 
 export interface GcfNode {

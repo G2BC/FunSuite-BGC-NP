@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, RawStarship
+from .base import BaseParser, RawBGC, RawStarship, safe_read_json, safe_read_tabular
 
 
 class StarfishParser(BaseParser):
@@ -74,19 +74,17 @@ class StarfishParser(BaseParser):
         tsv_file = tool_dir / "starfish_elements.tsv"
 
         if json_file.is_file():
-            try:
-                with open(json_file, encoding="utf-8") as fh:
-                    data = json.load(fh)
+            data = safe_read_json(json_file)
+            if data is not None:
                 elements_data = data if isinstance(data, list) else data.get("elements", [])
-                return self._parse_json_elements(elements_data, sample_name, known_scaffolds)
-            except (OSError, ValueError, KeyError, json.JSONDecodeError):
-                pass
+                res = self._parse_json_elements(elements_data, sample_name, known_scaffolds)
+                if res:
+                    return res
 
         if tsv_file.is_file():
-            with open(tsv_file, encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, delimiter="\t")
-                records = list(reader)
-            return self._parse_tsv_records(records, sample_name, known_scaffolds)
+            records = safe_read_tabular(tsv_file, delimiter="\t")
+            if records:
+                return self._parse_tsv_records(records, sample_name, known_scaffolds)
 
         return []
 
