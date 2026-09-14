@@ -227,34 +227,90 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const clusterSpan = Math.max(1, clusterEnd - clusterStart);
   const bufferBp = Math.max(2000, Math.round(clusterSpan * 0.1));
 
-  const defaultStart = Math.max(0, clusterStart - bufferBp);
-  const defaultEnd = clusterEnd + bufferBp;
+  const totalStart = Math.max(0, clusterStart - bufferBp);
+  const totalEnd = clusterEnd + bufferBp;
+  const totalSpan = totalEnd - totalStart;
+
+  const canvasWidth = 980;
+
+  // Labeled genes on Track 1 (locus_tag is shown for non-Unknown genes)
+  const labeledGenes = useMemo(
+    () => bgc.genes.filter((g) => getGeneRoleColor(g).label !== 'Unknown'),
+    [bgc.genes]
+  );
+
+  // Compute standard viewport so that labeled genes are wide enough to fit their locus_tag at standard zoom
+  const { standardStart, standardEnd } = useMemo(() => {
+    if (labeledGenes.length === 0) {
+      return { standardStart: totalStart, standardEnd: totalEnd };
+    }
+
+    // Required width in pixels for a locus tag: ~6.2px per char + 18px margin
+    // We compute the allowable viewport span for each gene to fit its label comfortably
+    const allowableSpans = labeledGenes
+      .map((g) => {
+        const geneSpan = Math.max(300, Math.abs(g.end - g.start));
+        const neededWidth = g.locus_tag.length * 6.2 + 18;
+        return (geneSpan / neededWidth) * canvasWidth;
+      })
+      .sort((a, b) => a - b);
+
+    // Use a robust percentile (25th percentile) so typical genes fit without extreme exon fragments
+    const targetSpan = allowableSpans[Math.floor(allowableSpans.length * 0.25)] || totalSpan;
+
+    // If the entire cluster already fits labels without zooming, display full cluster
+    if (targetSpan >= totalSpan) {
+      return { standardStart: totalStart, standardEnd: totalEnd };
+    }
+
+    // Otherwise zoom into standardSpan, centered on the core biosynthetic or labeled genes
+    const standardSpan = Math.max(8000, Math.min(totalSpan, Math.round(targetSpan)));
+
+    const coreGenes = labeledGenes.filter((g) => g.is_core || getGeneRoleColor(g).label === 'Core Biosynthetic');
+    const focalGenes = coreGenes.length > 0 ? coreGenes : labeledGenes;
+    const fStart = Math.min(...focalGenes.map((g) => g.start));
+    const fEnd = Math.max(...focalGenes.map((g) => g.end));
+    const focalMid = Math.round((fStart + fEnd) / 2);
+
+    let start = Math.max(0, Math.round(focalMid - standardSpan / 2));
+    let end = start + standardSpan;
+
+    if (end > totalEnd) {
+      end = totalEnd;
+      start = Math.max(0, end - standardSpan);
+    }
+    if (start < totalStart) {
+      start = totalStart;
+      end = start + standardSpan;
+    }
+
+    return { standardStart: start, standardEnd: end };
+  }, [labeledGenes, totalStart, totalEnd, totalSpan, canvasWidth]);
 
   // Viewport state (single unified object to halve re-renders)
   const [viewport, setViewport] = useState<{ start: number; end: number }>({
-    start: defaultStart,
-    end: defaultEnd,
+    start: standardStart,
+    end: standardEnd,
   });
 
   // Pan state
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [dragStartX, setDragStartX] = useState<number>(0);
   const [dragStartView, setDragStartView] = useState<{ start: number; end: number }>({
-    start: defaultStart,
-    end: defaultEnd,
+    start: standardStart,
+    end: standardEnd,
   });
 
   // Hover state
   const [hoveredGene, setHoveredGene] = useState<GeneFeature | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Reset viewport when BGC changes
+  // Reset viewport when BGC or standard viewport changes
   useEffect(() => {
-    setViewport({ start: defaultStart, end: defaultEnd });
-  }, [bgc.consolidated_id]);
+    setViewport({ start: standardStart, end: standardEnd });
+  }, [bgc.consolidated_id, standardStart, standardEnd]);
 
   const viewSpan = Math.max(1, viewport.end - viewport.start);
-  const canvasWidth = 980;
 
   // Memoized coordinate mapper
   const bpToX = useCallback(
@@ -280,8 +336,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   );
 
   const handleResetZoom = useCallback(() => {
-    setViewport({ start: defaultStart, end: defaultEnd });
-  }, [defaultStart, defaultEnd]);
+    setViewport({ start: standardStart, end: standardEnd });
+  }, [standardStart, standardEnd]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -465,8 +521,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       {/* Mini-Map Strip */}
       <div className="mb-4">
         <MiniMap
-          totalStart={defaultStart}
-          totalEnd={defaultEnd}
+          totalStart={totalStart}
+          totalEnd={totalEnd}
           viewStart={viewport.start}
           viewEnd={viewport.end}
           genes={bgc.genes}
@@ -564,7 +620,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </g>
           )}
 
-          {/* CDS Directed Arrow Glyphs (Memoized Items) */}
+          {/* Track 1: Consolidated Gene Features (CDS Arrows) */}
           <g>
             {bgc.genes.map((gene) => (
               <GeneArrow
@@ -580,7 +636,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             ))}
           </g>
 
-          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes) */}
+          {/* Track 1 Locus Tag Labels - Guaranteed Always in the Front (Occulted for Unknown genes), fitted inside respective genes */}
           <g className="pointer-events-none select-none">
             {bgc.genes.map((gene) => {
               const role = getGeneRoleColor(gene);
@@ -601,16 +657,35 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
               if (cx < -50 || cx > canvasWidth + 50) return null;
 
+              // Fit text inside available body width of arrow
+              const availableWidth = Math.max(8, w - headWidth - 4);
+              const maxFontSize = isSel || isHov ? 11 : 10;
+              const minFontSize = 6.5;
+              const charWidthRatio = 0.58;
+              const naturalTextWidth = gene.locus_tag.length * (maxFontSize * charWidthRatio);
+              const fitsAtMax = naturalTextWidth <= availableWidth;
+              const calcFontSize = fitsAtMax
+                ? maxFontSize
+                : Math.max(
+                    minFontSize,
+                    Math.min(maxFontSize, availableWidth / (gene.locus_tag.length * charWidthRatio))
+                  );
+              const currentTextWidth = gene.locus_tag.length * (calcFontSize * charWidthRatio);
+              const needsCompress = currentTextWidth > availableWidth;
+
               return (
                 <text
                   key={`lbl_${gene.locus_tag}`}
                   x={cx}
                   y={cy}
                   textAnchor="middle"
-                  fontSize="11"
+                  dominantBaseline="central"
+                  fontSize={calcFontSize.toFixed(1)}
                   fontWeight={isSel || isHov ? '800' : '700'}
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   className="fill-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                  textLength={needsCompress ? availableWidth : undefined}
+                  lengthAdjust="spacingAndGlyphs"
                 >
                   {gene.locus_tag}
                 </text>

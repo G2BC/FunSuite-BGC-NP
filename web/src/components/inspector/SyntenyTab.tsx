@@ -42,13 +42,32 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   }
 
   // Synteny Visualization Dimensions
-  const baseWidth = 860;
+  const span = Math.max(1, bgc.max_end - bgc.max_start);
+
+  // Standard base width calculated so all syntenic locus tags fit inside their genes at standard zoom (zoomLevel = 1)
+  const standardBaseWidth = useMemo(() => {
+    const minWidth = 920;
+    if (syntenyPairs.length === 0) return minWidth;
+
+    let maxNeededWidth = minWidth;
+    syntenyPairs.forEach((pair, idx) => {
+      const qGene = bgc.genes.find((g) => g.locus_tag === pair.source_locus) || bgc.genes[idx];
+      if (qGene) {
+        const qSpan = Math.max(300, Math.abs(qGene.end - qGene.start));
+        const neededForQuery = (qGene.locus_tag.length * 6.2 + 18) * (span / qSpan);
+        const neededForRef = (pair.target_locus.length * 6.2 + 18) * (span / qSpan);
+        maxNeededWidth = Math.max(maxNeededWidth, neededForQuery + 140, neededForRef + 140);
+      }
+    });
+
+    return Math.min(2600, Math.max(minWidth, Math.round(maxNeededWidth)));
+  }, [syntenyPairs, bgc.genes, span]);
+
   const height = 260;
   const topTrackY = 55;
   const bottomTrackY = 190;
-  const span = Math.max(1, bgc.max_end - bgc.max_start);
 
-  const currentWidth = Math.max(baseWidth, Math.round(baseWidth * zoomLevel));
+  const currentWidth = Math.max(standardBaseWidth, Math.round(standardBaseWidth * zoomLevel));
 
   const scaleX = (bp: number) => {
     return 60 + ((bp - bgc.max_start) / span) * (currentWidth - 120);
@@ -222,7 +241,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             })}
           </g>
 
-          {/* Query Gene Locus Tag Labels - Shown only when synteny is detected; black in light mode, white in dark mode */}
+          {/* Query Gene Locus Tag Labels - Shown only when synteny is detected; fitted inside respective genes */}
           <g className="pointer-events-none select-none">
             {bgc.genes.map((g) => {
               // Show only locus_tag when synteny is detected
@@ -231,6 +250,20 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const gx1 = scaleX(g.start);
               const gx2 = scaleX(g.end);
               const gw = Math.max(14, gx2 - gx1);
+              const availableWidth = Math.max(8, gw - 6);
+              const maxFontSize = 9.5;
+              const minFontSize = 6.5;
+              const charWidthRatio = 0.58;
+              const naturalTextWidth = g.locus_tag.length * (maxFontSize * charWidthRatio);
+              const fitsAtMax = naturalTextWidth <= availableWidth;
+              const calcFontSize = fitsAtMax
+                ? maxFontSize
+                : Math.max(
+                    minFontSize,
+                    Math.min(maxFontSize, availableWidth / (g.locus_tag.length * charWidthRatio))
+                  );
+              const currentTextWidth = g.locus_tag.length * (calcFontSize * charWidthRatio);
+              const needsCompress = currentTextWidth > availableWidth;
 
               return (
                 <text
@@ -238,7 +271,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   x={gx1 + gw / 2}
                   y={topTrackY + 3.5}
                   textAnchor="middle"
-                  className="fill-black dark:fill-white font-mono text-[9px] font-bold dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                  dominantBaseline="central"
+                  fontSize={calcFontSize.toFixed(1)}
+                  fontFamily="'JetBrains Mono', Menlo, monospace"
+                  fontWeight="700"
+                  className="fill-black dark:fill-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                  textLength={needsCompress ? availableWidth : undefined}
+                  lengthAdjust="spacingAndGlyphs"
                 >
                   {g.locus_tag}
                 </text>
@@ -254,6 +293,20 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const rx1 = scaleX(queryGene.start) + (idx % 2 === 0 ? 10 : -10);
               const rx2 = scaleX(queryGene.end) + (idx % 2 === 0 ? 15 : -5);
               const rw = Math.max(14, rx2 - rx1);
+              const availableWidth = Math.max(8, rw - 6);
+              const maxFontSize = 9.5;
+              const minFontSize = 6.5;
+              const charWidthRatio = 0.58;
+              const naturalTextWidth = pair.target_locus.length * (maxFontSize * charWidthRatio);
+              const fitsAtMax = naturalTextWidth <= availableWidth;
+              const calcFontSize = fitsAtMax
+                ? maxFontSize
+                : Math.max(
+                    minFontSize,
+                    Math.min(maxFontSize, availableWidth / (pair.target_locus.length * charWidthRatio))
+                  );
+              const currentTextWidth = pair.target_locus.length * (calcFontSize * charWidthRatio);
+              const needsCompress = currentTextWidth > availableWidth;
 
               return (
                 <g key={idx}>
@@ -273,7 +326,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     x={rx1 + rw / 2}
                     y={bottomTrackY + 3.5}
                     textAnchor="middle"
-                    className="fill-black dark:fill-white font-mono text-[9px] font-bold pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                    dominantBaseline="central"
+                    fontSize={calcFontSize.toFixed(1)}
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
+                    fontWeight="700"
+                    className="fill-black dark:fill-white pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+                    textLength={needsCompress ? availableWidth : undefined}
+                    lengthAdjust="spacingAndGlyphs"
                   >
                     {pair.target_locus}
                   </text>
