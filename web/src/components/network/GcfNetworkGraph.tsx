@@ -71,6 +71,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
   const [starshipOverlay, setStarshipOverlay] = useState<boolean>(true);
   const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null);
+  const [hoveredGcfId, setHoveredGcfId] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'clustered' | 'starship' | 'singletons' | 'all'>('clustered');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -473,6 +474,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
   // Active family check
   const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || null;
+  const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || hoveredGcfId || null;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm dark:shadow-xl backdrop-blur-md space-y-4">
@@ -759,6 +761,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   />
 
                   {/* Hover or Selected BGC Label */}
+                  {/* Hover or Selected Node GCF Label - No background rectangle */}
                   {(isSelected || isHovered) && (
                     <g className="pointer-events-none">
                       <rect
@@ -776,15 +779,24 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                       <text
                         x={node.x}
                         y={node.y - r - 11}
+                        y={node.y - r - 10}
                         textAnchor="middle"
                         dominantBaseline="central"
                         fontSize="10"
                         fontWeight="700"
+                        fontSize="11"
+                        fontWeight="800"
                         fill="#0e7490"
                         className="dark:fill-cyan-300"
+                        stroke="white"
+                        strokeWidth={3}
+                        strokeLinejoin="round"
+                        paintOrder="stroke fill"
+                        className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-xs"
                         fontFamily="'JetBrains Mono', Menlo, monospace"
                       >
                         {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
+                        {node.gcf_id}
                       </text>
                     </g>
                   )}
@@ -795,6 +807,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
           {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
           <g className="pointer-events-none select-none">
+          {/* GCF Cluster Centroids & Hover Labels - Rendered in FRONT of edges and nodes */}
+          <g className="select-none pointer-events-none">
             {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
 
@@ -807,9 +821,13 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     r={cluster.haloR}
                     fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                     fillOpacity={isClusterActive ? 0.14 : 0.04}
+                    fillOpacity={isClusterActive ? 0.16 : 0.04}
                     stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                     strokeWidth={isClusterActive ? 2 : 1}
                     strokeDasharray={isClusterActive ? 'none' : '4 4'}
+                    className="cursor-pointer transition-all duration-150 pointer-events-auto"
+                    onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
+                    onMouseLeave={() => setHoveredGcfId(null)}
                   />
 
                   {/* Indicator stem connecting halo to label */}
@@ -854,6 +872,26 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   >
                     {cluster.gcf_id}
                   </text>
+                  {/* GCF Hover Label - Rendered strictly on hover/selection, without background rectangle */}
+                  {isClusterActive && (
+                    <text
+                      x={cluster.labelX}
+                      y={cluster.labelY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize="12"
+                      fontWeight="800"
+                      fontFamily="'JetBrains Mono', Menlo, monospace"
+                      fill="#0e7490"
+                      stroke="white"
+                      strokeWidth={3.5}
+                      strokeLinejoin="round"
+                      paintOrder="stroke fill"
+                      className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-sm"
+                    >
+                      {cluster.gcf_id}
+                    </text>
+                  )}
                 </g>
               );
             })}
