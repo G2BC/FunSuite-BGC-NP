@@ -170,7 +170,10 @@ export const MobilomeRadar: React.FC = () => {
                 y={y}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="fill-slate-700 dark:fill-slate-300 font-sans text-xs font-semibold"
+                fontSize="11"
+                fontWeight="600"
+                fill="#334155"
+                fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
               >
                 {c} ({val}/{total})
               </text>

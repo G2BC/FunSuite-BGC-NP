@@ -1,10 +1,23 @@
 /**
- * Publication-quality exporter for SVGs and high-resolution (300+ DPI) PNG images.
- * Guarantees pure white background (#ffffff) and complete encapsulation of:
- * - Figure title
- * - Descriptive subtitles, coordinates, and metrics
- * - Full color-coded legends
- * - High-contrast, dark typography on white background
+ * Publication-quality SVG/PNG exporter for FunSuite-BGC-Map.
+ *
+ * Key design:
+ * 1.  inlineComputedStyles()  — walks every descendant of the live SVG and
+ *     stamps the browser-resolved fill/stroke/font-* as inline attributes
+ *     BEFORE cloning.  This is the only reliable way to capture Tailwind
+ *     dark-mode class values (dark:fill-white, dark:fill-slate-200 …) which
+ *     are computed by the browser but are NOT written as inline attrs and
+ *     are therefore lost when the element is cloned and serialized.
+ *
+ * 2.  normalizeLightTheme()   — after inlining, sweeps the cloned tree and
+ *     converts any remaining dark-palette fills / strokes to the light
+ *     publication palette (white bg → #ffffff, white text → #0f172a, etc.).
+ *
+ * 3.  buildPublicationSvgDocument() — composes a fixed-1920px-wide SVG with
+ *     title, subtitle, watermark, defs (gradients, clipPaths), content, and
+ *     a properly-spaced legend grid.
+ *
+ * 4.  exportSvg / exportPng — top-level entry points called by ExportButton.
  */
 
 export interface LegendItem {
@@ -23,141 +36,233 @@ export interface FigureExportOptions {
   dpiMultiplier?: number;
 }
 
+// ---------------------------------------------------------------------------
+// Palette constants
+// ---------------------------------------------------------------------------
+const DARK_BG_FILLS = new Set([
+  '#06090e', '#0a0f18', '#020617', '#000000', '#0f172a',
+  '#141e30', '#0d1117', '#111827', '#1e293b', '#070d14',
+]);
+
+const DARK_TEXT_FILLS = new Set([
+  '#ffffff', '#fff', 'white', '#f8fafc', '#f1f5f9', '#e2e8f0', '#cbd5e1',
+]);
+
+const MID_TEXT_FILLS = new Set([
+  '#94a3b8', '#7f8ea3', '#64748b', '#6b7280',
+]);
+
+// ---------------------------------------------------------------------------
+// 1. Inline computed styles onto every SVG descendant
+// ---------------------------------------------------------------------------
+
+const INLINE_PROPS = [
+  'fill',
+  'stroke',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'text-anchor',
+  'dominant-baseline',
+  'opacity',
+  'stroke-width',
+  'stroke-dasharray',
+  'stroke-linecap',
+  'stroke-linejoin',
+] as const;
+
 /**
- * Normalizes an SVG element for white background presentation by:
- * 1. Removing/replacing dark backgrounds (#06090e, #0a0f18, etc.) with #ffffff
- * 2. Transforming white/light text into dark slate (#0f172a / #334155)
- * 3. Transforming dark ruler/grid lines into subtle neutral lines (#cbd5e1)
+ * Walk a *live* SVG element and stamp every meaningful computed style as an
+ * inline attribute.  Must be called BEFORE cloneNode() so the browser styles
+ * are still accessible.
  */
-function prepareSvgForWhiteBackground(svg: SVGSVGElement): void {
-  // 1. Remove/replace dark background rects
-  const rects = svg.querySelectorAll('rect');
-  rects.forEach((rect) => {
+export function inlineComputedStyles(root: SVGElement): void {
+  const walk = (el: Element) => {
+    if (!(el instanceof SVGElement)) return;
+
+    // Skip <defs>, <title>, <desc> — their children don't need style inlining
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'defs' || tag === 'title' || tag === 'desc' || tag === 'style') return;
+
+    try {
+      const cs = window.getComputedStyle(el);
+      for (const prop of INLINE_PROPS) {
+        const val = cs.getPropertyValue(prop);
+        if (val && val !== 'none' && val !== '' && val !== 'normal') {
+          // Prefer camelCase attribute names for SVG
+          el.setAttribute(prop, val);
+        }
+      }
+    } catch {
+      // getComputedStyle can throw for detached / foreign elements — ignore
+    }
+
+    for (const child of Array.from(el.children)) {
+      walk(child);
+    }
+  };
+
+  walk(root);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Normalize a cloned SVG tree to a clean light palette
+// ---------------------------------------------------------------------------
+
+function normalizeLightTheme(svg: SVGSVGElement): void {
+  // -- Background rects → white
+  svg.querySelectorAll('rect').forEach((rect) => {
     const fill = (rect.getAttribute('fill') || '').toLowerCase().trim();
-    if (
-      fill === '#06090e' ||
-      fill === '#0a0f18' ||
-      fill === '#020617' ||
-      fill === '#000000' ||
-      fill.startsWith('rgba(6,') ||
-      fill.startsWith('rgba(10,') ||
-      fill === '#141e30'
-    ) {
+    if (DARK_BG_FILLS.has(fill) || fill.startsWith('rgba(6,') || fill.startsWith('rgba(10,')) {
       rect.setAttribute('fill', '#ffffff');
     }
   });
 
-  // 2. Adjust text fills for high contrast on white
-  const texts = svg.querySelectorAll('text');
-  texts.forEach((text) => {
+  // -- Text: white / light fills → dark slate
+  svg.querySelectorAll('text').forEach((text) => {
     const fill = (text.getAttribute('fill') || '').toLowerCase().trim();
-    const className = text.getAttribute('class') || '';
+    const cls = text.getAttribute('class') || '';
 
-    // Check if text is inside a colored CDS arrow or colored badge
-    const parent = text.parentElement;
-    const isInsideColoredArrow =
-      parent &&
-      parent.querySelector('path[fill]:not([fill="#ffffff"]):not([fill="#06090e"]):not([fill="#0a0f18"])');
+    // Is this text inside a colored arrow / badge (keep white)?
+    const parentPath = text.parentElement?.querySelector(
+      'path[fill]:not([fill="#ffffff"]):not([fill="none"])'
+    );
+    const parentRect = text.parentElement?.querySelector(
+      'rect[fill]:not([fill="#ffffff"]):not([fill="none"])'
+    );
+    const insideColoredShape = !!(parentPath || parentRect);
 
-    if (!isInsideColoredArrow) {
-      if (
-        fill === '#ffffff' ||
-        fill === '#fff' ||
-        fill === 'white' ||
-        className.includes('fill-white') ||
-        className.includes('text-white') ||
-        className.includes('fill-slate-100') ||
-        className.includes('fill-slate-200')
-      ) {
+    if (!insideColoredShape) {
+      if (DARK_TEXT_FILLS.has(fill) ||
+          cls.includes('fill-white') || cls.includes('text-white') ||
+          cls.includes('fill-slate-100') || cls.includes('fill-slate-200') ||
+          cls.includes('fill-slate-300')) {
         text.setAttribute('fill', '#0f172a');
-        text.classList.remove('fill-white', 'text-white', 'fill-slate-100', 'fill-slate-200');
-      } else if (
-        className.includes('fill-slate-300') ||
-        className.includes('fill-slate-400') ||
-        className.includes('fill-slate-500')
-      ) {
-        text.setAttribute('fill', '#334155');
-        text.classList.remove('fill-slate-300', 'fill-slate-400', 'fill-slate-500');
+      } else if (MID_TEXT_FILLS.has(fill) ||
+                 cls.includes('fill-slate-400') || cls.includes('fill-slate-500')) {
+        text.setAttribute('fill', '#475569');
       }
+    }
+    // Remove dark-mode class fragments to prevent leftover rendering hints
+    text.removeAttribute('class');
+  });
+
+  // -- Lines: very dark strokes → neutral
+  svg.querySelectorAll('line').forEach((line) => {
+    const stroke = (line.getAttribute('stroke') || '').toLowerCase().trim();
+    if (DARK_BG_FILLS.has(stroke)) {
+      line.setAttribute('stroke', '#e2e8f0');
     }
   });
 
-  // 3. Adjust lines and grid borders
-  const lines = svg.querySelectorAll('line');
-  lines.forEach((line) => {
-    const stroke = (line.getAttribute('stroke') || '').toLowerCase().trim();
-    if (stroke === '#1e293b' || stroke === '#334155' || stroke === '#0f172a' || stroke === '#141e30') {
-      line.setAttribute('stroke', '#cbd5e1');
+  // -- Paths: dark fills → white, but NOT colored biosynthetic paths
+  svg.querySelectorAll('path').forEach((path) => {
+    const fill = (path.getAttribute('fill') || '').toLowerCase().trim();
+    if (DARK_BG_FILLS.has(fill)) {
+      path.setAttribute('fill', '#ffffff');
+    }
+  });
+
+  // -- Circles: dark fills → white background
+  svg.querySelectorAll('circle').forEach((circle) => {
+    const fill = (circle.getAttribute('fill') || '').toLowerCase().trim();
+    if (DARK_BG_FILLS.has(fill)) {
+      circle.setAttribute('fill', '#f8fafc');
     }
   });
 }
 
-/**
- * Builds a composite SVG document with white background, title, subtitle, and legend.
- */
+// ---------------------------------------------------------------------------
+// 3. Copy SVG <defs> into composite document
+// ---------------------------------------------------------------------------
+
+function copyDefs(src: SVGSVGElement, dst: SVGSVGElement): void {
+  const defs = src.querySelector('defs');
+  if (!defs) return;
+  const dstDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  for (const child of Array.from(defs.children)) {
+    dstDefs.appendChild(child.cloneNode(true));
+  }
+  dst.insertBefore(dstDefs, dst.firstChild);
+}
+
+// ---------------------------------------------------------------------------
+// 4. Build composite publication SVG
+// ---------------------------------------------------------------------------
+
 export function buildPublicationSvgDocument(
   svgElement: SVGSVGElement,
   options: FigureExportOptions = {}
 ): SVGSVGElement {
   const { title, subtitle, metadata, legend = [] } = options;
 
-  // Determine source dimensions
+  // --- Determine source dimensions ---
   const vb = svgElement.viewBox?.baseVal;
   const bbox = svgElement.getBoundingClientRect();
   const rawW =
     vb && vb.width > 0
       ? vb.width
-      : Math.max(bbox.width || 800, parseInt(svgElement.getAttribute('width') || '800', 10));
+      : Math.max(bbox.width || 900, parseInt(svgElement.getAttribute('width') || '900', 10));
   const rawH =
     vb && vb.height > 0
       ? vb.height
       : Math.max(bbox.height || 400, parseInt(svgElement.getAttribute('height') || '400', 10));
 
-  const padX = 36;
-  const padTop = 28;
-  const padBottom = 28;
-
-  const contentW = Math.max(rawW, 850);
+  // --- Layout constants ---
+  const padX = 48;
+  const padTop = 32;
+  const padBottom = 32;
+  const MIN_WIDTH = 1200;
+  const contentW = Math.max(rawW, MIN_WIDTH);
   const totalWidth = contentW + padX * 2;
 
-  // Header height
+  // --- Header ---
   let headerHeight = 0;
   if (title || subtitle) {
-    headerHeight = 24 + (title ? 28 : 0) + (subtitle ? 24 : 0) + 16;
+    headerHeight = 28 + (title ? 32 : 0) + (subtitle ? 22 : 0) + 20;
   }
 
-  // Legend calculation
+  // --- Legend sizing: auto-column width from label length ---
   let legendBoxHeight = 0;
+  let itemsPerRow = 1;
+  let colW = 160;
   if (legend.length > 0) {
-    const itemsPerRow = Math.max(1, Math.floor((totalWidth - padX * 2 - 40) / 165));
+    const maxLabelChars = Math.max(...legend.map((l) => {
+      const txt = l.badge !== undefined ? `${l.label} (${l.badge})` : l.label;
+      return txt.length;
+    }));
+    colW = Math.max(140, maxLabelChars * 7 + 36);
+    const availW = totalWidth - padX * 2 - 40;
+    itemsPerRow = Math.max(1, Math.floor(availW / colW));
     const numRows = Math.ceil(legend.length / itemsPerRow);
-    legendBoxHeight = 36 + numRows * 26 + 10;
+    legendBoxHeight = 48 + numRows * 30 + 12;
   }
 
   const contentStartY = padTop + headerHeight;
-  const legendStartY = contentStartY + rawH + 24;
-  const footerCreditHeight = 28;
+  const legendStartY = contentStartY + rawH + 28;
+  const footerHeight = 32;
 
   const totalHeight =
-    legendStartY + (legendBoxHeight > 0 ? legendBoxHeight + 16 : 0) + footerCreditHeight + padBottom;
+    legendStartY + (legendBoxHeight > 0 ? legendBoxHeight + 18 : 0) + footerHeight + padBottom;
 
-  // Create composite SVG
-  const doc = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  // --- Create composite SVG ---
+  const doc = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
   doc.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   doc.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
   doc.setAttribute('width', String(totalWidth));
   doc.setAttribute('height', String(totalHeight));
   doc.setAttribute('viewBox', `0 0 ${totalWidth} ${totalHeight}`);
 
-  // Add clean font style
+  // Embedded font style
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
   style.textContent = `
-    text { font-family: Inter, system-ui, -apple-system, sans-serif; }
-    .font-mono { font-family: "JetBrains Mono", Menlo, monospace; }
+    text { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .font-mono, text.mono { font-family: "JetBrains Mono", "Fira Mono", Menlo, monospace; }
   `;
   doc.appendChild(style);
 
-  // Background rect (pure white #ffffff)
+  // Pure white background
   const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   bgRect.setAttribute('x', '0');
   bgRect.setAttribute('y', '0');
@@ -166,29 +271,31 @@ export function buildPublicationSvgDocument(
   bgRect.setAttribute('fill', '#ffffff');
   doc.appendChild(bgRect);
 
-  // Header section
+  // --- Header ---
   let yCursor = padTop;
+
   if (title) {
-    yCursor += 22;
+    yCursor += 26;
     const titleText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     titleText.setAttribute('x', String(padX));
     titleText.setAttribute('y', String(yCursor));
-    titleText.setAttribute('font-size', '20');
+    titleText.setAttribute('font-size', '22');
     titleText.setAttribute('font-weight', '800');
     titleText.setAttribute('fill', '#0f172a');
+    titleText.setAttribute('letter-spacing', '-0.3');
     titleText.textContent = title;
     doc.appendChild(titleText);
 
-    // Platform watermark on top right
-    const metaText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    metaText.setAttribute('x', String(totalWidth - padX));
-    metaText.setAttribute('y', String(yCursor - 2));
-    metaText.setAttribute('text-anchor', 'end');
-    metaText.setAttribute('font-size', '11');
-    metaText.setAttribute('font-weight', '600');
-    metaText.setAttribute('fill', '#0891b2');
-    metaText.textContent = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
-    doc.appendChild(metaText);
+    // Watermark (top right)
+    const watermark = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    watermark.setAttribute('x', String(totalWidth - padX));
+    watermark.setAttribute('y', String(yCursor - 2));
+    watermark.setAttribute('text-anchor', 'end');
+    watermark.setAttribute('font-size', '11');
+    watermark.setAttribute('font-weight', '600');
+    watermark.setAttribute('fill', '#0891b2');
+    watermark.textContent = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
+    doc.appendChild(watermark);
   }
 
   if (subtitle) {
@@ -196,7 +303,7 @@ export function buildPublicationSvgDocument(
     const subText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     subText.setAttribute('x', String(padX));
     subText.setAttribute('y', String(yCursor));
-    subText.setAttribute('font-size', '12');
+    subText.setAttribute('font-size', '13');
     subText.setAttribute('font-weight', '500');
     subText.setAttribute('fill', '#475569');
     subText.textContent = subtitle;
@@ -204,7 +311,7 @@ export function buildPublicationSvgDocument(
   }
 
   if (title || subtitle) {
-    yCursor += 14;
+    yCursor += 18;
     const headerLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     headerLine.setAttribute('x1', String(padX));
     headerLine.setAttribute('y1', String(yCursor));
@@ -215,20 +322,26 @@ export function buildPublicationSvgDocument(
     doc.appendChild(headerLine);
   }
 
-  // Clone and prepare inner SVG
-  const clonedInner = svgElement.cloneNode(true) as SVGSVGElement;
-  prepareSvgForWhiteBackground(clonedInner);
+  // --- Inner SVG content ---
+  // Inline styles on the LIVE element before cloning
+  inlineComputedStyles(svgElement);
 
-  // Place inner SVG content inside group
+  const clonedInner = svgElement.cloneNode(true) as SVGSVGElement;
+  normalizeLightTheme(clonedInner);
+  copyDefs(clonedInner, doc);
+
   const bodyGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   bodyGroup.setAttribute('transform', `translate(${padX}, ${contentStartY})`);
 
-  while (clonedInner.firstChild) {
-    bodyGroup.appendChild(clonedInner.firstChild);
-  }
+  // Move all children (skip <defs> since we already copied them)
+  Array.from(clonedInner.children).forEach((child) => {
+    if (child.tagName.toLowerCase() !== 'defs') {
+      bodyGroup.appendChild(child.cloneNode(true));
+    }
+  });
   doc.appendChild(bodyGroup);
 
-  // Legend section
+  // --- Legend ---
   if (legend.length > 0) {
     const legendBox = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     legendBox.setAttribute('x', String(padX));
@@ -241,48 +354,76 @@ export function buildPublicationSvgDocument(
     legendBox.setAttribute('stroke-width', '1');
     doc.appendChild(legendBox);
 
-    const legendTitle = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    legendTitle.setAttribute('x', String(padX + 16));
-    legendTitle.setAttribute('y', String(legendStartY + 20));
-    legendTitle.setAttribute('font-size', '10');
-    legendTitle.setAttribute('font-weight', '700');
-    legendTitle.setAttribute('fill', '#64748b');
-    legendTitle.setAttribute('letter-spacing', '0.08em');
-    legendTitle.textContent = 'LEGEND';
-    doc.appendChild(legendTitle);
+    const legendLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    legendLabel.setAttribute('x', String(padX + 18));
+    legendLabel.setAttribute('y', String(legendStartY + 22));
+    legendLabel.setAttribute('font-size', '10');
+    legendLabel.setAttribute('font-weight', '700');
+    legendLabel.setAttribute('fill', '#64748b');
+    legendLabel.setAttribute('letter-spacing', '0.08em');
+    legendLabel.textContent = 'LEGEND';
+    doc.appendChild(legendLabel);
 
-    const startItemX = padX + 16;
-    const startItemY = legendStartY + 38;
-    const itemsPerRow = Math.max(1, Math.floor((totalWidth - padX * 2 - 32) / 165));
+    const startItemX = padX + 18;
+    const startItemY = legendStartY + 44;
 
     legend.forEach((item, idx) => {
       const row = Math.floor(idx / itemsPerRow);
       const col = idx % itemsPerRow;
-      const ix = startItemX + col * 165;
-      const iy = startItemY + row * 24;
+      const ix = startItemX + col * colW;
+      const iy = startItemY + row * 30;
 
-      const swatch = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      swatch.setAttribute('x', String(ix));
-      swatch.setAttribute('y', String(iy - 10));
-      swatch.setAttribute('width', '12');
-      swatch.setAttribute('height', '12');
-      swatch.setAttribute('rx', '3');
-      swatch.setAttribute('fill', item.color);
-      doc.appendChild(swatch);
+      if (item.shape === 'line') {
+        const lineEl = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        lineEl.setAttribute('x1', String(ix));
+        lineEl.setAttribute('y1', String(iy - 5));
+        lineEl.setAttribute('x2', String(ix + 20));
+        lineEl.setAttribute('y2', String(iy - 5));
+        lineEl.setAttribute('stroke', item.color);
+        lineEl.setAttribute('stroke-width', '3');
+        lineEl.setAttribute('stroke-linecap', 'round');
+        doc.appendChild(lineEl);
+      } else if (item.shape === 'circle') {
+        const circEl = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circEl.setAttribute('cx', String(ix + 6));
+        circEl.setAttribute('cy', String(iy - 5));
+        circEl.setAttribute('r', '6');
+        circEl.setAttribute('fill', item.color);
+        doc.appendChild(circEl);
+      } else {
+        const swatch = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        swatch.setAttribute('x', String(ix));
+        swatch.setAttribute('y', String(iy - 12));
+        swatch.setAttribute('width', '14');
+        swatch.setAttribute('height', '14');
+        swatch.setAttribute('rx', '3');
+        swatch.setAttribute('fill', item.color);
+        doc.appendChild(swatch);
+      }
 
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      label.setAttribute('x', String(ix + 18));
-      label.setAttribute('y', String(iy));
-      label.setAttribute('font-size', '11');
-      label.setAttribute('font-weight', '600');
-      label.setAttribute('fill', '#1e293b');
-      label.textContent = item.badge !== undefined ? `${item.label} (${item.badge})` : item.label;
-      doc.appendChild(label);
+      const labelText = item.badge !== undefined ? `${item.label} (${item.badge})` : item.label;
+      const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      labelEl.setAttribute('x', String(ix + (item.shape === 'line' ? 26 : 22)));
+      labelEl.setAttribute('y', String(iy));
+      labelEl.setAttribute('font-size', '11');
+      labelEl.setAttribute('font-weight', '600');
+      labelEl.setAttribute('fill', '#1e293b');
+      labelEl.textContent = labelText;
+      doc.appendChild(labelEl);
     });
   }
 
-  // Footer credit / date
-  const creditY = totalHeight - padBottom + 12;
+  // --- Footer credit ---
+  const creditY = totalHeight - padBottom + 14;
+  const creditLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  creditLine.setAttribute('x1', String(padX));
+  creditLine.setAttribute('y1', String(creditY - 18));
+  creditLine.setAttribute('x2', String(totalWidth - padX));
+  creditLine.setAttribute('y2', String(creditY - 18));
+  creditLine.setAttribute('stroke', '#f1f5f9');
+  creditLine.setAttribute('stroke-width', '1');
+  doc.appendChild(creditLine);
+
   const creditText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
   creditText.setAttribute('x', String(totalWidth / 2));
   creditText.setAttribute('y', String(creditY));
@@ -290,13 +431,15 @@ export function buildPublicationSvgDocument(
   creditText.setAttribute('font-size', '10');
   creditText.setAttribute('font-weight', '500');
   creditText.setAttribute('fill', '#94a3b8');
-  creditText.textContent = `FunSuite-BGC-Map Fungal BGC Mining Platform • ${
-    new Date().toISOString().split('T')[0]
-  }`;
+  creditText.textContent = `FunSuite-BGC-Map • Fungal Genome Mining Platform • ${new Date().toISOString().split('T')[0]}`;
   doc.appendChild(creditText);
 
   return doc;
 }
+
+// ---------------------------------------------------------------------------
+// 5. SVG export
+// ---------------------------------------------------------------------------
 
 export function exportSvg(
   svgElement: SVGSVGElement,
@@ -317,20 +460,25 @@ export function exportSvg(
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   } catch (err) {
-    console.error('Failed to export SVG:', err);
+    console.error('[FunSuite Export] SVG export failed:', err);
+    throw err;
   }
 }
+
+// ---------------------------------------------------------------------------
+// 6. PNG export (SVG → canvas rasterization at 4× DPI)
+// ---------------------------------------------------------------------------
 
 export function exportPng(
   svgElement: SVGSVGElement,
   filename: string = 'funsuite_bgc_map_figure_300dpi.png',
   options: FigureExportOptions = {},
-  dpiMultiplier: number = 4 // 4x multiplier produces 300+ DPI
+  dpiMultiplier: number = 4
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const publicationDoc = buildPublicationSvgDocument(svgElement, options);
-      const totalWidth = parseInt(publicationDoc.getAttribute('width') || '1000', 10);
+      const totalWidth = parseInt(publicationDoc.getAttribute('width') || '1200', 10);
       const totalHeight = parseInt(publicationDoc.getAttribute('height') || '600', 10);
 
       const svgData = new XMLSerializer().serializeToString(publicationDoc);
@@ -349,11 +497,10 @@ export function exportPng(
           return;
         }
 
-        // Enable high-quality image smoothing
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
-        // Pure white background
+        // Explicit white fill before drawing
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -362,7 +509,7 @@ export function exportPng(
 
         canvas.toBlob((blob) => {
           if (!blob) {
-            reject(new Error('Canvas toBlob failed'));
+            reject(new Error('Canvas toBlob() returned null'));
             return;
           }
           const downloadUrl = URL.createObjectURL(blob);
@@ -376,10 +523,12 @@ export function exportPng(
           resolve();
         }, 'image/png');
       };
+
       img.onerror = (e) => {
         URL.revokeObjectURL(url);
-        reject(e);
+        reject(e instanceof Error ? e : new Error('Image load failed'));
       };
+
       img.src = url;
     } catch (err) {
       reject(err);

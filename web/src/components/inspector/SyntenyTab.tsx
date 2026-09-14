@@ -118,13 +118,19 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           className="select-none font-sans overflow-visible"
         >
           {/* Track 1 Label (Query BGC) */}
-          <text x={20} y={topTrackY - 18} className="fill-slate-800 dark:fill-slate-200 font-mono text-xs font-semibold">
+          <text x={20} y={topTrackY - 18}
+            fontSize="11" fontWeight="700" fill="#1e293b"
+            fontFamily="'JetBrains Mono', Menlo, monospace"
+          >
             Query: {bgc.consolidated_id} ({bgc.consensus_class})
           </text>
           <line x1={50} y1={topTrackY} x2={baseWidth - 50} y2={topTrackY} stroke="#94a3b8" strokeWidth={2} />
 
           {/* Track 2 Label (MIBiG Reference) */}
-          <text x={20} y={bottomTrackY + 30} className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold">
+          <text x={20} y={bottomTrackY + 30}
+            fontSize="11" fontWeight="700" fill="#7c3aed"
+            fontFamily="'JetBrains Mono', Menlo, monospace"
+          >
             Reference: {hit.accession} ({hit.compound || 'MIBiG Compound'})
           </text>
           <line x1={50} y1={bottomTrackY} x2={baseWidth - 50} y2={bottomTrackY} stroke="#475569" strokeWidth={2} />
@@ -158,7 +164,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     x={(qx1 + rx1) / 2 + 15}
                     y={(topTrackY + bottomTrackY) / 2}
                     textAnchor="middle"
-                    className="fill-cyan-600 dark:fill-cyan-300 font-mono text-xs font-bold"
+                    fontSize="11"
+                    fontWeight="700"
+                    fill="#0891b2"
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
                   >
                     {idt.toFixed(0)}%
                   </text>
