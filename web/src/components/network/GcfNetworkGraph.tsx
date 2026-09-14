@@ -565,7 +565,31 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Background */}
           <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
 
-          {/* Edges */}
+          {/* GCF Family Boundary Circles (Rendered in background behind nodes and edges) */}
+          <g>
+            {visibleClusters.map((cluster) => {
+              const isClusterActive = activeGcfId === cluster.gcf_id;
+
+              return (
+                <circle
+                  key={`cluster_circle_${cluster.gcf_id}`}
+                  cx={cluster.cx}
+                  cy={cluster.cy}
+                  r={cluster.haloR}
+                  fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                  fillOpacity={isClusterActive ? 0.16 : 0.04}
+                  stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
+                  strokeWidth={isClusterActive ? 2 : 1}
+                  strokeDasharray={isClusterActive ? 'none' : '4 4'}
+                  className="cursor-pointer transition-all duration-150 pointer-events-auto"
+                  onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
+                  onMouseLeave={() => setHoveredGcfId(null)}
+                />
+              );
+            })}
+          </g>
+
+          {/* Edges (Rendered in front of family circles) */}
           <g>
             {filteredEdges.map((e, idx) => {
               const src = filteredNodes.find((n) => n.id === e.source);
@@ -591,7 +615,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             })}
           </g>
 
-          {/* Nodes */}
+          {/* Nodes (Rendered in front of family circles and edges) */}
           <g>
             {filteredNodes.map((node) => {
               const isSelected = selectedNode?.id === node.id;
@@ -666,51 +690,34 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             })}
           </g>
 
-          {/* GCF Cluster Centroids & Permanent Labels */}
+          {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes */}
           <g className="select-none pointer-events-none">
             {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
 
               return (
-                <g key={cluster.gcf_id}>
-                  {/* Cluster boundary halo */}
-                  <circle
-                    cx={cluster.cx}
-                    cy={cluster.cy}
-                    r={cluster.haloR}
-                    fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    fillOpacity={isClusterActive ? 0.16 : 0.04}
-                    stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    strokeWidth={isClusterActive ? 2 : 1}
-                    strokeDasharray={isClusterActive ? 'none' : '4 4'}
-                    className="cursor-pointer transition-all duration-150 pointer-events-auto"
-                    onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
-                    onMouseLeave={() => setHoveredGcfId(null)}
-                  />
-
-                  {/* Permanent GCF Label across all clusters - Same position and color as hover/active, without background rect */}
-                  <text
-                    x={cluster.labelX}
-                    y={cluster.labelY}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize="11"
-                    fontWeight="800"
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    fill="#0e7490"
-                    stroke="white"
-                    strokeWidth={3}
-                    strokeLinejoin="round"
-                    paintOrder="stroke fill"
-                    className={
-                      isClusterActive
-                        ? 'fill-cyan-600 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
-                        : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-xs'
-                    }
-                  >
-                    {cluster.gcf_id}
-                  </text>
-                </g>
+                <text
+                  key={`cluster_label_${cluster.gcf_id}`}
+                  x={cluster.labelX}
+                  y={cluster.labelY}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize="11"
+                  fontWeight="800"
+                  fontFamily="'JetBrains Mono', Menlo, monospace"
+                  fill="#0e7490"
+                  stroke="white"
+                  strokeWidth={3}
+                  strokeLinejoin="round"
+                  paintOrder="stroke fill"
+                  className={
+                    isClusterActive
+                      ? 'fill-cyan-600 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-md'
+                      : 'fill-cyan-700 dark:fill-cyan-300 stroke-white dark:stroke-slate-950 drop-shadow-xs'
+                  }
+                >
+                  {cluster.gcf_id}
+                </text>
               );
             })}
           </g>
