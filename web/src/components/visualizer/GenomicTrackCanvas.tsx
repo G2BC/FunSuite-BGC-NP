@@ -233,59 +233,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   const canvasWidth = 980;
 
-  // Labeled genes on Track 1 (locus_tag is shown for non-Unknown genes)
-  const labeledGenes = useMemo(
-    () => bgc.genes.filter((g) => getGeneRoleColor(g).label !== 'Unknown'),
-    [bgc.genes]
-  );
-
-  // Compute standard viewport so that labeled genes are wide enough to fit their locus_tag at standard zoom
-  const { standardStart, standardEnd } = useMemo(() => {
-    if (labeledGenes.length === 0) {
-      return { standardStart: totalStart, standardEnd: totalEnd };
-    }
-
-    // Required width in pixels for a locus tag: ~6.2px per char + 18px margin
-    // We compute the allowable viewport span for each gene to fit its label comfortably
-    const allowableSpans = labeledGenes
-      .map((g) => {
-        const geneSpan = Math.max(300, Math.abs(g.end - g.start));
-        const neededWidth = g.locus_tag.length * 6.2 + 18;
-        return (geneSpan / neededWidth) * canvasWidth;
-      })
-      .sort((a, b) => a - b);
-
-    // Use a robust percentile (25th percentile) so typical genes fit without extreme exon fragments
-    const targetSpan = allowableSpans[Math.floor(allowableSpans.length * 0.25)] || totalSpan;
-
-    // If the entire cluster already fits labels without zooming, display full cluster
-    if (targetSpan >= totalSpan) {
-      return { standardStart: totalStart, standardEnd: totalEnd };
-    }
-
-    // Otherwise zoom into standardSpan, centered on the core biosynthetic or labeled genes
-    const standardSpan = Math.max(8000, Math.min(totalSpan, Math.round(targetSpan)));
-
-    const coreGenes = labeledGenes.filter((g) => g.is_core || getGeneRoleColor(g).label === 'Core Biosynthetic');
-    const focalGenes = coreGenes.length > 0 ? coreGenes : labeledGenes;
-    const fStart = Math.min(...focalGenes.map((g) => g.start));
-    const fEnd = Math.max(...focalGenes.map((g) => g.end));
-    const focalMid = Math.round((fStart + fEnd) / 2);
-
-    let start = Math.max(0, Math.round(focalMid - standardSpan / 2));
-    let end = start + standardSpan;
-
-    if (end > totalEnd) {
-      end = totalEnd;
-      start = Math.max(0, end - standardSpan);
-    }
-    if (start < totalStart) {
-      start = totalStart;
-      end = start + standardSpan;
-    }
-
-    return { standardStart: start, standardEnd: end };
-  }, [labeledGenes, totalStart, totalEnd, totalSpan, canvasWidth]);
+  // Standard viewport fits the complete cluster with buffer in the canvas
+  const standardStart = totalStart;
+  const standardEnd = totalEnd;
 
   // Viewport state (single unified object to halve re-renders)
   const [viewport, setViewport] = useState<{ start: number; end: number }>({
@@ -659,8 +609,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
               // Fit text inside available body width of arrow
               const availableWidth = Math.max(8, w - headWidth - 4);
-              const maxFontSize = isSel || isHov ? 11 : 10;
-              const minFontSize = 6.5;
+              if (availableWidth < 12 && !isSel && !isHov) return null;
+
+              const maxFontSize = isSel || isHov ? 11 : 9.5;
+              const minFontSize = 6.0;
               const charWidthRatio = 0.58;
               const naturalTextWidth = gene.locus_tag.length * (maxFontSize * charWidthRatio);
               const fitsAtMax = naturalTextWidth <= availableWidth;

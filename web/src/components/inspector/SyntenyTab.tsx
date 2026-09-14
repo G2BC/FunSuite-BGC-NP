@@ -42,32 +42,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   }
 
   // Synteny Visualization Dimensions
-  const span = Math.max(1, bgc.max_end - bgc.max_start);
-
-  // Standard base width calculated so all syntenic locus tags fit inside their genes at standard zoom (zoomLevel = 1)
-  const standardBaseWidth = useMemo(() => {
-    const minWidth = 920;
-    if (syntenyPairs.length === 0) return minWidth;
-
-    let maxNeededWidth = minWidth;
-    syntenyPairs.forEach((pair, idx) => {
-      const qGene = bgc.genes.find((g) => g.locus_tag === pair.source_locus) || bgc.genes[idx];
-      if (qGene) {
-        const qSpan = Math.max(300, Math.abs(qGene.end - qGene.start));
-        const neededForQuery = (qGene.locus_tag.length * 6.2 + 18) * (span / qSpan);
-        const neededForRef = (pair.target_locus.length * 6.2 + 18) * (span / qSpan);
-        maxNeededWidth = Math.max(maxNeededWidth, neededForQuery + 140, neededForRef + 140);
-      }
-    });
-
-    return Math.min(2600, Math.max(minWidth, Math.round(maxNeededWidth)));
-  }, [syntenyPairs, bgc.genes, span]);
-
+  const baseWidth = 920;
   const height = 260;
   const topTrackY = 55;
   const bottomTrackY = 190;
+  const span = Math.max(1, bgc.max_end - bgc.max_start);
 
-  const currentWidth = Math.max(standardBaseWidth, Math.round(standardBaseWidth * zoomLevel));
+  const currentWidth = Math.max(baseWidth, Math.round(baseWidth * zoomLevel));
 
   const scaleX = (bp: number) => {
     return 60 + ((bp - bgc.max_start) / span) * (currentWidth - 120);
@@ -147,10 +128,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
       <div className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2">
         <svg
           ref={svgRef}
-          width={currentWidth}
+          width={zoomLevel === 1 ? '100%' : currentWidth}
           height={height}
           viewBox={`0 0 ${currentWidth} ${height}`}
-          style={{ minWidth: `${currentWidth}px` }}
+          style={{ minWidth: zoomLevel === 1 ? undefined : `${currentWidth}px` }}
           className="select-none font-sans"
         >
           {/* Track 1 Label (Query BGC) */}
@@ -251,8 +232,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const gx2 = scaleX(g.end);
               const gw = Math.max(14, gx2 - gx1);
               const availableWidth = Math.max(8, gw - 6);
+              if (availableWidth < 12) return null;
+
               const maxFontSize = 9.5;
-              const minFontSize = 6.5;
+              const minFontSize = 6.0;
               const charWidthRatio = 0.58;
               const naturalTextWidth = g.locus_tag.length * (maxFontSize * charWidthRatio);
               const fitsAtMax = naturalTextWidth <= availableWidth;
@@ -294,8 +277,10 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const rx2 = scaleX(queryGene.end) + (idx % 2 === 0 ? 15 : -5);
               const rw = Math.max(14, rx2 - rx1);
               const availableWidth = Math.max(8, rw - 6);
+              if (availableWidth < 12) return null;
+
               const maxFontSize = 9.5;
-              const minFontSize = 6.5;
+              const minFontSize = 6.0;
               const charWidthRatio = 0.58;
               const naturalTextWidth = pair.target_locus.length * (maxFontSize * charWidthRatio);
               const fitsAtMax = naturalTextWidth <= availableWidth;
