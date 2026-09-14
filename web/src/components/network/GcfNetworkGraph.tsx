@@ -473,7 +473,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
   const viewBoxY = (baseHeight - viewBoxH) / 2;
 
   // Active family check
-  const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || null;
   const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || hoveredGcfId || null;
 
   return (
@@ -760,34 +759,17 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     className="transition-all duration-150"
                   />
 
-                  {/* Hover or Selected BGC Label */}
                   {/* Hover or Selected Node GCF Label - No background rectangle */}
                   {(isSelected || isHovered) && (
                     <g className="pointer-events-none">
-                      <rect
-                        x={node.x - 55}
-                        y={node.y - r - 22}
-                        width={110}
-                        height={16}
-                        rx={4}
-                        fill="white"
-                        stroke="#cbd5e1"
-                        strokeWidth={1}
-                        className="dark:fill-slate-900 dark:stroke-slate-700"
-                        filter="drop-shadow(0 1px 3px rgba(0,0,0,0.15))"
-                      />
                       <text
                         x={node.x}
-                        y={node.y - r - 11}
                         y={node.y - r - 10}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize="10"
-                        fontWeight="700"
                         fontSize="11"
                         fontWeight="800"
                         fill="#0e7490"
-                        className="dark:fill-cyan-300"
                         stroke="white"
                         strokeWidth={3}
                         strokeLinejoin="round"
@@ -795,7 +777,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                         className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-xs"
                         fontFamily="'JetBrains Mono', Menlo, monospace"
                       >
-                        {node.label.length > 16 ? node.label.slice(0, 15) + '…' : node.label}
                         {node.gcf_id}
                       </text>
                     </g>
@@ -805,8 +786,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             })}
           </g>
 
-          {/* GCF Cluster Centroids & Labels - Rendered in FRONT of edges and nodes */}
-          <g className="pointer-events-none select-none">
           {/* GCF Cluster Centroids & Hover Labels - Rendered in FRONT of edges and nodes */}
           <g className="select-none pointer-events-none">
             {visibleClusters.map((cluster) => {
@@ -820,7 +799,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     cy={cluster.cy}
                     r={cluster.haloR}
                     fill={isClusterActive ? '#06b6d4' : '#8b5cf6'}
-                    fillOpacity={isClusterActive ? 0.14 : 0.04}
                     fillOpacity={isClusterActive ? 0.16 : 0.04}
                     stroke={isClusterActive ? '#06b6d4' : '#8b5cf6'}
                     strokeWidth={isClusterActive ? 2 : 1}
@@ -830,48 +808,6 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     onMouseLeave={() => setHoveredGcfId(null)}
                   />
 
-                  {/* Indicator stem connecting halo to label */}
-                  <line
-                    x1={cluster.stemX1}
-                    y1={cluster.stemY1}
-                    x2={cluster.stemX2}
-                    y2={cluster.stemY2}
-                    stroke={isClusterActive ? '#06b6d4' : '#94a3b8'}
-                    strokeWidth={1}
-                    strokeDasharray="2 2"
-                    strokeOpacity={0.6}
-                  />
-
-                  {/* High-contrast Pill Badge - Guaranteed light and dark mode compliance */}
-                  <rect
-                    x={cluster.labelX - cluster.labelWidth / 2}
-                    y={cluster.labelY - cluster.labelHeight / 2}
-                    width={cluster.labelWidth}
-                    height={cluster.labelHeight}
-                    rx={6}
-                    fill="white"
-                    stroke="#cbd5e1"
-                    strokeWidth={1.5}
-                    className="dark:fill-slate-900 dark:stroke-slate-700"
-                    filter="drop-shadow(0 2px 4px rgba(0,0,0,0.12))"
-                  />
-                  <text
-                    x={cluster.labelX}
-                    y={cluster.labelY}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize="10"
-                    fontWeight="800"
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    fill={isClusterActive ? '#0e7490' : '#6b21a8'}
-                    className={
-                      isClusterActive
-                        ? 'dark:fill-cyan-300'
-                        : 'dark:fill-purple-300'
-                    }
-                  >
-                    {cluster.gcf_id}
-                  </text>
                   {/* GCF Hover Label - Rendered strictly on hover/selection, without background rectangle */}
                   {isClusterActive && (
                     <text
