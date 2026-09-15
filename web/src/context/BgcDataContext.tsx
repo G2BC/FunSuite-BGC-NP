@@ -36,7 +36,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [report, setReport] = useState<ConsolidatedSampleReport>(MOCK_REPORT_FOR_TESTS);
   const [activeSampleName, setActiveSampleName] = useState<string>('GCA_014839625.1');
   const [availableSamples, setAvailableSamples] = useState([
-    { id: 'GCA_014839625.1', name: '"GCA_014839625.1" (Aspergillus niger CBS 513.88)', isReal: true },
+    { id: 'GCA_014839625.1', name: '"GCA_014839625.1" (Penicillium ucsense S1M29)', isReal: true },
     { id: 'Palbidus_MPD161', name: '"Palbidus_MPD161" (Pleurotus albidus MPD161)', isReal: true },
     { id: 'mock_test', name: '"mock_test" (Pleurotus albidus MPD161)', isReal: false },
   ]);

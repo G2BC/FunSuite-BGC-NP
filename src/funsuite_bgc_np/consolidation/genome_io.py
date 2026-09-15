@@ -184,6 +184,13 @@ def extract_comprehensive_gene_annotations(
     for m in re.findall(r"\b(IPR\d{6})\b", combined_notes):
         interpro.add(m)
 
+    # 6.5 KEGG (Orthology / Pathway)
+    kegg: set[str] = set()
+    for k in qualifiers.get("KEGG", []) + qualifiers.get("kegg", []):
+        kegg.add(str(k).strip())
+    for m in re.findall(r"(?:KEGG|kegg)[:\s]+([A-Za-z0-9_]+)", all_text):
+        kegg.add(m)
+
     # 7. EggNOG
     eggnog: set[str] = set()
     for m in re.findall(r"(?:EggNog|EggNOG|eggnog)[:\s]+([A-Za-z0-9_]+)", combined_notes):
@@ -252,6 +259,7 @@ def extract_comprehensive_gene_annotations(
         "busco": sorted(busco),
         "pfam": sorted(pfam),
         "interpro": sorted(interpro),
+        "kegg": sorted(kegg),
         "eggnog": sorted(eggnog),
         "cog": sorted(cog),
         "go_terms": sorted(go_terms),
@@ -451,6 +459,74 @@ def load_or_synthesize_genome_records(
     return {}, "", False
 
 
+def extract_taxonomic_metadata(
+    records_dict: dict[str, SeqRecord],
+    gff_path: Path | None = None,
+) -> dict[str, Any]:
+    """Extract taxonomic, organism, and strain metadata from assembly records or GFF annotations.
+
+    Retrieves:
+    - organism: e.g. "Penicillium ucsense"
+    - taxonomy: e.g. ["Eukaryota", "Fungi", ..., "Penicillium"]
+    - strain: e.g. "S1M29"
+    - tax_id: e.g. "taxon:2839758"
+    """
+    organism: str | None = None
+    taxonomy: list[str] = []
+    strain: str | None = None
+    tax_id: str | None = None
+
+    # 1. Inspect SeqRecord annotations and source features
+    for rec in records_dict.values():
+        if not organism:
+            organism = rec.annotations.get("organism") or rec.annotations.get("source")
+        if not taxonomy and "taxonomy" in rec.annotations:
+            tax = rec.annotations["taxonomy"]
+            if isinstance(tax, list):
+                taxonomy = [str(t).strip() for t in tax if str(t).strip()]
+            elif isinstance(tax, str):
+                taxonomy = [t.strip() for t in tax.split(";") if t.strip()]
+
+        if hasattr(rec, "features"):
+            for feat in rec.features:
+                if feat.type == "source":
+                    q = feat.qualifiers
+                    if not organism and "organism" in q:
+                        organism = str(q["organism"][0]).strip()
+                    if not strain and "strain" in q:
+                        strain = str(q["strain"][0]).strip()
+                    if not tax_id and "db_xref" in q:
+                        for xref in q["db_xref"]:
+                            if "taxon:" in xref:
+                                tax_id = xref.strip()
+                                break
+        if organism and strain and taxonomy:
+            break
+
+    # 2. If GFF provided and fields still missing, inspect GFF comments/pragmas
+    if gff_path and gff_path.is_file() and (not organism or not strain):
+        try:
+            with open(gff_path, encoding="utf-8") as fh:
+                for line in fh:
+                    if not line.startswith("#"):
+                        break
+                    if line.startswith("##species"):
+                        organism = organism or line.replace("##species", "").strip()
+                    elif "strain=" in line:
+                        m = re.search(r"strain=([^;\s]+)", line)
+                        if m:
+                            strain = strain or m.group(1).strip()
+        except Exception:
+            pass
+
+    return {
+        "organism": organism,
+        "taxonomy": taxonomy,
+        "strain": strain,
+        "tax_id": tax_id,
+    }
+
+
 def export_consolidated_genbank(
     records_dict: dict[str, SeqRecord],
     report: ConsolidatedSampleReport,
@@ -594,6 +670,22 @@ def export_consolidated_genbank(
     output_file.parent.mkdir(parents=True, exist_ok=True)
     for r in distinct_records:
         r.annotations["molecule_type"] = "DNA"
+        if report.organism:
+            r.annotations["organism"] = report.organism
+            r.annotations["source"] = report.organism
+        if report.taxonomy:
+            r.annotations["taxonomy"] = report.taxonomy
+
+        # Ensure source feature has organism and strain
+        for f in r.features:
+            if f.type == "source":
+                if report.organism and "organism" not in f.qualifiers:
+                    f.qualifiers["organism"] = [report.organism]
+                if report.strain and "strain" not in f.qualifiers:
+                    f.qualifiers["strain"] = [report.strain]
+                if report.tax_id and "db_xref" not in f.qualifiers:
+                    f.qualifiers["db_xref"] = [report.tax_id]
+
         # Sanitize LOCUS name for Biopython writer compliance (<= 16 chars)
         if len(r.name) > 16:
             r.name = r.name[:16]

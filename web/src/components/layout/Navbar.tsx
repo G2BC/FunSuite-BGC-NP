@@ -55,25 +55,27 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   ];
 
   const species =
+    report.organism ||
     report.species ||
-    (report.metadata?.species as string) ||
     (report.metadata?.organism as string) ||
+    (report.metadata?.species as string) ||
     (activeSampleName.includes('Palbidus')
       ? 'Pleurotus albidus'
       : activeSampleName.includes('GCA_014839625')
-      ? 'Aspergillus niger'
+      ? 'Penicillium ucsense'
       : 'Fungal Species');
+
   const strain =
     report.strain ||
     (report.metadata?.strain as string) ||
     (activeSampleName.includes('Palbidus')
       ? 'MPD161'
       : activeSampleName.includes('GCA_014839625')
-      ? 'CBS 513.88'
-      : 'Strain');
+      ? 'S1M29'
+      : '');
 
   const taxonomy =
-    report.taxonomy ||
+    (report.taxonomy && report.taxonomy.length > 0 ? report.taxonomy : null) ||
     (report.metadata?.taxonomy as string[]) ||
     (activeSampleName.includes('Palbidus')
       ? [
@@ -93,11 +95,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           'Fungi',
           'Dikarya',
           'Ascomycota',
+          'Pezizomycotina',
           'Eurotiomycetes',
+          'Eurotiomycetidae',
           'Eurotiales',
           'Aspergillaceae',
-          'Aspergillus',
-          'Aspergillus niger',
+          'Penicillium',
+          'Penicillium ucsense',
         ]);
 
   return (
@@ -144,6 +148,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 <div className="font-mono text-[11px] text-slate-300 leading-relaxed break-words">
                   {taxonomy.join(' > ')}
                 </div>
+                {report.tax_id && (
+                  <div className="mt-1.5 pt-1 border-t border-slate-800 text-[10px] text-slate-400 font-mono">
+                    NCBI Taxonomy ID: <span className="text-cyan-400 font-semibold">{report.tax_id}</span>
+                  </div>
+                )}
               </div>
             </div>
 

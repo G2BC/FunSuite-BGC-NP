@@ -47,6 +47,7 @@ export interface GeneFeature {
   busco?: string[];
   pfam?: string[];
   interpro?: string[];
+  kegg?: string[];
   eggnog?: string[];
   cog?: string[];
   go_terms?: string[];
@@ -91,6 +92,8 @@ export interface ConsolidatedBGC {
   consensus_tier: 'High' | 'Medium' | 'Low' | string;
   max_start: number;
   max_end: number;
+  organism?: string;
+  strain?: string;
   cassis_boundaries?: [number, number] | null;
   genes: GeneFeature[];
   tool_predictions: ToolEvidence[];
@@ -128,6 +131,7 @@ export interface ConsolidatedSampleReport {
   strain?: string;
   organism?: string;
   taxonomy?: string[];
+  tax_id?: string;
   metadata?: JsonObject;
 }
 

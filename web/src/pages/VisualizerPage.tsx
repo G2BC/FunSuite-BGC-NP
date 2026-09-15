@@ -125,6 +125,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
               <span className="text-xs font-mono text-cyan-600 dark:text-cyan-300 font-semibold">{currentBgc.consolidated_id}</span>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              {(currentBgc.organism || report.organism) && (
+                <span className="italic text-slate-700 dark:text-slate-300 font-semibold mr-1.5">
+                  {currentBgc.organism || report.organism}
+                  {(currentBgc.strain || report.strain) ? ` (${currentBgc.strain || report.strain})` : ''} •
+                </span>
+              )}
               Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
             </div>
           </div>

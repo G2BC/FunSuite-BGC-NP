@@ -39,6 +39,7 @@ class GeneFeature(BaseModel):
     busco: list[str] = Field(default_factory=list)
     pfam: list[str] = Field(default_factory=list)
     interpro: list[str] = Field(default_factory=list)
+    kegg: list[str] = Field(default_factory=list)
     eggnog: list[str] = Field(default_factory=list)
     cog: list[str] = Field(default_factory=list)
     go_terms: list[str] = Field(default_factory=list)
@@ -75,6 +76,8 @@ class ConsolidatedBGC(BaseModel):
     consensus_tier: str  # "High", "Medium", "Low"
     max_start: int
     max_end: int
+    organism: str | None = None
+    strain: str | None = None
     cassis_boundaries: tuple[int, int] | None = None
     genes: list[GeneFeature] = Field(default_factory=list)
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
@@ -91,6 +94,10 @@ class ConsolidatedSampleReport(BaseModel):
 
     sample_id: str
     assembly_id: str | None = None
+    organism: str | None = None
+    taxonomy: list[str] = Field(default_factory=list)
+    strain: str | None = None
+    tax_id: str | None = None
     created_at: str
     tools_detected: list[str] = Field(default_factory=list)
     total_consolidated_bgcs: int = 0

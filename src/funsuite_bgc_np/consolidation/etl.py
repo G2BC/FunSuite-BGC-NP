@@ -18,6 +18,7 @@ from ..reporting import PipelineReporter
 from .genome_io import (
     export_cluster_genbanks,
     export_consolidated_genbank,
+    extract_taxonomic_metadata,
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
 )
@@ -110,6 +111,14 @@ class ConsolidationEngine:
         assembly_recs, _orig_name, was_synthesized = load_or_synthesize_genome_records(sources)
         primary_scaffolds = set(assembly_recs.keys()) if assembly_recs else set()
         known_scaffolds = primary_scaffolds if primary_scaffolds else {sample_name}
+
+        tax_meta = extract_taxonomic_metadata(assembly_recs, gff_path=sources.gff_path)
+        if tax_meta.get("organism") and reporter:
+            strain_info = f" strain {tax_meta['strain']}" if tax_meta.get("strain") else ""
+            reporter.progress(
+                f"Identified assembly taxonomy: {tax_meta['organism']}{strain_info}",
+                log_file=log_file,
+            )
 
         if was_synthesized and reporter:
             reporter.progress(
@@ -209,6 +218,10 @@ class ConsolidationEngine:
         report = ConsolidatedSampleReport(
             sample_id=sample_name,
             assembly_id=primary_assembly_id,
+            organism=tax_meta.get("organism"),
+            taxonomy=tax_meta.get("taxonomy") or [],
+            strain=tax_meta.get("strain"),
+            tax_id=tax_meta.get("tax_id"),
             created_at=datetime.now(timezone.utc).isoformat(),
             tools_detected=sorted(set(tools_detected)),
             total_consolidated_bgcs=len(consolidated),
@@ -221,6 +234,13 @@ class ConsolidationEngine:
                 "total_starships": len(starships),
             },
         )
+
+        # Propagate sample organism and strain to individual BGCs if missing
+        for b in report.bgcs:
+            if not b.organism and report.organism:
+                b.organism = report.organism
+            if not b.strain and report.strain:
+                b.strain = report.strain
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:
@@ -278,6 +298,8 @@ class ConsolidationEngine:
         """Write tabular summary of consolidated BGCs."""
         headers = [
             "consolidated_id",
+            "organism",
+            "strain",
             "scaffold",
             "start",
             "end",
@@ -310,6 +332,8 @@ class ConsolidationEngine:
                 writer.writerow(
                     [
                         b.consolidated_id,
+                        b.organism or report.organism or "None",
+                        b.strain or report.strain or "None",
                         b.scaffold,
                         b.max_start,
                         b.max_end,
@@ -333,6 +357,10 @@ class ConsolidationEngine:
         """Write GFF3 feature track for genome browsers."""
         with open(output_file, "w", encoding="utf-8") as fh:
             fh.write("##gff-version 3\n")
+            if report.organism:
+                fh.write(f"##species {report.organism}\n")
+            if report.strain:
+                fh.write(f"# strain: {report.strain}\n")
             for b in report.bgcs:
                 tools_str = ",".join(sorted({ev.tool_name for ev in b.tool_predictions}))
                 attrs = [
@@ -343,6 +371,10 @@ class ConsolidationEngine:
                     f"tools={tools_str}",
                     f"is_starship_linked={b.mobilome.is_starship_linked}",
                 ]
+                if b.organism or report.organism:
+                    attrs.append(f"organism={b.organism or report.organism}")
+                if b.strain or report.strain:
+                    attrs.append(f"strain={b.strain or report.strain}")
                 if b.gcf_id:
                     attrs.append(f"gcf_id={b.gcf_id}")
                 if b.mibig_top_hit:
@@ -359,6 +391,20 @@ class ConsolidationEngine:
                         f"function={g.function}",
                         f"is_core={g.is_core}",
                     ]
+                    if g.kegg:
+                        g_attrs.append(f"KEGG={','.join(g.kegg)}")
+                    if g.eggnog:
+                        g_attrs.append(f"EggNog={','.join(g.eggnog)}")
+                    if g.secreted:
+                        g_attrs.append(f"secreted={','.join(g.secreted)}")
+                    if g.membrane:
+                        g_attrs.append(f"transmembrane={','.join(g.membrane)}")
+                    if g.ec_numbers:
+                        g_attrs.append(f"ec_number={','.join(g.ec_numbers)}")
+                    if g.pfam:
+                        g_attrs.append(f"pfam={','.join(g.pfam)}")
+                    if g.interpro:
+                        g_attrs.append(f"interpro={','.join(g.interpro)}")
                     fh.write(
                         f"{b.scaffold}\tFungiBGC-Consolidate\tCDS\t{g.start}\t{g.end}\t.\t{g_strand}\t.\t{';'.join(g_attrs)}\n"
                     )

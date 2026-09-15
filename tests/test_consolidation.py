@@ -32,6 +32,7 @@ from funsuite_bgc_np.consolidation import (
     export_cluster_genbanks,
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
+    extract_taxonomic_metadata,
     resolve_sample_genome_sources,
     standardize_product_class,
     standardize_scaffold_name,
@@ -474,7 +475,7 @@ class TestAnnotationExtraction:
                 "db_xref": ["PFAM:PF00109", "InterPro:IPR001234"],
                 "note": [
                     (
-                        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:ENOG503P79H; "
+                        "BUSCO:EOG092R0510; CAZy:GT22; COG:S; EggNog:S8B5R0; KEGG:K06963; "
                         "GO_component: GO:0016586 (nucleus); GO_function: GO:0003682 (chromatin binding); "
                         "MEROPS:MER0045095; SECRETED:SignalP(1-21); TransMembrane:1 (i12-30o); custom_tag:special"
                     )
@@ -489,7 +490,8 @@ class TestAnnotationExtraction:
         assert extracted["busco"] == ["EOG092R0510"]
         assert extracted["pfam"] == ["PF00109"]
         assert extracted["interpro"] == ["IPR001234"]
-        assert extracted["eggnog"] == ["ENOG503P79H"]
+        assert extracted["kegg"] == ["K06963"]
+        assert extracted["eggnog"] == ["S8B5R0"]
         assert extracted["cog"] == ["S"]
         assert any("GO:0016586" in g for g in extracted["go_terms"])
         assert any("SignalP" in s for s in extracted["secreted"])
@@ -533,6 +535,32 @@ class TestAnnotationExtraction:
         assert extracted["product"] == "nonribosomal peptide synthetase"
         assert extracted["cog"] == ["Q"]
         assert extracted["interpro"] == ["IPR000873"]
+
+    def test_extract_taxonomic_metadata(self):
+        rec = SeqRecord(
+            Seq("ATGCATGC"),
+            id="scaffold_1",
+            annotations={
+                "organism": "Penicillium ucsense",
+                "taxonomy": ["Eukaryota", "Fungi", "Ascomycota", "Eurotiomycetes", "Penicillium"],
+            },
+        )
+        source_feat = SeqFeature(
+            FeatureLocation(0, 8),
+            type="source",
+            qualifiers={
+                "organism": ["Penicillium ucsense"],
+                "strain": ["S1M29"],
+                "db_xref": ["taxon:2839758"],
+            },
+        )
+        rec.features.append(source_feat)
+
+        meta = extract_taxonomic_metadata({"scaffold_1": rec})
+        assert meta["organism"] == "Penicillium ucsense"
+        assert meta["strain"] == "S1M29"
+        assert meta["tax_id"] == "taxon:2839758"
+        assert "Penicillium" in meta["taxonomy"]
 
 
 class TestFastaGffSynthesis:

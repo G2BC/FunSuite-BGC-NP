@@ -15,6 +15,7 @@ from .genome_io import (
     export_cluster_genbanks,
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
+    extract_taxonomic_metadata,
     load_or_synthesize_genome_records,
     resolve_sample_genome_sources,
 )
@@ -78,6 +79,7 @@ __all__ = [
     "create_records_from_fasta_gff",
     "export_consolidated_genbank",
     "extract_comprehensive_gene_annotations",
+    "extract_taxonomic_metadata",
     "find_parser_for_tool",
     "link_starship_elements",
     "load_all_parsers",

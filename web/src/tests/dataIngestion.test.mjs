@@ -68,5 +68,32 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     }
   });
+
+  it('should validate taxonomic metadata and gene functional annotations', () => {
+    const rawContent = fs.readFileSync(samplePath, 'utf-8');
+    const data = JSON.parse(rawContent);
+
+    if (data.sample_id === 'GCA_014839625.1') {
+      assert.strictEqual(data.organism, 'Penicillium ucsense');
+      assert.strictEqual(data.strain, 'S1M29');
+      assert.ok(Array.isArray(data.taxonomy), 'taxonomy must be array');
+      assert.ok(data.taxonomy.includes('Penicillium'), 'Taxonomy must include genus Penicillium');
+      assert.strictEqual(data.tax_id, 'taxon:2839758');
+
+      // Verify genes contain extracted KEGG, EggNOG, and GO annotations
+      const allGenes = data.bgcs.flatMap((b) => b.genes);
+      const genesWithKegg = allGenes.filter((g) => g.kegg && g.kegg.length > 0);
+      assert.ok(genesWithKegg.length > 0, 'Must have genes with KEGG annotations');
+
+      const genesWithEggnog = allGenes.filter((g) => g.eggnog && g.eggnog.length > 0);
+      assert.ok(genesWithEggnog.length > 0, 'Must have genes with EggNOG annotations');
+
+      const genesWithSecreted = allGenes.filter((g) => g.secreted && g.secreted.length > 0);
+      assert.ok(genesWithSecreted.length > 0, 'Must have genes with secreted signal peptides');
+
+      const genesWithMembrane = allGenes.filter((g) => g.membrane && g.membrane.length > 0);
+      assert.ok(genesWithMembrane.length > 0, 'Must have genes with transmembrane topologies');
+    }
+  });
 });
 

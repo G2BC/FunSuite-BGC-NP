@@ -426,6 +426,27 @@ class Consolidator:
 
         consolidated_id = f"BGC_{cluster_idx:03d}_{scaffold}"
 
+        # Extract organism and strain if available from assembly
+        bgc_organism: str | None = None
+        bgc_strain: str | None = None
+        if assembly_record:
+            rec = None
+            if isinstance(assembly_record, dict):
+                rec = assembly_record.get(scaffold)
+            elif isinstance(assembly_record, list):
+                rec = next((r for r in assembly_record if getattr(r, "id", "") == scaffold), None)
+            elif hasattr(assembly_record, "annotations"):
+                rec = assembly_record
+            if rec:
+                bgc_organism = rec.annotations.get("organism") or rec.annotations.get("source")
+                for f in getattr(rec, "features", []):
+                    if f.type == "source":
+                        if "strain" in f.qualifiers:
+                            bgc_strain = str(f.qualifiers["strain"][0]).strip()
+                        if not bgc_organism and "organism" in f.qualifiers:
+                            bgc_organism = str(f.qualifiers["organism"][0]).strip()
+                        break
+
         meta_dict: dict[str, Any] = {
             "tool_count": tool_count,
             "tools": sorted(unique_tools),
@@ -440,6 +461,8 @@ class Consolidator:
             consensus_tier=consensus_tier,
             max_start=max_start,
             max_end=max_end,
+            organism=bgc_organism,
+            strain=bgc_strain,
             cassis_boundaries=cassis_bounds,
             genes=genes,
             tool_predictions=tool_evidences,
