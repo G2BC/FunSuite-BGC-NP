@@ -14983,7 +14983,7 @@
         "accession": "BGC0002708.2",
         "description": "(+)-δ-cadinol",
         "cluster_type": "terpene",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 2,
@@ -37177,7 +37177,7 @@
         "accession": "BGC0002708.2",
         "description": "(+)-δ-cadinol",
         "cluster_type": "terpene",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 2,
@@ -53729,7 +53729,7 @@
       "mibig_top_hit": {
         "accession": "FBGC00437",
         "description": "(-)-antrocin/(+)-isoantrocin/(R)-trans-gamma-monocyclofarnesol",
-        "similarity": 20.0
+        "similarity": 20
       },
       "metadata": {
         "tool_count": 2,
@@ -60059,7 +60059,7 @@
         "accession": "BGC0002708.2",
         "description": "(+)-δ-cadinol",
         "cluster_type": "terpene",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 4,
@@ -70498,7 +70498,7 @@
         "accession": "BGC0002445.3",
         "description": "armillyl orsellinate/8α-hydroxy-6-protoilludene",
         "cluster_type": "terpene",
-        "similarity": 40.0
+        "similarity": 40
       },
       "metadata": {
         "tool_count": 3,
@@ -74896,7 +74896,7 @@
         "accession": "BGC0001248.3",
         "description": "clavaric acid",
         "cluster_type": "terpene",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 3,
@@ -76873,7 +76873,7 @@
         "accession": "BGC0002608.2",
         "description": "ochratoxin A",
         "cluster_type": "NRPS:Type I+PKS",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 3,
@@ -77737,7 +77737,7 @@
         "accession": "BGC0002708.2",
         "description": "(+)-δ-cadinol",
         "cluster_type": "terpene",
-        "similarity": 100.0
+        "similarity": 100
       },
       "metadata": {
         "tool_count": 2,

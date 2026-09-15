@@ -115,6 +115,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
       (g.product && g.product.toLowerCase().includes(term)) ||
       (g.kegg && g.kegg.some((k) => k.toLowerCase().includes(term))) ||
       (g.eggnog && g.eggnog.some((e) => e.toLowerCase().includes(term))) ||
+      (g.busco && g.busco.some((b) => b.toLowerCase().includes(term))) ||
       (g.go_terms && g.go_terms.some((go) => go.toLowerCase().includes(term))) ||
       (g.pfam && g.pfam.some((p) => p.toLowerCase().includes(term))) ||
       (g.ec_numbers && g.ec_numbers.some((e) => e.toLowerCase().includes(term)))
@@ -141,7 +142,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search KEGG, EggNOG, GO, Pfam, locus..."
+              placeholder="Search orthology, KEGG, GO, Pfam, locus..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 placeholder-slate-400"
@@ -158,7 +159,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                 <th className="py-3">Coordinates (Strand)</th>
                 <th className="py-3">Functional Product</th>
                 <th className="py-3 min-w-[90px] w-[95px]">KEGG</th>
-                <th className="py-3 min-w-[90px] w-[95px]">EggNOG</th>
+                <th className="py-3 min-w-[130px] w-[140px]">Orthology</th>
                 <th className="py-3 min-w-[100px] w-[110px]">GO Terms</th>
                 <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">PFAM</th>
                 <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">InterPro</th>
@@ -222,17 +223,37 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                       )}
                     </td>
 
-                    {/* EggNOG / UniProt */}
-                    <td className="py-3 font-mono text-xs min-w-[90px] w-[95px]">
-                      {renderBadgeList(
-                        gene.eggnog,
-                        `${gene.locus_tag}_eggnog`,
-                        (e) => `https://www.uniprot.org/uniprotkb?query=${e}`,
-                        'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30 hover:bg-sky-500/30',
-                        'bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40 hover:bg-sky-500/35',
-                        'View in UniProt:',
-                        undefined,
-                        1
+                    {/* Orthology (EggNOG + BUSCO) */}
+                    <td className="py-3 font-mono text-xs min-w-[130px] w-[140px]">
+                      {(!gene.eggnog || gene.eggnog.length === 0) && (!gene.busco || gene.busco.length === 0) ? (
+                        <span className="text-slate-400 dark:text-slate-600">-</span>
+                      ) : (
+                        <div className="flex flex-col gap-0.5">
+                          {gene.eggnog && gene.eggnog.length > 0 && (
+                            renderBadgeList(
+                              gene.eggnog,
+                              `${gene.locus_tag}_eggnog`,
+                              (e) => `https://www.uniprot.org/uniprotkb?query=${e}`,
+                              'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30 hover:bg-sky-500/30',
+                              'bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/40 hover:bg-sky-500/35',
+                              'View in UniProt:',
+                              (e) => `EggNog:${e}`,
+                              1
+                            )
+                          )}
+                          {gene.busco && gene.busco.length > 0 && (
+                            renderBadgeList(
+                              gene.busco,
+                              `${gene.locus_tag}_busco`,
+                              (b) => `https://www.orthodb.org/?query=${b}`,
+                              'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 hover:bg-blue-500/30',
+                              'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/40 hover:bg-blue-500/35',
+                              'View in OrthoDB:',
+                              (b) => `BUSCO:${b}`,
+                              1
+                            )
+                          )}
+                        </div>
                       )}
                     </td>
 
@@ -342,13 +363,6 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             COG:{gene.cog[0]}
                           </a>
                         )}
-
-                        {/* BUSCO */}
-                        {gene.busco && gene.busco.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                            BUSCO:{gene.busco[0]}
-                          </span>
-                        )}
                       </div>
                     </td>
                   </tr>
@@ -445,6 +459,31 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                   </div>
                 ) : (
                   <span className="text-slate-400 italic">No EggNOG ID</span>
+                )}
+              </div>
+
+              {/* BUSCO Orthology */}
+              <div>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                  BUSCO Orthology (OrthoDB)
+                </span>
+                {selectedGene.busco && selectedGene.busco.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedGene.busco.map((b) => (
+                      <a
+                        key={b}
+                        href={`https://www.orthodb.org/?query=${b}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 hover:bg-blue-500/25 transition-colors font-mono font-bold text-xs"
+                      >
+                        <span>BUSCO:{b}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-slate-400 italic">No BUSCO orthology match</span>
                 )}
               </div>
 
