@@ -398,9 +398,15 @@ def create_records_from_fasta_gff(
         elif "db_xref" in merged_attrs:
             qualifiers["db_xref"] = merged_attrs["db_xref"]
         if "Ontology_term" in merged_attrs:
+            qualifiers.setdefault("Ontology_term", []).extend(merged_attrs["Ontology_term"])
             qualifiers.setdefault("db_xref", []).extend(merged_attrs["Ontology_term"])
         if "note" in merged_attrs:
             qualifiers["note"] = merged_attrs["note"]
+
+        # Preserve all other direct and merged GFF3 attributes (KEGG, EggNog, busco, secreted, transmembrane, etc.)
+        for k, v in merged_attrs.items():
+            if k not in qualifiers:
+                qualifiers[k] = list(v)
 
         # Compute translation
         try:
@@ -500,24 +506,71 @@ def extract_taxonomic_metadata(
                             if "taxon:" in xref:
                                 tax_id = xref.strip()
                                 break
+
+        # Check FASTA header / description if present
+        if not organism or not strain or not tax_id:
+            desc = getattr(rec, "description", "") or ""
+            if "[organism=" in desc and not organism:
+                m = re.search(r"\[organism=([^\]]+)\]", desc)
+                if m:
+                    organism = m.group(1).strip()
+            if "[strain=" in desc and not strain:
+                m = re.search(r"\[strain=([^\]]+)\]", desc)
+                if m:
+                    strain = m.group(1).strip()
+            if "taxon:" in desc and not tax_id:
+                m = re.search(r"(taxon:\d+)", desc)
+                if m:
+                    tax_id = m.group(1).strip()
+
         if organism and strain and taxonomy:
             break
 
     # 2. If GFF provided and fields still missing, inspect GFF comments/pragmas
-    if gff_path and gff_path.is_file() and (not organism or not strain):
+    if gff_path and gff_path.is_file() and (not organism or not strain or not tax_id):
         try:
             with open(gff_path, encoding="utf-8") as fh:
                 for line in fh:
                     if not line.startswith("#"):
                         break
-                    if line.startswith("##species"):
-                        organism = organism or line.replace("##species", "").strip()
-                    elif "strain=" in line:
+                    if line.startswith("##species") or line.startswith("##organism"):
+                        cleaned = re.sub(r"^##(species|organism)\s*", "", line).strip()
+                        if "taxon:" in cleaned and not tax_id:
+                            m = re.search(r"(taxon:\d+)", cleaned)
+                            if m:
+                                tax_id = m.group(1)
+                        organism = organism or cleaned.split(";")[0].strip()
+                    elif "strain=" in line and not strain:
                         m = re.search(r"strain=([^;\s]+)", line)
                         if m:
-                            strain = strain or m.group(1).strip()
+                            strain = m.group(1).strip()
+                    elif "taxon:" in line and not tax_id:
+                        m = re.search(r"(taxon:\d+)", line)
+                        if m:
+                            tax_id = m.group(1).strip()
         except Exception:
             pass
+
+    # 3. Check for NCBI assembly_report or metadata.tsv in GFF/records directories
+    search_dirs = []
+    if gff_path and gff_path.is_file():
+        search_dirs.append(gff_path.parent)
+    for sdir in search_dirs:
+        for rep in list(sdir.glob("*assembly_report.txt")) + list(sdir.glob("metadata.tsv")):
+            try:
+                for rline in rep.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if "Organism name:" in rline and not organism:
+                        organism = rline.split("Organism name:", 1)[1].strip()
+                    if "Infraspecific name:" in rline and not strain and "strain=" in rline:
+                        m = re.search(r"strain=([^\s,]+)", rline)
+                        if m:
+                            strain = m.group(1).strip()
+                    if "Taxid:" in rline and not tax_id:
+                        tid = rline.split("Taxid:", 1)[1].strip().split()[0]
+                        if tid.isdigit():
+                            tax_id = f"taxon:{tid}"
+            except Exception:
+                pass
 
     return {
         "organism": organism,

@@ -331,10 +331,15 @@ def parse_blast_tabular(tsv_path: Path) -> list[dict[str, Any]]:
 def score_knownclusterblast_hits(
     blast_hits: list[dict[str, Any]],
     clusters_dict: dict[str, MibigClusterDef],
+    query_gene_counts: dict[str, int] | None = None,
     min_identity: float = 30.0,
     max_evalue: float = 1e-5,
 ) -> dict[str, list[dict[str, Any]]]:
     """Score and rank MIBiG hits per candidate BGC using antiSMASH KnownClusterBlast metrics.
+
+    Similarity is computed bi-directionally taking both the query BGC total gene count
+    and the MIBiG reference cluster gene count into account, preventing false 100% scores
+    when a large query cluster matches a tiny MIBiG record.
 
     Returns:
         dict[bgc_id, list[hit_dict]] sorted by score descending.
@@ -386,6 +391,11 @@ def score_knownclusterblast_hits(
 
     for bgc_id, mibig_map in bgc_mibig_hits.items():
         cluster_scores: list[dict[str, Any]] = []
+        total_query_genes = (
+            query_gene_counts.get(bgc_id, 0)
+            if query_gene_counts
+            else 0
+        )
 
         for mibig_acc, hits in mibig_map.items():
             cdef = clusters_dict.get(mibig_acc)
@@ -401,36 +411,73 @@ def score_knownclusterblast_hits(
             best_evalue = 1.0
 
             prot_best_bits: dict[str, float] = {}
+            best_gene_pairs: dict[tuple[str, str], float] = {}
+
             for hit in hits:
                 mprot = hit["mibig_protein"]
+                qlocus = hit["locus_tag"]
                 matched_mibig_prots.add(mprot)
-                matched_query_genes.add(hit["locus_tag"])
+                matched_query_genes.add(qlocus)
                 bs = hit["bitscore"]
+                pident = float(hit.get("pident", 0.0))
+
+                pair_key = (qlocus, mprot)
+                if pair_key not in best_gene_pairs or pident > best_gene_pairs[pair_key]:
+                    best_gene_pairs[pair_key] = pident
+
                 if mprot not in prot_best_bits or bs > prot_best_bits[mprot]:
                     prot_best_bits[mprot] = bs
                 if hit["evalue"] < best_evalue:
                     best_evalue = hit["evalue"]
 
             total_bitscore = sum(prot_best_bits.values())
-            matched_count = len(matched_mibig_prots)
-            similarity = round((matched_count / total_prots) * 100.0, 1) if total_prots > 0 else 0.0
+            matched_query_count = len(matched_query_genes)
+            matched_mibig_count = len(matched_mibig_prots)
+
+            # Determine query cluster size (at least matched_query_count)
+            eff_query_genes = max(total_query_genes, matched_query_count, 1)
+
+            # Bidirectional synteny similarity
+            query_coverage = round((matched_query_count / eff_query_genes) * 100.0, 1)
+            reference_coverage = round((matched_mibig_count / total_prots) * 100.0, 1)
+            synteny_similarity = round(
+                (matched_query_count / max(eff_query_genes, total_prots)) * 100.0, 1
+            )
+            jaccard_similarity = round(
+                (matched_query_count / (eff_query_genes + total_prots - matched_query_count)) * 100.0, 1
+            )
 
             core_hits = len(matched_mibig_prots.intersection(core_prots))
-            ranking_score = (matched_count * 10.0) + (core_hits * 15.0) + (total_bitscore * 0.01)
+            ranking_score = (
+                (matched_query_count * 10.0)
+                + (core_hits * 15.0)
+                + (synteny_similarity * 0.5)
+                + (total_bitscore * 0.01)
+            )
+
+            synteny_pairs = [
+                {"source_locus": q, "target_locus": m, "identity": round(ident, 1)}
+                for (q, m), ident in sorted(best_gene_pairs.items(), key=lambda x: x[1], reverse=True)
+            ]
 
             entry = {
                 "accession": cdef.accession if cdef else mibig_acc,
                 "description": cdef.description if cdef else "Unknown compound",
                 "cluster_type": cdef.cluster_type if cdef else "Other",
-                "similarity": similarity,
-                "matched_genes_count": len(matched_query_genes),
-                "matched_mibig_count": matched_count,
+                "similarity": synteny_similarity,
+                "query_coverage": query_coverage,
+                "reference_coverage": reference_coverage,
+                "jaccard_similarity": jaccard_similarity,
+                "matched_genes_count": matched_query_count,
+                "matched_mibig_count": matched_mibig_count,
+                "total_query_genes": eff_query_genes,
                 "total_mibig_genes": total_prots,
                 "core_genes_matched": core_hits,
                 "bitscore": round(total_bitscore, 1),
                 "evalue": best_evalue,
                 "score": round(ranking_score, 2),
                 "matched_genes": sorted(list(matched_query_genes)),
+                "synteny_genes": synteny_pairs,
             }
             cluster_scores.append(entry)
 
@@ -468,6 +515,7 @@ def annotate_raw_bgcs_with_mibig(
     # 1. Collect all CDS proteins across candidate BGCs
     all_queries: list[tuple[str, str]] = []
     bgc_id_map: dict[str, Any] = {}
+    query_gene_counts: dict[str, int] = {}
 
     for idx, bgc in enumerate(raw_bgcs):
         tool_name = getattr(bgc, "tool_name", "tool")
@@ -475,12 +523,15 @@ def annotate_raw_bgcs_with_mibig(
         bgc_key = f"{tool_name}_{orig_id}".replace(" ", "_")
         bgc_id_map[bgc_key] = bgc
 
+        queries = extract_bgc_cds_proteins(bgc_key, bgc, assembly_records)
+        total_genes = len(getattr(bgc, "all_genes", []))
+        query_gene_counts[bgc_key] = max(total_genes, len(queries), 1)
+
         # If antiSMASH already has a verified top hit, we can preserve it
         existing_hit = getattr(bgc, "mibig_top_hit", None)
         if existing_hit and isinstance(existing_hit, dict) and existing_hit.get("accession"):
             continue
 
-        queries = extract_bgc_cds_proteins(bgc_key, bgc, assembly_records)
         all_queries.extend(queries)
 
     if not all_queries:
@@ -499,7 +550,9 @@ def annotate_raw_bgcs_with_mibig(
 
     try:
         blast_hits = run_diamond_search(query_fasta, dmnd_path)
-        ranked_results = score_knownclusterblast_hits(blast_hits, clusters_dict)
+        ranked_results = score_knownclusterblast_hits(
+            blast_hits, clusters_dict, query_gene_counts=query_gene_counts
+        )
     finally:
         if query_fasta.is_file():
             query_fasta.unlink()
@@ -515,9 +568,18 @@ def annotate_raw_bgcs_with_mibig(
             hit_payload = {
                 "accession": top_hit["accession"],
                 "description": top_hit["description"],
+                "compound": top_hit["description"],
                 "cluster_type": top_hit["cluster_type"],
                 "similarity": top_hit["similarity"],
+                "query_coverage": top_hit["query_coverage"],
+                "reference_coverage": top_hit["reference_coverage"],
+                "jaccard_similarity": top_hit["jaccard_similarity"],
+                "matched_genes_count": top_hit["matched_genes_count"],
+                "matched_mibig_count": top_hit["matched_mibig_count"],
+                "total_query_genes": top_hit["total_query_genes"],
+                "total_mibig_genes": top_hit["total_mibig_genes"],
                 "matched_genes": top_hit["matched_genes"],
+                "synteny_genes": top_hit.get("synteny_genes", []),
                 "bitscore": top_hit["bitscore"],
                 "evalue": top_hit["evalue"],
             }
@@ -536,7 +598,11 @@ def annotate_raw_bgcs_with_mibig(
                     "top_mibig_compound": top_hit["description"],
                     "top_mibig_type": top_hit["cluster_type"],
                     "similarity_percent": top_hit["similarity"],
+                    "query_coverage": top_hit["query_coverage"],
+                    "reference_coverage": top_hit["reference_coverage"],
                     "matched_genes_count": top_hit["matched_genes_count"],
+                    "total_query_genes": top_hit["total_query_genes"],
+                    "total_mibig_genes": top_hit["total_mibig_genes"],
                     "bitscore": top_hit["bitscore"],
                     "evalue": top_hit["evalue"],
                 }
@@ -560,11 +626,15 @@ def annotate_raw_bgcs_with_mibig(
                 "top_mibig_compound",
                 "top_mibig_type",
                 "similarity_percent",
+                "query_coverage",
+                "reference_coverage",
                 "matched_genes_count",
+                "total_query_genes",
+                "total_mibig_genes",
                 "bitscore",
                 "evalue",
             ]
-            writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+            writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t", extrasaction="ignore")
             writer.writeheader()
             for row in all_summary_rows:
                 writer.writerow(row)

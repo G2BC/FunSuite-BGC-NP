@@ -12,6 +12,10 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | :--- | :--- | :--- | :--- |
 | `sample_id` | `string` | Yes | Unique identifier of the fungal sample / genome assembly (e.g., `GCF_000002655.1`). |
 | `assembly_id` | `string \| null` | No | Accession or FASTA header of the source genome assembly. |
+| `organism` | `string \| null` | No | Full scientific organism name (e.g., `Penicillium ucsense`, `Aspergillus fumigatus`). Extracted from GenBank headers, FASTA descriptors (`[organism=...]`), GFF3 metadata, or NCBI assembly reports. |
+| `strain` | `string \| null` | No | Strain or isolate code (e.g., `S1M29`, `Af293`). Extracted from `/strain=` qualifiers or metadata. |
+| `taxonomy` | `list[string]` | No | Full phylogenetic lineage breakdown (e.g., `["Eukaryota", "Fungi", "Dikarya", "Ascomycota", "Pezizomycotina", "Eurotiomycetes", "Eurotiales", "Aspergillaceae", "Penicillium"]`). |
+| `tax_id` | `string \| null` | No | NCBI Taxonomy ID or cross-reference (e.g., `taxon:2787834`). |
 | `created_at` | `string` (ISO 8601) | Yes | UTC timestamp of ETL consolidation execution. |
 | `tools_detected` | `list[string]` | Yes | List of Step 1 mining tools contributing predictions to this report. |
 | `total_consolidated_bgcs` | `integer` | Yes | Total count of consolidated non-redundant super-BGCs ($N \ge 0$). |
@@ -35,12 +39,14 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `consensus_tier` | `string` | Yes | Confidence tier assigned based on tool ensemble agreement (`High`, `Medium`, `Low`). |
 | `max_start` | `integer` | Yes | Earliest 1-based genomic start coordinate across all agreeing tools ($\min_{t} start_t$). |
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
+| `organism` | `string \| null` | No | Organism name inherited from parent sample or contig metadata. |
+| `strain` | `string \| null` | No | Strain or isolate code. |
 | `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. |
 | `genes` | `list[GeneFeature]` | Yes | Consolidated CDS features located within the cluster span. |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
-| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+. |
+| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
 ---
@@ -58,13 +64,19 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 | `end` | `integer` | Yes | 1-based genomic end position ($end \ge start$). |
 | `strand` | `integer` | Yes | Transcription orientation ($+1$ for forward, $-1$ for reverse). |
 | `function` | `string` | Yes | Functional role: `core`, `biosynthetic`, `tailoring`, `transport`, `regulator`, or `other`. |
-| `is_core` | `boolean` | Yes | True if designated as a core biosynthetic enzyme by any mining tool. |
-| `is_tailoring` | `boolean` | No | True if designated as an enzymatic tailoring / modifying gene. |
-| `ec_numbers` | `list[string]` | No | Enzyme Commission identifiers (e.g., `2.3.1.-`). |
+| `is_core` | `boolean` | Yes | True if designated as a core biosynthetic enzyme by any mining tool or CoreFinder. |
+| `is_tailoring` | `boolean` | No | True if designated as an enzymatic tailoring / modifying gene by CoreFinder or native tool. |
+| `kegg` | `list[string]` | No | KEGG Orthology identifiers (e.g., `K06963`, `ko:K06963`). Linkable to KEGG pathway entries. |
+| `eggnog` | `list[string]` | No | EggNOG / COG orthology group identifiers (e.g., `S8B5R0`, `ENOG50...`). Linkable to UniProt / eggNOG. |
+| `busco` | `list[string]` | No | BUSCO lineage orthology marker accessions (e.g., `12345at4751`). |
+| `ec_numbers` | `list[string]` | No | Enzyme Commission identifiers (e.g., `2.3.1.-`, `1.14.14.1`). |
 | `pfam` | `list[string]` | No | Annotated Pfam domain accessions (e.g., `PF00550`, `PF00109`). |
+| `interpro` | `list[string]` | No | InterPro family / domain signatures (e.g., `IPR001223`). |
 | `cazyme` | `list[string]` | No | Carbohydrate-Active Enzyme family designations (e.g., `GH18`, `AA9`). |
-| `secreted` | `list[string]` | No | Secretion signal peptide annotations (SignalP). |
-| `domains` | `list[object]` | No | Domain architectures identified across tools. |
+| `secreted` | `list[string]` | No | Secretion signal peptide annotations (e.g., `Y(start-end); signal peptide`). |
+| `membrane` | `list[string]` | No | Transmembrane domain / topology annotations (e.g., `1TM(helix)`). |
+| `go_terms` | `list[string]` | No | Gene Ontology terms across component, function, and process (e.g., `GO:0003723`). |
+| `domains` | `list[object]` | No | Domain architectures identified across tools (CoreFinder, antiSMASH, etc.). |
 | `origins` | `list[ToolEvidence]` | Yes | Provenance tracking which tools identified this gene. |
 
 ---
@@ -83,7 +95,32 @@ Details spatial and functional association with Starfish Starship giant mobile e
 
 ---
 
-## 5. Sub-Entity: `ToolEvidence`
+## 5. Sub-Entity: `MibigHit`
+
+Detailed KnownClusterBlast homolog match against the MIBiG database, including bidirectional synteny metrics.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `accession` | `string` | Yes | MIBiG reference cluster accession (e.g., `BGC0000001`). |
+| `description` | `string` | Yes | Compound or secondary metabolite name (e.g., `gliotoxin`, `penicillin`). |
+| `compound` | `string` | Yes | Synonymous compound name. |
+| `cluster_type` | `string` | Yes | MIBiG biosynthetic class (e.g., `NRP`, `Polyketide`, `Terpene`). |
+| `similarity` | `float` | Yes | Bidirectional synteny similarity percentage: $\frac{N_{\text{matched}}}{\max(N_{\text{query}}, N_{\text{mibig}})} \times 100$. Eliminates false 100% hits when small reference clusters match a fraction of large query clusters. |
+| `query_coverage` | `float` | Yes | Percentage of query cluster genes matched: $\frac{N_{\text{matched}}}{N_{\text{query}}} \times 100$. |
+| `reference_coverage` | `float` | Yes | Percentage of MIBiG reference cluster genes matched: $\frac{N_{\text{matched}}}{N_{\text{mibig}}} \times 100$. |
+| `jaccard_similarity` | `float` | Yes | Jaccard gene overlap percentage: $\frac{N_{\text{matched}}}{N_{\text{query}} + N_{\text{mibig}} - N_{\text{matched}}} \times 100$. |
+| `matched_genes_count` | `integer` | Yes | Number of distinct query cluster genes matching MIBiG reference genes ($N_{\text{matched}}$). |
+| `matched_mibig_count` | `integer` | Yes | Number of distinct MIBiG reference genes matched by query genes. |
+| `total_query_genes` | `integer` | Yes | Total count of CDS features in the query BGC ($N_{\text{query}}$). |
+| `total_mibig_genes` | `integer` | Yes | Total count of CDS features in the MIBiG entry ($N_{\text{mibig}}$). |
+| `matched_genes` | `list[string]` | Yes | List of query cluster locus tags with significant homology to the MIBiG entry. |
+| `synteny_genes` | `list[object]` | No | Detailed list of matched query-reference gene pairs containing `source_locus`, `target_locus`, and pairwise `identity` percentage. |
+| `bitscore` | `float` | Yes | Sum of BLAST bitscores across all matched genes. |
+| `evalue` | `float` | Yes | Lowest (most significant) BLAST E-value among matched pairs. |
+
+---
+
+## 6. Sub-Entity: `ToolEvidence`
 
 Maintains lossless provenance under the suite's Zero Data Loss policy.
 
@@ -99,7 +136,7 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 
 ---
 
-## 6. Consensus Scoring Methodology
+## 7. Consensus Scoring Methodology
 
 ### A. comBGC Sweeping Window Clustering
 1. **Grouping**: Predictions are partitioned by scaffold.

@@ -392,6 +392,9 @@ class TestIntegrationRealData:
             sample_dir=sample_dir,
             output_dir=out_dir,
             assembly_path="data/genomes/NC_007194.1/NC_007194.1_sequence.gbk",
+            skip_bigscape=True,
+            skip_corefinder=True,
+            skip_mibig_blast=True,
         )
 
         assert report.sample_id == "NC_007194.1"

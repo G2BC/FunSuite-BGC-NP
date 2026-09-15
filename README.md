@@ -38,6 +38,7 @@ FunSuite-BGC-NP/
 │   ├── processed/              # Verified, standardized genomic inputs
 │   └── genomes/                # Active input genome assemblies
 ├── docs/
+│   ├── step_01_bgc_mining.md   # Complete Architecture, Specs & Guide for Step 1
 │   ├── data_dictionary.md      # Formal entity and attribute dictionary for Step 1
 │   └── data_management_plan.md # Research Data Management Plan (DMP) standards
 ├── scripts/
@@ -368,8 +369,9 @@ npm run build
 - **BiG-SCAPE Network Graph**: Dynamic force-directed graph illustrating all 29 GCF families with dedicated color legends.
 - **Lossless Publication Export**: Pure white background export for vector SVG and 300+ DPI PNG figures with embedded titles, coordinates, and full legends.
 
-### Data Management Plan & Data Dictionary
+### Documentation & Specifications
 
+- **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 

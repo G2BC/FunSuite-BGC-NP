@@ -64,8 +64,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               KnownClusterBlast Synteny: {hit.compound || hit.accession}
             </h4>
             <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
-              {hit.similarity}% Synteny Identity
+              {hit.similarity}% Synteny Similarity
             </span>
+            {hit.matched_genes_count !== undefined && (
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                ({hit.matched_genes_count}/{hit.total_query_genes ?? bgc.genes.length} query genes, {hit.matched_mibig_count ?? hit.matched_genes_count}/{hit.total_mibig_genes ?? '?'} MIBiG)
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>
         </div>

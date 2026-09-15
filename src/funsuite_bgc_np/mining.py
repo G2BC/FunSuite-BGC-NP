@@ -485,7 +485,15 @@ def discover_bgcs(
             t.name for t in registry.list_tools(step=1) if t.name != "corefinder"
         ]
     elif tools is not None:
-        requested_tools = tools
+        raw_requested = [t.strip() for t in tools.split(",")] if isinstance(tools, str) else list(tools)
+        if "corefinder" in raw_requested:
+            if reporter:
+                reporter.initialization(
+                    "Notice: CoreFinder is a post-consolidation token classifier, not an initial mining tool. "
+                    "It will execute automatically across all consolidated BGCs."
+                )
+            raw_requested = [t for t in raw_requested if t != "corefinder"]
+        requested_tools = raw_requested or ["antismash"]
     else:
         requested_tools = ["antismash"]
 

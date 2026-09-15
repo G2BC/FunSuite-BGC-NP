@@ -78,6 +78,13 @@ export interface MibigHit {
   description: string;
   similarity: number; // 0 - 100 percentage
   compound?: string;
+  query_coverage?: number;
+  reference_coverage?: number;
+  jaccard_similarity?: number;
+  matched_genes_count?: number;
+  matched_mibig_count?: number;
+  total_query_genes?: number;
+  total_mibig_genes?: number;
   synteny_genes?: Array<{
     source_locus: string;
     target_locus: string;

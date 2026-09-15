@@ -41,10 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: mining entry point (supports one or multiple tools: antismash, corefinder, fbgm, toucan, funbgcex, smips, cassis, icsbgc, starfish)
+    # Step 1: mining entry point (supports cluster mining tools: antismash, fbgm, toucan, funbgcex, smips, cassis, icsbgc, starfish)
     mine_parser = subparsers.add_parser(
         "mine",
-        help="Step 1: identify and annotate BGCs with antiSMASH, CoreFinder, f-BGM, TOUCAN, FunBGCeX, SMIPS, CASSIS, ICSBGC, and/or Starfish.",
+        help="Step 1: identify candidate BGC regions with antiSMASH, f-BGM, TOUCAN, FunBGCeX, SMIPS, CASSIS, ICSBGC, and/or Starfish.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated tools to run in Step 1 ('antismash', 'corefinder', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash.",
+        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder runs post-consolidation.",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
@@ -979,7 +979,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if "antismash" in tool_names:
             prepare_antismash(reporter=reporter)
-        if "corefinder" in tool_names:
+        if not args.no_consolidate and not args.skip_corefinder:
+            ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
             prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
             prepare_fbgm(reporter=reporter)

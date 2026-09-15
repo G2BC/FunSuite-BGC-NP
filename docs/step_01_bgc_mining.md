@@ -1,0 +1,222 @@
+# Step 1: BGC Mining, Homology, Clustering & Consensus Consolidation
+
+## 1. Overview & Architecture
+
+Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw fungal genomic assemblies (GenBank or FASTA + GFF3) and produce a high-confidence, comprehensive, and non-redundant database of Biosynthetic Gene Clusters (BGCs).
+
+```
+   Raw Genomic Assembly (.gbff / .gbk OR .fasta + .gff3)
+                          │
+         ┌────────────────┴────────────────┐
+         ▼                                 ▼
+   [8 Mining Tools]              [Pre-Consolidation Homology & Clustering]
+   • antiSMASH 8                 • MIBiG KnownClusterBlast (DIAMOND)
+   • f-BGM (Deep Learning)       • BiG-SCAPE 2 (GCF Family Clustering)
+   • TOUCAN (Pfam ML)
+   • FunBGCeX (Curated DB)
+   • SMIPS (Anchor Enzymes)
+   • CASSIS (Promoter Motifs)
+   • icsbgc (Isocyanide Synthases)
+   • Starfish (Mobilome/Starships)
+         │
+         ▼
+   [Consolidation Engine (comBGC)]
+   • Reciprocal overlap interval clustering
+   • Agreement tier classification (High / Medium / Low)
+   • Mobilome & Starship transposon linking
+   • Synthesis of consensus classes & full gene catalog
+         │
+         ▼
+   [Post-Consolidation CoreFinder]
+   • ESM-2 + RoBERTa token classification across consolidated BGCs
+   • Biosynthetic core vs. tailoring enzyme assignment
+         │
+         ▼
+   [Outputs & Visualization]
+   • fungi_bgc_consolidated.json / .tsv / .gff3 / .gbk
+   • Regional cluster GenBank records (clusters/*.gbk)
+   • Interactive FungiBGC-View Web Visualizer (funsuite view)
+```
+
+---
+
+## 2. Tool Roster & Execution Roles
+
+FunSuite strictly separates **initial BGC mining** from **pre-consolidation homology**, **consensus merging**, and **post-consolidation token classification**.
+
+### 2.1 Initial BGC Mining Tools (Candidate Cluster Detection)
+These 8 tools identify candidate biosynthetic gene clusters directly from whole-genome assemblies:
+
+| Tool | Detection Method | Typical Signatures |
+| --- | --- | --- |
+| **antiSMASH 8** | Profile HMMs, rule-based heuristics & ClusterBlast | PKS, NRPS, Terpene, RiPP, Hybrid clusters |
+| **f-BGM** | Deep learning (f-DLC CNN & f-ESM2 transformer embeddings) | Novel / atypical fungal BGCs beyond standard HMMs |
+| **TOUCAN** | Supervised machine learning (Random Forest, MLP, Logit) | Pfam domain frequency sliding-window models |
+| **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
+| **SMIPS** | Secondary metabolite anchor enzyme prediction | Upstream/downstream domain-informed anchor genes |
+| **CASSIS** | Promoter motif enrichment & island-gap borders | Syntenic co-regulated promoter binding site clusters |
+| **icsbgc** | Syntenic motif pipeline for isocyanide synthases | PF05141 isocyanide synthase gene clusters |
+| **Starfish** | Profile HMMs & terminal inverted repeat (TIR) heuristics | Giant mobile elements (Starships) & cargo BGCs |
+
+### 2.2 Pre-Consolidation Homology & Syntenic Clustering
+Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
+1. **MIBiG KnownClusterBlast (DIAMOND blastp)**:
+   - Evaluates protein homology against the entire MIBiG 4.0 reference database.
+   - Calculates **bidirectional synteny similarity**, query cluster coverage, reference coverage, cumulative bitscore, and minimum e-values.
+2. **BiG-SCAPE 2 (Gene Cluster Family Clustering)**:
+   - Groups candidate BGCs into sytenic GCF families using Pfam domain distance matrices at a default cutoff of $c \le 0.30$.
+
+### 2.3 Post-Consolidation Annotation (CoreFinder)
+- **CoreFinder** (ESM-2 + RoBERTa protein language model) is **not** a de novo cluster mining tool; it is a **post-consolidation token classifier**.
+- It runs automatically on the consolidated consensus BGCs to classify each gene as a *core biosynthetic enzyme*, *tailoring enzyme*, *transporter*, or *regulator*.
+
+---
+
+## 3. Supported Input Formats & Metadata Extraction
+
+FunSuite accepts any of the following input formats in `data/genomes/<sample>/` or passed via `--assembly`:
+1. **Annotated GenBank assembly** (`.gbff`, `.gbk`, `.genbank`)
+2. **FASTA sequence + GFF3 annotation** (`.fasta` / `.fa` / `.fna` + `.gff3` / `.gff`)
+
+### 3.1 Taxonomic Metadata Extraction
+FunSuite automatically extracts and propagates the complete taxonomic context into all report headers:
+- **Organism**: Extracted from GenBank `ORGANISM` / `/organism=`, FASTA headers (`[organism=...]`), GFF3 pragmas (`##species`, `##organism`), or companion NCBI `*assembly_report.txt`.
+- **Strain**: Extracted from `/strain=`, `[strain=...]`, `##species strain=...`, or NCBI assembly report.
+- **Taxonomy Lineage**: Parsed hierarchically (e.g. `Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina; Eurotiomycetes; Eurotiales; Aspergillaceae; Penicillium`).
+- **TaxID**: Extracted from `/db_xref="taxon:..."` or assembly report.
+
+### 3.2 Comprehensive Gene Annotations (14 Categories)
+When parsing GenBank CDS features or synthesizing them from FASTA + GFF3, FunSuite captures:
+1. **Locus Tag & Gene Name**: Unique identifier and standard gene symbol.
+2. **Functional Product**: Descriptive protein function.
+3. **Biological Role**: `core` (biosynthetic), `biosynthetic-additional`, `transport`, `regulatory`, or `other`.
+4. **KEGG Orthology**: Direct KEGG identifiers (e.g. `KEGG:K00940`), linked to [KEGG Entry](https://www.genome.jp/entry/).
+5. **Orthology (EggNOG + BUSCO)**:
+   - **EggNOG ID**: (e.g. `EggNog:S7ZUW9`), linked to [UniProt](https://www.uniprot.org/uniprotkb?query=).
+   - **BUSCO OrthoDB ID**: (e.g. `BUSCO:EOG092C4PYA`), linked to [OrthoDB](https://www.orthodb.org/?query=).
+6. **Gene Ontology (AmiGO 2)**: Terms categorized into `GO_component`, `GO_function`, and `GO_process`.
+7. **Secretory Pathway (SignalP)**: Cleavage site and signal peptide prediction (`SECRETED:Y(start-end); signal peptide`).
+8. **TransMembrane Topology**: Helices and orientation (`TransMembrane:topology;`).
+9. **Enzyme Commission (EC)**: Active EC numbers (e.g. `2.7.4.6`), linked to ExPASy ENZYME.
+10. **PFAM**: Protein family domains (e.g. `PF00334`), linked to InterPro/Pfam.
+11. **InterPro**: Comprehensive domain signatures (e.g. `IPR001564`), linked to InterPro.
+12. **COG**: NCBI Clusters of Orthologous Groups.
+13. **CAZyme**: Carbohydrate-Active Enzymes classification.
+14. **Protease (MEROPS)**: Peptidase / protease family IDs.
+
+---
+
+## 4. Consolidation Mechanics (comBGC Engine)
+
+Candidate BGC predictions from heterogeneous tools have varying boundaries and naming schemes. FunSuite's `comBGC` engine harmonizes them using coordinate-space interval sweeping.
+
+### 4.1 Reciprocal Overlap & Clustering
+- Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
+- The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
+- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`.
+
+### 4.2 Agreement Tiers
+Each consensus cluster is assigned an agreement tier based on multi-tool consensus:
+- **High Tier**: Supported by $\ge 3$ distinct tools (highest confidence).
+- **Medium Tier**: Supported by exactly $2$ distinct tools.
+- **Low Tier**: Detected by only $1$ tool (singleton / tool-specific candidate).
+
+### 4.3 Mobilome & Starship Linking
+Consensus clusters are cross-referenced with Starfish mobilome elements:
+- If a cluster falls within a Starship transposon or within $10\text{ kb}$ of a tyrosine recombinase (captain gene), it is flagged as **Starship-linked** (`is_starship_linked: true`).
+- Captures the Starship element ID, captain gene locus, TIR boundary coordinates, and distance in base pairs.
+
+---
+
+## 5. MIBiG KnownClusterBlast Synteny Calculation
+
+To prevent misleading 100% similarity scores when a small 2-gene MIBiG entry matches 2 genes of a 20-gene query cluster, FunSuite calculates **bidirectional synteny metrics**:
+
+1. **Query Cluster Coverage**:
+   $$\text{Query Coverage} = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}}} \times 100\%$$
+2. **Reference Cluster Coverage**:
+   $$\text{Reference Coverage} = \frac{N_{\text{matched MIBiG proteins}}}{N_{\text{total MIBiG proteins}}} \times 100\%$$
+3. **Bidirectional Synteny Similarity**:
+   $$\text{Synteny Similarity} = \frac{N_{\text{matched query genes}}}{\max(N_{\text{total query genes}}, N_{\text{total MIBiG proteins}})} \times 100\%$$
+4. **Jaccard Synteny Index**:
+   $$J = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}} + N_{\text{total MIBiG proteins}} - N_{\text{matched query genes}}} \times 100\%$$
+
+*Example*: If a query cluster of 20 genes matches all 2 genes of a 2-protein MIBiG cluster:
+- Reference coverage: $2 / 2 = 100.0\%$
+- Query coverage: $2 / 20 = 10.0\%$
+- **Synteny Similarity**: $2 / \max(20, 2) = 10.0\%$ (transparent and biologically accurate).
+
+---
+
+## 6. Output Files Specification
+
+All Step 1 consolidated outputs are saved in `results/<sample>/consolidated/`:
+
+| File | Format | Purpose |
+| --- | --- | --- |
+| `fungi_bgc_consolidated.json` | JSON | Validated Pydantic database with full cluster and gene models |
+| `fungi_bgc_consolidated.tsv` | TSV | Tabular summary: cluster IDs, classes, tiers, GCFs, MIBiG, mobilome |
+| `fungi_bgc_consolidated.gff3` | GFF3 | Standard GFF3 tracks with `gene_cluster` parents and enriched `CDS` children |
+| `fungi_bgc_consolidated.gbk` | GenBank | Full genomic assembly augmented with `region` and `cand_cluster` features |
+| `clusters/<sample>_BGCxxx.gbk` | GenBank | Extracted regional GenBank records for individual consensus BGCs |
+
+---
+
+## 7. Interactive FungiBGC-View Visualizer
+
+Launch the web visualizer directly from the CLI:
+
+```bash
+# Launch visualizer for a specific sample
+funsuite view results/GCA_014839625.1
+
+# Or specify custom port
+funsuite view results/GCA_014839625.1 --port 9000
+```
+
+### Dashboard Features:
+1. **Header Banner & Taxonomy Badge**: Displays sample accession, organism, strain, and taxonomic hierarchy.
+2. **Multi-Track Synteny Canvas**:
+   - **Track 1**: Query BGC consensus genes colored by role (biosynthetic, tailoring, transport, regulator) with fitted locus tags.
+   - **Track 2**: Top MIBiG KnownClusterBlast reference cluster showing synteny ribbons between homologous genes with identity percentages.
+3. **Consolidated Gene Table**:
+   - Columns: Locus Tag, Role, Coordinates, Product, **KEGG**, **Orthology (EggNOG + BUSCO)**, **GO Terms**, **PFAM**, **InterPro**, **Features & Topology** (Secreted signal peptides, TransMembrane helices, EC, CAZy, COG).
+   - Interactive external links to KEGG, UniProt, OrthoDB, AmiGO 2, and InterPro.
+4. **BiG-SCAPE GCF Network Graph**:
+   - Force-directed graph displaying Syntenic Gene Cluster Families with nodes in foreground and cluster hulls.
+   - Highlights mobilome co-localization with Starship transposons.
+5. **Detailed Gene Inspector Card**: Deep breakdown of domain architectures, EC reactions, signal peptides, transmembrane topology, and pathway memberships for any selected gene.
+
+---
+
+## 8. CLI Reference
+
+```bash
+# Run all mining tools on a genome folder (CoreFinder runs post-consolidation)
+funsuite mine data/genomes/GCA_014839625.1 --tools all
+
+# Run specific mining tools
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,cassis
+
+# Re-run consolidation on existing mining tool outputs
+funsuite consolidate results/GCA_014839625.1 \
+  --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff
+
+# Fast re-consolidation (skipping re-BLAST and re-clustering)
+funsuite consolidate results/GCA_014839625.1 \
+  --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff \
+  --skip-bigscape --skip-corefinder --skip-mibig-blast
+
+# Launch interactive visualizer
+funsuite view results/GCA_014839625.1
+```
+
+---
+
+## 9. Mandatory Setup & Runtime Verification
+
+In strict accordance with project rules:
+- **All downloads and configurations occur during `funsuite setup`**.
+- At runtime, FunSuite performs strictly **pre-flight verification** without initiating background downloads.
+- If any required model weights, database files, or binary executables are missing, FunSuite fails upfront with actionable diagnostics instructing the user to run `funsuite setup`.
+

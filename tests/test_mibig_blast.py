@@ -137,6 +137,58 @@ class TestMibigBlast:
         assert top_b["accession"] == "BGC0000002"
         assert top_b["similarity"] == round((1 / 3) * 100, 1)
 
+    def test_bidirectional_synteny_prevents_false_100_percent(self):
+        """Verify that a 20-gene query cluster matching only 2 genes of a 2-gene MIBiG cluster
+
+        does NOT receive 100% synteny similarity, but correctly receives 10% similarity.
+        """
+        clusters = {
+            "BGC0009999": MibigClusterDef(
+                accession="BGC0009999",
+                description="Small pathway",
+                cluster_number="9999",
+                cluster_type="PKS",
+                core_proteins=["m_prot1"],
+                all_proteins=["m_prot1", "m_prot2"],
+            )
+        }
+        mock_hits = [
+            {
+                "query": "BGC_20G___gene1",
+                "target": "m_prot1",
+                "pident": 95.0,
+                "length": 300,
+                "evalue": 1e-50,
+                "bitscore": 450.0,
+            },
+            {
+                "query": "BGC_20G___gene2",
+                "target": "m_prot2",
+                "pident": 90.0,
+                "length": 250,
+                "evalue": 1e-40,
+                "bitscore": 380.0,
+            },
+        ]
+        # Query cluster has 20 genes
+        scored = score_knownclusterblast_hits(
+            mock_hits, clusters, query_gene_counts={"BGC_20G": 20}
+        )
+        assert "BGC_20G" in scored
+        top = scored["BGC_20G"][0]
+        assert top["matched_genes_count"] == 2
+        assert top["total_query_genes"] == 20
+        assert top["total_mibig_genes"] == 2
+        # Reference coverage is 2/2 = 100%
+        assert top["reference_coverage"] == 100.0
+        # Query coverage is 2/20 = 10%
+        assert top["query_coverage"] == 10.0
+        # Bidirectional synteny similarity is 2/max(20, 2) = 10% (NOT 100%!)
+        assert top["similarity"] == 10.0
+        # Check pairwise synteny genes
+        assert len(top["synteny_genes"]) == 2
+        assert top["synteny_genes"][0]["source_locus"] in ("gene1", "gene2")
+
     @patch("funsuite_bgc_np.mibig_blast.find_mibig_database")
     @patch("funsuite_bgc_np.mibig_blast.run_diamond_search")
     def test_annotate_raw_bgcs_with_mibig(
