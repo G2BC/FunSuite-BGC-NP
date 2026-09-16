@@ -59,6 +59,21 @@ from .consolidation.models import (
     TierAStructurePrediction,
 )
 
+try:
+    import raichu
+    from raichu.representations import (
+        ClusterRepresentation,
+        DomainRepresentation,
+        ModuleRepresentation,
+    )
+    from raichu.run_raichu import build_cluster
+    from raichu.antismash import load_antismash_gbk
+    from pikachu.general import structure_to_smiles
+
+    RAICHU_AVAILABLE = True
+except ImportError:
+    RAICHU_AVAILABLE = False
+
 logger = logging.getLogger("funsuite.step2")
 if not logger.handlers:
     handler = logging.StreamHandler()
@@ -1070,7 +1085,387 @@ class MasprRunner(BaseTierATool):
 
 
 # ==============================================================================
-# 6. STEP 2 STRUCTURE PREDICTOR ORCHESTRATOR
+# 6. RAICHU INTEGRATION (Reaction Analysis through Imaging of Chemical Units)
+# ==============================================================================
+
+
+class RaichuRunner(BaseTierATool):
+    """RAIChU runner for modular enzymatic assembly, tailoring, and structure prediction.
+
+    Translates collinear catalytic domain modules and predicted specificities into
+    stereochemically resolved chemical structures (SMILES), cyclic products, and
+    vector SVG pathway and product diagrams.
+    Reference: Terlouw et al., J. Cheminform. 2024, DOI: 10.1186/s13321-024-00898-x
+    """
+
+    SUBSTRATE_MAP: ClassVar[dict[str, str]] = {
+        "ala": "alanine",
+        "alanine": "alanine",
+        "arg": "arginine",
+        "arginine": "arginine",
+        "asn": "asparagine",
+        "asparagine": "asparagine",
+        "asp": "aspartic acid",
+        "aspartic acid": "aspartic acid",
+        "aspartate": "aspartic acid",
+        "cys": "cysteine",
+        "cysteine": "cysteine",
+        "gln": "glutamine",
+        "glutamine": "glutamine",
+        "glu": "glutamic acid",
+        "glutamic acid": "glutamic acid",
+        "glutamate": "glutamic acid",
+        "gly": "glycine",
+        "glycine": "glycine",
+        "his": "histidine",
+        "histidine": "histidine",
+        "ile": "isoleucine",
+        "isoleucine": "isoleucine",
+        "leu": "leucine",
+        "leucine": "leucine",
+        "lys": "lysine",
+        "lysine": "lysine",
+        "met": "methionine",
+        "methionine": "methionine",
+        "phe": "phenylalanine",
+        "phenylalanine": "phenylalanine",
+        "pro": "proline",
+        "proline": "proline",
+        "ser": "serine",
+        "serine": "serine",
+        "thr": "threonine",
+        "threonine": "threonine",
+        "trp": "tryptophan",
+        "tryptophan": "tryptophan",
+        "tyr": "tyrosine",
+        "tyrosine": "tyrosine",
+        "val": "valine",
+        "valine": "valine",
+        "orn": "ornithine",
+        "ornithine": "ornithine",
+        "3-ohleu": "3-hydroxyleucine",
+        "3-hydroxyleucine": "3-hydroxyleucine",
+        "ndodec": "2S-aminododecanoic acid",
+        "2s-aminododecanoic acid": "2S-aminododecanoic acid",
+        "pipecolic acid": "pipecolic acid",
+        "pip": "pipecolic acid",
+        "d-ala": "D-alanine",
+        "d-alanine": "D-alanine",
+        "d-leu": "D-leucine",
+        "d-leucine": "D-leucine",
+    }
+
+    @property
+    def name(self) -> str:
+        return "RAIChU"
+
+    @property
+    def version(self) -> str:
+        return "1.0.2"
+
+    def extract_features(self, bgc: ConsolidatedBGC) -> list[ADomainFeature]:
+        return []
+
+    def predict(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        precomputed_file: Path | str | None = None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        return domains
+
+    def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
+        return {}
+
+    @classmethod
+    def map_substrate(
+        cls, substrate: str | None, is_pks: bool = False, is_starter: bool = False
+    ) -> str:
+        """Map substrate name to RAIChU-compatible substrate name."""
+        if not substrate:
+            if is_pks:
+                return "ACETYL_COA" if is_starter else "MALONYL_COA"
+            return "alanine"
+
+        cleaned = str(substrate).strip().lower()
+        if is_pks:
+            if is_starter:
+                if "prop" in cleaned:
+                    return "PROPIONYL_COA"
+                if "isobut" in cleaned:
+                    return "ISOBUTYRYL_COA"
+                if "benz" in cleaned:
+                    return "BENZOYL_COA"
+                return "ACETYL_COA"
+            else:
+                if "methyl" in cleaned and "methoxy" not in cleaned:
+                    return "METHYLMALONYL_COA"
+                elif "methoxy" in cleaned:
+                    return "METHOXYMALONYL_COA"
+                elif "ethyl" in cleaned:
+                    return "ETHYLMALONYL_COA"
+                return "MALONYL_COA"
+
+        if cleaned in cls.SUBSTRATE_MAP:
+            return cls.SUBSTRATE_MAP[cleaned]
+        for k, v in cls.SUBSTRATE_MAP.items():
+            if k in cleaned:
+                return v
+        return "alanine"
+
+    @classmethod
+    def find_antismash_region_file(
+        cls, bgc: ConsolidatedBGC, antismash_dir: Path | str | None
+    ) -> Path | None:
+        """Locate corresponding antiSMASH region GenBank file for a consolidated BGC."""
+        if not antismash_dir:
+            return None
+        as_path = Path(antismash_dir).expanduser().resolve()
+        if not as_path.is_dir():
+            return None
+
+        scaffold = bgc.scaffold
+        candidates = list(as_path.glob(f"*{scaffold}*.region*.gbk"))
+        if not candidates:
+            base_scaffold = scaffold.split(".")[0]
+            candidates = list(as_path.glob(f"*{base_scaffold}*.region*.gbk"))
+
+        if not candidates:
+            return None
+
+        if len(candidates) == 1:
+            return candidates[0]
+
+        return candidates[0]
+
+    def build_synthetic_cluster(
+        self, bgc: ConsolidatedBGC, domains: list[ADomainFeature]
+    ) -> ClusterRepresentation | None:
+        """Build synthetic ClusterRepresentation directly from ordered catalytic domains."""
+        if not domains or not RAICHU_AVAILABLE:
+            return None
+
+        modules: list[ModuleRepresentation] = []
+        for i, dom in enumerate(domains):
+            is_first = i == 0
+            is_last = i == len(domains) - 1
+            gene = dom.gene_name or dom.locus_tag or f"gene_{i+1}"
+            dtype = dom.domain_type.upper()
+
+            if dtype == "A":
+                sub = self.map_substrate(dom.predicted_substrate, is_pks=False)
+                dom_reps: list[DomainRepresentation] = []
+                if not is_first:
+                    dom_reps.append(DomainRepresentation(gene, "C"))
+                dom_reps.append(DomainRepresentation(gene, "A"))
+                dom_reps.append(DomainRepresentation(gene, "PCP"))
+                if is_last:
+                    dom_reps.append(DomainRepresentation(gene, "TE"))
+                modules.append(ModuleRepresentation("NRPS", None, sub, dom_reps))
+
+            elif dtype == "AT":
+                dom_reps = []
+                if is_first:
+                    sub = self.map_substrate(
+                        dom.predicted_substrate, is_pks=True, is_starter=True
+                    )
+                    dom_reps.append(DomainRepresentation(gene, "AT"))
+                    dom_reps.append(DomainRepresentation(gene, "ACP"))
+                else:
+                    sub = self.map_substrate(
+                        dom.predicted_substrate, is_pks=True, is_starter=False
+                    )
+                    dom_reps.append(DomainRepresentation(gene, "KS"))
+                    dom_reps.append(DomainRepresentation(gene, "AT"))
+                    dom_reps.append(DomainRepresentation(gene, "ACP"))
+                if is_last:
+                    dom_reps.append(DomainRepresentation(gene, "TE"))
+                modules.append(ModuleRepresentation("PKS", "PKS_CIS", sub, dom_reps))
+
+        if not modules:
+            return None
+
+        return ClusterRepresentation(modules=modules)
+
+    def predict_structure(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        antismash_dir: Path | str | None = None,
+        output_svg_dir: Path | str | None = None,
+    ) -> dict[str, Any]:
+        """Synthesize chemical structure (SMILES) and render SVG diagrams using RAIChU."""
+        result: dict[str, Any] = {
+            "smiles": None,
+            "linear_smiles": None,
+            "cyclic_smiles": [],
+            "pathway_svg": None,
+            "product_svg": None,
+            "details": {},
+        }
+
+        if not RAICHU_AVAILABLE:
+            logger.debug(
+                "RAIChU package is not installed; skipping chemical structure synthesis."
+            )
+            return result
+
+        cluster_repr: ClusterRepresentation | None = None
+        source_mode = "synthetic"
+
+        # 1. Try antiSMASH region GenBank if available
+        as_region = self.find_antismash_region_file(bgc, antismash_dir)
+        if as_region and as_region.is_file():
+            try:
+                c_repr = load_antismash_gbk(str(as_region))
+                functional_mods = [
+                    m
+                    for m in c_repr.modules
+                    if any(
+                        d.type in ("A", "AT", "KS", "C", "PCP", "ACP", "TE", "TD")
+                        for d in m.domains
+                    )
+                ]
+                if functional_mods:
+                    a_doms = [d for d in domains if d.domain_type.upper() == "A"]
+                    at_doms = [d for d in domains if d.domain_type.upper() == "AT"]
+                    a_idx = 0
+                    at_idx = 0
+
+                    for i, m in enumerate(functional_mods):
+                        if m.type == "NRPS":
+                            if a_idx < len(a_doms):
+                                m.substrate = self.map_substrate(
+                                    a_doms[a_idx].predicted_substrate, is_pks=False
+                                )
+                                a_idx += 1
+                            else:
+                                m.substrate = "alanine"
+                        elif m.type == "PKS":
+                            is_starter = i == 0
+                            if at_idx < len(at_doms):
+                                m.substrate = self.map_substrate(
+                                    at_doms[at_idx].predicted_substrate,
+                                    is_pks=True,
+                                    is_starter=is_starter,
+                                )
+                                at_idx += 1
+                            else:
+                                m.substrate = (
+                                    "ACETYL_COA" if is_starter else "MALONYL_COA"
+                                )
+
+                    if not any(
+                        any(d.type in ("TE", "TD") for d in m.domains)
+                        for m in functional_mods
+                    ):
+                        last_gene = (
+                            functional_mods[-1].domains[0].gene_name or "term"
+                        )
+                        functional_mods[-1].domains.append(
+                            DomainRepresentation(last_gene, "TE")
+                        )
+
+                    c_repr.modules = functional_mods
+                    cluster_repr = c_repr
+                    source_mode = "antismash_region"
+            except Exception as exc:
+                logger.debug(
+                    "antiSMASH region parsing in RAIChU failed for %s (%s): %s; falling back to synthetic cluster",
+                    bgc.consolidated_id,
+                    as_region.name,
+                    exc,
+                )
+                cluster_repr = None
+
+        # 2. Fallback to synthetic cluster builder from ordered domains
+        if cluster_repr is None:
+            cluster_repr = self.build_synthetic_cluster(bgc, domains)
+            source_mode = "synthetic"
+
+        if cluster_repr is None or not cluster_repr.modules:
+            return result
+
+        # 3. Build RAIChU cluster, compute intermediates, tailoring, and cyclic products
+        try:
+            cluster = build_cluster(cluster_repr, strict=False)
+            cluster.compute_structures(compute_cyclic_products=True)
+            cluster.do_tailoring()
+
+            linear_mol = (
+                cluster.linear_product
+                if cluster.linear_product
+                else cluster.chain_intermediate
+            )
+            linear_smiles = (
+                structure_to_smiles(linear_mol) if linear_mol else None
+            )
+
+            cyclic_smiles: list[str] = []
+            if cluster.cyclic_products:
+                for cyclic_prod in cluster.cyclic_products:
+                    try:
+                        s = structure_to_smiles(cyclic_prod)
+                        if s and s not in cyclic_smiles:
+                            cyclic_smiles.append(s)
+                    except Exception:
+                        pass
+
+            primary_smiles = cyclic_smiles[0] if cyclic_smiles else linear_smiles
+
+            result["smiles"] = primary_smiles
+            result["linear_smiles"] = linear_smiles
+            result["cyclic_smiles"] = cyclic_smiles
+            result["details"] = {
+                "source_mode": source_mode,
+                "cyclisation_type": getattr(cluster, "cyclisation_type", None),
+                "modules_count": len(cluster.modules),
+                "cyclic_products_count": len(cluster.cyclic_products),
+            }
+
+            # 4. Generate SVG visualizations if output directory provided
+            if output_svg_dir:
+                svg_dir = Path(output_svg_dir).expanduser().resolve()
+                svg_dir.mkdir(parents=True, exist_ok=True)
+
+                p_svg = svg_dir / f"{bgc.consolidated_id}_raichu_pathway.svg"
+                try:
+                    cluster.draw_cluster(as_string=False, out_file=str(p_svg))
+                    if p_svg.is_file() and p_svg.stat().st_size > 0:
+                        result["pathway_svg"] = str(p_svg)
+                except Exception as exc:
+                    logger.debug(
+                        "Failed rendering pathway SVG for %s: %s",
+                        bgc.consolidated_id,
+                        exc,
+                    )
+
+                prod_svg = svg_dir / f"{bgc.consolidated_id}_raichu_product.svg"
+                try:
+                    cluster.draw_product(as_string=False, out_file=str(prod_svg))
+                    if prod_svg.is_file() and prod_svg.stat().st_size > 0:
+                        result["product_svg"] = str(prod_svg)
+                except Exception as exc:
+                    logger.debug(
+                        "Failed rendering product SVG for %s: %s",
+                        bgc.consolidated_id,
+                        exc,
+                    )
+
+        except Exception as exc:
+            logger.debug(
+                "RAIChU enzymatic structure computation failed for %s: %s",
+                bgc.consolidated_id,
+                exc,
+            )
+            result["details"]["error"] = str(exc)
+
+        return result
+
+
+# ==============================================================================
+# 7. STEP 2 STRUCTURE PREDICTOR ORCHESTRATOR
 # ==============================================================================
 
 
@@ -1084,7 +1479,9 @@ class Step2StructurePredictor:
 
     def __init__(self, tools: Sequence[BaseTierATool] | None = None) -> None:
         """Initialize Step 2 Structure Predictor."""
-        self._tools: list[BaseTierATool] = list(tools) if tools else [MasprRunner()]
+        self._tools: list[BaseTierATool] = (
+            list(tools) if tools else [MasprRunner(), RaichuRunner()]
+        )
 
     def register_tool(self, tool: BaseTierATool) -> None:
         """Register a new Tier A structure prediction tool plugin."""
@@ -1102,6 +1499,9 @@ class Step2StructurePredictor:
         maspr_file: Path | str | None = None,
         engine: str = "ensemble",
         antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        antismash_dir: Path | str | None = None,
+        output_svg_dir: Path | str | None = None,
+        skip_raichu: bool = False,
         **kwargs: Any,
     ) -> TierAStructurePrediction:
         """Process a single consolidated BGC through Step 2 structure prediction.
@@ -1109,8 +1509,11 @@ class Step2StructurePredictor:
         Args:
             bgc: The ConsolidatedBGC instance to evaluate.
             maspr_file: Optional pre-generated MASPR prediction output file.
-            engine: Prediction engine ('ensemble', 'maspr', 'antismash').
+            engine: Prediction engine ('ensemble', 'maspr', 'antismash', 'raichu').
             antismash_data: Harvested antiSMASH catalytic domains.
+            antismash_dir: Optional antiSMASH directory for region GBK extraction.
+            output_svg_dir: Optional destination directory for RAIChU SVG diagrams.
+            skip_raichu: Whether to skip chemical structure synthesis and SVG rendering.
             **kwargs: Extra arguments forwarded to tool prediction methods.
 
         Returns:
@@ -1164,13 +1567,21 @@ class Step2StructurePredictor:
 
         # Execute prediction / transformation pipeline across all registered tools
         for tool in self._tools:
-            all_catalytic_domains = tool.predict(
-                bgc=bgc,
-                domains=all_catalytic_domains,
-                precomputed_file=maspr_file if isinstance(tool, MasprRunner) else None,
-                engine=engine,
-                **kwargs,
-            )
+            if isinstance(tool, MasprRunner):
+                all_catalytic_domains = tool.predict(
+                    bgc=bgc,
+                    domains=all_catalytic_domains,
+                    precomputed_file=maspr_file,
+                    engine=engine,
+                    **kwargs,
+                )
+            elif not isinstance(tool, RaichuRunner):
+                all_catalytic_domains = tool.predict(
+                    bgc=bgc,
+                    domains=all_catalytic_domains,
+                    precomputed_file=maspr_file,
+                    **kwargs,
+                )
 
         # Ensure all domains remain collinearly sorted by genomic start position
         all_catalytic_domains.sort(key=lambda d: d.start)
@@ -1183,6 +1594,30 @@ class Step2StructurePredictor:
             and dom.predicted_substrate not in {"Unknown", "Unassigned", "X"}
         ]
 
+        # 4. Synthesize chemical structure and SVG diagrams with RAIChU
+        predicted_smiles: str | None = None
+        cyclic_smiles_list: list[str] = []
+        pathway_svg_path: str | None = None
+        product_svg_path: str | None = None
+        raichu_details: dict[str, Any] = {}
+
+        if not skip_raichu and engine in ("ensemble", "raichu"):
+            raichu_runner = next(
+                (t for t in self._tools if isinstance(t, RaichuRunner)),
+                RaichuRunner(),
+            )
+            raichu_res = raichu_runner.predict_structure(
+                bgc=bgc,
+                domains=all_catalytic_domains,
+                antismash_dir=antismash_dir,
+                output_svg_dir=output_svg_dir,
+            )
+            predicted_smiles = raichu_res.get("smiles")
+            cyclic_smiles_list = raichu_res.get("cyclic_smiles", [])
+            pathway_svg_path = raichu_res.get("pathway_svg")
+            product_svg_path = raichu_res.get("product_svg")
+            raichu_details = raichu_res.get("details", {})
+
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
@@ -1190,11 +1625,17 @@ class Step2StructurePredictor:
             status=status,
             a_domains=all_catalytic_domains,
             predicted_monomer_sequence=monomers,
+            predicted_structure_smiles=predicted_smiles,
+            predicted_structure_cyclic_smiles=cyclic_smiles_list,
+            raichu_pathway_svg=pathway_svg_path,
+            raichu_product_svg=product_svg_path,
+            raichu_details=raichu_details,
             metadata={
                 "tools_executed": [t.name for t in self._tools],
                 "engine": engine,
                 "total_domains_detected": len(all_catalytic_domains),
                 "total_monomers_predicted": len(monomers),
+                "raichu_smiles": predicted_smiles,
             },
         )
         bgc.structure_prediction = prediction
@@ -1288,6 +1729,8 @@ class Step2StructurePredictor:
         output_tsv_path: Path | str | None = None,
         engine: str = "ensemble",
         antismash_dir: Path | str | None = None,
+        output_svg_dir: Path | str | None = None,
+        skip_raichu: bool = False,
         **kwargs: Any,
     ) -> Step2StructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
@@ -1297,8 +1740,10 @@ class Step2StructurePredictor:
             output_path: Optional destination path for output JSON report.
             maspr_file: Optional path to pre-generated MASPR output file.
             output_tsv_path: Optional destination path for maspr_predictions.tsv.
-            engine: Prediction engine mode ('ensemble', 'maspr', 'antismash').
+            engine: Prediction engine mode ('ensemble', 'maspr', 'antismash', 'raichu').
             antismash_dir: Optional path to antiSMASH directory. Auto-detected if omitted.
+            output_svg_dir: Optional destination directory for RAIChU SVG diagrams.
+            skip_raichu: Whether to skip chemical structure synthesis and SVG rendering.
             **kwargs: Extra parameters.
 
         Returns:
@@ -1321,6 +1766,21 @@ class Step2StructurePredictor:
 
         antismash_data = AntiSmashHarvester.harvest_domains(antismash_dir)
 
+        # Resolve output SVG directory for RAIChU diagrams
+        svg_target: Path | None = None
+        if not skip_raichu:
+            if output_svg_dir:
+                svg_target = Path(output_svg_dir).expanduser().resolve()
+            elif output_path:
+                svg_target = Path(output_path).expanduser().resolve().parent / "raichu"
+            else:
+                sample_dir = (
+                    in_p.parent.parent
+                    if in_p.parent.name == "consolidated"
+                    else in_p.parent
+                )
+                svg_target = sample_dir / "structures" / "raichu"
+
         logger.info("Ingesting Step 1 database: %s", in_p)
         with open(in_p, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
@@ -1337,6 +1797,9 @@ class Step2StructurePredictor:
                 maspr_file=maspr_file,
                 engine=engine,
                 antismash_data=antismash_data,
+                antismash_dir=antismash_dir,
+                output_svg_dir=svg_target,
+                skip_raichu=skip_raichu,
                 **kwargs,
             )
             predictions.append(pred)
@@ -1358,6 +1821,10 @@ class Step2StructurePredictor:
         if tsv_target:
             self.export_maspr_tsv(predictions, tsv_target)
 
+        raichu_smiles_count = sum(
+            1 for p in predictions if p.predicted_structure_smiles
+        )
+
         step2_report = Step2StructureReport(
             sample_id=report.sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
@@ -1372,6 +1839,8 @@ class Step2StructurePredictor:
                 "antismash_dir": str(antismash_dir) if antismash_dir else None,
                 "tools": [f"{t.name} ({t.version})" for t in self._tools],
                 "maspr_tsv": str(tsv_target) if tsv_target else None,
+                "raichu_structures_predicted": raichu_smiles_count,
+                "raichu_svg_dir": str(svg_target) if svg_target else None,
             },
         )
 

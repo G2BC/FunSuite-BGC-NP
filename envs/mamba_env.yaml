@@ -33,3 +33,6 @@ dependencies:
       - fair-esm>=2.0.0
       - tensorflow
       - funbgcex>=1.0.1
+      - pikachu-chem>=1.1.6
+      - timeout-decorator>=0.5.0
+      - raichu>=1.0.2

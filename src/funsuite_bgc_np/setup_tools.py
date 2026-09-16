@@ -47,7 +47,7 @@ def install_missing_packages(
         reporter.initialization(msg)
     else:
         print(f"  ➜ {msg}")
-    general_pkgs = [p for p in packages if p.lower() != "funbgcex"]
+    general_pkgs = [p for p in packages if p.lower() not in {"funbgcex", "raichu"}]
     if general_pkgs:
         subprocess.run(
             [sys.executable, "-m", "pip", "install", *general_pkgs], check=True
@@ -55,6 +55,22 @@ def install_missing_packages(
     if any(p.lower() == "funbgcex" for p in packages):
         subprocess.run(
             [sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"],
+            check=True,
+        )
+    if any(p.lower() == "raichu" for p in packages):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "pikachu-chem>=1.1.6",
+                "timeout-decorator>=0.5.0",
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--no-deps", "raichu"],
             check=True,
         )
 
@@ -374,6 +390,21 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["ready"] = False
             status["errors"].append(f"ESM-2 model weights missing at {esm2_pt}. Run 'funsuite setup' during installation.")
 
+    elif name in ("raichu", "structure"):
+        raichu_modules = {
+            "raichu": "raichu",
+            "pikachu": "pikachu-chem",
+            "timeout_decorator": "timeout-decorator",
+        }
+        for mod, pkg in raichu_modules.items():
+            present = importlib.util.find_spec(mod) is not None
+            status["packages"][pkg] = present
+            if not present:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
+                )
+
     return status
 
 
@@ -490,6 +521,8 @@ def setup_all_tools(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "maspr",
+        "raichu",
     ]
 
     # 1. Check and optionally install missing Python packages
@@ -572,6 +605,8 @@ def preflight_check_tools(
         "bigscape",
         "mibig_blast",
         "maspr",
+        "raichu",
+        "structure",
     }
     for tool in sorted(tool_set):
         if tool.lower() in known:

@@ -99,6 +99,11 @@ class TierAStructurePrediction(BaseModel):
     )
     a_domains: list[ADomainFeature] = Field(default_factory=list)
     predicted_monomer_sequence: list[str] = Field(default_factory=list)
+    predicted_structure_smiles: str | None = None
+    predicted_structure_cyclic_smiles: list[str] = Field(default_factory=list)
+    raichu_pathway_svg: str | None = None
+    raichu_product_svg: str | None = None
+    raichu_details: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

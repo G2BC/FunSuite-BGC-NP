@@ -76,7 +76,7 @@ FunSuite-BGC-NP/
 │       ├── bigscape.py                # BiG-SCAPE 2 candidate BGC GCF family clustering
 │       ├── mibig_blast.py             # antiSMASH KnownClusterBlast MIBiG similarity scoring
 │       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
-│       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR)
+│       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR, RAIChU)
 │       ├── step3_chemical_classifier.py # Step 3: Chemical Classifier (ClassyFire, NPClassifier, MIBiG)
 │       └── step4_bioactivity_properties.py # Step 4: Bioactivity & Properties (ADMET, QED, Propensities)
 ├── tests/
@@ -100,7 +100,7 @@ FunSuite-BGC-NP/
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
 | **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
-| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids), harvest A/AT domain specificities & signatures, run native MASPR ESM-2 deep learning, and assemble collinear monomer chains. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2` |
+| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids), harvest A/AT domain specificities & signatures, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Enzymatic assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2` |
 | **Step 3 - Chemical Classification** | Classify chemical structures into hierarchical taxonomies (ClassyFire, NPClassifier, MIBiG secondary metabolite categories) from predicted SMILES and chemical scaffolds. | • **ClassyFire Taxonomy** (Kingdom, Superclass, Class, Subclass)<br>• **NPClassifier Ontology** (Pathways, Superclasses, Classes)<br>• **MIBiG Ontology Mapping** (Polyketide, NRP, Terpene, Alkaloid, Saccharide) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3` |
 | **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
@@ -388,16 +388,23 @@ npm run build
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 
-### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, MASPR & antiSMASH)
+### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, MASPR & RAIChU)
 
 ```bash
-# Route consolidated BGCs through the Tractability Gate and predict chemical structures (Ensemble mode)
+# Route consolidated BGCs through the Tractability Gate, predict specificities, synthesize SMILES, and render SVG diagrams (Ensemble mode)
 funsuite structure results/GCA_014839625.1
 
-# Select specific prediction engine (ensemble, maspr, antismash):
+# Select specific prediction engine (ensemble, maspr, antismash, raichu):
 funsuite structure results/GCA_014839625.1 --engine ensemble
 funsuite structure results/GCA_014839625.1 --engine maspr
 funsuite structure results/GCA_014839625.1 --engine antismash
+funsuite structure results/GCA_014839625.1 --engine raichu
+
+# Skip RAIChU chemical structure synthesis / SVG rendering:
+funsuite structure results/GCA_014839625.1 --skip-raichu
+
+# Custom SVG directory for RAIChU pathway and product diagrams:
+funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/figures/raichu
 
 # With pre-computed MASPR A-domain specificity output:
 funsuite structure results/GCA_014839625.1 --maspr-output path/to/maspr_predictions.tsv
@@ -648,16 +655,19 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 
 ## Step 2 Tools: Chemical Structure Prediction
 
-### Tractability Gate & Collinear Assembly
-The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) into deterministic chemical monomer assemblies.
-- **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and sliced cluster GenBank files (`clusters/*.gbk`).
+### Tractability Gate, MASPR & RAIChU Chemoinformatics
+The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) into deterministic chemical monomer assemblies, 2D stereochemically resolved SMILES, and vector diagrams.
+- **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and regional GenBank files (`antismash/*.region*.gbk`).
 - **Engines**:
-  - `MASPR`: Native PyTorch ESM-2 deep learning predicting NRPS A-domain substrate specificities with calibrated confidence scores.
+  - `MASPR`: Native PyTorch ESM-2 deep learning predicting NRPS A-domain substrate specificities with calibrated confidence scores and curated reference library.
   - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
-  - `Ensemble`: Consensus reconciliation between MASPR and antiSMASH predictions.
+  - `RAIChU`: Translates collinear catalytic domain modules into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and thioesterase macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
+  - `Ensemble`: Collaborative consensus reconciliation across MASPR, antiSMASH, and RAIChU.
 - **Outputs**:
-  - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, and predicted SMILES.
-  - `maspr_predictions.tsv`: Tabular report of all detected A-domains, predicted substrates, and confidence scores.
+  - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, synthesized SMILES, cyclic product SMILES, and SVG paths.
+  - `maspr_predictions.tsv`: Tabular report of all detected catalytic domains (A and AT), predicted substrates, Stachelhaus codes, and confidence scores.
+  - `structures/raichu/*_raichu_pathway.svg`: Visual schematic of multi-modular enzymatic assembly lines.
+  - `structures/raichu/*_raichu_product.svg`: Publication-ready 2D chemical structure diagrams.
 
 ## Step 3 Tools: Chemical Classification
 

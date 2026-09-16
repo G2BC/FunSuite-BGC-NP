@@ -176,6 +176,11 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `status` | `string` | Yes | `"Eligible - Processed"` or `"Bypassed - Non-tractable assembly line"`. |
 | `a_domains` | `list[ADomainFeature]` | Yes | Ordered array of catalytic (A and AT) domains isolated from cluster genes. |
 | `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["Malonyl-CoA", "Phe"]`). |
+| `predicted_structure_smiles` | `string \| null` | No | Primary stereochemically resolved chemical structure (SMILES) synthesized by RAIChU. |
+| `predicted_structure_cyclic_smiles` | `list[string]` | No | Candidate cyclic structures (SMILES) resulting from enzymatic cyclization reactions. |
+| `raichu_pathway_svg` | `string \| null` | No | Absolute or relative path to the rendered RAIChU enzymatic pathway SVG diagram. |
+| `raichu_product_svg` | `string \| null` | No | Absolute or relative path to the rendered RAIChU 2D chemical product SVG diagram. |
+| `raichu_details` | `dict[string, any]` | No | RAIChU chemoinformatics metadata (modules count, source mode, cyclisation type). |
 | `metadata` | `dict[string, any]` | No | Provenance, tools executed, and gate diagnostics. |
 
 ### C. Top-Level Entity: `Step2StructureReport`

@@ -28,6 +28,7 @@ from funsuite_bgc_np.step2_structure_predictor import (
     BaseTierATool,
     MasprDeepLearningEngine,
     MasprRunner,
+    RaichuRunner,
     Step2StructurePredictor,
     TractabilityGate,
 )
@@ -416,11 +417,11 @@ class TestStrategyPatternExtensibility:
     def test_plugin_registration(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Verify dynamic tool registration and collaborative pipeline execution."""
         predictor = Step2StructurePredictor()
-        assert len(predictor.registered_tools) == 1  # MASPR by default
+        assert len(predictor.registered_tools) == 2  # MASPR and RAIChU by default
 
-        raichu = self.MockRaichuTailoringRunner()
-        predictor.register_tool(raichu)
-        assert len(predictor.registered_tools) == 2
+        mock_tool = self.MockRaichuTailoringRunner()
+        predictor.register_tool(mock_tool)
+        assert len(predictor.registered_tools) == 3
 
         pred = predictor.predict_bgc(mock_nrps_bgc)
         assert "MASPR" in pred.metadata["tools_executed"]
@@ -528,7 +529,7 @@ class TestStep2CliIntegration:
         args = parser.parse_args(["structure", "results/GCA_014839625.1"])
         assert args.command == "structure"
         assert args.sample_dir_or_json == "results/GCA_014839625.1"
-        assert args.tools == "maspr"
+        assert args.tools == "maspr,raichu"
 
     def test_cli_structure_parser_flags(self):
         parser = build_parser()
@@ -716,4 +717,173 @@ class TestMasprDeepLearningEngine:
         ])
         assert args.engine == "maspr"
         assert args.antismash_dir == "results/sample/antismash"
+
+
+class TestRaichuRunner:
+    """Tests for RAIChU enzymatic synthesis and chemical structure prediction."""
+
+    def test_substrate_mapping_amino_acids(self):
+        runner = RaichuRunner()
+        assert runner.map_substrate("ala") == "alanine"
+        assert runner.map_substrate("Leu") == "leucine"
+        assert runner.map_substrate("valine") == "valine"
+        assert runner.map_substrate("3-ohleu") == "3-hydroxyleucine"
+        assert runner.map_substrate("orn") == "ornithine"
+        assert runner.map_substrate("pipecolic acid") == "pipecolic acid"
+        assert runner.map_substrate("unknown_foo") == "alanine"
+
+    def test_substrate_mapping_pks_extenders(self):
+        runner = RaichuRunner()
+        # Starters
+        assert runner.map_substrate("acetyl", is_pks=True, is_starter=True) == "ACETYL_COA"
+        assert runner.map_substrate("propionyl", is_pks=True, is_starter=True) == "PROPIONYL_COA"
+        assert runner.map_substrate("isobutyryl", is_pks=True, is_starter=True) == "ISOBUTYRYL_COA"
+        # Extenders
+        assert runner.map_substrate("malonyl-coa", is_pks=True, is_starter=False) == "MALONYL_COA"
+        assert runner.map_substrate("methylmalonyl-coa", is_pks=True, is_starter=False) == "METHYLMALONYL_COA"
+        assert runner.map_substrate("ethylmalonyl-coa", is_pks=True, is_starter=False) == "ETHYLMALONYL_COA"
+
+    def test_build_synthetic_cluster_nrps(self, mock_nrps_bgc: ConsolidatedBGC):
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="GENE_1",
+                domain_id="d1",
+                domain_type="A",
+                start=100,
+                end=500,
+                strand=1,
+                predicted_substrate="Val",
+            ),
+            ADomainFeature(
+                locus_tag="GENE_2",
+                domain_id="d2",
+                domain_type="A",
+                start=600,
+                end=1000,
+                strand=1,
+                predicted_substrate="Leu",
+            ),
+        ]
+        cluster = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
+        assert cluster is not None
+        assert len(cluster.modules) == 2
+        # First module has A and PCP
+        mod1_types = [d.type for d in cluster.modules[0].domains]
+        assert "A" in mod1_types
+        assert "PCP" in mod1_types
+        assert cluster.modules[0].substrate == "valine"
+
+        # Second module has C, A, PCP, TE
+        mod2_types = [d.type for d in cluster.modules[1].domains]
+        assert "C" in mod2_types
+        assert "A" in mod2_types
+        assert "PCP" in mod2_types
+        assert "TE" in mod2_types
+        assert cluster.modules[1].substrate == "leucine"
+
+    def test_build_synthetic_cluster_pks(self, mock_nrps_bgc: ConsolidatedBGC):
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="PKS_1",
+                domain_id="at1",
+                domain_type="AT",
+                start=100,
+                end=500,
+                strand=1,
+                predicted_substrate="acetyl",
+            ),
+            ADomainFeature(
+                locus_tag="PKS_1",
+                domain_id="at2",
+                domain_type="AT",
+                start=600,
+                end=1000,
+                strand=1,
+                predicted_substrate="malonyl",
+            ),
+        ]
+        cluster = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
+        assert cluster is not None
+        assert len(cluster.modules) == 2
+        assert cluster.modules[0].substrate == "ACETYL_COA"
+        assert cluster.modules[1].substrate == "MALONYL_COA"
+        assert any(d.type == "TE" for d in cluster.modules[1].domains)
+
+    def test_nrps_structure_and_svg_prediction(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="GENE_1",
+                domain_id="d1",
+                domain_type="A",
+                start=100,
+                end=500,
+                strand=1,
+                predicted_substrate="alanine",
+            ),
+            ADomainFeature(
+                locus_tag="GENE_2",
+                domain_id="d2",
+                domain_type="A",
+                start=600,
+                end=1000,
+                strand=1,
+                predicted_substrate="alanine",
+            ),
+        ]
+        svg_dir = tmp_path / "raichu_svgs"
+        res = runner.predict_structure(mock_nrps_bgc, domains, output_svg_dir=svg_dir)
+
+        # Assert SMILES output
+        assert res["smiles"] is not None
+        assert isinstance(res["smiles"], str)
+        assert len(res["smiles"]) > 0
+
+        # Assert SVG output
+        assert res["pathway_svg"] is not None
+        assert Path(res["pathway_svg"]).is_file()
+        pathway_content = Path(res["pathway_svg"]).read_text(encoding="utf-8")
+        assert "<svg" in pathway_content
+
+        assert res["product_svg"] is not None
+        assert Path(res["product_svg"]).is_file()
+        product_content = Path(res["product_svg"]).read_text(encoding="utf-8")
+        assert "<svg" in product_content
+
+    def test_step2_ensemble_orchestrator_with_raichu(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        predictor = Step2StructurePredictor()
+        svg_dir = tmp_path / "svgs"
+        pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir)
+
+        assert pred.tractability_tier == "Tier A"
+        assert pred.predicted_structure_smiles is not None
+        assert pred.raichu_pathway_svg is not None
+        assert Path(pred.raichu_pathway_svg).is_file()
+
+    def test_skip_raichu_flag(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        predictor = Step2StructurePredictor()
+        svg_dir = tmp_path / "svgs_skipped"
+        pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir, skip_raichu=True)
+
+        assert pred.tractability_tier == "Tier A"
+        assert pred.predicted_structure_smiles is None
+        assert pred.raichu_pathway_svg is None
+        assert not svg_dir.exists()
+
+    def test_cli_flags_raichu(self):
+        parser = build_parser()
+        args = parser.parse_args([
+            "structure",
+            "results/sample",
+            "--engine",
+            "raichu",
+            "--skip-raichu",
+            "--svg-dir",
+            "custom/svg/dir",
+        ])
+        assert args.engine == "raichu"
+        assert args.skip_raichu is True
+        assert args.svg_dir == "custom/svg/dir"
 

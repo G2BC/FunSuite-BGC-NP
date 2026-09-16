@@ -817,9 +817,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     structure_parser.add_argument(
         "--engine",
-        choices=["ensemble", "maspr", "antismash"],
+        choices=["ensemble", "maspr", "antismash", "raichu"],
         default="ensemble",
-        help="Prediction engine: 'ensemble' (MASPR deep learning + antiSMASH [default]), 'maspr' (MASPR neural/signature inference), or 'antismash' (antiSMASH NRPS/PKS predictors).",
+        help="Prediction engine: 'ensemble' (MASPR + antiSMASH + RAIChU [default]), 'maspr' (MASPR neural/signature inference), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
     )
     structure_parser.add_argument(
         "--antismash-dir",
@@ -828,9 +828,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Custom path to directory containing antiSMASH outputs (*_genomic.json, *.gbk). Defaults to <sample_dir>/antismash.",
     )
     structure_parser.add_argument(
+        "--svg-dir",
+        dest="svg_dir",
+        default=None,
+        help="Custom output directory for RAIChU pathway and product SVG diagrams (defaults to <structures_dir>/raichu).",
+    )
+    structure_parser.add_argument(
+        "--skip-raichu",
+        action="store_true",
+        default=False,
+        help="Skip chemical structure synthesis and SVG diagram rendering with RAIChU.",
+    )
+    structure_parser.add_argument(
         "--tools",
-        default="maspr",
-        help="Comma-separated Tier A engines to execute (default: 'maspr').",
+        default="maspr,raichu",
+        help="Comma-separated Tier A engines to execute (default: 'maspr,raichu').",
     )
     structure_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1559,11 +1571,14 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A / MASPR)")
+        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A: MASPR & RAIChU)")
         reporter.progress(
             f"Evaluating Tractability Gate & predicting structures for {consolidated_json.name}...",
             log_file=log,
         )
+
+        skip_raichu = getattr(args, "skip_raichu", False)
+        svg_dir = getattr(args, "svg_dir", None)
 
         predictor = Step2StructurePredictor()
         report = predictor.process_sample(
@@ -1573,6 +1588,8 @@ def main(argv: list[str] | None = None) -> int:
             output_tsv_path=tsv_p,
             engine=getattr(args, "engine", "ensemble"),
             antismash_dir=getattr(args, "antismash_dir", None),
+            output_svg_dir=svg_dir,
+            skip_raichu=skip_raichu,
         )
 
         reporter.progress(
@@ -1580,15 +1597,21 @@ def main(argv: list[str] | None = None) -> int:
             f"{report.tier_a_eligible_count} routed to Tier A, {report.tier_a_bypassed_count} bypassed.",
             log_file=log,
         )
+        raichu_count = sum(1 for p in report.predictions if p.predicted_structure_smiles)
+        if raichu_count:
+            reporter.progress(
+                f"RAIChU synthesized {raichu_count} chemical structure(s) (SMILES and SVG diagrams).",
+                log_file=log,
+            )
         reporter.progress(
-            f"Delivered MASPR predictions TSV: {tsv_p.name}",
+            f"Delivered catalytic domain predictions TSV: {tsv_p.name}",
             log_file=log,
         )
         reporter.complete_tool(
             2,
             1,
             1,
-            "Structure Prediction (Tier A / MASPR)",
+            "Structure Prediction (Tier A: MASPR & RAIChU)",
             details=f"{out_p.name}, {tsv_p.name}",
         )
         reporter.complete_step(2)

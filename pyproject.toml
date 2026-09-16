@@ -29,6 +29,8 @@ dependencies = [
   "plotly>=5.18.0",
   "natsort>=8.4",
   "pydantic>=2.0",
+  "pikachu-chem>=1.1.1",
+  "timeout-decorator>=0.5.0",
 ]
 
 [project.optional-dependencies]

@@ -27,12 +27,16 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
 │ • MASPR (A-Domain Specificity & ESM-2)   │                   │
 │ • AntiSmashHarvester (A & AT Specificity)│                   │
 │ • Hybrid Collinear Monomer Assembler     │                   │
-│ • RAIChU (Tailoring - future)            │                   │
+│ • RAIChU (Enzymatic Assembly & Synthesis)│                   │
 └────────────────────┬─────────────────────┘                   │
                      │                                         │
                      ▼                                         ▼
        predicted_monomer_sequence               status: "Bypassed - Non-tractable
   ["Malonyl-CoA", "Phe", "Methylmalonyl-CoA"]           assembly line"
+                     │                                         │
+                     ▼                                         │
+       predicted_structure_smiles                              │
+       (SMILES, Cyclic SMILES, SVG Diagrams)                   │
                      │                                         │
                      └────────────────┬────────────────────────┘
                                       │
@@ -40,6 +44,7 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
                          [Step2StructureReport]
                          step2_predictions.json
                          maspr_predictions.tsv
+                         structures/raichu/*.svg
 ```
 
 ---
@@ -131,7 +136,18 @@ Step 2 integrates both native deep-learning prediction and antiSMASH heuristic h
 2. Local ESM-2 Model Execution: Uses the locally installed `esm2_t30_150M_UR50D` transformer checkpoint (`~/.cache/torch/hub/checkpoints/esm2_t30_150M_UR50D.pt`), fully pre-downloaded during installation with zero runtime network requests.
 3. Specificity Classification: Computes signature similarity and ESM-2 sequence embeddings to assign high-confidence substrate calls when antiSMASH predictions are unassigned or discordant.
 
-### 4.3 Tabular TSV Deliverable (`maspr_predictions.tsv`)
+### 4.3 RAIChU Chemoinformatics & Structure Synthesis Engine (`RaichuRunner`)
+Integrated directly into Step 2 via `RaichuRunner`, **RAIChU** (Reaction Assessment by In Silico Chemical Understanding; *J. Cheminform.* 2024, [DOI: 10.1186/s13321-024-00898-x](https://doi.org/10.1186/s13321-024-00898-x)) translates predicted catalytic monomer sequences and enzymatic architectures into stereochemically resolved 2D chemical structures (SMILES) and vector diagrams:
+1. **Substrate Normalization**: Seamlessly maps amino acid substrates (including non-proteinogenics such as `3-hydroxyleucine`, `ornithine`, `pipecolic acid`, `2S-aminododecanoic acid`) and polyketide acyl units (`acetyl`, `malonyl`, `methylmalonyl`, `methoxymalonyl`, `propionyl`, `isobutyryl`, `benzoyl`) into RAIChU's internal chemical library.
+2. **Dual Representation Builder**:
+   - **AntiSMASH GenBank Region Parser**: Directly extracts full modular multi-enzyme pathways (`load_antismash_gbk`) from region GenBank files when available, preserving condensation, epimerization, methylation, and ketoreductase domain topologies.
+   - **Synthetic Cluster Fallback**: When GenBank files are missing or incomplete, builds synthetic collinear `ClusterRepresentation` objects composed of functional modules (`C-A-PCP-TE` for NRPS, `KS-AT-ACP-TE` for PKS), ensuring every assembly line terminates with a release domain (`TE` / `TD`).
+3. **Enzymatic Assembly & Release Reactions**: Simulates chain elongation, tailoring reactions, thioesterase-mediated macrocyclization (e.g. diketopiperazines, cyclic peptides, macrolactones), and hydrolysis.
+4. **Publication-Ready Vector Diagrams**: Automatically renders publication-quality SVG diagrams into `<sample_dir>/structures/raichu/`:
+   - `*_raichu_pathway.svg`: Visual schematic of the multi-modular enzymatic assembly line with domain architecture and substrate loadings.
+   - `*_raichu_product.svg`: 2D chemical structure diagram of the synthesized natural product scaffold.
+
+### 4.4 Tabular TSV Deliverable (`maspr_predictions.tsv`)
 On every execution of `funsuite structure`, the pipeline automatically exports `maspr_predictions.tsv` directly into `<sample_dir>/structures/`:
 - Contains one row per detected A or AT domain across all Tier A eligible clusters.
 - Columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand`, `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`.
@@ -143,9 +159,9 @@ On every execution of `funsuite structure`, the pipeline automatically exports `
 FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
 
 ### 5.1 Standard Execution (Recommended: Ensemble Mode)
-To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A and AT domains), and execute native MASPR deep learning:
+To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A and AT domains), execute MASPR deep learning, and synthesize chemical structures and SVG diagrams via RAIChU:
 ```bash
-# Pass the sample directory directly (automatically resolves consolidated JSON and antiSMASH directory)
+# Pass the sample directory directly (automatically resolves consolidated JSON, antiSMASH, and outputs)
 funsuite structure results/GCA_014839625.1
 ```
 
@@ -157,10 +173,11 @@ funsuite structure results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.j
 ```
 
 ### 5.2 Specificity Engine Selection
-FunSuite-BGC-NP supports three engine modes via `--engine`:
-- `--engine ensemble` (Default): Combines antiSMASH NRPSPredictor / PKSPredictor with native MASPR deep learning and Stachelhaus signature matching. High-confidence calls from both tools form an ensemble consensus.
-- `--engine maspr`: Runs pure native MASPR deep-learning classification using local ESM-2 transformer embeddings and the 894-reference benchmark library.
+FunSuite-BGC-NP supports four engine modes via `--engine`:
+- `--engine ensemble` (Default): Combines antiSMASH NRPSPredictor / PKSPredictor with native MASPR deep learning, Stachelhaus signature matching, and RAIChU chemical synthesis.
+- `--engine maspr`: Runs pure native MASPR deep-learning classification using local ESM-2 transformer embeddings and the reference benchmark library.
 - `--engine antismash`: Extracts catalytic domain specificities strictly from Step 1 antiSMASH annotation files (`*.genomic.json` and `*.genomic.gbk`).
+- `--engine raichu`: Focuses strictly on RAIChU enzymatic assembly and chemical structure generation.
 
 ```bash
 # Force pure MASPR deep-learning mode
@@ -170,7 +187,19 @@ funsuite structure results/GCA_014839625.1 --engine maspr
 funsuite structure results/GCA_014839625.1 --engine antismash
 ```
 
-### 5.3 Execution with External MASPR Specificity Output
+### 5.3 RAIChU Customization Options
+- `--skip-raichu`: Skip chemical structure synthesis (SMILES) and SVG diagram generation (useful for high-throughput specificity screening).
+- `--svg-dir <path>`: Specify a custom directory for pathway and product SVG vector diagrams (defaults to `<sample_dir>/structures/raichu`).
+
+```bash
+# Skip SVG diagram generation and chemical synthesis
+funsuite structure results/GCA_014839625.1 --skip-raichu
+
+# Save SVGs to a custom directory
+funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/figures/svg
+```
+
+### 5.4 Execution with External MASPR Specificity Output
 To map pre-computed MASPR specificity predictions (TSV, CSV, or JSON) onto the assembly lines:
 ```bash
 funsuite structure results/GCA_014839625.1 \
@@ -179,7 +208,7 @@ funsuite structure results/GCA_014839625.1 \
 
 *Note: Command aliases `funsuite predict-structure` and `funsuite step2` are also supported.*
 
-### 5.4 Programmatic Python API
+### 5.5 Programmatic Python API
 ```python
 from pathlib import Path
 from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
@@ -189,11 +218,20 @@ report = predictor.process_sample(
     input_path=Path("results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json"),
     output_path=Path("results/GCA_014839625.1/structures/step2_predictions.json"),
     antismash_dir=Path("results/GCA_014839625.1/antismash"),
+    output_svg_dir=Path("results/GCA_014839625.1/structures/raichu"),
     engine="ensemble",
+    skip_raichu=False,
 )
 
 print(f"Total BGCs: {report.total_bgcs}")
 print(f"Tier A Eligible: {report.tier_a_eligible_count}")
 print(f"Bypassed: {report.tier_a_bypassed_count}")
+
+# Inspect predicted SMILES structures
+for pred in report.predictions:
+    if pred.predicted_structure_smiles:
+        print(f"[{pred.bgc_id}] SMILES: {pred.predicted_structure_smiles}")
+        print(f"  Pathway SVG: {pred.raichu_pathway_svg}")
+        print(f"  Product SVG: {pred.raichu_product_svg}")
 ```
 
