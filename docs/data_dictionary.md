@@ -181,6 +181,7 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `raichu_pathway_svg` | `string \| null` | No | Absolute or relative path to the rendered RAIChU enzymatic pathway SVG diagram. |
 | `raichu_product_svg` | `string \| null` | No | Absolute or relative path to the rendered RAIChU 2D chemical product SVG diagram. |
 | `raichu_details` | `dict[string, any]` | No | RAIChU chemoinformatics metadata (modules count, source mode, cyclisation type). |
+| `bgc_map_match_score` | `float \| null` | No | Cross-modal attention matching probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ computed by BGC-MAP ensemble. |
 | `metadata` | `dict[string, any]` | No | Provenance, tools executed, and gate diagnostics. |
 
 ### C. Top-Level Entity: `Step2StructureReport`
@@ -239,6 +240,8 @@ Step 3 classifies predicted structures and natural product scaffolds into hierar
 | `mibig_chemical_class` | `string \| null` | No | MIBiG natural product chemical class (`NRP`, `Polyketide`, `Terpene`, `Alkaloid`, `Polyketide+NRP`). |
 | `scaffold_family` | `string \| null` | No | Structural scaffold family topology (e.g., `Linear or cyclic non-ribosomal peptide`, `Polyketide macrolide`). |
 | `confidence` | `float \| null` | No | Taxonomy assignment confidence ($0.0 \le score \le 1.0$). |
+| `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`). |
+| `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Probability distribution across all 6 biosynthetic classes from BGC-MAC ensemble. |
 | `metadata` | `dict[string, any]` | No | Taxonomic provenance and monomer count. |
 
 ### B. Top-Level Entity: `Step3ClassificationReport`
@@ -272,6 +275,8 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 | `mibig_chemical_class` | `string` | Resolved MIBiG natural product class (`NRP`, `Polyketide`, etc.). |
 | `scaffold_family` | `string` | Structural scaffold family topology. |
 | `confidence` | `float` | Taxonomy assignment confidence score formatted to 4 decimals. |
+| `bgc_mac_prediction` | `string` | Top biosynthetic class from BGC-MAC attention ensemble, or `N/A`. |
+| `bgc_mac_probabilities` | `string` | JSON-encoded probability dictionary across all 6 classes from BGC-MAC. |
 
 ---
 

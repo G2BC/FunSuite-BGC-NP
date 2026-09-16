@@ -104,6 +104,7 @@ class TierAStructurePrediction(BaseModel):
     raichu_pathway_svg: str | None = None
     raichu_product_svg: str | None = None
     raichu_details: dict[str, Any] = Field(default_factory=dict)
+    bgc_map_match_score: float | None = None  # Cross-attention matching probability P(SMILES | BGC)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -184,6 +185,8 @@ class ChemicalClassification(BaseModel):
     npclassifier_class: str | None = None
     mibig_chemical_class: str | None = None
     scaffold_family: str | None = None
+    bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
+    bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
     confidence: float | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 

@@ -152,6 +152,13 @@ On every execution of `funsuite structure`, the pipeline automatically exports `
 - Contains one row per detected A or AT domain across all Tier A eligible clusters.
 - Columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand`, `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`.
 
+### 4.5 BGC-MAP Cross-Modal Structure Matching (`BgcMacMapRunner`)
+Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; *J. Chem. Inf. Model.* 2026, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)) computes a cross-modal bidirectional attention score evaluating whether a candidate chemical structure (SMILES) was genuinely biosynthesized by a target BGC:
+1. **ESM-2 650M Protein Representations**: Embeds each catalytic domain or CDS sequence in the BGC into a 1280-dimensional representation from Meta's ESM-2 transformer (`esm2_t33_650M_UR50D`).
+2. **SMILES Regex Tokenization**: Decomposes input SMILES strings into a 138-token vocabulary across atoms, bonds, rings, branches, and charges.
+3. **9-Model Cross-Attention Ensemble**: Attends BGC protein query vectors to SMILES key/value tokens, generating match probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
+4. **Validation of Synthesized Structures**: Evaluates RAIChU-predicted 2D structures and ranks candidate cyclic scaffolds to prioritize high-confidence biosynthetic matches (`bgc_map_match_score`).
+
 ---
 
 ## 5. Command-Line Execution Reference
@@ -199,7 +206,28 @@ funsuite structure results/GCA_014839625.1 --skip-raichu
 funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/figures/svg
 ```
 
-### 5.4 Execution with External MASPR Specificity Output
+### 5.4 BGC-MAP Cross-Modal Matching Options
+- `--skip-bgc-map`: Skip cross-modal BGC-to-chemical structure matching with BGC-MAP.
+- Standalone CLI command `funsuite bgc-map`: Query any BGC GenBank directly against one or multiple candidate SMILES.
+
+```bash
+# Match candidate SMILES directly against a cluster GenBank
+funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk \
+    --smiles "CC(=O)NC1C(O)C(O)C(CO)OC1O"
+
+# Batch matching against a file of candidate SMILES with TSV output
+funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk \
+    --smiles-file candidates.txt \
+    --output bgc_map_rankings.tsv
+
+# Run Step 2 pipeline with BGC-MAP matching enabled (default)
+funsuite structure results/GCA_014839625.1
+
+# Run Step 2 pipeline without BGC-MAP matching
+funsuite structure results/GCA_014839625.1 --skip-bgc-map
+```
+
+### 5.5 Execution with External MASPR Specificity Output
 To map pre-computed MASPR specificity predictions (TSV, CSV, or JSON) onto the assembly lines:
 ```bash
 funsuite structure results/GCA_014839625.1 \
@@ -208,7 +236,7 @@ funsuite structure results/GCA_014839625.1 \
 
 *Note: Command aliases `funsuite predict-structure` and `funsuite step2` are also supported.*
 
-### 5.5 Programmatic Python API
+### 5.6 Programmatic Python API
 ```python
 from pathlib import Path
 from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor

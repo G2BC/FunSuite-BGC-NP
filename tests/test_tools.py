@@ -538,8 +538,8 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
     ):
         setup_all_tools(check_only=False, auto_install_deps=False)
         assert (
-            mock_boot.call_count == 12
-        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu
+            mock_boot.call_count == 13
+        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map
 
 
 def test_preflight_check_tools_verifies_enabled() -> None:

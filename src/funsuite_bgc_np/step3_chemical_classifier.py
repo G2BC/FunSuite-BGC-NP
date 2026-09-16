@@ -20,8 +20,6 @@ from typing import Any
 
 from .consolidation.models import (
     ChemicalClassification,
-    ConsolidatedBGC,
-    Step2StructureReport,
     Step3ClassificationReport,
 )
 
@@ -61,11 +59,14 @@ class Step3ChemicalClassifier:
         smiles: str | None = None,
         cyclic_smiles: list[str] | None = None,
         raichu_details: dict[str, Any] | None = None,
+        bgc_mac_prediction: str | None = None,
+        bgc_mac_probabilities: dict[str, float] | None = None,
     ) -> ChemicalClassification:
         """Classify a single BGC into chemical taxonomy hierarchies.
 
         Utilizes consensus class, catalytic monomers, and RAIChU-synthesized 2D
         chemical structures (including cyclic scaffolds) for precise taxonomy assignments.
+        Optionally integrates BGC-MAC attention-based biosynthetic class predictions.
         """
         c_class = consensus_class.upper().strip()
         monomers = monomers or []
@@ -260,8 +261,41 @@ class Step3ChemicalClassifier:
             mibig_chemical_class=mibig_chem_class,
             scaffold_family=scaffold_family,
             confidence=confidence,
+            bgc_mac_prediction=bgc_mac_prediction,
+            bgc_mac_probabilities=bgc_mac_probabilities,
             metadata=meta,
         )
+
+    @staticmethod
+    def _find_bgc_genbank(
+        sample_dir: Path,
+        bgc_id: str,
+    ) -> Path | None:
+        """Find regional or sliced GenBank file for a BGC in sample directory."""
+        # 1. Check clusters/
+        clusters_dir = sample_dir / "clusters"
+        if clusters_dir.is_dir():
+            target = clusters_dir / f"{bgc_id}.gbk"
+            if target.is_file():
+                return target
+            matches = list(clusters_dir.glob(f"*{bgc_id}*.gbk"))
+            if matches:
+                return matches[0]
+
+        # 2. Check antismash/
+        as_dir = sample_dir / "antismash"
+        if as_dir.is_dir():
+            matches = list(as_dir.glob(f"*{bgc_id}*.gbk"))
+            if matches:
+                return matches[0]
+            parts = bgc_id.split("_")
+            if len(parts) > 1:
+                sub = parts[-1]
+                matches = list(as_dir.glob(f"*{sub}*.gbk"))
+                if matches:
+                    return matches[0]
+
+        return None
 
     def process_sample(
         self,
@@ -269,6 +303,7 @@ class Step3ChemicalClassifier:
         output_path: Path | None = None,
         output_tsv: Path | None = None,
         log_file: Path | None = None,
+        skip_bgc_mac: bool = False,
     ) -> Step3ClassificationReport:
         """Process a sample results directory or JSON file through Step 3 Chemical Classification."""
         log = setup_logger(log_file)
@@ -305,6 +340,18 @@ class Step3ChemicalClassifier:
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
 
+        # Initialize BGC-MAC runner if enabled
+        mac_runner = None
+        if not skip_bgc_mac:
+            try:
+                from .bgc_mac_map import BgcMacMapRunner, check_bgc_annotation_assets
+
+                health = check_bgc_annotation_assets()
+                if health["ready"]:
+                    mac_runner = BgcMacMapRunner(lazy_load=True)
+            except Exception as exc:
+                log.debug("BGC-MAC initialization skipped: %s", exc)
+
         with open(source_json, encoding="utf-8") as f:
             raw_data = json.load(f)
 
@@ -319,6 +366,25 @@ class Step3ChemicalClassifier:
                 smiles = pred.get("predicted_structure_smiles")
                 cyclic_smiles = pred.get("predicted_structure_cyclic_smiles", [])
                 raichu_details = pred.get("raichu_details", {})
+
+                mac_pred = None
+                mac_probs = None
+                if mac_runner:
+                    gbk_file = self._find_bgc_genbank(sample_dir, bgc_id)
+                    if gbk_file and gbk_file.is_file():
+                        try:
+                            res = mac_runner.predict_class(gbk_file)
+                            mac_pred = res.get("top_class")
+                            mac_probs = res.get("probabilities")
+                            log.info(
+                                "BGC-MAC classified %s as %s (%s)",
+                                bgc_id,
+                                mac_pred,
+                                res.get("confidence"),
+                            )
+                        except Exception as exc:
+                            log.debug("BGC-MAC classification failed for %s: %s", bgc_id, exc)
+
                 classification = self.classify_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
@@ -326,6 +392,8 @@ class Step3ChemicalClassifier:
                     smiles=smiles,
                     cyclic_smiles=cyclic_smiles,
                     raichu_details=raichu_details,
+                    bgc_mac_prediction=mac_pred,
+                    bgc_mac_probabilities=mac_probs,
                 )
                 classifications.append(classification)
 
@@ -340,6 +408,25 @@ class Step3ChemicalClassifier:
                 smiles = struct_pred.get("predicted_structure_smiles")
                 cyclic_smiles = struct_pred.get("predicted_structure_cyclic_smiles", [])
                 raichu_details = struct_pred.get("raichu_details", {})
+
+                mac_pred = None
+                mac_probs = None
+                if mac_runner:
+                    gbk_file = self._find_bgc_genbank(sample_dir, bgc_id)
+                    if gbk_file and gbk_file.is_file():
+                        try:
+                            res = mac_runner.predict_class(gbk_file)
+                            mac_pred = res.get("top_class")
+                            mac_probs = res.get("probabilities")
+                            log.info(
+                                "BGC-MAC classified %s as %s (%s)",
+                                bgc_id,
+                                mac_pred,
+                                res.get("confidence"),
+                            )
+                        except Exception as exc:
+                            log.debug("BGC-MAC classification failed for %s: %s", bgc_id, exc)
+
                 classification = self.classify_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
@@ -348,6 +435,8 @@ class Step3ChemicalClassifier:
                     smiles=smiles,
                     cyclic_smiles=cyclic_smiles,
                     raichu_details=raichu_details,
+                    bgc_mac_prediction=mac_pred,
+                    bgc_mac_probabilities=mac_probs,
                 )
                 classifications.append(classification)
         else:
@@ -395,6 +484,8 @@ class Step3ChemicalClassifier:
             "mibig_chemical_class",
             "scaffold_family",
             "confidence",
+            "bgc_mac_prediction",
+            "bgc_mac_probabilities",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -413,6 +504,8 @@ class Step3ChemicalClassifier:
                     c.mibig_chemical_class or "N/A",
                     c.scaffold_family or "N/A",
                     f"{c.confidence:.4f}" if c.confidence is not None else "N/A",
+                    c.bgc_mac_prediction or "N/A",
+                    json.dumps(c.bgc_mac_probabilities) if c.bgc_mac_probabilities else "N/A",
                 ])
         return tsv_path
 

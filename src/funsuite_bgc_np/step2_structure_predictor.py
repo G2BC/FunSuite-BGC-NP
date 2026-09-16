@@ -43,7 +43,6 @@ import csv
 import json
 import logging
 import re
-import shutil
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -61,14 +60,14 @@ from .consolidation.models import (
 
 try:
     import raichu
+    from pikachu.general import structure_to_smiles
+    from raichu.antismash import load_antismash_gbk
     from raichu.representations import (
         ClusterRepresentation,
         DomainRepresentation,
         ModuleRepresentation,
     )
     from raichu.run_raichu import build_cluster
-    from raichu.antismash import load_antismash_gbk
-    from pikachu.general import structure_to_smiles
 
     RAICHU_AVAILABLE = True
 except ImportError:
@@ -1493,6 +1492,39 @@ class Step2StructurePredictor:
         """List of all registered Tier A tools."""
         return list(self._tools)
 
+    @staticmethod
+    def _find_bgc_genbank(
+        bgc: ConsolidatedBGC,
+        antismash_dir: Path | str | None = None,
+        clusters_dir: Path | str | None = None,
+    ) -> Path | None:
+        """Locate regional or sliced GenBank file for the BGC."""
+        if clusters_dir:
+            c_path = Path(clusters_dir).expanduser().resolve()
+            direct = c_path / f"{bgc.consolidated_id}.gbk"
+            if direct.is_file():
+                return direct
+            matches = list(c_path.glob(f"*{bgc.consolidated_id}*.gbk"))
+            if matches:
+                return matches[0]
+
+        if antismash_dir:
+            as_path = Path(antismash_dir).expanduser().resolve()
+            scaffold = bgc.scaffold
+            matches = list(as_path.glob(f"*{scaffold}*.region*.gbk"))
+            if not matches:
+                base_scaffold = scaffold.split(".")[0]
+                matches = list(as_path.glob(f"*{base_scaffold}*.region*.gbk"))
+            if matches:
+                return matches[0]
+
+        if bgc.metadata and "gbk_path" in bgc.metadata:
+            meta_gbk = Path(bgc.metadata["gbk_path"])
+            if meta_gbk.is_file():
+                return meta_gbk
+
+        return None
+
     def predict_bgc(
         self,
         bgc: ConsolidatedBGC,
@@ -1502,6 +1534,7 @@ class Step2StructurePredictor:
         antismash_dir: Path | str | None = None,
         output_svg_dir: Path | str | None = None,
         skip_raichu: bool = False,
+        skip_bgc_map: bool = False,
         **kwargs: Any,
     ) -> TierAStructurePrediction:
         """Process a single consolidated BGC through Step 2 structure prediction.
@@ -1618,6 +1651,34 @@ class Step2StructurePredictor:
             product_svg_path = raichu_res.get("product_svg")
             raichu_details = raichu_res.get("details", {})
 
+        # 5. Cross-modal structure matching with BGC-MAP
+        bgc_map_score: float | None = None
+        if not skip_bgc_map and predicted_smiles:
+            gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
+            if gbk_file and gbk_file.is_file():
+                try:
+                    from .bgc_mac_map import (
+                        BgcMacMapRunner,
+                        check_bgc_annotation_assets,
+                    )
+
+                    health = check_bgc_annotation_assets()
+                    if health["ready"]:
+                        map_runner = BgcMacMapRunner(lazy_load=True)
+                        map_res = map_runner.match_product(gbk_file, predicted_smiles)
+                        bgc_map_score = map_res.get("match_score")
+                        logger.info(
+                            "BGC-MAP match score for %s: %s",
+                            bgc.consolidated_id,
+                            bgc_map_score,
+                        )
+                except Exception as exc:
+                    logger.debug(
+                        "BGC-MAP scoring failed for %s: %s",
+                        bgc.consolidated_id,
+                        exc,
+                    )
+
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
@@ -1630,12 +1691,14 @@ class Step2StructurePredictor:
             raichu_pathway_svg=pathway_svg_path,
             raichu_product_svg=product_svg_path,
             raichu_details=raichu_details,
+            bgc_map_match_score=bgc_map_score,
             metadata={
                 "tools_executed": [t.name for t in self._tools],
                 "engine": engine,
                 "total_domains_detected": len(all_catalytic_domains),
                 "total_monomers_predicted": len(monomers),
                 "raichu_smiles": predicted_smiles,
+                "bgc_map_match_score": bgc_map_score,
             },
         )
         bgc.structure_prediction = prediction
@@ -1731,6 +1794,7 @@ class Step2StructurePredictor:
         antismash_dir: Path | str | None = None,
         output_svg_dir: Path | str | None = None,
         skip_raichu: bool = False,
+        skip_bgc_map: bool = False,
         **kwargs: Any,
     ) -> Step2StructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
@@ -1744,6 +1808,7 @@ class Step2StructurePredictor:
             antismash_dir: Optional path to antiSMASH directory. Auto-detected if omitted.
             output_svg_dir: Optional destination directory for RAIChU SVG diagrams.
             skip_raichu: Whether to skip chemical structure synthesis and SVG rendering.
+            skip_bgc_map: Whether to skip BGC-MAP cross-modal structure matching.
             **kwargs: Extra parameters.
 
         Returns:
@@ -1800,6 +1865,7 @@ class Step2StructurePredictor:
                 antismash_dir=antismash_dir,
                 output_svg_dir=svg_target,
                 skip_raichu=skip_raichu,
+                skip_bgc_map=skip_bgc_map,
                 **kwargs,
             )
             predictions.append(pred)

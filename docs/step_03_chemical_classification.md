@@ -53,6 +53,12 @@ When Step 2 synthesizes structures via RAIChU:
 - Direct resolution from MIBiG reference natural product standards (`NRP`, `Polyketide`, `Terpene`, `Alkaloid`, `Polyketide+NRP`).
 - Structural scaffold classification: `Linear or cyclic non-ribosomal peptide`, `Cyclic non-ribosomal peptide (Diketopiperazine)`, `Polyketide-peptide hybrid`, `Polyketide macrolide`, `Aliphatic fatty-acyl polyketide`, `Polycyclic aromatic polyketide`, `Isoprenoid carbocycle`, `Indole-diketopiperazine`.
 
+### 2.5 BGC-MAC Attention Ensemble Classification (`BgcMacMapRunner`)
+Integrated into Step 3 via `BgcMacMapRunner`, **BGC-MAC** (Biosynthetic Gene Cluster Multi-Attention Classifier; *J. Chem. Inf. Model.* 2026, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)) predicts biosynthetic class probabilities across 6 primary natural product classes directly from regional GenBank features:
+- **6 Biosynthetic Classes**: `NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`.
+- **ESM-2 650M Multi-Head Attention**: Passes full BGC protein and domain sequences through Meta's ESM-2 650M transformer, generating 1280-dimensional sequence embeddings. A multi-head cross-attention mechanism queries learned class embeddings against the cluster's enzymatic representations.
+- **9-Model Ensemble Calibration**: Averages sigmoid activation probabilities across 9 independently trained models in the checkpoint ensemble to provide robust, well-calibrated class probabilities (`bgc_mac_probabilities`) and identify the top class (`bgc_mac_prediction`).
+
 ---
 
 ## 3. Classification Decision Matrix
@@ -96,6 +102,15 @@ Top-level container conforming to `Step3ClassificationReport`:
       "mibig_chemical_class": "NRP",
       "scaffold_family": "Cyclic non-ribosomal peptide (Diketopiperazine)",
       "confidence": 0.95,
+      "bgc_mac_prediction": "NRP",
+      "bgc_mac_probabilities": {
+        "NRP": 0.9657,
+        "Other": 0.0124,
+        "Polyketide": 0.0089,
+        "RiPP": 0.0012,
+        "Saccharide": 0.0008,
+        "Terpene": 0.0110
+      },
       "metadata": {
         "source": "Step3ChemicalClassifier",
         "consensus_class": "NRPS",
@@ -115,7 +130,7 @@ Top-level container conforming to `Step3ClassificationReport`:
 ```
 
 ### 4.2 Tabular Summary: `chemical_classification.tsv`
-Standardized 12-column tab-delimited file:
+Standardized 14-column tab-delimited file:
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `classyfire_kingdom`
@@ -128,6 +143,8 @@ Standardized 12-column tab-delimited file:
 10. `mibig_chemical_class`
 11. `scaffold_family`
 12. `confidence`
+13. `bgc_mac_prediction`
+14. `bgc_mac_probabilities`
 
 ---
 
@@ -136,12 +153,18 @@ Standardized 12-column tab-delimited file:
 Step 3 is executed via the unified `funsuite` CLI entry point:
 
 ```bash
-# Standard invocation on a sample results directory:
+# Standard invocation on a sample results directory (with automatic BGC-MAC inference):
 funsuite classify results/GCA_014839625.1
 
 # With command aliases:
 funsuite classify-chemical results/GCA_014839625.1
 funsuite step3 results/GCA_014839625.1
+
+# Skip deep-learning BGC-MAC ensemble classification:
+funsuite classify results/GCA_014839625.1 --skip-bgc-mac
+
+# Standalone BGC-MAC prediction on any regional GenBank file:
+funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk
 
 # Direct input from Step 2 JSON output:
 funsuite classify results/GCA_014839625.1/structures/step2_predictions.json \

@@ -8,6 +8,10 @@ from pathlib import Path
 
 from .annotation import annotate_bgc
 from .base import registry
+from .bgc_mac_map import (
+    BgcMacMapRunner,
+    bootstrap_bgc_annotation,
+)
 from .bigscape import run_bigscape
 from .cassis import (
     bootstrap_cassis,
@@ -840,6 +844,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip chemical structure synthesis and SVG diagram rendering with RAIChU.",
     )
     structure_parser.add_argument(
+        "--skip-bgc-map",
+        action="store_true",
+        default=False,
+        help="Skip BGC-MAP cross-modal structure matching against RAIChU synthesized SMILES.",
+    )
+    structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
         help="Comma-separated Tier A engines to execute (default: 'maspr,raichu').",
@@ -879,6 +889,12 @@ def build_parser() -> argparse.ArgumentParser:
         dest="output_tsv",
         default=None,
         help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/classification/chemical_classification.tsv).",
+    )
+    classify_parser.add_argument(
+        "--skip-bgc-mac",
+        action="store_true",
+        default=False,
+        help="Skip BGC-MAC attention-based biosynthetic class prediction.",
     )
     classify_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1009,7 +1025,71 @@ def build_parser() -> argparse.ArgumentParser:
         default=1e-5,
         help="E-value threshold for DIAMOND BLAST (default: 1e-5).",
     )
-    mibig_parser.add_argument(
+    # BGC-MAC Standalone Command
+    mac_parser = subparsers.add_parser(
+        "bgc-mac",
+        help="BGC-MAC: Attention-based classification of BGCs into 6 biosynthetic classes.",
+    )
+    mac_parser.add_argument(
+        "gbk",
+        help="Path to BGC GenBank file (.gbk) or directory containing .gbk files.",
+    )
+    mac_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Optional output file path (JSON or TSV). Defaults to stdout.",
+    )
+    mac_parser.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Directory to store/load cached ESM-2 embeddings.",
+    )
+    mac_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # BGC-MAP Standalone Command
+    map_parser = subparsers.add_parser(
+        "bgc-map",
+        help="BGC-MAP: Cross-modal biosynthetic gene cluster to chemical structure matching.",
+    )
+    map_parser.add_argument(
+        "gbk",
+        help="Path to BGC GenBank file (.gbk).",
+    )
+    map_parser.add_argument(
+        "--smiles",
+        default=None,
+        help="Candidate chemical structure SMILES string.",
+    )
+    map_parser.add_argument(
+        "--smiles-file",
+        default=None,
+        help="Path to text/TSV file containing candidate SMILES strings (one per line).",
+    )
+    map_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Optional output file path (JSON or TSV). Defaults to stdout.",
+    )
+    map_parser.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Directory to store/load cached ESM-2 embeddings.",
+    )
+    map_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # Bootstrap BGC-MAC/BGC-MAP Command
+    bootstrap_mac_parser = subparsers.add_parser(
+        "bootstrap-bgc-annotation",
+        aliases=["bootstrap-bgc-mac", "bootstrap-bgc-map"],
+        help="Download and install BGC-MAC/BGC-MAP ensemble checkpoints and ESM-2 weights.",
+    )
+    bootstrap_mac_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1590,6 +1670,7 @@ def main(argv: list[str] | None = None) -> int:
             antismash_dir=getattr(args, "antismash_dir", None),
             output_svg_dir=svg_dir,
             skip_raichu=skip_raichu,
+            skip_bgc_map=getattr(args, "skip_bgc_map", False),
         )
 
         reporter.progress(
@@ -1601,6 +1682,12 @@ def main(argv: list[str] | None = None) -> int:
         if raichu_count:
             reporter.progress(
                 f"RAIChU synthesized {raichu_count} chemical structure(s) (SMILES and SVG diagrams).",
+                log_file=log,
+            )
+        map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
+        if map_scored:
+            reporter.progress(
+                f"BGC-MAP scored {map_scored} synthesized structure(s) via cross-attention matching.",
                 log_file=log,
             )
         reporter.progress(
@@ -1637,12 +1724,16 @@ def main(argv: list[str] | None = None) -> int:
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
             output_tsv=Path(args.output_tsv).expanduser().resolve() if getattr(args, "output_tsv", None) else None,
             log_file=log,
+            skip_bgc_mac=getattr(args, "skip_bgc_mac", False),
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
         step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) classified into chemical taxonomies."
         if raichu_classified > 0:
             step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
+        mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
+        if mac_count > 0:
+            step3_msg += f" ({mac_count} BGC-MAC classified)"
         reporter.progress(
             step3_msg,
             log_file=log,
@@ -1727,6 +1818,117 @@ def main(argv: list[str] | None = None) -> int:
             1, 1, 1, "FunSuite consolidation/annotation", details=str(args.output_dir)
         )
         reporter.complete_step(1)
+        reporter.close()
+
+    elif args.command == "bgc-mac":
+        gbk_p = Path(args.gbk).expanduser().resolve()
+        if not gbk_p.exists():
+            parser.error(f"Input GenBank path does not exist: {gbk_p}")
+
+        ensure_tool_ready("bgc_mac_map")
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification")
+
+        runner = BgcMacMapRunner()
+        cache_dir = getattr(args, "cache_dir", None)
+
+        if gbk_p.is_file():
+            files = [gbk_p]
+        else:
+            files = sorted(list(gbk_p.glob("*.gbk")) + list(gbk_p.glob("*.gb")))
+
+        reporter.progress(f"Evaluating {len(files)} GenBank file(s) with BGC-MAC...", log_file=log)
+        results = []
+        for f in files:
+            res = runner.predict_class(f, cache_dir=cache_dir)
+            results.append(res)
+            print(f"[{res['bgc_id']}] Top Class: {res['top_class']} ({res['confidence']:.4f})")
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            if out_path.suffix == ".tsv":
+                import csv
+                import json
+                with open(out_path, "w", newline="", encoding="utf-8") as tf:
+                    writer = csv.writer(tf, delimiter="\t")
+                    writer.writerow(["bgc_id", "top_class", "confidence", "probabilities", "gbk_file"])
+                    for r in results:
+                        writer.writerow([r["bgc_id"], r["top_class"], f"{r['confidence']:.4f}", json.dumps(r["probabilities"]), r["gbk_file"]])
+            else:
+                import json
+                with open(out_path, "w", encoding="utf-8") as jf:
+                    json.dump(results, jf, indent=2)
+            reporter.progress(f"Saved BGC-MAC predictions to: {out_path}", log_file=log)
+
+        reporter.complete_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification", details=f"{len(results)} clusters evaluated")
+        reporter.close()
+
+    elif args.command == "bgc-map":
+        gbk_p = Path(args.gbk).expanduser().resolve()
+        if not gbk_p.is_file():
+            parser.error(f"Input GenBank file does not exist: {gbk_p}")
+
+        smiles_list = []
+        if getattr(args, "smiles", None):
+            smiles_list.append(args.smiles.strip())
+        elif getattr(args, "smiles_file", None):
+            s_file = Path(args.smiles_file).expanduser().resolve()
+            if not s_file.is_file():
+                parser.error(f"SMILES file does not exist: {s_file}")
+            with open(s_file, "r", encoding="utf-8") as sf:
+                for line in sf:
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        smiles_list.append(line.split()[0])
+        else:
+            parser.error("Either --smiles or --smiles-file must be provided for bgc-map.")
+
+        ensure_tool_ready("bgc_mac_map")
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
+        reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
+
+        runner = BgcMacMapRunner()
+        cache_dir = getattr(args, "cache_dir", None)
+        results = runner.match_products_batch(gbk_p, smiles_list, cache_dir=cache_dir)
+
+        for r in results:
+            print(f"[{r['bgc_id']}] Match Score P(SMILES|BGC): {r['match_score']:.4f}  |  SMILES: {r['smiles']}")
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            if out_path.suffix == ".tsv":
+                import csv
+                with open(out_path, "w", newline="", encoding="utf-8") as tf:
+                    writer = csv.writer(tf, delimiter="\t")
+                    writer.writerow(["bgc_id", "smiles", "match_score", "gbk_file"])
+                    for r in results:
+                        writer.writerow([r["bgc_id"], r["smiles"], f"{r['match_score']:.4f}", r["gbk_file"]])
+            else:
+                import json
+                with open(out_path, "w", encoding="utf-8") as jf:
+                    json.dump(results, jf, indent=2)
+            reporter.progress(f"Saved BGC-MAP results to: {out_path}", log_file=log)
+
+        reporter.complete_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
+        reporter.close()
+
+    elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
+        bootstrap_bgc_annotation(reporter=reporter)
+        reporter.progress("BGC-MAC and BGC-MAP assets verified and ready.", log_file=log)
+        reporter.complete_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.close()
 
     else:

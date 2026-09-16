@@ -28,7 +28,6 @@ from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .mining import (
     check_antismash_databases,
     ensure_nrpys_ready,
-    resolve_binary,
     setup_antismash,
 )
 from .reporting import PipelineReporter
@@ -405,6 +404,11 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
                 )
 
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
+        from .bgc_mac_map import check_bgc_annotation_assets
+
+        return check_bgc_annotation_assets()
+
     return status
 
 
@@ -474,12 +478,17 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "mibig_blast":
         setup_antismash(reporter=reporter)
         return True
+    elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
+        from .bgc_mac_map import bootstrap_bgc_annotation
+
+        bootstrap_bgc_annotation(reporter=reporter)
+        return True
     return True
 
 
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     """Verify BiG-SCAPE dependencies, Pfam-A.hmm, and set up MIBiG references."""
-    from .bigscape import find_pfam_database, verify_bigscape_dependencies
+    from .bigscape import verify_bigscape_dependencies
 
     try:
         verify_bigscape_dependencies()
@@ -523,6 +532,7 @@ def setup_all_tools(
         "mibig_blast",
         "maspr",
         "raichu",
+        "bgc_mac_map",
     ]
 
     # 1. Check and optionally install missing Python packages
@@ -607,6 +617,10 @@ def preflight_check_tools(
         "maspr",
         "raichu",
         "structure",
+        "bgc_mac_map",
+        "bgc_mac",
+        "bgc_map",
+        "bgc_annotation",
     }
     for tool in sorted(tool_set):
         if tool.lower() in known:
