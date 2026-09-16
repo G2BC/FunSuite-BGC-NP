@@ -65,6 +65,7 @@ class TestStep4BioactivityProperties:
                     "bgc_id": "BGC_010",
                     "consensus_class": "NRPS",
                     "predicted_monomer_sequence": ["Gly", "Ala"],
+                    "predicted_structure_smiles": "NCC(=O)NC(C)C(=O)O",
                 }
             ],
         }
@@ -74,8 +75,60 @@ class TestStep4BioactivityProperties:
         report = predictor.process_sample(sample_dir)
         assert isinstance(report, Step4BioactivityReport)
         assert report.total_evaluated_bgcs == 1
+        assert report.metadata.get("raichu_structures_profiled") == 1
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
-        assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
+        tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
+        assert tsv_path.is_file()
+        tsv_content = tsv_path.read_text(encoding="utf-8")
+        assert "predicted_structure_smiles" in tsv_content
+        assert "NCC(=O)NC(C)C(=O)O" in tsv_content
+
+    def test_raichu_chemoinformatics_properties(self) -> None:
+        """Verify exact chemoinformatics calculation from synthesized SMILES via PIKACHU."""
+        predictor = Step4BioactivityPropertiesPredictor()
+        # Gly-Ala dipeptide: C5 H10 N2 O3, MW ~ 146.14
+        smiles = "NCC(=O)NC(C)C(=O)O"
+        result = predictor.predict_for_bgc(
+            bgc_id="BGC_RAICHU_001",
+            consensus_class="NRPS",
+            monomers=["Gly", "Ala"],
+            smiles=smiles,
+        )
+        assert result.predicted_structure_smiles == smiles
+        assert result.metadata["chemoinformatics_engine"] == "PIKACHU_SMILES"
+        assert 145.0 < result.molecular_weight < 147.0
+        assert result.hbd >= 2
+        assert result.hba >= 3
+        assert result.rotatable_bonds is not None
+        assert result.lipinski_violations == 0
+
+    def test_process_sample_from_step3_classification(self, tmp_path: Path) -> None:
+        """Verify that Step 4 can ingest Step 3 chemical classification directly."""
+        predictor = Step4BioactivityPropertiesPredictor()
+        sample_dir = tmp_path / "sample_step3"
+        classif_dir = sample_dir / "classification"
+        classif_dir.mkdir(parents=True)
+
+        step3_payload = {
+            "sample_id": "sample_step3",
+            "classifications": [
+                {
+                    "bgc_id": "BGC_CYCLIC_001",
+                    "consensus_class": "NRPS",
+                    "classyfire_class": "Cyclic peptides",
+                    "npclassifier_class": "Cyclic peptides",
+                    "predicted_structure_smiles": "O=C1NCC(=O)N1",
+                    "metadata": {"monomers": ["Gly", "Gly"]},
+                }
+            ],
+        }
+        with open(classif_dir / "step3_classification.json", "w") as f:
+            json.dump(step3_payload, f)
+
+        report = predictor.process_sample(sample_dir)
+        assert report.total_evaluated_bgcs == 1
+        assert report.predictions[0].predicted_structure_smiles == "O=C1NCC(=O)N1"
+        assert report.metadata.get("raichu_structures_profiled") == 1
 
 
 class TestStep4CliIntegration:
@@ -110,6 +163,7 @@ class TestStep4CliIntegration:
                     "bgc_id": "BGC_TEST",
                     "consensus_class": "NRPS",
                     "predicted_monomer_sequence": ["Phe"],
+                    "predicted_structure_smiles": "NC(Cc1ccccc1)C(=O)O",
                 }
             ],
         }
@@ -119,4 +173,8 @@ class TestStep4CliIntegration:
         rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
-        assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
+        tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
+        assert tsv_path.is_file()
+        tsv_content = tsv_path.read_text(encoding="utf-8")
+        assert "predicted_structure_smiles" in tsv_content
+        assert "NC(Cc1ccccc1)C(=O)O" in tsv_content

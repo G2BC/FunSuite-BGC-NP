@@ -254,6 +254,25 @@ Container for Step 3 results (`step3_classification.json`):
 | `classification_tsv_path` | `string \| null` | No | Path to exported `chemical_classification.tsv`. |
 | `metadata` | `dict[string, any]` | No | Runtime metadata and source paths. |
 
+### C. Tabular Deliverable: `chemical_classification.tsv`
+
+Exported to `<sample_dir>/classification/chemical_classification.tsv` on every execution of `funsuite classify`.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `bgc_id` | `string` | Consensus cluster identifier (e.g. `BGC_013_WIWV01000006.1`). |
+| `predicted_structure_smiles` | `string` | Synthesized SMILES string from RAIChU or `N/A`. |
+| `classyfire_kingdom` | `string` | ClassyFire Kingdom (e.g. `Organic compounds`). |
+| `classyfire_superclass` | `string` | ClassyFire Superclass (e.g. `Organic acids and derivatives`). |
+| `classyfire_class` | `string` | ClassyFire Class (e.g. `Diketopiperazines`, `Peptidomimetics`). |
+| `classyfire_subclass` | `string` | ClassyFire Subclass (e.g. `Cyclic peptides`, `Linear peptides`). |
+| `npclassifier_pathway` | `string` | NPClassifier natural product pathway (e.g. `Non-ribosomal peptide`). |
+| `npclassifier_superclass` | `string` | NPClassifier Superclass (e.g. `Oligopeptides`). |
+| `npclassifier_class` | `string` | NPClassifier Class (e.g. `Cyclic peptide (Diketopiperazine)`). |
+| `mibig_chemical_class` | `string` | Resolved MIBiG natural product class (`NRP`, `Polyketide`, etc.). |
+| `scaffold_family` | `string` | Structural scaffold family topology. |
+| `confidence` | `float` | Taxonomy assignment confidence score formatted to 4 decimals. |
+
 ---
 
 ## 9. Step 4 Bioactivity and Properties Entities
@@ -266,12 +285,12 @@ Step 4 models bioactivity propensities across therapeutic target classes and pro
 | :--- | :--- | :--- | :--- |
 | `bgc_id` | `string` | Yes | Canonical BGC identifier. |
 | `predicted_structure_smiles` | `string \| null` | No | Chemical structure SMILES representation. |
-| `molecular_weight` | `float \| null` | No | Estimated molecular weight in g/mol. |
-| `logp` | `float \| null` | No | Estimated octanol-water partition coefficient. |
+| `molecular_weight` | `float \| null` | No | Exact molecular weight calculated via elemental isotopic AMU summation. |
+| `logp` | `float \| null` | No | Calculated octanol-water partition coefficient. |
 | `tpsa` | `float \| null` | No | Topological polar surface area in $\text{Å}^2$. |
 | `hbd` | `integer \| null` | No | Hydrogen bond donors count. |
 | `hba` | `integer \| null` | No | Hydrogen bond acceptors count. |
-| `rotatable_bonds` | `integer \| null` | No | Number of free rotatable bonds. |
+| `rotatable_bonds` | `integer \| null` | No | Number of free rotatable single non-ring bonds. |
 | `qed` | `float \| null` | No | Quantitative Estimate of Drug-likeness ($0.0 \le \text{QED} \le 1.0$). |
 | `lipinski_violations` | `integer` | Yes | Number of Lipinski Rule-of-Five violations ($0 \le N \le 4$). |
 | `antibacterial_score` | `float \| null` | No | Antibacterial propensity score ($0.0 \le score \le 1.0$). |
@@ -280,7 +299,7 @@ Step 4 models bioactivity propensities across therapeutic target classes and pro
 | `antiviral_score` | `float \| null` | No | Antiviral propensity score ($0.0 \le score \le 1.0$). |
 | `immunosuppressive_score` | `float \| null` | No | Immunosuppressive propensity score ($0.0 \le score \le 1.0$). |
 | `predicted_targets` | `list[string]` | No | Predicted cellular mechanisms and macromolecular targets. |
-| `metadata` | `dict[string, any]` | No | Prediction provenance and execution parameters. |
+| `metadata` | `dict[string, any]` | No | Prediction provenance, chemoinformatics engine, and parameters. |
 
 ### B. Top-Level Entity: `Step4BioactivityReport`
 
@@ -293,7 +312,30 @@ Container for Step 4 results (`step4_bioactivity.json`):
 | `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
 | `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
 | `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
-| `metadata` | `dict[string, any]` | No | Runtime metadata and source paths. |
+| `metadata` | `dict[string, any]` | No | Runtime metadata, source paths, and count of profiled RAIChU structures. |
+
+### C. Tabular Deliverable: `bioactivity_predictions.tsv`
+
+Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every execution of `funsuite bioactivity`.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `bgc_id` | `string` | Consensus cluster identifier. |
+| `predicted_structure_smiles` | `string` | Complete chemical structure SMILES or `N/A`. |
+| `molecular_weight` | `float \| string` | Exact molecular weight (g/mol) to 2 decimals or `N/A`. |
+| `logp` | `float \| string` | Octanol-water partition coefficient to 2 decimals or `N/A`. |
+| `tpsa` | `float \| string` | Topological polar surface area ($\text{Å}^2$) to 1 decimal or `N/A`. |
+| `hbd` | `integer \| string` | Hydrogen bond donor count or `N/A`. |
+| `hba` | `integer \| string` | Hydrogen bond acceptor count or `N/A`. |
+| `rotatable_bonds` | `integer \| string` | Rotatable single non-ring bonds count or `N/A`. |
+| `qed` | `float \| string` | Quantitative estimate of drug-likeness to 2 decimals or `N/A`. |
+| `lipinski_violations` | `integer` | Count of Lipinski Rule of 5 violations ($0-4$). |
+| `antibacterial_score` | `float \| string` | Antibacterial propensity score to 2 decimals or `N/A`. |
+| `antifungal_score` | `float \| string` | Antifungal propensity score to 2 decimals or `N/A`. |
+| `cytotoxic_anticancer_score` | `float \| string` | Cytotoxic / anticancer propensity score to 2 decimals or `N/A`. |
+| `antiviral_score` | `float \| string` | Antiviral propensity score to 2 decimals or `N/A`. |
+| `immunosuppressive_score` | `float \| string` | Immunosuppressive propensity score to 2 decimals or `N/A`. |
+| `predicted_targets` | `string` | Semicolon-delimited putative cellular targets or `N/A`. |
 
 ---
 

@@ -5,22 +5,24 @@
 Step 3 of **FunSuite-BGC-NP** consumes the predicted chemical monomer sequences and structures produced by Step 2 (`step2_predictions.json`), cross-references MIBiG homology and secondary metabolite classes from Step 1 (`fungi_bgc_consolidated.json`), and systematically classifies natural products into standardized chemical taxonomies.
 
 ```
-          Step 2 Predicted Structures (step2_predictions.json)
+          Step 2 Predicted Structures (step2_predictions.json with RAIChU SMILES)
                                    │
                                    ▼
          ┌──────────────────────────────────────────────────┐
          │          Step3ChemicalClassifier Engine          │
+         │  • Ingests RAIChU Synthesized SMILES & Macrocycles│
          │  • Monomer Composition & Scaffold Detection      │
          │  • ClassyFire Chemical Taxonomy Hierarchy        │
          │  • NPClassifier Natural Product Pathways         │
          │  • MIBiG Chemical Class & Scaffold Ontologies    │
+         │  • Refines Diketopiperazines & Cyclic Peptides   │
          └─────────────────────────┬────────────────────────┘
                                    │
                     ┌──────────────┴──────────────┐
                     ▼                             ▼
        [step3_classification.json]   [chemical_classification.tsv]
        • Full structured report      • High-throughput summary
-       • Taxonomy & confidence       • 11 tabular columns
+       • Taxonomy & confidence       • 12 tabular columns (incl. SMILES)
 ```
 
 ---
@@ -31,18 +33,25 @@ Step 3 of **FunSuite-BGC-NP** consumes the predicted chemical monomer sequences 
 [ClassyFire](http://classyfire.wishartlab.com/) is a hierarchical chemical taxonomy consisting of 5 main levels:
 - **Kingdom**: `Organic compounds`
 - **Superclass**: e.g., `Organic acids and derivatives`, `Phenylpropanoids and polyketides`, `Lipids and lipid-like molecules`, `Organoheterocyclic compounds`.
-- **Class**: e.g., `Peptidomimetics`, `Macrolides and lactone polyketides`, `Prenol lipids`, `Indoles and derivatives`.
-- **Subclass**: e.g., `Non-ribosomal peptides`, `Modular polyketides`, `Terpenoids`, `Prenylated indole alkaloids`.
+- **Class**: e.g., `Peptidomimetics`, `Diketopiperazines`, `Macrolides and lactone polyketides`, `Prenol lipids`, `Indoles and derivatives`.
+- **Subclass**: e.g., `Non-ribosomal peptides`, `Cyclic peptides`, `Linear peptides`, `Modular polyketides`, `Terpenoids`, `Prenylated indole alkaloids`.
 
 ### 2.2 NPClassifier Hierarchy
 [NPClassifier](https://npclassifier.ucsd.edu/) is a deep-learning natural product taxonomy organizing secondary metabolites into:
 - **Pathway**: `Non-ribosomal peptide`, `Polyketide`, `Terpenoid`, `Alkaloid`, `Hybrid`, `Other`.
 - **Superclass**: e.g., `Oligopeptides`, `Macrolides`, `Polyketide-Non-ribosomal peptide`, `Fungal terpenoids`.
-- **Class**: e.g., `Oligopeptide (N-mer)`, `Type I modular polyketide`, `Acyl-peptide / Peptidyl-polyketide`, `Sesquiterpene / Diterpene`.
+- **Class**: e.g., `Cyclic peptide (Diketopiperazine)`, `Cyclic peptide (N-mer)`, `Linear peptides`, `Type I modular polyketide`, `Acyl-peptide / Peptidyl-polyketide`, `Sesquiterpene / Diterpene`.
 
-### 2.3 MIBiG Chemical Class & Scaffold Family
+### 2.3 Structural Refinement via RAIChU Chemical Structures
+When Step 2 synthesizes structures via RAIChU:
+- **Cyclic Dipeptides**: Ingests cyclic 2-mer SMILES and classifies into ClassyFire `Diketopiperazines` / `Cyclic peptides` and NPClassifier `Cyclic peptide (Diketopiperazine)`.
+- **Cyclic Oligopeptides**: Ingests macrocyclized SMILES (`is_cyclic=True`) and assigns `Cyclic peptides` and `Cyclic peptide (N-mer)`.
+- **Macrolactones / Macrolactams**: Ingests cyclized polyketide and hybrid products, mapping to `Macrolides and lactone polyketides` or `Peptidyl-polyketide macrolactams`.
+- **Linear Peptides**: Identifies uncyclized assembly lines and classifies as `Peptidomimetics` / `Linear peptides`.
+
+### 2.4 MIBiG Chemical Class & Scaffold Family
 - Direct resolution from MIBiG reference natural product standards (`NRP`, `Polyketide`, `Terpene`, `Alkaloid`, `Polyketide+NRP`).
-- Structural scaffold classification: `Linear or cyclic non-ribosomal peptide`, `Polyketide-peptide hybrid`, `Polyketide macrolide`, `Aliphatic fatty-acyl polyketide`, `Polycyclic aromatic polyketide`, `Isoprenoid carbocycle`, `Indole-diketopiperazine`.
+- Structural scaffold classification: `Linear or cyclic non-ribosomal peptide`, `Cyclic non-ribosomal peptide (Diketopiperazine)`, `Polyketide-peptide hybrid`, `Polyketide macrolide`, `Aliphatic fatty-acyl polyketide`, `Polycyclic aromatic polyketide`, `Isoprenoid carbocycle`, `Indole-diketopiperazine`.
 
 ---
 
@@ -50,7 +59,9 @@ Step 3 of **FunSuite-BGC-NP** consumes the predicted chemical monomer sequences 
 
 | BGC Class | ClassyFire Superclass | NPClassifier Pathway | NPClassifier Superclass | Scaffold Family |
 | :--- | :--- | :--- | :--- | :--- |
-| `NRPS` | Organic acids and derivatives | Non-ribosomal peptide | Oligopeptides | Linear or cyclic NRP |
+| `NRPS` (Cyclic 2-mer) | Organic acids and derivatives | Non-ribosomal peptide | Oligopeptides | Cyclic NRP (Diketopiperazine) |
+| `NRPS` (Cyclic N-mer) | Organic acids and derivatives | Non-ribosomal peptide | Oligopeptides | Cyclic non-ribosomal peptide |
+| `NRPS` (Linear) | Organic acids and derivatives | Non-ribosomal peptide | Oligopeptides | Linear non-ribosomal peptide |
 | `Hybrid PKS-NRPS` | Phenylpropanoids and polyketides | Hybrid | Polyketide-NRP | Polyketide-peptide hybrid |
 | `PKS` / `T1PKS` | Phenylpropanoids and polyketides | Polyketide | Macrolides | Polyketide macrolide |
 | `HR-PKS` | Phenylpropanoids and polyketides | Polyketide | Linear polyketides | Aliphatic fatty-acyl polyketide |
@@ -73,22 +84,29 @@ Top-level container conforming to `Step3ClassificationReport`:
   "total_classified_bgcs": 121,
   "classifications": [
     {
-      "bgc_id": "BGC_020_WIWV01000068.1",
-      "predicted_structure_smiles": null,
+      "bgc_id": "BGC_013_WIWV01000006.1",
+      "predicted_structure_smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C",
       "classyfire_kingdom": "Organic compounds",
-      "classyfire_superclass": "Phenylpropanoids and polyketides",
-      "classyfire_class": "Hybrid polyketide-peptides",
-      "classyfire_subclass": "Peptidyl-polyketides",
-      "npclassifier_pathway": "Hybrid",
-      "npclassifier_superclass": "Polyketide-Non-ribosomal peptide",
-      "npclassifier_class": "Acyl-peptide / Peptidyl-polyketide",
-      "mibig_chemical_class": "Polyketide+NRP",
-      "scaffold_family": "Polyketide-peptide hybrid",
-      "confidence": 0.85,
+      "classyfire_superclass": "Organic acids and derivatives",
+      "classyfire_class": "Diketopiperazines",
+      "classyfire_subclass": "Cyclic peptides",
+      "npclassifier_pathway": "Non-ribosomal peptide",
+      "npclassifier_superclass": "Oligopeptides",
+      "npclassifier_class": "Cyclic peptide (Diketopiperazine)",
+      "mibig_chemical_class": "NRP",
+      "scaffold_family": "Cyclic non-ribosomal peptide (Diketopiperazine)",
+      "confidence": 0.95,
       "metadata": {
-        "consensus_class": "Hybrid PKS-NRPS",
+        "source": "Step3ChemicalClassifier",
+        "consensus_class": "NRPS",
         "monomer_count": 2,
-        "monomers": ["Methylmalonyl-CoA", "3-ohLeu"]
+        "monomers": ["Phe", "Val"],
+        "predicted_structure_smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C",
+        "is_cyclic": true,
+        "raichu_details": {
+          "source_mode": "antismash_region",
+          "cyclisation_type": "condensative"
+        }
       }
     }
   ],
@@ -97,18 +115,19 @@ Top-level container conforming to `Step3ClassificationReport`:
 ```
 
 ### 4.2 Tabular Summary: `chemical_classification.tsv`
-Standardized 11-column tab-delimited file:
+Standardized 12-column tab-delimited file:
 1. `bgc_id`
-2. `classyfire_kingdom`
-3. `classyfire_superclass`
-4. `classyfire_class`
-5. `classyfire_subclass`
-6. `npclassifier_pathway`
-7. `npclassifier_superclass`
-8. `npclassifier_class`
-9. `mibig_chemical_class`
-10. `scaffold_family`
-11. `confidence`
+2. `predicted_structure_smiles`
+3. `classyfire_kingdom`
+4. `classyfire_superclass`
+5. `classyfire_class`
+6. `classyfire_subclass`
+7. `npclassifier_pathway`
+8. `npclassifier_superclass`
+9. `npclassifier_class`
+10. `mibig_chemical_class`
+11. `scaffold_family`
+12. `confidence`
 
 ---
 

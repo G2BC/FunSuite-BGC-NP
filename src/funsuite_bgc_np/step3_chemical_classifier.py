@@ -59,10 +59,20 @@ class Step3ChemicalClassifier:
         monomers: list[str] | None = None,
         mibig_hit: dict[str, Any] | None = None,
         smiles: str | None = None,
+        cyclic_smiles: list[str] | None = None,
+        raichu_details: dict[str, Any] | None = None,
     ) -> ChemicalClassification:
-        """Classify a single BGC into chemical taxonomy hierarchies."""
+        """Classify a single BGC into chemical taxonomy hierarchies.
+
+        Utilizes consensus class, catalytic monomers, and RAIChU-synthesized 2D
+        chemical structures (including cyclic scaffolds) for precise taxonomy assignments.
+        """
         c_class = consensus_class.upper().strip()
         monomers = monomers or []
+        is_cyclic = bool(cyclic_smiles) or (
+            raichu_details is not None
+            and raichu_details.get("cyclic_products_count", 0) > 0
+        )
 
         # Default classification variables
         cf_kingdom = "Organic compounds"
@@ -87,17 +97,38 @@ class Step3ChemicalClassifier:
         # 1. Non-Ribosomal Peptides (NRPS)
         if "NRPS" in c_class and "PKS" not in c_class:
             cf_superclass = "Organic acids and derivatives"
-            cf_class = "Peptidomimetics"
-            cf_subclass = "Non-ribosomal peptides"
-
             np_pathway = "Non-ribosomal peptide"
             np_superclass = "Oligopeptides"
-            if len(monomers) >= 2:
-                np_class = f"Oligopeptide ({len(monomers)}-mer)"
-                scaffold_family = "Linear or cyclic non-ribosomal peptide"
+
+            if is_cyclic:
+                # 2-mer cyclic peptides or diketopiperazines
+                if len(monomers) == 2 or (
+                    smiles and ("NC(=O)CNC" in smiles or "NC1C" in smiles)
+                ):
+                    cf_class = "Diketopiperazines"
+                    cf_subclass = "Cyclic peptides"
+                    np_class = "Cyclic peptide (Diketopiperazine)"
+                    scaffold_family = "Cyclic non-ribosomal peptide (Diketopiperazine)"
+                    confidence = 0.95
+                else:
+                    cf_class = "Peptidomimetics"
+                    cf_subclass = "Cyclic peptides"
+                    np_class = (
+                        f"Cyclic peptide ({len(monomers)}-mer)"
+                        if len(monomers) >= 2
+                        else "Cyclic peptide"
+                    )
+                    scaffold_family = "Cyclic non-ribosomal peptide"
+                    confidence = 0.92
             else:
-                np_class = "Amino acid derivative peptide"
-                scaffold_family = "Peptide-like scaffold"
+                cf_class = "Peptidomimetics"
+                cf_subclass = "Linear peptides" if smiles else "Non-ribosomal peptides"
+                if len(monomers) >= 2:
+                    np_class = f"Oligopeptide ({len(monomers)}-mer)"
+                    scaffold_family = "Linear non-ribosomal peptide"
+                else:
+                    np_class = "Amino acid derivative peptide"
+                    scaffold_family = "Peptide-like scaffold"
 
             if not mibig_chem_class:
                 mibig_chem_class = "NRP"
@@ -105,13 +136,19 @@ class Step3ChemicalClassifier:
         # 2. Hybrid PKS-NRPS
         elif "HYBRID" in c_class or ("PKS" in c_class and "NRPS" in c_class):
             cf_superclass = "Phenylpropanoids and polyketides"
-            cf_class = "Hybrid polyketide-peptides"
-            cf_subclass = "Peptidyl-polyketides"
-
             np_pathway = "Hybrid"
             np_superclass = "Polyketide-Non-ribosomal peptide"
             np_class = "Acyl-peptide / Peptidyl-polyketide"
-            scaffold_family = "Polyketide-peptide hybrid"
+
+            if is_cyclic:
+                cf_class = "Hybrid polyketide-peptides"
+                cf_subclass = "Peptidyl-polyketide macrolactams"
+                scaffold_family = "Cyclic polyketide-peptide hybrid"
+                confidence = 0.93
+            else:
+                cf_class = "Hybrid polyketide-peptides"
+                cf_subclass = "Peptidyl-polyketides"
+                scaffold_family = "Polyketide-peptide hybrid"
 
             if not mibig_chem_class:
                 mibig_chem_class = "Polyketide+NRP"
@@ -134,12 +171,21 @@ class Step3ChemicalClassifier:
                 np_class = "Non-reduced aromatic polyketide"
                 scaffold_family = "Polycyclic aromatic polyketide"
             else:
-                cf_class = "Macrolides and lactone polyketides"
-                cf_subclass = "Modular polyketides"
-                np_pathway = "Polyketide"
-                np_superclass = "Macrolides"
-                np_class = "Type I modular polyketide"
-                scaffold_family = "Polyketide macrolide"
+                if is_cyclic:
+                    cf_class = "Macrolides and lactone polyketides"
+                    cf_subclass = "Macrolactones"
+                    np_pathway = "Polyketide"
+                    np_superclass = "Macrolides"
+                    np_class = "Polyketide macrolactone"
+                    scaffold_family = "Polyketide macrolide"
+                    confidence = 0.92
+                else:
+                    cf_class = "Aliphatic polyketides"
+                    cf_subclass = "Linear polyketides"
+                    np_pathway = "Polyketide"
+                    np_superclass = "Linear polyketides"
+                    np_class = "Type I modular polyketide"
+                    scaffold_family = "Polyketide macrolide" if not smiles else "Linear polyketide chain"
 
             if not mibig_chem_class:
                 mibig_chem_class = "Polyketide"
@@ -187,6 +233,20 @@ class Step3ChemicalClassifier:
             if not mibig_chem_class:
                 mibig_chem_class = c_class.title()
 
+        meta = {
+            "source": "Step3ChemicalClassifier",
+            "consensus_class": consensus_class,
+            "monomer_count": len(monomers),
+            "monomers": monomers,
+        }
+        if smiles:
+            meta["predicted_structure_smiles"] = smiles
+            meta["is_cyclic"] = is_cyclic
+        if cyclic_smiles:
+            meta["cyclic_smiles_count"] = len(cyclic_smiles)
+        if raichu_details:
+            meta["raichu_details"] = raichu_details
+
         return ChemicalClassification(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
@@ -200,12 +260,7 @@ class Step3ChemicalClassifier:
             mibig_chemical_class=mibig_chem_class,
             scaffold_family=scaffold_family,
             confidence=confidence,
-            metadata={
-                "source": "Step3ChemicalClassifier",
-                "consensus_class": consensus_class,
-                "monomer_count": len(monomers),
-                "monomers": monomers,
-            },
+            metadata=meta,
         )
 
     def process_sample(
@@ -223,9 +278,13 @@ class Step3ChemicalClassifier:
         if in_p.is_dir():
             sample_dir = in_p
             step2_json = sample_dir / "structures" / "step2_predictions.json"
+            step1_with_structs = sample_dir / "structures" / "fungi_bgc_consolidated_with_structures.json"
             step1_json = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+
             if step2_json.is_file():
                 source_json = step2_json
+            elif step1_with_structs.is_file():
+                source_json = step1_with_structs
             elif step1_json.is_file():
                 source_json = step1_json
             else:
@@ -257,27 +316,44 @@ class Step3ChemicalClassifier:
                 bgc_id = pred.get("bgc_id", "unknown")
                 c_class = pred.get("consensus_class", "Unknown")
                 monomers = pred.get("predicted_monomer_sequence", [])
+                smiles = pred.get("predicted_structure_smiles")
+                cyclic_smiles = pred.get("predicted_structure_cyclic_smiles", [])
+                raichu_details = pred.get("raichu_details", {})
                 classification = self.classify_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
                     monomers=monomers,
+                    smiles=smiles,
+                    cyclic_smiles=cyclic_smiles,
+                    raichu_details=raichu_details,
                 )
                 classifications.append(classification)
 
-        # Case 2: Ingesting Step 1 Consolidated Sample Report
+        # Case 2: Ingesting Step 1 Consolidated Sample Report (optionally augmented with structures)
         elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
             for bgc in raw_data["bgcs"]:
-                bgc_id = bgc.get("bgc_id", "unknown")
+                bgc_id = bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown")
                 c_class = bgc.get("consensus_class", "Unknown")
                 mibig_hit = bgc.get("mibig_top_hit")
+                struct_pred = bgc.get("structure_prediction") or {}
+                monomers = struct_pred.get("predicted_monomer_sequence", [])
+                smiles = struct_pred.get("predicted_structure_smiles")
+                cyclic_smiles = struct_pred.get("predicted_structure_cyclic_smiles", [])
+                raichu_details = struct_pred.get("raichu_details", {})
                 classification = self.classify_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
+                    monomers=monomers,
                     mibig_hit=mibig_hit,
+                    smiles=smiles,
+                    cyclic_smiles=cyclic_smiles,
+                    raichu_details=raichu_details,
                 )
                 classifications.append(classification)
         else:
             raise ValueError(f"Unrecognized JSON structure in {source_json}")
+
+        smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
 
         report = Step3ClassificationReport(
             sample_id=sample_id,
@@ -285,7 +361,10 @@ class Step3ChemicalClassifier:
             total_classified_bgcs=len(classifications),
             classifications=classifications,
             classification_tsv_path=str(out_tsv),
-            metadata={"source_file": str(source_json)},
+            metadata={
+                "source_file": str(source_json),
+                "raichu_structures_classified": smiles_count,
+            },
         )
 
         # Write JSON report
@@ -305,6 +384,7 @@ class Step3ChemicalClassifier:
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
             "bgc_id",
+            "predicted_structure_smiles",
             "classyfire_kingdom",
             "classyfire_superclass",
             "classyfire_class",
@@ -322,6 +402,7 @@ class Step3ChemicalClassifier:
             for c in classifications:
                 writer.writerow([
                     c.bgc_id,
+                    c.predicted_structure_smiles or "N/A",
                     c.classyfire_kingdom or "N/A",
                     c.classyfire_superclass or "N/A",
                     c.classyfire_class or "N/A",

@@ -131,8 +131,11 @@ class TestStep3CliIntegration:
             "predictions": [
                 {
                     "bgc_id": "BGC_TEST",
-                    "consensus_class": "Hybrid PKS-NRPS",
-                    "predicted_monomer_sequence": ["Malonyl-CoA", "Ala"],
+                    "consensus_class": "NRPS",
+                    "predicted_monomer_sequence": ["Val", "Phe"],
+                    "predicted_structure_smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C",
+                    "predicted_structure_cyclic_smiles": ["CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C"],
+                    "raichu_details": {"source_mode": "synthetic", "cyclic_products_count": 1},
                 }
             ],
         }
@@ -141,5 +144,19 @@ class TestStep3CliIntegration:
 
         rc = main(["classify", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
-        assert (sample_dir / "classification" / "step3_classification.json").is_file()
-        assert (sample_dir / "classification" / "chemical_classification.tsv").is_file()
+        json_out = sample_dir / "classification" / "step3_classification.json"
+        assert json_out.is_file()
+        with open(json_out, "r", encoding="utf-8") as f:
+            report_data = json.load(f)
+        assert report_data["total_classified_bgcs"] == 1
+        assert report_data["metadata"]["raichu_structures_classified"] == 1
+        c0 = report_data["classifications"][0]
+        assert c0["predicted_structure_smiles"] == "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C"
+        assert c0["classyfire_class"] == "Diketopiperazines"
+        assert c0["classyfire_subclass"] == "Cyclic peptides"
+
+        tsv_out = sample_dir / "classification" / "chemical_classification.tsv"
+        assert tsv_out.is_file()
+        tsv_content = tsv_out.read_text(encoding="utf-8")
+        assert "predicted_structure_smiles" in tsv_content
+        assert "CC([C@H]" in tsv_content

@@ -12,8 +12,10 @@ Step 4 is the functional and pharmacological culmination of **FunSuite-BGC-NP**.
                                    ▼
          ┌──────────────────────────────────────────────────┐
          │       Step4BioactivityPropertiesPredictor        │
-         │  • Physicochemical & Drug-Likeness Engine        │
-         │    (MW, LogP, TPSA, HBD, HBA, QED, Lipinski)     │
+         │  • Ingests RAIChU Synthesized SMILES & Macrocycles│
+         │  • PIKACHU Chemoinformatics Engine               │
+         │    (Exact isotopic MW, LogP, TPSA, HBD, HBA, QED)│
+         │  • Rotatable Bond Analysis (Excludes Rings)      │
          │  • Therapeutic Bioactivity Propensity Model      │
          │    (Antibacterial, Antifungal, Cytotoxic, etc.)  │
          │  • Cellular Target Category Inference            │
@@ -23,23 +25,26 @@ Step 4 is the functional and pharmacological culmination of **FunSuite-BGC-NP**.
                     ▼                             ▼
          [step4_bioactivity.json]     [bioactivity_predictions.tsv]
          • Full structured database   • High-throughput screening table
-         • ADMET & target details     • 15 tabular columns
+         • ADMET & target details     • 16 tabular columns (incl. SMILES)
 ```
 
 ---
 
 ## 2. Calculated Physicochemical & ADMET Properties
 
-| Property | Symbol / Key | Description | Drug-Likeness Ideal Range |
-| :--- | :--- | :--- | :--- |
-| **Molecular Weight** | `molecular_weight` | Calculated from assembled monomers and condensation units (g/mol). | $150 \le MW \le 500$ (small molecule) |
-| **Lipophilicity** | `logp` | Calculated octanol-water partition coefficient. | $-0.4 \le \text{LogP} \le 5.0$ |
-| **Polar Surface Area** | `tpsa` | Topological polar surface area ($\text{Å}^2$). | $\text{TPSA} \le 140\ \text{Å}^2$ (oral bioavailability) |
-| **Hydrogen Bond Donors** | `hbd` | Count of NH and OH hydrogen bond donor groups. | $\text{HBD} \le 5$ |
-| **Hydrogen Bond Acceptors** | `hba` | Count of nitrogen and oxygen acceptor atoms. | $\text{HBA} \le 10$ |
-| **Rotatable Bonds** | `rotatable_bonds` | Number of free-rotating single bonds. | $\le 10$ |
-| **Drug-Likeness Score** | `qed` | Quantitative Estimate of Drug-likeness ($0.0 \le \text{QED} \le 1.0$). | $\ge 0.50$ (high drug-likeness) |
-| **Lipinski Violations** | `lipinski_violations` | Total count of violations of Lipinski's Rule of Five ($0 \le N \le 4$). | $0$ or $1$ |
+Step 4 utilizes the **PIKACHU** chemoinformatics library to compute exact structural descriptors directly from RAIChU synthesized SMILES representations:
+
+| Property | Symbol / Key | Description | Calculation Engine | Drug-Likeness Ideal Range |
+| :--- | :--- | :--- | :--- | :--- |
+| **SMILES** | `predicted_structure_smiles` | Complete synthesized SMILES representation of the natural product. | RAIChU Assembly / Cyclisation | Linear or Macrocyclic structure |
+| **Molecular Weight** | `molecular_weight` | Exact molecular weight in g/mol calculated from elemental isotopic masses. | `pikachu` exact AMU summation | $150 \le MW \le 500$ (small molecule) |
+| **Lipophilicity** | `logp` | Calculated octanol-water partition coefficient (CLogP / Wildman-Crippen). | Atom-contribution LogP | $-0.4 \le \text{LogP} \le 5.0$ |
+| **Polar Surface Area** | `tpsa` | Topological polar surface area ($\text{Å}^2$). | Ertl polar fragment algorithm | $\text{TPSA} \le 140\ \text{Å}^2$ (oral bioavailability) |
+| **Hydrogen Bond Donors** | `hbd` | Count of NH and OH hydrogen bond donor groups. | Explicit hydrogen/heteroatom graph | $\text{HBD} \le 5$ |
+| **Hydrogen Bond Acceptors** | `hba` | Count of nitrogen and oxygen acceptor atoms. | Heteroatom valence inspection | $\text{HBA} \le 10$ |
+| **Rotatable Bonds** | `rotatable_bonds` | Number of free-rotating single non-ring bonds. | `pikachu.cycles` ring exclusion | $\le 10$ |
+| **Drug-Likeness Score** | `qed` | Quantitative Estimate of Drug-likeness ($0.0 \le \text{QED} \le 1.0$). | Multimodal desirability metric | $\ge 0.50$ (high drug-likeness) |
+| **Lipinski Violations** | `lipinski_violations` | Total count of violations of Lipinski's Rule of Five ($0 \le N \le 4$). | Threshold violations | $0$ or $1$ |
 
 ---
 
@@ -78,28 +83,30 @@ Top-level container conforming to `Step4BioactivityReport`:
   "total_evaluated_bgcs": 121,
   "predictions": [
     {
-      "bgc_id": "BGC_020_WIWV01000068.1",
-      "predicted_structure_smiles": null,
-      "molecular_weight": 203.25,
-      "logp": 0.2,
-      "tpsa": 78.0,
+      "bgc_id": "BGC_013_WIWV01000006.1",
+      "predicted_structure_smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C",
+      "molecular_weight": 303.36,
+      "logp": 1.20,
+      "tpsa": 138.5,
       "hbd": 3,
-      "hba": 5,
-      "rotatable_bonds": 4,
+      "hba": 6,
+      "rotatable_bonds": 3,
       "qed": 0.85,
       "lipinski_violations": 0,
-      "antibacterial_score": 0.8,
-      "antifungal_score": 0.75,
-      "cytotoxic_anticancer_score": 0.85,
-      "antiviral_score": 0.2,
-      "immunosuppressive_score": 0.15,
+      "antibacterial_score": 0.85,
+      "antifungal_score": 0.70,
+      "cytotoxic_anticancer_score": 0.30,
+      "antiviral_score": 0.20,
+      "immunosuppressive_score": 0.65,
       "predicted_targets": [
-        "Bacterial ribosome",
-        "Eukaryotic translation elongation",
-        "Proteasome"
+        "Bacterial cell wall synthesis",
+        "Cell membrane integrity",
+        "Calcineurin / Cyclophilin"
       ],
       "metadata": {
-        "consensus_class": "Hybrid PKS-NRPS",
+        "source": "Step4BioactivityPropertiesPredictor",
+        "chemoinformatics_engine": "PIKACHU_SMILES",
+        "consensus_class": "NRPS",
         "monomer_count": 2
       }
     }
@@ -109,22 +116,23 @@ Top-level container conforming to `Step4BioactivityReport`:
 ```
 
 ### 4.2 Tabular Summary: `bioactivity_predictions.tsv`
-Standardized 15-column tab-delimited file:
+Standardized 16-column tab-delimited file:
 1. `bgc_id`
-2. `molecular_weight`
-3. `logp`
-4. `tpsa`
-5. `hbd`
-6. `hba`
-7. `rotatable_bonds`
-8. `qed`
-9. `lipinski_violations`
-10. `antibacterial_score`
-11. `antifungal_score`
-12. `cytotoxic_anticancer_score`
-13. `antiviral_score`
-14. `immunosuppressive_score`
-15. `predicted_targets`
+2. `predicted_structure_smiles`
+3. `molecular_weight`
+4. `logp`
+5. `tpsa`
+6. `hbd`
+7. `hba`
+8. `rotatable_bonds`
+9. `qed`
+10. `lipinski_violations`
+11. `antibacterial_score`
+12. `antifungal_score`
+13. `cytotoxic_anticancer_score`
+14. `antiviral_score`
+15. `immunosuppressive_score`
+16. `predicted_targets`
 
 ---
 

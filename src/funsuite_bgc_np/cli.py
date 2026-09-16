@@ -1639,8 +1639,12 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
+        raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
+        step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) classified into chemical taxonomies."
+        if raichu_classified > 0:
+            step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
         reporter.progress(
-            f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) classified into chemical taxonomies.",
+            step3_msg,
             log_file=log,
         )
         reporter.complete_tool(
@@ -1686,8 +1690,12 @@ def main(argv: list[str] | None = None) -> int:
                 output_tsv=tsv_p,
                 log_file=log,
             )
+            raichu_profiled = sum(1 for p in report.predictions if p.predicted_structure_smiles)
+            step4_msg = f"Step 4 Complete: {report.total_evaluated_bgcs} natural product(s) evaluated for bioactivity & properties."
+            if raichu_profiled > 0:
+                step4_msg += f" ({raichu_profiled} exact RAIChU SMILES profiled via chemoinformatics)"
             reporter.progress(
-                f"Step 4 Complete: {report.total_evaluated_bgcs} natural product(s) evaluated for bioactivity & properties.",
+                step4_msg,
                 log_file=log,
             )
         else:

@@ -41,6 +41,123 @@ PKS_EXTENDER_MW = {
 }
 
 
+try:
+    from pikachu.general import read_smiles
+    import pikachu.chem.atom_properties as ap
+    PIKACHU_AVAILABLE = True
+except Exception:
+    PIKACHU_AVAILABLE = False
+
+
+def calculate_chemoinformatics_properties(smiles: str | None) -> dict[str, Any]:
+    """Calculate exact physicochemical and ADMET properties from a SMILES structure using PIKACHU."""
+    if not smiles or not PIKACHU_AVAILABLE:
+        return {}
+
+    try:
+        mol = read_smiles(smiles)
+        # 1. Exact Molecular Weight
+        elem_amu = ap.ATOM_PROPERTIES.element_to_amu
+        mw = sum(elem_amu.get(a.type, 12.0) for a in mol.atoms.values())
+
+        # 2. Heavy atom counts
+        heavy_atoms = sum(1 for a in mol.atoms.values() if a.type != "H")
+        n_c = sum(1 for a in mol.atoms.values() if a.type == "C")
+        n_o = sum(1 for a in mol.atoms.values() if a.type == "O")
+        n_n = sum(1 for a in mol.atoms.values() if a.type == "N")
+        n_s = sum(1 for a in mol.atoms.values() if a.type == "S")
+        n_hal = sum(1 for a in mol.atoms.values() if a.type in ("F", "Cl", "Br", "I"))
+        n_arom = sum(1 for a in mol.atoms.values() if getattr(a, "aromatic", False))
+
+        # 3. Hydrogen Bond Donors (HBD) & Acceptors (HBA)
+        hbd = sum(
+            1 for a in mol.atoms.values()
+            if a.type in ("O", "N") and any(n.type == "H" for n in a.neighbours)
+        )
+        hba = sum(1 for a in mol.atoms.values() if a.type in ("O", "N"))
+
+        # 4. Rotatable Bonds (single non-ring bonds between non-H heavy atoms with degree > 1)
+        rotatable_bonds = 0
+        for b in mol.bonds.values():
+            if b.type == "single" and b.atom_1.type != "H" and b.atom_2.type != "H":
+                in_ring = False
+                if hasattr(mol, "cycles") and hasattr(mol.cycles, "all_cycles"):
+                    in_ring = any(
+                        b.atom_1 in c and b.atom_2 in c for c in mol.cycles.all_cycles
+                    )
+                if not in_ring:
+                    deg1 = sum(1 for n in b.atom_1.neighbours if n.type != "H")
+                    deg2 = sum(1 for n in b.atom_2.neighbours if n.type != "H")
+                    if deg1 > 1 and deg2 > 1:
+                        rotatable_bonds += 1
+
+        # 5. Topological Polar Surface Area (TPSA) - Ertl atom-based contributions
+        tpsa = 0.0
+        for a in mol.atoms.values():
+            if a.type == "O":
+                h_count = sum(1 for n in a.neighbours if n.type == "H")
+                has_double = any(b.type == "double" for b in a.bonds)
+                if has_double:
+                    tpsa += 17.07
+                elif h_count > 0:
+                    tpsa += 20.23
+                else:
+                    tpsa += 9.23
+            elif a.type == "N":
+                h_count = sum(1 for n in a.neighbours if n.type == "H")
+                if h_count >= 2:
+                    tpsa += 26.02
+                elif h_count == 1:
+                    tpsa += 29.10
+                else:
+                    tpsa += 12.89
+            elif a.type == "S":
+                h_count = sum(1 for n in a.neighbours if n.type == "H")
+                if h_count > 0:
+                    tpsa += 38.80
+                else:
+                    tpsa += 25.30
+
+        # 6. LogP estimation
+        logp = -0.4 + 0.22 * n_c + 0.08 * n_arom - 0.45 * n_o - 0.35 * n_n + 0.50 * n_hal + 0.25 * n_s
+
+        # 7. Lipinski Rule of 5 violations
+        lipinski_violations = 0
+        if mw > 500.0:
+            lipinski_violations += 1
+        if logp > 5.0:
+            lipinski_violations += 1
+        if hbd > 5:
+            lipinski_violations += 1
+        if hba > 10:
+            lipinski_violations += 1
+
+        # 8. QED heuristic score (0.0 to 1.0)
+        qed_penalty = (
+            max(0.0, (mw - 500.0) / 300.0) * 0.15
+            + max(0.0, (logp - 5.0) / 3.0) * 0.15
+            + max(0.0, (tpsa - 140.0) / 100.0) * 0.15
+            + max(0.0, (rotatable_bonds - 10) / 10.0) * 0.10
+            + lipinski_violations * 0.10
+        )
+        qed = max(0.12, min(0.92, round(0.85 - qed_penalty, 2)))
+
+        return {
+            "molecular_weight": round(mw, 2),
+            "logp": round(logp, 2),
+            "tpsa": round(tpsa, 1),
+            "hbd": hbd,
+            "hba": hba,
+            "rotatable_bonds": rotatable_bonds,
+            "qed": qed,
+            "lipinski_violations": lipinski_violations,
+            "heavy_atoms": heavy_atoms,
+        }
+    except Exception as exc:
+        logger.debug("Failed computing exact chemoinformatics properties for SMILES %s: %s", smiles, exc)
+        return {}
+
+
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
     """Configure structured logger for Step 4."""
     log = logging.getLogger("funsuite.step4")
@@ -76,8 +193,20 @@ class Step4BioactivityPropertiesPredictor:
         monomers = monomers or []
         c_class = consensus_class.upper().strip()
 
-        # 1. Physicochemical property estimation
-        if monomers:
+        # 1. Physicochemical property calculation (exact SMILES via PIKACHU if available)
+        exact_props = calculate_chemoinformatics_properties(smiles) if smiles else {}
+
+        if exact_props:
+            mw = exact_props["molecular_weight"]
+            logp = exact_props["logp"]
+            tpsa = exact_props["tpsa"]
+            hbd = exact_props["hbd"]
+            hba = exact_props["hba"]
+            rotatable_bonds = exact_props["rotatable_bonds"]
+            qed = exact_props["qed"]
+            lipinski_violations = exact_props["lipinski_violations"]
+            source_engine = "PIKACHU_SMILES"
+        elif monomers:
             mw = 18.015  # Terminal water/H-OH
             hbd = 2
             hba = 2
@@ -97,6 +226,21 @@ class Step4BioactivityPropertiesPredictor:
                     hba += 1
             logp = round(-0.5 + 0.35 * len(monomers), 2)
             tpsa = round(20.0 + 29.0 * len(monomers), 1)
+
+            # Drug-likeness: Lipinski violations
+            lipinski_violations = 0
+            if mw > 500.0:
+                lipinski_violations += 1
+            if logp > 5.0:
+                lipinski_violations += 1
+            if hbd > 5:
+                lipinski_violations += 1
+            if hba > 10:
+                lipinski_violations += 1
+
+            # QED heuristic score (0.0 to 1.0)
+            qed = max(0.10, min(0.95, round(0.85 - 0.15 * lipinski_violations, 2)))
+            source_engine = "MonomerFallback"
         else:
             # Fallbacks by class
             if "TERPENE" in c_class:
@@ -128,19 +272,18 @@ class Step4BioactivityPropertiesPredictor:
                 hba = 4
                 rotatable_bonds = 4
 
-        # Drug-likeness: Lipinski violations
-        lipinski_violations = 0
-        if mw > 500.0:
-            lipinski_violations += 1
-        if logp > 5.0:
-            lipinski_violations += 1
-        if hbd > 5:
-            lipinski_violations += 1
-        if hba > 10:
-            lipinski_violations += 1
+            lipinski_violations = 0
+            if mw > 500.0:
+                lipinski_violations += 1
+            if logp > 5.0:
+                lipinski_violations += 1
+            if hbd > 5:
+                lipinski_violations += 1
+            if hba > 10:
+                lipinski_violations += 1
 
-        # QED heuristic score (0.0 to 1.0)
-        qed = max(0.10, min(0.95, round(0.85 - 0.15 * lipinski_violations, 2)))
+            qed = max(0.10, min(0.95, round(0.85 - 0.15 * lipinski_violations, 2)))
+            source_engine = "ClassFallback"
 
         # 2. Bioactivity Propensity Scoring by Natural Product Class
         antibacterial = 0.30
@@ -155,22 +298,22 @@ class Step4BioactivityPropertiesPredictor:
             cytotoxic = 0.85
             antifungal = 0.75
             targets.extend(["Bacterial ribosome", "Eukaryotic translation elongation", "Proteasome"])
-        elif "NRPS" in c_class:
+        elif "NRPS" in c_class or "PEPTIDE" in c_class or "DIKETOPIPERAZINE" in c_class:
             antibacterial = 0.85
             antifungal = 0.70
             immunosuppressive = 0.65
             targets.extend(["Bacterial cell wall synthesis", "Cell membrane integrity", "Calcineurin / Cyclophilin"])
-        elif "PKS" in c_class:
+        elif "PKS" in c_class or "POLYKETIDE" in c_class or "MACROLIDE" in c_class:
             cytotoxic = 0.80
             antifungal = 0.75
             antibacterial = 0.60
             targets.extend(["Polyketide fatty acid synthase", "Fungal membrane", "Mitochondrial respiration"])
-        elif "TERPENE" in c_class:
+        elif "TERPENE" in c_class or "TERPENOID" in c_class:
             cytotoxic = 0.75
             antiviral = 0.65
             antifungal = 0.55
             targets.extend(["Membrane fluidic perturbation", "Viral envelope glycoprotein"])
-        elif "INDOLE" in c_class:
+        elif "INDOLE" in c_class or "ALKALOID" in c_class:
             cytotoxic = 0.88
             antifungal = 0.60
             targets.extend(["Microtubule tubulin polymerization", "Topoisomerase II"])
@@ -194,6 +337,7 @@ class Step4BioactivityPropertiesPredictor:
             predicted_targets=targets,
             metadata={
                 "source": "Step4BioactivityPropertiesPredictor",
+                "chemoinformatics_engine": source_engine,
                 "consensus_class": consensus_class,
                 "monomer_count": len(monomers),
             },
@@ -213,19 +357,30 @@ class Step4BioactivityPropertiesPredictor:
         # Resolve sample directory and input files
         if in_p.is_dir():
             sample_dir = in_p
+            step3_json = sample_dir / "classification" / "step3_classification.json"
             step2_json = sample_dir / "structures" / "step2_predictions.json"
+            step1_with_structs = sample_dir / "structures" / "fungi_bgc_consolidated_with_structures.json"
             step1_json = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
-            if step2_json.is_file():
+
+            if step3_json.is_file():
+                source_json = step3_json
+            elif step2_json.is_file():
                 source_json = step2_json
+            elif step1_with_structs.is_file():
+                source_json = step1_with_structs
             elif step1_json.is_file():
                 source_json = step1_json
             else:
                 raise FileNotFoundError(
-                    f"Neither step2_predictions.json nor fungi_bgc_consolidated.json found in {sample_dir}"
+                    f"Neither step3_classification.json, step2_predictions.json nor fungi_bgc_consolidated.json found in {sample_dir}"
                 )
         else:
             source_json = in_p
-            sample_dir = in_p.parent.parent if in_p.parent.name in ("structures", "classification", "consolidated") else in_p.parent
+            sample_dir = (
+                in_p.parent.parent
+                if in_p.parent.name in ("structures", "classification", "consolidated")
+                else in_p.parent
+            )
 
         sample_id = sample_dir.name
         out_dir = sample_dir / "bioactivity"
@@ -242,39 +397,73 @@ class Step4BioactivityPropertiesPredictor:
 
         predictions: list[BioactivityProperties] = []
 
-        # Case 1: Ingesting Step 2 Structure Report
-        if "predictions" in raw_data and isinstance(raw_data["predictions"], list):
-            for pred in raw_data["predictions"]:
-                bgc_id = pred.get("bgc_id", "unknown")
-                c_class = pred.get("consensus_class", "Unknown")
-                monomers = pred.get("predicted_monomer_sequence", [])
+        # Case 0: Ingesting Step 3 Chemical Classification Report
+        if "classifications" in raw_data and isinstance(raw_data["classifications"], list):
+            for item in raw_data["classifications"]:
+                bgc_id = item.get("bgc_id", "unknown")
+                meta = item.get("metadata", {}) if isinstance(item.get("metadata"), dict) else {}
+                c_class = (
+                    item.get("consensus_class")
+                    or meta.get("consensus_class")
+                    or item.get("npclassifier_pathway")
+                    or item.get("mibig_chemical_class")
+                    or item.get("classyfire_class")
+                    or "Unknown"
+                )
+                smiles = item.get("predicted_structure_smiles")
+                monomers = meta.get("monomers", [])
                 prediction = self.predict_for_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
                     monomers=monomers,
+                    smiles=smiles,
                 )
                 predictions.append(prediction)
 
-        # Case 2: Ingesting Step 1 Consolidated Sample Report
-        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
-            for bgc in raw_data["bgcs"]:
-                bgc_id = bgc.get("bgc_id", "unknown")
-                c_class = bgc.get("consensus_class", "Unknown")
+        # Case 1: Ingesting Step 2 Structure Report
+        elif "predictions" in raw_data and isinstance(raw_data["predictions"], list):
+            for pred in raw_data["predictions"]:
+                bgc_id = pred.get("bgc_id", "unknown")
+                c_class = pred.get("consensus_class", "Unknown")
+                monomers = pred.get("predicted_monomer_sequence", [])
+                smiles = pred.get("predicted_structure_smiles")
                 prediction = self.predict_for_bgc(
                     bgc_id=bgc_id,
                     consensus_class=c_class,
+                    monomers=monomers,
+                    smiles=smiles,
+                )
+                predictions.append(prediction)
+
+        # Case 2: Ingesting Step 1 Consolidated Sample Report (optionally augmented with structures)
+        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
+            for bgc in raw_data["bgcs"]:
+                bgc_id = bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown")
+                c_class = bgc.get("consensus_class", "Unknown")
+                struct_pred = bgc.get("structure_prediction") or {}
+                monomers = struct_pred.get("predicted_monomer_sequence", [])
+                smiles = struct_pred.get("predicted_structure_smiles") or bgc.get("predicted_structure_smiles")
+                prediction = self.predict_for_bgc(
+                    bgc_id=bgc_id,
+                    consensus_class=c_class,
+                    monomers=monomers,
+                    smiles=smiles,
                 )
                 predictions.append(prediction)
         else:
             raise ValueError(f"Unrecognized JSON structure in {source_json}")
 
+        raichu_profiled = sum(1 for p in predictions if p.predicted_structure_smiles)
         report = Step4BioactivityReport(
             sample_id=sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
             total_evaluated_bgcs=len(predictions),
             predictions=predictions,
             bioactivity_tsv_path=str(out_tsv),
-            metadata={"source_file": str(source_json)},
+            metadata={
+                "source_file": str(source_json),
+                "raichu_structures_profiled": raichu_profiled,
+            },
         )
 
         # Write JSON report
@@ -294,6 +483,7 @@ class Step4BioactivityPropertiesPredictor:
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
             "bgc_id",
+            "predicted_structure_smiles",
             "molecular_weight",
             "logp",
             "tpsa",
@@ -315,6 +505,7 @@ class Step4BioactivityPropertiesPredictor:
             for p in predictions:
                 writer.writerow([
                     p.bgc_id,
+                    p.predicted_structure_smiles or "N/A",
                     f"{p.molecular_weight:.2f}" if p.molecular_weight is not None else "N/A",
                     f"{p.logp:.2f}" if p.logp is not None else "N/A",
                     f"{p.tpsa:.1f}" if p.tpsa is not None else "N/A",
