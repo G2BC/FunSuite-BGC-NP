@@ -47,6 +47,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
+| `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
 ---
@@ -136,7 +137,60 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 
 ---
 
-## 7. Consensus Scoring Methodology
+## 7. Step 2 Structure Prediction Entities
+
+Step 2 evaluates biosynthetic gene clusters through the biological **Tractability Gate**, executing Tier A structure prediction for collinear assembly lines (NRPS, T1PKS, Hybrid PKS-NRPS) while cleanly bypassing non-collinear pathways (Terpenes, Indoles, HR-PKS, NR-PKS).
+
+### A. Sub-Entity: `ADomainFeature`
+
+Represents an isolated Adenylation (A) catalytic domain within an NRPS or hybrid assembly line.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `domain_id` | `string` | Yes | Unique domain identifier formatted as `{locus_tag}_A{count}`. |
+| `locus_tag` | `string` | Yes | Parent gene locus tag harboring this adenylation domain. |
+| `gene_name` | `string \| null` | No | Gene symbol if annotated. |
+| `start` | `integer` | Yes | 1-based start coordinate of the domain (or gene boundary). |
+| `end` | `integer` | Yes | 1-based end coordinate of the domain (or gene boundary). |
+| `strand` | `integer` | Yes | Coding strand orientation ($+1$ or $-1$). |
+| `sequence` | `string \| null` | No | Amino acid translation sequence of the domain/gene. |
+| `predicted_substrate` | `string \| null` | No | Primary predicted amino acid monomer (e.g., `D-Phe`, `Pro`, `Val`, `Leu`). |
+| `confidence` | `float \| null` | No | Prediction confidence or posterior probability ($0.0 \le score \le 1.0$). |
+| `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual probabilities. |
+| `tool` | `string` | Yes | Prediction tool name (e.g., `MASPR`, `RAIChU`). |
+| `metadata` | `dict[string, any]` | No | Domain metadata including 10-residue Stachelhaus specificity code and extraction source. |
+
+### B. Sub-Entity: `TierAStructurePrediction`
+
+Represents the overall chemical structure prediction outcome for a single BGC.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_id` | `string` | Yes | Canonical consolidated BGC ID. |
+| `consensus_class` | `string` | Yes | Resolved secondary metabolite class from Step 1. |
+| `tractability_tier` | `string` | Yes | `"Tier A"` (tractable assembly line) or `"Bypassed"`. |
+| `status` | `string` | Yes | `"Eligible - Processed"` or `"Bypassed - Non-tractable assembly line"`. |
+| `a_domains` | `list[ADomainFeature]` | Yes | Ordered array of adenylation domains isolated from cluster genes. |
+| `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["D-Phe", "Pro", "Val"]`). |
+| `metadata` | `dict[string, any]` | No | Provenance, tools executed, and gate diagnostics. |
+
+### C. Top-Level Entity: `Step2StructureReport`
+
+The sample-level container for Step 2 structure predictions (`step2_predictions.json`).
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample_id` | `string` | Yes | Unique sample / assembly identifier. |
+| `created_at` | `string` (ISO 8601) | Yes | UTC timestamp of Step 2 execution. |
+| `total_bgcs` | `integer` | Yes | Total BGCs processed ($N \ge 0$). |
+| `tier_a_eligible_count` | `integer` | Yes | Count of BGCs successfully routed to Tier A. |
+| `tier_a_bypassed_count` | `integer` | Yes | Count of non-collinear BGCs bypassed. |
+| `predictions` | `list[TierAStructurePrediction]` | Yes | Array of cluster-level structure prediction objects. |
+| `metadata` | `dict[string, any]` | No | Pipeline parameters, tool versions, and runtime logs. |
+
+---
+
+## 8. Consensus Scoring Methodology
 
 ### A. comBGC Sweeping Window Clustering
 1. **Grouping**: Predictions are partitioned by scaffold.

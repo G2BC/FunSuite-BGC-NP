@@ -372,14 +372,18 @@ npm run build
 ### Documentation & Specifications
 
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
-- **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`.
+- **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), MASPR A-domain substrate specificity integration, and plugin architecture.
+- **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json` and Step 2 structure predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 
-### Step 2: Data Aggregation & Annotation Normalization
+### Step 2: Chemical Structure Prediction (Tier A Tractability Gate & MASPR)
 
 ```bash
-# Normalize annotations from Step 1 results into unified GFF3 and TSV tables
-funsuite annotate results/NC_007194.1 --output-dir results/NC_007194.1/annotations
+# Route consolidated BGCs through the Tractability Gate and predict chemical structures
+python step2_structure_predictor.py \
+    --input results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json \
+    --output results/GCA_014839625.1/structures/step2_predictions.json \
+    --maspr-output path/to/maspr_predictions.tsv
 ```
 
 ### Step 4: Bioactivity Prediction
