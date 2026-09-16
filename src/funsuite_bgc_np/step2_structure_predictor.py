@@ -134,7 +134,9 @@ class TractabilityGate:
         # e.g., HR-PKS (Highly Reducing PKS) and NR-PKS (Non-Reducing PKS) are iterative
         # and non-collinear, whereas T1PKS (modular) is collinear.
         is_hybrid = ("PKS" in norm and "NRPS" in norm) or "HYBRID" in norm
-        is_nrps = "NRPS" in norm and not any(neg in norm for neg in ("NRPS-LIKE", "RIPP", "TERPENE"))
+        is_nrps = "NRPS" in norm and not any(
+            neg in norm for neg in ("NRPS-LIKE", "RIPP", "TERPENE")
+        )
         is_t1pks = bool(re.search(r"\b(T1PKS|TYPE\s*I\s*PKS|MODULAR\s*PKS)\b", norm))
 
         if is_hybrid or is_nrps or is_t1pks:
@@ -298,13 +300,22 @@ class MasprRunner(BaseTierATool):
             # 1. Check structured domain annotations from Step 1 tools
             if gene.domains:
                 for idx, dom in enumerate(gene.domains, start=1):
-                    dom_name = str(dom.get("domain", "") or dom.get("name", "") or dom.get("id", ""))
-                    if any(sig.lower() in dom_name.lower() for sig in self.A_DOMAIN_SIGNATURES):
+                    dom_name = str(
+                        dom.get("domain", "")
+                        or dom.get("name", "")
+                        or dom.get("id", "")
+                    )
+                    if any(
+                        sig.lower() in dom_name.lower()
+                        for sig in self.A_DOMAIN_SIGNATURES
+                    ):
                         gene_a_count += 1
                         dom_id = f"{gene.locus_tag}_A{gene_a_count}"
                         d_start = int(dom.get("start", gene.start))
                         d_end = int(dom.get("end", gene.end))
-                        seq = dom.get("sequence") or self._extract_subsequence(gene, d_start, d_end)
+                        seq = dom.get("sequence") or self._extract_subsequence(
+                            gene, d_start, d_end
+                        )
 
                         a_domains.append(
                             ADomainFeature(
@@ -348,7 +359,10 @@ class MasprRunner(BaseTierATool):
             if (
                 gene_a_count == 0
                 and gene.product
-                and any(t in gene.product.lower() for t in ("non-ribosomal peptide", "nrps", "synthetase"))
+                and any(
+                    t in gene.product.lower()
+                    for t in ("non-ribosomal peptide", "nrps", "synthetase")
+                )
                 and (gene.is_core or gene.function in {"core", "biosynthetic"})
             ):
                 gene_a_count += 1
@@ -387,7 +401,9 @@ class MasprRunner(BaseTierATool):
             return trans.strip()
         return None
 
-    def _extract_subsequence(self, gene: GeneFeature, start: int, end: int) -> str | None:
+    def _extract_subsequence(
+        self, gene: GeneFeature, start: int, end: int
+    ) -> str | None:
         """Extract subsequence corresponding to domain coordinates if full translation exists."""
         full_seq = self._extract_gene_translation(gene)
         if not full_seq:
@@ -430,7 +446,11 @@ class MasprRunner(BaseTierATool):
                 pred_list = data.get("predictions", data)
                 if isinstance(pred_list, list):
                     for item in pred_list:
-                        k = item.get("domain_id") or item.get("locus_tag") or item.get("id")
+                        k = (
+                            item.get("domain_id")
+                            or item.get("locus_tag")
+                            or item.get("id")
+                        )
                         if k:
                             results[str(k)] = item
                 elif isinstance(pred_list, dict):
@@ -480,7 +500,9 @@ class MasprRunner(BaseTierATool):
                     conf = None
 
                 # Parse alternative substrates if present (e.g. "Leu:0.05,Ala:0.02")
-                alt_raw = row.get("alternative_substrates") or row.get("alternatives") or ""
+                alt_raw = (
+                    row.get("alternative_substrates") or row.get("alternatives") or ""
+                )
                 alternatives: list[dict[str, Any]] = []
                 if alt_raw:
                     for alt_part in alt_raw.split(","):
@@ -489,12 +511,19 @@ class MasprRunner(BaseTierATool):
                             s_name, s_score = alt_part.split(":", 1)
                             try:
                                 alternatives.append(
-                                    {"substrate": s_name.strip(), "confidence": float(s_score.strip())}
+                                    {
+                                        "substrate": s_name.strip(),
+                                        "confidence": float(s_score.strip()),
+                                    }
                                 )
                             except ValueError:
-                                alternatives.append({"substrate": s_name.strip(), "confidence": None})
+                                alternatives.append(
+                                    {"substrate": s_name.strip(), "confidence": None}
+                                )
                         elif alt_part:
-                            alternatives.append({"substrate": alt_part, "confidence": None})
+                            alternatives.append(
+                                {"substrate": alt_part, "confidence": None}
+                            )
 
                 results[key.strip()] = {
                     "substrate": substrate.strip(),
@@ -502,7 +531,9 @@ class MasprRunner(BaseTierATool):
                     "alternative_substrates": alternatives,
                 }
 
-        logger.debug("Parsed %d MASPR prediction record(s) from %s", len(results), p.name)
+        logger.debug(
+            "Parsed %d MASPR prediction record(s) from %s", len(results), p.name
+        )
         return results
 
     def predict(
@@ -626,7 +657,9 @@ class Step2StructurePredictor:
                 status=status,
                 a_domains=[],
                 predicted_monomer_sequence=[],
-                metadata={"reason": "Class does not follow collinear assembly-line logic"},
+                metadata={
+                    "reason": "Class does not follow collinear assembly-line logic"
+                },
             )
             bgc.structure_prediction = prediction
             return prediction
@@ -663,7 +696,8 @@ class Step2StructurePredictor:
         monomers = [
             dom.predicted_substrate
             for dom in all_a_domains
-            if dom.predicted_substrate and dom.predicted_substrate not in {"Unknown", "Unassigned"}
+            if dom.predicted_substrate
+            and dom.predicted_substrate not in {"Unknown", "Unassigned"}
         ]
 
         prediction = TierAStructurePrediction(
@@ -682,11 +716,97 @@ class Step2StructurePredictor:
         bgc.structure_prediction = prediction
         return prediction
 
+    @staticmethod
+    def export_maspr_tsv(
+        predictions: Sequence[TierAStructurePrediction],
+        output_tsv_path: Path | str,
+    ) -> Path:
+        """Export all isolated A-domains and their MASPR predictions to a TSV file.
+
+        Args:
+            predictions: Sequence of TierAStructurePrediction objects.
+            output_tsv_path: Destination path for maspr_predictions.tsv.
+
+        Returns:
+            Resolved Path to the exported TSV file.
+        """
+        tsv_p = Path(output_tsv_path).expanduser().resolve()
+        tsv_p.parent.mkdir(parents=True, exist_ok=True)
+
+        headers = [
+            "bgc_id",
+            "locus_tag",
+            "domain_id",
+            "gene_name",
+            "start",
+            "end",
+            "strand",
+            "predicted_substrate",
+            "confidence",
+            "stachelhaus_code",
+            "alternative_substrates",
+            "tool",
+        ]
+
+        with open(tsv_p, "w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f, delimiter="\t")
+            writer.writerow(headers)
+
+            for pred in predictions:
+                for dom in pred.a_domains:
+                    strand_str = "+" if dom.strand >= 0 else "-"
+                    conf_str = (
+                        f"{dom.confidence:.4f}" if dom.confidence is not None else "N/A"
+                    )
+                    stachelhaus = dom.metadata.get("stachelhaus_code") or "N/A"
+
+                    # Format alternatives if present
+                    if dom.alternative_substrates:
+                        alts = []
+                        for alt in dom.alternative_substrates:
+                            if isinstance(alt, dict):
+                                sub = alt.get("substrate", "")
+                                p = (
+                                    alt.get("confidence")
+                                    if alt.get("confidence") is not None
+                                    else alt.get("score")
+                                )
+                                if p is not None:
+                                    alts.append(f"{sub}:{p}")
+                                else:
+                                    alts.append(str(sub))
+                            else:
+                                alts.append(str(alt))
+                        alt_str = ";".join(alts) if alts else "N/A"
+                    else:
+                        alt_str = "N/A"
+
+                    writer.writerow(
+                        [
+                            pred.bgc_id,
+                            dom.locus_tag,
+                            dom.domain_id,
+                            dom.gene_name or "N/A",
+                            dom.start,
+                            dom.end,
+                            strand_str,
+                            dom.predicted_substrate or "Unassigned",
+                            conf_str,
+                            stachelhaus,
+                            alt_str,
+                            dom.tool or "MASPR",
+                        ]
+                    )
+
+        logger.info("Delivered MASPR predictions TSV to %s", tsv_p)
+        return tsv_p
+
     def process_sample(
         self,
         input_path: Path | str,
         output_path: Path | str | None = None,
         maspr_file: Path | str | None = None,
+        output_tsv_path: Path | str | None = None,
         **kwargs: Any,
     ) -> Step2StructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
@@ -695,6 +815,7 @@ class Step2StructurePredictor:
             input_path: Path to fungi_bgc_consolidated.json.
             output_path: Optional destination path for output JSON report.
             maspr_file: Optional path to pre-generated MASPR output file.
+            output_tsv_path: Optional destination path for maspr_predictions.tsv.
             **kwargs: Extra parameters.
 
         Returns:
@@ -722,6 +843,19 @@ class Step2StructurePredictor:
             else:
                 bypassed_count += 1
 
+        # Automatically resolve and export maspr_predictions.tsv
+        tsv_target: Path | None = None
+        if output_tsv_path:
+            tsv_target = Path(output_tsv_path).expanduser().resolve()
+        elif output_path:
+            tsv_target = (
+                Path(output_path).expanduser().resolve().parent
+                / "maspr_predictions.tsv"
+            )
+
+        if tsv_target:
+            self.export_maspr_tsv(predictions, tsv_target)
+
         step2_report = Step2StructureReport(
             sample_id=report.sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
@@ -729,9 +863,11 @@ class Step2StructurePredictor:
             tier_a_eligible_count=eligible_count,
             tier_a_bypassed_count=bypassed_count,
             predictions=predictions,
+            maspr_tsv_path=str(tsv_target) if tsv_target else None,
             metadata={
                 "source_file": str(in_p),
                 "tools": [f"{t.name} ({t.version})" for t in self._tools],
+                "maspr_tsv": str(tsv_target) if tsv_target else None,
             },
         )
 
@@ -744,7 +880,9 @@ class Step2StructurePredictor:
             logger.info("Saved Step 2 structure prediction report to %s", out_p)
 
             # Also optionally save an updated consolidated database with structure_prediction
-            updated_db_path = out_p.parent / "fungi_bgc_consolidated_with_structures.json"
+            updated_db_path = (
+                out_p.parent / "fungi_bgc_consolidated_with_structures.json"
+            )
             with open(updated_db_path, "w", encoding="utf-8") as f:
                 f.write(report.model_dump_json(indent=2))
             logger.info("Saved augmented consolidated database to %s", updated_db_path)

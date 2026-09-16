@@ -495,12 +495,23 @@ class TestFullSampleProcessing:
         assert hyb_pred.tractability_tier == "Tier A"
         assert hyb_pred.predicted_monomer_sequence == ["Gly"]
 
-        # 3. Verify output JSON files were serialized
+        # 3. Verify output JSON and TSV files were serialized
         assert out_file.is_file()
         with open(out_file, "r", encoding="utf-8") as f:
             saved_data = json.load(f)
         assert saved_data["tier_a_eligible_count"] == 2
         assert saved_data["tier_a_bypassed_count"] == 1
+        assert "maspr_tsv" in saved_data["metadata"]
+
+        tsv_file = tmp_path / "maspr_predictions.tsv"
+        assert tsv_file.is_file()
+        tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
+        assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
+        # Header + 2 domains from NRPS + 1 domain from Hybrid = 4 lines
+        assert len(tsv_lines) == 4
+        assert "Leu" in tsv_lines[1]
+        assert "Ile" in tsv_lines[2]
+        assert "Gly" in tsv_lines[3]
 
 
 class TestStep2CliIntegration:
@@ -591,3 +602,9 @@ class TestStep2CliIntegration:
         assert data["total_bgcs"] == 2
         assert data["tier_a_eligible_count"] == 1
         assert data["tier_a_bypassed_count"] == 1
+
+        tsv_file = sample_dir / "structures" / "maspr_predictions.tsv"
+        assert tsv_file.is_file()
+        tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
+        assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
+        assert len(tsv_lines) == 3  # header + 2 A-domains from mock_nrps_bgc

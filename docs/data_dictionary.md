@@ -186,7 +186,27 @@ The sample-level container for Step 2 structure predictions (`step2_predictions.
 | `tier_a_eligible_count` | `integer` | Yes | Count of BGCs successfully routed to Tier A. |
 | `tier_a_bypassed_count` | `integer` | Yes | Count of non-collinear BGCs bypassed. |
 | `predictions` | `list[TierAStructurePrediction]` | Yes | Array of cluster-level structure prediction objects. |
+| `maspr_tsv_path` | `string \| null` | No | Absolute or relative path to the exported `maspr_predictions.tsv` file. |
 | `metadata` | `dict[string, any]` | No | Pipeline parameters, tool versions, and runtime logs. |
+
+### D. Tabular Deliverable: `maspr_predictions.tsv`
+
+Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution of `funsuite structure`. Contains one row per isolated Adenylation (A) domain across all Tier A eligible BGCs.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `bgc_id` | `string` | Consensus cluster ID (e.g., `BGC_005_WIWV01000014.1`). |
+| `locus_tag` | `string` | Gene locus tag encoding the A-domain enzyme. |
+| `domain_id` | `string` | Canonical domain ID (e.g., `PECM_001790_A1`). |
+| `gene_name` | `string` | Gene symbol if known, or `N/A`. |
+| `start` | `integer` | 1-based start coordinate. |
+| `end` | `integer` | 1-based end coordinate. |
+| `strand` | `string` | Transcription orientation (`+` or `-`). |
+| `predicted_substrate` | `string` | Predicted amino acid substrate (e.g., `Leu`, `D-Phe`, `Val`, `Unassigned`). |
+| `confidence` | `float \| string` | Prediction confidence formatted to 4 decimals (e.g., `0.9500` or `N/A`). |
+| `stachelhaus_code` | `string` | 10-residue specificity pocket code or `N/A`. |
+| `alternative_substrates` | `string` | Formatted alternative candidates (e.g., `Val:0.15;Ala:0.05` or `N/A`). |
+| `tool` | `string` | Originating prediction engine (`MASPR`). |
 
 ---
 

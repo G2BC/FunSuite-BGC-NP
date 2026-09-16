@@ -800,6 +800,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json).",
     )
     structure_parser.add_argument(
+        "--output-tsv",
+        dest="output_tsv",
+        default=None,
+        help="Custom output path for maspr_predictions.tsv (defaults to <structures_dir>/maspr_predictions.tsv).",
+    )
+    structure_parser.add_argument(
         "--maspr-output",
         dest="maspr_output",
         default=None,
@@ -1461,6 +1467,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_path
             else default_out
         )
+        tsv_p = (
+            Path(args.output_tsv).expanduser().resolve()
+            if getattr(args, "output_tsv", None)
+            else out_p.parent / "maspr_predictions.tsv"
+        )
         maspr_p = (
             Path(args.maspr_output).expanduser().resolve()
             if args.maspr_output
@@ -1480,6 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
             input_path=consolidated_json,
             output_path=out_p,
             maspr_file=maspr_p,
+            output_tsv_path=tsv_p,
         )
 
         reporter.progress(
@@ -1487,8 +1499,16 @@ def main(argv: list[str] | None = None) -> int:
             f"{report.tier_a_eligible_count} routed to Tier A, {report.tier_a_bypassed_count} bypassed.",
             log_file=log,
         )
+        reporter.progress(
+            f"Delivered MASPR predictions TSV: {tsv_p.name}",
+            log_file=log,
+        )
         reporter.complete_tool(
-            2, 1, 1, "Structure Prediction (Tier A / MASPR)", details=str(out_p)
+            2,
+            1,
+            1,
+            "Structure Prediction (Tier A / MASPR)",
+            details=f"{out_p.name}, {tsv_p.name}",
         )
         reporter.complete_step(2)
         reporter.close()

@@ -122,6 +122,11 @@ MASPR (Machine Learning A-domain Specificity Predictor) predicts amino acid subs
 2. Extracts predicted substrates (e.g., `D-Phe`, `L-Pro`, `Val`, `Leu`), confidence scores, and 10-residue Stachelhaus specificity binding pocket codes.
 3. Maps predictions back to the corresponding `ADomainFeature` and synthesizes the collinear `predicted_monomer_sequence`.
 
+### 4.3 Tabular TSV Deliverable (`maspr_predictions.tsv`)
+On every execution of `funsuite structure`, the pipeline automatically exports `maspr_predictions.tsv` directly into `<sample_dir>/structures/`:
+- Contains one row per detected Adenylation (A) domain across all Tier A eligible clusters.
+- Detailed columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand`, `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`.
+
 ---
 
 ## 5. Command-Line Execution Reference

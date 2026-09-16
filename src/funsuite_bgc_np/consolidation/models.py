@@ -155,4 +155,5 @@ class Step2StructureReport(BaseModel):
     tier_a_eligible_count: int = 0
     tier_a_bypassed_count: int = 0
     predictions: list[TierAStructurePrediction] = Field(default_factory=list)
+    maspr_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
