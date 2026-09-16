@@ -50,17 +50,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
   const navItems = [
     { id: 'home', label: 'Home (Upload)', icon: Home, path: '#/' },
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '#/dashboard' },
-    { id: 'discovery', label: 'NP Discovery', icon: Atom, path: '#/discovery' },
+    { id: 'progress', label: 'Progress', icon: Activity, path: '#/progress' },
+    { id: 'step1', label: 'Step 1: Mining', icon: LayoutDashboard, path: '#/dashboard' },
+    { id: 'step2', label: 'Step 2: Structures', icon: Binary, path: '#/step2' },
+    { id: 'step3', label: 'Step 3: Classification', icon: Layers, path: '#/step3' },
+    { id: 'step4', label: 'Step 4: Bioactivity', icon: Atom, path: '#/step4' },
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
     {
       id: 'visualizer',
       label: 'Visualizer',
-      icon: Binary,
-      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/bgcs',
+      icon: Dna,
+      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
-    { id: 'progress', label: 'Progress', icon: Activity, path: '#/progress' },
     { id: 'pipeline', label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },
     { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
   ];
@@ -118,12 +120,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Compute dynamic subtitle based on current route
   const getSubtitle = () => {
     if (currentRoute === '#/' || currentRoute === '') return 'End-to-End Genome Mining & NP Discovery Platform';
-    if (currentRoute === '#/dashboard') return 'Analytical Dashboard & Population-Scale Metrics';
-    if (currentRoute === '#/discovery') return 'Natural Products Chemical Space & 2D Molecule Library';
-    if (currentRoute === '#/bgcs') return 'BGC Explorer & Multi-Faceted Facet Grid';
+    if (currentRoute === '#/progress') return 'Live Pipeline Execution Runtime & Tool Telemetry Monitor';
+    if (currentRoute === '#/dashboard' || currentRoute === '#/step1') return 'Step 1: BGC Mining Overview & Population Metrics';
+    if (currentRoute === '#/step2' || currentRoute === '#/structures') return 'Step 2: Chemical Structure Prediction, RAIChU Synthesis & RiPPs';
+    if (currentRoute === '#/step3' || currentRoute === '#/classification') return 'Step 3: Chemical Taxonomy & BGC-MAC Attention Ensemble';
+    if (currentRoute === '#/step4' || currentRoute === '#/bioactivity') return 'Step 4: ADMET Drug-Likeness & Fungal Bioactivity Profiling';
+    if (currentRoute === '#/discovery') return 'Unified Natural Products Chemical Space & Molecule Gallery';
+    if (currentRoute === '#/bgcs') return 'BGC Explorer & Multi-Tool Consensus Data Grid';
     if (currentRoute.startsWith('#/bgcs/')) return 'Genomic Track Canvas & Synteny Inspector';
     if (currentRoute === '#/gcf-network') return 'BiG-SCAPE Gene Cluster Family Network';
-    if (currentRoute === '#/progress') return 'Execution Runtime & Stage Telemetry Monitor';
     if (currentRoute === '#/pipeline') return 'Architecture, Tool Specifications & Scientific DOIs';
     if (currentRoute === '#/help') return 'Front-End User Guide & Biological Glossary';
     return 'End-to-End Fungal Biosynthetic Discovery Studio';
@@ -215,8 +220,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
             if (item.id === 'home') {
               isActive = currentRoute === '#/' || currentRoute === '';
-            } else if (item.id === 'dashboard') {
-              isActive = currentRoute === '#/dashboard';
+            } else if (item.id === 'progress') {
+              isActive = currentRoute === '#/progress';
+            } else if (item.id === 'step1') {
+              isActive = currentRoute === '#/dashboard' || currentRoute === '#/step1';
+            } else if (item.id === 'step2') {
+              isActive = currentRoute === '#/step2' || currentRoute === '#/structures';
+            } else if (item.id === 'step3') {
+              isActive = currentRoute === '#/step3' || currentRoute === '#/classification';
+            } else if (item.id === 'step4') {
+              isActive = currentRoute === '#/step4' || currentRoute === '#/bioactivity';
             } else if (item.id === 'explorer') {
               isActive = currentRoute === '#/bgcs';
             } else if (item.id === 'visualizer') {

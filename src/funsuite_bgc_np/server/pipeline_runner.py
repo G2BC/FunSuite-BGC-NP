@@ -1,0 +1,409 @@
+"""Background execution runner for the complete FunSuite-BGC-NP 4-step pipeline."""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import threading
+from pathlib import Path
+from typing import Any
+
+from ..base import extract_sample_name
+from ..mining import discover_bgcs
+from ..reporting import PipelineReporter
+from ..step2_structure_predictor import Step2StructurePredictor
+from ..step3_chemical_classifier import Step3ChemicalClassifier
+from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+from .job_manager import JobManager, global_job_manager
+
+logger = logging.getLogger(__name__)
+
+
+class JobPipelineReporter(PipelineReporter):
+    """Custom PipelineReporter bridging live terminal outputs directly into JobManager."""
+
+    def __init__(self, job_id: str, job_manager: JobManager, log_root: str | Path = "logs") -> None:
+        super().__init__(log_root)
+        self.job_id = job_id
+        self.job_manager = job_manager
+
+    def _map_tool_id(self, name: str) -> str | None:
+        n = name.lower()
+        if "antismash" in n:
+            return "antismash"
+        if "fbgm" in n or "f-bgm" in n:
+            return "fbgm"
+        if "corefinder" in n:
+            return "corefinder"
+        if "toucan" in n:
+            return "toucan"
+        if "funbgcex" in n:
+            return "funbgcex"
+        if "cassis" in n or "smips" in n:
+            return "cassis"
+        if "starfish" in n:
+            return "starfish"
+        if "combgc" in n or "consolidation" in n:
+            return "combgc"
+        if "bigscape" in n:
+            return "bigscape"
+        if "maspr" in n or "raichu" in n or "structure" in n:
+            return "raichu"
+        if "classyfire" in n or "npclassifier" in n or "classification" in n:
+            return "classyfire"
+        if "bioactivity" in n or "admet" in n:
+            return "admet"
+        return None
+
+    def initialization(self, message: str, complete: bool = False) -> None:
+        super().initialization(message, complete=complete)
+        self.job_manager.append_log(self.job_id, f"Initialization: {message}")
+
+    def progress(self, message: str, log_file: Path | None = None) -> None:
+        super().progress(message, log_file=log_file)
+        self.job_manager.append_log(self.job_id, message)
+
+    def start_tool(self, step: int, tool: int, tool_count: int, name: str) -> Path:
+        log_file = super().start_tool(step, tool, tool_count, name)
+        t_id = self._map_tool_id(name)
+        if t_id:
+            self.job_manager.update_tool_status(
+                self.job_id,
+                t_id,
+                "running",
+                snippet=f"Running {name}...",
+            )
+        self.job_manager.append_log(self.job_id, f"Started Tool: {name} (Step {step}/4, Tool {tool}/{tool_count})")
+        return log_file
+
+    def complete_tool(
+        self, step: int, tool: int, tool_count: int, name: str, details: str = ""
+    ) -> None:
+        super().complete_tool(step, tool, tool_count, name, details=details)
+        t_id = self._map_tool_id(name)
+        if t_id:
+            snippet = f"{name} completed" + (f": {details}" if details else "")
+            self.job_manager.update_tool_status(
+                self.job_id,
+                t_id,
+                "completed",
+                snippet=snippet,
+                artifact=details,
+            )
+        self.job_manager.append_log(
+            self.job_id, f"Completed Tool: {name} (Step {step}/4)" + (f" -> {details}" if details else "")
+        )
+
+    def complete_step(self, step: int) -> None:
+        super().complete_step(step)
+        step_progress = {1: 35, 2: 65, 3: 85, 4: 98}.get(step, step * 25)
+        self.job_manager.set_current_step(self.job_id, min(4, step + 1), step_progress)
+        self.job_manager.append_log(self.job_id, f"✓ Successfully finished Step {step}/4")
+
+
+def enrich_consolidated_json(
+    consolidated_json_path: Path,
+    step2_json_path: Path | None = None,
+    step3_json_path: Path | None = None,
+    step4_json_path: Path | None = None,
+    svg_dir: Path | None = None,
+) -> None:
+    """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs."""
+    if not consolidated_json_path.is_file():
+        return
+
+    try:
+        data = json.loads(consolidated_json_path.read_text(encoding="utf-8"))
+    except Exception as err:
+        logger.warning(f"Could not load consolidated JSON for enrichment: {err}")
+        return
+
+    bgcs = data.get("bgcs", [])
+    bgc_map = {b.get("bgc_id"): b for b in bgcs if isinstance(b, dict) and b.get("bgc_id")}
+
+    # 1. Step 2 predictions
+    if step2_json_path and step2_json_path.is_file():
+        try:
+            s2_data = json.loads(step2_json_path.read_text(encoding="utf-8"))
+            preds = s2_data.get("predictions", []) if isinstance(s2_data, dict) else s2_data
+            for p in preds:
+                bid = p.get("bgc_id")
+                if bid in bgc_map:
+                    # Embed SVG if available
+                    svg_content = p.get("raichu_svg")
+                    if not svg_content and svg_dir and svg_dir.is_dir():
+                        svg_candidates = [svg_dir / f"{bid}.svg", svg_dir / f"{bid}_raichu.svg"]
+                        for cand in svg_candidates:
+                            if cand.is_file():
+                                svg_content = cand.read_text(encoding="utf-8")
+                                p["raichu_svg"] = svg_content
+                                break
+                    bgc_map[bid]["structure_prediction"] = p
+        except Exception as err:
+            logger.warning(f"Failed to merge Step 2 predictions: {err}")
+
+    # 2. Step 3 classifications
+    if step3_json_path and step3_json_path.is_file():
+        try:
+            s3_data = json.loads(step3_json_path.read_text(encoding="utf-8"))
+            classes = s3_data.get("classifications", []) if isinstance(s3_data, dict) else s3_data
+            for c in classes:
+                bid = c.get("bgc_id")
+                if bid in bgc_map:
+                    bgc_map[bid]["chemical_classification"] = c
+        except Exception as err:
+            logger.warning(f"Failed to merge Step 3 classifications: {err}")
+
+    # 3. Step 4 bioactivity & properties
+    if step4_json_path and step4_json_path.is_file():
+        try:
+            s4_data = json.loads(step4_json_path.read_text(encoding="utf-8"))
+            bios = s4_data.get("predictions", []) if isinstance(s4_data, dict) else s4_data
+            for b in bios:
+                bid = b.get("bgc_id")
+                if bid in bgc_map:
+                    bgc_map[bid]["bioactivity_properties"] = b
+        except Exception as err:
+            logger.warning(f"Failed to merge Step 4 predictions: {err}")
+
+    consolidated_json_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def run_pipeline_worker(
+    job_id: str,
+    sample_name: str,
+    input_folder: str | Path,
+    output_root: str | Path = "results",
+    tools: str = "antismash",
+    cpus: int = 8,
+    skip_corefinder: bool = False,
+    skip_bigscape: bool = False,
+    skip_mibig_blast: bool = False,
+    job_manager: JobManager = global_job_manager,
+) -> None:
+    """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread."""
+    input_p = Path(input_folder).resolve()
+    out_root = Path(output_root).resolve()
+    sample_out_dir = out_root / sample_name
+
+    reporter = JobPipelineReporter(job_id=job_id, job_manager=job_manager)
+    job_manager.start_job(job_id)
+
+    try:
+        # -------------------------------------------------------------
+        # STEP 1: BGC MINING & MOBILOME
+        # -------------------------------------------------------------
+        job_manager.set_current_step(job_id, 1, 10)
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        job_manager.append_log(job_id, "▶ STEP 1: BGC MINING & MOBILOME CONSENSUS")
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+        reporter.complete_initialization()
+
+        # Mark active mining tools as running
+        tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
+        for t_id in tool_list:
+            job_manager.update_tool_status(job_id, t_id, "running")
+
+        # Execute Step 1 discovery & consolidation
+        discover_bgcs(
+            [str(input_p)],
+            output_dir=out_root,
+            cpus=cpus,
+            tools=tools,
+            reporter=reporter,
+            consolidate=True,
+            skip_corefinder=skip_corefinder,
+            skip_bigscape=skip_bigscape,
+            skip_mibig_blast=skip_mibig_blast,
+        )
+
+        job = job_manager.get_job(job_id)
+        if job and job.cancel_requested:
+            job_manager.append_log(job_id, "Pipeline aborted after Step 1.")
+            return
+
+        consolidated_json = sample_out_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        if not consolidated_json.is_file():
+            fallback = sample_out_dir / "fungi_bgc_consolidated.json"
+            if fallback.is_file():
+                consolidated_json = fallback
+            else:
+                raise FileNotFoundError(f"Consolidated dataset not produced at {consolidated_json}")
+
+        job_manager.update_tool_status(
+            job_id, "combgc", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)
+        )
+        reporter.complete_step(1)
+
+        # -------------------------------------------------------------
+        # STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP
+        # -------------------------------------------------------------
+        job_manager.set_current_step(job_id, 2, 40)
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        job_manager.append_log(job_id, "▶ STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP")
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+        step2_out = sample_out_dir / "structures" / "step2_predictions.json"
+        step2_tsv = sample_out_dir / "structures" / "maspr_predictions.tsv"
+        step2_svg = sample_out_dir / "structures" / "raichu"
+        step2_svg.mkdir(parents=True, exist_ok=True)
+
+        job_manager.update_tool_status(job_id, "tractability", "running")
+        job_manager.update_tool_status(job_id, "maspr", "running")
+        job_manager.update_tool_status(job_id, "ripp", "running")
+        job_manager.update_tool_status(job_id, "raichu", "running")
+        job_manager.update_tool_status(job_id, "bgcmap", "running")
+
+        predictor2 = Step2StructurePredictor()
+        report2 = predictor2.process_sample(
+            input_path=consolidated_json,
+            output_path=step2_out,
+            output_tsv_path=step2_tsv,
+            antismash_dir=sample_out_dir / "antismash",
+            output_svg_dir=step2_svg,
+            skip_raichu=False,
+            skip_bgc_map=False,
+            skip_ripp=False,
+        )
+
+        job_manager.update_tool_status(job_id, "tractability", "completed", f"{report2.tier_a_eligible_count} Tier A eligible")
+        job_manager.update_tool_status(job_id, "maspr", "completed", "A-domain substrate specificity predicted")
+        job_manager.update_tool_status(job_id, "ripp", "completed", "RiPP precursor cleavage analyzed")
+        raichu_count = sum(1 for p in report2.predictions if p.predicted_structure_smiles)
+        job_manager.update_tool_status(job_id, "raichu", "completed", f"Synthesized {raichu_count} 2D SMILES & SVGs")
+        job_manager.update_tool_status(job_id, "bgcmap", "completed", "Cross-attention structure scores calculated")
+
+        reporter.complete_step(2)
+
+        job = job_manager.get_job(job_id)
+        if job and job.cancel_requested:
+            job_manager.append_log(job_id, "Pipeline aborted after Step 2.")
+            return
+
+        # -------------------------------------------------------------
+        # STEP 3: CHEMICAL CLASSIFICATION
+        # -------------------------------------------------------------
+        job_manager.set_current_step(job_id, 3, 70)
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        job_manager.append_log(job_id, "▶ STEP 3: CHEMICAL CLASSIFICATION & TAXONOMY")
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+        step3_out = sample_out_dir / "classification" / "step3_chemical_classifications.json"
+        step3_tsv = sample_out_dir / "classification" / "chemical_classification.tsv"
+
+        job_manager.update_tool_status(job_id, "classyfire", "running")
+        job_manager.update_tool_status(job_id, "npclassifier", "running")
+        job_manager.update_tool_status(job_id, "bgcmac", "running")
+
+        classifier3 = Step3ChemicalClassifier()
+        report3 = classifier3.process_sample(
+            input_path=consolidated_json,
+            output_path=step3_out,
+            output_tsv=step3_tsv,
+        )
+
+        job_manager.update_tool_status(job_id, "classyfire", "completed", "ChemOnt taxonomy assigned")
+        job_manager.update_tool_status(job_id, "npclassifier", "completed", "NP pathway categorization complete")
+        mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
+        job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
+
+        reporter.complete_step(3)
+
+        job = job_manager.get_job(job_id)
+        if job and job.cancel_requested:
+            job_manager.append_log(job_id, "Pipeline aborted after Step 3.")
+            return
+
+        # -------------------------------------------------------------
+        # STEP 4: BIOACTIVITY & PROPERTIES PREDICTION
+        # -------------------------------------------------------------
+        job_manager.set_current_step(job_id, 4, 88)
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & ADMET PREDICTION")
+        job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+        step4_out = sample_out_dir / "bioactivity" / "step4_bioactivity_properties.json"
+        step4_tsv = sample_out_dir / "bioactivity" / "step4_bioactivity.tsv"
+
+        job_manager.update_tool_status(job_id, "admet", "running")
+        job_manager.update_tool_status(job_id, "deeppk", "running")
+        job_manager.update_tool_status(job_id, "riedling", "running")
+
+        predictor4 = Step4BioactivityPropertiesPredictor()
+        report4 = predictor4.process_sample(
+            input_path=consolidated_json,
+            output_path=step4_out,
+            output_tsv=step4_tsv,
+        )
+
+        job_manager.update_tool_status(job_id, "admet", "completed", "Physicochemical & Lipinski metrics computed")
+        job_manager.update_tool_status(job_id, "deeppk", "completed", "Deep-PK clearance and cytotoxicity analyzed")
+        job_manager.update_tool_status(job_id, "riedling", "completed", "Fungal bioactivity radar predicted")
+
+        reporter.complete_step(4)
+
+        # -------------------------------------------------------------
+        # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
+        # -------------------------------------------------------------
+        job_manager.append_log(job_id, "Consolidating Step 1-4 multi-omics discovery datasets...")
+        enrich_consolidated_json(
+            consolidated_json_path=consolidated_json,
+            step2_json_path=step2_out,
+            step3_json_path=step3_out,
+            step4_json_path=step4_out,
+            svg_dir=step2_svg,
+        )
+
+        reporter.close()
+        job_manager.complete_job(job_id, results_path=str(consolidated_json))
+        job_manager.append_log(job_id, "🎉 All 4 pipeline steps completed successfully!")
+
+    except Exception as err:
+        logger.exception(f"Pipeline job {job_id} encountered an error: {err}")
+        job_manager.fail_job(job_id, str(err))
+        reporter.close()
+
+
+def launch_pipeline_async(
+    sample_name: str,
+    input_folder: str | Path,
+    output_root: str | Path = "results",
+    tools: str = "antismash",
+    cpus: int = 8,
+    skip_corefinder: bool = False,
+    skip_bigscape: bool = False,
+    skip_mibig_blast: bool = False,
+    job_manager: JobManager = global_job_manager,
+) -> str:
+    """Creates a new Job and spawns background worker thread."""
+    import uuid
+
+    job_id = f"job-{uuid.uuid4().hex[:10]}"
+    job_manager.create_job(
+        job_id=job_id,
+        sample_name=sample_name,
+        input_path=str(input_folder),
+        output_dir=str(output_root),
+    )
+
+    worker_thread = threading.Thread(
+        target=run_pipeline_worker,
+        kwargs={
+            "job_id": job_id,
+            "sample_name": sample_name,
+            "input_folder": input_folder,
+            "output_root": output_root,
+            "tools": tools,
+            "cpus": cpus,
+            "skip_corefinder": skip_corefinder,
+            "skip_bigscape": skip_bigscape,
+            "skip_mibig_blast": skip_mibig_blast,
+            "job_manager": job_manager,
+        },
+        daemon=True,
+    )
+    worker_thread.start()
+    return job_id
+

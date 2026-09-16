@@ -32,6 +32,7 @@ from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
+from .server import run_server
 from .setup_tools import bootstrap_bigscape, ensure_tool_ready, setup_all_tools
 from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
 from .step2_structure_predictor import Step2StructurePredictor
@@ -759,7 +760,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     view_parser = subparsers.add_parser(
         "view",
-        help="Launch interactive FunSuite-BGC-NP web interface for consolidated results.",
+        aliases=["serve"],
+        help="Launch interactive FunSuite-BGC-NP client-server platform with REST API and web UI.",
     )
     view_parser.add_argument(
         "results_path",
@@ -771,7 +773,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--port",
         type=int,
         default=8080,
-        help="Port for local visualization web server (default: 8080).",
+        help="Port for local web server and REST API (default: 8080).",
+    )
+    view_parser.add_argument(
+        "--host",
+        default="0.0.0.0",
+        help="Host address to bind the server (default: 0.0.0.0).",
+    )
+    view_parser.add_argument(
+        "--upload-dir",
+        default="uploads",
+        help="Directory for staging uploaded genome files (default: uploads).",
     )
     view_parser.add_argument(
         "--no-browser",
@@ -1147,70 +1159,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run_view(
-    results_path: str = "results", port: int = 8080, no_browser: bool = False
+    results_path: str = "results",
+    port: int = 8080,
+    host: str = "0.0.0.0",
+    upload_dir: str = "uploads",
+    no_browser: bool = False,
 ) -> int:
-    """Start local web server for FunSuite-BGC-NP interactive visualizer studio."""
-    import http.server
-    import shutil
-    import socketserver
-    import webbrowser
-    from functools import partial
-
-    target = Path(results_path).resolve()
-    json_path: Path | None = None
-    if target.is_file() and target.suffix.lower() == ".json":
-        json_path = target
-    elif target.is_dir():
-        candidates = [
-            target / "consolidated" / "fungi_bgc_consolidated.json",
-            target / "fungi_bgc_consolidated.json",
-        ] + list(target.glob("**/fungi_bgc_consolidated.json"))
-        for c in candidates:
-            if c.is_file():
-                json_path = c
-                break
-
-    dist_dir = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
-    if not dist_dir.is_dir():
-        cwd_dist = Path("web/dist").resolve()
-        if cwd_dist.is_dir():
-            dist_dir = cwd_dist
-        else:
-            print(f"Error: Web visualizer dist directory not found at {dist_dir}.")
-            print("Please build the web frontend first: cd web && npm run build")
-            return 1
-
-    if json_path and json_path.is_file():
-        data_dir = dist_dir / "data"
-        data_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            shutil.copy2(json_path, data_dir / "Palbidus_MPD161.json")
-            sample_stem = json_path.parent.parent.name
-            shutil.copy2(json_path, data_dir / f"{sample_stem}.json")
-            print(f"Loaded consolidated data from {json_path}")
-        except OSError as e:
-            print(f"Notice: Could not copy dataset to dist/data: {e}")
-
-    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(dist_dir))
-    url = f"http://localhost:{port}"
-
-    print("\n=======================================================")
-    print("  FunSuite-BGC-NP — Interactive Fungal Discovery Studio")
-    print(f"  Web server running at: {url}")
-    print(f"  Serving files from: {dist_dir}")
-    print("  Press Ctrl+C to stop the server.")
-    print("=======================================================\n")
-
-    if not no_browser:
-        with contextlib.suppress(webbrowser.Error, OSError):
-            webbrowser.open(url)
-
-    try:
-        with socketserver.TCPServer(("", port), handler) as httpd:
-            httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping FunSuite-BGC-NP server.")
-    return 0
+    """Start local web server and REST API for FunSuite-BGC-NP."""
+    return run_server(
+        port=port,
+        host=host,
+        results_dir=results_path,
+        upload_dir=upload_dir,
+        no_browser=no_browser,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1627,10 +1589,12 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_step(1)
         reporter.close()
 
-    elif args.command == "view":
+    elif args.command in ("view", "serve"):
         return run_view(
             results_path=args.results_path,
             port=args.port,
+            host=getattr(args, "host", "0.0.0.0"),
+            upload_dir=getattr(args, "upload_dir", "uploads"),
             no_browser=args.no_browser,
         )
 

@@ -1,0 +1,200 @@
+/**
+ * FunSuite-BGC-NP REST API Client
+ * Interacts with the Python multi-threaded backend server.
+ */
+
+import { ConsolidatedSampleReport } from '../types/bgc';
+
+export interface StagedUploadResult {
+  success: boolean;
+  sample_name: string;
+  staging_dir: string;
+  filename: string;
+  detected_format: string;
+  size_bytes: number;
+  files: string[];
+}
+
+export interface PipelineStartOptions {
+  sample_name: string;
+  input_folder: string;
+  tools?: string;
+  cpus?: number;
+  skip_corefinder?: boolean;
+  skip_bigscape?: boolean;
+  skip_mibig_blast?: boolean;
+}
+
+export interface PipelineStartResult {
+  success: boolean;
+  job_id: string;
+  sample_name: string;
+  status: string;
+  message: string;
+}
+
+export interface ToolTelemetry {
+  id: string;
+  name: string;
+  step: number;
+  stageName: string;
+  status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed';
+  duration: string;
+  outputArtifact: string;
+  logSnippet: string;
+}
+
+export interface JobState {
+  id: string;
+  sample_name: string;
+  input_path: string;
+  output_dir: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  current_step: number;
+  progress_percent: number;
+  created_at: string;
+  duration: string;
+  error_message: string | null;
+  results_path: string | null;
+  tools: ToolTelemetry[];
+  total_logs: number;
+}
+
+export interface PipelineStatusResult {
+  status: string;
+  job: JobState | null;
+}
+
+export interface PipelineLogsResult {
+  job_id: string | null;
+  offset: number;
+  lines: string[];
+  total_logs: number;
+  status: string;
+  progress_percent?: number;
+  current_step?: number;
+}
+
+export interface SampleItem {
+  id: string;
+  name: string;
+  path: string;
+  is_bundled: boolean;
+}
+
+const BASE_URL = '';
+
+/**
+ * Check backend health
+ */
+export async function checkServerHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/health`);
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data.status === 'healthy';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Upload a genome file or archive with strict Step 1 validation
+ */
+export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+
+  const res = await fetch(`${BASE_URL}/api/upload`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Upload failed with status ${res.status}`);
+  }
+
+  return data as StagedUploadResult;
+}
+
+/**
+ * Launch full 4-step pipeline execution
+ */
+export async function startPipeline(options: PipelineStartOptions): Promise<PipelineStartResult> {
+  const res = await fetch(`${BASE_URL}/api/pipeline/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `Failed to start pipeline: ${res.statusText}`);
+  }
+
+  return data as PipelineStartResult;
+}
+
+/**
+ * Retrieve current pipeline telemetry status
+ */
+export async function getPipelineStatus(jobId?: string): Promise<PipelineStatusResult> {
+  const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
+  const res = await fetch(`${BASE_URL}/api/pipeline/status${query}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch pipeline status: ${res.statusText}`);
+  }
+  return (await res.json()) as PipelineStatusResult;
+}
+
+/**
+ * Retrieve streaming logs starting from offset
+ */
+export async function getPipelineLogs(jobId?: string, offset: number = 0): Promise<PipelineLogsResult> {
+  const params = new URLSearchParams();
+  if (jobId) params.append('job_id', jobId);
+  params.append('offset', String(offset));
+
+  const res = await fetch(`${BASE_URL}/api/pipeline/logs?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch logs: ${res.statusText}`);
+  }
+  return (await res.json()) as PipelineLogsResult;
+}
+
+/**
+ * Stop / Cancel running pipeline job
+ */
+export async function stopPipeline(jobId?: string): Promise<boolean> {
+  const res = await fetch(`${BASE_URL}/api/pipeline/stop`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ job_id: jobId }),
+  });
+  if (!res.ok) return false;
+  const data = await res.json();
+  return data.success === true;
+}
+
+/**
+ * List all available samples (processed and bundled benchmarks)
+ */
+export async function fetchSamplesList(): Promise<SampleItem[]> {
+  const res = await fetch(`${BASE_URL}/api/samples`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.samples || [];
+}
+
+/**
+ * Fetch consolidated dataset results for a sample
+ */
+export async function fetchSampleResults(sampleId?: string): Promise<ConsolidatedSampleReport> {
+  const query = sampleId ? `?sample=${encodeURIComponent(sampleId)}` : '';
+  const res = await fetch(`${BASE_URL}/api/results${query}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch results for sample ${sampleId || 'active'}`);
+  }
+  return (await res.json()) as ConsolidatedSampleReport;
+}

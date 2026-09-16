@@ -358,37 +358,35 @@ python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starshi
 
 ### FunSuite-BGC-NP Interactive Web Studio
 
-`FunSuite-BGC-NP` provides a modern React + Vite + TailwindCSS discovery studio for exploring consolidated BGC architectures, structure predictions, chemical classifications, bioactivity profiles, and BiG-SCAPE 2 GCF networks.
+### Client-Server Web Platform & REST API
+
+`FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
 
 ```bash
+# Launch the client-server platform (auto-serves UI and REST API at http://localhost:8080):
+funsuite serve results/GCA_014839625.1
+
+# Custom port, host binding, and staging options:
+funsuite serve --port 8080 --host 0.0.0.0 --upload-dir uploads
+
+# For frontend development with live hot-reloading (proxies /api to localhost:8080):
 cd web
-
-# 1. Install frontend dependencies
 npm install
-
-# 2. Launch development server with hot reload (http://localhost:5173)
-npm run dev
-
-# 3. Run frontend schema ingestion and conformance tests
-npm test
-
-# 4. Compile optimized production build
-npm run build
-
-# Or launch directly via FunSuite CLI (auto-serves dist/ on http://localhost:8080):
-funsuite view results/GCA_014839625.1
+npm run dev     # Dev server at http://localhost:5173
+npm test        # Run schema and data ingestion tests
+npm run build   # Production bundle compile
 ```
 
-**Key Studio Views & Capabilities:**
-- **Home (Upload)** (`#/`): Drag-and-drop ingestion for consolidated JSON results, 1-click sample loaders, and persistent Recent Projects via `localStorage`.
-- **NP Discovery Studio** (`#/discovery`): High-impact natural products discovery console with an interactive Tractability Funnel, 2D Chemical Molecule Gallery, Chemical Space Scatter (QED vs. MW), whole-genome Therapeutic Radar, and BGC-MAC deep learning attention distribution.
-- **Pipeline Progress Monitor** (`#/progress`): Execution monitor tracking active tool stages with log console telemetry and elapsed runtimes.
-- **About the Pipeline** (`#/pipeline`): 4-stage architecture timeline and searchable tool matrix with direct peer-reviewed publication DOI citations.
-- **How to Use Guide** (`#/help`): User manual, visualizer track interpretation guide, and badge glossary (TIRs, Captain genes, comBGC scores, tractability tiers).
-- **Dashboard** (`#/dashboard`): High-level analytics and distributions across cluster classes, tools, and Starship mobilization.
-- **BGC Explorer** (`#/bgcs`): Filterable, sortable cluster datagrid with quick 2D structural previews, BGC-MAP match scores, and tool consensus breakdowns.
-- **Genomic Track Visualizer & Chemical Cockpit** (`#/bgcs/:id`): Hardware-accelerated multi-track SVG visualizer with dedicated tabs for Chemical Discovery Cockpit, Step 2 Molecular Assembly, Step 3 Chemotaxonomy, and Step 4 Bioactivity & ADMET.
-- **BiG-SCAPE Network Graph** (`#/gcf-network`): Dynamic force-directed graph illustrating all GCF families with dedicated color legends.
+**Key Capabilities & Client-Server Features:**
+- **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.
+- **1-Click 4-Step Pipeline Launcher**: Once a valid genome sequence or archive is uploaded, users configure CPU threads and tool suites, then click **"Start Pipeline Execution (Steps 1–4)"**. The backend executes Steps 1–4 sequentially in a background worker thread and enriches the final consolidated dataset with RAIChU SVGs.
+- **Live Progress Telemetry** (`#/progress`): Real-time monitor polling `/api/pipeline/status` and `/api/pipeline/logs`. Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`.
+- **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution:
+  1. **Step 1: Mining & Mobilome** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar, BGC Explorer data grid (`#/bgcs`), and Synteny visualizer (`#/visualizer`).
+  2. **Step 2: Structure Prediction & RiPPs** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
+  3. **Step 3: Chemical Classification** (`#/step3`): ChemOnt / ClassyFire taxonomic hierarchy, NPClassifier pathway distributions, and BGC-MAC multi-attention 6-class ensemble.
+  4. **Step 4: Bioactivity & ADMET** (`#/step4`): Physicochemical metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5), Deep-PK organ cytotoxicity & clearance, and Riedling fungal bioactivity radar.
+- **Gene Cluster Family Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 
 ### Documentation & Specifications

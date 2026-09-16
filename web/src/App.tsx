@@ -65,14 +65,29 @@ const AppContent: React.FC = () => {
       return <HomePage navigate={navigate} />;
     }
 
-    // Match #/dashboard
-    if (currentRoute === '#/dashboard') {
+    // Match #/dashboard or #/step1 (Step 1: BGC Mining Overview)
+    if (currentRoute === '#/dashboard' || currentRoute === '#/step1') {
       return <DashboardPage navigate={navigate} />;
     }
 
-    // Match #/discovery
+    // Match #/step2 (Step 2: Chemical Structure Prediction & RiPPs)
+    if (currentRoute === '#/step2' || currentRoute === '#/structures') {
+      return <DiscoveryPage navigate={navigate} stepFocus={2} />;
+    }
+
+    // Match #/step3 (Step 3: Chemical Classification & BGC-MAC)
+    if (currentRoute === '#/step3' || currentRoute === '#/classification') {
+      return <DiscoveryPage navigate={navigate} stepFocus={3} />;
+    }
+
+    // Match #/step4 (Step 4: Bioactivity & ADMET Properties)
+    if (currentRoute === '#/step4' || currentRoute === '#/bioactivity') {
+      return <DiscoveryPage navigate={navigate} stepFocus={4} />;
+    }
+
+    // Match #/discovery (Unified Discovery Studio)
     if (currentRoute === '#/discovery' || currentRoute === '#/molecules') {
-      return <DiscoveryPage navigate={navigate} />;
+      return <DiscoveryPage navigate={navigate} stepFocus="all" />;
     }
 
     // Match #/bgcs/:id

@@ -116,8 +116,13 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      // Try fetching public/data/<id>.json or fungi_bgc_consolidated.json
-      const paths = [`./data/${id}.json`, `./data/fungi_bgc_consolidated.json`, `/data/${id}.json`];
+      // Try fetching from backend REST API or public/data/<id>.json
+      const paths = [
+        `/api/results?sample=${encodeURIComponent(id)}`,
+        `./data/${id}.json`,
+        `./data/fungi_bgc_consolidated.json`,
+        `/data/${id}.json`,
+      ];
       let loadedData: ConsolidatedSampleReport | null = null;
 
       for (const p of paths) {

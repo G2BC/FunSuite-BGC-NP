@@ -14,390 +14,611 @@ import {
   Cpu,
   Check,
   Loader2,
+  StopCircle,
+  Copy,
+  Download,
+  AlertCircle,
+  CheckCircle,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
+import {
+  getPipelineStatus,
+  getPipelineLogs,
+  stopPipeline,
+  ToolTelemetry,
+  JobState,
+} from '../services/api';
 
-interface ToolStatus {
-  id: string;
-  name: string;
-  step: number;
-  stageName: string;
-  status: 'completed' | 'running' | 'pending' | 'bypassed';
-  duration: string;
-  outputArtifact: string;
-  logSnippet: string;
-}
+const DEFAULT_TOOLS: ToolTelemetry[] = [
+  // STEP 1
+  {
+    id: 'antismash',
+    name: 'antiSMASH 8.0',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '4m 12s',
+    outputArtifact: 'antismash/*.region*.gbk',
+    logSnippet: '[antiSMASH] Identified 46 candidate regions on scaffold WIWV01000001-000232.',
+  },
+  {
+    id: 'fbgm',
+    name: 'f-BGM (Deep Learning)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '1m 45s',
+    outputArtifact: 'fbgm/fbgm_predictions.json',
+    logSnippet: '[f-BGM] Evaluated 18,400 windows with f-ESM2 deep learning representations.',
+  },
+  {
+    id: 'corefinder',
+    name: 'CoreFinder (ESM-2/RoBERTa)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '54s',
+    outputArtifact: 'corefinder/corefinder_tokens.tsv',
+    logSnippet: '[CoreFinder] Tagged 112 core biosynthetic enzyme tokens across 46 clusters.',
+  },
+  {
+    id: 'toucan',
+    name: 'TOUCAN (Supervised ML)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '38s',
+    outputArtifact: 'toucan/toucan_candidates.bed',
+    logSnippet: '[TOUCAN] Multi-layer perceptron Pfam window scanner completed.',
+  },
+  {
+    id: 'funbgcex',
+    name: 'funbgcex (Domain-Less)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '42s',
+    outputArtifact: 'funbgcex/funbgcex_clusters.json',
+    logSnippet: '[funbgcex] Queried 12 non-canonical enzyme motifs against FunBGCs.',
+  },
+  {
+    id: 'cassis',
+    name: 'CASSIS & SMIPS',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '1m 15s',
+    outputArtifact: 'cassis/cassis_boundaries.gff3',
+    logSnippet: '[CASSIS] Delimited promoter motifs and predicted precise island-gap borders.',
+  },
+  {
+    id: 'starfish',
+    name: 'Starfish (Mobilome/HGT)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '22s',
+    outputArtifact: 'starfish/starfish_elements.tsv',
+    logSnippet: '[Starfish] Discovered 4 Starship giant mobile elements; 3 BGCs mobilized as cargo.',
+  },
+  {
+    id: 'combgc',
+    name: 'comBGC Consensus Merger',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '18s',
+    outputArtifact: 'consolidated/fungi_bgc_consolidated.json',
+    logSnippet: '[comBGC] Merged multi-tool coordinates into 46 consensus clusters.',
+  },
+  {
+    id: 'bigscape',
+    name: 'BiG-SCAPE 2.0 (GCF Networks)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '1m 08s',
+    outputArtifact: 'bigscape/Network_Annotations_Full.tsv',
+    logSnippet: '[BiG-SCAPE] Clustered 46 BGCs into 38 Gene Cluster Families (cutoff c=0.30).',
+  },
+
+  // STEP 2
+  {
+    id: 'tractability',
+    name: 'Tractability Gate',
+    step: 2,
+    stageName: 'Step 2: Structure Prediction',
+    status: 'completed',
+    duration: '4s',
+    outputArtifact: 'structures/tractability_audit.json',
+    logSnippet: '[Tractability Gate] 14 Tier A eligible (NRPS/PKS/RiPP); 32 non-collinear bypassed.',
+  },
+  {
+    id: 'maspr',
+    name: 'MASPR (ESM-2 A-Domains)',
+    step: 2,
+    stageName: 'Step 2: Structure Prediction',
+    status: 'completed',
+    duration: '1m 24s',
+    outputArtifact: 'structures/maspr_predictions.tsv',
+    logSnippet: '[MASPR] Inferred 28 A-domain amino acid substrate specificities.',
+  },
+  {
+    id: 'ripp',
+    name: 'Fungal RiPP Precursor Hunter',
+    step: 2,
+    stageName: 'Step 2: Structure Prediction',
+    status: 'completed',
+    duration: '15s',
+    outputArtifact: 'structures/ripp_precursors.json',
+    logSnippet: '[RiPP Hunter] Identified MSDIN amatoxin smORF and prolyl macrocyclase cleavage.',
+  },
+  {
+    id: 'raichu',
+    name: 'RAIChU Enzymatic Synthesis',
+    step: 2,
+    stageName: 'Step 2: Structure Prediction',
+    status: 'completed',
+    duration: '48s',
+    outputArtifact: 'structures/raichu/*.svg, step2_predictions.json',
+    logSnippet: '[RAIChU] Synthesized 14 2D SMILES and rendered publication-quality vector SVGs.',
+  },
+  {
+    id: 'bgcmap',
+    name: 'BGC-MAP Cross-Modal Match',
+    step: 2,
+    stageName: 'Step 2: Structure Prediction',
+    status: 'completed',
+    duration: '1m 10s',
+    outputArtifact: 'structures/bgc_map_rankings.tsv',
+    logSnippet: '[BGC-MAP] 9-model ensemble scored P(SMILES | BGC) across candidate structures.',
+  },
+
+  // STEP 3
+  {
+    id: 'classyfire',
+    name: 'ClassyFire (ChemOnt)',
+    step: 3,
+    stageName: 'Step 3: Chemical Classification',
+    status: 'completed',
+    duration: '12s',
+    outputArtifact: 'classification/classyfire.json',
+    logSnippet: '[ClassyFire] Assigned ChemOnt Superclass and Class to predicted SMILES.',
+  },
+  {
+    id: 'npclassifier',
+    name: 'NPClassifier',
+    step: 3,
+    stageName: 'Step 3: Chemical Classification',
+    status: 'completed',
+    duration: '16s',
+    outputArtifact: 'classification/npclassifier.json',
+    logSnippet: '[NPClassifier] Deep graph classifier resolved natural product pathways.',
+  },
+  {
+    id: 'bgcmac',
+    name: 'BGC-MAC (Biosynthetic Ensemble)',
+    step: 3,
+    stageName: 'Step 3: Chemical Classification',
+    status: 'completed',
+    duration: '1m 02s',
+    outputArtifact: 'classification/chemical_classification.tsv',
+    logSnippet: '[BGC-MAC] Multi-attention ensemble predicted 6-class biosynthetic probabilities.',
+  },
+
+  // STEP 4
+  {
+    id: 'admet',
+    name: 'ADMET-AI Suite',
+    step: 4,
+    stageName: 'Step 4: Bioactivity & Properties',
+    status: 'completed',
+    duration: '32s',
+    outputArtifact: 'bioactivity/admet_properties.json',
+    logSnippet: '[ADMET-AI] Screened 41 pharmacokinetic metrics (LogP, TPSA, QED, Lipinski).',
+  },
+  {
+    id: 'deeppk',
+    name: 'Deep-PK GNN',
+    step: 4,
+    stageName: 'Step 4: Bioactivity & Properties',
+    status: 'completed',
+    duration: '26s',
+    outputArtifact: 'bioactivity/deeppk_predictions.tsv',
+    logSnippet: '[Deep-PK] Predicted excretion clearance and organ cytotoxicity profiles.',
+  },
+  {
+    id: 'riedling',
+    name: 'Riedling et al. Fungal Model',
+    step: 4,
+    stageName: 'Step 4: Bioactivity & Properties',
+    status: 'completed',
+    duration: '19s',
+    outputArtifact: 'bioactivity/step4_bioactivity.json',
+    logSnippet: '[Riedling Model] Scored antifungal, antibacterial, and cytotoxic propensities.',
+  },
+];
 
 export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { activeSampleName } = useBgcData();
-  const [isRunning, setIsRunning] = useState<boolean>(true);
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(4); // default: fully completed view
+  const { activeSampleName, loadSampleById } = useBgcData();
+  const [activeJobId, setActiveJobId] = useState<string | null>(() => {
+    return sessionStorage.getItem('funsuite_active_job_id');
+  });
+
+  const [activeJob, setActiveJob] = useState<JobState | null>(null);
+  const [tools, setTools] = useState<ToolTelemetry[]>(DEFAULT_TOOLS);
+  const [activeStepIndex, setActiveStepIndex] = useState<number>(4);
+  const [progressPercent, setProgressPercent] = useState<number>(100);
+  const [jobStatus, setJobStatus] = useState<string>('completed');
   const [logLines, setLogLines] = useState<string[]>([]);
+  const [autoScroll, setAutoScroll] = useState<boolean>(true);
+  const [isStopping, setIsStopping] = useState<boolean>(false);
+  const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
+
   const consoleRef = useRef<HTMLDivElement>(null);
+  const logOffsetRef = useRef<number>(0);
 
-  const ALL_TOOLS: ToolStatus[] = [
-    // STEP 1
-    {
-      id: 'antismash',
-      name: 'antiSMASH 8.0',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '4m 12s',
-      outputArtifact: 'antismash/*.region*.gbk, *.genomic.json',
-      logSnippet: '[antiSMASH] Identified 46 candidate regions on scaffold WIWV01000001-000232.',
-    },
-    {
-      id: 'fbgm',
-      name: 'f-BGM (Deep Learning)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '1m 45s',
-      outputArtifact: 'fbgm/fbgm_predictions.json',
-      logSnippet: '[f-BGM] Evaluated 18,400 windows with f-ESM2 deep learning representations.',
-    },
-    {
-      id: 'corefinder',
-      name: 'CoreFinder (ESM-2/RoBERTa)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '54s',
-      outputArtifact: 'corefinder/corefinder_tokens.tsv',
-      logSnippet: '[CoreFinder] Tagged 112 core biosynthetic enzyme tokens across 46 clusters.',
-    },
-    {
-      id: 'toucan',
-      name: 'TOUCAN (Supervised ML)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '38s',
-      outputArtifact: 'toucan/toucan_candidates.bed',
-      logSnippet: '[TOUCAN] Multi-layer perceptron Pfam window scanner completed.',
-    },
-    {
-      id: 'funbgcex',
-      name: 'funbgcex (Domain-Less)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '42s',
-      outputArtifact: 'funbgcex/funbgcex_clusters.json',
-      logSnippet: '[funbgcex] Queried 12 non-canonical enzyme motifs against FunBGCs.',
-    },
-    {
-      id: 'cassis',
-      name: 'CASSIS & SMIPS',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '1m 15s',
-      outputArtifact: 'cassis/cassis_boundaries.gff3',
-      logSnippet: '[CASSIS] Delimited promoter motifs and predicted precise island-gap borders.',
-    },
-    {
-      id: 'starfish',
-      name: 'Starfish (Mobilome/HGT)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '22s',
-      outputArtifact: 'starfish/starfish_elements.tsv',
-      logSnippet: '[Starfish] Discovered 4 Starship giant mobile elements; 3 BGCs mobilized as cargo.',
-    },
-    {
-      id: 'combgc',
-      name: 'comBGC Consensus Merger',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '18s',
-      outputArtifact: 'consolidated/fungi_bgc_consolidated.json',
-      logSnippet: '[comBGC] Merged multi-tool coordinates into 46 consensus clusters.',
-    },
-    {
-      id: 'bigscape',
-      name: 'BiG-SCAPE 2.0 (GCF Networks)',
-      step: 1,
-      stageName: 'Step 1: BGC Mining',
-      status: 'completed',
-      duration: '1m 08s',
-      outputArtifact: 'bigscape/Network_Annotations_Full.tsv',
-      logSnippet: '[BiG-SCAPE] Clustered 46 BGCs into 38 Gene Cluster Families (cutoff c=0.30).',
-    },
+  // Poll Backend REST API for live job telemetry
+  useEffect(() => {
+    let isMounted = true;
 
-    // STEP 2
-    {
-      id: 'tractability',
-      name: 'Tractability Gate',
-      step: 2,
-      stageName: 'Step 2: Structure Prediction',
-      status: 'completed',
-      duration: '4s',
-      outputArtifact: 'structures/tractability_audit.json',
-      logSnippet: '[Tractability Gate] 14 Tier A eligible (NRPS/PKS/RiPP); 32 non-collinear bypassed.',
-    },
-    {
-      id: 'maspr',
-      name: 'MASPR (ESM-2 A-Domains)',
-      step: 2,
-      stageName: 'Step 2: Structure Prediction',
-      status: 'completed',
-      duration: '1m 24s',
-      outputArtifact: 'structures/maspr_predictions.tsv',
-      logSnippet: '[MASPR] Inferred 28 A-domain amino acid substrate specificities.',
-    },
-    {
-      id: 'ripp',
-      name: 'Fungal RiPP Precursor Hunter',
-      step: 2,
-      stageName: 'Step 2: Structure Prediction',
-      status: 'completed',
-      duration: '15s',
-      outputArtifact: 'structures/ripp_precursors.json',
-      logSnippet: '[RiPP Hunter] Identified MSDIN amatoxin smORF and prolyl macrocyclase cleavage.',
-    },
-    {
-      id: 'raichu',
-      name: 'RAIChU Enzymatic Synthesis',
-      step: 2,
-      stageName: 'Step 2: Structure Prediction',
-      status: 'completed',
-      duration: '48s',
-      outputArtifact: 'structures/raichu/*.svg, step2_predictions.json',
-      logSnippet: '[RAIChU] Synthesized 14 2D SMILES and rendered publication-quality vector SVGs.',
-    },
-    {
-      id: 'bgcmap',
-      name: 'BGC-MAP Cross-Modal Match',
-      step: 2,
-      stageName: 'Step 2: Structure Prediction',
-      status: 'completed',
-      duration: '1m 10s',
-      outputArtifact: 'structures/bgc_map_rankings.tsv',
-      logSnippet: '[BGC-MAP] 9-model ensemble scored P(SMILES | BGC) across candidate structures.',
-    },
+    const fetchTelemetry = async () => {
+      try {
+        const statusRes = await getPipelineStatus(activeJobId || undefined);
+        if (!isMounted) return;
 
-    // STEP 3
+        if (statusRes.job) {
+          const job = statusRes.job;
+          setActiveJob(job);
+          setJobStatus(job.status);
+          setActiveStepIndex(job.current_step);
+          setProgressPercent(job.progress_percent);
+
+          if (job.tools && job.tools.length > 0) {
+            setTools(job.tools);
+          }
+
+          // Fetch incremental logs
+          const logsRes = await getPipelineLogs(job.id, logOffsetRef.current);
+          if (logsRes.lines && logsRes.lines.length > 0) {
+            setLogLines((prev) => [...prev, ...logsRes.lines]);
+            logOffsetRef.current = logsRes.offset;
+          }
+        }
+      } catch {
+        // If backend is not serving a live job, keep default reference state
+      }
+    };
+
+    fetchTelemetry();
+    const interval = setInterval(fetchTelemetry, 1500);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [activeJobId]);
+
+  // Autoscroll terminal
+  useEffect(() => {
+    if (autoScroll && consoleRef.current) {
+      consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
+    }
+  }, [logLines, autoScroll]);
+
+  const handleStopPipeline = async () => {
+    if (!activeJob) return;
+    setIsStopping(true);
+    try {
+      await stopPipeline(activeJob.id);
+      setJobStatus('cancelled');
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
+  const handleCopyLogs = () => {
+    navigator.clipboard.writeText(logLines.join('\n'));
+    setCopiedLogs(true);
+    setTimeout(() => setCopiedLogs(false), 2000);
+  };
+
+  const handleViewResults = async () => {
+    const sampleId = activeJob?.sample_name || activeSampleName;
+    try {
+      await loadSampleById(sampleId);
+    } catch {
+      // ignore
+    }
+    navigate('#/dashboard');
+  };
+
+  const stepMeta = [
     {
-      id: 'classyfire',
-      name: 'ClassyFire (ChemOnt)',
+      step: 1,
+      title: 'BGC Mining & Mobilome',
+      badge: 'Step 1',
+      tools: 'antiSMASH 8, f-BGM, CoreFinder, TOUCAN, funbgcex, CASSIS, SMIPS, Starfish, comBGC, BiG-SCAPE 2',
+      color: 'cyan',
+    },
+    {
+      step: 2,
+      title: 'Chemical Structure Prediction',
+      badge: 'Step 2',
+      tools: 'Tractability Gate, MASPR (ESM-2), RiPP Hunter, RAIChU Enzymatic Synthesis, BGC-MAP',
+      color: 'emerald',
+    },
+    {
       step: 3,
-      stageName: 'Step 3: Chemical Classification',
-      status: 'completed',
-      duration: '12s',
-      outputArtifact: 'classification/classyfire.json',
-      logSnippet: '[ClassyFire] Assigned ChemOnt Superclass and Class to predicted SMILES.',
+      title: 'Chemical Classification',
+      badge: 'Step 3',
+      tools: 'ClassyFire (ChemOnt), NPClassifier Pathways, BGC-MAC Multi-Attention Ensemble',
+      color: 'purple',
     },
     {
-      id: 'npclassifier',
-      name: 'NPClassifier',
-      step: 3,
-      stageName: 'Step 3: Chemical Classification',
-      status: 'completed',
-      duration: '16s',
-      outputArtifact: 'classification/npclassifier.json',
-      logSnippet: '[NPClassifier] Deep graph classifier resolved natural product pathways.',
-    },
-    {
-      id: 'bgcmac',
-      name: 'BGC-MAC (Biosynthetic Ensemble)',
-      step: 3,
-      stageName: 'Step 3: Chemical Classification',
-      status: 'completed',
-      duration: '1m 02s',
-      outputArtifact: 'classification/chemical_classification.tsv',
-      logSnippet: '[BGC-MAC] Multi-attention ensemble predicted 6-class biosynthetic probabilities.',
-    },
-
-    // STEP 4
-    {
-      id: 'admet',
-      name: 'ADMET-AI Suite',
       step: 4,
-      stageName: 'Step 4: Bioactivity & Properties',
-      status: 'completed',
-      duration: '32s',
-      outputArtifact: 'bioactivity/admet_properties.json',
-      logSnippet: '[ADMET-AI] Screened 41 pharmacokinetic metrics (LogP, TPSA, QED, Lipinski).',
-    },
-    {
-      id: 'deeppk',
-      name: 'Deep-PK GNN',
-      step: 4,
-      stageName: 'Step 4: Bioactivity & Properties',
-      status: 'completed',
-      duration: '26s',
-      outputArtifact: 'bioactivity/deeppk_predictions.tsv',
-      logSnippet: '[Deep-PK] Predicted excretion clearance and organ cytotoxicity profiles.',
-    },
-    {
-      id: 'riedling',
-      name: 'Riedling et al. Fungal Model',
-      step: 4,
-      stageName: 'Step 4: Bioactivity & Properties',
-      status: 'completed',
-      duration: '19s',
-      outputArtifact: 'bioactivity/step4_bioactivity.json',
-      logSnippet: '[Riedling Model] Scored antifungal, antibacterial, and cytotoxic propensities.',
+      title: 'Bioactivity & ADMET',
+      badge: 'Step 4',
+      tools: 'ADMET-AI Suite, Deep-PK Clearance & Cytotoxicity, Riedling Fungal Bioactivity Radar',
+      color: 'amber',
     },
   ];
 
-  useEffect(() => {
-    // Generate initial live console log simulation
-    const logs = [
-      `[FunSuite-BGC-NP] Initializing orchestrator for sample: ${activeSampleName}`,
-      `[Pre-flight] Verifying offline models, databases, and dependencies... All valid.`,
-      `[Step 1] Launching multi-tool mining ensemble: antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS, SMIPS, ICS BGC, Starfish.`,
-      `[Step 1] comBGC consolidated 46 BGCs. BiG-SCAPE grouped clusters into 38 GCFs.`,
-      `[Step 2] Tractability Gate evaluated: 14 Tier A eligible clusters routed to MASPR & RAIChU.`,
-      `[Step 2] BGC-MAP computed cross-modal bidirectional attention matching.`,
-      `[Step 3] ClassyFire, NPClassifier, and BGC-MAC classified chemical structures and vectors.`,
-      `[Step 4] ADMET-AI and Riedling et al. bioactivity models generated translational triage catalog.`,
-      `[Complete] End-to-end execution finished successfully. Outputs ready for visualization.`,
-    ];
-    setLogLines(logs);
-  }, [activeSampleName]);
-
-  const stepCounts = {
-    step1: ALL_TOOLS.filter((t) => t.step === 1),
-    step2: ALL_TOOLS.filter((t) => t.step === 2),
-    step3: ALL_TOOLS.filter((t) => t.step === 3),
-    step4: ALL_TOOLS.filter((t) => t.step === 4),
-  };
+  const currentStepTools = tools.filter((t) => t.step === activeStepIndex);
+  const sampleDisplayName = activeJob?.sample_name || activeSampleName;
 
   return (
-    <div className="space-y-8 pb-16">
-      {/* HEADER BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-950/60 border border-purple-800/80 text-purple-300 text-xs font-mono font-semibold">
-            <Cpu className="w-3.5 h-3.5 text-purple-400" />
-            <span>Execution Runtime Monitor</span>
+    <div className="space-y-8 pb-12">
+      {/* HEADER & RUNTIME STATUS BANNER */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-gradient-to-r from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-xl">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/60 border border-cyan-800/80 text-cyan-300 text-xs font-mono font-semibold">
+              <Activity className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Pipeline Telemetry & Execution Monitor</span>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase ${
+                jobStatus === 'completed'
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800'
+                  : jobStatus === 'running'
+                  ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-800 animate-pulse'
+                  : jobStatus === 'cancelled'
+                  ? 'bg-amber-950/80 text-amber-300 border border-amber-800'
+                  : 'bg-rose-950/80 text-rose-300 border border-rose-800'
+              }`}
+            >
+              {jobStatus}
+            </span>
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mt-2">
-            Pipeline Execution Progress
+
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            Execution Telemetry: <span className="text-cyan-400 font-mono">{sampleDisplayName}</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Real-time tool execution tracking, artifact generation, and stdout telemetry across all 4 stages for <span className="font-mono text-cyan-400 font-bold">{activeSampleName}</span>.
+          <p className="text-xs text-slate-400 font-mono">
+            Full 4-Step Pipeline &bull; antiSMASH 8 &bull; RAIChU SMILES/SVGs &bull; BGC-MAC &bull; ADMET-AI
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate('#/dashboard')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shadow-lg shadow-cyan-500/20 transition cursor-pointer"
-          >
-            <span>View Results in Dashboard</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+        {/* Global Progress & Actions */}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="px-4 py-2.5 rounded-2xl bg-dark-950 border border-slate-800 text-center min-w-28">
+            <div className="text-xs text-slate-400 font-mono">Overall Progress</div>
+            <div className="text-xl font-mono font-black text-cyan-400">{progressPercent}%</div>
+          </div>
+
+          {jobStatus === 'running' && (
+            <button
+              onClick={handleStopPipeline}
+              disabled={isStopping}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-800 text-xs font-bold transition cursor-pointer"
+            >
+              <StopCircle className="w-4 h-4 text-rose-400" />
+              <span>{isStopping ? 'Cancelling...' : 'Cancel Job'}</span>
+            </button>
+          )}
+
+          {jobStatus === 'completed' && (
+            <button
+              onClick={handleViewResults}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
+            >
+              <span>View Consolidated Results &rarr;</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* OVERALL STAGE STEPPER */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { step: 1, title: 'Step 1: BGC Mining', count: stepCounts.step1.length, duration: '9m 53s' },
-          { step: 2, title: 'Step 2: Structure Prediction', count: stepCounts.step2.length, duration: '3m 41s' },
-          { step: 3, title: 'Step 3: Classification', count: stepCounts.step3.length, duration: '1m 30s' },
-          { step: 4, title: 'Step 4: Bioactivity & ADMET', count: stepCounts.step4.length, duration: '1m 17s' },
-        ].map((st) => (
-          <div
-            key={st.step}
-            className={`p-4 rounded-2xl border transition-all ${
-              activeStepIndex >= st.step
-                ? 'bg-dark-900 border-emerald-500/50 shadow-md shadow-emerald-500/10'
-                : 'bg-dark-950 border-slate-800 opacity-60'
-            }`}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-dark-950 border border-slate-800 text-slate-300">
-                STAGE {st.step}
-              </span>
-              <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-semibold">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Completed</span>
-              </div>
+      {/* OVERALL COMPLETION BANNER */}
+      {jobStatus === 'completed' && (
+        <div className="p-5 rounded-2xl bg-emerald-950/30 border border-emerald-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+              <CheckCircle className="w-5 h-5" />
             </div>
-
-            <div className="font-bold text-xs sm:text-sm text-slate-100">{st.title}</div>
-            <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2">
-              <span>{st.count} tools executed</span>
-              <span className="font-mono text-slate-500 flex items-center gap-1">
-                <Clock className="w-3 h-3" />
-                {st.duration}
-              </span>
+            <div>
+              <h3 className="text-sm font-bold text-emerald-200">
+                All 4 Pipeline Steps Completed Successfully!
+              </h3>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Consolidated dataset generated with 2D RAIChU chemical structures, ChemOnt natural product taxonomies, and ADMET bioactivity radars.
+              </p>
             </div>
           </div>
-        ))}
+          <button
+            onClick={handleViewResults}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0"
+          >
+            <span>Explore Dataset</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* PIPELINE PROGRESS BAR */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs font-mono">
+          <span className="text-slate-400">Sequential Execution Progress</span>
+          <span className="text-cyan-400 font-bold">{progressPercent}%</span>
+        </div>
+        <div className="w-full h-3 bg-dark-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+          <div
+            className="h-full bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-500 rounded-full transition-all duration-500"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
       </div>
 
-      {/* TOOL EXECUTION GRID */}
-      <div className="space-y-4">
-        <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-cyan-400" />
-          <span>Stage & Tool Execution Telemetry</span>
-        </h2>
+      {/* 4 STAGE STEPPER BUTTONS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {stepMeta.map((s) => {
+          const isCurrent = activeStepIndex === s.step;
+          const isPassed = activeStepIndex > s.step || jobStatus === 'completed';
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ALL_TOOLS.map((tool) => (
+          return (
+            <button
+              key={s.step}
+              onClick={() => setActiveStepIndex(s.step)}
+              className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                isCurrent
+                  ? 'bg-dark-850 border-cyan-400 shadow-lg shadow-cyan-500/10'
+                  : isPassed
+                  ? 'bg-dark-900/80 border-slate-800 hover:border-slate-700'
+                  : 'bg-dark-950/60 border-slate-900 opacity-60'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-dark-950 border border-slate-800 text-slate-300">
+                  {s.badge}
+                </span>
+                {isPassed ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                ) : isCurrent ? (
+                  <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
+                ) : (
+                  <Clock className="w-4 h-4 text-slate-600" />
+                )}
+              </div>
+              <div className="text-xs font-bold text-white">{s.title}</div>
+              <div className="text-[10px] text-slate-400 truncate mt-1">{s.tools}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ACTIVE STAGE TOOL MATRIX */}
+      <div className="bg-dark-900/80 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-cyan-400" />
+            <h3 className="text-sm font-bold text-white">
+              {stepMeta.find((s) => s.step === activeStepIndex)?.title} &bull; Individual Tool Telemetry
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400 font-mono">
+            {currentStepTools.length} tool(s) registered
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {currentStepTools.map((tool) => (
             <div
               key={tool.id}
-              className="bg-dark-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3 shadow-md hover:border-slate-700 transition"
+              className={`p-3.5 rounded-xl border transition-all ${
+                tool.status === 'completed'
+                  ? 'bg-dark-950 border-emerald-900/60'
+                  : tool.status === 'running'
+                  ? 'bg-cyan-950/20 border-cyan-500/60 animate-pulse'
+                  : 'bg-dark-950/40 border-slate-800'
+              }`}
             >
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-mono text-slate-400">{tool.stageName}</span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
-                    <Check className="w-3 h-3 text-emerald-400" />
-                    <span>Done</span>
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-100">{tool.name}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {tool.duration && (
+                    <span className="text-[10px] font-mono text-slate-500">{tool.duration}</span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${
+                      tool.status === 'completed'
+                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                        : tool.status === 'running'
+                        ? 'bg-cyan-950 text-cyan-400 border border-cyan-800'
+                        : 'bg-dark-900 text-slate-500 border border-slate-800'
+                    }`}
+                  >
+                    {tool.status}
                   </span>
                 </div>
-
-                <h3 className="font-bold text-sm text-slate-100">{tool.name}</h3>
-                <p className="text-xs text-slate-400 mt-1 font-mono text-[11px] leading-relaxed">
-                  {tool.logSnippet}
-                </p>
               </div>
 
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono text-slate-500">
-                <span className="truncate max-w-[180px]" title={tool.outputArtifact}>
-                  {tool.outputArtifact}
-                </span>
-                <span className="text-slate-400 font-semibold">{tool.duration}</span>
+              <div className="text-[11px] text-slate-400 font-mono leading-relaxed truncate">
+                {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* LIVE CONSOLE LOG VIEWER */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-purple-400" />
-            <span>Standard Out / Runtime Log Console</span>
-          </h2>
-          <span className="text-[11px] font-mono text-slate-500">UTF-8 &bull; PAGER=cat</span>
+      {/* LIVE STREAMING TERMINAL CONSOLE */}
+      <div className="bg-dark-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+        <div className="bg-dark-900/90 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-cyan-400" />
+            <span className="text-xs font-mono font-bold text-slate-200">
+              Live Pipeline Execution Logs (PipelineReporter)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setAutoScroll(!autoScroll)}
+              className={`text-[10px] font-mono px-2 py-1 rounded-md border transition cursor-pointer ${
+                autoScroll
+                  ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
+                  : 'bg-dark-800 border-slate-700 text-slate-400'
+              }`}
+            >
+              Autoscroll: {autoScroll ? 'ON' : 'OFF'}
+            </button>
+            <button
+              onClick={handleCopyLogs}
+              className="p-1 rounded-md bg-dark-800 hover:bg-dark-750 border border-slate-700 text-slate-400 hover:text-slate-200 transition cursor-pointer"
+              title="Copy terminal logs"
+            >
+              {copiedLogs ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
         <div
           ref={consoleRef}
-          className="bg-black border border-slate-800 rounded-2xl p-4 font-mono text-xs text-emerald-400 leading-relaxed max-h-60 overflow-y-auto space-y-1 shadow-inner"
+          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800"
         >
-          {logLines.map((line, idx) => (
-            <div key={idx} className="flex items-start gap-2">
-              <span className="text-slate-600 select-none">&gt;</span>
-              <span className={idx === logLines.length - 1 ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
+          {logLines.length === 0 ? (
+            <div className="text-slate-600 italic">No logs recorded yet. Waiting for tool progress...</div>
+          ) : (
+            logLines.map((line, idx) => (
+              <div
+                key={idx}
+                className={
+                  line.includes('ERROR') || line.includes('error')
+                    ? 'text-rose-400'
+                    : line.includes('✓') || line.includes('Completed') || line.includes('completed')
+                    ? 'text-emerald-400'
+                    : line.includes('▶ STEP')
+                    ? 'text-cyan-300 font-bold'
+                    : 'text-slate-400'
+                }
+              >
                 {line}
-              </span>
-            </div>
-          ))}
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
   );
 };
-
