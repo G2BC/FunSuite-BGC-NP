@@ -126,22 +126,29 @@ MASPR (Machine Learning A-domain Specificity Predictor) predicts amino acid subs
 
 ## 5. Command-Line Execution Reference
 
+FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
+
 ### 5.1 Basic Execution (Default Routing & Domain Extraction)
-To evaluate the Tractability Gate and isolate A-domains from a Step 1 consolidated report:
+To evaluate the Tractability Gate and isolate A-domains for a sample results folder:
 ```bash
-python step2_structure_predictor.py \
-    --input results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json \
+# Pass the sample directory directly (automatically resolves consolidated/fungi_bgc_consolidated.json)
+funsuite structure results/GCA_014839625.1
+```
+
+Or target the consolidated JSON explicitly:
+```bash
+funsuite structure results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json \
     --output results/GCA_014839625.1/structures/step2_predictions.json
 ```
 
 ### 5.2 Execution with External MASPR Specificity Output
-To map pre-computed MASPR specificity predictions (TSV/CSV/JSON) onto the assembly lines:
+To map pre-computed MASPR specificity predictions (TSV, CSV, or JSON) onto the assembly lines:
 ```bash
-python step2_structure_predictor.py \
-    --input results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json \
-    --output results/GCA_014839625.1/structures/step2_predictions.json \
+funsuite structure results/GCA_014839625.1 \
     --maspr-output path/to/maspr_predictions.tsv
 ```
+
+*Note: Command aliases `funsuite predict-structure` and `funsuite step2` are also supported.*
 
 ### 5.3 Programmatic Python API
 ```python
@@ -150,9 +157,9 @@ from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor
 
 predictor = Step2StructurePredictor()
 report = predictor.process_sample(
-    input_consolidated_json=Path("results/sample/consolidated/fungi_bgc_consolidated.json"),
-    output_predictions_json=Path("results/sample/structures/step2_predictions.json"),
-    maspr_output_path=Path("path/to/maspr_predictions.tsv"),
+    input_path=Path("results/sample/consolidated/fungi_bgc_consolidated.json"),
+    output_path=Path("results/sample/structures/step2_predictions.json"),
+    maspr_file=Path("path/to/maspr_predictions.tsv"),
 )
 
 print(f"Total BGCs: {report.total_bgcs}")

@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     ADomainFeature,
     ConsolidatedBGC,
@@ -28,7 +29,6 @@ from funsuite_bgc_np.step2_structure_predictor import (
     Step2StructurePredictor,
     TractabilityGate,
 )
-
 
 # ==============================================================================
 # FIXTURES: MOCK BGC CONSTRUCTORS
@@ -251,9 +251,14 @@ class TestTractabilityGate:
         assert len(pred.a_domains) == 0
         assert len(pred.predicted_monomer_sequence) == 0
         assert mock_terpene_bgc.structure_prediction is not None
-        assert mock_terpene_bgc.structure_prediction.status == "Bypassed - Non-tractable assembly line"
+        assert (
+            mock_terpene_bgc.structure_prediction.status
+            == "Bypassed - Non-tractable assembly line"
+        )
 
-    def test_hybrid_pks_nrps_routes_to_tier_a(self, mock_hybrid_bgc: ConsolidatedBGC) -> None:
+    def test_hybrid_pks_nrps_routes_to_tier_a(
+        self, mock_hybrid_bgc: ConsolidatedBGC
+    ) -> None:
         """Verify that Hybrid PKS-NRPS clusters are recognized as eligible Tier A assembly lines."""
         eligible, status = TractabilityGate.route_bgc(mock_hybrid_bgc)
         assert eligible is True
@@ -287,7 +292,9 @@ class TestTractabilityGate:
             ("", False),
         ],
     )
-    def test_class_eligibility_matrix(self, bgc_class: str | None, expected_eligible: bool) -> None:
+    def test_class_eligibility_matrix(
+        self, bgc_class: str | None, expected_eligible: bool
+    ) -> None:
         """Verify strict classification across all secondary metabolite product classes."""
         assert TractabilityGate.is_tier_a_eligible(bgc_class) == expected_eligible
 
@@ -345,7 +352,9 @@ class TestMasprIntegration:
         # Assert assembly of predicted monomer sequence
         assert pred.predicted_monomer_sequence == ["Val", "D-Ala"]
 
-    def test_maspr_json_output_parsing(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+    def test_maspr_json_output_parsing(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
         """Verify parsing of JSON-formatted MASPR output."""
         maspr_json = tmp_path / "maspr_results.json"
         data = {
@@ -390,7 +399,9 @@ class TestStrategyPatternExtensibility:
         ) -> list[ADomainFeature]:
             # Decorate existing domains with simulated tailoring metadata
             return [
-                d.model_copy(update={"metadata": {**d.metadata, "raichu_tailored": True}})
+                d.model_copy(
+                    update={"metadata": {**d.metadata, "raichu_tailored": True}}
+                )
                 for d in domains
             ]
 
@@ -463,18 +474,24 @@ class TestFullSampleProcessing:
         assert len(report.predictions) == 3
 
         # NRPS assertions
-        nrps_pred = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")
+        nrps_pred = next(
+            p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1"
+        )
         assert nrps_pred.tractability_tier == "Tier A"
         assert nrps_pred.predicted_monomer_sequence == ["Leu", "Ile"]
 
         # Terpene assertions
-        terp_pred = next(p for p in report.predictions if p.bgc_id == "BGC_002_scaffold_1")
+        terp_pred = next(
+            p for p in report.predictions if p.bgc_id == "BGC_002_scaffold_1"
+        )
         assert terp_pred.tractability_tier == "Bypassed"
         assert terp_pred.status == "Bypassed - Non-tractable assembly line"
         assert terp_pred.predicted_monomer_sequence == []
 
         # Hybrid assertions
-        hyb_pred = next(p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1")
+        hyb_pred = next(
+            p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1"
+        )
         assert hyb_pred.tractability_tier == "Tier A"
         assert hyb_pred.predicted_monomer_sequence == ["Gly"]
 
@@ -484,3 +501,93 @@ class TestFullSampleProcessing:
             saved_data = json.load(f)
         assert saved_data["tier_a_eligible_count"] == 2
         assert saved_data["tier_a_bypassed_count"] == 1
+
+
+class TestStep2CliIntegration:
+    """Test CLI parsing and execution for funsuite structure subcommands and aliases."""
+
+    def test_cli_structure_parser_positional(self):
+        parser = build_parser()
+        args = parser.parse_args(["structure", "results/GCA_014839625.1"])
+        assert args.command == "structure"
+        assert args.sample_dir_or_json == "results/GCA_014839625.1"
+        assert args.tools == "maspr"
+
+    def test_cli_structure_parser_flags(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "structure",
+                "-i",
+                "results/sample/consolidated/fungi_bgc_consolidated.json",
+                "-o",
+                "results/sample/structures/custom.json",
+                "--maspr-output",
+                "path/to/maspr.tsv",
+                "--tools",
+                "maspr",
+            ]
+        )
+        assert args.command == "structure"
+        assert (
+            args.input_path == "results/sample/consolidated/fungi_bgc_consolidated.json"
+        )
+        assert args.output_path == "results/sample/structures/custom.json"
+        assert args.maspr_output == "path/to/maspr.tsv"
+
+    def test_cli_predict_structure_alias(self):
+        parser = build_parser()
+        args = parser.parse_args(["predict-structure", "results/sample"])
+        assert args.command == "predict-structure"
+        assert args.sample_dir_or_json == "results/sample"
+
+    def test_cli_step2_alias(self):
+        parser = build_parser()
+        args = parser.parse_args(["step2", "results/sample"])
+        assert args.command == "step2"
+        assert args.sample_dir_or_json == "results/sample"
+
+    def test_cli_structure_execution_end_to_end(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        mock_nrps_bgc: ConsolidatedBGC,
+        mock_terpene_bgc: ConsolidatedBGC,
+    ):
+        # Create minimal consolidated JSON
+        sample_dir = tmp_path / "sample_test"
+        cons_dir = sample_dir / "consolidated"
+        cons_dir.mkdir(parents=True)
+        json_file = cons_dir / "fungi_bgc_consolidated.json"
+
+        sample_report = ConsolidatedSampleReport(
+            sample_id="SAMPLE_TEST",
+            created_at="2026-09-16T00:00:00Z",
+            tools_detected=["antismash"],
+            total_consolidated_bgcs=2,
+            tier_summary={"High": 2},
+            class_summary={"NRPS": 1, "Terpene": 1},
+            bgcs=[mock_nrps_bgc, mock_terpene_bgc],
+        )
+        json_file.write_text(sample_report.model_dump_json(indent=2), encoding="utf-8")
+
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "funsuite",
+                "structure",
+                str(sample_dir),
+                "--log-dir",
+                str(tmp_path / "logs"),
+            ],
+        )
+        exit_code = main()
+        assert exit_code == 0
+
+        pred_file = sample_dir / "structures" / "step2_predictions.json"
+        assert pred_file.is_file()
+        with open(pred_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        assert data["total_bgcs"] == 2
+        assert data["tier_a_eligible_count"] == 1
+        assert data["tier_a_bypassed_count"] == 1

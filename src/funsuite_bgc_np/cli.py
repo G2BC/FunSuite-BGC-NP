@@ -8,29 +8,28 @@ from pathlib import Path
 
 from .annotation import annotate_bgc
 from .base import registry
+from .bigscape import run_bigscape
 from .cassis import (
     bootstrap_cassis,
     prepare_cassis,
     run_cassis,
     run_smips,
 )
-from .bigscape import run_bigscape, verify_bigscape_dependencies
 from .consolidation import consolidate_sample
 from .corefinder import (
     annotate_with_corefinder,
     bootstrap_corefinder,
     prepare_corefinder,
 )
-from .mibig_blast import annotate_raw_bgcs_with_mibig
-from .setup_tools import bootstrap_bigscape
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
-from .setup_tools import ensure_tool_ready, setup_all_tools
+from .setup_tools import bootstrap_bigscape, ensure_tool_ready, setup_all_tools
 from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
+from .step2_structure_predictor import Step2StructurePredictor
 from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
 
@@ -775,6 +774,46 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    structure_parser = subparsers.add_parser(
+        "structure",
+        aliases=["predict-structure", "step2"],
+        help="Step 2: Predict chemical structures for consolidated BGCs via Tractability Gate and Tier A engines (MASPR).",
+    )
+    structure_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="Path to sample results directory (e.g. results/GCA_014839625.1) or consolidated JSON file.",
+    )
+    structure_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit path to fungi_bgc_consolidated.json or sample directory.",
+    )
+    structure_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output path for step2_predictions.json (defaults to <sample_dir>/structures/step2_predictions.json).",
+    )
+    structure_parser.add_argument(
+        "--maspr-output",
+        dest="maspr_output",
+        default=None,
+        help="Path to external MASPR specificity predictions file (TSV/CSV/JSON).",
+    )
+    structure_parser.add_argument(
+        "--tools",
+        default="maspr",
+        help="Comma-separated Tier A engines to execute (default: 'maspr').",
+    )
+    structure_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
     annotate_parser = subparsers.add_parser("annotate", help="Annotate BGC outputs.")
     annotate_parser.add_argument(
         "input_dir", help="Directory containing BGC mining outputs."
@@ -898,7 +937,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run_view(results_path: str = "results", port: int = 8080, no_browser: bool = False) -> int:
+def run_view(
+    results_path: str = "results", port: int = 8080, no_browser: bool = False
+) -> int:
     """Start local web server for FungiBGC-View interactive visualizer."""
     import http.server
     import shutil
@@ -1248,11 +1289,7 @@ def main(argv: list[str] | None = None) -> int:
         cand_json = (
             in_p / "consolidated" / "fungi_bgc_consolidated.json"
             if (in_p / "consolidated").is_dir()
-            else (
-                in_p / "fungi_bgc_consolidated.json"
-                if in_p.is_dir()
-                else in_p
-            )
+            else (in_p / "fungi_bgc_consolidated.json" if in_p.is_dir() else in_p)
         )
         if cand_json.is_file() and cand_json.name == "fungi_bgc_consolidated.json":
             from .consolidation import ConsolidationEngine
@@ -1261,7 +1298,9 @@ def main(argv: list[str] | None = None) -> int:
             engine = ConsolidationEngine()
             engine.consolidate_sample(
                 sample_results_dir=sample_dir,
-                output_dir=Path(args.output_dir) if args.output_dir != "results" else None,
+                output_dir=(
+                    Path(args.output_dir) if args.output_dir != "results" else None
+                ),
                 reporter=reporter,
                 run_corefinder=True,
                 corefinder_script=args.corefinder_script,
@@ -1318,7 +1357,9 @@ def main(argv: list[str] | None = None) -> int:
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",
             log_file=log,
         )
-        reporter.complete_tool(1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir))
+        reporter.complete_tool(
+            1, 1, 1, "Consensus Consolidation", details=str(args.sample_dir)
+        )
         reporter.complete_step(1)
         reporter.close()
 
@@ -1327,7 +1368,11 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         in_p = Path(args.input_path).expanduser().resolve()
-        out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else in_p / "bigscape"
+        out_dir = (
+            Path(args.output_dir).expanduser().resolve()
+            if args.output_dir
+            else in_p / "bigscape"
+        )
         log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
         run_bigscape(
             input_dir=in_p,
@@ -1352,9 +1397,14 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("mibig_blast", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         in_p = Path(args.input_path).expanduser().resolve()
-        out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else in_p / "mibig_blast"
+        out_dir = (
+            Path(args.output_dir).expanduser().resolve()
+            if args.output_dir
+            else in_p / "mibig_blast"
+        )
         log = reporter.start_tool(1, 1, 1, "MIBiG KnownClusterBlast")
         from .consolidation import ConsolidationEngine
+
         engine = ConsolidationEngine()
         engine.consolidate_sample(
             sample_results_dir=in_p,
@@ -1375,14 +1425,91 @@ def main(argv: list[str] | None = None) -> int:
             no_browser=args.no_browser,
         )
 
+    elif args.command in ("structure", "predict-structure", "step2"):
+        raw_input = args.input_path or args.sample_dir_or_json
+        if not raw_input:
+            parser.error(
+                "Please provide a sample directory (e.g. results/GCA_014839625.1) "
+                "or explicit path to fungi_bgc_consolidated.json"
+            )
+
+        in_p = Path(raw_input).expanduser().resolve()
+        if in_p.is_dir():
+            if (in_p / "consolidated" / "fungi_bgc_consolidated.json").is_file():
+                consolidated_json = (
+                    in_p / "consolidated" / "fungi_bgc_consolidated.json"
+                )
+                default_out = in_p / "structures" / "step2_predictions.json"
+            elif (in_p / "fungi_bgc_consolidated.json").is_file():
+                consolidated_json = in_p / "fungi_bgc_consolidated.json"
+                default_out = in_p / "structures" / "step2_predictions.json"
+            else:
+                parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
+        elif in_p.is_file():
+            consolidated_json = in_p
+            if in_p.parent.name == "consolidated":
+                default_out = (
+                    in_p.parent.parent / "structures" / "step2_predictions.json"
+                )
+            else:
+                default_out = in_p.parent / "structures" / "step2_predictions.json"
+        else:
+            parser.error(f"Input path does not exist: {in_p}")
+
+        out_p = (
+            Path(args.output_path).expanduser().resolve()
+            if args.output_path
+            else default_out
+        )
+        maspr_p = (
+            Path(args.maspr_output).expanduser().resolve()
+            if args.maspr_output
+            else None
+        )
+
+        reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
+        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A / MASPR)")
+        reporter.progress(
+            f"Evaluating Tractability Gate & predicting structures for {consolidated_json.name}...",
+            log_file=log,
+        )
+
+        predictor = Step2StructurePredictor()
+        report = predictor.process_sample(
+            input_path=consolidated_json,
+            output_path=out_p,
+            maspr_file=maspr_p,
+        )
+
+        reporter.progress(
+            f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated. "
+            f"{report.tier_a_eligible_count} routed to Tier A, {report.tier_a_bypassed_count} bypassed.",
+            log_file=log,
+        )
+        reporter.complete_tool(
+            2, 1, 1, "Structure Prediction (Tier A / MASPR)", details=str(out_p)
+        )
+        reporter.complete_step(2)
+        reporter.close()
+
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 2, 2, "FunSuite annotation")
-        reporter.progress(f"Annotating BGC clusters from {args.input_dir}...", log_file=log)
-        annotate_bgc(Path(args.input_dir), output_dir=Path(args.output_dir), reporter=reporter, log_file=log)
+        reporter.progress(
+            f"Annotating BGC clusters from {args.input_dir}...", log_file=log
+        )
+        annotate_bgc(
+            Path(args.input_dir),
+            output_dir=Path(args.output_dir),
+            reporter=reporter,
+            log_file=log,
+        )
         reporter.progress(f"Annotation complete in {args.output_dir}", log_file=log)
-        reporter.complete_tool(2, 2, 2, "FunSuite annotation", details=str(args.output_dir))
+        reporter.complete_tool(
+            2, 2, 2, "FunSuite annotation", details=str(args.output_dir)
+        )
         reporter.complete_step(2)
         reporter.close()
 
@@ -1390,10 +1517,14 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
         log = reporter.start_tool(4, 1, 1, "Bioactivity prediction")
-        reporter.progress(f"Predicting bioactivity targets from {args.input_file}...", log_file=log)
+        reporter.progress(
+            f"Predicting bioactivity targets from {args.input_file}...", log_file=log
+        )
         predict_bioactivity(Path(args.input_file), output_path=Path(args.output))
         reporter.progress(f"Predictions written to {args.output}", log_file=log)
-        reporter.complete_tool(4, 1, 1, "Bioactivity prediction", details=str(args.output))
+        reporter.complete_tool(
+            4, 1, 1, "Bioactivity prediction", details=str(args.output)
+        )
         reporter.complete_step(4)
         reporter.close()
 

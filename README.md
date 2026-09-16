@@ -90,7 +90,7 @@ FunSuite-BGC-NP/
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
 | **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
-| **2. Data Aggregation & Normalization** | Aggregate all Step 1 mining results into unified reports and standardized GFF3/TSV outputs. | • **FunSuite annotation aggregator** (multi-tool harmonizer) | `funsuite annotate` |
+| **2. Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids) and predict collinear chemical structures. | • **MASPR** (A-domain specificity predictor)<br>• **Tractability Gate** | `funsuite structure`<br>`funsuite predict-structure` |
 | **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
 | **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
 
@@ -380,10 +380,10 @@ npm run build
 
 ```bash
 # Route consolidated BGCs through the Tractability Gate and predict chemical structures
-python step2_structure_predictor.py \
-    --input results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json \
-    --output results/GCA_014839625.1/structures/step2_predictions.json \
-    --maspr-output path/to/maspr_predictions.tsv
+funsuite structure results/GCA_014839625.1
+
+# With pre-computed MASPR A-domain specificity output:
+funsuite structure results/GCA_014839625.1 --maspr-output path/to/maspr_predictions.tsv
 ```
 
 ### Step 4: Bioactivity Prediction
