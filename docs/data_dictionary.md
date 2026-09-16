@@ -143,22 +143,24 @@ Step 2 evaluates biosynthetic gene clusters through the biological **Tractabilit
 
 ### A. Sub-Entity: `ADomainFeature`
 
-Represents an isolated Adenylation (A) catalytic domain within an NRPS or hybrid assembly line.
+Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyltransferase / AT domain in PKS) within a tractable collinear assembly line.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `domain_id` | `string` | Yes | Unique domain identifier formatted as `{locus_tag}_A{count}`. |
-| `locus_tag` | `string` | Yes | Parent gene locus tag harboring this adenylation domain. |
+| `domain_id` | `string` | Yes | Unique domain identifier (e.g. `nrpspksdomains_PECM_003099_AMP-binding.1`, `PECM_007225_AT1`). |
+| `locus_tag` | `string` | Yes | Parent gene locus tag harboring this catalytic domain. |
+| `domain_type` | `string` | Yes | Catalytic domain type: `"A"` (Adenylation) or `"AT"` (Acyltransferase). Default: `"A"`. |
 | `gene_name` | `string \| null` | No | Gene symbol if annotated. |
 | `start` | `integer` | Yes | 1-based start coordinate of the domain (or gene boundary). |
 | `end` | `integer` | Yes | 1-based end coordinate of the domain (or gene boundary). |
 | `strand` | `integer` | Yes | Coding strand orientation ($+1$ or $-1$). |
 | `sequence` | `string \| null` | No | Amino acid translation sequence of the domain/gene. |
-| `predicted_substrate` | `string \| null` | No | Primary predicted amino acid monomer (e.g., `D-Phe`, `Pro`, `Val`, `Leu`). |
-| `confidence` | `float \| null` | No | Prediction confidence or posterior probability ($0.0 \le score \le 1.0$). |
-| `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual probabilities. |
-| `tool` | `string` | Yes | Prediction tool name (e.g., `MASPR`, `RAIChU`). |
-| `metadata` | `dict[string, any]` | No | Domain metadata including 10-residue Stachelhaus specificity code and extraction source. |
+| `predicted_substrate` | `string \| null` | No | Primary predicted monomer: amino acid (e.g. `Phe`, `Leu`, `Cys`) or polyketide extender (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`). |
+| `confidence` | `float \| null` | No | Prediction confidence or score ($0.0 \le score$). |
+| `signature_code` | `string \| null` | No | 10-residue Stachelhaus code for A domains or 24-residue ATSignature for AT domains. |
+| `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities. |
+| `tool` | `string` | Yes | Prediction tool name (e.g., `antiSMASH+MASPR`, `antiSMASH_PKSPredictor`, `MASPR`). |
+| `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. |
 
 ### B. Sub-Entity: `TierAStructurePrediction`
 
@@ -170,8 +172,8 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `consensus_class` | `string` | Yes | Resolved secondary metabolite class from Step 1. |
 | `tractability_tier` | `string` | Yes | `"Tier A"` (tractable assembly line) or `"Bypassed"`. |
 | `status` | `string` | Yes | `"Eligible - Processed"` or `"Bypassed - Non-tractable assembly line"`. |
-| `a_domains` | `list[ADomainFeature]` | Yes | Ordered array of adenylation domains isolated from cluster genes. |
-| `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["D-Phe", "Pro", "Val"]`). |
+| `a_domains` | `list[ADomainFeature]` | Yes | Ordered array of catalytic (A and AT) domains isolated from cluster genes. |
+| `predicted_monomer_sequence` | `list[string]` | Yes | Collinear synthesized monomer sequence (e.g., `["Malonyl-CoA", "Phe"]`). |
 | `metadata` | `dict[string, any]` | No | Provenance, tools executed, and gate diagnostics. |
 
 ### C. Top-Level Entity: `Step2StructureReport`
@@ -191,22 +193,22 @@ The sample-level container for Step 2 structure predictions (`step2_predictions.
 
 ### D. Tabular Deliverable: `maspr_predictions.tsv`
 
-Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution of `funsuite structure`. Contains one row per isolated Adenylation (A) domain across all Tier A eligible BGCs.
+Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution of `funsuite structure`. Contains one row per isolated catalytic domain (A or AT) across all Tier A eligible BGCs.
 
 | Column | Type | Description |
 | :--- | :--- | :--- |
-| `bgc_id` | `string` | Consensus cluster ID (e.g., `BGC_005_WIWV01000014.1`). |
-| `locus_tag` | `string` | Gene locus tag encoding the A-domain enzyme. |
-| `domain_id` | `string` | Canonical domain ID (e.g., `PECM_001790_A1`). |
+| `bgc_id` | `string` | Consensus cluster ID (e.g., `BGC_020_WIWV01000068.1`). |
+| `locus_tag` | `string` | Gene locus tag encoding the catalytic enzyme. |
+| `domain_id` | `string` | Canonical domain ID (e.g., `nrpspksdomains_PECM_007416_PKS_AT.1`). |
 | `gene_name` | `string` | Gene symbol if known, or `N/A`. |
 | `start` | `integer` | 1-based start coordinate. |
 | `end` | `integer` | 1-based end coordinate. |
 | `strand` | `string` | Transcription orientation (`+` or `-`). |
-| `predicted_substrate` | `string` | Predicted amino acid substrate (e.g., `Leu`, `D-Phe`, `Val`, `Unassigned`). |
-| `confidence` | `float \| string` | Prediction confidence formatted to 4 decimals (e.g., `0.9500` or `N/A`). |
-| `stachelhaus_code` | `string` | 10-residue specificity pocket code or `N/A`. |
-| `alternative_substrates` | `string` | Formatted alternative candidates (e.g., `Val:0.15;Ala:0.05` or `N/A`). |
-| `tool` | `string` | Originating prediction engine (`MASPR`). |
+| `predicted_substrate` | `string` | Predicted substrate: amino acid (e.g. `Leu`, `Phe`) or acyl extender (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`). |
+| `confidence` | `float \| string` | Prediction confidence formatted to 4 decimals (e.g., `1.0000` or `N/A`). |
+| `stachelhaus_code` | `string` | 10-residue Stachelhaus specificity pocket code, ATSignature, or `N/A`. |
+| `alternative_substrates` | `string` | Formatted alternative candidates (e.g., `Phe:1.0;MalAc:1.0` or `N/A`). |
+| `tool` | `string` | Originating prediction engine (`antiSMASH+MASPR`, `antiSMASH_PKSPredictor`, `MASPR`). |
 
 ---
 

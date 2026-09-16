@@ -812,6 +812,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to external MASPR specificity predictions file (TSV/CSV/JSON).",
     )
     structure_parser.add_argument(
+        "--engine",
+        choices=["ensemble", "maspr", "antismash"],
+        default="ensemble",
+        help="Prediction engine: 'ensemble' (MASPR deep learning + antiSMASH [default]), 'maspr' (MASPR neural/signature inference), or 'antismash' (antiSMASH NRPS/PKS predictors).",
+    )
+    structure_parser.add_argument(
+        "--antismash-dir",
+        dest="antismash_dir",
+        default=None,
+        help="Custom path to directory containing antiSMASH outputs (*_genomic.json, *.gbk). Defaults to <sample_dir>/antismash.",
+    )
+    structure_parser.add_argument(
         "--tools",
         default="maspr",
         help="Comma-separated Tier A engines to execute (default: 'maspr').",
@@ -1492,6 +1504,8 @@ def main(argv: list[str] | None = None) -> int:
             output_path=out_p,
             maspr_file=maspr_p,
             output_tsv_path=tsv_p,
+            engine=getattr(args, "engine", "ensemble"),
+            antismash_dir=getattr(args, "antismash_dir", None),
         )
 
         reporter.progress(

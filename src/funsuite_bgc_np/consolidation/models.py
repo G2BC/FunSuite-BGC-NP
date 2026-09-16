@@ -66,12 +66,13 @@ class MobilomeContext(BaseModel):
 
 
 class ADomainFeature(BaseModel):
-    """Extracted Adenylation (A) domain feature for substrate specificity prediction."""
+    """Extracted catalytic domain feature (Adenylation or Acyltransferase) for substrate specificity prediction."""
 
     model_config = ConfigDict(extra="ignore")
 
     domain_id: str
     locus_tag: str
+    domain_type: str = "A"  # "A" for Adenylation (NRPS), "AT" for Acyltransferase (PKS)
     gene_name: str | None = None
     start: int = 0
     end: int = 0
@@ -79,6 +80,7 @@ class ADomainFeature(BaseModel):
     sequence: str | None = None
     predicted_substrate: str | None = None
     confidence: float | None = None
+    signature_code: str | None = None  # Stachelhaus 10-residue code for A, ATSignature for AT
     alternative_substrates: list[dict[str, Any]] = Field(default_factory=list)
     tool: str = "MASPR"
     metadata: dict[str, Any] = Field(default_factory=dict)

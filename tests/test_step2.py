@@ -24,7 +24,9 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.step2_structure_predictor import (
+    AntiSmashHarvester,
     BaseTierATool,
+    MasprDeepLearningEngine,
     MasprRunner,
     Step2StructurePredictor,
     TractabilityGate,
@@ -267,8 +269,11 @@ class TestTractabilityGate:
         predictor = Step2StructurePredictor()
         pred = predictor.predict_bgc(mock_hybrid_bgc)
         assert pred.tractability_tier == "Tier A"
-        assert len(pred.a_domains) == 1
+        assert len(pred.a_domains) == 2
+        assert pred.a_domains[0].domain_type == "AT"
         assert pred.a_domains[0].locus_tag == "HYB_GENE_1"
+        assert pred.a_domains[1].domain_type == "A"
+        assert pred.a_domains[1].locus_tag == "HYB_GENE_1"
 
     @pytest.mark.parametrize(
         "bgc_class,expected_eligible",
@@ -493,7 +498,7 @@ class TestFullSampleProcessing:
             p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1"
         )
         assert hyb_pred.tractability_tier == "Tier A"
-        assert hyb_pred.predicted_monomer_sequence == ["Gly"]
+        assert hyb_pred.predicted_monomer_sequence == ["Malonyl-CoA", "Gly"]
 
         # 3. Verify output JSON and TSV files were serialized
         assert out_file.is_file()
@@ -507,11 +512,12 @@ class TestFullSampleProcessing:
         assert tsv_file.is_file()
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
-        # Header + 2 domains from NRPS + 1 domain from Hybrid = 4 lines
-        assert len(tsv_lines) == 4
+        # Header + 2 domains from NRPS + 2 domains from Hybrid (1 AT + 1 A) = 5 lines
+        assert len(tsv_lines) == 5
         assert "Leu" in tsv_lines[1]
         assert "Ile" in tsv_lines[2]
-        assert "Gly" in tsv_lines[3]
+        assert "Malonyl-CoA" in tsv_lines[3]
+        assert "Gly" in tsv_lines[4]
 
 
 class TestStep2CliIntegration:
@@ -608,3 +614,106 @@ class TestStep2CliIntegration:
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
         assert len(tsv_lines) == 3  # header + 2 A-domains from mock_nrps_bgc
+
+
+class TestAntiSmashHarvesterAndPksIntegration:
+    """Tests for harvesting antiSMASH NRPS A-domains and PKS AT-domains."""
+
+    def test_mock_antismash_harvesting(self, tmp_path: Path):
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+
+        # Create mock antiSMASH JSON with an A-domain and an AT-domain
+        as_json = as_dir / "sample_genomic.json"
+        data = {
+            "records": [
+                {
+                    "id": "ctg1",
+                    "modules": {
+                        "antismash.modules.nrps_pks": {
+                            "consensus": {
+                                "nrpspksdomains_LOCUS_1_AMP-binding.1": "Leu",
+                                "nrpspksdomains_LOCUS_2_PKS_AT.1": "mal",
+                            },
+                            "domain_predictions": {
+                                "nrpspksdomains_LOCUS_1_AMP-binding.1": {
+                                    "nrpys": {
+                                        "aa10": "DAGFAGVIMK",
+                                        "aa34": "SGHTSDVSIGETFLLFGGEINSFGPAECSIWTHC",
+                                        "stachelhaus_matches": [
+                                            {
+                                                "substrates": [
+                                                    {"short": "Leu", "long": "leucine"}
+                                                ],
+                                                "signature": "DAATAGLIMK",
+                                                "aa10_score": 0.85,
+                                            }
+                                        ],
+                                    }
+                                },
+                                "nrpspksdomains_LOCUS_2_PKS_AT.1": {
+                                    "minowa_at": {
+                                        "predictions": [["Malonyl-CoA", 100.0]]
+                                    },
+                                    "signature": {
+                                        "predictions": {
+                                            "mal": ["sig1", "QYSPVVTQQAGHSLGRPFAFHAHV", 100.0]
+                                        }
+                                    },
+                                },
+                            },
+                        }
+                    },
+                }
+            ]
+        }
+        as_json.write_text(json.dumps(data), encoding="utf-8")
+
+        harvested = AntiSmashHarvester.harvest_domains(as_dir)
+        assert len(harvested) == 2
+        assert "LOCUS_1" in harvested
+        assert "LOCUS_2" in harvested
+
+        a_dom = harvested["LOCUS_1"][0]
+        assert a_dom["domain_type"] == "A"
+        assert a_dom["predicted_substrate"] == "Leu"
+        assert a_dom["stachelhaus_code"] == "DAGFAGVIMK"
+        assert a_dom["confidence"] == 1.0
+        assert a_dom["tool"] == "antiSMASH_NRPSPredictor"
+
+        at_dom = harvested["LOCUS_2"][0]
+        assert at_dom["domain_type"] == "AT"
+        assert at_dom["predicted_substrate"] == "Malonyl-CoA"
+        assert at_dom["stachelhaus_code"] == "QYSPVVTQQAGHSLGRPFAFHAHV"
+        assert at_dom["confidence"] == 1.0
+        assert at_dom["tool"] == "antiSMASH_PKSPredictor"
+
+
+class TestMasprDeepLearningEngine:
+    """Tests for the native MASPR deep learning and reference matcher engine."""
+
+    def test_maspr_reference_prediction(self):
+        engine = MasprDeepLearningEngine.get_instance()
+        # Test exact code from reference dataset (e.g. DVFALGAVYK -> Phe)
+        sub, conf, code, alts = engine.predict_a_domain(
+            sequence=None,
+            stachelhaus_code="DVFALGAVYK",
+            consensus="Phe",
+        )
+        assert sub == "Phe"
+        assert conf >= 0.8
+        assert code == "DVFALGAVYK"
+
+    def test_engine_mode_flag_parsing(self):
+        parser = build_parser()
+        args = parser.parse_args([
+            "structure",
+            "results/sample",
+            "--engine",
+            "maspr",
+            "--antismash-dir",
+            "results/sample/antismash",
+        ])
+        assert args.engine == "maspr"
+        assert args.antismash_dir == "results/sample/antismash"
+
