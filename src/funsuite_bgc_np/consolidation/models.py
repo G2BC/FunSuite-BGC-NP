@@ -65,6 +65,41 @@ class MobilomeContext(BaseModel):
     tir_boundaries: tuple[int, int] | None = None
 
 
+class ADomainFeature(BaseModel):
+    """Extracted Adenylation (A) domain feature for substrate specificity prediction."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    domain_id: str
+    locus_tag: str
+    gene_name: str | None = None
+    start: int = 0
+    end: int = 0
+    strand: int = 1
+    sequence: str | None = None
+    predicted_substrate: str | None = None
+    confidence: float | None = None
+    alternative_substrates: list[dict[str, Any]] = Field(default_factory=list)
+    tool: str = "MASPR"
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TierAStructurePrediction(BaseModel):
+    """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc_id: str
+    consensus_class: str
+    tractability_tier: str = "Tier A"  # "Tier A" or "Bypassed"
+    status: (
+        str  # "Eligible - Processed", "Bypassed - Non-tractable assembly line", etc.
+    )
+    a_domains: list[ADomainFeature] = Field(default_factory=list)
+    predicted_monomer_sequence: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -84,6 +119,7 @@ class ConsolidatedBGC(BaseModel):
     mobilome: MobilomeContext
     gcf_id: str | None = None
     mibig_top_hit: dict[str, Any] | None = None
+    structure_prediction: TierAStructurePrediction | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -107,3 +143,16 @@ class ConsolidatedSampleReport(BaseModel):
     mobilome_elements: list[dict[str, Any]] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+
+class Step2StructureReport(BaseModel):
+    """Top-level database container for Step 2 Structure Prediction results."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    sample_id: str
+    created_at: str
+    total_bgcs: int = 0
+    tier_a_eligible_count: int = 0
+    tier_a_bypassed_count: int = 0
+    predictions: list[TierAStructurePrediction] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
