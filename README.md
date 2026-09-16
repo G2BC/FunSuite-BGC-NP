@@ -100,7 +100,7 @@ FunSuite-BGC-NP/
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
 | **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
-| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids), harvest A/AT domain specificities & signatures, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Enzymatic assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map` |
+| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
 | **Step 3 - Chemical Classification** | Classify chemical structures into hierarchical taxonomies (ClassyFire, NPClassifier, MIBiG secondary metabolite categories) from predicted SMILES and chemical scaffolds, and predict biosynthetic classes with BGC-MAC deep learning attention ensemble. | • **ClassyFire Taxonomy** (Kingdom, Superclass, Class, Subclass)<br>• **NPClassifier Ontology** (Pathways, Superclasses, Classes)<br>• **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG Ontology Mapping** (Polyketide, NRP, Terpene, Alkaloid, Saccharide) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
@@ -404,6 +404,17 @@ funsuite structure results/GCA_014839625.1 --engine raichu
 # Skip RAIChU chemical structure synthesis / SVG rendering:
 funsuite structure results/GCA_014839625.1 --skip-raichu
 
+# Skip RiPP precursor discovery and structure synthesis:
+funsuite structure results/GCA_014839625.1 --skip-ripp
+
+# Standalone Fungal RiPP precursor hunting & 2D chemical structure synthesis on regional GenBank:
+funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk
+
+# Standalone RiPP mining saving rendered SVGs and JSON output:
+funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk \
+    --svg-dir results/GCA_014839625.1/structures/raichu \
+    -o results/GCA_014839625.1/structures/ripp_prediction.json
+
 # Skip BGC-MAP cross-modal structure matching:
 funsuite structure results/GCA_014839625.1 --skip-bgc-map
 
@@ -671,20 +682,21 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 
 ## Step 2 Tools: Chemical Structure Prediction
 
-### Tractability Gate, MASPR, RAIChU Chemoinformatics & BGC-MAP
-The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) into deterministic chemical monomer assemblies, 2D stereochemically resolved SMILES, vector diagrams, and cross-modal BGC-to-chemical structure match scoring.
+### Tractability Gate, MASPR, RAIChU Chemoinformatics, RiPP Engine & BGC-MAP
+The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) as well as fungal RiPP precursor smORF clusters into deterministic chemical monomer assemblies, 2D stereochemically resolved SMILES, vector diagrams, and cross-modal BGC-to-chemical structure match scoring.
 - **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and regional GenBank files (`antismash/*.region*.gbk` or `consolidated/clusters/*.gbk`).
 - **Engines**:
   - `MASPR`: Native PyTorch ESM-2 deep learning predicting NRPS A-domain substrate specificities with calibrated confidence scores and curated reference library.
   - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
-  - `RAIChU`: Translates collinear catalytic domain modules into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and thioesterase macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
+  - `Fungal RiPP Engine`: Native mining of short precursor open reading frames (smORFs, 20–150 aa) combined with motif-guided cleavage (MSDIN amatoxins/phallotoxins, dikaritins/ustiloxins, borosins) and hallmark tailoring enzyme detection (POPB, DUF3328, UstH, Lanthipeptides, RRE, Radical SAM).
+  - `RAIChU`: Translates collinear catalytic domain modules and RiPP core precursors into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
   - `BGC-MAP`: Deep cross-modal contrastive ensemble (9 PyTorch models) aligning Meta ESM-2 650M layer 33 protein representations with a 138-token SMILES vocabulary to score $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
-  - `Ensemble`: Collaborative consensus reconciliation across MASPR, antiSMASH, RAIChU, and BGC-MAP.
+  - `Ensemble`: Collaborative consensus reconciliation across MASPR, antiSMASH, RiPP hunter, RAIChU, and BGC-MAP.
 - **Outputs**:
   - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, synthesized SMILES, cyclic product SMILES, `bgc_map_match_score`, and SVG paths.
   - `maspr_predictions.tsv`: Tabular report of all detected catalytic domains (A and AT), predicted substrates, Stachelhaus codes, and confidence scores.
   - `structures/raichu/*_raichu_pathway.svg`: Visual schematic of multi-modular enzymatic assembly lines.
-  - `structures/raichu/*_raichu_product.svg`: Publication-ready 2D chemical structure diagrams.
+  - `structures/raichu/*_raichu_product.svg` / `*_ripp_product.svg`: Publication-ready 2D chemical structure diagrams.
 
 ## Step 3 Tools: Chemical Classification
 

@@ -1,0 +1,393 @@
+"""Fungal RiPP (Ribosomally synthesized and Post-translationally modified Peptide) Engine.
+
+Provides:
+1. FungalRippPrecursorHunter: Identifies fungal RiPP tailoring machinery (POPB, DUF3328,
+   ustH, LanB/C, RRE, methyltransferases) and extracts candidate smORFs and core peptides.
+2. RaichuRippRunner: Chemoinformatics synthesis of stereochemically resolved 2D SMILES,
+   macrocycles, and publication-quality SVG diagrams using raichu.ripp and PIKACHU.
+3. predict_ripp_from_genbank: Standalone facade for end-to-end RiPP structure prediction.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+from Bio import SeqIO
+from Bio.Seq import Seq
+
+logger = logging.getLogger(__name__)
+
+# Canonical standard amino acids supported by RAIChU
+STANDARD_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
+
+# Hallmark fungal RiPP tailoring enzyme signatures
+RIPP_ENZYME_PATTERNS = {
+    "POPB": re.compile(r"\b(pop[b]?|peptidase[_ ]s9|prolyl[_ ]oligopeptidase|prolyl[_ ]endopeptidase|macrocyclase|pf00326)\b", re.I),
+    "DUF3328": re.compile(r"\b(duf3328|ustq|pf11796|copper[_ ]amine[_ ]oxidase|dikaritin)\b", re.I),
+    "USTH": re.compile(r"\b(usth|peptidase[_ ]t|gamma[_ ]glutamyltranspeptidase|subtilase)\b", re.I),
+    "LANTHIPEPTIDE": re.compile(r"\b(lanb|lanc|lanm|lanthionine|pf04738|pf05147|pf13575)\b", re.I),
+    "RRE": re.compile(r"\b(rre|rrefam|pqqd|pf00583|pf17417)\b", re.I),
+    "METHYLTRANSFERASE": re.compile(r"\b(opha|borosin|methyltransferase|sam_mt)\b", re.I),
+    "RADICAL_SAM": re.compile(r"\b(radical[_ ]sam|spasm|twitch|pf04055)\b", re.I),
+}
+
+
+class FungalRippPrecursorHunter:
+    """Mines fungal RiPP tailoring machinery, precursor peptides, and cleavage boundaries."""
+
+    @classmethod
+    def detect_machinery(cls, gbk_path: Path | str) -> list[str]:
+        """Detect hallmark RiPP biosynthetic enzymes in a GenBank file."""
+        detected = set()
+        p = Path(gbk_path)
+        if not p.is_file():
+            return []
+
+        try:
+            for record in SeqIO.parse(str(p), "genbank"):
+                for feat in record.features:
+                    if feat.type not in {"CDS", "gene", "misc_feature"}:
+                        continue
+                    text_blocks = []
+                    for q in ("product", "gene_kind", "note", "function", "gene", "sec_met_domain", "db_xref"):
+                        vals = feat.qualifiers.get(q, [])
+                        text_blocks.extend(str(v) for v in vals)
+                    joined = " ".join(text_blocks)
+
+                    for enzyme_name, pattern in RIPP_ENZYME_PATTERNS.items():
+                        if pattern.search(joined):
+                            detected.add(enzyme_name)
+        except Exception as exc:
+            logger.debug("Error inspecting tailoring machinery in %s: %s", p, exc)
+
+        return sorted(detected)
+
+    @classmethod
+    def extract_candidate_smorfs(
+        cls,
+        gbk_path: Path | str,
+        min_len: int = 15,
+        max_len: int = 140,
+    ) -> list[dict[str, Any]]:
+        """Extract candidate precursor peptides from existing CDS and small 6-frame ORFs (smORFs)."""
+        candidates: list[dict[str, Any]] = []
+        seen_seqs: set[str] = set()
+        p = Path(gbk_path)
+        if not p.is_file():
+            return candidates
+
+        try:
+            for record in SeqIO.parse(str(p), "genbank"):
+                # 1. Harvest existing annotated CDS translations
+                for feat in record.features:
+                    if feat.type == "CDS":
+                        locus = feat.qualifiers.get("locus_tag", ["unknown"])[0]
+                        trans_list = feat.qualifiers.get("translation", [])
+                        if trans_list:
+                            seq_str = str(trans_list[0]).upper().replace("*", "")
+                            if min_len <= len(seq_str) <= max_len and seq_str not in seen_seqs:
+                                seen_seqs.add(seq_str)
+                                candidates.append({
+                                    "source": "annotated_cds",
+                                    "locus_tag": locus,
+                                    "sequence": seq_str,
+                                    "start": int(feat.location.start),
+                                    "end": int(feat.location.end),
+                                    "strand": int(feat.location.strand or 1),
+                                })
+
+                # 2. Six-frame smORF scan across the record DNA sequence
+                dna_str = str(record.seq).upper()
+                if len(dna_str) >= 60:
+                    for strand, strand_seq in ((1, dna_str), (-1, str(record.seq.reverse_complement()).upper())):
+                        for frame in range(3):
+                            for match in re.finditer(r"(?=(ATG(?:...)*?(?:TAA|TAG|TGA)))", strand_seq[frame:], re.IGNORECASE):
+                                orf_dna = match.group(1)
+                                try:
+                                    pep = str(Seq(orf_dna).translate(to_stop=True)).upper()
+                                    if min_len <= len(pep) <= max_len and pep not in seen_seqs:
+                                        # Only consider peptides with valid standard amino acids
+                                        if all(aa in STANDARD_AMINO_ACIDS for aa in pep):
+                                            seen_seqs.add(pep)
+                                            candidates.append({
+                                                "source": "smorf_scan",
+                                                "locus_tag": f"smorf_{len(candidates)+1}",
+                                                "sequence": pep,
+                                                "strand": strand,
+                                            })
+                                except Exception:
+                                    continue
+        except Exception as exc:
+            logger.debug("Error extracting smORFs from %s: %s", p, exc)
+
+        return candidates
+
+    @classmethod
+    def predict_core_peptide(
+        cls,
+        precursor_seq: str,
+        machinery: list[str] | None = None,
+    ) -> tuple[str, str, str]:
+        """Predict leader vs core peptide cleavage boundaries.
+
+        Returns:
+            Tuple of (core_peptide, cleavage_type, ripp_family)
+        """
+        seq = precursor_seq.upper().strip()
+        machinery = machinery or []
+        m_set = set(machinery)
+
+        # 1. MSDIN Family (Amatoxins / Phallotoxins)
+        # Conserved MSDIN leader followed by proline-cleaved core peptide (7-8 aa)
+        if seq.startswith("MSDIN") or re.match(r"^MSD[A-Z]{2}", seq) or "POPB" in m_set:
+            p_match = re.search(r"([A-Z]{6,7}P)$", seq)
+            if p_match:
+                return p_match.group(1), "prolyl_cleavage", "Amatoxin/Phallotoxin (MSDIN)"
+            msdin_match = re.search(r"MSD[A-Z]{2,15}[A-Z]*?([A-Z]{6,7}P)", seq)
+            if msdin_match:
+                core = msdin_match.group(1)
+                return core, "prolyl_cleavage", "Amatoxin/Phallotoxin (MSDIN)"
+            p_fallback = re.search(r"([A-Z]{6,9}P)$", seq)
+            if p_fallback:
+                return p_fallback.group(1), "prolyl_cleavage", "Amatoxin/Phallotoxin (MSDIN)"
+
+        # 2. Dikaritin Family (Ustiloxins / Phomopsins)
+        # Processed by DUF3328 / ustH; core peptides flanked by basic residues ([KR]...[KR])
+        if "DUF3328" in m_set or "USTH" in m_set:
+            basic_repeats = re.findall(r"(?<=[KR])([^KR]{3,8})(?=[KR])", seq)
+            if basic_repeats:
+                aromatic_repeats = [r for r in basic_repeats if any(aa in r for aa in ("Y", "W", "F"))]
+                core = max(aromatic_repeats or basic_repeats, key=len)
+                return core, "basic_cleavage", "Dikaritin (Ustiloxin-like)"
+
+        # 3. Borosin / Omphalotin Family
+        # Methyltransferase auto-tailoring: C-terminal repeat peptide
+        if "METHYLTRANSFERASE" in m_set:
+            c_term_match = re.search(r"([A-Z]{8,14}[VP])$", seq)
+            if c_term_match:
+                cand = c_term_match.group(1)
+                return cand[-12:] if len(cand) > 12 else cand, "prolyl_cleavage", "Borosin (Omphalotin-like)"
+
+        # 4. Lanthipeptides / General RiPPs
+        # Leader peptide is acidic (Asp/Glu rich); core peptide contains Cys, Ser, Thr
+        cys_ser_thr_match = re.search(r"([A-Z]{6,25})$", seq)
+        if cys_ser_thr_match:
+            c_cand = cys_ser_thr_match.group(1)
+            # Check if candidate has reactive residues
+            if any(aa in c_cand for aa in ("C", "S", "T")):
+                fam = "Lanthipeptide" if "LANTHIPEPTIDE" in m_set else "Ribosomal Peptide"
+                return c_cand, "terminal_cleavage", fam
+
+        # 5. Default Fallback
+        # If peptide is short, return itself; if longer, return C-terminal 8-mer
+        if len(seq) <= 15:
+            return seq, "whole_peptide", "Unclassified RiPP"
+        return seq[-10:], "c_terminal_default", "Unclassified RiPP"
+
+    @classmethod
+    def hunt(
+        cls,
+        gbk_path: Path | str,
+    ) -> dict[str, Any]:
+        """Execute complete fungal RiPP precursor hunting on a regional GenBank record."""
+        machinery = cls.detect_machinery(gbk_path)
+        candidates = cls.extract_candidate_smorfs(gbk_path)
+
+        # Prioritize candidates:
+        # 1. Matches MSDIN or basic repeat
+        # 2. Contains known fungal RiPP motifs
+        # 3. Annotated CDS over raw smORF
+        scored_candidates = []
+        for cand in candidates:
+            seq = cand["sequence"]
+            score = 0.0
+
+            if seq.startswith("MSDIN"):
+                score += 5.0
+            elif re.match(r"^MSD[A-Z]{2}", seq):
+                score += 3.5
+
+            if re.search(r"[KR][A-Z]{3,8}[KR]", seq):
+                score += 3.0
+
+            if cand["source"] == "annotated_cds":
+                score += 1.0
+
+            # Bonus for reactive residues
+            cys_count = seq.count("C")
+            if cys_count >= 1:
+                score += min(cys_count * 0.5, 2.0)
+
+            core, cleav_type, fam = cls.predict_core_peptide(seq, machinery)
+
+            scored_candidates.append({
+                **cand,
+                "score": score,
+                "core_peptide": core,
+                "cleavage_type": cleav_type,
+                "family": fam,
+            })
+
+        scored_candidates.sort(key=lambda x: x["score"], reverse=True)
+
+        top_candidate = scored_candidates[0] if scored_candidates else None
+
+        return {
+            "machinery": machinery,
+            "candidates_count": len(scored_candidates),
+            "top_candidate": top_candidate,
+            "candidates": scored_candidates[:10],
+        }
+
+
+class RaichuRippRunner:
+    """Synthesizes 2D chemical structures, macrocycles, and SVGs from RiPP core peptides."""
+
+    @staticmethod
+    def synthesize_structure(
+        core_peptide: str,
+        full_peptide: str | None = None,
+        gene_name: str = "ripp_precursor",
+        is_cyclic: bool = True,
+        output_svg_path: Path | str | None = None,
+    ) -> dict[str, Any]:
+        """Synthesize chemical structures (SMILES) and render publication SVGs via raichu.ripp."""
+        result: dict[str, Any] = {
+            "smiles": None,
+            "linear_smiles": None,
+            "cyclic_smiles": [],
+            "core_peptide": core_peptide,
+            "full_peptide": full_peptide or core_peptide,
+            "is_cyclic": False,
+            "svg_path": None,
+            "error": None,
+        }
+
+        # Clean core peptide to valid canonical amino acids
+        sanitized_core = "".join(aa for aa in core_peptide.upper() if aa in STANDARD_AMINO_ACIDS)
+        if not sanitized_core:
+            result["error"] = "Core peptide contains no standard amino acid residues"
+            return result
+
+        result["core_peptide"] = sanitized_core
+        full_pep = full_peptide.upper() if full_peptide else sanitized_core
+
+        try:
+            from pikachu.general import structure_to_smiles
+            from raichu.drawing.drawer import RaichuDrawer
+            from raichu.ripp import RiPPCluster, cyclisation
+
+            # 1. Instantiate RiPP cluster and generate linear chain
+            cluster = RiPPCluster(gene_name, full_pep, sanitized_core)
+            cluster.make_peptide()
+            linear_struct = cluster.chain_intermediate
+
+            linear_smiles = structure_to_smiles(linear_struct) if linear_struct else None
+            result["linear_smiles"] = linear_smiles
+            result["smiles"] = linear_smiles
+
+            # 2. Perform macrocyclisation if requested
+            cyclic_smiles_list: list[str] = []
+            final_struct = linear_struct
+
+            if is_cyclic and linear_struct and len(sanitized_core) >= 2:
+                try:
+                    # Find N-terminal amine nitrogen and C-terminal carboxylic oxygen
+                    n_terms = [
+                        a for a in linear_struct.graph
+                        if a.type == "N" and len([nbr for nbr in a.neighbours if nbr.type == "H"]) >= 2
+                    ]
+                    c_term_os = [
+                        a for a in linear_struct.graph
+                        if a.type == "O" and any(nbr.type == "H" for nbr in a.neighbours)
+                    ]
+
+                    if n_terms and c_term_os:
+                        cyclic_mol = cyclisation(linear_struct, n_terms[0], c_term_os[0])
+                        c_smiles = structure_to_smiles(cyclic_mol)
+                        if c_smiles:
+                            cyclic_smiles_list.append(c_smiles)
+                            result["cyclic_smiles"] = cyclic_smiles_list
+                            result["smiles"] = c_smiles
+                            result["is_cyclic"] = True
+                            final_struct = cyclic_mol
+                except Exception as cyc_err:
+                    logger.debug("Macrocyclisation failed for %s (%s): %s", gene_name, sanitized_core, cyc_err)
+
+            # 3. Render publication-ready vector SVG diagram
+            if output_svg_path and final_struct:
+                svg_p = Path(output_svg_path).expanduser().resolve()
+                svg_p.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    drawer = RaichuDrawer(
+                        final_struct,
+                        dont_show=True,
+                        ripp=True,
+                        make_linear=(not result["is_cyclic"]),
+                    )
+                    drawer.draw_structure()
+                    drawer.write_svg(str(svg_p))
+                    if svg_p.is_file() and svg_p.stat().st_size > 0:
+                        result["svg_path"] = str(svg_p)
+                except Exception as svg_err:
+                    logger.debug("Rendering SVG failed for %s: %s", gene_name, svg_err)
+
+        except Exception as exc:
+            result["error"] = str(exc)
+            logger.debug("RAIChU RiPP synthesis error for %s: %s", gene_name, exc)
+
+        return result
+
+
+def predict_ripp_from_genbank(
+    gbk_path: Path | str,
+    output_svg_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """End-to-end standalone RiPP prediction from a regional GenBank file."""
+    p = Path(gbk_path)
+    hunt_res = FungalRippPrecursorHunter.hunt(p)
+
+    top_cand = hunt_res.get("top_candidate")
+    if not top_cand or not top_cand.get("core_peptide"):
+        return {
+            "status": "No candidate RiPP precursor found",
+            "machinery": hunt_res.get("machinery", []),
+            "smiles": None,
+        }
+
+    core_pep = top_cand["core_peptide"]
+    full_pep = top_cand["sequence"]
+    gene_name = top_cand.get("locus_tag", p.stem)
+
+    svg_file = None
+    if output_svg_dir:
+        svg_file = Path(output_svg_dir) / f"{p.stem}_ripp_product.svg"
+
+    # Fungal RiPPs (amatoxins, dikaritins, borosins) are predominantly macrocyclic
+    is_cyclic = True
+    struct_res = RaichuRippRunner.synthesize_structure(
+        core_peptide=core_pep,
+        full_peptide=full_pep,
+        gene_name=gene_name,
+        is_cyclic=is_cyclic,
+        output_svg_path=svg_file,
+    )
+
+    return {
+        "status": "Success",
+        "bgc_id": p.stem,
+        "machinery": hunt_res.get("machinery", []),
+        "ripp_family": top_cand.get("family", "Ribosomal Peptide"),
+        "cleavage_type": top_cand.get("cleavage_type"),
+        "full_precursor": full_pep,
+        "core_peptide": core_pep,
+        "smiles": struct_res.get("smiles"),
+        "linear_smiles": struct_res.get("linear_smiles"),
+        "cyclic_smiles": struct_res.get("cyclic_smiles", []),
+        "is_cyclic": struct_res.get("is_cyclic", False),
+        "product_svg": struct_res.get("svg_path"),
+        "all_candidates": hunt_res.get("candidates", []),
+    }

@@ -16,18 +16,20 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
          ┌────────────────────────┴────────────────────────┐
          │                                                 │
          ▼                                                 ▼
-[Tier A: Collinear Assembly Lines]              [Bypassed: Non-Collinear Pathways]
+[Tier A: Collinear & Precursor Assembly Lines]  [Bypassed: Non-Collinear Pathways]
 • NRPS (Non-Ribosomal Peptide Synthetase)       • Terpene (Cyclases / Terpene synthases)
 • T1PKS / PKS (Modular Type I PKS)              • Indole (Prenyltransferases)
 • Hybrid PKS-NRPS (Interleaved Assembly)        • HR-PKS (Iterative Highly Reducing PKS)
-         │                                      • NR-PKS (Iterative Non-Reducing PKS)
-         ▼                                      • Saccharide, RiPP, PKS-Other
+• RiPP (Ribosomal Precursor smORF + Tailoring)  • NR-PKS (Iterative Non-Reducing PKS)
+         │                                      • Saccharide, PKS-Other
+         ▼                                                 │
 ┌──────────────────────────────────────────┐                   │
-│ BaseTierATool Plugin Engine              │                   │
+│ Modular Assembly & Synthesis Engine      │                   │
 │ • MASPR (A-Domain Specificity & ESM-2)   │                   │
 │ • AntiSmashHarvester (A & AT Specificity)│                   │
-│ • Hybrid Collinear Monomer Assembler     │                   │
+│ • Fungal RiPP Hunter (smORF + Cleavage)  │                   │
 │ • RAIChU (Enzymatic Assembly & Synthesis)│                   │
+│ • BGC-MAP (Cross-Modal Structure Match)  │                   │
 └────────────────────┬─────────────────────┘                   │
                      │                                         │
                      ▼                                         ▼
@@ -51,25 +53,27 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
 
 ## 2. The Tractability Gate (Biological Routing Logic)
 
-### 2.1 Biological Collinearity vs. Iterative Recycling
-Algorithmic structure prediction in natural products relies fundamentally on **collinear assembly-line logic**:
-- **Tractable Assembly Lines (Tier A)**: In modular NRPS, modular Type I PKS, and Hybrid PKS-NRPS enzymes, the spatial sequence of catalytic domains along the protein sequence directly dictates the sequence of monomers incorporated into the chemical scaffold. The enzymatic architecture functions as a biochemical conveyor belt.
+### 2.1 Biological Collinearity & Precursor Assembly vs. Iterative Recycling
+Algorithmic structure prediction in natural products relies fundamentally on **collinear assembly-line logic** and **direct precursor peptide decoding**:
+- **Tractable Assembly Lines & Precursors (Tier A)**:
+  - In modular NRPS, modular Type I PKS, and Hybrid PKS-NRPS enzymes, the spatial sequence of catalytic domains along the protein sequence directly dictates the sequence of monomers incorporated into the chemical scaffold.
+  - In fungal **RiPPs (Ribosomally synthesized and Post-translationally Modified Peptides)**, structure prediction is tractable because the chemical core is directly templated by an underlying precursor gene / smORF, with post-translational tailoring and cyclization mediated by hallmark enzymes (prolyl oligopeptidase POPB, DUF3328, UstH, lanthipeptide synthetases).
 - **Non-Tractable / Iterative Pathways (Bypassed)**: 
   - **Iterative Fungal PKS (HR-PKS and NR-PKS)**: Unlike modular bacterial PKS, fungal polyketide synthases are overwhelmingly **iterative single enzymes** that reuse their active sites cyclically to produce diverse chain lengths and folding patterns without collinear domain order.
   - **Terpenes, Indoles, and Alkaloids**: Biosynthesis is catalyzed by cyclases, prenyltransferases, and decorating monooxygenases acting on central precursors (IPP, DMAPP, tryptophan), lacking modular domain assembly lines.
 
 ### 2.2 Routing Decision Table
 
-| Input Consensus Class | Tractability Status | Catalytic Domains Targeted | Action |
+| Input Consensus Class | Tractability Status | Catalytic Domains / Features Targeted | Action |
 | :--- | :--- | :--- | :--- |
 | `NRPS` | **Tier A Eligible** | Adenylation (A) domains (`AMP-binding`) | Route to `MasprRunner` / `AntiSmashHarvester` |
 | `T1PKS` / `Type I PKS` / `PKS` | **Tier A Eligible** | Acyltransferase (AT) domains (`PKS_AT`) | Route to `AntiSmashHarvester` (Minowa/ATSignature) |
 | `Hybrid PKS-NRPS` / `NRPS-PKS` | **Tier A Eligible** | Interleaved A and AT domains | Collinear assembly across A & AT domains |
+| `RiPP` / `Amatoxin` / `Phallotoxin` / `Dikaritin` / `Borosin` | **Tier A Eligible** | Precursor smORF & Tailoring Peptidases (POPB, DUF3328, UstH, LanA/M) | Route to `FungalRippPrecursorHunter` + `RaichuRippRunner` |
 | `Terpene` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 | `Indole` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 | `HR-PKS` | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]` |
 | `NR-PKS` | **Bypassed** | None (iterative mono-enzyme) | Tag bypassed, monomers `[]` |
-| `RiPP` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 | `Saccharide` | **Bypassed** | None | Tag bypassed, monomers `[]` |
 
 ---
@@ -159,6 +163,22 @@ Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Clu
 3. **9-Model Cross-Attention Ensemble**: Attends BGC protein query vectors to SMILES key/value tokens, generating match probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
 4. **Validation of Synthesized Structures**: Evaluates RAIChU-predicted 2D structures and ranks candidate cyclic scaffolds to prioritize high-confidence biosynthetic matches (`bgc_map_match_score`).
 
+### 4.6 Native Fungal RiPP Precursor & Structure Synthesis Engine (`FungalRippPrecursorHunter` & `RaichuRippRunner`)
+Fungal Ribosomally synthesized and Post-translationally modified Peptides (RiPPs)—including amatoxins, phallotoxins, dikaritins (ustiloxins), and borosins—are synthesized from short precursor open reading frames (smORFs) that undergo enzymatic cleavage, cross-linking, and macrocyclization. FunSuite-BGC-NP provides an autonomous native fungal RiPP engine:
+1. **Machinery & Tailoring Enzyme Detection (`detect_machinery`)**:
+   - Scans cluster annotations and Pfam domains for hallmark fungal tailoring enzymes: Prolyl oligopeptidase macrocyclase (`POPB` / `Peptidase_S9`), `DUF3328` (dikaritin peptidase), `UstH` (tyrosine-hydroxylase / cyclization factor), Lanthipeptide synthetases (`LanA`, `LanM`), RiPP Recognition Elements (`RRE`), Radical SAM enzymes, and Methyltransferases.
+2. **Precursor smORF Extraction (`extract_candidate_smorfs`)**:
+   - Extracts annotated short CDS features ($\le 150$ aa) and performs 6-frame DNA translation across the cluster region targeting smORFs between 20 and 150 amino acids.
+3. **Motif-Guided Core Peptide Cleavage (`predict_core_peptide`)**:
+   - **MSDIN Family (Amatoxins & Phallotoxins)**: Recognizes conserved N-terminal leader motifs (`MSDIN...`) and extracts the 7–10 aa hypervariable core peptide ending at conserved Proline residues (`[A-Z]{6,9}P$`).
+   - **Dikaritin / Ustiloxin Family**: Discovers multi-repeat precursor architectures cleaved between flanking basic residues (`[KR]...[KR]`) using non-consuming boundary lookahead regex, prioritizing aromatic-rich cores (Tyr, Trp, Phe).
+   - **Borosin Family**: Detects C-terminal core repeats processed by POPB-family cyclases.
+4. **RAIChU Ribosomal Peptide Assembly & Cyclization (`RaichuRippRunner`)**:
+   - Assembles the core peptide via RAIChU's `raichu.ripp.RiPPCluster` and `make_peptide()`.
+   - Executes enzymatic head-to-tail cyclization (`cyclisation()`) to produce stereochemically explicit cyclic SMILES.
+   - Generates publication-quality 2D chemical structure vector diagrams (`*_ripp_product.svg`).
+5. **Cross-Modal Validation**: Evaluates the synthesized cyclic SMILES against BGC sequences using BGC-MAP cross-attention matching.
+
 ---
 
 ## 5. Command-Line Execution Reference
@@ -227,7 +247,24 @@ funsuite structure results/GCA_014839625.1
 funsuite structure results/GCA_014839625.1 --skip-bgc-map
 ```
 
-### 5.5 Execution with External MASPR Specificity Output
+### 5.5 Fungal RiPP CLI & Standalone Options
+- `--skip-ripp`: Skip RiPP precursor discovery and structure synthesis in Step 2.
+- Standalone CLI command `funsuite ripp`: Mine smORFs, tailoring machinery, and predict cyclic RiPP structures directly from any regional GenBank file.
+
+```bash
+# Standalone RiPP mining and 2D chemical structure synthesis
+funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk
+
+# Standalone execution saving rendered SVGs and JSON report
+funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk \
+    --svg-dir results/GCA_014839625.1/structures/raichu \
+    -o results/GCA_014839625.1/structures/ripp_prediction.json
+
+# Run Step 2 pipeline skipping RiPP precursor assembly
+funsuite structure results/GCA_014839625.1 --skip-ripp
+```
+
+### 5.6 Execution with External MASPR Specificity Output
 To map pre-computed MASPR specificity predictions (TSV, CSV, or JSON) onto the assembly lines:
 ```bash
 funsuite structure results/GCA_014839625.1 \
@@ -236,7 +273,7 @@ funsuite structure results/GCA_014839625.1 \
 
 *Note: Command aliases `funsuite predict-structure` and `funsuite step2` are also supported.*
 
-### 5.6 Programmatic Python API
+### 5.7 Programmatic Python API
 ```python
 from pathlib import Path
 from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor

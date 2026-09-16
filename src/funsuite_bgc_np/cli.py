@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 from pathlib import Path
 
 from .annotation import annotate_bgc
@@ -850,6 +851,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip BGC-MAP cross-modal structure matching against RAIChU synthesized SMILES.",
     )
     structure_parser.add_argument(
+        "--skip-ripp",
+        action="store_true",
+        default=False,
+        help="Skip fungal RiPP precursor hunting and chemical structure prediction.",
+    )
+    structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
         help="Comma-separated Tier A engines to execute (default: 'maspr,raichu').",
@@ -1025,6 +1032,31 @@ def build_parser() -> argparse.ArgumentParser:
         default=1e-5,
         help="E-value threshold for DIAMOND BLAST (default: 1e-5).",
     )
+    # Fungal RiPP Precursor & Structure Predictor Command
+    ripp_parser = subparsers.add_parser(
+        "ripp",
+        help="Fungal RiPP Engine: Mine precursor peptides and synthesize 2D chemical structures (SMILES/SVG).",
+    )
+    ripp_parser.add_argument(
+        "gbk",
+        help="Path to regional GenBank file (.gbk, .gbff).",
+    )
+    ripp_parser.add_argument(
+        "--svg-dir",
+        dest="svg_dir",
+        default=None,
+        help="Optional directory to save rendered vector SVG diagrams.",
+    )
+    ripp_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Optional output JSON path. Defaults to stdout.",
+    )
+    ripp_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
     # BGC-MAC Standalone Command
     mac_parser = subparsers.add_parser(
         "bgc-mac",
@@ -1671,6 +1703,7 @@ def main(argv: list[str] | None = None) -> int:
             output_svg_dir=svg_dir,
             skip_raichu=skip_raichu,
             skip_bgc_map=getattr(args, "skip_bgc_map", False),
+            skip_ripp=getattr(args, "skip_ripp", False),
         )
 
         reporter.progress(
@@ -1852,14 +1885,12 @@ def main(argv: list[str] | None = None) -> int:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             if out_path.suffix == ".tsv":
                 import csv
-                import json
                 with open(out_path, "w", newline="", encoding="utf-8") as tf:
                     writer = csv.writer(tf, delimiter="\t")
                     writer.writerow(["bgc_id", "top_class", "confidence", "probabilities", "gbk_file"])
                     for r in results:
                         writer.writerow([r["bgc_id"], r["top_class"], f"{r['confidence']:.4f}", json.dumps(r["probabilities"]), r["gbk_file"]])
             else:
-                import json
                 with open(out_path, "w", encoding="utf-8") as jf:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAC predictions to: {out_path}", log_file=log)
@@ -1913,12 +1944,38 @@ def main(argv: list[str] | None = None) -> int:
                     for r in results:
                         writer.writerow([r["bgc_id"], r["smiles"], f"{r['match_score']:.4f}", r["gbk_file"]])
             else:
-                import json
                 with open(out_path, "w", encoding="utf-8") as jf:
                     json.dump(results, jf, indent=2)
             reporter.progress(f"Saved BGC-MAP results to: {out_path}", log_file=log)
 
         reporter.complete_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching", details=f"{len(results)} SMILES matched")
+        reporter.close()
+
+    elif args.command == "ripp":
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(2, 1, 1, "Fungal RiPP Engine (Mining & Structure Prediction)")
+
+        gbk_p = Path(args.gbk).expanduser().resolve()
+        if not gbk_p.is_file():
+            parser.error(f"GenBank file not found: {gbk_p}")
+
+        reporter.progress(f"Mining fungal RiPP precursors & synthesizing structures for {gbk_p.name}...", log_file=log)
+        from .ripp import predict_ripp_from_genbank
+
+        res = predict_ripp_from_genbank(gbk_p, output_svg_dir=getattr(args, "svg_dir", None))
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(res, jf, indent=2)
+            reporter.progress(f"Saved RiPP predictions to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(res, indent=2))
+
+        reporter.complete_tool(2, 1, 1, "Fungal RiPP Engine", details=f"Status: {res.get('status')}")
         reporter.close()
 
     elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):

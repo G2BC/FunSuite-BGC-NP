@@ -106,9 +106,11 @@ class TractabilityGate:
         "PKS/NRPS",
         "NRPS/PKS",
         "PKS",
+        "RIPP",
     }
 
     STATUS_ELIGIBLE = "Eligible - Processed"
+    STATUS_RIPP = "Eligible - RiPP Precursor Assembly"
     STATUS_BYPASSED = "Bypassed - Non-tractable assembly line"
 
     @classmethod
@@ -129,13 +131,13 @@ class TractabilityGate:
         norm = cls.normalize_class(consensus_class)
 
         # 1. Direct match against canonical Tier A classes
-        if norm in cls.TIER_A_CLASSES:
+        if norm in cls.TIER_A_CLASSES or "RIPP" in norm:
             return True
 
         # 2. Check for explicit NRPS, PKS, or Hybrid tokens while excluding non-collinear classes
         is_hybrid = ("PKS" in norm and "NRPS" in norm) or "HYBRID" in norm
         is_nrps = "NRPS" in norm and not any(
-            neg in norm for neg in ("NRPS-LIKE", "RIPP", "TERPENE")
+            neg in norm for neg in ("NRPS-LIKE", "TERPENE")
         )
         is_t1pks = bool(re.search(r"\b(T1PKS|TYPE\s*I\s*PKS|MODULAR\s*PKS)\b", norm))
         is_pks = "PKS" in norm and not any(
@@ -150,6 +152,10 @@ class TractabilityGate:
     @classmethod
     def route_bgc(cls, bgc: ConsolidatedBGC) -> tuple[bool, str]:
         """Route a consolidated BGC through the Tractability Gate."""
+        norm = cls.normalize_class(bgc.consensus_class)
+        if norm == "RIPP" or "RIPP" in norm:
+            return True, cls.STATUS_RIPP
+
         eligible = cls.is_tier_a_eligible(bgc.consensus_class)
         status = cls.STATUS_ELIGIBLE if eligible else cls.STATUS_BYPASSED
         return eligible, status
@@ -1515,6 +1521,10 @@ class Step2StructurePredictor:
             if not matches:
                 base_scaffold = scaffold.split(".")[0]
                 matches = list(as_path.glob(f"*{base_scaffold}*.region*.gbk"))
+            if not matches:
+                matches = list(as_path.glob(f"*{scaffold}*.gbk"))
+            if not matches:
+                matches = list(as_path.glob(f"*{bgc.consolidated_id}*.gbk"))
             if matches:
                 return matches[0]
 
@@ -1576,7 +1586,98 @@ class Step2StructurePredictor:
             bgc.structure_prediction = prediction
             return prediction
 
-        # 2. Eligible for Tier A: Extract catalytic building block domains (A and AT)
+        # 2. RiPP Precursor Assembly branch
+        if status == TractabilityGate.STATUS_RIPP:
+            logger.info(
+                "Routing RiPP BGC %s (%s) to RiPP precursor structure prediction...",
+                bgc.consolidated_id,
+                bgc.consensus_class,
+            )
+            predicted_smiles = None
+            cyclic_smiles_list = []
+            product_svg_path = None
+            raichu_details = {}
+            monomers = []
+
+            gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
+            if gbk_file and gbk_file.is_file() and not kwargs.get("skip_ripp", False) and not skip_raichu:
+                try:
+                    from .ripp import FungalRippPrecursorHunter, RaichuRippRunner
+
+                    hunt_res = FungalRippPrecursorHunter.hunt(gbk_file)
+                    top_cand = hunt_res.get("top_candidate")
+                    if top_cand and top_cand.get("core_peptide"):
+                        core_pep = top_cand["core_peptide"]
+                        full_pep = top_cand.get("sequence", core_pep)
+                        gene_name = top_cand.get("locus_tag", bgc.consolidated_id)
+
+                        prod_svg = None
+                        if output_svg_dir:
+                            svg_dir = Path(output_svg_dir).expanduser().resolve()
+                            svg_dir.mkdir(parents=True, exist_ok=True)
+                            prod_svg = str(svg_dir / f"{bgc.consolidated_id}_ripp_product.svg")
+
+                        synth_res = RaichuRippRunner.synthesize_structure(
+                            core_peptide=core_pep,
+                            full_peptide=full_pep,
+                            gene_name=gene_name,
+                            is_cyclic=True,
+                            output_svg_path=prod_svg,
+                        )
+                        predicted_smiles = synth_res.get("smiles")
+                        cyclic_smiles_list = synth_res.get("cyclic_smiles", [])
+                        product_svg_path = synth_res.get("svg_path")
+                        monomers = list(core_pep)
+                        raichu_details = {
+                            "source_mode": "fungal_ripp_hunter",
+                            "core_peptide": core_pep,
+                            "full_precursor": full_pep,
+                            "ripp_family": top_cand.get("family"),
+                            "cleavage_type": top_cand.get("cleavage_type"),
+                            "machinery": hunt_res.get("machinery", []),
+                            "is_cyclic": synth_res.get("is_cyclic", False),
+                        }
+                except Exception as ripp_exc:
+                    logger.debug("RiPP structure prediction failed for %s: %s", bgc.consolidated_id, ripp_exc)
+
+            # Cross-modal structure matching with BGC-MAP
+            bgc_map_score = None
+            if not skip_bgc_map and predicted_smiles and gbk_file and gbk_file.is_file():
+                try:
+                    from .bgc_mac_map import BgcMacMapRunner, check_bgc_annotation_assets
+
+                    health = check_bgc_annotation_assets()
+                    if health["ready"]:
+                        map_runner = BgcMacMapRunner(lazy_load=True)
+                        map_res = map_runner.match_product(gbk_file, predicted_smiles)
+                        bgc_map_score = map_res.get("match_score")
+                        logger.info("BGC-MAP match score for %s: %s", bgc.consolidated_id, bgc_map_score)
+                except Exception as map_exc:
+                    logger.debug("BGC-MAP scoring failed for %s: %s", bgc.consolidated_id, map_exc)
+
+            prediction = TierAStructurePrediction(
+                bgc_id=bgc.consolidated_id,
+                consensus_class=bgc.consensus_class,
+                tractability_tier="Tier A",
+                status=status,
+                a_domains=[],
+                predicted_monomer_sequence=monomers,
+                predicted_structure_smiles=predicted_smiles,
+                predicted_structure_cyclic_smiles=cyclic_smiles_list,
+                raichu_product_svg=product_svg_path,
+                raichu_details=raichu_details,
+                bgc_map_match_score=bgc_map_score,
+                metadata={
+                    "engine": "ripp_hunter_raichu",
+                    "total_monomers_predicted": len(monomers),
+                    "raichu_smiles": predicted_smiles,
+                    "bgc_map_match_score": bgc_map_score,
+                },
+            )
+            bgc.structure_prediction = prediction
+            return prediction
+
+        # 3. Collinear Assembly Line Tier A: Extract catalytic building block domains (A and AT)
         logger.info(
             "Routing BGC %s (%s) to Tier A structure prediction...",
             bgc.consolidated_id,
@@ -1795,6 +1896,7 @@ class Step2StructurePredictor:
         output_svg_dir: Path | str | None = None,
         skip_raichu: bool = False,
         skip_bgc_map: bool = False,
+        skip_ripp: bool = False,
         **kwargs: Any,
     ) -> Step2StructureReport:
         """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
@@ -1809,6 +1911,7 @@ class Step2StructurePredictor:
             output_svg_dir: Optional destination directory for RAIChU SVG diagrams.
             skip_raichu: Whether to skip chemical structure synthesis and SVG rendering.
             skip_bgc_map: Whether to skip BGC-MAP cross-modal structure matching.
+            skip_ripp: Whether to skip RiPP precursor hunting and structure prediction.
             **kwargs: Extra parameters.
 
         Returns:
@@ -1866,6 +1969,7 @@ class Step2StructurePredictor:
                 output_svg_dir=svg_target,
                 skip_raichu=skip_raichu,
                 skip_bgc_map=skip_bgc_map,
+                skip_ripp=skip_ripp,
                 **kwargs,
             )
             predictions.append(pred)

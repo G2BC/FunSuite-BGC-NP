@@ -291,7 +291,7 @@ class TestTractabilityGate:
             ("Indole", False),
             ("HR-PKS", False),
             ("NR-PKS", False),
-            ("RiPP", False),
+            ("RiPP", True),
             ("Saccharide", False),
             ("Other", False),
             (None, False),
