@@ -1,10 +1,14 @@
 import React, { useRef } from 'react';
 import {
   Dna,
+  Home,
   LayoutDashboard,
   TableProperties,
   Binary,
   Network,
+  Activity,
+  BookOpen,
+  HelpCircle,
   Upload,
   Sparkles,
   ChevronDown,
@@ -39,11 +43,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     const file = e.target.files?.[0];
     if (file) {
       loadCustomJson(file);
+      navigate('#/dashboard');
     }
   };
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '#/' },
+    { id: 'home', label: 'Home (Upload)', icon: Home, path: '#/' },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '#/dashboard' },
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
     {
       id: 'visualizer',
@@ -52,6 +58,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/bgcs',
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
+    { id: 'progress', label: 'Progress', icon: Activity, path: '#/progress' },
+    { id: 'pipeline', label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },
+    { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
   ];
 
   const species =
@@ -104,8 +113,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           'Penicillium ucsense',
         ]);
 
+  // Compute dynamic subtitle based on current route
+  const getSubtitle = () => {
+    if (currentRoute === '#/' || currentRoute === '') return 'End-to-End Genome Mining & NP Discovery Platform';
+    if (currentRoute === '#/dashboard') return 'Analytical Dashboard & Population-Scale Metrics';
+    if (currentRoute === '#/bgcs') return 'BGC Explorer & Multi-Faceted Facet Grid';
+    if (currentRoute.startsWith('#/bgcs/')) return 'Genomic Track Canvas & Synteny Inspector';
+    if (currentRoute === '#/gcf-network') return 'BiG-SCAPE Gene Cluster Family Network';
+    if (currentRoute === '#/progress') return 'Execution Runtime & Stage Telemetry Monitor';
+    if (currentRoute === '#/pipeline') return 'Architecture, Tool Specifications & Scientific DOIs';
+    if (currentRoute === '#/help') return 'Front-End User Guide & Biological Glossary';
+    return 'End-to-End Fungal Biosynthetic Discovery Studio';
+  };
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-dark-950/90 backdrop-blur-md shadow-xs">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-xs">
       {/* LINE 1: Static Information & Platform Identity */}
       <div className="border-b border-slate-200/80 dark:border-slate-800/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-4">
@@ -120,11 +142,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-indigo-950 to-cyan-600 dark:from-white dark:via-slate-100 dark:to-cyan-300 bg-clip-text text-transparent">
-                  FunSuite-BGC-Map
+                  FunSuite-BGC-NP
                 </h1>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-950/70 text-emerald-400 border border-emerald-800">
+                  v0.6
+                </span>
               </div>
               <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <span>Step 1 BGC Mining (Identification & Annotation)</span>
+                <span>{getSubtitle()}</span>
               </p>
             </div>
           </div>
@@ -142,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
               {/* Taxonomy Popover Tooltip */}
               <div className="absolute left-0 top-full mt-2 hidden group-hover/tax:block w-72 p-3 bg-slate-900 dark:bg-dark-900 text-white rounded-xl shadow-2xl border border-slate-700 text-xs z-50 animate-in fade-in duration-150">
                 <div className="font-bold text-cyan-400 mb-1 border-b border-slate-700 pb-1 flex items-center justify-between">
-                  <span>Taxonomy Information</span>
+                  <span>Full Taxonomic Hierarchy</span>
                   <span className="font-mono text-[10px] text-slate-400">{strain}</span>
                 </div>
                 <div className="font-mono text-[11px] text-slate-300 leading-relaxed break-words">
@@ -178,27 +203,36 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       </div>
 
       {/* LINE 2: User-Interactive Options & Navigation */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Navigation Tabs with High Contrast Dark Mode Active State */}
-        <nav className="flex items-center gap-1.5 bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+        <nav className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80 scrollbar-none">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive =
-              item.id === 'dashboard'
-                ? currentRoute === '#/' || currentRoute === ''
-                : currentRoute.startsWith(item.path);
+            let isActive = false;
+
+            if (item.id === 'home') {
+              isActive = currentRoute === '#/' || currentRoute === '';
+            } else if (item.id === 'dashboard') {
+              isActive = currentRoute === '#/dashboard';
+            } else if (item.id === 'explorer') {
+              isActive = currentRoute === '#/bgcs';
+            } else if (item.id === 'visualizer') {
+              isActive = currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
+            } else {
+              isActive = currentRoute.startsWith(item.path);
+            }
 
             return (
               <button
                 key={item.id}
                 onClick={() => navigate(item.path)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-cyan-600 text-white dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/20 border border-cyan-500 dark:border-cyan-400'
+                    ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
                     : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-white dark:text-slate-950' : 'text-slate-500 dark:text-slate-400'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>{item.label}</span>
               </button>
             );
@@ -206,25 +240,25 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
         </nav>
 
         {/* Interactive Controls: Sample Selector, Load JSON & Theme Toggle */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center justify-end gap-2 sm:gap-3">
           {/* Sample Selector Dropdown */}
-          <div className="relative group">
+          <div className="relative group max-w-[280px]">
             <select
               value={availableSamples.find((s) => activeSampleName.includes(s.id))?.id || ''}
               onChange={(e) => loadSampleById(e.target.value)}
-              className="appearance-none bg-slate-100 dark:bg-dark-900 border border-slate-300 dark:border-slate-700/80 rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer font-medium hover:bg-slate-200/70 dark:hover:bg-dark-850 transition-colors shadow-xs"
+              className="w-full appearance-none bg-slate-100 dark:bg-dark-900 border border-slate-300 dark:border-slate-700/80 rounded-lg pl-3 pr-8 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer font-medium hover:bg-slate-200/70 dark:hover:bg-dark-850 transition-colors shadow-xs truncate"
               title="Select Sample Dataset"
             >
               {availableSamples.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  sample &quot;{s.id}&quot; ({s.name.replace(/^"[^"]+"\s*/, '')})
                 </option>
               ))}
             </select>
             <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {/* Upload JSON */}
+          {/* Upload JSON Button */}
           <input
             type="file"
             ref={fileInputRef}
@@ -234,17 +268,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium transition-colors hover:border-cyan-500 shadow-xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors hover:border-cyan-500 shadow-xs cursor-pointer shrink-0"
             title="Upload any fungi_bgc_consolidated.json"
           >
             <Upload className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span className="hidden xs:inline">Load JSON</span>
+            <span className="hidden xs:inline">Upload JSON</span>
           </button>
 
           {/* Dark / Light Mode Toggle */}
           <button
             onClick={toggleTheme}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-colors shadow-xs"
+            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-colors shadow-xs cursor-pointer shrink-0"
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label="Toggle Dark/Light Mode"
           >

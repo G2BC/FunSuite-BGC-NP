@@ -27,10 +27,10 @@ export const Footer: React.FC = () => {
           </div>
           <div>
             <div className="font-semibold text-slate-800 dark:text-slate-200 text-sm">
-              FunSuite-BGC-Map
+              FunSuite-BGC-NP
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              Step 1 BGC Mining (Identification & Annotation)
+              End-to-End Fungal Biosynthetic Discovery Studio (Steps 1–4)
             </div>
           </div>
         </div>
@@ -39,7 +39,7 @@ export const Footer: React.FC = () => {
         <div className="flex flex-col items-center lg:items-end gap-2">
           <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-medium">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Step 1 Mining Ensemble (10 Tools Verified):</span>
+            <span>Integrated Discovery Ensemble (20+ Tools Verified):</span>
           </div>
           <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-2 gap-y-1.5 text-xs font-mono text-slate-500 dark:text-slate-400">
             {pipelineTools.map((t, idx) => (

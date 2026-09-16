@@ -86,10 +86,11 @@ FunSuite-BGC-NP/
 │   ├── test_step3.py           # Step 3 chemical classification test suite
 │   ├── test_step4.py           # Step 4 bioactivity & properties test suite
 │   └── test_*.py               # Individual tool unit test suites
-└── web/                        # FungiBGC-View React / Vite interactive web application
+└── web/                        # FunSuite-BGC-NP React / Vite interactive web studio
     ├── package.json
     ├── src/
-    │   ├── components/         # Multi-track visualizer, GCF graph, DataGrid
+    │   ├── pages/              # Studio views: Home, Progress, About, Help, Dashboard, Explorer, Visualizer, Network
+    │   ├── components/         # Multi-track visualizer, GCF graph, DataGrid, Navbar, Footer
     │   ├── types/bgc.ts        # Strict TypeScript interfaces matching Pydantic schemas
     │   └── tests/              # Frontend schema ingestion & export tests
     └── vite.config.ts
@@ -329,7 +330,7 @@ flowchart TD
         GFF_DB["fungi_bgc_consolidated.gff3"]
     end
 
-    subgraph FRONTEND["Interactive Visualizer (FungiBGC-View)"]
+    subgraph FRONTEND["Interactive Visualizer Studio (FunSuite-BGC-NP)"]
         VIEW["GenomicTrackCanvas (60fps Pan/Zoom)"]
         GRAPH["GCF Family Network Graph"]
         EXPORT["Publication Figures (Lossless SVG / 300+ DPI PNG)"]
@@ -355,9 +356,9 @@ python scripts/run_step1_etl.py results/NC_007194.1
 python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starship-cutoff 50000
 ```
 
-### FungiBGC-View Interactive Frontend
+### FunSuite-BGC-NP Interactive Web Studio
 
-`FungiBGC-View` is a React + Vite + TailwindCSS application for exploring consolidated BGC architectures, tool agreement matrices, Starfish mobilome contexts, and BiG-SCAPE 2 GCF networks.
+`FunSuite-BGC-NP` provides a modern React + Vite + TailwindCSS discovery studio for exploring consolidated BGC architectures, structure predictions, chemical classifications, bioactivity profiles, and BiG-SCAPE 2 GCF networks.
 
 ```bash
 cd web
@@ -373,12 +374,21 @@ npm test
 
 # 4. Compile optimized production build
 npm run build
+
+# Or launch directly via FunSuite CLI (auto-serves dist/ on http://localhost:8080):
+funsuite view results/GCA_014839625.1
 ```
 
-**Key Frontend Capabilities:**
-- **GenomicTrackCanvas**: Multi-track SVG visualizer with hardware-accelerated, throttled 60fps pan/zoom drag interactions.
-- **BiG-SCAPE Network Graph**: Dynamic force-directed graph illustrating all 29 GCF families with dedicated color legends.
-- **Lossless Publication Export**: Pure white background export for vector SVG and 300+ DPI PNG figures with embedded titles, coordinates, and full legends.
+**Key Studio Views & Capabilities:**
+- **Home (Upload)** (`#/`): Drag-and-drop ingestion for consolidated JSON results, 1-click sample loaders, and persistent Recent Projects via `localStorage`.
+- **Pipeline Progress Monitor** (`#/progress`): Execution monitor tracking active tool stages with log console telemetry and elapsed runtimes.
+- **About the Pipeline** (`#/pipeline`): 4-stage architecture timeline and searchable tool matrix with direct peer-reviewed publication DOI citations.
+- **How to Use Guide** (`#/help`): User manual, visualizer track interpretation guide, and badge glossary (TIRs, Captain genes, comBGC scores, tractability tiers).
+- **Dashboard** (`#/dashboard`): High-level analytics and distributions across cluster classes, tools, and Starship mobilization.
+- **BGC Explorer** (`#/bgcs`): Filterable, sortable cluster datagrid with quick structural previews and tool consensus breakdowns.
+- **Genomic Track Visualizer** (`#/bgcs/:id`): Hardware-accelerated multi-track SVG visualizer with 60fps pan/zoom drag interactions.
+- **BiG-SCAPE Network Graph** (`#/gcf-network`): Dynamic force-directed graph illustrating all GCF families with dedicated color legends.
+- **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 
 ### Documentation & Specifications
 

@@ -2,6 +2,16 @@ import React, { createContext, useContext, useState, useEffect, useMemo } from '
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { MOCK_REPORT_FOR_TESTS } from '../data/mockBgcData';
 
+export interface RecentProject {
+  id: string;
+  name: string;
+  species: string;
+  strain: string;
+  bgcCount: number;
+  timestamp: string;
+  rawJson?: string;
+}
+
 interface BgcContextType {
   report: ConsolidatedSampleReport;
   activeSampleName: string;
@@ -10,6 +20,10 @@ interface BgcContextType {
   error: string | null;
   loadSampleById: (id: string) => Promise<void>;
   loadCustomJson: (fileOrJson: File | string) => Promise<void>;
+  recentProjects: RecentProject[];
+  loadRecentProject: (proj: RecentProject) => Promise<void>;
+  removeRecentProject: (id: string) => void;
+  clearRecentProjects: () => void;
   selectedBgc: ConsolidatedBGC | null;
   selectedBgcId: string | null;
   setSelectedBgcId: (id: string | null) => void;
@@ -40,6 +54,32 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     { id: 'Palbidus_MPD161', name: '"Palbidus_MPD161" (Pleurotus albidus MPD161)', isReal: true },
     { id: 'mock_test', name: '"mock_test" (Pleurotus albidus MPD161)', isReal: false },
   ]);
+  const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
+    try {
+      const saved = localStorage.getItem('funsuite_recent_projects');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return [
+      {
+        id: 'GCA_014839625.1',
+        name: 'Penicillium ucsense S1M29',
+        species: 'Penicillium ucsense',
+        strain: 'S1M29',
+        bgcCount: 46,
+        timestamp: 'Built-in Reference Dataset',
+      },
+      {
+        id: 'Palbidus_MPD161',
+        name: 'Pleurotus albidus MPD161',
+        species: 'Pleurotus albidus',
+        strain: 'MPD161',
+        bgcCount: 38,
+        timestamp: 'Built-in Reference Dataset',
+      },
+    ];
+  });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedBgcId, setSelectedBgcId] = useState<string | null>(null);
@@ -139,12 +179,64 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ...prev.filter((s) => s.id !== sampleId),
       ]);
       setSelectedBgcId(parsed.bgcs[0]?.consolidated_id || null);
+
+      // Save to recentProjects
+      const newProj: RecentProject = {
+        id: sampleId,
+        name: displayName,
+        species: speciesName,
+        strain: strainName,
+        bgcCount: parsed.total_consolidated_bgcs || parsed.bgcs.length,
+        timestamp: new Date().toLocaleString(),
+        rawJson: text.length < 5000000 ? text : undefined,
+      };
+
+      setRecentProjects((prev) => {
+        const updated = [newProj, ...prev.filter((p) => p.id !== sampleId)].slice(0, 10);
+        try {
+          // Persist without giant rawJson if size is large
+          const toStore = updated.map((u) => ({ ...u, rawJson: undefined }));
+          localStorage.setItem('funsuite_recent_projects', JSON.stringify(toStore));
+        } catch {
+          // ignore
+        }
+        return updated;
+      });
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : 'Failed to parse JSON file';
       setError(errMsg);
       console.error(err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadRecentProject = async (proj: RecentProject) => {
+    if (proj.rawJson) {
+      await loadCustomJson(proj.rawJson);
+    } else {
+      await loadSampleById(proj.id);
+    }
+  };
+
+  const removeRecentProject = (id: string) => {
+    setRecentProjects((prev) => {
+      const updated = prev.filter((p) => p.id !== id);
+      try {
+        localStorage.setItem('funsuite_recent_projects', JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
+  const clearRecentProjects = () => {
+    setRecentProjects([]);
+    try {
+      localStorage.removeItem('funsuite_recent_projects');
+    } catch {
+      // ignore
     }
   };
 
@@ -228,6 +320,10 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         error,
         loadSampleById,
         loadCustomJson,
+        recentProjects,
+        loadRecentProject,
+        removeRecentProject,
+        clearRecentProjects,
         selectedBgc,
         selectedBgcId,
         setSelectedBgcId,

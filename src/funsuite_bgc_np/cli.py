@@ -759,7 +759,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     view_parser = subparsers.add_parser(
         "view",
-        help="Launch interactive FungiBGC-View web interface for consolidated results.",
+        help="Launch interactive FunSuite-BGC-NP web interface for consolidated results.",
     )
     view_parser.add_argument(
         "results_path",
@@ -1149,7 +1149,7 @@ def build_parser() -> argparse.ArgumentParser:
 def run_view(
     results_path: str = "results", port: int = 8080, no_browser: bool = False
 ) -> int:
-    """Start local web server for FungiBGC-View interactive visualizer."""
+    """Start local web server for FunSuite-BGC-NP interactive visualizer studio."""
     import http.server
     import shutil
     import socketserver
@@ -1195,7 +1195,7 @@ def run_view(
     url = f"http://localhost:{port}"
 
     print("\n=======================================================")
-    print("  FungiBGC-View — Consolidated Fungal BGC Explorer")
+    print("  FunSuite-BGC-NP — Interactive Fungal Discovery Studio")
     print(f"  Web server running at: {url}")
     print(f"  Serving files from: {dist_dir}")
     print("  Press Ctrl+C to stop the server.")
@@ -1209,7 +1209,7 @@ def run_view(
         with socketserver.TCPServer(("", port), handler) as httpd:
             httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping FungiBGC-View server.")
+        print("\nStopping FunSuite-BGC-NP server.")
     return 0
 
 

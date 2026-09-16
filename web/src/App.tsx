@@ -2,17 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { BgcDataProvider, useBgcData } from './context/BgcDataContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
+import { HomePage } from './pages/HomePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
+import { ProgressPage } from './pages/ProgressPage';
+import { AboutPipelinePage } from './pages/AboutPipelinePage';
+import { HelpPage } from './pages/HelpPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
-
 import { ThemeProvider } from './context/ThemeContext';
 
 const AppContent: React.FC = () => {
   const [currentRoute, setCurrentRoute] = useState<string>(window.location.hash || '#/');
-  const { isLoading, error } = useBgcData();
+  const { isLoading, error, selectedBgcId } = useBgcData();
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -48,18 +51,33 @@ const AppContent: React.FC = () => {
           <p className="text-xs text-slate-400">{error}</p>
           <button
             onClick={() => navigate('#/')}
-            className="px-4 py-2 rounded-xl bg-dark-800 border border-slate-700 hover:bg-dark-750 text-xs font-semibold text-slate-200"
+            className="px-4 py-2 rounded-xl bg-dark-800 border border-slate-700 hover:bg-dark-750 text-xs font-semibold text-slate-200 cursor-pointer"
           >
-            Reset to Test Dataset
+            Reset to Landing Page
           </button>
         </div>
       );
+    }
+
+    // Match #/ (Landing / Home Page)
+    if (currentRoute === '#/' || currentRoute === '' || currentRoute === '#/home' || currentRoute === '#/upload') {
+      return <HomePage navigate={navigate} />;
+    }
+
+    // Match #/dashboard
+    if (currentRoute === '#/dashboard') {
+      return <DashboardPage navigate={navigate} />;
     }
 
     // Match #/bgcs/:id
     if (currentRoute.startsWith('#/bgcs/')) {
       const bgcId = currentRoute.replace('#/bgcs/', '').trim();
       return <VisualizerPage bgcId={bgcId} navigate={navigate} />;
+    }
+
+    // Match #/visualizer
+    if (currentRoute === '#/visualizer') {
+      return <VisualizerPage bgcId={selectedBgcId || ''} navigate={navigate} />;
     }
 
     // Match #/bgcs
@@ -72,8 +90,23 @@ const AppContent: React.FC = () => {
       return <NetworkPage navigate={navigate} />;
     }
 
-    // Default: Dashboard
-    return <DashboardPage navigate={navigate} />;
+    // Match #/progress
+    if (currentRoute === '#/progress') {
+      return <ProgressPage navigate={navigate} />;
+    }
+
+    // Match #/pipeline
+    if (currentRoute === '#/pipeline') {
+      return <AboutPipelinePage navigate={navigate} />;
+    }
+
+    // Match #/help
+    if (currentRoute === '#/help') {
+      return <HelpPage />;
+    }
+
+    // Fallback: Home Page
+    return <HomePage navigate={navigate} />;
   };
 
   return (
