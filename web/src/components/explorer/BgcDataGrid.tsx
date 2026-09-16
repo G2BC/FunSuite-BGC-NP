@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import {
   ArrowUpRight,
   FileJson,
+  Atom,
+  Target,
+  CheckCircle2,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
@@ -42,12 +45,15 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th className="py-3.5 pl-4">Cluster ID</th>
               <th className="py-3.5">Biosynthetic Class</th>
+              <th className="py-3.5">Tractability</th>
+              <th className="py-3.5">Structure</th>
+              <th className="py-3.5">BGC-MAP</th>
+              <th className="py-3.5">QED</th>
+              <th className="py-3.5">Top Bioactivity</th>
               <th className="py-3.5">Coordinates & Length</th>
               <th className="py-3.5">Consensus Tier</th>
               <th className="py-3.5">Starship Mobilome</th>
-              <th className="py-3.5">CASSIS Refinement</th>
               <th className="py-3.5">Top MIBiG Hit</th>
-              <th className="py-3.5">GCF ID</th>
               <th className="py-3.5 text-right pr-4">Actions</th>
             </tr>
           </thead>
@@ -82,6 +88,75 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       </span>
                     </td>
 
+                    {/* Tractability */}
+                    <td className="py-3.5 whitespace-nowrap">
+                      {bgc.structure_prediction?.tractability_tier === 'Tier A' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold text-2xs">
+                          Tier A
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-500 text-2xs">
+                          Bypassed
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Structure */}
+                    <td className="py-3.5 whitespace-nowrap">
+                      {bgc.structure_prediction?.predicted_structure_smiles ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-2xs font-semibold"
+                          title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
+                        >
+                          <Atom className="w-3 h-3 text-cyan-500 shrink-0" />
+                          <span>2D Model</span>
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-2xs">—</span>
+                      )}
+                    </td>
+
+                    {/* BGC-MAP */}
+                    <td className="py-3.5 whitespace-nowrap font-mono text-2xs">
+                      {bgc.structure_prediction?.bgc_map_match_score !== null &&
+                      bgc.structure_prediction?.bgc_map_match_score !== undefined ? (
+                        <span className="font-bold text-cyan-600 dark:text-cyan-400">
+                          {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+
+                    {/* QED */}
+                    <td className="py-3.5 whitespace-nowrap font-mono text-2xs">
+                      {bgc.bioactivity_properties?.qed !== null &&
+                      bgc.bioactivity_properties?.qed !== undefined ? (
+                        <span className="font-bold text-slate-700 dark:text-slate-300">
+                          {bgc.bioactivity_properties.qed.toFixed(2)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+
+                    {/* Top Bioactivity */}
+                    <td className="py-3.5 whitespace-nowrap text-2xs">
+                      {bgc.bioactivity_properties ? (
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold">
+                          {bgc.bioactivity_properties.antifungal_score && bgc.bioactivity_properties.antifungal_score >= 0.5
+                            ? `Antifungal (${(bgc.bioactivity_properties.antifungal_score * 100).toFixed(0)}%)`
+                            : bgc.bioactivity_properties.antibacterial_score && bgc.bioactivity_properties.antibacterial_score >= 0.5
+                            ? `Antibact (${(bgc.bioactivity_properties.antibacterial_score * 100).toFixed(0)}%)`
+                            : bgc.bioactivity_properties.cytotoxic_anticancer_score && bgc.bioactivity_properties.cytotoxic_anticancer_score >= 0.5
+                            ? `Cytotoxic (${(bgc.bioactivity_properties.cytotoxic_anticancer_score * 100).toFixed(0)}%)`
+                            : 'Profiled'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+
                     {/* Coordinates & Length */}
                     <td className="py-3.5 text-slate-700 dark:text-slate-300 font-mono text-xs whitespace-nowrap">
                       <div className="font-semibold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
@@ -101,20 +176,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     {/* Starship Mobilome */}
                     <td className="py-3.5 whitespace-nowrap">
                       <StarshipBadge mobilome={bgc.mobilome} size="sm" />
-                    </td>
-
-                    {/* CASSIS Refinement */}
-                    <td className="py-3.5 whitespace-nowrap font-mono text-xs">
-                      {bgc.cassis_boundaries ? (
-                        <span
-                          className="px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20 font-medium"
-                          title={`Refined co-regulated island: ${bgc.cassis_boundaries[0].toLocaleString()} - ${bgc.cassis_boundaries[1].toLocaleString()} bp`}
-                        >
-                          Refined [{formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0])}]
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 dark:text-slate-500 italic">Default</span>
-                      )}
                     </td>
 
                     {/* MIBiG Hit */}

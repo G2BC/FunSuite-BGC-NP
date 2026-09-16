@@ -3,6 +3,7 @@ import {
   Dna,
   Home,
   LayoutDashboard,
+  Atom,
   TableProperties,
   Binary,
   Network,
@@ -50,6 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const navItems = [
     { id: 'home', label: 'Home (Upload)', icon: Home, path: '#/' },
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '#/dashboard' },
+    { id: 'discovery', label: 'NP Discovery', icon: Atom, path: '#/discovery' },
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
     {
       id: 'visualizer',
@@ -117,6 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const getSubtitle = () => {
     if (currentRoute === '#/' || currentRoute === '') return 'End-to-End Genome Mining & NP Discovery Platform';
     if (currentRoute === '#/dashboard') return 'Analytical Dashboard & Population-Scale Metrics';
+    if (currentRoute === '#/discovery') return 'Natural Products Chemical Space & 2D Molecule Library';
     if (currentRoute === '#/bgcs') return 'BGC Explorer & Multi-Faceted Facet Grid';
     if (currentRoute.startsWith('#/bgcs/')) return 'Genomic Track Canvas & Synteny Inspector';
     if (currentRoute === '#/gcf-network') return 'BiG-SCAPE Gene Cluster Family Network';

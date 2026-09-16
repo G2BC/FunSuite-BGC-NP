@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { HomePage } from './pages/HomePage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ExplorerPage } from './pages/ExplorerPage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
@@ -67,6 +68,11 @@ const AppContent: React.FC = () => {
     // Match #/dashboard
     if (currentRoute === '#/dashboard') {
       return <DashboardPage navigate={navigate} />;
+    }
+
+    // Match #/discovery
+    if (currentRoute === '#/discovery' || currentRoute === '#/molecules') {
+      return <DiscoveryPage navigate={navigate} />;
     }
 
     // Match #/bgcs/:id

@@ -1,0 +1,191 @@
+import React, { useState } from 'react';
+import { Sparkles, Dna, Info, ChevronDown, ChevronRight, Activity } from 'lucide-react';
+import { ADomainFeature } from '../../types/bgc';
+
+interface CatalyticDomainTableProps {
+  domains: ADomainFeature[];
+  selectedDomainId?: string | null;
+  onSelectDomain?: (domain: ADomainFeature) => void;
+}
+
+export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
+  domains,
+  selectedDomainId,
+  onSelectDomain,
+}) => {
+  const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
+
+  if (!domains || domains.length === 0) {
+    return (
+      <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-400 italic text-center">
+        No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.
+      </div>
+    );
+  }
+
+  const toggleExpand = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedDomainId(expandedDomainId === id ? null : id);
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Activity className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Catalytic Specificity & Domain Harvest (MASPR & antiSMASH)
+          </h4>
+          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+            {domains.length} {domains.length === 1 ? 'Domain' : 'Domains'}
+          </span>
+        </div>
+        <span className="text-xs text-slate-400 dark:text-slate-500">
+          ESM-2 transformer specificities & 10-residue Stachelhaus codes
+        </span>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-2xs">
+              <th className="py-3 pl-4">Type</th>
+              <th className="py-3">Locus & Domain ID</th>
+              <th className="py-3">Predicted Substrate</th>
+              <th className="py-3">Confidence</th>
+              <th className="py-3">Signature Code</th>
+              <th className="py-3">Engine</th>
+              <th className="py-3 pr-4 text-right">Alternatives</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            {domains.map((dom) => {
+              const isSelected = dom.domain_id === selectedDomainId;
+              const isExpanded = dom.domain_id === expandedDomainId;
+              const conf = dom.confidence !== null && dom.confidence !== undefined
+                ? dom.confidence > 1 ? 1 : dom.confidence
+                : null;
+              const alts = dom.alternative_substrates || [];
+
+              return (
+                <React.Fragment key={dom.domain_id}>
+                  <tr
+                    onClick={() => onSelectDomain && onSelectDomain(dom)}
+                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
+                    }`}
+                  >
+                    {/* Domain Type Badge */}
+                    <td className="py-3 pl-4 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded text-xs font-bold ${
+                          dom.domain_type === 'A'
+                            ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                            : 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                        }`}
+                      >
+                        {dom.domain_type}
+                      </span>
+                    </td>
+
+                    {/* Locus & Domain ID */}
+                    <td className="py-3 whitespace-nowrap">
+                      <div className="font-mono text-cyan-600 dark:text-cyan-300 font-bold">
+                        {dom.locus_tag}
+                      </div>
+                      <div className="text-2xs text-slate-400 dark:text-slate-500 font-mono truncate max-w-xs">
+                        {dom.domain_id}
+                      </div>
+                    </td>
+
+                    {/* Predicted Substrate */}
+                    <td className="py-3 whitespace-nowrap font-mono font-bold text-slate-800 dark:text-slate-100">
+                      {dom.predicted_substrate || 'N/A'}
+                    </td>
+
+                    {/* Confidence Progress Bar */}
+                    <td className="py-3 whitespace-nowrap">
+                      {conf !== null ? (
+                        <div className="flex items-center gap-2">
+                          <div className="w-16 h-2 rounded-full bg-slate-100 dark:bg-dark-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500"
+                              style={{ width: `${Math.round(conf * 100)}%` }}
+                            />
+                          </div>
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono">
+                            {(conf * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">N/A</span>
+                      )}
+                    </td>
+
+                    {/* Signature Code */}
+                    <td className="py-3 whitespace-nowrap">
+                      {dom.signature_code ? (
+                        <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dark-950 font-mono text-xs text-amber-600 dark:text-amber-400 border border-slate-200 dark:border-slate-800">
+                          {dom.signature_code}
+                        </code>
+                      ) : (
+                        <span className="text-slate-400 text-2xs italic">N/A</span>
+                      )}
+                    </td>
+
+                    {/* Tool */}
+                    <td className="py-3 whitespace-nowrap text-slate-600 dark:text-slate-300 font-medium">
+                      {dom.tool}
+                    </td>
+
+                    {/* Alternatives Toggle */}
+                    <td className="py-3 pr-4 text-right whitespace-nowrap">
+                      {alts.length > 0 ? (
+                        <button
+                          onClick={(e) => toggleExpand(dom.domain_id, e)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>{alts.length} Alts</span>
+                          {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400 text-2xs">—</span>
+                      )}
+                    </td>
+                  </tr>
+
+                  {/* Expanded Alternatives Row */}
+                  {isExpanded && alts.length > 0 && (
+                    <tr className="bg-slate-50/60 dark:bg-dark-950/80">
+                      <td colSpan={7} className="p-3 pl-8">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+                            Ranked Alternative Substrates:
+                          </span>
+                          {alts.map((alt, aidx) => (
+                            <span
+                              key={aidx}
+                              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 font-mono text-2xs text-slate-700 dark:text-slate-300 flex items-center gap-1 shadow-2xs"
+                            >
+                              <span className="font-semibold">{alt.substrate}</span>
+                              {(alt.confidence !== undefined || alt.probability !== undefined) && (
+                                <span className="text-cyan-600 dark:text-cyan-400 font-bold">
+                                  ({(((alt.confidence ?? alt.probability ?? 0) > 1 ? 1 : (alt.confidence ?? alt.probability ?? 0)) * 100).toFixed(0)}%)
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+

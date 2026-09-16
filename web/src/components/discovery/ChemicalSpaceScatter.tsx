@@ -1,0 +1,242 @@
+import React, { useRef, useState } from 'react';
+import { Compass, Info, ArrowUpRight } from 'lucide-react';
+import { ExportButton } from '../common/ExportButton';
+import { ConsolidatedBGC } from '../../types/bgc';
+
+interface ChemicalSpaceScatterProps {
+  bgcs: ConsolidatedBGC[];
+  onInspectBgc: (id: string) => void;
+}
+
+const PATHWAY_COLORS: Record<string, string> = {
+  Polyketide: '#3b82f6',
+  'Non-ribosomal peptide': '#a855f7',
+  NRP: '#a855f7',
+  Terpenoid: '#10b981',
+  Terpene: '#10b981',
+  RiPP: '#ec4899',
+  Alkaloid: '#f59e0b',
+  Hybrid: '#06b6d4',
+  Other: '#64748b',
+};
+
+export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
+  bgcs,
+  onInspectBgc,
+}) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hoveredPoint, setHoveredPoint] = useState<{
+    bgc: ConsolidatedBGC;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  // Filter clusters with MW and QED
+  const validPoints = bgcs.filter((b) => {
+    const bp = b.bioactivity_properties;
+    return (
+      bp?.molecular_weight !== null &&
+      bp?.molecular_weight !== undefined &&
+      bp?.qed !== null &&
+      bp?.qed !== undefined
+    );
+  });
+
+  if (validPoints.length === 0) {
+    return (
+      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-400 italic">
+        Insufficient chemical property data to project chemical space scatter.
+      </div>
+    );
+  }
+
+  // Plot geometry
+  const width = 500;
+  const height = 280;
+  const padding = { top: 20, right: 30, bottom: 40, left: 50 };
+
+  const minMw = 0;
+  const maxMw = Math.max(800, ...validPoints.map((b) => b.bioactivity_properties!.molecular_weight!));
+  const minQed = 0;
+  const maxQed = 1.0;
+
+  const xScale = (mw: number) =>
+    padding.left + ((mw - minMw) / (maxMw - minMw)) * (width - padding.left - padding.right);
+
+  const yScale = (qed: number) =>
+    height - padding.bottom - ((qed - minQed) / (maxQed - minQed)) * (height - padding.top - padding.bottom);
+
+  const exportLegend = Object.entries(PATHWAY_COLORS).map(([label, color]) => ({
+    label,
+    color,
+  }));
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs flex flex-col justify-between h-full relative">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Chemical Space: QED Drug-Likeness vs. MW
+          </h4>
+        </div>
+        <ExportButton
+          targetRef={svgRef}
+          filename="chemical_space_scatter"
+          title="FunSuite-BGC-NP: Chemical Space Map"
+          legend={exportLegend}
+        />
+      </div>
+
+      {/* SVG Scatter Plot */}
+      <div className="py-2 flex items-center justify-center overflow-x-auto">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full max-w-lg overflow-visible"
+        >
+          {/* Grid lines */}
+          {[0.25, 0.5, 0.75, 1.0].map((q) => (
+            <line
+              key={q}
+              x1={padding.left}
+              y1={yScale(q)}
+              x2={width - padding.right}
+              y2={yScale(q)}
+              stroke="currentColor"
+              strokeDasharray="3 3"
+              strokeWidth="0.75"
+              className="text-slate-100 dark:text-dark-800"
+            />
+          ))}
+
+          {/* Axes */}
+          <line
+            x1={padding.left}
+            y1={height - padding.bottom}
+            x2={width - padding.right}
+            y2={height - padding.bottom}
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className="text-slate-300 dark:text-slate-700"
+          />
+          <line
+            x1={padding.left}
+            y1={padding.top}
+            x2={padding.left}
+            y2={height - padding.bottom}
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className="text-slate-300 dark:text-slate-700"
+          />
+
+          {/* X Axis Labels (MW) */}
+          {[0, 200, 400, 600, 800].map((mw) => (
+            <text
+              key={mw}
+              x={xScale(mw)}
+              y={height - padding.bottom + 16}
+              textAnchor="middle"
+              className="text-3xs fill-slate-400 font-mono select-none"
+            >
+              {mw}
+            </text>
+          ))}
+          <text
+            x={width / 2}
+            y={height - 5}
+            textAnchor="middle"
+            className="text-2xs font-semibold fill-slate-500 dark:fill-slate-400 select-none"
+          >
+            Molecular Weight (Da)
+          </text>
+
+          {/* Y Axis Labels (QED) */}
+          {[0, 0.5, 1.0].map((qed) => (
+            <text
+              key={qed}
+              x={padding.left - 8}
+              y={yScale(qed) + 3}
+              textAnchor="end"
+              className="text-3xs fill-slate-400 font-mono select-none"
+            >
+              {qed.toFixed(1)}
+            </text>
+          ))}
+          <text
+            x={-height / 2}
+            y={14}
+            transform="rotate(-90)"
+            textAnchor="middle"
+            className="text-2xs font-semibold fill-slate-500 dark:fill-slate-400 select-none"
+          >
+            Drug-Likeness (QED)
+          </text>
+
+          {/* Data Points */}
+          {validPoints.map((b) => {
+            const mw = b.bioactivity_properties!.molecular_weight!;
+            const qed = b.bioactivity_properties!.qed!;
+            const pathway =
+              b.chemical_classification?.npclassifier_pathway || b.consensus_class || 'Other';
+            const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
+            const cx = xScale(mw);
+            const cy = yScale(qed);
+            const mapScore = b.structure_prediction?.bgc_map_match_score ?? 0.5;
+            const r = 5 + Math.min(5, mapScore * 6);
+
+            return (
+              <circle
+                key={b.consolidated_id}
+                cx={cx}
+                cy={cy}
+                r={r}
+                fill={color}
+                fillOpacity="0.75"
+                stroke="#ffffff"
+                strokeWidth="1.5"
+                className="cursor-pointer hover:scale-130 transition-transform duration-150"
+                onClick={() => onInspectBgc(b.consolidated_id)}
+                onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}
+                onMouseLeave={() => setHoveredPoint(null)}
+              />
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Hover Card Popover */}
+      {hoveredPoint && (
+        <div
+          className="absolute z-20 p-2.5 rounded-xl bg-slate-900 text-white text-2xs shadow-xl border border-slate-700 pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2"
+          style={{
+            left: `${hoveredPoint.x}px`,
+            top: `${hoveredPoint.y}px`,
+          }}
+        >
+          <div className="font-mono font-bold text-cyan-400">
+            {hoveredPoint.bgc.consolidated_id}
+          </div>
+          <div>MW: {hoveredPoint.bgc.bioactivity_properties?.molecular_weight?.toFixed(1)} Da</div>
+          <div>QED: {hoveredPoint.bgc.bioactivity_properties?.qed?.toFixed(2)}</div>
+          <div>
+            Class: {hoveredPoint.bgc.chemical_classification?.npclassifier_pathway || hoveredPoint.bgc.consensus_class}
+          </div>
+        </div>
+      )}
+
+      {/* Legend Bar */}
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-2xs">
+        <span className="text-slate-400">Points sized by BGC-MAP match score</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {Object.entries(PATHWAY_COLORS).slice(0, 4).map(([p, col]) => (
+            <span key={p} className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: col }} />
+              <span>{p}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

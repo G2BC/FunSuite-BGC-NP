@@ -96,5 +96,65 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(genesWithMembrane.length > 0, 'Must have genes with transmembrane topologies');
     }
   });
+
+  it('should validate Step 2, Step 3, and Step 4 schemas on enriched BGCs', () => {
+    const rawContent = fs.readFileSync(samplePath, 'utf-8');
+    const data = JSON.parse(rawContent);
+
+    // Filter clusters with structure prediction
+    const bgcsWithStruct = data.bgcs.filter((b) => b.structure_prediction);
+    assert.ok(bgcsWithStruct.length > 0, 'Must have clusters with Step 2 structure_prediction');
+
+    for (const b of bgcsWithStruct) {
+      const sp = b.structure_prediction;
+      assert.ok(['Tier A', 'Bypassed'].includes(sp.tractability_tier), `Invalid tractability_tier: ${sp.tractability_tier}`);
+      assert.ok(typeof sp.status === 'string');
+      assert.ok(Array.isArray(sp.predicted_monomer_sequence));
+
+      if (sp.tractability_tier === 'Tier A' && sp.predicted_structure_smiles) {
+        assert.ok(typeof sp.predicted_structure_smiles === 'string');
+        assert.ok(sp.predicted_structure_smiles.length > 0);
+      }
+
+      if (sp.raichu_product_svg_content) {
+        assert.ok(sp.raichu_product_svg_content.includes('<svg'), 'SVG content must contain <svg tag');
+      }
+    }
+
+    // Step 3 chemical classification validation
+    const bgcsWithClass = data.bgcs.filter((b) => b.chemical_classification);
+    assert.ok(bgcsWithClass.length > 0, 'Must have clusters with Step 3 chemical_classification');
+
+    for (const b of bgcsWithClass) {
+      const cc = b.chemical_classification;
+      assert.ok(typeof cc.bgc_id === 'string');
+      if (cc.bgc_mac_probabilities) {
+        assert.strictEqual(typeof cc.bgc_mac_probabilities, 'object');
+        assert.ok(Object.keys(cc.bgc_mac_probabilities).length > 0);
+      }
+    }
+
+    // Step 4 bioactivity & ADMET validation
+    const bgcsWithBio = data.bgcs.filter((b) => b.bioactivity_properties);
+    assert.ok(bgcsWithBio.length > 0, 'Must have clusters with Step 4 bioactivity_properties');
+
+    for (const b of bgcsWithBio) {
+      const bp = b.bioactivity_properties;
+      assert.strictEqual(typeof bp.lipinski_violations, 'number');
+      assert.ok(bp.lipinski_violations >= 0 && bp.lipinski_violations <= 4);
+
+      if (bp.molecular_weight !== null && bp.molecular_weight !== undefined) {
+        assert.ok(bp.molecular_weight > 0, 'Molecular weight must be > 0');
+      }
+
+      if (bp.qed !== null && bp.qed !== undefined) {
+        assert.ok(bp.qed >= 0 && bp.qed <= 1.0, 'QED must be between 0 and 1');
+      }
+
+      if (bp.antibacterial_score !== null && bp.antibacterial_score !== undefined) {
+        assert.ok(bp.antibacterial_score >= 0 && bp.antibacterial_score <= 1.0);
+      }
+    }
+  });
 });
 

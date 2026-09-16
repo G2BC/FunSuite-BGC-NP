@@ -1,0 +1,181 @@
+import React, { useState } from 'react';
+import { Atom, Copy, Check, ArrowUpRight, Shield, Target, Award } from 'lucide-react';
+import { ConsolidatedBGC } from '../../types/bgc';
+
+interface MoleculeGalleryProps {
+  bgcs: ConsolidatedBGC[];
+  onInspectBgc: (id: string) => void;
+}
+
+export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspectBgc }) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Filter to clusters that have a predicted structure
+  const moleculeBgcs = bgcs.filter(
+    (b) => b.structure_prediction?.predicted_structure_smiles
+  );
+
+  const handleCopy = (id: string, smiles: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(smiles);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  if (moleculeBgcs.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-xs">
+        <Atom className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
+        <h4 className="text-base font-bold text-slate-700 dark:text-slate-200">
+          No 2D Synthesized Structures Found
+        </h4>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          No clusters currently match the active filter or have pre-computed RAIChU chemical structures.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Atom className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Natural Product Chemical Library & 2D Scaffolds
+          </h4>
+          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+            {moleculeBgcs.length} {moleculeBgcs.length === 1 ? 'Structure' : 'Structures'}
+          </span>
+        </div>
+        <span className="text-xs text-slate-400 dark:text-slate-500">
+          Click any molecule to inspect the full BGC and genomic track
+        </span>
+      </div>
+
+      {/* Grid of Molecule Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {moleculeBgcs.map((b) => {
+          const sp = b.structure_prediction!;
+          const bp = b.bioactivity_properties;
+          const cc = b.chemical_classification;
+          const smiles = sp.predicted_structure_smiles || '';
+          const svgContent = sp.raichu_product_svg_content;
+          const qed = bp?.qed;
+          const mapScore = sp.bgc_map_match_score;
+          const isCopied = copiedId === b.consolidated_id;
+
+          // Find top bioactivity
+          let topBio = 'Uncharacterized';
+          let topBioScore = 0;
+          if (bp) {
+            const bios = [
+              { l: 'Antibacterial', v: bp.antibacterial_score ?? 0 },
+              { l: 'Antifungal', v: bp.antifungal_score ?? 0 },
+              { l: 'Cytotoxic', v: bp.cytotoxic_anticancer_score ?? 0 },
+              { l: 'Antiviral', v: bp.antiviral_score ?? 0 },
+              { l: 'Immunosuppressive', v: bp.immunosuppressive_score ?? 0 },
+            ].sort((x, y) => y.v - x.v);
+            if (bios[0].v > 0) {
+              topBio = bios[0].l;
+              topBioScore = bios[0].v;
+            }
+          }
+
+          return (
+            <div
+              key={b.consolidated_id}
+              onClick={() => onInspectBgc(b.consolidated_id)}
+              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden"
+            >
+              {/* Card Header: BGC ID, Class Badge, Inspect Arrow */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <span className="font-mono text-xs font-bold text-cyan-600 dark:text-cyan-300 group-hover:underline block">
+                      {b.consolidated_id}
+                    </span>
+                    <span className="text-3xs font-medium text-slate-400">
+                      {b.scaffold}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-3xs font-bold text-slate-700 dark:text-slate-300">
+                      {b.consensus_class}
+                    </span>
+                    <div className="p-1 rounded-md text-slate-400 group-hover:text-cyan-500 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
+                      <ArrowUpRight className="w-4 h-4" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2D Chemical Drawing Area */}
+                <div className="relative w-full aspect-4/3 rounded-xl bg-slate-50/80 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80 p-3 flex items-center justify-center overflow-hidden mb-3">
+                  {svgContent ? (
+                    <div
+                      className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
+                      dangerouslySetInnerHTML={{ __html: svgContent }}
+                    />
+                  ) : (
+                    <div className="text-center p-2">
+                      <Atom className="w-10 h-10 text-cyan-500/60 mx-auto mb-2" />
+                      <code className="text-3xs font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
+                        {smiles}
+                      </code>
+                    </div>
+                  )}
+
+                  {/* Copy SMILES Floating Button */}
+                  <button
+                    onClick={(e) => handleCopy(b.consolidated_id, smiles, e)}
+                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-3xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    title="Copy SMILES"
+                  >
+                    {isCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    <span>{isCopied ? 'Copied' : 'SMILES'}</span>
+                  </button>
+                </div>
+
+                {/* Chemotaxonomy summary */}
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate mb-2">
+                  {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Synthesized Natural Product'}
+                </div>
+              </div>
+
+              {/* Bottom Metrics Bar: BGC-MAP, QED, Bioactivity */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-2xs">
+                {/* BGC-MAP */}
+                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                  <span className="text-3xs text-slate-400 block font-medium">BGC-MAP</span>
+                  <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                    {mapScore !== null && mapScore !== undefined
+                      ? `${(mapScore * 100).toFixed(0)}%`
+                      : 'N/A'}
+                  </span>
+                </div>
+
+                {/* QED */}
+                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                  <span className="text-3xs text-slate-400 block font-medium">QED Score</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                    {qed !== null && qed !== undefined ? qed.toFixed(2) : 'N/A'}
+                  </span>
+                </div>
+
+                {/* Top Bioactivity */}
+                <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
+                  <span className="text-3xs text-slate-400 block font-medium truncate">Top Bio</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate block">
+                    {topBioScore > 0 ? `${(topBioScore * 100).toFixed(0)}%` : 'N/A'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+

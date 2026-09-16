@@ -92,6 +92,95 @@ export interface MibigHit {
   }>;
 }
 
+export interface AlternativeSubstrate {
+  substrate: string;
+  confidence?: number;
+  probability?: number;
+}
+
+export interface ADomainFeature {
+  domain_id: string;
+  locus_tag: string;
+  domain_type: 'A' | 'AT' | string;
+  gene_name?: string | null;
+  start: number;
+  end: number;
+  strand: number;
+  sequence?: string | null;
+  predicted_substrate?: string | null;
+  confidence?: number | null;
+  signature_code?: string | null;
+  alternative_substrates?: AlternativeSubstrate[];
+  tool: string;
+  metadata?: JsonObject;
+}
+
+export interface TierAStructurePrediction {
+  bgc_id: string;
+  consensus_class: string;
+  tractability_tier: 'Tier A' | 'Bypassed' | string;
+  status: string;
+  a_domains: ADomainFeature[];
+  predicted_monomer_sequence: string[];
+  predicted_structure_smiles?: string | null;
+  predicted_structure_cyclic_smiles?: string[];
+  raichu_pathway_svg?: string | null;
+  raichu_product_svg?: string | null;
+  raichu_product_svg_content?: string | null;
+  raichu_details?: {
+    source_mode?: string;
+    cyclisation_type?: string;
+    modules_count?: number;
+    cyclic_products_count?: number;
+    ripp_family?: string;
+    cleavage_type?: string;
+    core_peptide?: string;
+    full_precursor?: string;
+    machinery?: string[];
+    [key: string]: unknown;
+  };
+  bgc_map_match_score?: number | null;
+  metadata?: JsonObject;
+}
+
+export interface ChemicalClassification {
+  bgc_id: string;
+  predicted_structure_smiles?: string | null;
+  classyfire_kingdom?: string | null;
+  classyfire_superclass?: string | null;
+  classyfire_class?: string | null;
+  classyfire_subclass?: string | null;
+  npclassifier_pathway?: string | null;
+  npclassifier_superclass?: string | null;
+  npclassifier_class?: string | null;
+  mibig_chemical_class?: string | null;
+  scaffold_family?: string | null;
+  confidence?: number | null;
+  bgc_mac_prediction?: string | null;
+  bgc_mac_probabilities?: Record<string, number> | null;
+  metadata?: JsonObject;
+}
+
+export interface BioactivityProperties {
+  bgc_id: string;
+  predicted_structure_smiles?: string | null;
+  molecular_weight?: number | null;
+  logp?: number | null;
+  tpsa?: number | null;
+  hbd?: number | null;
+  hba?: number | null;
+  rotatable_bonds?: number | null;
+  qed?: number | null;
+  lipinski_violations: number;
+  antibacterial_score?: number | null;
+  antifungal_score?: number | null;
+  cytotoxic_anticancer_score?: number | null;
+  antiviral_score?: number | null;
+  immunosuppressive_score?: number | null;
+  predicted_targets?: string[];
+  metadata?: JsonObject;
+}
+
 export interface ConsolidatedBGC {
   consolidated_id: string;
   scaffold: string;
@@ -107,6 +196,9 @@ export interface ConsolidatedBGC {
   mobilome: MobilomeContext;
   gcf_id?: string | null;
   mibig_top_hit?: MibigHit | null;
+  structure_prediction?: TierAStructurePrediction | null;
+  chemical_classification?: ChemicalClassification | null;
+  bioactivity_properties?: BioactivityProperties | null;
   metadata?: JsonObject;
 }
 

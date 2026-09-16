@@ -1,0 +1,149 @@
+import React from 'react';
+import { Tag, Compass, GitMerge, Award, Info } from 'lucide-react';
+import { ChemicalClassification } from '../../types/bgc';
+
+interface ChemotaxonomyTreeProps {
+  classification?: ChemicalClassification | null;
+  consensusClass: string;
+}
+
+export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
+  classification,
+  consensusClass,
+}) => {
+  if (!classification) {
+    return (
+      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 text-center shadow-xs">
+        <Compass className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
+        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+          No Chemical Classification Available
+        </h4>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          This BGC scaffold has not yet been classified into ClassyFire or NPClassifier hierarchies.
+        </p>
+      </div>
+    );
+  }
+
+  const classyLevels = [
+    { label: 'Kingdom', val: classification.classyfire_kingdom },
+    { label: 'Superclass', val: classification.classyfire_superclass },
+    { label: 'Class', val: classification.classyfire_class },
+    { label: 'Subclass', val: classification.classyfire_subclass },
+  ].filter((lvl) => lvl.val);
+
+  const npLevels = [
+    { label: 'Pathway', val: classification.npclassifier_pathway },
+    { label: 'Superclass', val: classification.npclassifier_superclass },
+    { label: 'Class', val: classification.npclassifier_class },
+  ].filter((lvl) => lvl.val);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-xs space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400">
+            <Compass className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+              Hierarchical Natural Product Chemotaxonomy
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Dual-taxonomy ontological mapping via ClassyFire & NPClassifier
+            </p>
+          </div>
+        </div>
+
+        {/* Confidence Badge */}
+        {classification.confidence !== undefined && classification.confidence !== null && (
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+            Confidence: {(classification.confidence * 100).toFixed(0)}%
+          </span>
+        )}
+      </div>
+
+      {/* Row 1: Dual Taxonomies */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* ClassyFire Taxonomy Card */}
+        <div className="p-5 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex items-center gap-2 mb-3">
+            <Tag className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              ClassyFire Taxonomy
+            </h4>
+            <span className="text-2xs font-mono text-slate-400 ml-auto">Rule-based</span>
+          </div>
+
+          <div className="space-y-2.5">
+            {classyLevels.length > 0 ? (
+              classyLevels.map((lvl, idx) => (
+                <div key={idx} className="flex items-start gap-2.5">
+                  <div className="w-20 shrink-0 text-2xs font-bold uppercase tracking-wider text-slate-400 pt-0.5">
+                    {lvl.label}:
+                  </div>
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs flex-1">
+                    {lvl.val}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-xs text-slate-400 italic">No ClassyFire taxonomy mapped.</div>
+            )}
+          </div>
+        </div>
+
+        {/* NPClassifier Natural Product Ontology */}
+        <div className="p-5 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex items-center gap-2 mb-3">
+            <GitMerge className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              NPClassifier Ontology
+            </h4>
+            <span className="text-2xs font-mono text-slate-400 ml-auto">Deep Learning</span>
+          </div>
+
+          <div className="space-y-2.5">
+            {npLevels.length > 0 ? (
+              npLevels.map((lvl, idx) => (
+                <div key={idx} className="flex items-start gap-2.5">
+                  <div className="w-20 shrink-0 text-2xs font-bold uppercase tracking-wider text-slate-400 pt-0.5">
+                    {lvl.label}:
+                  </div>
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-2xs flex-1">
+                    {lvl.val}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-xs text-slate-400 italic">No NPClassifier ontology mapped.</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Scaffold Topology & MIBiG Mapping */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/40 border border-slate-200 dark:border-slate-800">
+          <div className="text-2xs uppercase tracking-wider text-slate-400 font-bold mb-1">
+            Structural Scaffold Topology
+          </div>
+          <div className="text-sm font-bold text-slate-800 dark:text-slate-100 font-mono">
+            {classification.scaffold_family || 'Linear or cyclic scaffold'}
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/40 border border-slate-200 dark:border-slate-800">
+          <div className="text-2xs uppercase tracking-wider text-slate-400 font-bold mb-1">
+            MIBiG Secondary Metabolite Category
+          </div>
+          <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400 font-mono">
+            {classification.mibig_chemical_class || consensusClass}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+

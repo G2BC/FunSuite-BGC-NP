@@ -1,0 +1,244 @@
+import React, { useState } from 'react';
+import {
+  Copy,
+  Check,
+  Download,
+  Maximize2,
+  Minimize2,
+  Atom,
+  Eye,
+  GitBranch,
+  FileCode,
+} from 'lucide-react';
+import { TierAStructurePrediction } from '../../types/bgc';
+
+interface ChemicalStructureViewerProps {
+  prediction?: TierAStructurePrediction | null;
+  bgcId: string;
+}
+
+export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = ({
+  prediction,
+  bgcId,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'product' | 'pathway'>('product');
+  const [selectedIsomerIdx, setSelectedIsomerIdx] = useState<number>(0);
+
+  if (!prediction) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-8 text-center shadow-xs">
+        <Atom className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
+        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+          No Chemical Structure Prediction Available
+        </h4>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          This BGC has not been processed through Step 2 structure prediction or is bypassed by the Tractability Gate.
+        </p>
+      </div>
+    );
+  }
+
+  const isTierA = prediction.tractability_tier === 'Tier A';
+  const smiles = prediction.predicted_structure_smiles || '';
+  const cyclicSmiles = prediction.predicted_structure_cyclic_smiles || [];
+  const allIsomers = [smiles, ...cyclicSmiles].filter(Boolean);
+  const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
+  const svgContent = prediction.raichu_product_svg_content;
+  const raichuDetails = prediction.raichu_details || {};
+
+  const handleCopySmiles = () => {
+    if (!currentSmiles) return;
+    navigator.clipboard.writeText(currentSmiles);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownloadSvg = () => {
+    if (!svgContent) return;
+    const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${bgcId}_structure.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div
+      className={`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm transition-all duration-300 ${
+        isFullscreen
+          ? 'fixed inset-4 z-50 overflow-auto p-8 bg-white dark:bg-dark-950 border-cyan-500/50 shadow-2xl'
+          : 'p-6'
+      }`}
+    >
+      {/* Header with Title, Status & Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800 text-cyan-600 dark:text-cyan-400">
+            <Atom className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                Predicted 2D Chemical Structure
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  isTierA
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                }`}
+              >
+                {prediction.status || prediction.tractability_tier}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Stereochemically resolved structure synthesized by RAIChU ensemble
+            </p>
+          </div>
+        </div>
+
+        {/* Toolbar */}
+        <div className="flex items-center gap-2 self-end sm:self-auto">
+          {svgContent && (
+            <button
+              onClick={handleDownloadSvg}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+              title="Download Lossless Vector SVG"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>SVG</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Structure Canvas Area */}
+      <div className="py-6 flex flex-col items-center justify-center">
+        {svgContent ? (
+          <div className="relative w-full max-w-md aspect-4/3 flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
+            <div
+              className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
+              dangerouslySetInnerHTML={{ __html: svgContent }}
+            />
+          </div>
+        ) : smiles ? (
+          /* Visual SMILES Structure Card when pre-rendered SVG is not available */
+          <div className="w-full max-w-lg p-6 rounded-2xl bg-gradient-to-br from-slate-50 to-cyan-50/30 dark:from-dark-950 dark:to-cyan-950/20 border border-slate-200 dark:border-slate-800 text-center">
+            <Atom className="w-16 h-16 text-cyan-500/80 dark:text-cyan-400 mx-auto mb-3" />
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">
+              Synthesized SMILES Representation
+            </div>
+            <code className="text-xs sm:text-sm font-mono text-cyan-600 dark:text-cyan-300 bg-white dark:bg-dark-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 block break-all font-bold">
+              {currentSmiles}
+            </code>
+            <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+              Monomer sequence: {prediction.predicted_monomer_sequence.join(' — ') || 'N/A'}
+            </div>
+          </div>
+        ) : (
+          <div className="p-8 text-center text-slate-400 italic text-sm">
+            No chemical scaffold was generated for this bypassed cluster.
+          </div>
+        )}
+      </div>
+
+      {/* Isomer & Candidate Selector (if cyclic isomers exist) */}
+      {allIsomers.length > 1 && (
+        <div className="flex items-center gap-2 mb-4 p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/70 border border-slate-200 dark:border-slate-800 text-xs">
+          <GitBranch className="w-4 h-4 text-cyan-500 shrink-0" />
+          <span className="font-semibold text-slate-700 dark:text-slate-300">
+            Synthesized Isomers ({allIsomers.length}):
+          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {allIsomers.map((_, idx) => (
+              <button
+                key={idx}
+                onClick={() => setSelectedIsomerIdx(idx)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                  selectedIsomerIdx === idx
+                    ? 'bg-cyan-500 text-slate-950 font-bold shadow-xs'
+                    : 'bg-white dark:bg-dark-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-700 border border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {idx === 0 ? 'Primary Product' : `Cyclic Candidate #${idx}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SMILES Viewer & Copy Bar */}
+      {currentSmiles && (
+        <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-hidden">
+            <span className="text-xs font-bold font-mono uppercase text-slate-400 dark:text-slate-500 shrink-0">
+              SMILES:
+            </span>
+            <span
+              className="text-xs font-mono text-slate-700 dark:text-slate-200 truncate select-all"
+              title={currentSmiles}
+            >
+              {currentSmiles}
+            </span>
+          </div>
+
+          <button
+            onClick={handleCopySmiles}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied!' : 'Copy'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Synthesis Metadata Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
+          <div className="text-slate-400 dark:text-slate-500 font-medium">Monomers</div>
+          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5">
+            {prediction.predicted_monomer_sequence?.length || 0} units
+          </div>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
+          <div className="text-slate-400 dark:text-slate-500 font-medium">Cyclization</div>
+          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5 capitalize">
+            {String(raichuDetails.cyclisation_type || (cyclicSmiles.length > 0 ? 'Enzymatic Cyclic' : 'Linear'))}
+          </div>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
+          <div className="text-slate-400 dark:text-slate-500 font-medium">BGC-MAP Match</div>
+          <div className="text-cyan-600 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">
+            {prediction.bgc_map_match_score !== null && prediction.bgc_map_match_score !== undefined
+              ? `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
+              : 'N/A'}
+          </div>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
+          <div className="text-slate-400 dark:text-slate-500 font-medium">Synthesis Engine</div>
+          <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5">
+            RAIChU + MASPR
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+

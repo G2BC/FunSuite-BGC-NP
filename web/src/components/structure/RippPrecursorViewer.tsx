@@ -1,0 +1,104 @@
+import React from 'react';
+import { Scissors, ShieldCheck, Cpu, Dna } from 'lucide-react';
+import { TierAStructurePrediction } from '../../types/bgc';
+
+interface RippPrecursorViewerProps {
+  prediction: TierAStructurePrediction;
+}
+
+export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ prediction }) => {
+  const details = prediction.raichu_details || {};
+  const isRipp =
+    details.ripp_family ||
+    prediction.status?.includes('RiPP') ||
+    prediction.consensus_class?.toLowerCase().includes('ripp');
+
+  if (!isRipp) return null;
+
+  const fullPrecursor = String(details.full_precursor || '');
+  const corePeptide = String(details.core_peptide || '');
+  const machinery = Array.isArray(details.machinery) ? details.machinery : [];
+  const rippFamily = String(details.ripp_family || 'Ribosomal Peptide (RiPP)');
+  const cleavageType = String(details.cleavage_type || 'Enzymatic Proteolysis');
+
+  // Highlight core peptide within the full precursor sequence
+  const coreIdx = fullPrecursor && corePeptide ? fullPrecursor.indexOf(corePeptide) : -1;
+  const leaderSeq = coreIdx > 0 ? fullPrecursor.slice(0, coreIdx) : '';
+  const followerSeq =
+    coreIdx >= 0 ? fullPrecursor.slice(coreIdx + corePeptide.length) : fullPrecursor;
+
+  return (
+    <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 p-5 shadow-xs">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Fungal RiPP Precursor & Cleavage Architecture
+          </h4>
+          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700">
+            {rippFamily}
+          </span>
+        </div>
+        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+          Cleavage: {cleavageType}
+        </span>
+      </div>
+
+      {/* Precursor Sequence Visualizer */}
+      {fullPrecursor ? (
+        <div className="mt-3 p-4 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800">
+          <div className="text-2xs uppercase tracking-wider text-slate-400 font-bold mb-1.5 flex items-center justify-between">
+            <span>Precursor smORF Sequence ({fullPrecursor.length} aa)</span>
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-slate-400" /> Leader
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" /> Core Peptide
+              </span>
+            </div>
+          </div>
+
+          <div className="font-mono text-xs sm:text-sm tracking-wider break-all leading-relaxed p-2 rounded-lg bg-slate-50 dark:bg-dark-900 border border-slate-100 dark:border-slate-800">
+            {coreIdx >= 0 ? (
+              <>
+                <span className="text-slate-400 dark:text-slate-500">{leaderSeq}</span>
+                <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 font-bold border border-emerald-300 dark:border-emerald-700 shadow-2xs">
+                  {corePeptide}
+                </span>
+                <span className="text-slate-400 dark:text-slate-500">{followerSeq}</span>
+              </>
+            ) : (
+              <span className="text-slate-700 dark:text-slate-300 font-bold">{fullPrecursor}</span>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2 p-3 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-xs">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">Predicted Core: </span>
+          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+            {corePeptide || 'Identified via tailoring machinery'}
+          </span>
+        </div>
+      )}
+
+      {/* Detected Machinery Enzymes */}
+      {machinery.length > 0 && (
+        <div className="mt-3 flex items-center gap-2 flex-wrap text-xs">
+          <span className="font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
+            <Cpu className="w-3.5 h-3.5" /> Tailoring Machinery:
+          </span>
+          {machinery.map((m, idx) => (
+            <span
+              key={idx}
+              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-mono font-medium"
+            >
+              {m}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+

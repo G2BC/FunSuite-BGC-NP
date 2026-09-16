@@ -381,12 +381,13 @@ funsuite view results/GCA_014839625.1
 
 **Key Studio Views & Capabilities:**
 - **Home (Upload)** (`#/`): Drag-and-drop ingestion for consolidated JSON results, 1-click sample loaders, and persistent Recent Projects via `localStorage`.
+- **NP Discovery Studio** (`#/discovery`): High-impact natural products discovery console with an interactive Tractability Funnel, 2D Chemical Molecule Gallery, Chemical Space Scatter (QED vs. MW), whole-genome Therapeutic Radar, and BGC-MAC deep learning attention distribution.
 - **Pipeline Progress Monitor** (`#/progress`): Execution monitor tracking active tool stages with log console telemetry and elapsed runtimes.
 - **About the Pipeline** (`#/pipeline`): 4-stage architecture timeline and searchable tool matrix with direct peer-reviewed publication DOI citations.
 - **How to Use Guide** (`#/help`): User manual, visualizer track interpretation guide, and badge glossary (TIRs, Captain genes, comBGC scores, tractability tiers).
 - **Dashboard** (`#/dashboard`): High-level analytics and distributions across cluster classes, tools, and Starship mobilization.
-- **BGC Explorer** (`#/bgcs`): Filterable, sortable cluster datagrid with quick structural previews and tool consensus breakdowns.
-- **Genomic Track Visualizer** (`#/bgcs/:id`): Hardware-accelerated multi-track SVG visualizer with 60fps pan/zoom drag interactions.
+- **BGC Explorer** (`#/bgcs`): Filterable, sortable cluster datagrid with quick 2D structural previews, BGC-MAP match scores, and tool consensus breakdowns.
+- **Genomic Track Visualizer & Chemical Cockpit** (`#/bgcs/:id`): Hardware-accelerated multi-track SVG visualizer with dedicated tabs for Chemical Discovery Cockpit, Step 2 Molecular Assembly, Step 3 Chemotaxonomy, and Step 4 Bioactivity & ADMET.
 - **BiG-SCAPE Network Graph** (`#/gcf-network`): Dynamic force-directed graph illustrating all GCF families with dedicated color legends.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 

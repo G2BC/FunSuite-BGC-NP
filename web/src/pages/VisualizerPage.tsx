@@ -7,6 +7,10 @@ import {
   Award,
   Table,
   ArrowLeft,
+  Atom,
+  Compass,
+  Shield,
+  Activity,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { GeneFeature } from '../types/bgc';
@@ -15,13 +19,33 @@ import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
 import { SyntenyTab } from '../components/inspector/SyntenyTab';
 import { GeneFeatureTable } from '../components/inspector/GeneFeatureTable';
+import { ChemicalDiscoveryCockpit } from '../components/inspector/ChemicalDiscoveryCockpit';
+import { ChemicalStructureViewer } from '../components/structure/ChemicalStructureViewer';
+import { AssemblyRibbon } from '../components/structure/AssemblyRibbon';
+import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTable';
+import { RippPrecursorViewer } from '../components/structure/RippPrecursorViewer';
+import { BgcMapScorecard } from '../components/structure/BgcMapScorecard';
+import { ChemotaxonomyTree } from '../components/classification/ChemotaxonomyTree';
+import { BgcMacProbabilityBar } from '../components/classification/BgcMacProbabilityBar';
+import { BioactivityRadar } from '../components/bioactivity/BioactivityRadar';
+import { PhysicochemicalMetrics } from '../components/bioactivity/PhysicochemicalMetrics';
+import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
+import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
 
 interface VisualizerPageProps {
   bgcId?: string;
   navigate: (route: string) => void;
 }
 
-type TabId = 'mobilome' | 'consensus' | 'synteny' | 'genes';
+type TabId =
+  | 'cockpit'
+  | 'structure'
+  | 'classification'
+  | 'bioactivity'
+  | 'genes'
+  | 'mobilome'
+  | 'consensus'
+  | 'synteny';
 
 interface TabItem {
   id: TabId;
@@ -33,8 +57,6 @@ interface TabItem {
 
 export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate }) => {
   const { report, selectedBgc, setSelectedBgcId } = useBgcData();
-  const [activeTab, setActiveTab] = useState<TabId>('genes');
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
 
   const bgcs = report.bgcs || [];
   const currentBgc = (bgcId && bgcs.find((b) => b.consolidated_id === bgcId)) || selectedBgc || bgcs[0];
@@ -78,8 +100,40 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   };
 
   const isStarshipLinked = currentBgc.mobilome && currentBgc.mobilome.is_starship_linked;
+  const hasChemicalData =
+    !!currentBgc.structure_prediction ||
+    !!currentBgc.chemical_classification ||
+    !!currentBgc.bioactivity_properties;
+  const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
+
+  const [activeTab, setActiveTab] = useState<TabId>(hasChemicalData ? 'cockpit' : 'genes');
+  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
 
   const tabs: TabItem[] = [
+    {
+      id: 'cockpit',
+      label: 'Chemical Discovery (Steps 2–4)',
+      icon: Sparkles,
+      highlight: hasChemicalData,
+    },
+    {
+      id: 'structure',
+      label: 'Step 2: Structure & Assembly',
+      icon: Atom,
+      count: currentBgc.structure_prediction?.a_domains?.length,
+      highlight: isTierA,
+    },
+    {
+      id: 'classification',
+      label: 'Step 3: Chemotaxonomy',
+      icon: Compass,
+    },
+    {
+      id: 'bioactivity',
+      label: 'Step 4: Bioactivity & ADMET',
+      icon: Shield,
+      highlight: (currentBgc.bioactivity_properties?.qed ?? 0) >= 0.5,
+    },
     {
       id: 'genes',
       label: 'Gene & Domain Features',
@@ -199,6 +253,76 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
       {/* Active Tab Content */}
       <div>
+        {activeTab === 'cockpit' && <ChemicalDiscoveryCockpit bgc={currentBgc} />}
+
+        {activeTab === 'structure' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7">
+                <ChemicalStructureViewer
+                  prediction={currentBgc.structure_prediction}
+                  bgcId={currentBgc.consolidated_id}
+                />
+              </div>
+              <div className="lg:col-span-5 space-y-6">
+                <BgcMapScorecard
+                  score={currentBgc.structure_prediction?.bgc_map_match_score}
+                  bgcId={currentBgc.consolidated_id}
+                />
+                {currentBgc.structure_prediction && (
+                  <RippPrecursorViewer prediction={currentBgc.structure_prediction} />
+                )}
+              </div>
+            </div>
+
+            {currentBgc.structure_prediction?.predicted_monomer_sequence && (
+              <AssemblyRibbon
+                monomers={currentBgc.structure_prediction.predicted_monomer_sequence}
+                domains={currentBgc.structure_prediction.a_domains || []}
+              />
+            )}
+
+            {currentBgc.structure_prediction?.a_domains && (
+              <CatalyticDomainTable
+                domains={currentBgc.structure_prediction.a_domains}
+              />
+            )}
+          </div>
+        )}
+
+        {activeTab === 'classification' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7">
+              <ChemotaxonomyTree
+                classification={currentBgc.chemical_classification}
+                consensusClass={currentBgc.consensus_class}
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <BgcMacProbabilityBar
+                classification={currentBgc.chemical_classification}
+                consensusClass={currentBgc.consensus_class}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'bioactivity' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5">
+              <BioactivityRadar
+                bioactivity={currentBgc.bioactivity_properties}
+                bgcId={currentBgc.consolidated_id}
+              />
+            </div>
+            <div className="lg:col-span-7 space-y-6">
+              <PhysicochemicalMetrics bioactivity={currentBgc.bioactivity_properties} />
+              <LipinskiAuditCard bioactivity={currentBgc.bioactivity_properties} />
+              <MechanismTargetChips bioactivity={currentBgc.bioactivity_properties} />
+            </div>
+          </div>
+        )}
+
         {activeTab === 'genes' && (
           <GeneFeatureTable
             bgc={currentBgc}

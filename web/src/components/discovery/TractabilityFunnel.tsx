@@ -1,0 +1,154 @@
+import React from 'react';
+import { Filter, ArrowDown, CheckCircle2, ChevronRight, Zap } from 'lucide-react';
+import { ConsolidatedBGC } from '../../types/bgc';
+
+interface TractabilityFunnelProps {
+  bgcs: ConsolidatedBGC[];
+  activeStage: string | null;
+  onSelectStage: (stage: string | null) => void;
+}
+
+export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
+  bgcs,
+  activeStage,
+  onSelectStage,
+}) => {
+  const total = bgcs.length;
+  const tierACount = bgcs.filter(
+    (b) => b.structure_prediction?.tractability_tier === 'Tier A'
+  ).length;
+  const smilesCount = bgcs.filter(
+    (b) => b.structure_prediction?.predicted_structure_smiles
+  ).length;
+  const drugLikeCount = bgcs.filter((b) => {
+    const qed = b.bioactivity_properties?.qed;
+    return qed !== undefined && qed !== null && qed >= 0.5;
+  }).length;
+  const bioactiveCount = bgcs.filter((b) => {
+    const bp = b.bioactivity_properties;
+    if (!bp) return false;
+    return (
+      (bp.antibacterial_score ?? 0) >= 0.6 ||
+      (bp.antifungal_score ?? 0) >= 0.6 ||
+      (bp.cytotoxic_anticancer_score ?? 0) >= 0.6 ||
+      (bp.antiviral_score ?? 0) >= 0.6 ||
+      (bp.immunosuppressive_score ?? 0) >= 0.6
+    );
+  }).length;
+
+  const stages = [
+    {
+      id: 'all',
+      name: 'Consolidated BGCs',
+      count: total,
+      desc: 'Step 1 mining consensus',
+      color: 'from-blue-500 to-cyan-500',
+      textColor: 'text-cyan-600 dark:text-cyan-400',
+      bgLight: 'bg-blue-50 dark:bg-blue-950/40',
+      border: 'border-blue-200 dark:border-blue-800',
+    },
+    {
+      id: 'tier_a',
+      name: 'Tier A Tractable',
+      count: tierACount,
+      desc: 'Collinear NRPS/PKS & RiPPs',
+      color: 'from-cyan-500 to-teal-500',
+      textColor: 'text-teal-600 dark:text-teal-400',
+      bgLight: 'bg-teal-50 dark:bg-teal-950/40',
+      border: 'border-teal-200 dark:border-teal-800',
+    },
+    {
+      id: 'smiles',
+      name: 'Synthesized Structures',
+      count: smilesCount,
+      desc: 'RAIChU 2D chemical scaffolds',
+      color: 'from-teal-500 to-emerald-500',
+      textColor: 'text-emerald-600 dark:text-emerald-400',
+      bgLight: 'bg-emerald-50 dark:bg-emerald-950/40',
+      border: 'border-emerald-200 dark:border-emerald-800',
+    },
+    {
+      id: 'druglike',
+      name: 'Drug-Like Scaffolds',
+      count: drugLikeCount,
+      desc: 'QED ≥ 0.50 & Lipinski compliant',
+      color: 'from-emerald-500 to-amber-500',
+      textColor: 'text-amber-600 dark:text-amber-400',
+      bgLight: 'bg-amber-50 dark:bg-amber-950/40',
+      border: 'border-amber-200 dark:border-amber-800',
+    },
+    {
+      id: 'bioactive',
+      name: 'High Bioactivity Hits',
+      count: bioactiveCount,
+      desc: 'Propensity score ≥ 0.60',
+      color: 'from-amber-500 to-purple-500',
+      textColor: 'text-purple-600 dark:text-purple-400',
+      bgLight: 'bg-purple-50 dark:bg-purple-950/40',
+      border: 'border-purple-200 dark:border-purple-800',
+    },
+  ];
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <Zap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            Translational Tractability & Discovery Funnel
+          </h4>
+        </div>
+        {activeStage && (
+          <button
+            onClick={() => onSelectStage(null)}
+            className="text-2xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+          >
+            Reset Filter
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+        {stages.map((st, idx) => {
+          const isSelected = activeStage === st.id;
+          const pctOfTotal = total > 0 ? ((st.count / total) * 100).toFixed(0) : '0';
+
+          return (
+            <div
+              key={st.id}
+              onClick={() => onSelectStage(isSelected ? null : st.id)}
+              className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex flex-col justify-between ${
+                isSelected
+                  ? `${st.bgLight} ${st.border} ring-2 ring-cyan-500 shadow-md scale-102`
+                  : 'bg-slate-50/70 dark:bg-dark-950/60 border-slate-200/70 dark:border-slate-800/70 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between text-2xs text-slate-400 font-bold uppercase tracking-wider mb-1">
+                  <span>Step {idx + 1}</span>
+                  <span className="font-mono">{pctOfTotal}%</span>
+                </div>
+                <div className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  {st.name}
+                </div>
+                <div className="text-3xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                  {st.desc}
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-baseline justify-between border-t border-slate-200/50 dark:border-slate-800/50 pt-2">
+                <span className={`text-xl font-black font-mono ${st.textColor}`}>
+                  {st.count}
+                </span>
+                <span className="text-3xs font-semibold text-slate-400">
+                  {idx === 0 ? 'Total' : `of ${total}`}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
