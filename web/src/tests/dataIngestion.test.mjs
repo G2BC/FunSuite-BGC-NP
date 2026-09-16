@@ -5,6 +5,7 @@ import path from 'node:path';
 
 describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   const candidatePaths = [
+    path.resolve('./public/data/GCA_014839625.1.json'),
     path.resolve('../results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json'),
     path.resolve('../results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json'),
   ];

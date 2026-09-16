@@ -57,6 +57,31 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     return { goId, category, termName };
   };
 
+  // Filter GO terms to retain only terms with description and classification when available
+  const getDescriptiveGoTerms = (terms?: string[]) => {
+    if (!terms || terms.length === 0) return [];
+    const withDesc = terms.filter((term) => {
+      const { category, termName } = getGoDetails(term);
+      return category !== 'GO' || Boolean(termName);
+    });
+    return withDesc.length > 0 ? withDesc : terms;
+  };
+
+  // Unique GO terms by GO ID for compact badge rendering in the table
+  const getTableGoBadges = (terms?: string[]) => {
+    const descriptive = getDescriptiveGoTerms(terms);
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const t of descriptive) {
+      const id = getGoId(t);
+      if (!seen.has(id)) {
+        seen.add(id);
+        unique.push(t);
+      }
+    }
+    return unique;
+  };
+
   const renderBadgeList = (
     items: string[] | undefined,
     fieldKey: string,
@@ -260,7 +285,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     {/* Gene Ontology (AmiGO) */}
                     <td className="py-3 font-mono text-xs min-w-[100px] w-[110px]">
                       {renderBadgeList(
-                        gene.go_terms,
+                        getTableGoBadges(gene.go_terms),
                         `${gene.locus_tag}_go`,
                         (raw) => `https://amigo.geneontology.org/amigo/medial_search?q=${encodeURIComponent(getGoId(raw))}`,
                         'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 hover:bg-blue-500/30',
@@ -574,38 +599,51 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                 <span>Gene Ontology (AmiGO 2)</span>
               </div>
 
-              {selectedGene.go_terms && selectedGene.go_terms.length > 0 ? (
-                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {selectedGene.go_terms.map((term, idx) => {
-                    const { goId, category, termName } = getGoDetails(term);
-                    return (
-                      <a
-                        key={idx}
-                        href={`https://amigo.geneontology.org/amigo/medial_search?q=${encodeURIComponent(goId)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block p-2 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500/50 transition-colors group"
-                      >
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs group-hover:underline">
-                            {goId}
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300">
-                            {category}
-                          </span>
-                        </div>
-                        {termName && (
-                          <div className="text-slate-700 dark:text-slate-300 text-[11px] leading-tight">
-                            {termName}
+              {(() => {
+                const displayTerms = getDescriptiveGoTerms(selectedGene.go_terms);
+                return displayTerms.length > 0 ? (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {displayTerms.map((term, idx) => {
+                      const { goId, category, termName } = getGoDetails(term);
+                      return (
+                        <a
+                          key={idx}
+                          href={`https://amigo.geneontology.org/amigo/medial_search?q=${encodeURIComponent(goId)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block p-2 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500/50 transition-colors group"
+                        >
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs group-hover:underline">
+                              {goId}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                                category === 'Function'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                  : category === 'Process'
+                                  ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                                  : category === 'Component'
+                                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
+                                  : 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-500/30'
+                              }`}
+                            >
+                              {category}
+                            </span>
                           </div>
-                        )}
-                      </a>
-                    );
-                  })}
-                </div>
-              ) : (
-                <span className="text-slate-400 italic">No GO terms annotated for this gene</span>
-              )}
+                          {termName && (
+                            <div className="text-slate-700 dark:text-slate-300 text-[11px] leading-tight">
+                              {termName}
+                            </div>
+                          )}
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <span className="text-slate-400 italic">No GO terms annotated for this gene</span>
+                );
+              })()}
             </div>
           </div>
         </div>

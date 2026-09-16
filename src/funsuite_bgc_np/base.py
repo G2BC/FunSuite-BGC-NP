@@ -52,7 +52,6 @@ class BaseTool(ABC):
 STEP_TOOL_ORDER: dict[int, list[str]] = {
     1: [
         "antismash",
-        "corefinder",
         "fbgm",
         "toucan",
         "funbgcex",
@@ -60,6 +59,7 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
         "cassis",
         "icsbgc",
         "starfish",
+        "corefinder",
     ],
 }
 

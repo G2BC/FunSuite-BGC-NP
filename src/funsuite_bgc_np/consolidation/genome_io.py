@@ -201,17 +201,29 @@ def extract_comprehensive_gene_annotations(
     for m in re.findall(r"(?:COG)[:\s]+([A-Za-z0-9_]+)", combined_notes):
         cog.add(m)
 
-    # 9. GO Terms
-    go_terms: set[str] = set()
+    # 9. GO Terms (prioritize descriptive annotations over bare duplicate accessions)
+    raw_go_ids: set[str] = set()
     for m in re.findall(r"(GO:\d{7})", all_text, re.IGNORECASE):
-        go_terms.add(m.upper())
+        raw_go_ids.add(m.upper())
     for term in qualifiers.get("Ontology_term", []) + qualifiers.get("ontology_term", []):
         for m in re.findall(r"(GO:\d{7})", str(term), re.IGNORECASE):
-            go_terms.add(m.upper())
+            raw_go_ids.add(m.upper())
+
+    descriptive_go: set[str] = set()
     for part in re.split(r"[;\n]", combined_notes):
         part = part.strip()
         if any(part.startswith(prefix) for prefix in ("GO_component:", "GO_function:", "GO_process:")):
-            go_terms.add(part)
+            descriptive_go.add(part)
+
+    covered_go_ids = set()
+    for d in descriptive_go:
+        for gid in re.findall(r"(GO:\d{7})", d, re.IGNORECASE):
+            covered_go_ids.add(gid.upper())
+
+    go_terms: set[str] = set(descriptive_go)
+    for gid in raw_go_ids:
+        if gid not in covered_go_ids:
+            go_terms.add(gid)
 
     # 10. Secreted / Signal Peptide
     secreted: set[str] = set()

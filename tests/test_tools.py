@@ -116,7 +116,6 @@ def test_step1_canonical_tool_order() -> None:
 
     expected_order = [
         "antismash",
-        "corefinder",
         "fbgm",
         "toucan",
         "funbgcex",
@@ -124,6 +123,7 @@ def test_step1_canonical_tool_order() -> None:
         "cassis",
         "icsbgc",
         "starfish",
+        "corefinder",
     ]
     assert tool_names == expected_order
     assert STEP_TOOL_ORDER[1] == expected_order
@@ -134,9 +134,9 @@ def test_step1_canonical_tool_order() -> None:
     )
     assert [t.name for t in resolved] == [
         "antismash",
-        "corefinder",
         "cassis",
         "starfish",
+        "corefinder",
     ]
 
 
