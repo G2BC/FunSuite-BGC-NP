@@ -30,6 +30,8 @@ from .reporting import PipelineReporter
 from .setup_tools import bootstrap_bigscape, ensure_tool_ready, setup_all_tools
 from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
 from .step2_structure_predictor import Step2StructurePredictor
+from .step3_chemical_classifier import Step3ChemicalClassifier
+from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
 from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
 
@@ -40,10 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Step 1: mining entry point (supports cluster mining tools: antismash, fbgm, toucan, funbgcex, smips, cassis, icsbgc, starfish)
+    # Step 1: BGC Mining (Identification and Annotation)
     mine_parser = subparsers.add_parser(
         "mine",
-        help="Step 1: identify candidate BGC regions with antiSMASH, f-BGM, TOUCAN, FunBGCeX, SMIPS, CASSIS, ICSBGC, and/or Starfish.",
+        aliases=["step1"],
+        help="Step 1: BGC Mining (Identification and Annotation) — identify candidate BGCs across 8 mining tools and annotate via consensus consolidation.",
     )
     mine_parser.add_argument(
         "genome_folder",
@@ -774,10 +777,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    # Step 2: Chemical Structure Prediction
     structure_parser = subparsers.add_parser(
         "structure",
         aliases=["predict-structure", "step2"],
-        help="Step 2: Predict chemical structures for consolidated BGCs via Tractability Gate and Tier A engines (MASPR).",
+        help="Step 2: Chemical Structure Prediction — Predict chemical structures for consolidated BGCs via Tractability Gate and catalytic engines.",
     )
     structure_parser.add_argument(
         "sample_dir_or_json",
@@ -832,7 +836,83 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
-    annotate_parser = subparsers.add_parser("annotate", help="Annotate BGC outputs.")
+    # Step 3: Chemical Classification
+    classify_parser = subparsers.add_parser(
+        "classify",
+        aliases=["classify-chemical", "step3"],
+        help="Step 3: Chemical Classification — Classify predicted natural products into chemical taxonomies (ClassyFire, NPClassifier, MIBiG).",
+    )
+    classify_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="Path to sample results directory (e.g. results/GCA_014839625.1), step2_predictions.json, or consolidated JSON.",
+    )
+    classify_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit path to step2_predictions.json, fungi_bgc_consolidated.json, or sample directory.",
+    )
+    classify_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output path for step3_classification.json (defaults to <sample_dir>/classification/step3_classification.json).",
+    )
+    classify_parser.add_argument(
+        "--output-tsv",
+        dest="output_tsv",
+        default=None,
+        help="Custom output path for chemical_classification.tsv (defaults to <sample_dir>/classification/chemical_classification.tsv).",
+    )
+    classify_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # Step 4: Bioactivity and Properties
+    bioactivity_parser = subparsers.add_parser(
+        "bioactivity",
+        aliases=["predict", "predict-bioactivity", "step4"],
+        help="Step 4: Bioactivity and Properties — Predict functional bioactivity propensity and physicochemical/ADMET properties.",
+    )
+    bioactivity_parser.add_argument(
+        "sample_dir_or_input",
+        nargs="?",
+        default=None,
+        help="Path to sample results directory, step2_predictions.json, or feature file.",
+    )
+    bioactivity_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Explicit input file or directory.",
+    )
+    bioactivity_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output path for step4_bioactivity.json or predictions.tsv.",
+    )
+    bioactivity_parser.add_argument(
+        "--output-tsv",
+        dest="output_tsv",
+        default=None,
+        help="Custom output path for bioactivity_predictions.tsv.",
+    )
+    bioactivity_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # Legacy shims (deprecated)
+    annotate_parser = subparsers.add_parser(
+        "annotate",
+        help="[Deprecated alias] Step 1 BGC consolidation & annotation.",
+    )
     annotate_parser.add_argument(
         "input_dir", help="Directory containing BGC mining outputs."
     )
@@ -842,19 +922,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory for annotation outputs.",
     )
     annotate_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
-
-    predict_parser = subparsers.add_parser(
-        "predict", help="Predict chemical bioactivity from BGC features."
-    )
-    predict_parser.add_argument("input_file", help="BGC annotation or feature file.")
-    predict_parser.add_argument(
-        "--output",
-        default="results/predictions/predictions.tsv",
-        help="Prediction output path.",
-    )
-    predict_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1527,12 +1594,96 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_step(2)
         reporter.close()
 
+    elif args.command in ("classify", "classify-chemical", "step3"):
+        raw_input = getattr(args, "input_path", None) or getattr(args, "sample_dir_or_json", None) or "results"
+        in_p = Path(raw_input).expanduser().resolve()
+        if not in_p.exists():
+            parser.error(f"Input path does not exist: {in_p}")
+
+        reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
+        log = reporter.start_tool(3, 1, 1, "Chemical Classification (ClassyFire / NPClassifier)")
+        reporter.progress(
+            f"Classifying chemical structures and natural product taxonomy for {in_p.name}...",
+            log_file=log,
+        )
+
+        classifier = Step3ChemicalClassifier()
+        report = classifier.process_sample(
+            input_path=in_p,
+            output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
+            output_tsv=Path(args.output_tsv).expanduser().resolve() if getattr(args, "output_tsv", None) else None,
+            log_file=log,
+        )
+
+        reporter.progress(
+            f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) classified into chemical taxonomies.",
+            log_file=log,
+        )
+        reporter.complete_tool(
+            3,
+            1,
+            1,
+            "Chemical Classification (ClassyFire / NPClassifier)",
+            details=f"Classified {report.total_classified_bgcs} BGCs",
+        )
+        reporter.complete_step(3)
+        reporter.close()
+
+    elif args.command in ("bioactivity", "predict", "predict-bioactivity", "step4"):
+        raw_input = (
+            getattr(args, "input_path", None)
+            or getattr(args, "sample_dir_or_input", None)
+            or getattr(args, "input_file", None)
+            or "results"
+        )
+        in_p = Path(raw_input).expanduser().resolve()
+        if not in_p.exists():
+            parser.error(f"Input path does not exist: {in_p}")
+
+        reporter = PipelineReporter(args.log_dir)
+        reporter.complete_initialization()
+        log = reporter.start_tool(4, 1, 1, "Bioactivity and Properties Prediction")
+        reporter.progress(
+            f"Predicting bioactivity profiles and physicochemical properties for {in_p.name}...",
+            log_file=log,
+        )
+
+        if in_p.is_dir() or in_p.suffix == ".json":
+            predictor = Step4BioactivityPropertiesPredictor()
+            out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
+            tsv_p = (
+                Path(args.output_tsv).expanduser().resolve()
+                if getattr(args, "output_tsv", None)
+                else (Path(args.output).expanduser().resolve() if getattr(args, "output", None) else None)
+            )
+            report = predictor.process_sample(
+                input_path=in_p,
+                output_path=out_p,
+                output_tsv=tsv_p,
+                log_file=log,
+            )
+            reporter.progress(
+                f"Step 4 Complete: {report.total_evaluated_bgcs} natural product(s) evaluated for bioactivity & properties.",
+                log_file=log,
+            )
+        else:
+            out_target = Path(getattr(args, "output", None) or getattr(args, "output_tsv", None) or "results/predictions/predictions.tsv")
+            predict_bioactivity(in_p, output_path=out_target)
+            reporter.progress(f"Predictions written to {out_target}", log_file=log)
+
+        reporter.complete_tool(
+            4, 1, 1, "Bioactivity and Properties Prediction", details=str(in_p)
+        )
+        reporter.complete_step(4)
+        reporter.close()
+
     elif args.command == "annotate":
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 2, 2, "FunSuite annotation")
+        log = reporter.start_tool(1, 1, 1, "FunSuite consolidation/annotation")
         reporter.progress(
-            f"Annotating BGC clusters from {args.input_dir}...", log_file=log
+            f"Consolidating BGC clusters from {args.input_dir}...", log_file=log
         )
         annotate_bgc(
             Path(args.input_dir),
@@ -1540,26 +1691,11 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             log_file=log,
         )
-        reporter.progress(f"Annotation complete in {args.output_dir}", log_file=log)
+        reporter.progress(f"Consolidation complete in {args.output_dir}", log_file=log)
         reporter.complete_tool(
-            2, 2, 2, "FunSuite annotation", details=str(args.output_dir)
+            1, 1, 1, "FunSuite consolidation/annotation", details=str(args.output_dir)
         )
-        reporter.complete_step(2)
-        reporter.close()
-
-    elif args.command == "predict":
-        reporter = PipelineReporter(args.log_dir)
-        reporter.complete_initialization()
-        log = reporter.start_tool(4, 1, 1, "Bioactivity prediction")
-        reporter.progress(
-            f"Predicting bioactivity targets from {args.input_file}...", log_file=log
-        )
-        predict_bioactivity(Path(args.input_file), output_path=Path(args.output))
-        reporter.progress(f"Predictions written to {args.output}", log_file=log)
-        reporter.complete_tool(
-            4, 1, 1, "Bioactivity prediction", details=str(args.output)
-        )
-        reporter.complete_step(4)
+        reporter.complete_step(1)
         reporter.close()
 
     else:

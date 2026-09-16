@@ -1,4 +1,4 @@
-"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester & MASPR Deep Learning.
+4"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester & MASPR Deep Learning.
 
 This module initiates Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated
 biosynthetic gene cluster (BGC) predictions into candidate chemical structures.

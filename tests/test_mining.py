@@ -497,7 +497,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     assert "MockToolB detected anchors" not in init_content
 
     # Check that tool log files were created separately
-    step1_dir = reporter.run_dir / "step_01_bgc_identification"
+    step1_dir = reporter.run_dir / "step_01_bgc_mining"
     assert step1_dir.is_dir()
     tool_logs = list(step1_dir.glob("tool_*.log"))
     assert len(tool_logs) == 2

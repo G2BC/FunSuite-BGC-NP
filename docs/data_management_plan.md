@@ -23,19 +23,29 @@ FunSuite-BGC-NP/
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
 │       ├── smips/            # Raw SMIPS anchor predictions
-│       └── consolidated/     # Final consolidated consensus outputs
-│           ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View
-│           ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with comBGC annotations
-│           ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
-│           └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
+│       ├── consolidated/     # Step 1 Final consolidated consensus outputs
+│       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View
+│       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with comBGC annotations
+│       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
+│       │   └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
+│       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, maspr_predictions.tsv)
+│       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv)
+│       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
 ├── scripts/
 │   └── run_step1_etl.py      # Standalone reproducible CLI execution script
 ├── docs/
-│   ├── data_dictionary.md    # Formal JSON schema entity & attribute dictionary
-│   └── data_management_plan.md # This DMP document
+│   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)
+│   ├── step_02_structure_prediction.md        # Step 2: Chemical Structure Prediction
+│   ├── step_03_chemical_classification.md     # Step 3: Chemical Classification
+│   ├── step_04_bioactivity_and_properties.md  # Step 4: Bioactivity and Properties
+│   ├── data_dictionary.md                     # Formal JSON schema entity & attribute dictionary
+│   └── data_management_plan.md                # This DMP document
 └── tests/
     ├── test_consolidator.py  # Unit & integration tests for consensus engine
-    └── test_consolidation.py # Full pipeline backward compatibility tests
+    ├── test_consolidation.py # Full pipeline backward compatibility tests
+    ├── test_step2.py         # Step 2 structure prediction tests
+    ├── test_step3.py         # Step 3 chemical classification tests
+    └── test_step4.py         # Step 4 bioactivity and property tests
 ```
 
 ---

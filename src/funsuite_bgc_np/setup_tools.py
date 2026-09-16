@@ -362,6 +362,18 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "MIBiG database (proteins.dmnd, clusters.txt) not found. Run 'funsuite setup' or 'download-antismash-databases'."
             )
 
+    elif name == "maspr":
+        ref_tsv = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
+        esm2_pt = Path.home() / ".cache" / "torch" / "hub" / "checkpoints" / "esm2_t30_150M_UR50D.pt"
+        status["assets"]["reference_tsv"] = ref_tsv.is_file()
+        status["assets"]["esm2_weights"] = esm2_pt.is_file()
+        if not ref_tsv.is_file():
+            status["ready"] = False
+            status["errors"].append(f"MASPR A-domain reference dataset missing at {ref_tsv}")
+        if not esm2_pt.is_file():
+            status["ready"] = False
+            status["errors"].append(f"ESM-2 model weights missing at {esm2_pt}. Run 'funsuite setup' during installation.")
+
     return status
 
 
@@ -559,6 +571,7 @@ def preflight_check_tools(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "maspr",
     }
     for tool in sorted(tool_set):
         if tool.lower() in known:

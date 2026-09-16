@@ -49,6 +49,13 @@ class BaseTool(ABC):
         return False
 
 
+STEP_NAMES: dict[int, str] = {
+    1: "Step 1 - BGC Mining (Identification and Annotation)",
+    2: "Step 2 - Chemical Structure Prediction",
+    3: "Step 3 - Chemical Classification",
+    4: "Step 4 - Bioactivity and Properties",
+}
+
 STEP_TOOL_ORDER: dict[int, list[str]] = {
     1: [
         "antismash",
@@ -60,6 +67,16 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
         "icsbgc",
         "starfish",
         "corefinder",
+    ],
+    2: [
+        "maspr",
+    ],
+    3: [
+        "npclassifier",
+        "classyfire",
+    ],
+    4: [
+        "bioactivity",
     ],
 }
 

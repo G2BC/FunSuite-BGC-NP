@@ -48,6 +48,8 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
+| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 chemical taxonomy classification (ClassyFire, NPClassifier, scaffold family). |
+| `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 bioactivity propensity scores and physicochemical/ADMET properties. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
 ---
@@ -212,7 +214,85 @@ Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution o
 
 ---
 
-## 8. Consensus Scoring Methodology
+## 8. Step 3 Chemical Classification Entities
+
+Step 3 classifies predicted structures and natural product scaffolds into hierarchical chemical taxonomies (ClassyFire, NPClassifier, MIBiG).
+
+### A. Sub-Entity: `ChemicalClassification`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_id` | `string` | Yes | Canonical BGC identifier. |
+| `predicted_structure_smiles` | `string \| null` | No | Putative or resolved SMILES string if available. |
+| `classyfire_kingdom` | `string \| null` | No | ClassyFire Kingdom (e.g., `Organic compounds`). |
+| `classyfire_superclass` | `string \| null` | No | ClassyFire Superclass (e.g., `Phenylpropanoids and polyketides`, `Organic acids and derivatives`). |
+| `classyfire_class` | `string \| null` | No | ClassyFire Class (e.g., `Peptidomimetics`, `Macrolides and lactone polyketides`). |
+| `classyfire_subclass` | `string \| null` | No | ClassyFire Subclass (e.g., `Non-ribosomal peptides`, `Modular polyketides`). |
+| `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway (e.g., `Non-ribosomal peptide`, `Polyketide`, `Terpenoid`, `Alkaloid`, `Hybrid`). |
+| `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass (e.g., `Oligopeptides`, `Macrolides`, `Polyketide-Non-ribosomal peptide`). |
+| `npclassifier_class` | `string \| null` | No | NPClassifier Class (e.g., `Oligopeptide (3-mer)`, `Type I modular polyketide`). |
+| `mibig_chemical_class` | `string \| null` | No | MIBiG natural product chemical class (`NRP`, `Polyketide`, `Terpene`, `Alkaloid`, `Polyketide+NRP`). |
+| `scaffold_family` | `string \| null` | No | Structural scaffold family topology (e.g., `Linear or cyclic non-ribosomal peptide`, `Polyketide macrolide`). |
+| `confidence` | `float \| null` | No | Taxonomy assignment confidence ($0.0 \le score \le 1.0$). |
+| `metadata` | `dict[string, any]` | No | Taxonomic provenance and monomer count. |
+
+### B. Top-Level Entity: `Step3ClassificationReport`
+
+Container for Step 3 results (`step3_classification.json`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample_id` | `string` | Yes | Unique sample identifier. |
+| `created_at` | `string` (ISO 8601) | Yes | UTC timestamp of classification execution. |
+| `total_classified_bgcs` | `integer` | Yes | Count of classified BGC natural products. |
+| `classifications` | `list[ChemicalClassification]` | Yes | Array of cluster chemical classification records. |
+| `classification_tsv_path` | `string \| null` | No | Path to exported `chemical_classification.tsv`. |
+| `metadata` | `dict[string, any]` | No | Runtime metadata and source paths. |
+
+---
+
+## 9. Step 4 Bioactivity and Properties Entities
+
+Step 4 models bioactivity propensities across therapeutic target classes and profiles physicochemical and ADMET drug-likeness properties.
+
+### A. Sub-Entity: `BioactivityProperties`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_id` | `string` | Yes | Canonical BGC identifier. |
+| `predicted_structure_smiles` | `string \| null` | No | Chemical structure SMILES representation. |
+| `molecular_weight` | `float \| null` | No | Estimated molecular weight in g/mol. |
+| `logp` | `float \| null` | No | Estimated octanol-water partition coefficient. |
+| `tpsa` | `float \| null` | No | Topological polar surface area in $\text{Å}^2$. |
+| `hbd` | `integer \| null` | No | Hydrogen bond donors count. |
+| `hba` | `integer \| null` | No | Hydrogen bond acceptors count. |
+| `rotatable_bonds` | `integer \| null` | No | Number of free rotatable bonds. |
+| `qed` | `float \| null` | No | Quantitative Estimate of Drug-likeness ($0.0 \le \text{QED} \le 1.0$). |
+| `lipinski_violations` | `integer` | Yes | Number of Lipinski Rule-of-Five violations ($0 \le N \le 4$). |
+| `antibacterial_score` | `float \| null` | No | Antibacterial propensity score ($0.0 \le score \le 1.0$). |
+| `antifungal_score` | `float \| null` | No | Antifungal propensity score ($0.0 \le score \le 1.0$). |
+| `cytotoxic_anticancer_score` | `float \| null` | No | Antiproliferative / cytotoxic score ($0.0 \le score \le 1.0$). |
+| `antiviral_score` | `float \| null` | No | Antiviral propensity score ($0.0 \le score \le 1.0$). |
+| `immunosuppressive_score` | `float \| null` | No | Immunosuppressive propensity score ($0.0 \le score \le 1.0$). |
+| `predicted_targets` | `list[string]` | No | Predicted cellular mechanisms and macromolecular targets. |
+| `metadata` | `dict[string, any]` | No | Prediction provenance and execution parameters. |
+
+### B. Top-Level Entity: `Step4BioactivityReport`
+
+Container for Step 4 results (`step4_bioactivity.json`):
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `sample_id` | `string` | Yes | Unique sample identifier. |
+| `created_at` | `string` (ISO 8601) | Yes | UTC timestamp of bioactivity execution. |
+| `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
+| `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
+| `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
+| `metadata` | `dict[string, any]` | No | Runtime metadata and source paths. |
+
+---
+
+## 10. Step 1 Consensus Scoring Methodology
 
 ### A. comBGC Sweeping Window Clustering
 1. **Grouping**: Predictions are partitioned by scaffold.

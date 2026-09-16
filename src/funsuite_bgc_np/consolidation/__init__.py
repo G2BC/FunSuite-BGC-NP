@@ -21,10 +21,17 @@ from .genome_io import (
 )
 from .merger import ConsensusMerger
 from .models import (
+    ADomainFeature,
+    BioactivityProperties,
+    ChemicalClassification,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneFeature,
     MobilomeContext,
+    Step2StructureReport,
+    Step3ClassificationReport,
+    Step4BioactivityReport,
+    TierAStructurePrediction,
     ToolEvidence,
 )
 from .ontology import (
@@ -51,9 +58,12 @@ from .parsers import (
 )
 
 __all__ = [
+    "ADomainFeature",
     "AntiSMASHParser",
     "BaseParser",
+    "BioactivityProperties",
     "CASSISParser",
+    "ChemicalClassification",
     "ConsensusMerger",
     "ConsolidatedBGC",
     "ConsolidatedSampleReport",
@@ -70,6 +80,10 @@ __all__ = [
     "RawStarship",
     "SMIPSParser",
     "StarfishParser",
+    "Step2StructureReport",
+    "Step3ClassificationReport",
+    "Step4BioactivityReport",
+    "TierAStructurePrediction",
     "TOUCANParser",
     "ToolEvidence",
     "calculate_boundary_span",

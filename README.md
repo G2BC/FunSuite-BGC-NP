@@ -38,43 +38,53 @@ FunSuite-BGC-NP/
 │   ├── processed/              # Verified, standardized genomic inputs
 │   └── genomes/                # Active input genome assemblies
 ├── docs/
-│   ├── step_01_bgc_mining.md   # Complete Architecture, Specs & Guide for Step 1
-│   ├── data_dictionary.md      # Formal entity and attribute dictionary for Step 1
-│   └── data_management_plan.md # Research Data Management Plan (DMP) standards
+│   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)
+│   ├── step_02_structure_prediction.md        # Step 2: Chemical Structure Prediction
+│   ├── step_03_chemical_classification.md     # Step 3: Chemical Classification
+│   ├── step_04_bioactivity_and_properties.md  # Step 4: Bioactivity and Properties
+│   ├── data_dictionary.md                     # Formal entity and attribute dictionary
+│   └── data_management_plan.md                # Research Data Management Plan (DMP) standards
 ├── scripts/
 │   └── run_step1_etl.py        # Standalone reproducible Step 1 consensus ETL script
 ├── rules/                      # Snakemake pipeline rules
 │   ├── common.smk
-│   ├── bgc_mining.smk          # Step 1 Mining, Consolidation & GCF clustering
-│   ├── annotation.smk          # Step 2 Annotation normalization
-│   └── prediction.smk          # Step 4 Bioactivity prediction
+│   ├── step_01_bgc_mining.smk                  # Step 1: BGC Mining (Identification and Annotation)
+│   ├── step_02_structure_prediction.smk        # Step 2: Chemical Structure Prediction
+│   ├── step_03_chemical_classification.smk     # Step 3: Chemical Classification
+│   └── step_04_bioactivity_and_properties.smk  # Step 4: Bioactivity and Properties
 ├── src/
 │   └── funsuite_bgc_np/
 │       ├── __init__.py
-│       ├── consolidator.py     # Top-level facade for comBGC consensus engine
-│       ├── consolidation/      # Production BGC Consensus Consolidation Package
-│       │   ├── consolidator.py # Pure comBGC sweeping window & mobilome linking
-│       │   ├── etl.py          # ConsolidationEngine & multi-tool orchestrator
-│       │   ├── merger.py       # ConsensusMerger facade
-│       │   ├── genome_io.py    # GenBank / FASTA / GFF3 export & synthesis
-│       │   ├── models.py       # Pydantic schemas (ConsolidatedBGC, Report, etc.)
-│       │   ├── ontology.py     # MIBiG 3.1 product class & coordinate math
-│       │   └── parsers/        # Hardened, zero-crash parsers for all 9 tools
-│       ├── base.py             # BaseTool abstraction & ToolRegistry
-│       ├── cli.py              # CLI entry point
-│       ├── mining.py           # antiSMASH orchestration & multi-tool coordinator
-│       ├── fbgm.py             # f-BGM orchestration & Figshare asset manager
-│       ├── funbgcex.py         # FunBGCeX orchestration & compatibility engine
-│       ├── icsbgc.py           # Promoter-motif & syntenic pipeline for isocyanide synthases
-│       ├── toucan.py           # TOUCAN supervised ML pipeline & Pfam engine
-│       ├── cassis.py           # CASSIS promoter-motif & SMIPS domain anchor pipeline
-│       ├── starfish.py         # Starfish giant mobile element & cargo BGC pipeline
-│       ├── bigscape.py         # BiG-SCAPE 2 candidate BGC GCF family clustering
-│       ├── mibig_blast.py      # antiSMASH KnownClusterBlast MIBiG similarity scoring
-│       └── corefinder.py       # CoreFinder/BGC-Finder orchestration
+│       ├── consolidator.py            # Top-level facade for comBGC consensus engine
+│       ├── consolidation/             # Production BGC Consensus Consolidation Package
+│       │   ├── consolidator.py        # Pure comBGC sweeping window & mobilome linking
+│       │   ├── etl.py                 # ConsolidationEngine & multi-tool orchestrator
+│       │   ├── merger.py              # ConsensusMerger facade
+│       │   ├── genome_io.py           # GenBank / FASTA / GFF3 export & synthesis
+│       │   ├── models.py              # Pydantic schemas (ConsolidatedBGC, Report, etc.)
+│       │   ├── ontology.py            # MIBiG 3.1 product class & coordinate math
+│       │   └── parsers/               # Hardened, zero-crash parsers for all 9 tools
+│       ├── base.py                    # BaseTool abstraction & ToolRegistry
+│       ├── cli.py                     # Unified CLI entry point across all 4 steps
+│       ├── mining.py                  # antiSMASH orchestration & multi-tool coordinator
+│       ├── fbgm.py                    # f-BGM orchestration & Figshare asset manager
+│       ├── funbgcex.py                # FunBGCeX orchestration & compatibility engine
+│       ├── icsbgc.py                  # Promoter-motif & syntenic pipeline for isocyanide synthases
+│       ├── toucan.py                  # TOUCAN supervised ML pipeline & Pfam engine
+│       ├── cassis.py                  # CASSIS promoter-motif & SMIPS domain anchor pipeline
+│       ├── starfish.py                # Starfish giant mobile element & cargo BGC pipeline
+│       ├── bigscape.py                # BiG-SCAPE 2 candidate BGC GCF family clustering
+│       ├── mibig_blast.py             # antiSMASH KnownClusterBlast MIBiG similarity scoring
+│       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
+│       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR)
+│       ├── step3_chemical_classifier.py # Step 3: Chemical Classifier (ClassyFire, NPClassifier, MIBiG)
+│       └── step4_bioactivity_properties.py # Step 4: Bioactivity & Properties (ADMET, QED, Propensities)
 ├── tests/
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
+│   ├── test_step2.py           # Step 2 structure prediction test suite
+│   ├── test_step3.py           # Step 3 chemical classification test suite
+│   ├── test_step4.py           # Step 4 bioactivity & properties test suite
 │   └── test_*.py               # Individual tool unit test suites
 └── web/                        # FungiBGC-View React / Vite interactive web application
     ├── package.json
@@ -89,10 +99,10 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **1. BGC Mining (Identification & Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
-| **2. Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids), harvest A/AT domain specificities & signatures, run native MASPR ESM-2 deep learning, and assemble collinear monomer chains. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly) | `funsuite structure`<br>`funsuite predict-structure` |
-| **3. Product Prediction** | Infer candidate natural-product classes/structures. | • **NRPyS** (NRPS A-domain substrate predictor) | Planned stage |
-| **4. Bioactivity Prediction** | Prioritize predicted products by bioactivity. | Bioactivity models (extensible) | `funsuite predict` |
+| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
+| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids), harvest A/AT domain specificities & signatures, run native MASPR ESM-2 deep learning, and assemble collinear monomer chains. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2` |
+| **Step 3 - Chemical Classification** | Classify chemical structures into hierarchical taxonomies (ClassyFire, NPClassifier, MIBiG secondary metabolite categories) from predicted SMILES and chemical scaffolds. | • **ClassyFire Taxonomy** (Kingdom, Superclass, Class, Subclass)<br>• **NPClassifier Ontology** (Pathways, Superclasses, Classes)<br>• **MIBiG Ontology Mapping** (Polyketide, NRP, Terpene, Alkaloid, Saccharide) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3` |
+| **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
@@ -373,7 +383,9 @@ npm run build
 
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), MASPR A-domain substrate specificity integration, and plugin architecture.
-- **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json` and Step 2 structure predictions.
+- **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: Hierarchical natural product taxonomy integration (ClassyFire, NPClassifier, MIBiG secondary metabolite ontology) and structure classification.
+- **[Step 4 Bioactivity & Properties Profiling](docs/step_04_bioactivity_and_properties.md)**: Physicochemical/ADMET property profiling (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity estimation across five therapeutic classes.
+- **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 
 ### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, MASPR & antiSMASH)
@@ -391,10 +403,26 @@ funsuite structure results/GCA_014839625.1 --engine antismash
 funsuite structure results/GCA_014839625.1 --maspr-output path/to/maspr_predictions.tsv
 ```
 
-### Step 4: Bioactivity Prediction
+### Step 3: Chemical Classification
 
 ```bash
-funsuite predict results/NC_007194.1/annotations/sample.gff3 --output results/NC_007194.1/predictions/sample.tsv
+# Classify chemical structures into ClassyFire, NPClassifier, and MIBiG taxonomies
+funsuite classify results/GCA_014839625.1
+
+# Outputs:
+# - results/<sample>/classification/step3_classification.json
+# - results/<sample>/classification/chemical_classification.tsv
+```
+
+### Step 4: Bioactivity and Properties
+
+```bash
+# Predict bioactivity propensity scores and compute ADMET/physicochemical properties
+funsuite bioactivity results/GCA_014839625.1
+
+# Outputs:
+# - results/<sample>/bioactivity/step4_bioactivity.json
+# - results/<sample>/bioactivity/bioactivity_predictions.tsv
 ```
 
 ### External Tool Bootstrapping
@@ -618,17 +646,40 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - `starfish_elements.fna`: Multi-FASTA of predicted element nucleotide sequences.
   - `starfish_captains.faa`: Multi-FASTA of detected Captain protein sequences.
 
-## Step 2 Tools
+## Step 2 Tools: Chemical Structure Prediction
 
-### FunSuite Annotation Aggregator
-Aggregates and harmonizes predictions from all Step 1 tools into a single, standardized BGC catalog with consolidated GFF3 feature annotations and TSV summary tables for downstream analysis.
+### Tractability Gate & Collinear Assembly
+The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) into deterministic chemical monomer assemblies.
+- **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and sliced cluster GenBank files (`clusters/*.gbk`).
+- **Engines**:
+  - `MASPR`: Native PyTorch ESM-2 deep learning predicting NRPS A-domain substrate specificities with calibrated confidence scores.
+  - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
+  - `Ensemble`: Consensus reconciliation between MASPR and antiSMASH predictions.
+- **Outputs**:
+  - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, and predicted SMILES.
+  - `maspr_predictions.tsv`: Tabular report of all detected A-domains, predicted substrates, and confidence scores.
 
-- **Inputs**: Sample result directory containing tool subfolders (`results/<sample>/`).
-- **Outputs**: Harmonized BGC catalog in `results/<sample>/annotations/`.
-- **CLI Options**:
-  ```bash
-  funsuite annotate results/NC_007194.1 --output-dir results/NC_007194.1/annotations
-  ```
+## Step 3 Tools: Chemical Classification
+
+### ClassyFire & NPClassifier Taxonomies
+Step 3 organizes predicted chemical structures into standardized natural product taxonomies:
+- **Taxonomies**:
+  - `ClassyFire`: Kingdom, Superclass, Class, and Subclass hierarchies.
+  - `NPClassifier`: Natural product pathway, superclass, and class ontology.
+  - `MIBiG Ontology`: Standard secondary metabolite chemotype mapping (Polyketides, NRPs, Terpenes, etc.).
+- **Outputs**:
+  - `step3_classification.json`: Enriched classification schema linked to BGC clusters.
+  - `chemical_classification.tsv`: Tabular summary of chemical classes, pathways, and confidence metrics.
+
+## Step 4 Tools: Bioactivity and Properties
+
+### Physicochemical Profiler & Bioactivity Estimator
+Step 4 calculates molecular properties and estimates bioactivity propensities for predicted compounds:
+- **Physicochemical / ADMET Metrics**: Molecular Weight (MW), LogP, Topological Polar Surface Area (TPSA), Hydrogen Bond Donors/Acceptors (HBD/HBA), Rotatable Bonds, Quantitative Estimate of Drug-likeness (QED), and Lipinski Rule of 5 compliance.
+- **Bioactivity Propensities**: Scoring across five therapeutic activity axes: Antibacterial, Antifungal, Cytotoxic / Antitumor, Immunosuppressive, and Antiviral.
+- **Outputs**:
+  - `step4_bioactivity.json`: Complete bioactivity and property profile schema.
+  - `bioactivity_predictions.tsv`: Tabular prioritization report with activity classifications and drug-likeness tiers.
 
 ## Snakemake Workflow
 
@@ -655,10 +706,13 @@ tools:
     - icsbgc        # Optional: include ICS BGC pipeline in Step 1
     - starfish      # Optional: include Starfish mobile element & BGC miner in Step 1
     - corefinder    # Post-consolidation: annotate all consolidated BGC clusters
+    - consolidate   # Step 1 consensus consolidation
   step2:
-    - annotate
+    - structure     # Chemical Structure Prediction (Tractability Gate & MASPR)
+  step3:
+    - classify      # Chemical Classification (ClassyFire, NPClassifier, MIBiG)
   step4:
-    - predict
+    - bioactivity   # Bioactivity and Properties (ADMET, QED, Propensities)
 
 # Optional custom paths:
 corefinder_script: /path/to/BGC-Finder/main.py

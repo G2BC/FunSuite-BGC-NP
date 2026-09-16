@@ -1,4 +1,10 @@
-"""Annotation helpers for discovered BGC regions."""
+"""Step 1: Annotation & Consolidation helpers for discovered BGC regions.
+
+Note: In FunSuite-BGC-NP, annotation is an integral part of
+Step 1 - BGC Mining (Identification and Annotation) performed by the
+Consolidation Engine (comBGC consensus, MIBiG homology, BiG-SCAPE GCFs,
+and post-consolidation CoreFinder token classification).
+"""
 
 from __future__ import annotations
 
@@ -17,7 +23,7 @@ def annotate_bgc(
     reporter: Any | None = None,
     log_file: Path | None = None,
 ) -> Path:
-    """Consolidate and annotate multi-tool BGC mining predictions."""
+    """Step 1: Consolidate and annotate multi-tool BGC mining predictions."""
     source_dir = Path(input_dir).expanduser().resolve()
     target_dir = Path(output_dir).expanduser().resolve() if output_dir else source_dir / "consolidated"
 

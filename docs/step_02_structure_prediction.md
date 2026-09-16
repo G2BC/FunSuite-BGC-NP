@@ -1,4 +1,4 @@
-# Step 2: Chemical Structure Prediction (Tier A Tractability Gate & MASPR)
+# Step 2: Chemical Structure Prediction
 
 ## 1. Overview & Architecture
 

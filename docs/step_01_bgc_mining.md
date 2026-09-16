@@ -1,17 +1,21 @@
-# Step 1: BGC Mining, Homology, Clustering & Consensus Consolidation
+# Step 1: BGC Mining (Identification and Annotation)
 
 ## 1. Overview & Architecture
 
-Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw fungal genomic assemblies (GenBank or FASTA + GFF3) and produce a high-confidence, comprehensive, and non-redundant database of Biosynthetic Gene Clusters (BGCs).
+Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw fungal genomic assemblies (GenBank or FASTA + GFF3) and produce a high-confidence, comprehensive, non-redundant, and deeply annotated database of Biosynthetic Gene Clusters (BGCs).
+
+Step 1 integrates two complementary pillars:
+1. **BGC Identification**: Detecting candidate biosynthetic gene cluster loci across whole-genome assemblies using 8 diverse computational engines, cross-referencing against the MIBiG database, and clustering into BiG-SCAPE 2 Gene Cluster Families (GCFs).
+2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the comBGC interval consensus engine, classifying core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
 
 ```
    Raw Genomic Assembly (.gbff / .gbk OR .fasta + .gff3)
                           │
          ┌────────────────┴────────────────┐
          ▼                                 ▼
-   [8 Mining Tools]              [Pre-Consolidation Homology & Clustering]
-   • antiSMASH 8                 • MIBiG KnownClusterBlast (DIAMOND)
-   • f-BGM (Deep Learning)       • BiG-SCAPE 2 (GCF Family Clustering)
+   [Identification: 8 Mining Tools]  [Pre-Consolidation Homology & Clustering]
+   • antiSMASH 8                     • MIBiG KnownClusterBlast (DIAMOND)
+   • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • TOUCAN (Pfam ML)
    • FunBGCeX (Curated DB)
    • SMIPS (Anchor Enzymes)
@@ -20,14 +24,14 @@ Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw
    • Starfish (Mobilome/Starships)
          │
          ▼
-   [Consolidation Engine (comBGC)]
+   [Annotation & Consolidation (comBGC Engine)]
    • Reciprocal overlap interval clustering
    • Agreement tier classification (High / Medium / Low)
    • Mobilome & Starship transposon linking
    • Synthesis of consensus classes & full gene catalog
          │
          ▼
-   [Post-Consolidation CoreFinder]
+   [Annotation: Post-Consolidation CoreFinder]
    • ESM-2 + RoBERTa token classification across consolidated BGCs
    • Biosynthetic core vs. tailoring enzyme assignment
          │
@@ -42,7 +46,7 @@ Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw
 
 ## 2. Tool Roster & Execution Roles
 
-FunSuite strictly separates **initial BGC mining** from **pre-consolidation homology**, **consensus merging**, and **post-consolidation token classification**.
+FunSuite strictly organizes Step 1 into **Identification (Candidate Detection)** and **Annotation & Consolidation**:
 
 ### 2.1 Initial BGC Mining Tools (Candidate Cluster Detection)
 These 8 tools identify candidate biosynthetic gene clusters directly from whole-genome assemblies:

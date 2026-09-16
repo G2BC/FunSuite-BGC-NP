@@ -122,6 +122,8 @@ class ConsolidatedBGC(BaseModel):
     gcf_id: str | None = None
     mibig_top_hit: dict[str, Any] | None = None
     structure_prediction: TierAStructurePrediction | None = None
+    chemical_classification: ChemicalClassification | None = None
+    bioactivity_properties: BioactivityProperties | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -159,3 +161,76 @@ class Step2StructureReport(BaseModel):
     predictions: list[TierAStructurePrediction] = Field(default_factory=list)
     maspr_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChemicalClassification(BaseModel):
+    """Step 3: Chemical taxonomy and scaffold classification for a predicted natural product."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc_id: str
+    predicted_structure_smiles: str | None = None
+    classyfire_kingdom: str | None = None
+    classyfire_superclass: str | None = None
+    classyfire_class: str | None = None
+    classyfire_subclass: str | None = None
+    npclassifier_pathway: str | None = None
+    npclassifier_superclass: str | None = None
+    npclassifier_class: str | None = None
+    mibig_chemical_class: str | None = None
+    scaffold_family: str | None = None
+    confidence: float | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class Step3ClassificationReport(BaseModel):
+    """Top-level database container for Step 3 Chemical Classification results."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    sample_id: str
+    created_at: str
+    total_classified_bgcs: int = 0
+    classifications: list[ChemicalClassification] = Field(default_factory=list)
+    classification_tsv_path: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class BioactivityProperties(BaseModel):
+    """Step 4: Bioactivity propensity and physicochemical/ADMET properties."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc_id: str
+    predicted_structure_smiles: str | None = None
+    # Physicochemical & drug-likeness properties
+    molecular_weight: float | None = None
+    logp: float | None = None
+    tpsa: float | None = None
+    hbd: int | None = None
+    hba: int | None = None
+    rotatable_bonds: int | None = None
+    qed: float | None = None
+    lipinski_violations: int = 0
+    # Bioactivity propensity scores
+    antibacterial_score: float | None = None
+    antifungal_score: float | None = None
+    cytotoxic_anticancer_score: float | None = None
+    antiviral_score: float | None = None
+    immunosuppressive_score: float | None = None
+    predicted_targets: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class Step4BioactivityReport(BaseModel):
+    """Top-level database container for Step 4 Bioactivity and Properties results."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    sample_id: str
+    created_at: str
+    total_evaluated_bgcs: int = 0
+    predictions: list[BioactivityProperties] = Field(default_factory=list)
+    bioactivity_tsv_path: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+

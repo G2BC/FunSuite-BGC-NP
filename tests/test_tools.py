@@ -12,7 +12,7 @@ from funsuite_bgc_np.mining import discover_bgcs
 class DummyStep1Tool(BaseTool):
     name = "dummy1"
     step = 1
-    step_name = "BGC Identification"
+    step_name = "BGC Mining (Identification and Annotation)"
     description = "Dummy Step 1 tool"
 
     def check_dependencies(self) -> bool:
@@ -30,7 +30,7 @@ class DummyStep1Tool(BaseTool):
 class DummyStep2Tool(BaseTool):
     name = "dummy2"
     step = 2
-    step_name = "BGC Annotation"
+    step_name = "Chemical Structure Prediction"
     description = "Dummy Step 2 tool"
 
     def check_dependencies(self) -> bool:

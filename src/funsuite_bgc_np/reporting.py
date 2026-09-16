@@ -11,11 +11,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STEPS = (
-    "BGC Identification",
-    "BGC Annotation",
-    "Product Prediction",
-    "Bioactivity Prediction",
+    "BGC Mining (Identification and Annotation)",
+    "Chemical Structure Prediction",
+    "Chemical Classification",
+    "Bioactivity and Properties",
 )
+
+STEP_DIR_NAMES = {
+    1: "step_01_bgc_mining",
+    2: "step_02_structure_prediction",
+    3: "step_03_chemical_classification",
+    4: "step_04_bioactivity_and_properties",
+}
 
 
 class PipelineReporter:
@@ -76,9 +83,12 @@ class PipelineReporter:
             clean_name = clean_name.replace("__", "_")
         clean_name = clean_name.strip("_")
 
+        step_folder = STEP_DIR_NAMES.get(
+            step, f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
+        )
         log_file = (
             self.run_dir
-            / f"step_{step:02d}_{step_name.lower().replace(' ', '_')}"
+            / step_folder
             / f"tool_{tool:02d}_{clean_name}.log"
         )
         self.record(
