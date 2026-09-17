@@ -22,6 +22,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+# Force headless non-GUI matplotlib backend (Agg) for thread safety across workers
+os.environ["MPLBACKEND"] = "Agg"
+try:
+    import matplotlib
+    matplotlib.use("Agg", force=True)
+except Exception:
+    pass
+
 from ..base import extract_sample_name
 from .job_manager import JobManager, global_job_manager
 from .pipeline_runner import launch_pipeline_async

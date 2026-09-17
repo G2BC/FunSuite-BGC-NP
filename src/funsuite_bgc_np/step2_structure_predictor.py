@@ -59,6 +59,14 @@ from .consolidation.models import (
 )
 
 try:
+    import os
+    os.environ["MPLBACKEND"] = "Agg"
+    try:
+        import matplotlib
+        matplotlib.use("Agg", force=True)
+    except Exception:
+        pass
+
     import raichu
     from pikachu.general import structure_to_smiles
     from raichu.antismash import load_antismash_gbk

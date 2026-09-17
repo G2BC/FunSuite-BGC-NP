@@ -28,6 +28,7 @@ tmp/
 cache/
 reports/
 results/
+uploads/
 outputs/
 annotations/
 predictions/

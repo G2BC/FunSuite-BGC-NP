@@ -5,7 +5,16 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 from pathlib import Path
+
+# Force headless non-GUI matplotlib backend (Agg) to prevent macOS thread crash
+os.environ["MPLBACKEND"] = "Agg"
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+except ImportError:
+    pass
 
 from .annotation import annotate_bgc
 from .base import registry

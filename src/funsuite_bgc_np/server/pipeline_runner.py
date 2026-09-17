@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import threading
 from pathlib import Path
 from typing import Any
+
+# Force headless non-GUI matplotlib backend (Agg) for thread safety across workers
+os.environ["MPLBACKEND"] = "Agg"
+try:
+    import matplotlib
+    matplotlib.use("Agg", force=True)
+except Exception:
+    pass
 
 from ..base import extract_sample_name
 from ..mining import discover_bgcs
@@ -186,6 +195,14 @@ def run_pipeline_worker(
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
     sample_out_dir = out_root / sample_name
+
+    # Guarantee headless non-GUI backend in worker thread
+    os.environ["MPLBACKEND"] = "Agg"
+    try:
+        import matplotlib
+        matplotlib.use("Agg", force=True)
+    except Exception:
+        pass
 
     reporter = JobPipelineReporter(job_id=job_id, job_manager=job_manager)
     job_manager.start_job(job_id)

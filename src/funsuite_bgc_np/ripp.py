@@ -11,9 +11,18 @@ Provides:
 from __future__ import annotations
 
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any
+
+# Force headless non-GUI matplotlib backend (Agg) to prevent macOS thread crash
+os.environ["MPLBACKEND"] = "Agg"
+try:
+    import matplotlib
+    matplotlib.use("Agg", force=True)
+except Exception:
+    pass
 
 from Bio import SeqIO
 from Bio.Seq import Seq

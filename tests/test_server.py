@@ -249,3 +249,27 @@ class TestServerEndpoints:
             data = json.loads(resp.read().decode("utf-8"))
             assert any("Step 1 started" in l for l in data["lines"])
 
+    def test_matplotlib_thread_safety(self):
+        """Verify that matplotlib uses the headless Agg backend in background threads without NSWindow GUI errors."""
+        import matplotlib
+        import matplotlib.pyplot as plt
+
+        backend_in_thread = []
+        worker_error = []
+
+        def worker():
+            try:
+                backend_in_thread.append(matplotlib.get_backend().lower())
+                fig, ax = plt.subplots()
+                ax.plot([1, 2, 3], [4, 5, 6])
+                plt.close(fig)
+            except Exception as e:
+                worker_error.append(str(e))
+
+        t = threading.Thread(target=worker)
+        t.start()
+        t.join()
+
+        assert not worker_error, f"Matplotlib thread worker crashed with: {worker_error}"
+        assert backend_in_thread == ["agg"]
+
