@@ -14,7 +14,7 @@ export interface RecentProject {
 interface BgcContextType {
   report: ConsolidatedSampleReport;
   activeSampleName: string;
-  availableSamples: { id: string; name: string; isReal: boolean }[];
+  availableSamples: { id: string; name: string; organism: string; strain: string; isReal: boolean }[];
   isLoading: boolean;
   error: string | null;
   loadSampleById: (id: string) => Promise<void>;
@@ -63,7 +63,7 @@ export const EMPTY_REPORT: ConsolidatedSampleReport = {
 export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [report, setReport] = useState<ConsolidatedSampleReport>(EMPTY_REPORT);
   const [activeSampleName, setActiveSampleName] = useState<string>('');
-  const [availableSamples, setAvailableSamples] = useState<{ id: string; name: string; isReal: boolean }[]>([]);
+  const [availableSamples, setAvailableSamples] = useState<{ id: string; name: string; organism: string; strain: string; isReal: boolean }[]>([]);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
       const saved = localStorage.getItem('funsuite_recent_projects');
@@ -97,9 +97,11 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const data = await res.json();
           if (isMounted && data.samples && Array.isArray(data.samples)) {
             setAvailableSamples(
-              data.samples.map((s: { id: string; name: string }) => ({
+              data.samples.map((s: { id: string; name: string; organism?: string; strain?: string }) => ({
                 id: s.id,
                 name: s.name,
+                organism: s.organism || '',
+                strain: s.strain || '',
                 isReal: true,
               }))
             );
@@ -193,7 +195,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setActiveSampleName(sampleId);
       setAvailableSamples((prev) => [
-        { id: sampleId, name: displayName, isReal: true },
+        { id: sampleId, name: displayName, organism: speciesName, strain: strainName, isReal: true },
         ...prev.filter((s) => s.id !== sampleId),
       ]);
       setSelectedBgcId(parsed.bgcs[0]?.consolidated_id || null);

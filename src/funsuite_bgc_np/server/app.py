@@ -388,10 +388,33 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                         cand = p / "fungi_bgc_consolidated.json"
                     if cand.is_file():
                         seen_ids.add(p.name)
+                        # Extract organism/strain metadata without loading full BGC list
+                        organism: str = ""
+                        strain: str = ""
+                        try:
+                            import json as _json
+                            with cand.open("r", encoding="utf-8") as fh:
+                                data = _json.load(fh)
+                            organism = (
+                                data.get("organism")
+                                or data.get("species")
+                                or (data.get("metadata") or {}).get("organism")
+                                or (data.get("metadata") or {}).get("species")
+                                or ""
+                            )
+                            strain = (
+                                data.get("strain")
+                                or (data.get("metadata") or {}).get("strain")
+                                or ""
+                            )
+                        except Exception:
+                            pass
                         samples.append(
                             {
                                 "id": p.name,
-                                "name": f"sample \"{p.name}\"",
+                                "name": p.name,
+                                "organism": organism,
+                                "strain": strain,
                                 "path": str(cand),
                                 "is_bundled": False,
                             }

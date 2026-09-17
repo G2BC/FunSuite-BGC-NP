@@ -271,11 +271,20 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         <div
                           key={s.id}
                           onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
-                          className="flex items-center justify-between p-2 rounded-xl bg-dark-900 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition group"
+                          className="flex items-center justify-between p-2.5 rounded-xl bg-dark-900 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition group"
                         >
-                          <span className="text-xs font-semibold text-slate-200 group-hover:text-cyan-300 transition truncate pr-2">
-                            {s.name}
-                          </span>
+                          <div className="min-w-0 pr-2">
+                            <div className="text-xs font-semibold text-slate-200 group-hover:text-cyan-300 transition truncate font-mono">
+                              {s.id}
+                            </div>
+                            {(s.organism || s.strain) && (
+                              <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                                (<em className="text-slate-300">{s.organism}</em>
+                                {s.organism && s.strain && ' '}
+                                {s.strain && <span>{s.strain}</span>})
+                              </div>
+                            )}
+                          </div>
                           <span className="text-[10px] text-cyan-400 font-mono shrink-0">Load →</span>
                         </div>
                       ))}
