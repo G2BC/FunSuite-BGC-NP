@@ -96,9 +96,9 @@ export const KpiBanner: React.FC = () => {
       {/* Taxonomy Info Block */}
       {species && (
         <div className="relative group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
-          {/* Species & strain */}
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+          {/* Species, strain, & taxonomy lineage */}
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Organism
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
@@ -114,19 +114,15 @@ export const KpiBanner: React.FC = () => {
                 </span>
               )}
             </div>
-          </div>
-
-          {/* Taxonomy breadcrumb */}
-          {taxonomy.length > 0 && (
-            <div className="flex-1 min-w-0">
-              <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
-                Taxonomy
-              </div>
-              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate leading-relaxed" title={taxonomy.join(' > ')}>
+            {taxonomy.length > 0 && (
+              <div
+                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate leading-relaxed pt-0.5"
+                title={taxonomy.join(' > ')}
+              >
                 {taxonomy.join(' › ')}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Quick counters */}
           <div className="flex items-center gap-4 shrink-0">
