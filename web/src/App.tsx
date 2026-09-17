@@ -33,6 +33,24 @@ const AppContent: React.FC = () => {
 
   // Route matching
   const renderRoute = () => {
+    // Top-level workflow and static routes: Never blocked or unmounted by dataset loading
+    if (currentRoute === '#/progress') {
+      return <ProgressPage navigate={navigate} />;
+    }
+
+    if (currentRoute === '#/' || currentRoute === '' || currentRoute === '#/home' || currentRoute === '#/upload') {
+      return <HomePage navigate={navigate} />;
+    }
+
+    if (currentRoute === '#/pipeline') {
+      return <AboutPipelinePage navigate={navigate} />;
+    }
+
+    if (currentRoute === '#/help') {
+      return <HelpPage />;
+    }
+
+    // Dataset visualizer views: Show loading/error states when fetching sample reports
     if (isLoading) {
       return (
         <div className="py-32 flex flex-col items-center justify-center gap-3 text-slate-400">
@@ -58,11 +76,6 @@ const AppContent: React.FC = () => {
           </button>
         </div>
       );
-    }
-
-    // Match #/ (Landing / Home Page)
-    if (currentRoute === '#/' || currentRoute === '' || currentRoute === '#/home' || currentRoute === '#/upload') {
-      return <HomePage navigate={navigate} />;
     }
 
     // Match #/dashboard or #/step1 (Step 1: BGC Mining Overview)
@@ -109,21 +122,6 @@ const AppContent: React.FC = () => {
     // Match #/gcf-network
     if (currentRoute === '#/gcf-network') {
       return <NetworkPage navigate={navigate} />;
-    }
-
-    // Match #/progress
-    if (currentRoute === '#/progress') {
-      return <ProgressPage navigate={navigate} />;
-    }
-
-    // Match #/pipeline
-    if (currentRoute === '#/pipeline') {
-      return <AboutPipelinePage navigate={navigate} />;
-    }
-
-    // Match #/help
-    if (currentRoute === '#/help') {
-      return <HelpPage />;
     }
 
     // Fallback: Home Page

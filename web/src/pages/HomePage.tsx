@@ -230,6 +230,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       });
       sessionStorage.setItem('funsuite_active_job_id', res.job_id);
       sessionStorage.setItem('funsuite_active_sample_name', res.sample_name);
+      sessionStorage.setItem('funsuite_active_job_status', 'running');
+      sessionStorage.setItem('funsuite_active_job_progress', '0');
       navigate('#/progress');
     } catch (err: unknown) {
       setUploadError(err instanceof Error ? err.message : 'Failed to trigger pipeline execution on backend.');

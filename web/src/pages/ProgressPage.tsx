@@ -263,8 +263,16 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     DEFAULT_TOOLS.map((t) => ({ ...t, status: 'pending', duration: undefined, logSnippet: undefined }))
   );
   const [activeStepIndex, setActiveStepIndex] = useState<number>(1);
-  const [progressPercent, setProgressPercent] = useState<number>(0);
-  const [jobStatus, setJobStatus] = useState<string>('idle');
+  const [progressPercent, setProgressPercent] = useState<number>(() => {
+    const saved = sessionStorage.getItem('funsuite_active_job_progress');
+    return saved ? Number(saved) : 0;
+  });
+  const [jobStatus, setJobStatus] = useState<string>(() => {
+    return (
+      sessionStorage.getItem('funsuite_active_job_status') ||
+      (sessionStorage.getItem('funsuite_active_job_id') ? 'running' : 'idle')
+    );
+  });
   const [logLines, setLogLines] = useState<string[]>([]);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [isStopping, setIsStopping] = useState<boolean>(false);
@@ -274,6 +282,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
   const consoleRef = useRef<HTMLDivElement>(null);
   const logOffsetRef = useRef<number>(0);
+  const completedHandledRef = useRef<boolean>(false);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Poll Backend REST API for live job telemetry
   useEffect(() => {
@@ -288,8 +298,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           const job = statusRes.job;
           setActiveJob(job);
           setJobStatus(job.status);
+          sessionStorage.setItem('funsuite_active_job_status', job.status);
           setActiveStepIndex(job.current_step || 1);
           setProgressPercent(job.progress_percent || 0);
+          sessionStorage.setItem('funsuite_active_job_progress', String(job.progress_percent || 0));
 
           if (job.tools && job.tools.length > 0) {
             setTools(job.tools);
@@ -302,14 +314,34 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             logOffsetRef.current = logsRes.offset;
           }
 
-          // Show completion alert when execution ends
+          // Show completion alert when execution ends (safely triggered once per job)
           if (job.status === 'completed') {
-            if (!hasAlerted) {
+            const alertKey = `funsuite_job_alerted_${job.id}`;
+            const alreadyAlerted = sessionStorage.getItem(alertKey) === 'true';
+
+            if (!completedHandledRef.current && !alreadyAlerted) {
+              completedHandledRef.current = true;
+              sessionStorage.setItem(alertKey, 'true');
               setShowCompletionAlert(true);
               setHasAlerted(true);
+            } else {
+              completedHandledRef.current = true;
             }
+
             if (job.sample_name) {
-              loadSampleById(job.sample_name).catch(() => {});
+              // Silently preload in background so dataset is ready when user clicks Explore Results
+              loadSampleById(job.sample_name, { silent: true }).catch(() => {});
+            }
+
+            // Stop polling once the job is completed
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+          } else if (job.status === 'failed' || job.status === 'cancelled') {
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
             }
           }
         } else {
@@ -324,13 +356,16 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     };
 
     fetchTelemetry();
-    const interval = setInterval(fetchTelemetry, 1500);
+    pollIntervalRef.current = setInterval(fetchTelemetry, 1500);
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
     };
-  }, [activeJobId, hasAlerted, loadSampleById, navigate]);
+  }, [activeJobId, loadSampleById, navigate]);
 
   // Autoscroll terminal
   useEffect(() => {
@@ -345,6 +380,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     try {
       await stopPipeline(activeJob.id);
       setJobStatus('cancelled');
+      sessionStorage.setItem('funsuite_active_job_status', 'cancelled');
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
     } finally {
       setIsStopping(false);
     }
