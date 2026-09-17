@@ -325,6 +325,43 @@ class TestServerEndpoints:
             data = json.loads(resp.read().decode("utf-8"))
             assert any("Step 1 started" in l for l in data["lines"])
 
+    def test_pipeline_start_endpoint(self, server, tmp_path, monkeypatch):
+        base_url, upload_dir, jm, results_dir = server
+        staged_dir = upload_dir / "staged_sample"
+        staged_dir.mkdir(parents=True)
+        (staged_dir / "sample.gbk").write_text("dummy")
+
+        launched_kwargs = {}
+        def mock_launch(**kwargs):
+            launched_kwargs.update(kwargs)
+            return "job-test-123"
+
+        monkeypatch.setattr("funsuite_bgc_np.server.app.launch_pipeline_async", mock_launch)
+
+        payload = {
+            "sample_name": "SampleStartTest",
+            "input_folder": str(staged_dir),
+            "tools": "antismash,starfish",
+            "cpus": 4,
+        }
+        req = urllib.request.Request(
+            f"{base_url}/api/pipeline/start",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            assert data["success"] is True
+            assert data["job_id"] == "job-test-123"
+            assert data["sample_name"] == "SampleStartTest"
+
+        assert launched_kwargs["sample_name"] == "SampleStartTest"
+        assert launched_kwargs["input_folder"] == staged_dir.resolve()
+        assert launched_kwargs["skip_corefinder"] is True
+        assert launched_kwargs["skip_bigscape"] is True
+
     def test_matplotlib_thread_safety(self):
         """Verify that matplotlib uses the headless Agg backend in background threads without NSWindow GUI errors."""
         import matplotlib

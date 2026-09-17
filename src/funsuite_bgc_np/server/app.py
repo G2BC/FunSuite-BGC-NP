@@ -321,6 +321,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         sample_name = data.get("sample_name")
+        input_folder = data.get("input_folder")
         tools = data.get("tools", "antismash")
         tool_set = set(t.strip().lower() for t in tools.split(",")) if isinstance(tools, str) else set(tools)
         cpus = int(data.get("cpus", 8))
