@@ -308,6 +308,29 @@ class TestServerEndpoints:
             assert data["detected_format"] == "GenBank"
             assert "Aspergillus_niger.gbk" in data["files"]
 
+    def test_upload_strips_sequence_suffix_and_sets_clean_sample_name(self, server):
+        base_url, upload_dir, _, _ = server
+        boundary = "----WebKitFormBoundaryTestSeq789"
+        gbk_content = b"LOCUS       test_locus 100 bp DNA linear BCT 01-JAN-2026\n//\n"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="NC_007194.1_sequence.gbk"\r\n'
+            f"Content-Type: application/octet-stream\r\n\r\n"
+        ).encode("utf-8") + gbk_content + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+        req = urllib.request.Request(
+            f"{base_url}/api/upload",
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            assert data["success"] is True
+            # Ensures NC_007194.1_sequence.gbk automatically resolves to clean sample NC_007194.1
+            assert data["sample_name"] == "NC_007194.1"
+
     def test_pipeline_status_and_logs(self, server):
         base_url, _, jm, _ = server
         job = jm.create_job("job-live", "TestLive", "/in", "/out")
@@ -496,5 +519,46 @@ class TestEnrichmentAndEmptyServe:
         assert "bioactivity_properties" in bgc
         assert bgc["bioactivity_properties"]["molecular_weight"] == 342.1
         assert bgc["bioactivity_properties"]["antibacterial_score"] == 0.85
+
+    def test_discover_bgcs_honors_explicit_sample_name(self, tmp_path, monkeypatch):
+        """Verify discover_bgcs creates output folders under explicit sample_name when provided."""
+        from funsuite_bgc_np.mining import AntiSMASHTool, discover_bgcs
+
+        input_dir = tmp_path / "uploads" / "NC_007194.1_sequence"
+        input_dir.mkdir(parents=True)
+        (input_dir / "sample.gbk").write_text("LOCUS test 100 bp DNA linear\n//\n")
+
+        results_dir = tmp_path / "results"
+        results_dir.mkdir(parents=True)
+
+        def mock_run(self_tool, genome, output_dir, **kwargs):
+            out_p = Path(output_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            return out_p
+
+        monkeypatch.setattr(AntiSMASHTool, "run", mock_run)
+
+        consolidated_calls = []
+        def mock_consolidate(sample_dir, **kwargs):
+            consolidated_calls.append(Path(sample_dir))
+            cons_dir = Path(sample_dir) / "consolidated"
+            cons_dir.mkdir(parents=True, exist_ok=True)
+            (cons_dir / "fungi_bgc_consolidated.json").write_text('{"sample_id": "NC_007194.1", "bgcs": []}')
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", mock_consolidate)
+
+        discover_bgcs(
+            [str(input_dir)],
+            output_dir=results_dir,
+            tools="antismash",
+            sample_name="NC_007194.1",
+            consolidate=True,
+        )
+
+        assert (results_dir / "NC_007194.1").is_dir()
+        assert (results_dir / "NC_007194.1" / "antismash").is_dir()
+        assert not (results_dir / "NC_007194.1_sequence").exists()
+        assert len(consolidated_calls) == 1
+        assert consolidated_calls[0].name == "NC_007194.1"
 
 

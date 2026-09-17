@@ -302,6 +302,7 @@ def run_pipeline_worker(
             tools=tools,
             reporter=reporter,
             consolidate=True,
+            sample_name=sample_name,
             skip_corefinder=skip_corefinder,
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
@@ -314,11 +315,28 @@ def run_pipeline_worker(
 
         consolidated_json = sample_out_dir / "consolidated" / "fungi_bgc_consolidated.json"
         if not consolidated_json.is_file():
-            fallback = sample_out_dir / "fungi_bgc_consolidated.json"
-            if fallback.is_file():
-                consolidated_json = fallback
+            candidates = [
+                sample_out_dir / "fungi_bgc_consolidated.json",
+                out_root / extract_sample_name(input_p) / "consolidated" / "fungi_bgc_consolidated.json",
+                out_root / extract_sample_name(input_p) / "fungi_bgc_consolidated.json",
+                out_root / f"{sample_name}_sequence" / "consolidated" / "fungi_bgc_consolidated.json",
+            ]
+            for fc in candidates:
+                if fc.is_file():
+                    consolidated_json = fc
+                    sample_out_dir = fc.parent.parent if fc.parent.name == "consolidated" else fc.parent
+                    break
             else:
-                raise FileNotFoundError(f"Consolidated dataset not produced at {consolidated_json}")
+                fresh_matches = list(out_root.glob("*/consolidated/fungi_bgc_consolidated.json"))
+                if fresh_matches:
+                    fresh_matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+                    consolidated_json = fresh_matches[0]
+                    sample_out_dir = consolidated_json.parent.parent
+                else:
+                    raise FileNotFoundError(f"Consolidated dataset not produced at {consolidated_json}")
+
+        if job and sample_out_dir.name != job.sample_name:
+            job.sample_name = sample_out_dir.name
 
         # Mark Step 1 tools as completed or bypassed
         for t in ["antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc"]:

@@ -438,6 +438,7 @@ def discover_bgcs(
     tools: list[str] | str | None = None,
     reporter: PipelineReporter | None = None,
     consolidate: bool = True,
+    sample_name: str | None = None,
     **kwargs: Any,
 ) -> list[Path] | dict[str, list[Path]]:
     """Run Step 1 BGC mining tools for a collection of genome folders.
@@ -511,16 +512,20 @@ def discover_bgcs(
     for tool in tool_objects:
         for genome in genomes:
             tool_counter += 1
-            sample_name = extract_sample_name(genome)
+            s_name = (
+                sample_name
+                if (sample_name and len(genomes) == 1)
+                else extract_sample_name(genome)
+            )
             display_name = (
-                f"{tool.name.upper()} ({sample_name})"
+                f"{tool.name.upper()} ({s_name})"
                 if len(genomes) > 1 or len(tool_objects) > 1
                 else tool.name.upper()
             )
 
             # Sample-centric output directory: <output_root>/<sample>/<tool>
             sample_root = (
-                output_path if output_path.name == sample_name else output_path / sample_name
+                output_path if output_path.name == s_name else output_path / s_name
             )
             tool_out = sample_root / tool.name
             tool_out.mkdir(parents=True, exist_ok=True)
@@ -560,9 +565,13 @@ def discover_bgcs(
         from .consolidation import consolidate_sample
 
         for genome in genomes:
-            sample_name = extract_sample_name(genome)
+            s_name = (
+                sample_name
+                if (sample_name and len(genomes) == 1)
+                else extract_sample_name(genome)
+            )
             sample_root = (
-                output_path if output_path.name == sample_name else output_path / sample_name
+                output_path if output_path.name == s_name else output_path / s_name
             )
             if sample_root.is_dir():
                 try:

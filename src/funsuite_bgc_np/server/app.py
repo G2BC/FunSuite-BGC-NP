@@ -257,7 +257,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         base_stem = Path(main_filename).stem
         if base_stem.endswith(".tar"):
             base_stem = Path(base_stem).stem
-        sample_name = extract_sample_name(base_stem)
+        cleaned_stem = base_stem
+        for suffix in ("_sequence", "_genomic", "_assembly", "_contigs", "_scaffolds"):
+            if cleaned_stem.lower().endswith(suffix):
+                cleaned_stem = cleaned_stem[: -len(suffix)]
+                break
+        sample_name = extract_sample_name(cleaned_stem)
 
         staging_dir = self.upload_dir / sample_name
         if staging_dir.exists():
