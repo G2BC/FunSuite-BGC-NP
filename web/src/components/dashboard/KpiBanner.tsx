@@ -116,10 +116,17 @@ export const KpiBanner: React.FC = () => {
             </div>
             {taxonomy.length > 0 && (
               <div
-                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate leading-relaxed pt-0.5"
+                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 leading-relaxed pt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
                 title={taxonomy.join(' > ')}
               >
-                {taxonomy.join(' › ')}
+                {taxonomy.map((rank, idx) => (
+                  <React.Fragment key={idx}>
+                    <span>{rank}</span>
+                    {idx < taxonomy.length - 1 && (
+                      <span className="text-slate-400 dark:text-slate-600 font-sans select-none">›</span>
+                    )}
+                  </React.Fragment>
+                ))}
               </div>
             )}
           </div>
