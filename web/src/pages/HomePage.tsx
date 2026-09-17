@@ -166,34 +166,34 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
-        <div className="relative z-10 p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-stretch">
+        <div className="relative z-10 p-5 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-stretch">
 
           {/* LEFT — Identity + Pipeline steps */}
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
             {/* Identity */}
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-800/80 text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
                 End-to-End Fungal Biosynthetic Discovery Suite
               </div>
 
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
                 FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-emerald-400 to-purple-400">-BGC-NP</span>
               </h1>
 
-              <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+              <p className="text-xs text-slate-300 leading-relaxed max-w-md">
                 Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
               </p>
             </div>
 
             {/* Automated 4-step chain */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {PIPELINE_STEPS.map((st) => {
                 const Icon = st.icon;
                 return (
                   <div
                     key={st.step}
-                    className={`rounded-xl border bg-dark-950/60 p-3 space-y-1.5 ${st.color}`}
+                    className={`rounded-xl border bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-dark-900/80 border border-white/10 text-slate-300">
@@ -202,7 +202,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="text-xs font-bold text-white leading-tight">{st.title}</div>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">{st.desc}</p>
+                    <p className="text-[10px] text-slate-400 leading-snug">{st.desc}</p>
                   </div>
                 );
               })}
@@ -211,7 +211,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
           </div>
 
           {/* RIGHT — Upload zone / staged config / completed runs */}
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             {!stagedInfo ? (
               <>
                 <div
@@ -219,7 +219,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-5 text-center transition-all duration-300 ${
+                  className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-4 text-center transition-all duration-300 ${
                     isDragging
                       ? 'border-cyan-400 bg-cyan-950/30 scale-[1.01] shadow-2xl shadow-cyan-500/20'
                       : 'border-slate-700/80 bg-dark-900/60 hover:border-cyan-500/80 hover:bg-dark-850/80 shadow-xl'
@@ -255,7 +255,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
 
                 {/* Completed runs — below drop zone */}
-                <div className="bg-dark-950/60 border border-slate-800 rounded-2xl p-4 space-y-2.5 flex-1">
+                <div className="bg-dark-950/60 border border-slate-800 rounded-2xl p-3 space-y-2 flex-1">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
                     <Database className="w-3.5 h-3.5 text-cyan-400" />
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">

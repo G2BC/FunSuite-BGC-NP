@@ -3,7 +3,7 @@ import { Dna } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="mt-16 border-t border-slate-200 dark:border-slate-800/80 bg-white/80 dark:bg-dark-950/80 py-6 text-xs text-slate-500 dark:text-slate-400">
+    <footer className="mt-4 border-t border-slate-200 dark:border-slate-800/80 bg-white/80 dark:bg-dark-950/80 py-4 text-xs text-slate-500 dark:text-slate-400">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-cyan-600/10 dark:bg-cyan-600/20 border border-cyan-500/30 flex items-center justify-center shadow-xs">
