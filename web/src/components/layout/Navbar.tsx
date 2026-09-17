@@ -23,9 +23,10 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
-  const { report, activeSampleName, selectedBgcId } = useBgcData();
+  const { selectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
 
+  // Core pipeline navigation tabs only
   const navItems = [
     { id: 'home', label: 'Home', icon: Home, path: '#/' },
     { id: 'progress', label: 'Progress', icon: Activity, path: '#/progress' },
@@ -41,30 +42,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
-    { id: 'pipeline', label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },
-    { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
   ];
 
-  // Compute dynamic subtitle based on current route
-  const getSubtitle = () => {
-    if (currentRoute === '#/' || currentRoute === '') return 'End-to-End Fungal Genome Mining & NP Discovery Platform';
-    if (currentRoute === '#/progress') return 'Live Pipeline Execution Runtime & Tool Telemetry Monitor';
-    if (currentRoute === '#/dashboard' || currentRoute === '#/step1') return 'Step 1: BGC Mining Overview & Population Metrics';
-    if (currentRoute === '#/step2' || currentRoute === '#/structures') return 'Step 2: Chemical Structure Prediction, RAIChU Synthesis & RiPPs';
-    if (currentRoute === '#/step3' || currentRoute === '#/classification') return 'Step 3: Chemical Taxonomy & BGC-MAC Attention Ensemble';
-    if (currentRoute === '#/step4' || currentRoute === '#/bioactivity') return 'Step 4: ADMET Drug-Likeness & Fungal Bioactivity Profiling';
-    if (currentRoute === '#/discovery') return 'Unified Natural Products Chemical Space & Molecule Gallery';
-    if (currentRoute === '#/bgcs') return 'BGC Explorer & Multi-Tool Consensus Data Grid';
-    if (currentRoute.startsWith('#/bgcs/')) return 'Genomic Track Canvas & Synteny Inspector';
-    if (currentRoute === '#/gcf-network') return 'BiG-SCAPE Gene Cluster Family Network';
-    if (currentRoute === '#/pipeline') return 'Architecture, Tool Specifications & Scientific DOIs';
-    if (currentRoute === '#/help') return 'Front-End User Guide & Biological Glossary';
-    return 'End-to-End Fungal Biosynthetic Discovery Studio';
-  };
+  const isPipelineActive = currentRoute === '#/pipeline';
+  const isHelpActive = currentRoute === '#/help';
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-xs">
-      {/* LINE 1: Platform Identity */}
+      {/* LINE 1: Brand + top-right utility links */}
       <div className="border-b border-slate-200/80 dark:border-slate-800/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-4">
           {/* Brand Logo & Platform Title */}
@@ -84,22 +69,60 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                   v0.6
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <span>End-to-End Fungal Genome Mining & NP Discovery Platform</span>
+              <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                End-to-End Fungal Genome Mining &amp; NP Discovery Platform
               </p>
             </div>
           </div>
 
-          {/* Subtitle (dynamic, right-aligned) */}
-          <p className="hidden md:block text-xs text-slate-400 dark:text-slate-500 font-medium italic text-right max-w-xs">
-            {getSubtitle()}
-          </p>
+          {/* Top-right: About Pipeline + How to Use + divider + Theme toggle */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => navigate('#/pipeline')}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                isPipelineActive
+                  ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
+              }`}
+              title="About Pipeline"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>About Pipeline</span>
+            </button>
+
+            <button
+              onClick={() => navigate('#/help')}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                isHelpActive
+                  ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
+              }`}
+              title="How to Use"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>How to Use</span>
+            </button>
+
+            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block mx-1" />
+
+            <button
+              onClick={toggleTheme}
+              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-colors shadow-xs cursor-pointer"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label="Toggle Dark/Light Mode"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400 animate-spin-slow" />
+              ) : (
+                <Moon className="w-4 h-4 text-indigo-600" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* LINE 2: Navigation + Theme Toggle */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* Navigation Tabs */}
+      {/* LINE 2: Core pipeline navigation tabs */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <nav className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80 scrollbar-none">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -141,22 +164,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             );
           })}
         </nav>
-
-        {/* Theme Toggle only */}
-        <div className="flex items-center justify-end gap-2 sm:gap-3">
-          <button
-            onClick={toggleTheme}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400 transition-colors shadow-xs cursor-pointer shrink-0"
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            aria-label="Toggle Dark/Light Mode"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-amber-400 animate-spin-slow" />
-            ) : (
-              <Moon className="w-4 h-4 text-indigo-600" />
-            )}
-          </button>
-        </div>
       </div>
     </header>
   );

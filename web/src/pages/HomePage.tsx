@@ -159,9 +159,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-10rem)] flex flex-col gap-6">
+    <div>
       {/* ── MAIN CANVAS: Hero + Upload merged ── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-2xl flex-1">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-2xl">
         {/* Ambient glows */}
         <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
