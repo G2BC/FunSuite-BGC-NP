@@ -6,6 +6,26 @@ export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
   const bgcs = report.bgcs || [];
 
+  // Taxonomy
+  const species =
+    report.organism ||
+    report.species ||
+    (report.metadata?.organism as string) ||
+    (report.metadata?.species as string) ||
+    null;
+
+  const strain =
+    report.strain ||
+    (report.metadata?.strain as string) ||
+    null;
+
+  const taxonomy: string[] =
+    (report.taxonomy && report.taxonomy.length > 0 ? report.taxonomy : null) ||
+    (report.metadata?.taxonomy as string[]) ||
+    [];
+
+  const uniqueScaffolds = Array.from(new Set(bgcs.map((b) => b.scaffold))).length;
+
   // Total BGCs and average size
   const totalBgcs = bgcs.length;
   const avgSizeKb =
@@ -35,7 +55,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'Consolidated BGCs',
       value: totalBgcs.toLocaleString(),
-      subvalue: `Avg size: ${avgSizeKb} kb`,
+      subvalue: `Avg size: ${avgSizeKb} kb · ${uniqueScaffolds} scaffold${uniqueScaffolds !== 1 ? 's' : ''}`,
       icon: Layers,
       color: 'from-cyan-500/20 to-blue-500/20',
       border: 'border-cyan-500/30',
@@ -72,35 +92,91 @@ export const KpiBanner: React.FC = () => {
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {cards.map((card, i) => {
-        const Icon = card.icon;
-        return (
-          <div
-            key={i}
-            className={`relative overflow-hidden rounded-2xl border bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
-              card.border
-            } ${card.highlight ? 'shadow-[0_0_20px_rgba(245,158,11,0.15)] ring-1 ring-amber-500/20' : ''}`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {card.label}
+    <div className="space-y-4">
+      {/* Taxonomy Info Block */}
+      {species && (
+        <div className="relative group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+          {/* Species & strain */}
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+              Organism
+            </div>
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <span className="text-base font-bold italic text-slate-900 dark:text-white tracking-tight">
+                {species}
               </span>
-              <div
-                className={`w-9 h-9 rounded-xl bg-gradient-to-br ${card.color} flex items-center justify-center border border-slate-200 dark:border-white/10`}
-              >
-                <Icon className={`w-4 h-4 ${card.text}`} />
+              {strain && (
+                <span className="text-sm text-slate-500 dark:text-slate-400 font-mono">{strain}</span>
+              )}
+              {report.tax_id && (
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950/50 text-cyan-400 border border-cyan-800/60">
+                  NCBI:{report.tax_id}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Taxonomy breadcrumb */}
+          {taxonomy.length > 0 && (
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+                Taxonomy
+              </div>
+              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate leading-relaxed" title={taxonomy.join(' > ')}>
+                {taxonomy.join(' › ')}
               </div>
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
-                {card.value}
-              </span>
+          )}
+
+          {/* Quick counters */}
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="text-center">
+              <div className="text-xl font-black font-mono text-cyan-600 dark:text-cyan-400">{totalBgcs}</div>
+              <div className="text-[10px] text-slate-500 font-medium">BGCs</div>
+              <div className="text-[10px] text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">{card.subvalue}</div>
+            {starshipCount > 0 && (
+              <div className="text-center">
+                <div className="text-xl font-black font-mono text-amber-500 dark:text-amber-300">{starshipCount}</div>
+                <div className="text-[10px] text-slate-500 font-medium">Starship</div>
+                <div className="text-[10px] text-slate-400 font-mono">linked BGCs</div>
+              </div>
+            )}
           </div>
-        );
-      })}
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {cards.map((card, i) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={i}
+              className={`relative overflow-hidden rounded-2xl border bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
+                card.border
+              } ${card.highlight ? 'shadow-[0_0_20px_rgba(245,158,11,0.15)] ring-1 ring-amber-500/20' : ''}`}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {card.label}
+                </span>
+                <div
+                  className={`w-9 h-9 rounded-xl bg-gradient-to-br ${card.color} flex items-center justify-center border border-slate-200 dark:border-white/10`}
+                >
+                  <Icon className={`w-4 h-4 ${card.text}`} />
+                </div>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+                  {card.value}
+                </span>
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">{card.subvalue}</div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
