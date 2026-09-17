@@ -35,11 +35,10 @@ const ALLOWED_STEP1_EXTENSIONS = [
   '.tgz',
 ];
 
-const isAllowedStep1 = (filename: string): boolean => {
-  const fn = filename.toLowerCase();
-  if (fn.endsWith('.tar.gz') || fn.endsWith('.tgz')) return true;
-  return ALLOWED_STEP1_EXTENSIONS.some((ext) => fn.endsWith(ext));
-};
+function isAllowedStep1(filename: string): boolean {
+  const lower = filename.toLowerCase();
+  return ALLOWED_STEP1_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
 
 const PIPELINE_STEPS = [
   {
@@ -72,6 +71,66 @@ const PIPELINE_STEPS = [
   },
 ];
 
+interface Step1ToolDef {
+  id: string;
+  name: string;
+  badge: string;
+  desc: string;
+  disabled?: boolean;
+}
+
+const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
+  {
+    id: 'antismash',
+    name: 'antiSMASH 8.0',
+    badge: 'Core Engine (Mandatory)',
+    desc: 'Profile HMM secondary metabolite cluster detection & core enzyme rule engine.',
+    disabled: true,
+  },
+  {
+    id: 'starfish',
+    name: 'Starfish',
+    badge: 'Mobilome / HGT',
+    desc: 'Mining giant mobile Starship elements and mobilized fungal BGC cargo.',
+  },
+  {
+    id: 'funbgcex',
+    name: 'funbgcex',
+    badge: 'Domain-Less',
+    desc: 'Non-canonical enzyme motif detection for atypical biosynthetic clusters.',
+  },
+  {
+    id: 'icsbgc',
+    name: 'icsBGC',
+    badge: 'Isocyanide Synthases',
+    desc: 'Promoter-motif & synteny-anchored pipeline purpose-built for isocyanide synthases.',
+  },
+  {
+    id: 'fbgm',
+    name: 'f-BGM',
+    badge: 'Deep Learning',
+    desc: 'Deep learning protein representations (ESM-2) for fungal genome window mining.',
+  },
+  {
+    id: 'corefinder',
+    name: 'CoreFinder',
+    badge: 'Transformer / RoBERTa',
+    desc: 'Language model token classifier predicting core biosynthetic enzymes.',
+  },
+  {
+    id: 'toucan',
+    name: 'TOUCAN',
+    badge: 'Supervised ML',
+    desc: 'Multi-layer perceptron scanning Pfam domain co-occurrence windows.',
+  },
+  {
+    id: 'cassis',
+    name: 'CASSIS & SMIPS',
+    badge: 'Boundary Delimiter',
+    desc: 'Shared promoter regulatory motifs and precise cluster boundary delimitation.',
+  },
+];
+
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const { loadSampleById, availableSamples } = useBgcData();
 
@@ -81,8 +140,17 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const [isLaunching, setIsLaunching] = useState(false);
   const [stagedInfo, setStagedInfo] = useState<StagedUploadResult | null>(null);
   const [sampleName, setSampleName] = useState<string>('');
-  const [selectedTools, setSelectedTools] = useState<string>('antismash,corefinder');
   const [cpus, setCpus] = useState<number>(8);
+  const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
+    antismash: true,
+    starfish: true,
+    funbgcex: true,
+    icsbgc: true,
+    fbgm: false,
+    corefinder: false,
+    toucan: false,
+    cassis: false,
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -143,10 +211,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     setUploadError(null);
     try {
       const finalSampleName = sampleName.trim() || stagedInfo.sample_name;
+      const activeToolsList = Object.entries(selectedTools)
+        .filter(([_, active]) => active)
+        .map(([id]) => id);
+
       const res = await startPipeline({
         sample_name: finalSampleName,
         input_folder: stagedInfo.staging_dir,
-        tools: selectedTools,
+        tools: activeToolsList.join(','),
         cpus: cpus,
       });
       sessionStorage.setItem('funsuite_active_job_id', res.job_id);
@@ -160,60 +232,59 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   return (
     <div>
-      {/* ── MAIN CANVAS: Hero + Upload merged ── */}
+      {/* ── MAIN CANVAS ── */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-2xl">
         {/* Ambient glows */}
         <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
-        <div className="relative z-10 p-5 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-stretch">
+        <div className="relative z-10 p-5 sm:p-6 lg:p-8">
+          {!stagedInfo ? (
+            /* 2-COLUMN VIEW: HERO / STEPS + UPLOAD DROPZONE / COMPLETED RUNS */
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-stretch">
+              {/* LEFT — Identity + Pipeline steps */}
+              <div className="flex flex-col gap-4">
+                {/* Identity */}
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-800/80 text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                    End-to-End Fungal Biosynthetic Discovery Suite
+                  </div>
 
-          {/* LEFT — Identity + Pipeline steps */}
-          <div className="flex flex-col gap-4">
-            {/* Identity */}
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-800/80 text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                End-to-End Fungal Biosynthetic Discovery Suite
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                    FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-emerald-400 to-purple-400">-BGC-NP</span>
+                  </h1>
+
+                  <p className="text-xs text-slate-300 leading-relaxed max-w-md">
+                    Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
+                  </p>
+                </div>
+
+                {/* Automated 4-step chain */}
+                <div className="grid grid-cols-2 gap-2">
+                  {PIPELINE_STEPS.map((st) => {
+                    const Icon = st.icon;
+                    return (
+                      <div
+                        key={st.step}
+                        className={`rounded-xl border bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-dark-900/80 border border-white/10 text-slate-300">
+                            {st.step}
+                          </span>
+                          <Icon className="w-3.5 h-3.5" />
+                        </div>
+                        <div className="text-xs font-bold text-white leading-tight">{st.title}</div>
+                        <p className="text-[10px] text-slate-400 leading-snug">{st.desc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-emerald-400 to-purple-400">-BGC-NP</span>
-              </h1>
-
-              <p className="text-xs text-slate-300 leading-relaxed max-w-md">
-                Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
-              </p>
-            </div>
-
-            {/* Automated 4-step chain */}
-            <div className="grid grid-cols-2 gap-2">
-              {PIPELINE_STEPS.map((st) => {
-                const Icon = st.icon;
-                return (
-                  <div
-                    key={st.step}
-                    className={`rounded-xl border bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-dark-900/80 border border-white/10 text-slate-300">
-                        {st.step}
-                      </span>
-                      <Icon className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="text-xs font-bold text-white leading-tight">{st.title}</div>
-                    <p className="text-[10px] text-slate-400 leading-snug">{st.desc}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-          </div>
-
-          {/* RIGHT — Upload zone / staged config / completed runs */}
-          <div className="flex flex-col gap-3">
-            {!stagedInfo ? (
-              <>
+              {/* RIGHT — Upload zone + completed runs */}
+              <div className="flex flex-col gap-3">
                 <div
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
@@ -291,121 +362,220 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     </div>
                   )}
                 </div>
-              </>
-            ) : (
-              /* STAGED GENOME CONFIGURATION CARD */
-              <div className="bg-dark-900/90 border-2 border-cyan-500/50 rounded-2xl p-5 shadow-2xl shadow-cyan-500/10 space-y-5">
-                {/* File header */}
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
-                      {stagedInfo.filename.endsWith('.zip') ? <Archive className="w-5 h-5" /> : <Dna className="w-5 h-5" />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">{stagedInfo.filename}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 border border-cyan-800 text-cyan-300">
-                          {stagedInfo.detected_format}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 font-mono">
-                        {(stagedInfo.size_bytes / (1024 * 1024)).toFixed(2)} MB &bull; {stagedInfo.files.length} file(s)
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setStagedInfo(null)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-800 text-xs font-medium transition cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Replace
-                  </button>
-                </div>
-
-                {/* Parameters */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300">Sample ID</label>
-                    <input
-                      type="text"
-                      value={sampleName}
-                      onChange={(e) => setSampleName(e.target.value)}
-                      className="w-full bg-dark-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-cyan-300 focus:outline-hidden focus:border-cyan-500"
-                      placeholder="e.g. Penicillium_ucsense_S1"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                      <Sliders className="w-3 h-3 text-emerald-400" /> Mining Suite
-                    </label>
-                    <select
-                      value={selectedTools}
-                      onChange={(e) => setSelectedTools(e.target.value)}
-                      className="w-full bg-dark-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer"
-                    >
-                      <option value="antismash,corefinder">antiSMASH + CoreFinder (Recommended)</option>
-                      <option value="all">All 8 Mining Tools (Ensemble)</option>
-                      <option value="antismash">antiSMASH only (Fast)</option>
-                      <option value="antismash,fbgm,corefinder,cassis,starfish">Deep Mining (f-BGM + CASSIS)</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                        <Cpu className="w-3 h-3 text-purple-400" /> CPU Threads
-                      </label>
-                      <span className="text-xs font-mono font-bold text-cyan-400">{cpus}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={32}
-                      step={1}
-                      value={cpus}
-                      onChange={(e) => setCpus(Number(e.target.value))}
-                      className="w-full accent-cyan-400 cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                {/* Launch */}
-                <div className="flex items-center justify-between gap-4 bg-dark-950/60 p-3 rounded-xl border border-slate-800">
-                  <div className="flex items-center gap-2 text-xs text-slate-300">
-                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Ready to execute <strong className="text-white">Steps 1 → 4</strong> sequentially
-                  </div>
-                  <button
-                    onClick={handleStartPipeline}
-                    disabled={isLaunching}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-xs shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                  >
-                    {isLaunching ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                        Initializing…
-                      </>
+              </div>
+            </div>
+          ) : (
+            /* WHOLE CANVAS VIEW: PIPELINE CONFIGURATION SCREEN */
+            <div className="space-y-6 animate-in fade-in duration-200">
+              {/* Top Banner: Staged File Overview & Replace Action */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600/20 to-purple-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-lg shadow-cyan-500/10">
+                    {stagedInfo.filename.endsWith('.zip') || stagedInfo.filename.endsWith('.tar.gz') ? (
+                      <Archive className="w-5 h-5" />
                     ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-slate-950" />
-                        Start Pipeline (Steps 1–4) →
-                      </>
+                      <Dna className="w-5 h-5" />
                     )}
-                  </button>
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white font-mono">{stagedInfo.filename}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-950 border border-cyan-800 text-cyan-300">
+                        {stagedInfo.detected_format}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 font-mono mt-0.5">
+                      {(stagedInfo.size_bytes / (1024 * 1024)).toFixed(2)} MB &bull; {stagedInfo.files.length} sequence file(s) staged
+                    </p>
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {/* Error alert */}
-            {uploadError && (
-              <div className="p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl flex items-start gap-3 text-rose-300 text-xs">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
-                <div>
-                  <div className="font-bold text-rose-200 mb-1">Validation Notice</div>
-                  <p className="leading-relaxed">{uploadError}</p>
+                <button
+                  onClick={() => setStagedInfo(null)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-dark-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Replace Input Genome</span>
+                </button>
+              </div>
+
+              {/* Parameters Row */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-dark-950/50 p-4 rounded-2xl border border-slate-800">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-200">
+                    Sample Identifier
+                  </label>
+                  <input
+                    type="text"
+                    value={sampleName}
+                    onChange={(e) => setSampleName(e.target.value)}
+                    className="w-full bg-dark-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-300 focus:outline-hidden focus:border-cyan-500 transition"
+                    placeholder="e.g. Penicillium_ucsense_S1"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Sample name for results hierarchy, consolidated reports, and output directory structure.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5 text-purple-400" /> Parallel CPU Threads
+                    </label>
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-950/70 border border-purple-800 text-purple-300">
+                      {cpus} Threads
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={32}
+                    step={1}
+                    value={cpus}
+                    onChange={(e) => setCpus(Number(e.target.value))}
+                    className="w-full accent-cyan-400 cursor-pointer mt-2"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Allocated cores for parallel HMM profiling, RiPP search, and machine learning inferences.
+                  </p>
                 </div>
               </div>
-            )}
-          </div>
+
+              {/* Step 1 Mining Tool Selection (Checkboxes) */}
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Sliders className="w-4 h-4 text-emerald-400" />
+                      Step 1: BGC Mining Engines
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Select mining engines to execute. comBGC merges consensus coordinates across all active tools.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedTools({
+                          antismash: true,
+                          starfish: true,
+                          funbgcex: true,
+                          icsbgc: true,
+                          fbgm: false,
+                          corefinder: false,
+                          toucan: false,
+                          cassis: false,
+                        })
+                      }
+                      className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition underline cursor-pointer"
+                    >
+                      Defaults
+                    </button>
+                    <span className="text-slate-600">&bull;</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedTools({
+                          antismash: true,
+                          starfish: true,
+                          funbgcex: true,
+                          icsbgc: true,
+                          fbgm: true,
+                          corefinder: true,
+                          toucan: true,
+                          cassis: true,
+                        })
+                      }
+                      className="text-[11px] font-mono text-slate-400 hover:text-slate-200 transition underline cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {STEP1_TOOL_DEFINITIONS.map((tool) => {
+                    const isChecked = !!selectedTools[tool.id];
+                    return (
+                      <label
+                        key={tool.id}
+                        className={`relative flex items-start gap-3 p-3.5 rounded-2xl border transition-all select-none ${
+                          isChecked
+                            ? 'bg-cyan-950/25 border-cyan-500/50 shadow-md shadow-cyan-500/5'
+                            : 'bg-dark-950/40 border-slate-800 hover:border-slate-700 hover:bg-dark-900/50'
+                        } ${tool.disabled ? 'cursor-default' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={tool.disabled}
+                          onChange={(e) => {
+                            if (!tool.disabled) {
+                              setSelectedTools((prev) => ({
+                                ...prev,
+                                [tool.id]: e.target.checked,
+                              }));
+                            }
+                          }}
+                          className="mt-0.5 w-4 h-4 rounded border-slate-700 text-cyan-500 focus:ring-cyan-500 focus:ring-offset-dark-900 accent-cyan-400 disabled:cursor-not-allowed"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                            <span className="text-xs font-bold text-white leading-none">{tool.name}</span>
+                            <span
+                              className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                tool.disabled
+                                  ? 'bg-cyan-950 text-cyan-300 border-cyan-800'
+                                  : isChecked
+                                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                                  : 'bg-dark-900 text-slate-400 border-slate-800'
+                              }`}
+                            >
+                              {tool.badge}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-snug">{tool.desc}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Bottom Launch Bar */}
+              <div className="flex items-center justify-end pt-3 border-t border-slate-800">
+                <button
+                  onClick={handleStartPipeline}
+                  disabled={isLaunching}
+                  className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {isLaunching ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                      Initializing…
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-slate-950" />
+                      Start Pipeline
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Error alert */}
+          {uploadError && (
+            <div className="mt-4 p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl flex items-start gap-3 text-rose-300 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+              <div>
+                <div className="font-bold text-rose-200 mb-1">Validation Notice</div>
+                <p className="leading-relaxed">{uploadError}</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

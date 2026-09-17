@@ -105,6 +105,16 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     logSnippet: '[Starfish] Discovered 4 Starship giant mobile elements; 3 BGCs mobilized as cargo.',
   },
   {
+    id: 'icsbgc',
+    name: 'icsBGC (Isocyanide Synthases)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '28s',
+    outputArtifact: 'icsbgc/icsbgc_predictions.tsv',
+    logSnippet: '[icsBGC] Discovered PF05141 isocyanide synthase promoter motifs and boundaries.',
+  },
+  {
     id: 'combgc',
     name: 'comBGC Consensus Merger',
     step: 1,

@@ -76,7 +76,8 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 20
+        assert len(job.tools) == 21
+        assert "icsbgc" in job.tools
 
         # Start job
         jm.start_job("test-job-01")

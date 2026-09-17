@@ -486,6 +486,8 @@ def discover_bgcs(
         ]
     elif tools is not None:
         raw_requested = [t.strip() for t in tools.split(",")] if isinstance(tools, str) else list(tools)
+        # Normalize iscbgc alias to icsbgc
+        raw_requested = ["icsbgc" if t.lower() == "iscbgc" else t for t in raw_requested]
         if "corefinder" in raw_requested:
             if reporter:
                 reporter.initialization(

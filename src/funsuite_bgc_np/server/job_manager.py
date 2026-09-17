@@ -18,6 +18,7 @@ ALL_PIPELINE_TOOLS = [
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "cassis", "name": "CASSIS & SMIPS", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "starfish", "name": "Starfish (Mobilome/HGT)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "icsbgc", "name": "icsBGC (Isocyanide Synthases)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "combgc", "name": "comBGC Consensus Merger", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2

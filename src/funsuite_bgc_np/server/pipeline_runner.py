@@ -53,6 +53,8 @@ class JobPipelineReporter(PipelineReporter):
             return "cassis"
         if "starfish" in n:
             return "starfish"
+        if "ics" in n or "isc" in n or "isocyanide" in n:
+            return "icsbgc"
         if "combgc" in n or "consolidation" in n:
             return "combgc"
         if "bigscape" in n:
