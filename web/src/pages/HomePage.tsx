@@ -112,12 +112,6 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Deep learning protein representations (ESM-2) for fungal genome window mining.',
   },
   {
-    id: 'corefinder',
-    name: 'CoreFinder',
-    badge: 'Transformer / RoBERTa',
-    desc: 'Language model token classifier predicting core biosynthetic enzymes.',
-  },
-  {
     id: 'toucan',
     name: 'TOUCAN',
     badge: 'Supervised ML',
@@ -128,6 +122,18 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     name: 'CASSIS & SMIPS',
     badge: 'Boundary Delimiter',
     desc: 'Shared promoter regulatory motifs and precise cluster boundary delimitation.',
+  },
+  {
+    id: 'bigscape',
+    name: 'BiG-SCAPE 2.0',
+    badge: 'GCF Networks',
+    desc: 'Gene Cluster Family networking, similarity matrix computation & BGC clustering.',
+  },
+  {
+    id: 'corefinder',
+    name: 'CoreFinder',
+    badge: 'Transformer / RoBERTa (Optional)',
+    desc: 'Language model token classifier predicting core biosynthetic enzymes (post-consolidation).',
   },
 ];
 
@@ -147,9 +153,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     funbgcex: true,
     icsbgc: true,
     fbgm: false,
-    corefinder: false,
     toucan: false,
     cassis: false,
+    bigscape: false,
+    corefinder: false,
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -463,9 +470,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: false,
-                          corefinder: false,
                           toucan: false,
                           cassis: false,
+                          bigscape: false,
+                          corefinder: false,
                         })
                       }
                       className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition underline cursor-pointer"
@@ -482,9 +490,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
-                          corefinder: true,
                           toucan: true,
                           cassis: true,
+                          bigscape: true,
+                          corefinder: true,
                         })
                       }
                       className="text-[11px] font-mono text-slate-400 hover:text-slate-200 transition underline cursor-pointer"

@@ -13,7 +13,6 @@ ALL_PIPELINE_TOOLS = [
     # Step 1
     {"id": "antismash", "name": "antiSMASH 8.0", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "toucan", "name": "TOUCAN (Supervised ML)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "cassis", "name": "CASSIS & SMIPS", "step": 1, "stageName": "Step 1: BGC Mining"},
@@ -21,6 +20,7 @@ ALL_PIPELINE_TOOLS = [
     {"id": "icsbgc", "name": "icsBGC (Isocyanide Synthases)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "combgc", "name": "comBGC Consensus Merger", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2
     {"id": "tractability", "name": "Tractability Gate", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "maspr", "name": "MASPR (ESM-2 A-Domains)", "step": 2, "stageName": "Step 2: Structure Prediction"},

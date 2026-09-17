@@ -125,6 +125,17 @@ class TestJobManager:
         assert job.status == "cancelled"
         assert job.cancel_requested is True
 
+    def test_tool_order_corefinder_after_bigscape(self, tmp_path):
+        """Verify that CoreFinder is ordered after BiG-SCAPE in the pipeline tool sequence."""
+        jm = JobManager()
+        job = jm.create_job("job-order", "SampleOrder", str(tmp_path), str(tmp_path))
+        tool_ids = [t["id"] for t in job.to_dict()["tools"]]
+        assert "bigscape" in tool_ids
+        assert "corefinder" in tool_ids
+        bigscape_idx = tool_ids.index("bigscape")
+        corefinder_idx = tool_ids.index("corefinder")
+        assert corefinder_idx == bigscape_idx + 1, "CoreFinder must immediately follow BiG-SCAPE"
+
 
 def get_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:

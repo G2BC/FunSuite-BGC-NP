@@ -257,7 +257,7 @@ def run_pipeline_worker(
     output_root: str | Path = "results",
     tools: str = "antismash",
     cpus: int = 8,
-    skip_corefinder: bool = False,
+    skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     job_manager: JobManager = global_job_manager,
@@ -319,6 +319,23 @@ def run_pipeline_worker(
                 consolidated_json = fallback
             else:
                 raise FileNotFoundError(f"Consolidated dataset not produced at {consolidated_json}")
+
+        # Mark Step 1 tools as completed or bypassed
+        for t in ["antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc"]:
+            if t in tool_list:
+                job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
+            else:
+                job_manager.update_tool_status(job_id, t, "bypassed", f"{t} not selected")
+
+        if skip_bigscape:
+            job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
+        else:
+            job_manager.update_tool_status(job_id, "bigscape", "completed", "BiG-SCAPE GCF networking completed")
+
+        if skip_corefinder:
+            job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
+        else:
+            job_manager.update_tool_status(job_id, "corefinder", "completed", "Tagged core biosynthetic enzymes across consolidated BGCs")
 
         job_manager.update_tool_status(
             job_id, "combgc", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)
@@ -475,7 +492,7 @@ def launch_pipeline_async(
     output_root: str | Path = "results",
     tools: str = "antismash",
     cpus: int = 8,
-    skip_corefinder: bool = False,
+    skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     job_manager: JobManager = global_job_manager,

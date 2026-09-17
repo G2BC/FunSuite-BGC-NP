@@ -321,11 +321,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         sample_name = data.get("sample_name")
-        input_folder = data.get("input_folder")
         tools = data.get("tools", "antismash")
+        tool_set = set(t.strip().lower() for t in tools.split(",")) if isinstance(tools, str) else set(tools)
         cpus = int(data.get("cpus", 8))
-        skip_corefinder = bool(data.get("skip_corefinder", False))
-        skip_bigscape = bool(data.get("skip_bigscape", False))
+        if "skip_corefinder" in data:
+            skip_corefinder = bool(data["skip_corefinder"])
+        elif "run_corefinder" in data:
+            skip_corefinder = not bool(data["run_corefinder"])
+        else:
+            skip_corefinder = "corefinder" not in tool_set
+
+        if "skip_bigscape" in data:
+            skip_bigscape = bool(data["skip_bigscape"])
+        elif "run_bigscape" in data:
+            skip_bigscape = not bool(data["run_bigscape"])
+        else:
+            skip_bigscape = "bigscape" not in tool_set
+
         skip_mibig_blast = bool(data.get("skip_mibig_blast", False))
 
         if not sample_name or not input_folder:

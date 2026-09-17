@@ -478,9 +478,10 @@ def discover_bgcs(
     except ImportError:
         pass
 
+    corefinder_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
         # Initial pre-consolidation mining runs cluster detection tools;
-        # CoreFinder runs post-consolidation across all consolidated BGCs.
+        # CoreFinder is an optional post-consolidation token classifier (not run by default).
         requested_tools = [
             t.name for t in registry.list_tools(step=1) if t.name != "corefinder"
         ]
@@ -489,10 +490,11 @@ def discover_bgcs(
         # Normalize iscbgc alias to icsbgc
         raw_requested = ["icsbgc" if t.lower() == "iscbgc" else t for t in raw_requested]
         if "corefinder" in raw_requested:
+            corefinder_requested = True
             if reporter:
                 reporter.initialization(
-                    "Notice: CoreFinder is a post-consolidation token classifier, not an initial mining tool. "
-                    "It will execute automatically across all consolidated BGCs."
+                    "Notice: CoreFinder is an optional post-consolidation token classifier. "
+                    "It will execute post-consolidation across all consolidated BGCs."
                 )
             raw_requested = [t for t in raw_requested if t != "corefinder"]
         requested_tools = raw_requested or ["antismash"]
@@ -573,9 +575,13 @@ def discover_bgcs(
                         "run_bigscape", not cons_kwargs.pop("skip_bigscape", False)
                     )
                     skip_bs = not run_bs
-                    run_cf = cons_kwargs.pop(
-                        "run_corefinder", not cons_kwargs.pop("skip_corefinder", False)
-                    )
+                    # CoreFinder is optional, not run by default unless explicitly requested
+                    if "run_corefinder" in cons_kwargs:
+                        run_cf = bool(cons_kwargs.pop("run_corefinder"))
+                    elif "skip_corefinder" in cons_kwargs:
+                        run_cf = not bool(cons_kwargs.pop("skip_corefinder"))
+                    else:
+                        run_cf = corefinder_requested
                     skip_cf = not run_cf
 
                     # Remove parameters passed explicitly

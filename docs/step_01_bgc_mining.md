@@ -6,7 +6,7 @@ Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw
 
 Step 1 integrates two complementary pillars:
 1. **BGC Identification**: Detecting candidate biosynthetic gene cluster loci across whole-genome assemblies using 8 diverse computational engines, cross-referencing against the MIBiG database, and clustering into BiG-SCAPE 2 Gene Cluster Families (GCFs).
-2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the comBGC interval consensus engine, classifying core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
+2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the comBGC interval consensus engine, optional classification of core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
 
 ```
    Raw Genomic Assembly (.gbff / .gbk OR .fasta + .gff3)
@@ -31,8 +31,8 @@ Step 1 integrates two complementary pillars:
    • Synthesis of consensus classes & full gene catalog
          │
          ▼
-   [Annotation: Post-Consolidation CoreFinder]
-   • ESM-2 + RoBERTa token classification across consolidated BGCs
+   [Optional Annotation: Post-Consolidation CoreFinder]
+   • ESM-2 + RoBERTa token classification across consolidated BGCs (off by default)
    • Biosynthetic core vs. tailoring enzyme assignment
          │
          ▼
@@ -70,9 +70,10 @@ Before candidate BGCs are merged into consensus clusters, two global analyses ru
 2. **BiG-SCAPE 2 (Gene Cluster Family Clustering)**:
    - Groups candidate BGCs into sytenic GCF families using Pfam domain distance matrices at a default cutoff of $c \le 0.30$.
 
-### 2.3 Post-Consolidation Annotation (CoreFinder)
-- **CoreFinder** (ESM-2 + RoBERTa protein language model) is **not** a de novo cluster mining tool; it is a **post-consolidation token classifier**.
-- It runs automatically on the consolidated consensus BGCs to classify each gene as a *core biosynthetic enzyme*, *tailoring enzyme*, *transporter*, or *regulator*.
+### 2.3 Post-Consolidation Annotation (CoreFinder - Optional)
+- **CoreFinder** (ESM-2 + RoBERTa protein language model) is **not** a de novo cluster mining tool; it is an **optional post-consolidation token classifier**.
+- It is **not executed by default**. To run CoreFinder post-consolidation across consolidated consensus BGCs, pass `--run-corefinder` (or include `corefinder` in `--tools`), or check the CoreFinder box in the web UI.
+- When enabled, it classifies each gene across consolidated BGCs as a *core biosynthetic enzyme*, *tailoring enzyme*, *transporter*, or *regulator*.
 
 ---
 
@@ -196,17 +197,27 @@ funsuite view results/GCA_014839625.1 --port 9000
 ## 8. CLI Reference
 
 ```bash
-# Run all mining tools on a genome folder (CoreFinder runs post-consolidation)
+# Run default mining tools on a genome folder (CoreFinder is optional, off by default)
 funsuite mine data/genomes/GCA_014839625.1 --tools all
+
+# Enable optional CoreFinder post-consolidation analysis
+funsuite mine data/genomes/GCA_014839625.1 --tools all --run-corefinder
+# or:
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,starfish,corefinder
 
 # Run specific mining tools
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,cassis
 
-# Re-run consolidation on existing mining tool outputs
+# Re-run consolidation on existing mining tool outputs (CoreFinder off by default)
 funsuite consolidate results/GCA_014839625.1 \
   --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff
 
-# Fast re-consolidation (skipping re-BLAST and re-clustering)
+# Re-run consolidation with optional CoreFinder
+funsuite consolidate results/GCA_014839625.1 \
+  --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff \
+  --run-corefinder
+
+# Fast re-consolidation (skipping re-BLAST, re-clustering, and CoreFinder)
 funsuite consolidate results/GCA_014839625.1 \
   --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff \
   --skip-bigscape --skip-corefinder --skip-mibig-blast

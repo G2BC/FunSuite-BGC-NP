@@ -55,16 +55,6 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     logSnippet: '[f-BGM] Evaluated 18,400 windows with f-ESM2 deep learning representations.',
   },
   {
-    id: 'corefinder',
-    name: 'CoreFinder (ESM-2/RoBERTa)',
-    step: 1,
-    stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '54s',
-    outputArtifact: 'corefinder/corefinder_tokens.tsv',
-    logSnippet: '[CoreFinder] Tagged 112 core biosynthetic enzyme tokens across 46 clusters.',
-  },
-  {
     id: 'toucan',
     name: 'TOUCAN (Supervised ML)',
     step: 1,
@@ -133,6 +123,16 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     duration: '1m 08s',
     outputArtifact: 'bigscape/Network_Annotations_Full.tsv',
     logSnippet: '[BiG-SCAPE] Clustered 46 BGCs into 38 Gene Cluster Families (cutoff c=0.30).',
+  },
+  {
+    id: 'corefinder',
+    name: 'CoreFinder (ESM-2/RoBERTa)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'completed',
+    duration: '54s',
+    outputArtifact: 'corefinder/corefinder_tokens.tsv',
+    logSnippet: '[CoreFinder] Tagged 112 core biosynthetic enzyme tokens across 46 clusters.',
   },
 
   // STEP 2
@@ -383,7 +383,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, CoreFinder, TOUCAN, funbgcex, CASSIS, SMIPS, Starfish, comBGC, BiG-SCAPE 2',
+      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS, SMIPS, Starfish, comBGC, BiG-SCAPE 2, CoreFinder (optional)',
       color: 'cyan',
     },
     {

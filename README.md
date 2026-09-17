@@ -100,14 +100,14 @@ FunSuite-BGC-NP/
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
+| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
 | **Step 3 - Chemical Classification** | Classify chemical structures into hierarchical taxonomies (ClassyFire, NPClassifier, MIBiG secondary metabolite categories) from predicted SMILES and chemical scaffolds, and predict biosynthetic classes with BGC-MAC deep learning attention ensemble. | • **ClassyFire Taxonomy** (Kingdom, Superclass, Class, Subclass)<br>• **NPClassifier Ontology** (Pathways, Superclasses, Classes)<br>• **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG Ontology Mapping** (Polyketide, NRP, Terpene, Alkaloid, Saccharide) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
-- Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder runs automatically on all consolidated BGCs.
+- Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder is optional (off by default) and can be enabled via `--run-corefinder` or by specifying `corefinder` in `--tools`.
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
 
 ## Results Directory Hierarchy & Idempotent Reuse
@@ -233,15 +233,17 @@ funsuite --help
 Run all Step 1 tools together or select specific tools. By default, **Consensus Consolidation (`mine-consolidate`) runs automatically** when mining completes across tools:
 
 ```bash
-# Run all Step 1 tools in canonical order with automatic consensus consolidation and post-consolidation CoreFinder
+# Run all Step 1 tools in canonical order with automatic consensus consolidation (CoreFinder off by default)
 funsuite mine data/genomes/NC_007194.1 --tools all --output-dir results
+
+# Enable optional CoreFinder post-consolidation analysis
+funsuite mine data/genomes/NC_007194.1 --tools all --run-corefinder --output-dir results
 
 # Run selected Step 1 tools
 funsuite mine data/genomes/NC_007194.1 --tools antismash,toucan --output-dir results
 
-# Skip automatic consensus consolidation or skip post-consolidation CoreFinder
+# Skip automatic consensus consolidation
 funsuite mine data/genomes/NC_007194.1 --tools all --no-consolidate
-funsuite mine data/genomes/NC_007194.1 --tools all --skip-corefinder
 
 # Or run tools individually (each writes to results/<sample>/<tool>/)
 funsuite antismash data/genomes/NC_007194.1 --output-dir results
@@ -263,17 +265,19 @@ The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`)
 1. **Pre-Consolidation MIBiG KnownClusterBlast**: Runs high-speed antiSMASH-style DIAMOND blastp against the local MIBiG database across all candidate BGCs from all tools, calculating percentage similarity, core/tailoring matches, cumulative bitscore, and e-values.
 2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Standardizes candidate BGCs into BiG-SCAPE compliant GenBank files with `/gene_kind="biosynthetic"` and LOCUS tags $\le 16$ characters, executing BiG-SCAPE 2 (`cutoff=0.30`) to cluster BGCs into Gene Cluster Families (GCFs).
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
-4. **Post-Consolidation CoreFinder**: Executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
+4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 
 ```bash
-# Consolidate existing Step 1 predictions for a sample (runs MIBiG BLAST, BiG-SCAPE 2, and CoreFinder automatically)
+# Consolidate existing Step 1 predictions for a sample (runs MIBiG BLAST and BiG-SCAPE 2; CoreFinder off by default)
 funsuite mine-consolidate results/NC_007194.1
 
-# Consolidate with explicit assembly for scaffold / gene model extraction
-funsuite mine-consolidate results/NC_007194.1 --assembly data/genomes/NC_007194.1/NC_007194.1_sequence.gbk
+# Consolidate with explicit assembly and enable optional CoreFinder post-consolidation
+funsuite mine-consolidate results/NC_007194.1 \
+  --assembly data/genomes/NC_007194.1/NC_007194.1_sequence.gbk \
+  --run-corefinder
 
 # Fine-tune pre- and post-consolidation steps
-funsuite mine-consolidate results/NC_007194.1 --skip-bigscape --skip-mibig-blast --skip-corefinder
+funsuite mine-consolidate results/NC_007194.1 --skip-bigscape --skip-mibig-blast
 
 # Alias:
 funsuite consolidate results/NC_007194.1
@@ -382,7 +386,7 @@ npm run build   # Production bundle compile
 
 **Key Capabilities & Client-Server Features:**
 - **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.
-- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `CoreFinder`, `TOUCAN`, and `CASSIS` optional) before clicking **"Start Pipeline"**.
+- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, `BiG-SCAPE 2.0`, and `CoreFinder` optional) before clicking **"Start Pipeline"**.
 - **Live Progress Telemetry During Execution** (`#/progress`): Real-time telemetry monitor active strictly during pipeline runs (not a static navbar menu item). Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`. Automatically redirects to Home if no job is active.
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution:
@@ -569,7 +573,7 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   ```
 
 ### CoreFinder / BGC-Finder
-[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder runs post-consolidation across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`), enabling deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, TOUCAN, FunBGCeX, antiSMASH, etc.).
+[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder is an **optional tool (not executed by default)** that runs post-consolidation (after BiG-SCAPE 2 GCF networking) across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`). When enabled via `--run-corefinder`, it performs deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, TOUCAN, FunBGCeX, antiSMASH, etc.).
 
 - **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). When run on a sample directory, CoreFinder automatically evaluates consolidated clusters, falling back to antiSMASH regions or whole-genome GenBanks if needed.
 - **Source & Pretrained Models**: Cloned into `third_party/corefinder/source/` and model weights downloaded from Hugging Face (`KangHuggingface/BGC-Finder`) into `third_party/corefinder/model/corefinder_model/`. Configured automatically via `funsuite setup`.

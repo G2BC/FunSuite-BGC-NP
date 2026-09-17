@@ -78,7 +78,7 @@ class ConsolidationEngine:
         skip_mibig_blast: bool = False,
         run_bigscape: bool = True,
         skip_bigscape: bool = False,
-        run_corefinder: bool = True,
+        run_corefinder: bool = False,
         skip_corefinder: bool = False,
         **kwargs: Any,
     ) -> ConsolidatedSampleReport:
@@ -812,7 +812,7 @@ def consolidate_sample(
     skip_mibig_blast: bool = False,
     run_bigscape: bool = True,
     skip_bigscape: bool = False,
-    run_corefinder: bool = True,
+    run_corefinder: bool = False,
     skip_corefinder: bool = False,
     **kwargs: Any,
 ) -> ConsolidatedSampleReport:

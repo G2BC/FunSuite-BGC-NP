@@ -959,6 +959,39 @@ class TestPostConsolidationCoreFinder:
         assert clusters_dir.is_dir()
         assert len(list(clusters_dir.glob("*.gbk"))) == 1
 
+    def test_consolidate_sample_skips_corefinder_by_default(self, tmp_path, monkeypatch):
+        """Verify that CoreFinder is an optional tool and is NOT executed by default."""
+        sample_dir = tmp_path / "SAMPLE_NO_CF"
+        sample_dir.mkdir()
+        as_dir = sample_dir / "antismash"
+        as_dir.mkdir()
+
+        gbk_text = (
+            "LOCUS       scaffold_1        1000 bp    DNA     linear   BCT 01-JAN-2026\n"
+            "FEATURES             Location/Qualifiers\n"
+            "     source          1..1000\n"
+            "     region          1..1000\n"
+            "                     /product=\"terpene\"\n"
+            "     CDS             100..400\n"
+            "                     /locus_tag=\"GENE_A\"\n"
+            "                     /translation=\"MAAAAAAAA\"\n"
+            "ORIGIN\n"
+            "        1 aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n"
+            "//\n"
+        )
+        (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
+        (sample_dir / "genome.gbk").write_text(gbk_text)
+
+        # Do NOT mock CoreFinder - if called it should fail or record nothing
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=sample_dir / "genome.gbk",
+        )
+
+        assert report.total_consolidated_bgcs == 1
+        assert "CoreFinder" not in report.tools_detected
+        assert not (sample_dir / "corefinder").exists()
+
     def test_consolidation_with_bigscape_and_mibig(self, tmp_path: Path, monkeypatch):
         """Verify that pre-consolidation BiG-SCAPE and MIBiG hits enrich ConsolidatedBGC and exports."""
         sample_dir = tmp_path / "SAMPLE_ENRICH"

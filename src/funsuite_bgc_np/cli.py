@@ -70,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder runs post-consolidation.",
+        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
@@ -80,6 +80,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Skip consensus merging / data consolidation step after mining tools finish.",
+    )
+    mine_parser.add_argument(
+        "--run-corefinder",
+        "--corefinder",
+        dest="run_corefinder",
+        action="store_true",
+        default=False,
+        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs.",
     )
     mine_parser.add_argument(
         "--skip-corefinder",
@@ -746,6 +754,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum reciprocal overlap fraction to cluster predictions (default: 0.0).",
     )
     consolidate_parser.add_argument(
+        "--run-corefinder",
+        "--corefinder",
+        dest="run_corefinder",
+        action="store_true",
+        default=False,
+        help="Run optional post-consolidation CoreFinder analysis over consolidated BGCs.",
+    )
+    consolidate_parser.add_argument(
         "--skip-corefinder",
         action="store_true",
         default=False,
@@ -1192,7 +1208,12 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         tool_names = [t.strip().lower() for t in args.tools.split(",") if t.strip()]
         if len(tool_names) == 1 and tool_names[0] == "all":
-            tool_names = [t.name for t in registry.list_tools(step=1)]
+            tool_names = [t.name for t in registry.list_tools(step=1) if t.name != "corefinder"]
+
+        # CoreFinder is an optional post-consolidation token classifier (not run by default)
+        run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
+        # Filter out corefinder from initial pre-consolidation tool_names
+        tool_names = [t for t in tool_names if t != "corefinder"]
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
@@ -1200,7 +1221,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if "antismash" in tool_names:
             prepare_antismash(reporter=reporter)
-        if not args.no_consolidate and not args.skip_corefinder:
+        if not args.no_consolidate and run_cf:
             ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
             prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
@@ -1258,7 +1279,8 @@ def main(argv: list[str] | None = None) -> int:
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
-            skip_corefinder=args.skip_corefinder,
+            run_corefinder=run_cf,
+            skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
         )
@@ -1514,6 +1536,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command in ("mine-consolidate", "consolidate"):
         reporter = PipelineReporter(args.log_dir)
         reporter.complete_initialization()
+        run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
+        if run_cf:
+            ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
+            prepare_corefinder(reporter=reporter)
         log = reporter.start_tool(1, 1, 1, "Consensus Consolidation")
         reporter.progress(
             f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
@@ -1529,7 +1555,8 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
             min_overlap_bp=args.min_overlap_bp,
             min_overlap_fraction=args.min_overlap_fraction,
-            skip_corefinder=args.skip_corefinder,
+            run_corefinder=run_cf,
+            skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
         )
