@@ -19,12 +19,15 @@ import {
   Download,
   AlertCircle,
   CheckCircle,
+  X,
+  FileArchive,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import {
   getPipelineStatus,
   getPipelineLogs,
   stopPipeline,
+  getResultsDownloadUrl,
   ToolTelemetry,
   JobState,
 } from '../services/api';
@@ -256,6 +259,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [isStopping, setIsStopping] = useState<boolean>(false);
   const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
+  const [showCompletionAlert, setShowCompletionAlert] = useState<boolean>(false);
+  const [hasAlerted, setHasAlerted] = useState<boolean>(false);
 
   const consoleRef = useRef<HTMLDivElement>(null);
   const logOffsetRef = useRef<number>(0);
@@ -287,9 +292,20 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             logOffsetRef.current = logsRes.offset;
           }
 
-          // Automatically load completed sample dataset into memory
-          if (job.status === 'completed' && job.sample_name) {
-            loadSampleById(job.sample_name).catch(() => {});
+          // Show completion alert when execution ends
+          if (job.status === 'completed') {
+            if (!hasAlerted) {
+              setShowCompletionAlert(true);
+              setHasAlerted(true);
+            }
+            if (job.sample_name) {
+              loadSampleById(job.sample_name).catch(() => {});
+            }
+          }
+        } else {
+          // If no job is active or running, redirect to home (page only shown during execution)
+          if (!activeJobId && isMounted) {
+            navigate('#/');
           }
         }
       } catch {
@@ -304,7 +320,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       isMounted = false;
       clearInterval(interval);
     };
-  }, [activeJobId]);
+  }, [activeJobId, hasAlerted, loadSampleById, navigate]);
 
   // Autoscroll terminal
   useEffect(() => {
@@ -328,6 +344,18 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     navigator.clipboard.writeText(logLines.join('\n'));
     setCopiedLogs(true);
     setTimeout(() => setCopiedLogs(false), 2000);
+  };
+
+  const handleDownloadZip = () => {
+    const sample = activeJob?.sample_name || activeSampleName;
+    if (!sample) return;
+    const url = getResultsDownloadUrl(sample, activeJob?.id);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${sample}_results_and_logs.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   const handleViewResults = async () => {
@@ -376,6 +404,69 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
   return (
     <div className="space-y-8 pb-12">
+      {/* COMPLETION ALERT MODAL */}
+      {showCompletionAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-dark-900 via-dark-900 to-dark-950 border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl shadow-emerald-500/20 space-y-6">
+            {/* Close button */}
+            <button
+              onClick={() => setShowCompletionAlert(false)}
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-dark-800 transition cursor-pointer"
+              title="Dismiss alert"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {/* Header Icon & Title */}
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-lg shadow-emerald-500/10">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
+                  Pipeline Complete
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  Execution Finished Successfully!
+                </h2>
+                <p className="text-xs text-slate-400 mt-1 font-mono">
+                  Sample: <strong className="text-cyan-300">{sampleDisplayName}</strong>
+                </p>
+              </div>
+            </div>
+
+            {/* Content Box */}
+            <div className="p-4 rounded-2xl bg-dark-950/80 border border-slate-800 space-y-2.5 text-xs text-slate-300">
+              <p className="leading-relaxed">
+                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, ChemOnt taxonomies classified, and ADMET pharmacokinetic profiles scored.
+              </p>
+              <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
+                <FileArchive className="w-4 h-4 shrink-0" />
+                <span>Full results package + complete execution logs are ready for download.</span>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+              <button
+                onClick={handleDownloadZip}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Results &amp; Logs (.zip)</span>
+              </button>
+
+              <button
+                onClick={handleViewResults}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-dark-800 hover:bg-dark-750 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                <span>Explore Results &rarr;</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* HEADER & RUNTIME STATUS BANNER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-gradient-to-r from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-xl">
         <div className="space-y-1.5">
@@ -440,19 +531,29 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           )}
 
           {jobStatus === 'completed' && (
-            <button
-              onClick={handleViewResults}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
-            >
-              <span>View Consolidated Results &rarr;</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadZip}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition cursor-pointer"
+                title="Download results and logs zip"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download .zip</span>
+              </button>
+              <button
+                onClick={handleViewResults}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
+              >
+                <span>View Results &rarr;</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
 
       {/* OVERALL COMPLETION BANNER */}
       {jobStatus === 'completed' && (
-        <div className="p-5 rounded-2xl bg-emerald-950/30 border border-emerald-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg">
+        <div className="p-5 rounded-2xl bg-emerald-950/40 border-2 border-emerald-500/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl shadow-emerald-500/10">
           <div className="flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
               <CheckCircle className="w-5 h-5" />
@@ -466,13 +567,22 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               </p>
             </div>
           </div>
-          <button
-            onClick={handleViewResults}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0"
-          >
-            <span>Explore Dataset</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              onClick={handleDownloadZip}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-md shadow-emerald-500/20"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Results &amp; Logs (.zip)</span>
+            </button>
+            <button
+              onClick={handleViewResults}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-dark-800 hover:bg-dark-750 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
+            >
+              <span>Explore Dataset</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

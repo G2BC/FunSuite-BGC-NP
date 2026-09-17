@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import email
 import email.policy
+import io
 import json
 import logging
 import os
@@ -168,6 +169,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 self.send_error_json(f"No consolidated results found for sample '{sample_id}'", status=404)
                 return
             self.send_json_response(result_json)
+            return
+
+        if path in ("/api/results/download", "/api/download"):
+            self._handle_download(query)
             return
 
         # Static assets fallback for SPA
@@ -451,6 +456,67 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 return None
 
         return None
+
+    def _handle_download(self, query: dict[str, list[str]]) -> None:
+        """Stream a complete ZIP archive containing all results and execution logs."""
+        sample_id = query.get("sample", [None])[0]
+        job_id = query.get("job_id", [None])[0]
+
+        if not sample_id and job_id:
+            job = self.job_manager.get_job(job_id)
+            if job:
+                sample_id = job.sample_name
+
+        if not sample_id:
+            active = self.job_manager.get_active_job()
+            if active:
+                sample_id = active.sample_name
+
+        if not sample_id:
+            self.send_error_json("Missing 'sample' or 'job_id' parameter", status=400)
+            return
+
+        # Sanitize sample_id against path traversal
+        safe_sample = os.path.basename(sample_id.strip())
+        sample_dir = (self.results_dir / safe_sample).resolve()
+
+        if not sample_dir.is_dir():
+            self.send_error_json(
+                f"No results directory found for sample '{safe_sample}'", status=404
+            )
+            return
+
+        # Build in-memory zip archive containing results and logs
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for root, _, files in os.walk(sample_dir):
+                for file in sorted(files):
+                    full_p = Path(root) / file
+                    rel_p = full_p.relative_to(sample_dir)
+                    zf.write(full_p, arcname=str(Path(safe_sample) / rel_p))
+
+            # Ensure execution log is packaged inside the zip
+            job = self.job_manager.get_job(job_id) if job_id else None
+            if not job:
+                active = self.job_manager.get_active_job()
+                if active and active.sample_name == safe_sample:
+                    job = active
+
+            log_arc = f"{safe_sample}/logs/pipeline_execution.log"
+            if job and job.logs and log_arc not in zf.namelist():
+                zf.writestr(log_arc, "\n".join(job.logs).encode("utf-8"))
+
+        zip_data = zip_buffer.getvalue()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{safe_sample}_results_and_logs.zip"',
+        )
+        self.send_header("Content-Length", str(len(zip_data)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(zip_data)
 
 
 def run_server(

@@ -443,6 +443,21 @@ def run_pipeline_worker(
         )
 
         reporter.close()
+
+        # Save pipeline execution logs inside sample output directory
+        try:
+            logs_dir = sample_out_dir / "logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            job = job_manager.get_job(job_id)
+            if job and job.logs:
+                (logs_dir / "pipeline_execution.log").write_text("\n".join(job.logs), encoding="utf-8")
+            if hasattr(reporter, "run_dir") and Path(reporter.run_dir).is_dir():
+                tool_logs_dest = logs_dir / "tool_logs"
+                if not tool_logs_dest.exists():
+                    shutil.copytree(reporter.run_dir, tool_logs_dest, dirs_exist_ok=True)
+        except Exception as log_err:
+            logger.warning(f"Could not persist run logs to results dir: {log_err}")
+
         job_manager.complete_job(job_id, results_path=str(consolidated_json))
         job_manager.append_log(job_id, "🎉 All 4 pipeline steps completed successfully!")
 

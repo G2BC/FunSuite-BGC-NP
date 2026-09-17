@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
+import { getPipelineStatus } from '../../services/api';
 
 interface NavbarProps {
   currentRoute: string;
@@ -25,11 +26,31 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const { selectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
+  const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
 
-  // Core pipeline navigation tabs only
+  React.useEffect(() => {
+    let isMounted = true;
+    const checkStatus = async () => {
+      try {
+        const res = await getPipelineStatus();
+        if (isMounted) {
+          setIsJobExecuting(res.job?.status === 'running');
+        }
+      } catch {
+        if (isMounted) setIsJobExecuting(false);
+      }
+    };
+    checkStatus();
+    const timer = setInterval(checkStatus, 2500);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Core pipeline navigation tabs only (Progress is shown only during execution)
   const navItems = [
     { id: 'home', label: 'Home', icon: Home, path: '#/' },
-    { id: 'progress', label: 'Progress', icon: Activity, path: '#/progress' },
     { id: 'step1', label: 'Step 1: Mining', icon: LayoutDashboard, path: '#/dashboard' },
     { id: 'step2', label: 'Step 2: Structures', icon: Binary, path: '#/step2' },
     { id: 'step3', label: 'Step 3: Classification', icon: Layers, path: '#/step3' },
@@ -75,8 +96,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             </div>
           </div>
 
-          {/* Top-right: About Pipeline + How to Use + divider + Theme toggle */}
+          {/* Top-right: Execution pill (if running) + About Pipeline + How to Use + divider + Theme toggle */}
           <div className="flex items-center gap-2 shrink-0">
+            {isJobExecuting && (
+              <button
+                onClick={() => navigate('#/progress')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-950/80 border border-cyan-500/60 text-cyan-300 text-xs font-mono font-bold animate-pulse hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20"
+                title="Pipeline is currently executing — click to view live telemetry"
+              >
+                <Activity className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Executing Steps &rarr;</span>
+              </button>
+            )}
+
             <button
               onClick={() => navigate('#/pipeline')}
               className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
@@ -130,8 +162,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
             if (item.id === 'home') {
               isActive = currentRoute === '#/' || currentRoute === '';
-            } else if (item.id === 'progress') {
-              isActive = currentRoute === '#/progress';
             } else if (item.id === 'step1') {
               isActive = currentRoute === '#/dashboard' || currentRoute === '#/step1';
             } else if (item.id === 'step2') {

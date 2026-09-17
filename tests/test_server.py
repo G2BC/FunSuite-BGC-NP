@@ -205,6 +205,49 @@ class TestServerEndpoints:
             urllib.request.urlopen(f"{base_url}/api/results")
         assert exc_info.value.code == 404
 
+    def test_download_results_zip(self, server):
+        base_url, _, jm, results_dir = server
+
+        # Create mock processed sample in results_dir
+        sample_path = results_dir / "sample_zip_test" / "consolidated"
+        sample_path.mkdir(parents=True)
+        (sample_path / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"sample_id": "sample_zip_test", "bgcs": [{"bgc_id": "BGC01"}]}),
+            encoding="utf-8",
+        )
+
+        # Attach mock job with logs
+        job = jm.create_job(
+            job_id="job-zip-test",
+            sample_name="sample_zip_test",
+            input_path="/tmp/inputs",
+            output_dir=str(results_dir / "sample_zip_test"),
+        )
+        jm.append_log("job-zip-test", "Pipeline initialized")
+        jm.append_log("job-zip-test", "Step 1 complete")
+        jm.complete_job("job-zip-test", results_path=str(sample_path / "fungi_bgc_consolidated.json"))
+
+        url = f"{base_url}/api/results/download?sample=sample_zip_test&job_id=job-zip-test"
+        with urllib.request.urlopen(url) as resp:
+            assert resp.status == 200
+            assert resp.headers["Content-Type"] == "application/zip"
+            assert "sample_zip_test_results_and_logs.zip" in resp.headers["Content-Disposition"]
+            zip_bytes = resp.read()
+            assert len(zip_bytes) > 0
+
+            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                names = zf.namelist()
+                assert "sample_zip_test/consolidated/fungi_bgc_consolidated.json" in names
+                assert "sample_zip_test/logs/pipeline_execution.log" in names
+                log_data = zf.read("sample_zip_test/logs/pipeline_execution.log").decode("utf-8")
+                assert "Pipeline initialized" in log_data
+
+    def test_download_nonexistent_sample_returns_404(self, server):
+        base_url, _, _, _ = server
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(f"{base_url}/api/results/download?sample=does_not_exist")
+        assert exc_info.value.code == 404
+
     def test_upload_rejects_json(self, server):
         base_url, _, _, _ = server
         boundary = "----WebKitFormBoundaryTest123"

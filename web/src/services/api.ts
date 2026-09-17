@@ -198,3 +198,13 @@ export async function fetchSampleResults(sampleId?: string): Promise<Consolidate
   }
   return (await res.json()) as ConsolidatedSampleReport;
 }
+
+/**
+ * Build URL to download complete results and execution logs as a ZIP archive
+ */
+export function getResultsDownloadUrl(sampleName: string, jobId?: string): string {
+  const params = new URLSearchParams();
+  if (sampleName) params.append('sample', sampleName);
+  if (jobId) params.append('job_id', jobId);
+  return `${BASE_URL}/api/results/download?${params.toString()}`;
+}
