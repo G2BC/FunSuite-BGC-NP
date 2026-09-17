@@ -389,6 +389,43 @@ npm run build   # Production bundle compile
 - **Gene Cluster Family Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 
+#### Results & Directory Storage During `funsuite serve` Execution
+
+When running `funsuite serve` and executing the 4-step pipeline via the web interface:
+
+```text
+FunSuite-BGC-NP/
+├── uploads/                                  # Default staging directory (--upload-dir uploads)
+│   └── <sample_name>/                        # Unpacked genome sequences (.gbk, .fasta, .gff3)
+├── results/                                  # Default results root directory (funsuite serve results/)
+│   └── <sample_name>/                        # Per-sample analysis tree
+│       ├── antismash/                        # Step 1: antiSMASH regional GenBanks, JSON, HTML
+│       ├── cassis/                           # Step 1: CASSIS motif & SMIPS boundary predictions
+│       ├── starfish/                         # Step 1: Starfish giant Starship mobile transposons
+│       ├── corefinder/                       # Step 1: CoreFinder enzyme classification tokens
+│       ├── bigscape/                         # Step 1: BiG-SCAPE 2.0 Gene Cluster Family networks
+│       ├── consolidated/                     # Step 1 Consolidated Consensus Dataset
+│       │   ├── fungi_bgc_consolidated.json   # ★ Master dataset (enriched in-place by Steps 2–4 & SVGs)
+│       │   ├── fungi_bgc_consolidated.tsv    # Delimited tabular cluster summary
+│       │   └── clusters/*.gbk                # Per-BGC standardized GenBank records
+│       ├── structures/                       # Step 2: Chemical Structure Prediction
+│       │   ├── step2_predictions.json        # Tractability report, A-domains, SMILES
+│       │   ├── maspr_predictions.tsv         # MASPR substrate specificity predictions
+│       │   ├── raichu/*.svg                  # Synthesized 2D chemical structure diagrams & pathways
+│       │   └── ripp_precursors.json          # Fungal RiPP smORF precursor cleavage analyses
+│       ├── classification/                   # Step 3: Chemical Classification
+│       │   ├── step3_chemical_classifications.json  # Structured taxonomy report
+│       │   └── chemical_classification.tsv   # ClassyFire ChemOnt, NPClassifier, BGC-MAC scores
+│       └── bioactivity/                      # Step 4: Bioactivity & ADMET Properties
+│           ├── step4_bioactivity_properties.json    # Structured bioactivity report
+│           └── step4_bioactivity.tsv         # Physicochemical metrics, Deep-PK, Riedling radar
+└── logs/                                     # Structured execution logs (--log-dir logs)
+    └── run-<timestamp>-<pid>/                # Tool-specific stdout/stderr and stage benchmarks
+```
+
+> [!NOTE]
+> When the 4-step pipeline finishes, `results/<sample_name>/consolidated/fungi_bgc_consolidated.json` is enriched in-place with all Step 2–4 payloads and embedded RAIChU SVGs. The Web UI loads this consolidated file via `/api/results?sample=<sample_name>` to render all tabs seamlessly.
+
 ### Documentation & Specifications
 
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
