@@ -119,64 +119,133 @@ def enrich_consolidated_json(
     svg_dir: Path | None = None,
 ) -> None:
     """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs."""
-    if not consolidated_json_path.is_file():
+    consolidated_p = Path(consolidated_json_path)
+    if not consolidated_p.is_file():
         return
 
     try:
-        data = json.loads(consolidated_json_path.read_text(encoding="utf-8"))
+        data = json.loads(consolidated_p.read_text(encoding="utf-8"))
     except Exception as err:
         logger.warning(f"Could not load consolidated JSON for enrichment: {err}")
         return
 
     bgcs = data.get("bgcs", [])
-    bgc_map = {b.get("bgc_id"): b for b in bgcs if isinstance(b, dict) and b.get("bgc_id")}
+    bgc_map: dict[str, dict[str, Any]] = {}
+    for b in bgcs:
+        if isinstance(b, dict):
+            # Support both consolidated_id (standard) and bgc_id keys
+            cid = b.get("consolidated_id") or b.get("bgc_id")
+            if cid:
+                bgc_map[str(cid)] = b
+
+    # Auto-discover Step 2, 3, 4 files from sample folder if not explicitly provided
+    sample_dir = consolidated_p.parent
+    if sample_dir.name == "consolidated":
+        sample_dir = sample_dir.parent
+
+    if not step2_json_path:
+        cand2 = sample_dir / "structures" / "step2_predictions.json"
+        if cand2.is_file():
+            step2_json_path = cand2
+
+    if not step3_json_path:
+        cand3 = sample_dir / "classification" / "step3_chemical_classifications.json"
+        if cand3.is_file():
+            step3_json_path = cand3
+
+    if not step4_json_path:
+        cand4 = sample_dir / "bioactivity" / "step4_bioactivity_properties.json"
+        if cand4.is_file():
+            step4_json_path = cand4
+
+    if not svg_dir:
+        cand_svg = sample_dir / "structures" / "raichu"
+        if cand_svg.is_dir():
+            svg_dir = cand_svg
 
     # 1. Step 2 predictions
-    if step2_json_path and step2_json_path.is_file():
+    if step2_json_path and Path(step2_json_path).is_file():
         try:
-            s2_data = json.loads(step2_json_path.read_text(encoding="utf-8"))
+            s2_data = json.loads(Path(step2_json_path).read_text(encoding="utf-8"))
             preds = s2_data.get("predictions", []) if isinstance(s2_data, dict) else s2_data
             for p in preds:
-                bid = p.get("bgc_id")
+                bid = str(p.get("bgc_id") or p.get("consolidated_id") or "")
                 if bid in bgc_map:
-                    # Embed SVG if available
-                    svg_content = p.get("raichu_svg")
-                    if not svg_content and svg_dir and svg_dir.is_dir():
-                        svg_candidates = [svg_dir / f"{bid}.svg", svg_dir / f"{bid}_raichu.svg"]
+                    # Embed product SVG if available
+                    svg_content = p.get("raichu_product_svg_content") or p.get("raichu_svg")
+                    prod_path = p.get("raichu_product_svg")
+                    if not svg_content and prod_path and Path(prod_path).is_file():
+                        try:
+                            svg_content = Path(prod_path).read_text(encoding="utf-8")
+                        except Exception:
+                            pass
+
+                    if not svg_content and svg_dir and Path(svg_dir).is_dir():
+                        svg_candidates = [
+                            Path(svg_dir) / f"{bid}_raichu_product.svg",
+                            Path(svg_dir) / f"{bid}_ripp_product.svg",
+                            Path(svg_dir) / f"{bid}_raichu.svg",
+                            Path(svg_dir) / f"{bid}.svg",
+                        ]
                         for cand in svg_candidates:
                             if cand.is_file():
-                                svg_content = cand.read_text(encoding="utf-8")
-                                p["raichu_svg"] = svg_content
-                                break
+                                try:
+                                    svg_content = cand.read_text(encoding="utf-8")
+                                    break
+                                except Exception:
+                                    pass
+
+                    if svg_content:
+                        p["raichu_product_svg_content"] = svg_content
+                        p["raichu_svg"] = svg_content
+
+                    # Embed pathway SVG if available
+                    pathway_content = p.get("raichu_pathway_svg_content")
+                    pathway_path = p.get("raichu_pathway_svg")
+                    if not pathway_content and pathway_path and Path(pathway_path).is_file():
+                        try:
+                            pathway_content = Path(pathway_path).read_text(encoding="utf-8")
+                        except Exception:
+                            pass
+                    if not pathway_content and svg_dir and Path(svg_dir).is_dir():
+                        pathway_cand = Path(svg_dir) / f"{bid}_raichu_pathway.svg"
+                        if pathway_cand.is_file():
+                            try:
+                                pathway_content = pathway_cand.read_text(encoding="utf-8")
+                            except Exception:
+                                pass
+                    if pathway_content:
+                        p["raichu_pathway_svg_content"] = pathway_content
+
                     bgc_map[bid]["structure_prediction"] = p
         except Exception as err:
             logger.warning(f"Failed to merge Step 2 predictions: {err}")
 
     # 2. Step 3 classifications
-    if step3_json_path and step3_json_path.is_file():
+    if step3_json_path and Path(step3_json_path).is_file():
         try:
-            s3_data = json.loads(step3_json_path.read_text(encoding="utf-8"))
+            s3_data = json.loads(Path(step3_json_path).read_text(encoding="utf-8"))
             classes = s3_data.get("classifications", []) if isinstance(s3_data, dict) else s3_data
             for c in classes:
-                bid = c.get("bgc_id")
+                bid = str(c.get("bgc_id") or c.get("consolidated_id") or "")
                 if bid in bgc_map:
                     bgc_map[bid]["chemical_classification"] = c
         except Exception as err:
             logger.warning(f"Failed to merge Step 3 classifications: {err}")
 
     # 3. Step 4 bioactivity & properties
-    if step4_json_path and step4_json_path.is_file():
+    if step4_json_path and Path(step4_json_path).is_file():
         try:
-            s4_data = json.loads(step4_json_path.read_text(encoding="utf-8"))
+            s4_data = json.loads(Path(step4_json_path).read_text(encoding="utf-8"))
             bios = s4_data.get("predictions", []) if isinstance(s4_data, dict) else s4_data
             for b in bios:
-                bid = b.get("bgc_id")
+                bid = str(b.get("bgc_id") or b.get("consolidated_id") or "")
                 if bid in bgc_map:
                     bgc_map[bid]["bioactivity_properties"] = b
         except Exception as err:
             logger.warning(f"Failed to merge Step 4 predictions: {err}")
 
-    consolidated_json_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    consolidated_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 def run_pipeline_worker(

@@ -125,8 +125,10 @@ export interface TierAStructurePrediction {
   predicted_structure_smiles?: string | null;
   predicted_structure_cyclic_smiles?: string[];
   raichu_pathway_svg?: string | null;
+  raichu_pathway_svg_content?: string | null;
   raichu_product_svg?: string | null;
   raichu_product_svg_content?: string | null;
+  raichu_svg?: string | null;
   raichu_details?: {
     source_mode?: string;
     cyclisation_type?: string;

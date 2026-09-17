@@ -246,10 +246,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   });
 
   const [activeJob, setActiveJob] = useState<JobState | null>(null);
-  const [tools, setTools] = useState<ToolTelemetry[]>(DEFAULT_TOOLS);
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(4);
-  const [progressPercent, setProgressPercent] = useState<number>(100);
-  const [jobStatus, setJobStatus] = useState<string>('completed');
+  const [tools, setTools] = useState<ToolTelemetry[]>(() =>
+    DEFAULT_TOOLS.map((t) => ({ ...t, status: 'pending', duration: undefined, logSnippet: undefined }))
+  );
+  const [activeStepIndex, setActiveStepIndex] = useState<number>(1);
+  const [progressPercent, setProgressPercent] = useState<number>(0);
+  const [jobStatus, setJobStatus] = useState<string>('idle');
   const [logLines, setLogLines] = useState<string[]>([]);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [isStopping, setIsStopping] = useState<boolean>(false);
@@ -271,8 +273,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           const job = statusRes.job;
           setActiveJob(job);
           setJobStatus(job.status);
-          setActiveStepIndex(job.current_step);
-          setProgressPercent(job.progress_percent);
+          setActiveStepIndex(job.current_step || 1);
+          setProgressPercent(job.progress_percent || 0);
 
           if (job.tools && job.tools.length > 0) {
             setTools(job.tools);
@@ -284,9 +286,14 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             setLogLines((prev) => [...prev, ...logsRes.lines]);
             logOffsetRef.current = logsRes.offset;
           }
+
+          // Automatically load completed sample dataset into memory
+          if (job.status === 'completed' && job.sample_name) {
+            loadSampleById(job.sample_name).catch(() => {});
+          }
         }
       } catch {
-        // If backend is not serving a live job, keep default reference state
+        // Backend not serving a live job
       }
     };
 
@@ -385,6 +392,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-800 animate-pulse'
                   : jobStatus === 'cancelled'
                   ? 'bg-amber-950/80 text-amber-300 border border-amber-800'
+                  : jobStatus === 'idle'
+                  ? 'bg-slate-800 text-slate-300 border border-slate-700'
                   : 'bg-rose-950/80 text-rose-300 border border-rose-800'
               }`}
             >
@@ -393,7 +402,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-            Execution Telemetry: <span className="text-cyan-400 font-mono">{sampleDisplayName}</span>
+            Execution Telemetry:{' '}
+            <span className="text-cyan-400 font-mono">
+              {sampleDisplayName || 'Standby (Ready for Execution)'}
+            </span>
           </h1>
           <p className="text-xs text-slate-400 font-mono">
             Full 4-Step Pipeline &bull; antiSMASH 8 &bull; RAIChU SMILES/SVGs &bull; BGC-MAC &bull; ADMET-AI
@@ -406,6 +418,15 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <div className="text-xs text-slate-400 font-mono">Overall Progress</div>
             <div className="text-xl font-mono font-black text-cyan-400">{progressPercent}%</div>
           </div>
+
+          {jobStatus === 'idle' && (
+            <button
+              onClick={() => navigate('#/')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer"
+            >
+              <span>Start Pipeline on Home &rarr;</span>
+            </button>
+          )}
 
           {jobStatus === 'running' && (
             <button

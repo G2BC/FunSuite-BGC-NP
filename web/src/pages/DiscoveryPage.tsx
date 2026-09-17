@@ -1,5 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Atom, Sparkles, Filter, Shield, Compass, Cpu, Layers, Binary, Activity } from 'lucide-react';
+import {
+  Atom,
+  Sparkles,
+  Filter,
+  Shield,
+  Compass,
+  Cpu,
+  Layers,
+  Binary,
+  Activity,
+  ArrowUpRight,
+  Table,
+  CheckCircle2,
+} from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
@@ -22,6 +35,33 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
   }, [stepFocus]);
 
   const bgcs = report.bgcs || [];
+
+  // Empty state if no dataset loaded
+  if (bgcs.length === 0) {
+    return (
+      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
+        <div className="w-20 h-20 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-500 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl">
+          <Atom className="w-10 h-10 animate-pulse" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+            No Consolidated Dataset Loaded
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
+            To explore Steps 2, 3, and 4 (Chemical Structure Predictions, Chemotaxonomy Classifications, and ADMET Bioactivities), please upload a fungal genome sequence or launch the 4-step pipeline from the Home page.
+          </p>
+        </div>
+        <div>
+          <button
+            onClick={() => navigate('#/')}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer"
+          >
+            <span>Go to Home (Upload & Execute) &rarr;</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Filter based on active funnel stage
   const filteredBgcs = bgcs.filter((b) => {
@@ -57,6 +97,14 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
 
   const synthesizedCount = bgcs.filter(
     (b) => b.structure_prediction?.predicted_structure_smiles
+  ).length;
+
+  const classifiedCount = bgcs.filter(
+    (b) => b.chemical_classification && (b.chemical_classification.classyfire_class || b.chemical_classification.bgc_mac_prediction)
+  ).length;
+
+  const bioactivityCount = bgcs.filter(
+    (b) => b.bioactivity_properties && b.bioactivity_properties.molecular_weight != null
   ).length;
 
   return (
@@ -142,6 +190,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         >
           <Layers className="w-3.5 h-3.5" />
           <span>Step 3: Chemotaxonomy (BGC-MAC)</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-dark-950/60 font-mono">
+            {classifiedCount}
+          </span>
         </button>
 
         <button
@@ -154,6 +205,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         >
           <Activity className="w-3.5 h-3.5" />
           <span>Step 4: Bioactivity & ADMET</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-dark-950/60 font-mono">
+            {bioactivityCount}
+          </span>
         </button>
       </div>
 
@@ -200,6 +254,239 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
       {/* STEP 2 2D MOLECULE GALLERY */}
       {(activeStep === 'all' || activeStep === 2) && (
         <MoleculeGallery bgcs={filteredBgcs} onInspectBgc={handleInspectBgc} />
+      )}
+
+      {/* STEP 3 COMPREHENSIVE CHEMICAL CLASSIFICATION TABLE */}
+      {(activeStep === 'all' || activeStep === 3) && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900/90 shadow-sm p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Step 3 &bull; Chemical Classification & Chemotaxonomy
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  ClassyFire ChemOnt hierarchy, NPClassifier pathway categorization & BGC-MAC attention scoring
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-mono text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
+              {classifiedCount} of {bgcs.length} Classified
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                  <th className="py-2.5 px-3">BGC ID</th>
+                  <th className="py-2.5 px-3">Consensus Class</th>
+                  <th className="py-2.5 px-3">ClassyFire Superclass</th>
+                  <th className="py-2.5 px-3">ClassyFire Class</th>
+                  <th className="py-2.5 px-3">NPClassifier Pathway</th>
+                  <th className="py-2.5 px-3">BGC-MAC Prediction</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {bgcs.map((b) => {
+                  const cc = b.chemical_classification;
+                  return (
+                    <tr
+                      key={b.consolidated_id}
+                      className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                        {b.consolidated_id}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300">
+                          {b.consensus_class}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
+                        {cc?.classyfire_superclass || '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 font-medium">
+                        {cc?.classyfire_class || '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
+                        {cc?.npclassifier_pathway ? (
+                          <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            {cc.npclassifier_pathway}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {cc?.bgc_mac_prediction ? (
+                          <span className="px-2 py-0.5 rounded-md text-3xs font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                            {cc.bgc_mac_prediction}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          onClick={() => handleInspectBgc(b.consolidated_id)}
+                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                        >
+                          <span>Inspect</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 4 COMPREHENSIVE BIOACTIVITY & ADMET TABLE */}
+      {(activeStep === 'all' || activeStep === 4) && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900/90 shadow-sm p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Step 4 &bull; Bioactivity & ADMET Drug-Likeness Profiles
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Physicochemical parameters, Lipinski Rule of 5 violations, QED scores & multi-class bioactivity radar
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
+              {bioactivityCount} of {bgcs.length} Profiled
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                  <th className="py-2.5 px-3">BGC ID</th>
+                  <th className="py-2.5 px-3">Class</th>
+                  <th className="py-2.5 px-3">MW (Da)</th>
+                  <th className="py-2.5 px-3">LogP</th>
+                  <th className="py-2.5 px-3">TPSA (Å²)</th>
+                  <th className="py-2.5 px-3">QED</th>
+                  <th className="py-2.5 px-3">Lipinski</th>
+                  <th className="py-2.5 px-3">Top Predicted Bioactivity</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {bgcs.map((b) => {
+                  const bp = b.bioactivity_properties;
+                  let topBio = '—';
+                  let topBioScore = 0;
+                  if (bp) {
+                    const bios = [
+                      { l: 'Antibacterial', v: bp.antibacterial_score ?? 0 },
+                      { l: 'Antifungal', v: bp.antifungal_score ?? 0 },
+                      { l: 'Cytotoxic', v: bp.cytotoxic_anticancer_score ?? 0 },
+                      { l: 'Antiviral', v: bp.antiviral_score ?? 0 },
+                      { l: 'Immunosuppressive', v: bp.immunosuppressive_score ?? 0 },
+                    ].sort((x, y) => y.v - x.v);
+                    if (bios[0].v > 0) {
+                      topBio = bios[0].l;
+                      topBioScore = bios[0].v;
+                    }
+                  }
+
+                  return (
+                    <tr
+                      key={b.consolidated_id}
+                      className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                        {b.consolidated_id}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300">
+                          {b.consensus_class}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                        {bp?.molecular_weight != null ? bp.molecular_weight.toFixed(1) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                        {bp?.logp != null ? bp.logp.toFixed(2) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                        {bp?.tpsa != null ? bp.tpsa.toFixed(1) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono">
+                        {bp?.qed != null ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
+                              bp.qed >= 0.5
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                : 'bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {bp.qed.toFixed(2)}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {bp ? (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
+                              bp.lipinski_violations === 0
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {bp.lipinski_violations} Violations
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {topBio !== '—' ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {topBio}
+                            </span>
+                            <span className="font-mono text-3xs text-cyan-600 dark:text-cyan-400">
+                              ({(topBioScore * 100).toFixed(0)}%)
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">Uncharacterized</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          onClick={() => handleInspectBgc(b.consolidated_id)}
+                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                        >
+                          <span>Inspect</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

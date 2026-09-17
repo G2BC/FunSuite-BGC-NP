@@ -39,9 +39,9 @@ export interface ToolTelemetry {
   step: number;
   stageName: string;
   status: 'pending' | 'running' | 'completed' | 'bypassed' | 'failed';
-  duration: string;
-  outputArtifact: string;
-  logSnippet: string;
+  duration?: string;
+  outputArtifact?: string;
+  logSnippet?: string;
 }
 
 export interface JobState {

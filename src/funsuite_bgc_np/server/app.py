@@ -32,7 +32,7 @@ except Exception:
 
 from ..base import extract_sample_name
 from .job_manager import JobManager, global_job_manager
-from .pipeline_runner import launch_pipeline_async
+from .pipeline_runner import enrich_consolidated_json, launch_pipeline_async
 
 logger = logging.getLogger(__name__)
 
@@ -376,29 +376,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.send_json_response({"success": success, "job_id": job_id, "status": "cancelled"})
 
     def _list_available_samples(self) -> list[dict[str, Any]]:
-        """List all available processed samples from results/ and bundled demo datasets."""
+        """List all available processed samples from results_dir only (no mock or bundled datasets)."""
         samples: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
 
-        # 1. Bundled demo datasets from dist/data or web/public/data
-        for candidate_dir in [self.dist_dir / "data", self.dist_dir.parent / "public" / "data"]:
-            if candidate_dir.is_dir():
-                for j in candidate_dir.glob("*.json"):
-                    sid = j.stem
-                    if sid not in seen_ids:
-                        seen_ids.add(sid)
-                        samples.append(
-                            {
-                                "id": sid,
-                                "name": f"sample \"{sid}\" (Bundled Benchmark)",
-                                "path": str(j),
-                                "is_bundled": True,
-                            }
-                        )
-
-        # 2. Processed samples in results directory
         if self.results_dir.is_dir():
-            for p in self.results_dir.iterdir():
+            for p in sorted(self.results_dir.iterdir()):
                 if p.is_dir() and p.name not in seen_ids:
                     cand = p / "consolidated" / "fungi_bgc_consolidated.json"
                     if not cand.is_file():
@@ -408,7 +391,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                         samples.append(
                             {
                                 "id": p.name,
-                                "name": f"sample \"{p.name}\" (Processed)",
+                                "name": f"sample \"{p.name}\"",
                                 "path": str(cand),
                                 "is_bundled": False,
                             }
@@ -417,33 +400,32 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         return samples
 
     def _load_sample_results(self, sample_id: str | None) -> dict[str, Any] | None:
-        """Locate and return the consolidated JSON payload for a sample."""
+        """Locate, dynamically enrich, and return the consolidated JSON payload for a sample."""
         if not sample_id:
             # Return active job's results if available
             active = self.job_manager.get_active_job()
             if active and active.results_path and os.path.isfile(active.results_path):
-                return json.loads(Path(active.results_path).read_text(encoding="utf-8"))
-            # Default to first available sample
-            samples = self._list_available_samples()
-            if samples:
-                sample_id = samples[0]["id"]
+                sample_id = active.sample_name
             else:
                 return None
 
         # Check results/
         cand = self.results_dir / sample_id / "consolidated" / "fungi_bgc_consolidated.json"
+        if not cand.is_file():
+            cand = self.results_dir / sample_id / "fungi_bgc_consolidated.json"
+
         if cand.is_file():
-            return json.loads(cand.read_text(encoding="utf-8"))
+            # Automatically enrich with Steps 2, 3, 4 results and SVGs if available on disk
+            try:
+                enrich_consolidated_json(cand)
+            except Exception as err:
+                logger.warning(f"Error enriching consolidated JSON for sample '{sample_id}': {err}")
 
-        cand2 = self.results_dir / sample_id / "fungi_bgc_consolidated.json"
-        if cand2.is_file():
-            return json.loads(cand2.read_text(encoding="utf-8"))
-
-        # Check dist/data
-        for d in [self.dist_dir / "data", self.dist_dir.parent / "public" / "data"]:
-            cand3 = d / f"{sample_id}.json"
-            if cand3.is_file():
-                return json.loads(cand3.read_text(encoding="utf-8"))
+            try:
+                return json.loads(cand.read_text(encoding="utf-8"))
+            except Exception as err:
+                logger.error(f"Error reading consolidated JSON for sample '{sample_id}': {err}")
+                return None
 
         return None
 

@@ -54,6 +54,7 @@ const isAllowedStep1 = (filename: string): boolean => {
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const {
     loadSampleById,
+    availableSamples,
     recentProjects,
     loadRecentProject,
     removeRecentProject,
@@ -478,61 +479,56 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         </div>
       </div>
 
-      {/* QUICK LOADERS & RECENT PROJECTS SECTION */}
+      {/* PROCESSED RUNS & RECENT PROJECTS SECTION */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Bundled Demo Datasets */}
+        {/* Processed Runs on Server */}
         <div className="lg:col-span-5 bg-dark-900/80 border border-slate-800 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-emerald-400" />
+              <Database className="w-4 h-4 text-cyan-400" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                Pre-loaded Benchmark Genomes
+                Completed Pipeline Runs
               </h3>
             </div>
-            <span className="text-[11px] text-slate-400 font-mono">2 Datasets</span>
+            <span className="text-[11px] text-slate-400 font-mono">
+              {availableSamples.length} {availableSamples.length === 1 ? 'Dataset' : 'Datasets'}
+            </span>
           </div>
 
-          <div className="space-y-2.5">
-            <div
-              onClick={() => {
-                loadSampleById('GCA_014839625.1');
-                navigate('#/dashboard');
-              }}
-              className="p-3 rounded-xl bg-dark-950 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition flex items-center justify-between group"
-            >
-              <div>
-                <div className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 transition">
-                  Penicillium ucsense S1M29
-                </div>
-                <div className="text-[11px] text-slate-400 font-mono">
-                  GCA_014839625.1 &bull; 46 BGCs &bull; Ascomycota
-                </div>
-              </div>
-              <span className="text-xs text-cyan-400 font-semibold px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-800">
-                Load &rarr;
-              </span>
+          {availableSamples.length === 0 ? (
+            <div className="p-6 rounded-xl bg-dark-950/50 border border-dashed border-slate-800 text-center space-y-1">
+              <Database className="w-5 h-5 text-slate-500 mx-auto" />
+              <p className="text-xs text-slate-300 font-semibold">No Runs Processed Yet</p>
+              <p className="text-[11px] text-slate-500">
+                Upload a genome sequence above to execute Steps 1–4.
+              </p>
             </div>
-
-            <div
-              onClick={() => {
-                loadSampleById('Palbidus_MPD161');
-                navigate('#/dashboard');
-              }}
-              className="p-3 rounded-xl bg-dark-950 border border-slate-800 hover:border-emerald-500/60 hover:bg-dark-850 cursor-pointer transition flex items-center justify-between group"
-            >
-              <div>
-                <div className="text-xs font-bold text-slate-100 group-hover:text-emerald-300 transition">
-                  Pleurotus albidus MPD161
+          ) : (
+            <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1 scrollbar-thin">
+              {availableSamples.map((s) => (
+                <div
+                  key={s.id}
+                  onClick={() => {
+                    loadSampleById(s.id);
+                    navigate('#/dashboard');
+                  }}
+                  className="p-3 rounded-xl bg-dark-950 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition flex items-center justify-between group"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 transition truncate">
+                      {s.name}
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono">
+                      sample &quot;{s.id}&quot;
+                    </div>
+                  </div>
+                  <span className="text-xs text-cyan-400 font-semibold px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-800 shrink-0">
+                    Load &rarr;
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono">
-                  Palbidus_MPD161 &bull; 38 BGCs &bull; Basidiomycota
-                </div>
-              </div>
-              <span className="text-xs text-emerald-400 font-semibold px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800">
-                Load &rarr;
-              </span>
+              ))}
             </div>
-          </div>
+          )}
         </div>
 
         {/* Local Storage Recent Projects */}

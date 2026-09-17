@@ -45,7 +45,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const cyclicSmiles = prediction.predicted_structure_cyclic_smiles || [];
   const allIsomers = [smiles, ...cyclicSmiles].filter(Boolean);
   const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
-  const svgContent = prediction.raichu_product_svg_content;
+  const svgContent = prediction.raichu_product_svg_content || prediction.raichu_svg || undefined;
   const raichuDetails = prediction.raichu_details || {};
 
   const handleCopySmiles = () => {

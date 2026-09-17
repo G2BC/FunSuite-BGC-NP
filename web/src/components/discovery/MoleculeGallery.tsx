@@ -60,7 +60,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           const bp = b.bioactivity_properties;
           const cc = b.chemical_classification;
           const smiles = sp.predicted_structure_smiles || '';
-          const svgContent = sp.raichu_product_svg_content;
+          const svgContent = sp.raichu_product_svg_content || sp.raichu_svg || undefined;
           const qed = bp?.qed;
           const mapScore = sp.bgc_map_match_score;
           const isCopied = copiedId === b.consolidated_id;

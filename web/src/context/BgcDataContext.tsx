@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
-import { MOCK_REPORT_FOR_TESTS } from '../data/mockBgcData';
 
 export interface RecentProject {
   id: string;
@@ -46,14 +45,25 @@ interface BgcContextType {
 
 const BgcDataContext = createContext<BgcContextType | undefined>(undefined);
 
+export const EMPTY_REPORT: ConsolidatedSampleReport = {
+  sample_id: '',
+  assembly_id: '',
+  created_at: '',
+  tools_detected: [],
+  total_consolidated_bgcs: 0,
+  tier_summary: {},
+  class_summary: {},
+  bgcs: [],
+  species: '',
+  strain: '',
+  organism: '',
+  taxonomy: [],
+};
+
 export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [report, setReport] = useState<ConsolidatedSampleReport>(MOCK_REPORT_FOR_TESTS);
-  const [activeSampleName, setActiveSampleName] = useState<string>('GCA_014839625.1');
-  const [availableSamples, setAvailableSamples] = useState([
-    { id: 'GCA_014839625.1', name: '"GCA_014839625.1" (Penicillium ucsense S1M29)', isReal: true },
-    { id: 'Palbidus_MPD161', name: '"Palbidus_MPD161" (Pleurotus albidus MPD161)', isReal: true },
-    { id: 'mock_test', name: '"mock_test" (Pleurotus albidus MPD161)', isReal: false },
-  ]);
+  const [report, setReport] = useState<ConsolidatedSampleReport>(EMPTY_REPORT);
+  const [activeSampleName, setActiveSampleName] = useState<string>('');
+  const [availableSamples, setAvailableSamples] = useState<{ id: string; name: string; isReal: boolean }[]>([]);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
       const saved = localStorage.getItem('funsuite_recent_projects');
@@ -61,26 +71,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch {
       // ignore
     }
-    return [
-      {
-        id: 'GCA_014839625.1',
-        name: 'Penicillium ucsense S1M29',
-        species: 'Penicillium ucsense',
-        strain: 'S1M29',
-        bgcCount: 46,
-        timestamp: 'Built-in Reference Dataset',
-      },
-      {
-        id: 'Palbidus_MPD161',
-        name: 'Pleurotus albidus MPD161',
-        species: 'Pleurotus albidus',
-        strain: 'MPD161',
-        bgcCount: 38,
-        timestamp: 'Built-in Reference Dataset',
-      },
-    ];
+    return [];
   });
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedBgcId, setSelectedBgcId] = useState<string | null>(null);
 
@@ -92,35 +85,53 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [starshipFilter, setStarshipFilter] = useState<'All' | 'Linked' | 'NotLinked'>('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
-  // Initial load: Attempt to load real GCA_014839625.1.json first
+  // Initial load: Initiate serve clean and EMPTY.
+  // Fetch available genuine samples from the backend without auto-loading previous or mock results.
   useEffect(() => {
-    loadSampleById('GCA_014839625.1').catch(() => {
-      // Fallback to Palbidus_MPD161, then mock test data
-      loadSampleById('Palbidus_MPD161').catch(() => {
-        setReport(MOCK_REPORT_FOR_TESTS);
-        setActiveSampleName('Palbidus_MPD161');
-        setIsLoading(false);
-      });
-    });
+    let isMounted = true;
+
+    const initServerState = async () => {
+      try {
+        const res = await fetch('/api/samples');
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.samples && Array.isArray(data.samples)) {
+            setAvailableSamples(
+              data.samples.map((s: { id: string; name: string }) => ({
+                id: s.id,
+                name: s.name,
+                isReal: true,
+              }))
+            );
+          }
+        }
+      } catch {
+        // Backend not serving or offline
+      }
+    };
+
+    initServerState();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const loadSampleById = async (id: string) => {
+    if (!id) {
+      setReport(EMPTY_REPORT);
+      setActiveSampleName('');
+      setSelectedBgcId(null);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     try {
-      if (id === 'mock_test') {
-        setReport(MOCK_REPORT_FOR_TESTS);
-        setActiveSampleName('mock_test');
-        setSelectedBgcId(MOCK_REPORT_FOR_TESTS.bgcs[0]?.consolidated_id || null);
-        setIsLoading(false);
-        return;
-      }
-
       // Try fetching from backend REST API or public/data/<id>.json
       const paths = [
         `/api/results?sample=${encodeURIComponent(id)}`,
         `./data/${id}.json`,
-        `./data/fungi_bgc_consolidated.json`,
         `/data/${id}.json`,
       ];
       let loadedData: ConsolidatedSampleReport | null = null;
@@ -137,18 +148,20 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      if (loadedData && loadedData.bgcs) {
+      if (loadedData && Array.isArray(loadedData.bgcs)) {
         setReport(loadedData);
-        setActiveSampleName(loadedData.sample_id || id);
+        const sName = loadedData.sample_id || id;
+        setActiveSampleName(sName);
         setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
+        sessionStorage.setItem('funsuite_active_sample', sName);
       } else {
-        throw new Error(`Could not load dataset for ${id}`);
+        throw new Error(`Could not load dataset for "${id}"`);
       }
     } catch (err: unknown) {
-      console.warn('Real dataset fetch failed, falling back to mock test data:', err);
-      setReport(MOCK_REPORT_FOR_TESTS);
-      setActiveSampleName('mock_test');
-      setSelectedBgcId(MOCK_REPORT_FOR_TESTS.bgcs[0]?.consolidated_id || null);
+      console.warn('Dataset fetch failed:', err);
+      setError(`Could not load results for sample "${id}".`);
+      setReport(EMPTY_REPORT);
+      setActiveSampleName('');
     } finally {
       setIsLoading(false);
     }

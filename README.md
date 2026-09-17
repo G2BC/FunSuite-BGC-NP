@@ -363,7 +363,10 @@ python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starshi
 `FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
 
 ```bash
-# Launch the client-server platform (auto-serves UI and REST API at http://localhost:8080):
+# Launch the client-server platform in clean standby mode (ready for uploads at http://localhost:8080):
+funsuite serve
+
+# Or launch pointing to an existing results directory:
 funsuite serve results/GCA_014839625.1
 
 # Custom port, host binding, and staging options:

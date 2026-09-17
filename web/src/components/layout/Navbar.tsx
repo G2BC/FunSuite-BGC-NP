@@ -67,55 +67,24 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
   ];
 
+  const hasSample = !!(activeSampleName || report.sample_id || (report.bgcs && report.bgcs.length > 0));
+
   const species =
     report.organism ||
     report.species ||
     (report.metadata?.organism as string) ||
     (report.metadata?.species as string) ||
-    (activeSampleName.includes('Palbidus')
-      ? 'Pleurotus albidus'
-      : activeSampleName.includes('GCA_014839625')
-      ? 'Penicillium ucsense'
-      : 'Fungal Species');
+    (hasSample ? 'Fungal Species' : 'Ready for Analysis');
 
   const strain =
     report.strain ||
     (report.metadata?.strain as string) ||
-    (activeSampleName.includes('Palbidus')
-      ? 'MPD161'
-      : activeSampleName.includes('GCA_014839625')
-      ? 'S1M29'
-      : '');
+    (hasSample ? '' : 'Standby');
 
   const taxonomy =
     (report.taxonomy && report.taxonomy.length > 0 ? report.taxonomy : null) ||
     (report.metadata?.taxonomy as string[]) ||
-    (activeSampleName.includes('Palbidus')
-      ? [
-          'Eukaryota',
-          'Fungi',
-          'Dikarya',
-          'Basidiomycota',
-          'Agaricomycotina',
-          'Agaricomycetes',
-          'Agaricales',
-          'Pleurotaceae',
-          'Pleurotus',
-          'Pleurotus albidus',
-        ]
-      : [
-          'Eukaryota',
-          'Fungi',
-          'Dikarya',
-          'Ascomycota',
-          'Pezizomycotina',
-          'Eurotiomycetes',
-          'Eurotiomycetidae',
-          'Eurotiales',
-          'Aspergillaceae',
-          'Penicillium',
-          'Penicillium ucsense',
-        ]);
+    ['Eukaryota', 'Fungi'];
 
   // Compute dynamic subtitle based on current route
   const getSubtitle = () => {
@@ -164,47 +133,60 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
           {/* Active Dataset Summary & Taxonomy Pill */}
           <div className="hidden sm:flex items-center gap-3 bg-slate-100/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-800 px-3.5 py-1.5 rounded-xl shadow-xs">
-            {/* Species / Strain with Taxonomy Tooltip */}
-            <div className="relative group/tax">
-              <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-mono cursor-help">
-                <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span className="font-semibold text-slate-900 dark:text-white italic">{species}</span>
-                <span className="text-slate-500 dark:text-slate-400">{strain}</span>
-              </div>
-
-              {/* Taxonomy Popover Tooltip */}
-              <div className="absolute left-0 top-full mt-2 hidden group-hover/tax:block w-72 p-3 bg-slate-900 dark:bg-dark-900 text-white rounded-xl shadow-2xl border border-slate-700 text-xs z-50 animate-in fade-in duration-150">
-                <div className="font-bold text-cyan-400 mb-1 border-b border-slate-700 pb-1 flex items-center justify-between">
-                  <span>Full Taxonomic Hierarchy</span>
-                  <span className="font-mono text-[10px] text-slate-400">{strain}</span>
-                </div>
-                <div className="font-mono text-[11px] text-slate-300 leading-relaxed break-words">
-                  {taxonomy.join(' > ')}
-                </div>
-                {report.tax_id && (
-                  <div className="mt-1.5 pt-1 border-t border-slate-800 text-[10px] text-slate-400 font-mono">
-                    NCBI Taxonomy ID: <span className="text-cyan-400 font-semibold">{report.tax_id}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <span className="text-slate-300 dark:text-slate-700">|</span>
-
-            {/* Clean BGC Counter */}
-            <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
-              <span className="text-cyan-600 dark:text-cyan-400 font-bold">{report.total_consolidated_bgcs}</span> BGCs
-              <span className="text-slate-400 dark:text-slate-500 text-[11px] ml-1">({uniqueScaffolds} scaffolds)</span>
-            </div>
-
-            {starshipCount > 0 && (
+            {hasSample ? (
               <>
+                {/* Species / Strain with Taxonomy Tooltip */}
+                <div className="relative group/tax">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-mono cursor-help">
+                    <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span className="font-semibold text-slate-900 dark:text-white italic">{species}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{strain}</span>
+                  </div>
+
+                  {/* Taxonomy Popover Tooltip */}
+                  <div className="absolute left-0 top-full mt-2 hidden group-hover/tax:block w-72 p-3 bg-slate-900 dark:bg-dark-900 text-white rounded-xl shadow-2xl border border-slate-700 text-xs z-50 animate-in fade-in duration-150">
+                    <div className="font-bold text-cyan-400 mb-1 border-b border-slate-700 pb-1 flex items-center justify-between">
+                      <span>Full Taxonomic Hierarchy</span>
+                      <span className="font-mono text-[10px] text-slate-400">{strain}</span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-300 leading-relaxed break-words">
+                      {taxonomy.join(' > ')}
+                    </div>
+                    {report.tax_id && (
+                      <div className="mt-1.5 pt-1 border-t border-slate-800 text-[10px] text-slate-400 font-mono">
+                        NCBI Taxonomy ID: <span className="text-cyan-400 font-semibold">{report.tax_id}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <span className="text-slate-300 dark:text-slate-700">|</span>
-                <span className="inline-flex items-center gap-1 text-xs font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-medium">
-                  <Sparkles className="w-3 h-3 text-amber-500 dark:text-amber-400" />
-                  {starshipCount} Starship
-                </span>
+
+                {/* Clean BGC Counter */}
+                <div className="text-xs font-mono text-slate-600 dark:text-slate-300">
+                  <span className="text-cyan-600 dark:text-cyan-400 font-bold">{report.total_consolidated_bgcs}</span> BGCs
+                  <span className="text-slate-400 dark:text-slate-500 text-[11px] ml-1">({uniqueScaffolds} scaffolds)</span>
+                </div>
+
+                {starshipCount > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">|</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-medium">
+                      <Sparkles className="w-3 h-3 text-amber-500 dark:text-amber-400" />
+                      {starshipCount} Starship
+                    </span>
+                  </>
+                )}
               </>
+            ) : (
+              <div
+                onClick={() => navigate('#/')}
+                className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 cursor-pointer hover:text-cyan-500 transition"
+                title="Click to start pipeline execution"
+              >
+                <span className="w-2 h-2 rounded-full bg-cyan-500/80 animate-pulse" />
+                <span>Standby &bull; No Dataset Loaded</span>
+              </div>
             )}
           </div>
         </div>
@@ -260,16 +242,23 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           {/* Sample Selector Dropdown */}
           <div className="relative group max-w-[280px]">
             <select
-              value={availableSamples.find((s) => activeSampleName.includes(s.id))?.id || ''}
+              value={availableSamples.find((s) => activeSampleName && activeSampleName.includes(s.id))?.id || ''}
               onChange={(e) => loadSampleById(e.target.value)}
               className="w-full appearance-none bg-slate-100 dark:bg-dark-900 border border-slate-300 dark:border-slate-700/80 rounded-lg pl-3 pr-8 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer font-medium hover:bg-slate-200/70 dark:hover:bg-dark-850 transition-colors shadow-xs truncate"
               title="Select Sample Dataset"
             >
-              {availableSamples.map((s) => (
-                <option key={s.id} value={s.id}>
-                  sample &quot;{s.id}&quot; ({s.name.replace(/^"[^"]+"\s*/, '')})
-                </option>
-              ))}
+              {availableSamples.length === 0 ? (
+                <option value="">No Processed Samples Available</option>
+              ) : (
+                <>
+                  <option value="">Select a processed sample...</option>
+                  {availableSamples.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
             <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>

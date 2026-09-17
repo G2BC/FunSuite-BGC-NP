@@ -20,6 +20,7 @@ from funsuite_bgc_np.server import (
     JobManager,
     is_allowed_step1_file,
 )
+from funsuite_bgc_np.server.pipeline_runner import enrich_consolidated_json
 
 
 class TestExtensionValidation:
@@ -164,28 +165,48 @@ class TestServerEndpoints:
         server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         server_thread.start()
 
-        yield f"http://127.0.0.1:{port}", upload_dir, jm
+        yield f"http://127.0.0.1:{port}", upload_dir, jm, results_dir
 
         httpd.shutdown()
         httpd.server_close()
 
     def test_health_endpoint(self, server):
-        base_url, _, _ = server
+        base_url, _, _, _ = server
         with urllib.request.urlopen(f"{base_url}/api/health") as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert data["status"] == "healthy"
 
-    def test_samples_endpoint(self, server):
-        base_url, _, _ = server
+    def test_samples_endpoint_starts_empty_and_loads_processed(self, server):
+        base_url, _, _, results_dir = server
+
+        # 1. Initially results_dir is empty: /api/samples must return [] (no bundled benchmarks)
         with urllib.request.urlopen(f"{base_url}/api/samples") as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert "samples" in data
-            assert any(s["id"] == "demo_sample" for s in data["samples"])
+            assert data["samples"] == []
+
+        # 2. When a real sample is processed in results_dir:
+        sample_path = results_dir / "sample_real" / "consolidated"
+        sample_path.mkdir(parents=True)
+        (sample_path / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"sample_id": "sample_real", "bgcs": []}), encoding="utf-8"
+        )
+
+        with urllib.request.urlopen(f"{base_url}/api/samples") as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            assert any(s["id"] == "sample_real" for s in data["samples"])
+
+    def test_results_without_sample_returns_404(self, server):
+        base_url, _, _, _ = server
+        with pytest.raises(urllib.error.HTTPError) as exc_info:
+            urllib.request.urlopen(f"{base_url}/api/results")
+        assert exc_info.value.code == 404
 
     def test_upload_rejects_json(self, server):
-        base_url, _, _ = server
+        base_url, _, _, _ = server
         boundary = "----WebKitFormBoundaryTest123"
         body = (
             f"--{boundary}\r\n"
@@ -209,7 +230,7 @@ class TestServerEndpoints:
         assert ".gbk" in err_data["error"]
 
     def test_upload_accepts_genbank(self, server):
-        base_url, upload_dir, _ = server
+        base_url, upload_dir, _, _ = server
         boundary = "----WebKitFormBoundaryTest456"
         gbk_content = b"LOCUS       test_locus 100 bp DNA linear BCT 01-JAN-2026\n//\n"
         body = (
@@ -233,7 +254,7 @@ class TestServerEndpoints:
             assert "Aspergillus_niger.gbk" in data["files"]
 
     def test_pipeline_status_and_logs(self, server):
-        base_url, _, jm = server
+        base_url, _, jm, _ = server
         job = jm.create_job("job-live", "TestLive", "/in", "/out")
         jm.start_job("job-live")
         jm.append_log("job-live", "Step 1 started")
@@ -272,4 +293,116 @@ class TestServerEndpoints:
 
         assert not worker_error, f"Matplotlib thread worker crashed with: {worker_error}"
         assert backend_in_thread == ["agg"]
+
+
+class TestEnrichmentAndEmptyServe:
+    """Test clean empty serve initialization and Step 2-4 JSON enrichment."""
+
+    def test_enrich_consolidated_json_with_step2_3_4(self, tmp_path):
+        sample_dir = tmp_path / "results" / "test_fungus"
+        cons_dir = sample_dir / "consolidated"
+        cons_dir.mkdir(parents=True)
+        cons_file = cons_dir / "fungi_bgc_consolidated.json"
+
+        # Step 1 base data with consolidated_id
+        cons_data = {
+            "sample_id": "test_fungus",
+            "total_consolidated_bgcs": 1,
+            "bgcs": [
+                {
+                    "consolidated_id": "BGC_001_scaffold_1",
+                    "scaffold": "scaffold_1",
+                    "consensus_class": "NRPS",
+                    "consensus_tier": "High",
+                    "max_start": 1000,
+                    "max_end": 50000,
+                    "genes": [],
+                    "tool_predictions": [],
+                    "mobilome": {"is_starship_linked": False, "distance_to_bgc": 0},
+                }
+            ],
+        }
+        cons_file.write_text(json.dumps(cons_data), encoding="utf-8")
+
+        # Step 2 structure prediction
+        struct_dir = sample_dir / "structures"
+        svg_dir = struct_dir / "raichu"
+        svg_dir.mkdir(parents=True)
+        prod_svg = svg_dir / "BGC_001_scaffold_1_raichu_product.svg"
+        prod_svg.write_text('<svg id="prod">Product SVG</svg>', encoding="utf-8")
+
+        step2_file = struct_dir / "step2_predictions.json"
+        step2_data = {
+            "sample_id": "test_fungus",
+            "predictions": [
+                {
+                    "bgc_id": "BGC_001_scaffold_1",
+                    "consensus_class": "NRPS",
+                    "tractability_tier": "Tier A",
+                    "status": "Tier A eligible",
+                    "predicted_monomer_sequence": ["D-Ala", "L-Val"],
+                    "predicted_structure_smiles": "CC(=O)NC(C)C(=O)O",
+                    "raichu_product_svg": str(prod_svg),
+                }
+            ],
+        }
+        step2_file.write_text(json.dumps(step2_data), encoding="utf-8")
+
+        # Step 3 chemical classification
+        class_dir = sample_dir / "classification"
+        class_dir.mkdir(parents=True)
+        step3_file = class_dir / "step3_chemical_classifications.json"
+        step3_data = {
+            "sample_id": "test_fungus",
+            "classifications": [
+                {
+                    "bgc_id": "BGC_001_scaffold_1",
+                    "classyfire_superclass": "Organic acids",
+                    "classyfire_class": "Peptides",
+                    "npclassifier_pathway": "NRP",
+                    "bgc_mac_prediction": "NRP",
+                }
+            ],
+        }
+        step3_file.write_text(json.dumps(step3_data), encoding="utf-8")
+
+        # Step 4 bioactivity
+        bio_dir = sample_dir / "bioactivity"
+        bio_dir.mkdir(parents=True)
+        step4_file = bio_dir / "step4_bioactivity_properties.json"
+        step4_data = {
+            "sample_id": "test_fungus",
+            "predictions": [
+                {
+                    "bgc_id": "BGC_001_scaffold_1",
+                    "molecular_weight": 342.1,
+                    "logp": 1.25,
+                    "tpsa": 65.4,
+                    "qed": 0.72,
+                    "lipinski_violations": 0,
+                    "antibacterial_score": 0.85,
+                }
+            ],
+        }
+        step4_file.write_text(json.dumps(step4_data), encoding="utf-8")
+
+        # Execute enrichment
+        enrich_consolidated_json(cons_file)
+
+        # Verify enrichment into consolidated JSON
+        enriched = json.loads(cons_file.read_text(encoding="utf-8"))
+        bgc = enriched["bgcs"][0]
+        assert "structure_prediction" in bgc
+        assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)NC(C)C(=O)O"
+        assert bgc["structure_prediction"]["raichu_product_svg_content"] == '<svg id="prod">Product SVG</svg>'
+        assert bgc["structure_prediction"]["raichu_svg"] == '<svg id="prod">Product SVG</svg>'
+
+        assert "chemical_classification" in bgc
+        assert bgc["chemical_classification"]["classyfire_class"] == "Peptides"
+        assert bgc["chemical_classification"]["npclassifier_pathway"] == "NRP"
+
+        assert "bioactivity_properties" in bgc
+        assert bgc["bioactivity_properties"]["molecular_weight"] == 342.1
+        assert bgc["bioactivity_properties"]["antibacterial_score"] == 0.85
+
 
