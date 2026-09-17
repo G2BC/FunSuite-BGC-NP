@@ -11,7 +11,6 @@ import {
   Archive,
   Sliders,
   RotateCcw,
-  CheckCircle2,
   Database,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
@@ -167,10 +166,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
-        <div className="relative z-10 p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
+        <div className="relative z-10 p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-stretch">
 
-          {/* LEFT — Identity + Pipeline steps + Processed runs */}
-          <div className="space-y-6">
+          {/* LEFT — Identity + Pipeline steps */}
+          <div className="flex flex-col gap-6">
             {/* Identity */}
             <div className="space-y-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-800/80 text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
@@ -209,87 +208,81 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               })}
             </div>
 
-            {/* Completed runs (compact) */}
-            {availableSamples.length > 0 && (
-              <div className="bg-dark-950/60 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <Database className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                    Completed Runs ({availableSamples.length})
-                  </span>
-                </div>
-                <div className="space-y-1.5 max-h-32 overflow-y-auto scrollbar-thin pr-1">
-                  {availableSamples.map((s) => (
-                    <div
-                      key={s.id}
-                      onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
-                      className="flex items-center justify-between p-2 rounded-xl bg-dark-900 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition group"
-                    >
-                      <span className="text-xs font-semibold text-slate-200 group-hover:text-cyan-300 transition truncate pr-2">
-                        {s.name}
-                      </span>
-                      <span className="text-[10px] text-cyan-400 font-mono shrink-0">Load →</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* RIGHT — Upload zone / staged config */}
-          <div className="space-y-4">
-            <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-              <UploadCloud className="w-4 h-4 text-cyan-400" />
-              Upload Genome Sequence — Step 1 Only
-              <span className="text-[10px] font-mono text-slate-500">
-                (.gbk · .fasta · .gff · .zip)
-              </span>
-            </h2>
-
+          {/* RIGHT — Upload zone / staged config / completed runs */}
+          <div className="flex flex-col gap-4">
             {!stagedInfo ? (
-              <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-8 sm:p-10 text-center transition-all duration-300 ${
-                  isDragging
-                    ? 'border-cyan-400 bg-cyan-950/30 scale-[1.01] shadow-2xl shadow-cyan-500/20'
-                    : 'border-slate-700/80 bg-dark-900/60 hover:border-cyan-500/80 hover:bg-dark-850/80 shadow-xl'
-                }`}
-              >
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileInputChange}
-                  accept=".gbk,.gbff,.gb,.genbank,.fasta,.fna,.fa,.gff,.gff3,.zip,.tar.gz,.tgz"
-                  className="hidden"
-                />
-                <div className="flex flex-col items-center justify-center space-y-3 max-w-sm mx-auto">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-600/20 to-purple-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 group-hover:scale-110 group-hover:text-cyan-300 transition-all duration-300 shadow-lg shadow-cyan-500/10">
-                    <UploadCloud className="w-7 h-7 animate-pulse" />
+              <>
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-5 text-center transition-all duration-300 ${
+                    isDragging
+                      ? 'border-cyan-400 bg-cyan-950/30 scale-[1.01] shadow-2xl shadow-cyan-500/20'
+                      : 'border-slate-700/80 bg-dark-900/60 hover:border-cyan-500/80 hover:bg-dark-850/80 shadow-xl'
+                  }`}
+                >
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleFileInputChange}
+                    accept=".gbk,.gbff,.gb,.genbank,.fasta,.fna,.fa,.gff,.gff3,.zip,.tar.gz,.tgz"
+                    className="hidden"
+                  />
+                  <div className="flex flex-col items-center justify-center space-y-2.5 max-w-sm mx-auto">
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-600/20 to-purple-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 group-hover:scale-110 group-hover:text-cyan-300 transition-all duration-300 shadow-lg shadow-cyan-500/10">
+                      <UploadCloud className="w-6 h-6 animate-pulse" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-bold text-slate-100">
+                        Drag &amp; drop or browse
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        GenBank (<span className="font-mono text-cyan-400">.gbk / .gbff</span>), FASTA + GFF3 (<span className="font-mono text-cyan-400">.fasta / .gff3</span>), or archive (<span className="font-mono text-cyan-400">.zip</span>)
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-slate-100">
-                      Drag & drop or browse
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      GenBank (<span className="font-mono text-cyan-400">.gbk / .gbff</span>), FASTA + GFF (<span className="font-mono text-cyan-400">.fasta / .gff</span>), or archive (<span className="font-mono text-cyan-400">.zip</span>)
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                    Strict Step 1 format verification &bull; No runtime downloads
-                  </div>
+
+                  {isUploading && (
+                    <div className="absolute inset-0 bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-400 font-semibold text-sm">
+                      <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+                      <span>Uploading and staging genome…</span>
+                    </div>
+                  )}
                 </div>
 
-                {isUploading && (
-                  <div className="absolute inset-0 bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-400 font-semibold text-sm">
-                    <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-                    <span>Uploading and staging genome…</span>
+                {/* Completed runs — below drop zone */}
+                <div className="bg-dark-950/60 border border-slate-800 rounded-2xl p-4 space-y-2.5 flex-1">
+                  <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
+                    <Database className="w-3.5 h-3.5 text-cyan-400" />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                      Completed Runs
+                    </span>
+                    <span className="ml-auto text-[10px] font-mono text-slate-500">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
                   </div>
-                )}
-              </div>
+                  {availableSamples.length === 0 ? (
+                    <p className="text-[11px] text-slate-500 text-center py-3">No processed runs yet — upload a genome above.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto scrollbar-thin pr-1">
+                      {availableSamples.map((s) => (
+                        <div
+                          key={s.id}
+                          onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
+                          className="flex items-center justify-between p-2 rounded-xl bg-dark-900 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition group"
+                        >
+                          <span className="text-xs font-semibold text-slate-200 group-hover:text-cyan-300 transition truncate pr-2">
+                            {s.name}
+                          </span>
+                          <span className="text-[10px] text-cyan-400 font-mono shrink-0">Load →</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             ) : (
               /* STAGED GENOME CONFIGURATION CARD */
               <div className="bg-dark-900/90 border-2 border-cyan-500/50 rounded-2xl p-5 shadow-2xl shadow-cyan-500/10 space-y-5">
