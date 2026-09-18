@@ -19,7 +19,6 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
-import { MOCK_GCF_NETWORK_FOR_TESTS } from '../../data/mockBgcData';
 
 interface NetworkNode {
   id: string;
@@ -63,7 +62,10 @@ interface GcfClusterMeta {
   stemY2: number;
 }
 
-export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> = ({ onInspectBgc }) => {
+export const GcfNetworkGraph: React.FC<{
+  onInspectBgc: (id: string) => void;
+  navigate?: (route: string) => void;
+}> = ({ onInspectBgc, navigate }) => {
   const { report, setSelectedBgcId } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -80,29 +82,47 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
   const bgcs = report.bgcs || [];
 
+  // If no dataset is loaded, show clean empty state
+  if (bgcs.length === 0) {
+    return (
+      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
+        <div className="w-20 h-20 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl">
+          <Network className="w-10 h-10" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+            No Consolidated Dataset Loaded
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
+            To explore the Gene Cluster Family (GCF) network and syntenic cluster associations, please upload a fungal genome sequence or launch the pipeline from the Home page.
+          </p>
+        </div>
+        <div>
+          <button
+            type="button"
+            onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
+          >
+            <span>Go to Home (Upload & Execute) &rarr;</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // 1. Group BGCs into BiG-SCAPE GCF families (singletons excluded from network)
   const { allNodes, allEdges, gcfClusters, stats } = useMemo(() => {
-    if (bgcs.length === 0 && MOCK_GCF_NETWORK_FOR_TESTS.nodes.length > 0) {
-      const mockNodes: NetworkNode[] = MOCK_GCF_NETWORK_FOR_TESTS.nodes.map((n, i) => ({
-        ...n,
-        family_size: 2,
-        x: 300 + (i % 3) * 120,
-        y: 200 + Math.floor(i / 3) * 100,
-      }));
-      const mockEdges: NetworkEdge[] = MOCK_GCF_NETWORK_FOR_TESTS.edges.map((e) => ({
-        ...e,
-        gcf_id: 'FAM_MOCK',
-      }));
+    if (bgcs.length === 0) {
       return {
-        allNodes: mockNodes,
-        allEdges: mockEdges,
+        allNodes: [],
+        allEdges: [],
         gcfClusters: [],
         stats: {
-          totalBgcs: mockNodes.length,
-          totalGcfs: 1,
-          clusteredCount: mockNodes.length,
-          starshipCount: 1,
-          starshipGcfCount: 1,
+          totalBgcs: 0,
+          totalGcfs: 0,
+          clusteredCount: 0,
+          starshipCount: 0,
+          starshipGcfCount: 0,
         },
       };
     }
@@ -302,7 +322,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
       allEdges: edgesList,
       gcfClusters: clustersMeta,
       stats: {
-        totalBgcs: nodesList.length,
+        totalBgcs: bgcs.length,
         totalGcfs: gcfKeys.length,
         clusteredCount,
         starshipCount,
@@ -542,7 +562,32 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
 
       {/* Main Maxed Viewport Network Canvas */}
       <div className="relative overflow-hidden rounded-xl bg-slate-50/70 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 p-2 shadow-inner h-[calc(100vh-180px)] min-h-[700px] w-full flex items-center justify-center">
-        {/* Floating Zoom Controls Overlay */}
+        {allNodes.length === 0 ? (
+          <div className="text-center p-8 max-w-md mx-auto space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-purple-500/10 dark:bg-purple-500/20 border border-purple-500/30 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto shadow-sm">
+              <Network className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="text-lg font-bold text-slate-900 dark:text-white">
+                No Multi-Member GCF Clusters Detected
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                All {bgcs.length} candidate BGCs in this sample are currently unclustered singletons under the BiG-SCAPE syntenic distance cutoff (&le; 0.30). Syntenic network clusters form when 2 or more BGCs share homologous Pfam biosynthetic domain architectures.
+              </p>
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => (navigate ? navigate('#/bgcs') : (window.location.hash = '#/bgcs'))}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden shadow-sm"
+              >
+                <span>Explore BGCs in Table View &rarr;</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Floating Zoom Controls Overlay */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-1 bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-1 shadow-md backdrop-blur-md">
           <button
             type="button"
@@ -886,6 +931,8 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
+        )}
+          </>
         )}
       </div>
 

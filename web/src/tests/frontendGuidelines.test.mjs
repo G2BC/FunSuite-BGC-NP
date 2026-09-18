@@ -268,5 +268,34 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     const footerContent = fs.readFileSync(footerPath, 'utf-8');
     assert.ok(footerContent.includes('<footer'), 'Footer must contain a <footer> landmark');
   });
+
+  it('should ensure no mock data files or mock fallbacks are present in the frontend', () => {
+    const mockDataFile = path.resolve(webSrcDir, 'data/mockBgcData.ts');
+    assert.strictEqual(
+      fs.existsSync(mockDataFile),
+      false,
+      'web/src/data/mockBgcData.ts must not exist; no mock data should be bundled with frontend'
+    );
+
+    const allTsxAndTs = getAllFiles(webSrcDir, ['.tsx', '.ts']);
+    const mockReferences = [];
+
+    for (const file of allTsxAndTs) {
+      const content = fs.readFileSync(file, 'utf-8');
+      if (content.includes('MOCK_') || content.includes('mockBgcData') || content.includes('FAM_MOCK')) {
+        mockReferences.push({
+          file: path.relative(webDir, file),
+        });
+      }
+    }
+
+    assert.strictEqual(
+      mockReferences.length,
+      0,
+      `Found ${mockReferences.length} references to mock data in frontend:\n` +
+        JSON.stringify(mockReferences, null, 2)
+    );
+  });
 });
+
 

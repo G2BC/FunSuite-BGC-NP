@@ -49,7 +49,9 @@ export const KpiBanner: React.FC = () => {
     (b) => !b.mibig_top_hit || (b.mibig_top_hit.similarity || 0) <= 15
   ).length;
   const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
-  const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter(Boolean)).size || Math.round(totalBgcs * 0.7) || 1;
+  const gcfCount = new Set(
+    bgcs.map((b) => b.gcf_id).filter((id) => id && id !== 'Singleton')
+  ).size;
 
   const cards = [
     {

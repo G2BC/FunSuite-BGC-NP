@@ -56,8 +56,15 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            {topHits.map((bgc) => {
-              const sim = bgc.mibig_top_hit?.similarity || 0;
+            {topHits.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
+                  No candidate clusters available.
+                </td>
+              </tr>
+            ) : (
+              topHits.map((bgc) => {
+                const sim = bgc.mibig_top_hit?.similarity || 0;
               const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
               const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
               return (
@@ -125,8 +132,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   </td>
                 </tr>
               );
-            })}
-          </tbody>
+            })
+          )}
+        </tbody>
         </table>
       </div>
     </div>

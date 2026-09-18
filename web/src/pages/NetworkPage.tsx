@@ -12,7 +12,7 @@ export const NetworkPage: React.FC<{ navigate: (route: string) => void }> = ({ n
 
   return (
     <div className="space-y-6">
-      <GcfNetworkGraph onInspectBgc={handleInspectBgc} />
+      <GcfNetworkGraph onInspectBgc={handleInspectBgc} navigate={navigate} />
     </div>
   );
 };

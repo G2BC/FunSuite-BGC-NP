@@ -77,7 +77,12 @@ export const MobilomeRadar: React.FC = () => {
       </p>
 
       <div className="flex-1 flex items-center justify-center">
-        <svg
+        {bgcs.length === 0 ? (
+          <div className="text-center p-8 text-slate-500 dark:text-slate-400 italic text-xs">
+            No BGC mobilome associations to display.
+          </div>
+        ) : (
+          <svg
           ref={svgRef}
           width={size}
           height={size}
@@ -180,6 +185,7 @@ export const MobilomeRadar: React.FC = () => {
             );
           })}
         </svg>
+        )}
       </div>
     </div>
   );
