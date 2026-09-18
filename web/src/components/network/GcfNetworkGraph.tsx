@@ -435,12 +435,15 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search BGC or GCF..."
+              aria-label="Search BGC or GCF"
               className="w-full pl-8 pr-2.5 py-1.5 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:border-cyan-500 font-mono"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs"
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
               >
                 ✕
               </button>
@@ -450,24 +453,28 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* Layout Mode Selector */}
           <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
             <button
+              type="button"
               onClick={() => setLayoutMode('concentric')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 layoutMode === 'concentric'
                   ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Concentric Orbit Layout — GCFs arranged in concentric rings by family size"
+              aria-label="Concentric orbit layout"
             >
               Orbits
             </button>
             <button
+              type="button"
               onClick={() => setLayoutMode('grid')}
-              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 layoutMode === 'grid'
                   ? 'bg-white dark:bg-dark-800 text-cyan-600 dark:text-cyan-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Grid Matrix Layout — GCF families arranged in a regular grid"
+              aria-label="Grid matrix layout"
             >
               <LayoutGrid className="w-3 h-3" />
               <span>Grid</span>
@@ -478,6 +485,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
+            aria-label="Filter by biosynthetic class"
             className="px-2.5 py-1.5 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs"
           >
             <option value="All">All Classes ({allNodes.length})</option>
@@ -491,24 +499,28 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
           {/* GCF View Filter */}
           <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
             <button
+              type="button"
               onClick={() => setViewMode('all')}
-              className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
+              className={`px-3 py-1 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500 ${
                 viewMode === 'all'
                   ? 'bg-white dark:bg-dark-800 text-purple-600 dark:text-purple-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Show all GCF families"
+              aria-label="Show all GCF families"
             >
               All GCFs ({stats.totalGcfs})
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('starship')}
-              className={`px-3 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 ${
+              className={`px-3 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 ${
                 viewMode === 'starship'
                   ? 'bg-white dark:bg-dark-800 text-amber-600 dark:text-amber-300 font-bold shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title="Show only GCF families harboring Starship transposons"
+              aria-label="Show only GCF families harboring Starship transposons"
             >
               <Sparkles className="w-3 h-3 text-amber-500" />
               <span>Starship ({stats.starshipGcfCount} GCF{stats.starshipGcfCount === 1 ? '' : 's'})</span>
@@ -533,23 +545,29 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         {/* Floating Zoom Controls Overlay */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-1 bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-800 rounded-xl p-1 shadow-md backdrop-blur-md">
           <button
+            type="button"
             onClick={() => setZoomLevel((prev) => Math.min(3.0, prev + 0.25))}
-            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
             title="Zoom In (+)"
+            aria-label="Zoom in network view"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setZoomLevel((prev) => Math.max(0.5, prev - 0.25))}
-            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
             title="Zoom Out (-)"
+            aria-label="Zoom out network view"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setZoomLevel(1)}
-            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
             title="Reset Zoom (100%)"
+            aria-label="Reset network zoom"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>

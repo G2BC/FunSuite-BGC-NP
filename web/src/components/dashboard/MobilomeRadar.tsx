@@ -54,10 +54,10 @@ export const MobilomeRadar: React.FC = () => {
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+          <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Starship Mobilome Radar
           </h3>
@@ -72,7 +72,7 @@ export const MobilomeRadar: React.FC = () => {
           legend={exportLegend}
         />
       </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+      <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">
         BGC classes located inside or within 50 kb of Starfish mobile elements
       </p>
 
@@ -83,6 +83,8 @@ export const MobilomeRadar: React.FC = () => {
           height={size}
           viewBox={`0 0 ${size} ${size}`}
           className="overflow-visible select-none"
+          role="img"
+          aria-label="Starship mobilome association radar"
         >
           {/* Concentric Web Rings */}
           {Array.from({ length: levels }).map((_, l) => {
@@ -101,7 +103,6 @@ export const MobilomeRadar: React.FC = () => {
                 key={l}
                 points={ringPoints}
                 fill="none"
-                stroke="#cbd5e1"
                 className="stroke-slate-200 dark:stroke-slate-800"
                 strokeWidth={1}
                 strokeDasharray="3 3"
@@ -121,7 +122,6 @@ export const MobilomeRadar: React.FC = () => {
                 y1={center}
                 x2={x2}
                 y2={y2}
-                stroke="#cbd5e1"
                 className="stroke-slate-300 dark:stroke-slate-700"
                 strokeWidth={1}
               />
@@ -148,7 +148,7 @@ export const MobilomeRadar: React.FC = () => {
                 cy={y}
                 r={val > 0 ? 5 : 2.5}
                 fill={val > 0 ? '#fbbf24' : '#64748b'}
-                stroke="#ffffff"
+                className="stroke-white dark:stroke-dark-900"
                 strokeWidth={1.5}
               />
             );

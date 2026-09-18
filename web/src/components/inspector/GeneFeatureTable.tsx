@@ -168,6 +168,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             <input
               type="text"
               placeholder="Search orthology, KEGG, GO, Pfam, locus..."
+              aria-label="Search orthology, KEGG, GO, Pfam, locus"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 placeholder-slate-400"
@@ -177,18 +178,18 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
         <div className="overflow-x-auto max-h-96 overflow-y-auto">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-dark-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs z-10">
               <tr>
-                <th className="py-3 pl-2">Locus Tag / Name</th>
-                <th className="py-3">Role</th>
-                <th className="py-3">Coordinates (Strand)</th>
-                <th className="py-3">Functional Product</th>
-                <th className="py-3 min-w-[90px] w-[95px]">KEGG</th>
-                <th className="py-3 min-w-[130px] w-[140px]">Orthology</th>
-                <th className="py-3 min-w-[100px] w-[110px]">GO Terms</th>
-                <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">PFAM</th>
-                <th className="py-3 min-w-[95px] max-w-[115px] w-[105px]">InterPro</th>
-                <th className="py-3">Features & Topology</th>
+                <th scope="col" className="py-3 pl-2">Locus Tag / Name</th>
+                <th scope="col" className="py-3">Role</th>
+                <th scope="col" className="py-3">Coordinates (Strand)</th>
+                <th scope="col" className="py-3">Functional Product</th>
+                <th scope="col" className="py-3 min-w-[90px] w-[95px]">KEGG</th>
+                <th scope="col" className="py-3 min-w-[130px] w-[140px]">Orthology</th>
+                <th scope="col" className="py-3 min-w-[100px] w-[110px]">GO Terms</th>
+                <th scope="col" className="py-3 min-w-[95px] max-w-[115px] w-[105px]">PFAM</th>
+                <th scope="col" className="py-3 min-w-[95px] max-w-[115px] w-[105px]">InterPro</th>
+                <th scope="col" className="py-3">Features & Topology</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
@@ -199,8 +200,17 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                 return (
                   <tr
                     key={gene.locus_tag}
+                    role="row"
+                    tabIndex={0}
+                    aria-label={`Inspect gene ${gene.gene_name || gene.locus_tag}, ${gene.product || 'Uncharacterized'}`}
                     onClick={() => onSelectGene(gene)}
-                    className={`cursor-pointer transition-colors ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectGene(gene);
+                      }
+                    }}
+                    className={`cursor-pointer transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                       isSelected
                         ? 'bg-cyan-500/10 ring-1 ring-cyan-500/40'
                         : 'hover:bg-slate-50 dark:hover:bg-dark-800/60'
@@ -424,7 +434,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Selected Gene Feature</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Selected Gene Feature</span>
             </div>
           </div>
 
@@ -458,7 +468,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No KEGG orthology match</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No KEGG orthology match</span>
                 )}
               </div>
 
@@ -483,7 +493,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No EggNOG ID</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No EggNOG ID</span>
                 )}
               </div>
 
@@ -508,7 +518,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No BUSCO orthology match</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No BUSCO orthology match</span>
                 )}
               </div>
 
@@ -563,7 +573,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No secretory signal peptide detected</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No secretory signal peptide detected</span>
                 )}
               </div>
 
@@ -587,7 +597,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No transmembrane domains predicted</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No transmembrane domains predicted</span>
                 )}
               </div>
             </div>
@@ -641,7 +651,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     })}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic">No GO terms annotated for this gene</span>
+                  <span className="text-slate-500 dark:text-slate-400 italic">No GO terms annotated for this gene</span>
                 );
               })()}
             </div>

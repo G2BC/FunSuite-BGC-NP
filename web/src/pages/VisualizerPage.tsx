@@ -72,8 +72,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       <div className="py-20 text-center text-slate-500 dark:text-slate-400">
         <p>No biosynthetic gene cluster selected.</p>
         <button
+          type="button"
           onClick={() => navigate('#/bgcs')}
-          className="mt-4 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+          className="mt-4 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-semibold cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
         >
           Return to BGC Explorer
         </button>
@@ -166,19 +167,21 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => navigate('#/bgcs')}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-xs cursor-pointer"
+            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500/40 transition-colors shadow-xs cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
             title="Back to Explorer"
+            aria-label="Back to BGC Explorer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400">BGC Explorer</span>
+              <span className="text-xs text-slate-600 dark:text-slate-400">BGC Explorer</span>
               <span className="text-slate-300 dark:text-slate-600">/</span>
               <span className="text-xs font-mono text-cyan-600 dark:text-cyan-300 font-semibold">{currentBgc.consolidated_id}</span>
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-medium">
               {(currentBgc.organism || report.organism) && (
                 <span className="italic text-slate-700 dark:text-slate-300 font-semibold mr-1.5">
                   {currentBgc.organism || report.organism}
@@ -193,17 +196,21 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
         {/* Previous / Next Cluster Switcher */}
         <div className="flex items-center gap-2 self-end sm:self-auto">
           <button
+            type="button"
             disabled={!prevBgc}
             onClick={handlePrev}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
+            aria-label="Previous BGC"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Prev BGC</span>
           </button>
           <button
+            type="button"
             disabled={!nextBgc}
             onClick={handleNext}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
+            aria-label="Next BGC"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 hover:bg-slate-50 dark:hover:bg-dark-850 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
           >
             <span>Next BGC</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -224,19 +231,26 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       />
 
       {/* Inspection Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label="BGC inspection tabs"
+        className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1 overflow-x-auto"
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
 
           return (
             <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                 isActive
                   ? 'bg-white dark:bg-dark-850 text-cyan-600 dark:text-cyan-300 border-t-2 border-t-cyan-500 border-x border-slate-200 dark:border-slate-800 shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-900'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-dark-900'
               } ${tab.highlight ? 'text-amber-600 dark:text-amber-400' : ''}`}
             >
               <Icon className={`w-4 h-4 ${tab.highlight ? 'text-amber-500 dark:text-amber-400' : ''}`} />

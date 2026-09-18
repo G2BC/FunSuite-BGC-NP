@@ -1,9 +1,9 @@
 import React from 'react';
-import { Award, ArrowUpRight, Sparkles } from 'lucide-react';
+import { Award, ArrowUpRight } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { StarshipBadge } from '../common/StarshipBadge';
-import { formatBp, formatCoords } from '../../utils/coordinateMath';
+import { formatBp } from '../../utils/coordinateMath';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface TopHitsTableProps {
@@ -29,30 +29,30 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
     .slice(0, 7);
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Award className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <Award className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             High-Priority Candidate Clusters
           </h3>
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Top prioritized BGCs by consensus & novelty
+        <span className="text-xs text-slate-600 dark:text-slate-400">
+          Top prioritized BGCs by consensus &amp; novelty
         </span>
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
-              <th className="pb-3 pl-2">Cluster ID</th>
-              <th className="pb-3">Class</th>
-              <th className="pb-3">Coordinates & Length</th>
-              <th className="pb-3">Consensus Tier</th>
-              <th className="pb-3">Starship Mobilome</th>
-              <th className="pb-3">Top MIBiG Hit</th>
-              <th className="pb-3 text-right pr-2">Action</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
+              <th scope="col" className="pb-3 pl-2">Cluster ID</th>
+              <th scope="col" className="pb-3">Class</th>
+              <th scope="col" className="pb-3">Coordinates &amp; Length</th>
+              <th scope="col" className="pb-3">Consensus Tier</th>
+              <th scope="col" className="pb-3">Starship Mobilome</th>
+              <th scope="col" className="pb-3">Top MIBiG Hit</th>
+              <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -66,7 +66,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer"
                   onClick={() => onInspectBgc(bgc.consolidated_id)}
                 >
-                  <td className="py-3 pl-2 font-mono font-semibold text-cyan-600 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
+                  <td className="py-3 pl-2 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
                     {bgc.consolidated_id}
                   </td>
                   <td className="py-3 whitespace-nowrap">
@@ -77,9 +77,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   <td className="py-3 text-slate-600 dark:text-slate-400 font-mono text-xs whitespace-nowrap">
                     <div className="text-slate-900 dark:text-slate-200 font-semibold flex items-center gap-1.5">
                       <span>{bgc.scaffold}</span>
-                      <span className="text-cyan-600 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
+                      <span className="text-cyan-700 dark:text-cyan-400 font-bold">[{formatBp(lengthBp)}]</span>
                     </div>
-                    <div className="text-slate-500 dark:text-slate-400">
+                    <div className="text-slate-600 dark:text-slate-400">
                       {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
                     </div>
                   </td>
@@ -101,24 +101,26 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                             style={{ width: `${sim}%` }}
                           />
                         </div>
-                        <span className="font-mono text-xs text-slate-600 dark:text-slate-300 font-semibold">
+                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">
                           {sim}%
                         </span>
                       </div>
                     ) : (
-                      <span className="text-slate-400 dark:text-slate-500 italic" title="No significant known cluster match">Novel candidate</span>
+                      <span className="text-slate-600 dark:text-slate-400 italic" title="No significant known cluster match">Novel candidate</span>
                     )}
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         onInspectBgc(bgc.consolidated_id);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs"
+                      aria-label={`Inspect candidate cluster ${bgc.consolidated_id}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                     >
                       <span>View</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

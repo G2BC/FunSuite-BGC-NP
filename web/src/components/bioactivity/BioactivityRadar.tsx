@@ -104,7 +104,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1"
-                className="text-slate-200 dark:text-dark-800"
+                className="text-slate-200 dark:text-slate-800"
               />
             );
           })}
@@ -123,7 +123,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
                 y2={y}
                 stroke="currentColor"
                 strokeWidth="1"
-                className="text-slate-200 dark:text-dark-800"
+                className="text-slate-200 dark:text-slate-800"
               />
             );
           })}

@@ -13,7 +13,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           No Direct Starship Mobilome Association
         </h4>
-        <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
           This biosynthetic gene cluster was not detected inside or within 50 kb of a Starfish giant transposon element. It likely resides in the stable core chromosomal compartment.
         </p>
       </div>
@@ -75,7 +75,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
           <p className="text-xs text-slate-600 dark:text-slate-400">
             Family: <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">{mob.captain_family || 'tyrosine_recombinase (clade A)'}</span>
           </p>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
             Catalyzes site-specific excision, circularization, and integration into genomic target sites.
           </div>
         </div>
@@ -87,18 +87,18 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
             <span>Flanking Repeats & Target Site</span>
           </div>
           <div>
-            <span className="text-slate-500 dark:text-slate-400">TSD Motif: </span>
+            <span className="text-slate-600 dark:text-slate-400">TSD Motif: </span>
             <span className="font-mono text-amber-700 dark:text-amber-300 font-bold bg-slate-100 dark:bg-dark-950 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-800">
               {mob.tsd_sequence || "5'-TACTG-3'"}
             </span>
           </div>
           {mob.tir_boundaries && (
             <div className="text-xs text-slate-700 dark:text-slate-300 font-mono">
-              <span className="text-slate-500 dark:text-slate-400 font-sans">TIR Boundaries: </span>
+              <span className="text-slate-600 dark:text-slate-400 font-sans">TIR Boundaries: </span>
               {formatCoords(mob.tir_boundaries[0], mob.tir_boundaries[1])}
             </div>
           )}
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
             Flanking Terminal Inverted Repeats delimiting the autonomous mobilization boundary.
           </div>
         </div>
@@ -118,7 +118,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
               {bgc.genes.filter((g) => g.is_core).map((g) => g.gene_name || g.locus_tag).join(', ') || 'Detected'}
             </span>
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600 dark:text-slate-400">
             Predicted horizontal transfer unit conferring secondary metabolite fitness advantage.
           </div>
         </div>

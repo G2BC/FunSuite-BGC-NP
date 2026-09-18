@@ -44,7 +44,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   if (validPoints.length === 0) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-400 italic">
+      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-500 dark:text-slate-400 italic">
         Insufficient chemical property data to project chemical space scatter.
       </div>
     );
@@ -106,7 +106,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               stroke="currentColor"
               strokeDasharray="3 3"
               strokeWidth="0.75"
-              className="text-slate-100 dark:text-dark-800"
+              className="text-slate-200 dark:text-slate-800"
             />
           ))}
 
@@ -137,7 +137,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={xScale(mw)}
               y={height - padding.bottom + 16}
               textAnchor="middle"
-              className="text-3xs fill-slate-400 font-mono select-none"
+              className="text-3xs fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {mw}
             </text>
@@ -146,7 +146,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             x={width / 2}
             y={height - 5}
             textAnchor="middle"
-            className="text-2xs font-semibold fill-slate-500 dark:fill-slate-400 select-none"
+            className="text-2xs font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Molecular Weight (Da)
           </text>
@@ -158,7 +158,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={padding.left - 8}
               y={yScale(qed) + 3}
               textAnchor="end"
-              className="text-3xs fill-slate-400 font-mono select-none"
+              className="text-3xs fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {qed.toFixed(1)}
             </text>
@@ -168,7 +168,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             y={14}
             transform="rotate(-90)"
             textAnchor="middle"
-            className="text-2xs font-semibold fill-slate-500 dark:fill-slate-400 select-none"
+            className="text-2xs font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Drug-Likeness (QED)
           </text>
@@ -195,8 +195,17 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 fillOpacity="0.75"
                 stroke="#ffffff"
                 strokeWidth="1.5"
-                className="cursor-pointer hover:scale-130 transition-transform duration-150"
+                role="button"
+                tabIndex={0}
+                aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
+                className="cursor-pointer hover:scale-130 focus:scale-130 transition-transform duration-150 focus:outline-hidden"
                 onClick={() => onInspectBgc(b.consolidated_id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onInspectBgc(b.consolidated_id);
+                  }
+                }}
                 onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}
                 onMouseLeave={() => setHoveredPoint(null)}
               />
@@ -227,7 +236,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
       {/* Legend Bar */}
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-2xs">
-        <span className="text-slate-400">Points sized by BGC-MAP match score</span>
+        <span className="text-slate-500 dark:text-slate-400">Points sized by BGC-MAP match score</span>
         <div className="flex items-center gap-2 flex-wrap">
           {Object.entries(PATHWAY_COLORS).slice(0, 4).map(([p, col]) => (
             <span key={p} className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">

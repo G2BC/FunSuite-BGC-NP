@@ -59,7 +59,7 @@ export const KpiBanner: React.FC = () => {
       icon: Layers,
       color: 'from-cyan-500/20 to-blue-500/20',
       border: 'border-cyan-500/30',
-      text: 'text-cyan-600 dark:text-cyan-400',
+      text: 'text-cyan-700 dark:text-cyan-400',
     },
     {
       label: 'Multi-Tool Agreement',
@@ -68,7 +68,7 @@ export const KpiBanner: React.FC = () => {
       icon: CheckCircle2,
       color: 'from-emerald-500/20 to-teal-500/20',
       border: 'border-emerald-500/30',
-      text: 'text-emerald-600 dark:text-emerald-400',
+      text: 'text-emerald-700 dark:text-emerald-400',
     },
     {
       label: 'Starship-Associated',
@@ -77,7 +77,7 @@ export const KpiBanner: React.FC = () => {
       icon: Sparkles,
       color: 'from-amber-500/20 via-purple-500/20 to-amber-500/20',
       border: 'border-amber-500/40',
-      text: 'text-amber-600 dark:text-amber-300',
+      text: 'text-amber-700 dark:text-amber-300',
       highlight: true,
     },
     {
@@ -87,7 +87,7 @@ export const KpiBanner: React.FC = () => {
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',
-      text: 'text-purple-600 dark:text-purple-400',
+      text: 'text-purple-700 dark:text-purple-400',
     },
   ];
 
@@ -95,10 +95,10 @@ export const KpiBanner: React.FC = () => {
     <div className="space-y-4">
       {/* Taxonomy Info Block */}
       {species && (
-        <div className="relative group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="relative group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
           {/* Species, strain, & taxonomy lineage */}
           <div className="flex-1 min-w-0 space-y-1">
-            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
               Organism
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
@@ -106,17 +106,17 @@ export const KpiBanner: React.FC = () => {
                 {species}
               </span>
               {strain && (
-                <span className="text-sm text-slate-500 dark:text-slate-400 font-mono">{strain}</span>
+                <span className="text-sm text-slate-600 dark:text-slate-400 font-mono">{strain}</span>
               )}
               {report.tax_id && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950/50 text-cyan-400 border border-cyan-800/60">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/50 dark:text-cyan-400 dark:border-cyan-800/60 font-semibold">
                   NCBI:{report.tax_id}
                 </span>
               )}
             </div>
             {taxonomy.length > 0 && (
               <div
-                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 leading-relaxed pt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
+                className="text-[11px] font-mono text-slate-600 dark:text-slate-400 leading-relaxed pt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
                 title={taxonomy.join(' > ')}
               >
                 {taxonomy.map((rank, idx) => (
@@ -134,15 +134,15 @@ export const KpiBanner: React.FC = () => {
           {/* Quick counters */}
           <div className="flex items-center gap-4 shrink-0">
             <div className="text-center">
-              <div className="text-xl font-black font-mono text-cyan-600 dark:text-cyan-400">{totalBgcs}</div>
-              <div className="text-[10px] text-slate-500 font-medium">BGCs</div>
-              <div className="text-[10px] text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
+              <div className="text-xl font-black font-mono text-cyan-700 dark:text-cyan-400">{totalBgcs}</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">BGCs</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
             </div>
             {starshipCount > 0 && (
               <div className="text-center">
-                <div className="text-xl font-black font-mono text-amber-500 dark:text-amber-300">{starshipCount}</div>
-                <div className="text-[10px] text-slate-500 font-medium">Starship</div>
-                <div className="text-[10px] text-slate-400 font-mono">linked BGCs</div>
+                <div className="text-xl font-black font-mono text-amber-700 dark:text-amber-300">{starshipCount}</div>
+                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">Starship</div>
+                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">linked BGCs</div>
               </div>
             )}
           </div>
@@ -156,18 +156,18 @@ export const KpiBanner: React.FC = () => {
           return (
             <div
               key={i}
-              className={`relative overflow-hidden rounded-2xl border bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
+              className={`relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
                 card.border
               } ${card.highlight ? 'shadow-[0_0_20px_rgba(245,158,11,0.15)] ring-1 ring-amber-500/20' : ''}`}
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   {card.label}
                 </span>
                 <div
                   className={`w-9 h-9 rounded-xl bg-gradient-to-br ${card.color} flex items-center justify-center border border-slate-200 dark:border-white/10`}
                 >
-                  <Icon className={`w-4 h-4 ${card.text}`} />
+                  <Icon className={`w-4 h-4 ${card.text}`} aria-hidden="true" />
                 </div>
               </div>
               <div className="flex items-baseline gap-2">
@@ -175,7 +175,7 @@ export const KpiBanner: React.FC = () => {
                   {card.value}
                 </span>
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">{card.subvalue}</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium">{card.subvalue}</div>
             </div>
           );
         })}

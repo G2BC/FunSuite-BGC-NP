@@ -12,7 +12,7 @@ const CLASS_COLORS: Record<string, string> = {
   Terpene: 'bg-emerald-500',
   RiPP: 'bg-pink-500',
   Saccharide: 'bg-amber-500',
-  Other: 'bg-slate-400',
+  Other: 'bg-slate-500 dark:bg-slate-400',
 };
 
 export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }) => {
@@ -43,7 +43,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
             BGC-MAC Deep Learning Distribution
           </h4>
         </div>
-        <span className="text-2xs font-mono text-slate-400 uppercase tracking-wider">
+        <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
           {totalScored} Clusters
         </span>
       </div>
@@ -51,7 +51,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
       {totalScored > 0 ? (
         <div className="py-3 space-y-3">
           {/* Stacked bar */}
-          <div className="h-3.5 w-full rounded-full bg-slate-100 dark:bg-dark-800 overflow-hidden flex shadow-inner">
+          <div className="h-3.5 w-full rounded-full bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700/60 overflow-hidden flex shadow-inner">
             {Object.entries(counts).map(([cls, count]) => {
               if (count === 0) return null;
               const pct = (count / totalScored) * 100;
@@ -79,7 +79,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
                     <span className={`w-2 h-2 rounded-full ${CLASS_COLORS[cls]}`} />
                     <span className="font-semibold text-slate-700 dark:text-slate-300">{cls}</span>
                   </div>
-                  <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono text-2xs text-slate-600 dark:text-slate-400">
                     {count} ({pct}%)
                   </span>
                 </div>
@@ -88,12 +88,12 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
           </div>
         </div>
       ) : (
-        <div className="p-8 text-center text-xs text-slate-400 italic">
+        <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400 italic">
           No BGC-MAC attention predictions recorded for this dataset.
         </div>
       )}
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-400 flex items-center justify-between">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Attention Transformer Ensemble</span>
         <span className="font-semibold text-cyan-600 dark:text-cyan-400">Step 3 Classifier</span>
       </div>

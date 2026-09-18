@@ -456,42 +456,44 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     <div className="space-y-8 pb-12">
       {/* COMPLETION ALERT MODAL */}
       {showCompletionAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-dark-900 via-dark-900 to-dark-950 border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl shadow-emerald-500/20 space-y-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-dark-900 border-2 border-emerald-500/60 p-6 sm:p-8 shadow-2xl shadow-emerald-500/20 space-y-6">
             {/* Close button */}
             <button
+              type="button"
               onClick={() => setShowCompletionAlert(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-dark-800 transition cursor-pointer"
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               title="Dismiss alert"
+              aria-label="Dismiss completion alert"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
 
             {/* Header Icon & Title */}
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0 shadow-lg shadow-emerald-500/10">
-                <CheckCircle2 className="w-7 h-7" />
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0 shadow-sm">
+                <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
               </div>
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400 text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
                   Pipeline Complete
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                   Execution Finished Successfully!
                 </h2>
-                <p className="text-xs text-slate-400 mt-1 font-mono">
-                  Sample: <strong className="text-cyan-300">{sampleDisplayName}</strong>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-mono">
+                  Sample: <strong className="text-cyan-700 dark:text-cyan-300">{sampleDisplayName}</strong>
                 </p>
               </div>
             </div>
 
             {/* Content Box */}
-            <div className="p-4 rounded-2xl bg-dark-950/80 border border-slate-800 space-y-2.5 text-xs text-slate-300">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
               <p className="leading-relaxed">
                 All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, ChemOnt taxonomies classified, and ADMET pharmacokinetic profiles scored.
               </p>
-              <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
-                <FileArchive className="w-4 h-4 shrink-0" />
+              <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Full results package + complete execution logs are ready for download.</span>
               </div>
             </div>
@@ -499,16 +501,18 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             {/* Actions */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
               <button
+                type="button"
                 onClick={handleDownloadZip}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download Results &amp; Logs (.zip)</span>
               </button>
 
               <button
+                type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-dark-800 hover:bg-dark-750 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               >
                 <span>Explore Results &rarr;</span>
               </button>
@@ -518,52 +522,53 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       )}
 
       {/* HEADER & RUNTIME STATUS BANNER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-gradient-to-r from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-xl">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-white dark:bg-gradient-to-r dark:from-dark-900 dark:via-dark-900 dark:to-dark-950 border border-slate-200 dark:border-slate-800 shadow-xl">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/60 border border-cyan-800/80 text-cyan-300 text-xs font-mono font-semibold">
-              <Activity className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Pipeline Telemetry & Execution Monitor</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-100 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 text-xs font-mono font-semibold">
+              <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+              <span>Pipeline Telemetry &amp; Execution Monitor</span>
             </div>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase ${
                 jobStatus === 'completed'
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800'
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800'
                   : jobStatus === 'running'
-                  ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-800 animate-pulse'
+                  ? 'bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/80 dark:text-cyan-300 dark:border-cyan-800 animate-pulse'
                   : jobStatus === 'cancelled'
-                  ? 'bg-amber-950/80 text-amber-300 border border-amber-800'
+                  ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-800'
                   : jobStatus === 'idle'
-                  ? 'bg-slate-800 text-slate-300 border border-slate-700'
-                  : 'bg-rose-950/80 text-rose-300 border border-rose-800'
+                  ? 'bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                  : 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-800'
               }`}
             >
               {jobStatus}
             </span>
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             Execution Telemetry:{' '}
-            <span className="text-cyan-400 font-mono">
+            <span className="text-cyan-600 dark:text-cyan-400 font-mono">
               {sampleDisplayName || 'Standby (Ready for Execution)'}
             </span>
           </h1>
-          <p className="text-xs text-slate-400 font-mono">
+          <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
             Full 4-Step Pipeline &bull; antiSMASH 8 &bull; RAIChU SMILES/SVGs &bull; BGC-MAC &bull; ADMET-AI
           </p>
         </div>
 
         {/* Global Progress & Actions */}
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="px-4 py-2.5 rounded-2xl bg-dark-950 border border-slate-800 text-center min-w-28">
-            <div className="text-xs text-slate-400 font-mono">Overall Progress</div>
-            <div className="text-xl font-mono font-black text-cyan-400">{progressPercent}%</div>
+          <div className="px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-center min-w-28">
+            <div className="text-xs text-slate-600 dark:text-slate-400 font-mono">Overall Progress</div>
+            <div className="text-xl font-mono font-black text-cyan-600 dark:text-cyan-400">{progressPercent}%</div>
           </div>
 
           {jobStatus === 'idle' && (
             <button
+              type="button"
               onClick={() => navigate('#/')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
               <span>Start Pipeline on Home &rarr;</span>
             </button>
@@ -571,11 +576,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
           {jobStatus === 'running' && (
             <button
+              type="button"
               onClick={handleStopPipeline}
               disabled={isStopping}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 border border-rose-800 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 dark:text-rose-300 dark:border-rose-800 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
-              <StopCircle className="w-4 h-4 text-rose-400" />
+              <StopCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
               <span>{isStopping ? 'Cancelling...' : 'Cancel Job'}</span>
             </button>
           )}
@@ -583,16 +589,18 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           {jobStatus === 'completed' && (
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 title="Download results and logs zip"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download .zip</span>
               </button>
               <button
+                type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               >
                 <span>View Results &rarr;</span>
               </button>
@@ -603,34 +611,36 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
       {/* OVERALL COMPLETION BANNER */}
       {jobStatus === 'completed' && (
-        <div className="p-5 rounded-2xl bg-emerald-950/40 border-2 border-emerald-500/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl shadow-emerald-500/10">
+        <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-400 dark:border-emerald-500/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md shadow-emerald-500/10">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-              <CheckCircle className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
+              <CheckCircle className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-emerald-200">
+              <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
                 All 4 Pipeline Steps Completed Successfully!
               </h3>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
                 Consolidated dataset generated with 2D RAIChU chemical structures, ChemOnt natural product taxonomies, and ADMET bioactivity radars.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={handleDownloadZip}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-md shadow-emerald-500/20"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black transition cursor-pointer shadow-md shadow-emerald-500/20 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download Results &amp; Logs (.zip)</span>
             </button>
             <button
+              type="button"
               onClick={handleViewResults}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-dark-800 hover:bg-dark-750 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
               <span>Explore Dataset</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -639,10 +649,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       {/* PIPELINE PROGRESS BAR */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-mono">
-          <span className="text-slate-400">Sequential Execution Progress</span>
-          <span className="text-cyan-400 font-bold">{progressPercent}%</span>
+          <span className="text-slate-600 dark:text-slate-400">Sequential Execution Progress</span>
+          <span className="text-cyan-600 dark:text-cyan-400 font-bold">{progressPercent}%</span>
         </div>
-        <div className="w-full h-3 bg-dark-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+        <div className="w-full h-3 bg-slate-200 dark:bg-dark-950 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800 p-0.5">
           <div
             className="h-full bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-500 rounded-full transition-all duration-500"
             style={{ width: `${progressPercent}%` }}
@@ -658,45 +668,46 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
           return (
             <button
+              type="button"
               key={s.step}
               onClick={() => setActiveStepIndex(s.step)}
-              className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+              className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                 isCurrent
-                  ? 'bg-dark-850 border-cyan-400 shadow-lg shadow-cyan-500/10'
+                  ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
                   : isPassed
-                  ? 'bg-dark-900/80 border-slate-800 hover:border-slate-700'
-                  : 'bg-dark-950/60 border-slate-900 opacity-60'
+                  ? 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60'
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-dark-950 border border-slate-800 text-slate-300">
+                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
                   {s.badge}
                 </span>
                 {isPassed ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                 ) : isCurrent ? (
-                  <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
+                  <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Clock className="w-4 h-4 text-slate-600" />
+                  <Clock className="w-4 h-4 text-slate-400 dark:text-slate-600" aria-hidden="true" />
                 )}
               </div>
-              <div className="text-xs font-bold text-white">{s.title}</div>
-              <div className="text-[10px] text-slate-400 truncate mt-1">{s.tools}</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate mt-1">{s.tools}</div>
             </button>
           );
         })}
       </div>
 
       {/* ACTIVE STAGE TOOL MATRIX */}
-      <div className="bg-dark-900/80 border border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="bg-white dark:bg-dark-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-cyan-400" />
-            <h3 className="text-sm font-bold text-white">
+            <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               {stepMeta.find((s) => s.step === activeStepIndex)?.title} &bull; Individual Tool Telemetry
             </h3>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
+          <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
             {currentStepTools.length} tool(s) registered
           </span>
         </div>
@@ -707,27 +718,27 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               key={tool.id}
               className={`p-3.5 rounded-xl border transition-all ${
                 tool.status === 'completed'
-                  ? 'bg-dark-950 border-emerald-900/60'
+                  ? 'bg-emerald-50/40 dark:bg-dark-950 border-emerald-200 dark:border-emerald-900/60'
                   : tool.status === 'running'
-                  ? 'bg-cyan-950/20 border-cyan-500/60 animate-pulse'
-                  : 'bg-dark-950/40 border-slate-800'
+                  ? 'bg-cyan-50/60 dark:bg-cyan-950/20 border-cyan-400 dark:border-cyan-500/60 animate-pulse'
+                  : 'bg-slate-50 dark:bg-dark-950/40 border-slate-200 dark:border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-100">{tool.name}</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{tool.name}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {tool.duration && (
-                    <span className="text-[10px] font-mono text-slate-500">{tool.duration}</span>
+                    <span className="text-[10px] font-mono text-slate-600 dark:text-slate-500">{tool.duration}</span>
                   )}
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${
                       tool.status === 'completed'
-                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
                         : tool.status === 'running'
-                        ? 'bg-cyan-950 text-cyan-400 border border-cyan-800'
-                        : 'bg-dark-900 text-slate-500 border border-slate-800'
+                        ? 'bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-400 dark:border-cyan-800'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
                     }`}
                   >
                     {tool.status}
@@ -735,7 +746,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-400 font-mono leading-relaxed truncate">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono leading-relaxed truncate">
                 {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
               </div>
             </div>
@@ -744,10 +755,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       </div>
 
       {/* LIVE STREAMING TERMINAL CONSOLE */}
-      <div className="bg-dark-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
-        <div className="bg-dark-900/90 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+        <div className="bg-slate-900 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-cyan-400" />
+            <Terminal className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             <span className="text-xs font-mono font-bold text-slate-200">
               Live Pipeline Execution Logs (PipelineReporter)
             </span>
@@ -755,8 +766,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setAutoScroll(!autoScroll)}
-              className={`text-[10px] font-mono px-2 py-1 rounded-md border transition cursor-pointer ${
+              className={`text-[10px] font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                 autoScroll
                   ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
                   : 'bg-dark-800 border-slate-700 text-slate-400'
@@ -765,11 +777,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               Autoscroll: {autoScroll ? 'ON' : 'OFF'}
             </button>
             <button
+              type="button"
               onClick={handleCopyLogs}
-              className="p-1 rounded-md bg-dark-800 hover:bg-dark-750 border border-slate-700 text-slate-400 hover:text-slate-200 transition cursor-pointer"
+              className="p-1 rounded-md bg-dark-800 hover:bg-dark-750 border border-slate-700 text-slate-400 hover:text-slate-200 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               title="Copy terminal logs"
+              aria-label="Copy terminal logs"
             >
-              {copiedLogs ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedLogs ? <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
             </button>
           </div>
         </div>
@@ -779,7 +793,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800"
         >
           {logLines.length === 0 ? (
-            <div className="text-slate-600 italic">No logs recorded yet. Waiting for tool progress...</div>
+            <div className="text-slate-500 italic">No logs recorded yet. Waiting for tool progress...</div>
           ) : (
             logLines.map((line, idx) => (
               <div
@@ -803,3 +817,4 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     </div>
   );
 };
+

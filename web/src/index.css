@@ -4,24 +4,57 @@
 
 @layer base {
   body {
-    background-color: #06090e;
-    color: #f1f5f9;
+    @apply bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100;
   }
 }
 
-/* Custom sleek scrollbar */
+/* Accessible focus ring style */
+:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+/* Accessibility Skip Link */
+.skip-link {
+  position: absolute;
+  top: -9999px;
+  left: -9999px;
+  z-index: 9999;
+  padding: 0.5rem 1rem;
+  background-color: #0891b2;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0.375rem;
+  text-decoration: none;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+.skip-link:focus {
+  top: 1rem;
+  left: 1rem;
+}
+
+/* Custom dual-mode sleek scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.dark ::-webkit-scrollbar-track {
   background: #0a0f18;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
 ::-webkit-scrollbar-thumb:hover {
+  background: #0284c7;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #06b6d4;
 }
 

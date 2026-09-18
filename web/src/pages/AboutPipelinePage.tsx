@@ -7,12 +7,7 @@ import {
   ExternalLink,
   Search,
   BookOpen,
-  Sparkles,
-  Network,
-  Share2,
   Cpu,
-  Database,
-  ArrowRight,
 } from 'lucide-react';
 
 interface ToolSpec {
@@ -253,124 +248,124 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
   return (
     <div className="space-y-10 pb-16">
       {/* HEADER SECTION */}
-      <div className="border-b border-slate-800 pb-6 space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/60 border border-cyan-800/80 text-cyan-300 text-xs font-mono font-semibold">
-          <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Scientific Documentation & Methodology</span>
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-3">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 text-xs font-mono font-semibold">
+          <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          <span>Scientific Documentation &amp; Methodology</span>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
           FunSuite-BGC-NP Pipeline Architecture
         </h1>
-        <p className="text-sm text-slate-400 max-w-3xl leading-relaxed">
+        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
           Detailed technical specifications, biological rationale, and academic literature citations for all tools integrated into the four-step fungal discovery workflow.
         </p>
       </div>
 
       {/* 4-STEP VERTICAL WORKFLOW TIMELINE */}
       <div className="space-y-6">
-        <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-          <Layers className="w-5 h-5 text-emerald-400" />
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <Layers className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>Sequential 4-Step Pipeline Architecture</span>
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* STEP 1 CARD */}
-          <div className="p-6 rounded-2xl bg-dark-900 border border-cyan-500/40 space-y-4 shadow-xl relative overflow-hidden">
+          <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-cyan-500/40 space-y-4 shadow-md dark:shadow-xl relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-dark-950 text-cyan-400 border border-cyan-800">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-cyan-700 dark:text-cyan-400 border border-slate-300 dark:border-cyan-800">
                 STEP 1
               </span>
-              <Dna className="w-5 h-5 text-cyan-400" />
+              <Dna className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-100">BGC Mining & Annotation</h3>
-              <p className="text-xs text-slate-400 mt-1">Multi-Tool Discovery, Border Consolidation & GCFs</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">BGC Mining &amp; Annotation</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Multi-Tool Discovery, Border Consolidation &amp; GCFs</p>
             </div>
-            <div className="text-xs text-slate-300 leading-relaxed space-y-2">
+            <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Deploys a multi-model ensemble combining profile HMMs (<strong className="text-cyan-300">antiSMASH 8</strong>), fungal transformers (<strong className="text-cyan-300">f-BGM</strong>), novel domain mining (<strong className="text-cyan-300">funbgcex</strong>), and promoter motifs (<strong className="text-cyan-300">CASSIS</strong>, <strong className="text-cyan-300">ICS BGC</strong>).
+                Deploys a multi-model ensemble combining profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal transformers (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), novel domain mining (<strong className="text-cyan-700 dark:text-cyan-300">funbgcex</strong>), and promoter motifs (<strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong>, <strong className="text-cyan-700 dark:text-cyan-300">ICS BGC</strong>).
               </p>
               <p>
-                Mobile cargo BGCs are flagged by <strong className="text-cyan-300">Starfish</strong>, unified via <strong className="text-cyan-300">comBGC</strong>, and clustered into GCFs with <strong className="text-cyan-300">BiG-SCAPE 2.0</strong>.
+                Mobile cargo BGCs are flagged by <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong>, unified via <strong className="text-cyan-700 dark:text-cyan-300">comBGC</strong>, and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2.0</strong>.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-800 text-[11px] font-mono text-cyan-400">
-              Outputs: Consolidated BGCs & GCF Networks
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold">
+              Outputs: Consolidated BGCs &amp; GCF Networks
             </div>
           </div>
 
           {/* STEP 2 CARD */}
-          <div className="p-6 rounded-2xl bg-dark-900 border border-emerald-500/40 space-y-4 shadow-xl relative overflow-hidden">
+          <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-emerald-500/40 space-y-4 shadow-md dark:shadow-xl relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-dark-950 text-emerald-400 border border-emerald-800">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-emerald-700 dark:text-emerald-400 border border-slate-300 dark:border-emerald-800">
                 STEP 2
               </span>
-              <Binary className="w-5 h-5 text-emerald-400" />
+              <Binary className="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-100">Chemical Structure Prediction</h3>
-              <p className="text-xs text-slate-400 mt-1">Tractability Gate, RAIChU & BGC-MAP</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Chemical Structure Prediction</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Tractability Gate, RAIChU &amp; BGC-MAP</p>
             </div>
-            <div className="text-xs text-slate-300 leading-relaxed space-y-2">
+            <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                The <strong className="text-emerald-300">Tractability Gate</strong> filters collinear assembly-line enzymes (NRPS, Type I PKS, Hybrids) and RiPP precursor smORFs into deterministic structure generation.
+                The <strong className="text-emerald-700 dark:text-emerald-300">Tractability Gate</strong> filters collinear assembly-line enzymes (NRPS, Type I PKS, Hybrids) and RiPP precursor smORFs into deterministic structure generation.
               </p>
               <p>
-                Specificities predicted by <strong className="text-emerald-300">MASPR</strong> and <strong className="text-emerald-300">antiSMASH</strong> feed into <strong className="text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, validated by <strong className="text-emerald-300">BGC-MAP</strong> cross-modal matching.
+                Specificities predicted by <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> and <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong> feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, validated by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-800 text-[11px] font-mono text-emerald-400">
-              Outputs: 2D SMILES, Cyclic Scaffolds & SVG Diagrams
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+              Outputs: 2D SMILES, Cyclic Scaffolds &amp; SVG Diagrams
             </div>
           </div>
 
           {/* STEP 3 CARD */}
-          <div className="p-6 rounded-2xl bg-dark-900 border border-purple-500/40 space-y-4 shadow-xl relative overflow-hidden">
+          <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-purple-500/40 space-y-4 shadow-md dark:shadow-xl relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-dark-950 text-purple-400 border border-purple-800">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-purple-700 dark:text-purple-400 border border-slate-300 dark:border-purple-800">
                 STEP 3
               </span>
-              <Layers className="w-5 h-5 text-purple-400" />
+              <Layers className="w-5 h-5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-100">Chemical Classification</h3>
-              <p className="text-xs text-slate-400 mt-1">Dual SMILES & BGC Sequence Taxonomy</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Chemical Classification</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Dual SMILES &amp; BGC Sequence Taxonomy</p>
             </div>
-            <div className="text-xs text-slate-300 leading-relaxed space-y-2">
+            <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                From predicted SMILES: <strong className="text-purple-300">ClassyFire</strong> assigns ChemOnt chemical ontology, and <strong className="text-purple-300">NPClassifier</strong> predicts natural product pathways and superclasses.
+                From predicted SMILES: <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> assigns ChemOnt chemical ontology, and <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> predicts natural product pathways and superclasses.
               </p>
               <p>
-                Directly from BGC sequences: <strong className="text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes, bypassing SMILES limitations for iterative clusters.
+                Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes, bypassing SMILES limitations for iterative clusters.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-800 text-[11px] font-mono text-purple-400">
-              Outputs: Hierarchical Taxonomy & Biosynthetic Classes
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-purple-700 dark:text-purple-400 font-semibold">
+              Outputs: Hierarchical Taxonomy &amp; Biosynthetic Classes
             </div>
           </div>
 
           {/* STEP 4 CARD */}
-          <div className="p-6 rounded-2xl bg-dark-900 border border-amber-500/40 space-y-4 shadow-xl relative overflow-hidden">
+          <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-amber-500/40 space-y-4 shadow-md dark:shadow-xl relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-dark-950 text-amber-400 border border-amber-800">
+              <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 text-amber-700 dark:text-amber-400 border border-slate-300 dark:border-amber-800">
                 STEP 4
               </span>
-              <Activity className="w-5 h-5 text-amber-400" />
+              <Activity className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-100">Bioactivity & Properties</h3>
-              <p className="text-xs text-slate-400 mt-1">ADMET-AI, Deep-PK & Fungal Propensities</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Bioactivity &amp; Properties</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">ADMET-AI, Deep-PK &amp; Fungal Propensities</p>
             </div>
-            <div className="text-xs text-slate-300 leading-relaxed space-y-2">
+            <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                <strong className="text-amber-300">ADMET-AI</strong> and <strong className="text-amber-300">Deep-PK</strong> calculate 40+ physicochemical, pharmacokinetic, and toxicity metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5).
+                <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> and <strong className="text-amber-700 dark:text-amber-300">Deep-PK</strong> calculate 40+ physicochemical, pharmacokinetic, and toxicity metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5).
               </p>
               <p>
-                The <strong className="text-amber-300">Riedling et al. Model</strong> scores bioactivity propensities across antibacterial, antifungal, cytotoxic, and antiviral spectra tailored to fungal secondary metabolism.
+                The <strong className="text-amber-700 dark:text-amber-300">Riedling et al. Model</strong> scores bioactivity propensities across antibacterial, antifungal, cytotoxic, and antiviral spectra tailored to fungal secondary metabolism.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-800 text-[11px] font-mono text-amber-400">
-              Outputs: Prioritized Chemical Catalog & Activity Radar
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-amber-700 dark:text-amber-400 font-semibold">
+              Outputs: Prioritized Chemical Catalog &amp; Activity Radar
             </div>
           </div>
         </div>
@@ -380,11 +375,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       <div className="space-y-4 pt-4">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-              <Cpu className="w-5 h-5 text-cyan-400" />
-              <span>Integrated Tool Encyclopedia & Literature Citations</span>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+              <span>Integrated Tool Encyclopedia &amp; Literature Citations</span>
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Search by tool name, method, or biological role. Every tool links directly to its peer-reviewed publication DOI.
             </p>
           </div>
@@ -392,13 +387,14 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
             {/* Search Input */}
             <div className="relative flex-1 md:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
               <input
                 type="text"
                 placeholder="Search tools, methods..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-dark-900 border border-slate-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-200 focus:outline-hidden focus:border-cyan-500"
+                aria-label="Search tools and methodologies"
+                className="w-full bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-800 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-200 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               />
             </div>
 
@@ -406,45 +402,46 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="bg-dark-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer"
+              aria-label="Filter tools by pipeline stage"
+              className="bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-200 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden cursor-pointer"
             >
               <option value="ALL">All Stages ({TOOLS_DATA.length} Tools)</option>
-              <option value="Step 1">Step 1: Mining & Annotation</option>
+              <option value="Step 1">Step 1: Mining &amp; Annotation</option>
               <option value="Step 2">Step 2: Structure Prediction</option>
               <option value="Step 3">Step 3: Chemical Classification</option>
-              <option value="Step 4">Step 4: Bioactivity & ADMET</option>
+              <option value="Step 4">Step 4: Bioactivity &amp; ADMET</option>
             </select>
           </div>
         </div>
 
         {/* TOOL TABLE */}
-        <div className="bg-dark-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xl">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-dark-950 text-slate-400 uppercase font-mono border-b border-slate-800">
+            <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
+              <thead className="bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-400 uppercase font-mono border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th className="px-5 py-3.5">Tool Name</th>
-                  <th className="px-4 py-3.5">Stage</th>
-                  <th className="px-4 py-3.5">Methodology</th>
-                  <th className="px-5 py-3.5 w-2/5">Biosynthetic Function & Role</th>
-                  <th className="px-5 py-3.5">Peer-Reviewed Literature DOI</th>
+                  <th scope="col" className="px-5 py-3.5">Tool Name</th>
+                  <th scope="col" className="px-4 py-3.5">Stage</th>
+                  <th scope="col" className="px-4 py-3.5">Methodology</th>
+                  <th scope="col" className="px-5 py-3.5 w-2/5">Biosynthetic Function &amp; Role</th>
+                  <th scope="col" className="px-5 py-3.5">Peer-Reviewed Literature DOI</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                 {filteredTools.map((tool, idx) => (
-                  <tr key={idx} className="hover:bg-dark-850/60 transition group">
-                    <td className="px-5 py-4 font-bold text-slate-100 whitespace-nowrap">
+                  <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-dark-850/60 transition group">
+                    <td className="px-5 py-4 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {tool.name}
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap font-mono">
-                      <span className="px-2 py-0.5 rounded-md bg-dark-950 text-slate-300 border border-slate-800">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-800">
                         {tool.step}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-slate-400 font-mono text-[11px]">
+                    <td className="px-4 py-4 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                       {tool.methodology}
                     </td>
-                    <td className="px-5 py-4 text-slate-300 leading-relaxed">
+                    <td className="px-5 py-4 text-slate-700 dark:text-slate-300 leading-relaxed">
                       {tool.role}
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
@@ -452,10 +449,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                         href={tool.doiUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-dark-950 border border-slate-800 text-cyan-400 hover:text-cyan-300 hover:border-cyan-500/60 font-mono text-[11px] transition shadow-xs"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-[11px] transition shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                       >
                         <span>{tool.citation}</span>
-                        <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 transition" />
+                        <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition" aria-hidden="true" />
                       </a>
                     </td>
                   </tr>
@@ -467,24 +464,24 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       </div>
 
       {/* SCIENTIFIC FOUNDATIONS SECTION */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-800">
-        <div className="bg-dark-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-          <h3 className="text-sm font-bold text-emerald-400">1. Structural Tractability</h3>
-          <p className="text-xs text-slate-400 leading-relaxed">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+          <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structural Tractability</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             Non-iterative collinear assembly lines (NRPS, modular Type I PKS) and RiPP precursor smORFs follow deterministic logic modeled by MASPR and RAIChU. Iterative HR-PKS and NR-PKS pathways recycle active sites and are classified at the scaffold/vector level.
           </p>
         </div>
 
-        <div className="bg-dark-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-          <h3 className="text-sm font-bold text-purple-400">2. Vector-Based Classification</h3>
-          <p className="text-xs text-slate-400 leading-relaxed">
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+          <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">2. Vector-Based Classification</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             BGC-MAC operates directly on regional BGC sequence representations via ESM-2 650M layer 33 embeddings, enabling accurate natural product classification even for clusters where full 2D chemical structure synthesis cannot be resolved.
           </p>
         </div>
 
-        <div className="bg-dark-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-          <h3 className="text-sm font-bold text-amber-400">3. Fungal Bioactivity Triage</h3>
-          <p className="text-xs text-slate-400 leading-relaxed">
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+          <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Fungal Bioactivity Triage</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             Translational triage applies the Riedling et al. predictive model trained directly on fungal evolutionary regimes, prioritizing candidate natural products with high antifungal, antibacterial, or cytotoxic potential.
           </p>
         </div>
@@ -492,4 +489,3 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
     </div>
   );
 };
-

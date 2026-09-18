@@ -422,23 +422,29 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         <div className="flex items-center gap-2">
           <div className="flex items-center rounded-lg border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-dark-800 p-0.5">
             <button
+              type="button"
               onClick={() => handleZoom(0.75)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
               title="Zoom In (+)"
+              aria-label="Zoom in genomic track"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={() => handleZoom(1.33)}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
               title="Zoom Out (-)"
+              aria-label="Zoom out genomic track"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={handleResetZoom}
-              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer"
+              className="p-1.5 hover:bg-white dark:hover:bg-dark-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
               title="Reset Zoom (Space)"
+              aria-label="Reset zoom on genomic track"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -851,7 +857,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         </div>
 
         {/* Keyboard navigation tip */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
           <span>Shortcuts:</span>
           <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
             Drag pan

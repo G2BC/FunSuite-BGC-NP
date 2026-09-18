@@ -26,14 +26,14 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
-              <th className="pb-3 pl-2">Tool Name</th>
-              <th className="pb-3">Original Cluster ID</th>
-              <th className="pb-3">Detected Class</th>
-              <th className="pb-3">Predicted Coordinates</th>
-              <th className="pb-3">Length</th>
-              <th className="pb-3">Confidence Score</th>
-              <th className="pb-3">Agreement with Consensus</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
+              <th scope="col" className="pb-3 pl-2">Tool Name</th>
+              <th scope="col" className="pb-3">Original Cluster ID</th>
+              <th scope="col" className="pb-3">Detected Class</th>
+              <th scope="col" className="pb-3">Predicted Coordinates</th>
+              <th scope="col" className="pb-3">Length</th>
+              <th scope="col" className="pb-3">Confidence Score</th>
+              <th scope="col" className="pb-3">Agreement with Consensus</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -72,7 +72,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                     {p.score !== undefined && p.score !== null ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-bold">{p.score.toFixed(3)}</span>
                     ) : (
-                      <span className="text-slate-400 italic">Rule-based</span>
+                      <span className="text-slate-500 dark:text-slate-400 italic">Rule-based</span>
                     )}
                   </td>
                   <td className="py-3">

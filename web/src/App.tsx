@@ -53,8 +53,8 @@ const AppContent: React.FC = () => {
     // Dataset visualizer views: Show loading/error states when fetching sample reports
     if (isLoading) {
       return (
-        <div className="py-32 flex flex-col items-center justify-center gap-3 text-slate-400">
-          <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+        <div className="py-32 flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-8 h-8 text-cyan-500 animate-spin" />
           <p className="text-sm font-medium">Loading Consolidated Fungal BGC Dataset...</p>
         </div>
       );
@@ -63,14 +63,15 @@ const AppContent: React.FC = () => {
     if (error) {
       return (
         <div className="py-24 max-w-lg mx-auto text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto border border-rose-500/30">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-500/20">
             <AlertCircle className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-white">Failed to Load Dataset</h3>
-          <p className="text-xs text-slate-400">{error}</p>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">Failed to Load Dataset</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400">{error}</p>
           <button
+            type="button"
             onClick={() => navigate('#/')}
-            className="px-4 py-2 rounded-xl bg-dark-800 border border-slate-700 hover:bg-dark-750 text-xs font-semibold text-slate-200 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 dark:bg-dark-800 dark:border-slate-700 dark:hover:bg-dark-750 dark:text-slate-200 cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
           >
             Reset to Landing Page
           </button>
@@ -130,8 +131,9 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200 transition-colors duration-200">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <Navbar currentRoute={currentRoute} navigate={navigate} />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3">
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 focus:outline-hidden">
         {renderRoute()}
       </main>
       <Footer />

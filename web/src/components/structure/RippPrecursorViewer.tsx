@@ -47,7 +47,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
         <div className="mt-3 p-4 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-2xs uppercase tracking-wider text-slate-400 font-bold mb-1.5 flex items-center justify-between">
+          <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1.5 flex items-center justify-between">
             <span>Precursor smORF Sequence ({fullPrecursor.length} aa)</span>
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
@@ -62,11 +62,11 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
           <div className="font-mono text-xs sm:text-sm tracking-wider break-all leading-relaxed p-2 rounded-lg bg-slate-50 dark:bg-dark-900 border border-slate-100 dark:border-slate-800">
             {coreIdx >= 0 ? (
               <>
-                <span className="text-slate-400 dark:text-slate-500">{leaderSeq}</span>
+                <span className="text-slate-500 dark:text-slate-400">{leaderSeq}</span>
                 <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 font-bold border border-emerald-300 dark:border-emerald-700 shadow-2xs">
                   {corePeptide}
                 </span>
-                <span className="text-slate-400 dark:text-slate-500">{followerSeq}</span>
+                <span className="text-slate-500 dark:text-slate-400">{followerSeq}</span>
               </>
             ) : (
               <span className="text-slate-700 dark:text-slate-300 font-bold">{fullPrecursor}</span>

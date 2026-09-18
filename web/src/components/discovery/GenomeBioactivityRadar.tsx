@@ -16,7 +16,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
 
   if (validBio.length === 0) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-400 italic">
+      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-500 dark:text-slate-400 italic">
         No bioactivity propensities calculated for this sample.
       </div>
     );
@@ -101,7 +101,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1"
-                className="text-slate-200 dark:text-dark-800"
+                className="text-slate-200 dark:text-slate-800"
               />
             );
           })}
@@ -117,7 +117,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
                 y2={center + radius * Math.sin(angle)}
                 stroke="currentColor"
                 strokeWidth="1"
-                className="text-slate-200 dark:text-dark-800"
+                className="text-slate-200 dark:text-slate-800"
               />
             );
           })}
@@ -144,7 +144,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
                   y={ly}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  className="text-3xs font-semibold fill-slate-600 dark:fill-slate-300 select-none"
+                  className="text-3xs font-semibold fill-slate-700 dark:fill-slate-300 select-none"
                 >
                   {axis.label.split(' ')[0]} ({(axis.val * 100).toFixed(0)}%)
                 </text>
@@ -154,7 +154,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
         </svg>
       </div>
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-400 flex items-center justify-between">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Averaged across {n} natural products</span>
         <span className="font-semibold text-emerald-600 dark:text-emerald-400">
           Strain Propensity

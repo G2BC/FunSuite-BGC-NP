@@ -46,9 +46,9 @@ export const MiniMap: React.FC<MiniMapProps> = ({
 
   return (
     <div className="w-full bg-slate-100 dark:bg-dark-950/80 rounded-xl border border-slate-200 dark:border-slate-800/80 p-2 select-none">
-      <div className="flex items-center justify-between text-xs text-slate-500 font-mono mb-1 px-1">
+      <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-mono mb-1 px-1">
         <span>{formatBp(totalStart)}</span>
-        <span className="text-slate-600 dark:text-slate-400 font-medium">Mini-Map (Click to navigate viewport)</span>
+        <span className="text-slate-700 dark:text-slate-300 font-medium">Mini-Map (Click to navigate viewport)</span>
         <span>{formatBp(totalEnd)}</span>
       </div>
 

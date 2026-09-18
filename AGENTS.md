@@ -32,7 +32,31 @@ Whenever a feature, pipeline step, or tool is developed, modified, or verified:
 - Always provide the user with the exact, copy-pasteable command-line invocation(s) to run and test the feature.
 - Include realistic arguments, flags, file paths, and environment settings so the user can immediately execute and validate the functionality on real or test datasets.
 
+## Frontend Accessibility & Quality Rules (O3 World & WCAG 2.2)
+
+**Always maintain full dark/light mode parity and strictly adhere to O3 World Frontend Guidelines and WCAG 2.2 AA standards.**
+Whenever frontend components, pages, styles, or templates are added, modified, or reviewed:
+
+1. **Dual-Mode Parity & High Contrast (WCAG 2.2 AA)**:
+   - Every UI component must seamlessly support both light mode and dark mode. Never hardcode single-theme backgrounds or borders (e.g., avoid isolated `bg-dark-900` or `border-slate-800` without light counterparts `bg-white dark:bg-dark-900`, `border-slate-200 dark:border-slate-800`).
+   - Normal text must achieve a contrast ratio of at least 4.5:1 against its background. Large text (≥18pt or ≥14pt bold) and user interface components/graphical boundaries must achieve at least 3:1.
+   - Strictly avoid low-contrast text combinations: never use bare `text-slate-400` or `text-slate-500` on white/light backgrounds. Always pair secondary text with light/dark classes such as `text-slate-600 dark:text-slate-400` or `text-slate-700 dark:text-slate-300`.
+   - Form controls, input borders, and badge borders must maintain at least 3:1 contrast against surrounding surfaces in both themes.
+
+2. **O3 World HTML & CSS Standards (o3w-frontend-guidelines)**:
+   - Use meaningful HTML semantic landmarks (`<main id="main-content">`, `<nav>`, `<header>`, `<footer>`, `<section>`).
+   - All interactive buttons must have an explicit `type="button"` (or `type="submit"`).
+   - All data table headers must declare `<th scope="col">` (or `<th scope="row">`) for accessible tabular presentation.
+   - Avoid arbitrary `!important` declarations in styling; structure CSS utility classes predictably and cleanly.
+   - Provide a skip-to-content mechanism for keyboard users.
+
+3. **Accessible Form Controls & Focus States (WCAG 2.2)**:
+   - Every input, select, textarea, and range slider must have an associated programmatic label (`<label htmlFor="...">` or `aria-label`).
+   - Every interactive element must display a clear, non-obscured focus indicator when focused via keyboard (e.g. `focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden`).
+   - Ensure interactive targets meet minimum target dimensions (≥24x24px).
+
 ## Commit Guidelines
 
 **Always print an adequate git commit message whenever files are changed.**
 The commit message must follow Conventional Commits standard (`fix(...)`, `feat(...)`, `refactor(...)`, etc.) with a concise title line and bullet points detailing the specific changes made across modified files.
+

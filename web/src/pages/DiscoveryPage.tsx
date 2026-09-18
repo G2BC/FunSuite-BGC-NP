@@ -154,58 +154,62 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
       {/* SEQUENTIAL STEP TAB CONTROLS */}
       <div className="flex items-center gap-2 overflow-x-auto bg-slate-100 dark:bg-dark-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">
         <button
+          type="button"
           onClick={() => setActiveStep('all')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
             activeStep === 'all'
               ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-400 hover:text-white hover:bg-dark-800'
+              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           <span>All Downstream Stages (Overview)</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveStep(2)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
             activeStep === 2
               ? 'bg-emerald-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-400 hover:text-white hover:bg-dark-800'
+              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
           }`}
         >
-          <Binary className="w-3.5 h-3.5" />
-          <span>Step 2: Structures & RiPPs</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-dark-950/60 font-mono">
+          <Binary className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Step 2: Structures &amp; RiPPs</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
             {synthesizedCount}
           </span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveStep(3)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
             activeStep === 3
-              ? 'bg-purple-500 text-white shadow-md font-extrabold'
-              : 'text-slate-400 hover:text-white hover:bg-dark-800'
+              ? 'bg-purple-600 text-white shadow-md font-extrabold'
+              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
           }`}
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Step 3: Chemotaxonomy (BGC-MAC)</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-dark-950/60 font-mono">
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
             {classifiedCount}
           </span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveStep(4)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
             activeStep === 4
               ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-400 hover:text-white hover:bg-dark-800'
+              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
           }`}
         >
-          <Activity className="w-3.5 h-3.5" />
-          <span>Step 4: Bioactivity & ADMET</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-dark-950/60 font-mono">
+          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Step 4: Bioactivity &amp; ADMET</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
             {bioactivityCount}
           </span>
         </button>
@@ -281,14 +285,14 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-3xs tracking-wider">
-                  <th className="py-2.5 px-3">BGC ID</th>
-                  <th className="py-2.5 px-3">Consensus Class</th>
-                  <th className="py-2.5 px-3">ClassyFire Superclass</th>
-                  <th className="py-2.5 px-3">ClassyFire Class</th>
-                  <th className="py-2.5 px-3">NPClassifier Pathway</th>
-                  <th className="py-2.5 px-3">BGC-MAC Prediction</th>
-                  <th className="py-2.5 px-3 text-right">Action</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                  <th scope="col" className="py-2.5 px-3">BGC ID</th>
+                  <th scope="col" className="py-2.5 px-3">Consensus Class</th>
+                  <th scope="col" className="py-2.5 px-3">ClassyFire Superclass</th>
+                  <th scope="col" className="py-2.5 px-3">ClassyFire Class</th>
+                  <th scope="col" className="py-2.5 px-3">NPClassifier Pathway</th>
+                  <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>
+                  <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -299,23 +303,23 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       key={b.consolidated_id}
                       className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
                         {b.consolidated_id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
                           {b.consensus_class}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
                         {cc?.classyfire_superclass || '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 font-medium">
+                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 font-medium">
                         {cc?.classyfire_class || '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
                         {cc?.npclassifier_pathway ? (
-                          <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                             {cc.npclassifier_pathway}
                           </span>
                         ) : (
@@ -324,7 +328,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       </td>
                       <td className="py-2.5 px-3">
                         {cc?.bgc_mac_prediction ? (
-                          <span className="px-2 py-0.5 rounded-md text-3xs font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                          <span className="px-2 py-0.5 rounded-md text-3xs font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                             {cc.bgc_mac_prediction}
                           </span>
                         ) : (
@@ -333,11 +337,13 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <button
+                          type="button"
                           onClick={() => handleInspectBgc(b.consolidated_id)}
-                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                          aria-label={`Inspect ${b.consolidated_id}`}
+                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                         >
                           <span>Inspect</span>
-                          <ArrowUpRight className="w-3 h-3" />
+                          <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
                         </button>
                       </td>
                     </tr>
@@ -355,18 +361,18 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div className="flex items-center gap-2">
               <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                <Activity className="w-5 h-5" />
+                <Activity className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Step 4 &bull; Bioactivity & ADMET Drug-Likeness Profiles
+                  Step 4 &bull; Bioactivity &amp; ADMET Drug-Likeness Profiles
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Physicochemical parameters, Lipinski Rule of 5 violations, QED scores & multi-class bioactivity radar
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Physicochemical parameters, Lipinski Rule of 5 violations, QED scores &amp; multi-class bioactivity radar
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
+            <span className="text-xs font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full self-start sm:self-auto font-semibold">
               {bioactivityCount} of {bgcs.length} Profiled
             </span>
           </div>
@@ -374,16 +380,16 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-3xs tracking-wider">
-                  <th className="py-2.5 px-3">BGC ID</th>
-                  <th className="py-2.5 px-3">Class</th>
-                  <th className="py-2.5 px-3">MW (Da)</th>
-                  <th className="py-2.5 px-3">LogP</th>
-                  <th className="py-2.5 px-3">TPSA (Å²)</th>
-                  <th className="py-2.5 px-3">QED</th>
-                  <th className="py-2.5 px-3">Lipinski</th>
-                  <th className="py-2.5 px-3">Top Predicted Bioactivity</th>
-                  <th className="py-2.5 px-3 text-right">Action</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                  <th scope="col" className="py-2.5 px-3">BGC ID</th>
+                  <th scope="col" className="py-2.5 px-3">Class</th>
+                  <th scope="col" className="py-2.5 px-3">MW (Da)</th>
+                  <th scope="col" className="py-2.5 px-3">LogP</th>
+                  <th scope="col" className="py-2.5 px-3">TPSA (Å²)</th>
+                  <th scope="col" className="py-2.5 px-3">QED</th>
+                  <th scope="col" className="py-2.5 px-3">Lipinski</th>
+                  <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>
+                  <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -410,21 +416,21 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       key={b.consolidated_id}
                       className="hover:bg-slate-50/80 dark:hover:bg-dark-800/40 transition-colors"
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                      <td className="py-2.5 px-3 font-mono font-bold text-cyan-700 dark:text-cyan-400">
                         {b.consolidated_id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
                           {b.consensus_class}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
                         {bp?.molecular_weight != null ? bp.molecular_weight.toFixed(1) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
                         {bp?.logp != null ? bp.logp.toFixed(2) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
                         {bp?.tpsa != null ? bp.tpsa.toFixed(1) : '—'}
                       </td>
                       <td className="py-2.5 px-3 font-mono">
@@ -432,8 +438,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           <span
                             className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
                               bp.qed >= 0.5
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                                : 'bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                : 'bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-400'
                             }`}
                           >
                             {bp.qed.toFixed(2)}
@@ -447,8 +453,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           <span
                             className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
                               bp.lipinski_violations === 0
-                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                             }`}
                           >
                             {bp.lipinski_violations} Violations
@@ -460,24 +466,26 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       <td className="py-2.5 px-3">
                         {topBio !== '—' ? (
                           <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            <span className="font-semibold text-slate-900 dark:text-slate-200">
                               {topBio}
                             </span>
-                            <span className="font-mono text-3xs text-cyan-600 dark:text-cyan-400">
+                            <span className="font-mono text-3xs text-cyan-700 dark:text-cyan-400 font-bold">
                               ({(topBioScore * 100).toFixed(0)}%)
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-400">Uncharacterized</span>
+                          <span className="text-slate-500 dark:text-slate-400">Uncharacterized</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <button
+                          type="button"
                           onClick={() => handleInspectBgc(b.consolidated_id)}
-                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                          aria-label={`Inspect ${b.consolidated_id}`}
+                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                         >
                           <span>Inspect</span>
-                          <ArrowUpRight className="w-3 h-3" />
+                          <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
                         </button>
                       </td>
                     </tr>

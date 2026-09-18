@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Atom, Copy, Check, ArrowUpRight, Shield, Target, Award } from 'lucide-react';
+import { Atom, Copy, Check, ArrowUpRight } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 
 interface MoleculeGalleryProps {
@@ -25,11 +25,11 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
   if (moleculeBgcs.length === 0) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-xs">
-        <Atom className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
-        <h4 className="text-base font-bold text-slate-700 dark:text-slate-200">
+        <Atom className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3 animate-pulse" aria-hidden="true" />
+        <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
           No 2D Synthesized Structures Found
         </h4>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
           No clusters currently match the active filter or have pre-computed RAIChU chemical structures.
         </p>
       </div>
@@ -40,15 +40,15 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Atom className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Natural Product Chemical Library & 2D Scaffolds
+          <Atom className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Natural Product Chemical Library &amp; 2D Scaffolds
           </h4>
-          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
             {moleculeBgcs.length} {moleculeBgcs.length === 1 ? 'Structure' : 'Structures'}
           </span>
         </div>
-        <span className="text-xs text-slate-400 dark:text-slate-500">
+        <span className="text-xs text-slate-600 dark:text-slate-400">
           Click any molecule to inspect the full BGC and genomic track
         </span>
       </div>
@@ -85,27 +85,36 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           return (
             <div
               key={b.consolidated_id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Inspect molecule for cluster ${b.consolidated_id}`}
               onClick={() => onInspectBgc(b.consolidated_id)}
-              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onInspectBgc(b.consolidated_id);
+                }
+              }}
+              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 hover:border-cyan-400 dark:hover:border-cyan-600 hover:shadow-lg transition-all p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
               {/* Card Header: BGC ID, Class Badge, Inspect Arrow */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div>
-                    <span className="font-mono text-xs font-bold text-cyan-600 dark:text-cyan-300 group-hover:underline block">
+                    <span className="font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 group-hover:underline block">
                       {b.consolidated_id}
                     </span>
-                    <span className="text-3xs font-medium text-slate-400">
+                    <span className="text-3xs font-medium text-slate-600 dark:text-slate-400">
                       {b.scaffold}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-3xs font-bold text-slate-700 dark:text-slate-300">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-3xs font-bold text-slate-800 dark:text-slate-300">
                       {b.consensus_class}
                     </span>
-                    <div className="p-1 rounded-md text-slate-400 group-hover:text-cyan-500 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
-                      <ArrowUpRight className="w-4 h-4" />
+                    <div className="p-1 rounded-md text-slate-400 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
+                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                     </div>
                   </div>
                 </div>
@@ -119,7 +128,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     />
                   ) : (
                     <div className="text-center p-2">
-                      <Atom className="w-10 h-10 text-cyan-500/60 mx-auto mb-2" />
+                      <Atom className="w-10 h-10 text-cyan-500/60 mx-auto mb-2" aria-hidden="true" />
                       <code className="text-3xs font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
                         {smiles}
                       </code>
@@ -128,17 +137,19 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
                   {/* Copy SMILES Floating Button */}
                   <button
+                    type="button"
                     onClick={(e) => handleCopy(b.consolidated_id, smiles, e)}
-                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-3xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-3xs font-semibold flex items-center gap-1 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                     title="Copy SMILES"
+                    aria-label={`Copy SMILES for ${b.consolidated_id}`}
                   >
-                    {isCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    {isCopied ? <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
                     <span>{isCopied ? 'Copied' : 'SMILES'}</span>
                   </button>
                 </div>
 
                 {/* Chemotaxonomy summary */}
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate mb-2">
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mb-2">
                   {cc?.npclassifier_class || cc?.classyfire_class || cc?.scaffold_family || 'Synthesized Natural Product'}
                 </div>
               </div>
@@ -147,8 +158,8 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-2xs">
                 {/* BGC-MAP */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-400 block font-medium">BGC-MAP</span>
-                  <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">
+                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
+                  <span className="font-mono font-bold text-cyan-700 dark:text-cyan-400">
                     {mapScore !== null && mapScore !== undefined
                       ? `${(mapScore * 100).toFixed(0)}%`
                       : 'N/A'}
@@ -157,16 +168,16 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
                 {/* QED */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-400 block font-medium">QED Score</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                     {qed !== null && qed !== undefined ? qed.toFixed(2) : 'N/A'}
                   </span>
                 </div>
 
                 {/* Top Bioactivity */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-400 block font-medium truncate">Top Bio</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 truncate block">
+                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block">
                     {topBioScore > 0 ? `${(topBioScore * 100).toFixed(0)}%` : 'N/A'}
                   </span>
                 </div>
@@ -178,4 +189,3 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
     </div>
   );
 };
-

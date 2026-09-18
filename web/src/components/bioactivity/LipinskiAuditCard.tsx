@@ -94,7 +94,7 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
                 stroke="currentColor"
                 strokeWidth="6"
                 fill="transparent"
-                className="text-slate-200 dark:text-dark-800"
+                className="text-slate-200 dark:text-slate-800"
               />
               <circle
                 cx="42"
@@ -113,7 +113,7 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
               <span className="text-base font-bold font-mono text-slate-800 dark:text-slate-100">
                 {qed.toFixed(2)}
               </span>
-              <span className="text-3xs text-slate-400 font-semibold uppercase">QED</span>
+              <span className="text-3xs text-slate-500 dark:text-slate-400 font-semibold uppercase">QED</span>
             </div>
           </div>
           <span className={`text-xs font-bold ${qedColor}`}>{qedRating}</span>

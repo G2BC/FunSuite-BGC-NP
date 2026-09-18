@@ -53,8 +53,9 @@ export const FacetedFilters: React.FC = () => {
 
         {isFiltered && (
           <button
+            type="button"
             onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-md px-1"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Filters</span>
@@ -72,6 +73,7 @@ export const FacetedFilters: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search BGC, gene, Pfam, CAZyme..."
+            aria-label="Search BGC, gene, Pfam, CAZyme"
             className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-cyan-500 transition-colors shadow-xs"
           />
         </div>
@@ -81,6 +83,7 @@ export const FacetedFilters: React.FC = () => {
           <select
             value={scaffoldFilter}
             onChange={(e) => setScaffoldFilter(e.target.value)}
+            aria-label="Filter by genomic scaffold"
             className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs font-medium"
           >
             <option value="All">All Scaffolds ({scaffolds.length})</option>
@@ -97,6 +100,7 @@ export const FacetedFilters: React.FC = () => {
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
+            aria-label="Filter by biosynthetic class"
             className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs font-medium"
           >
             <option value="All">All Biosynthetic Classes</option>
@@ -113,6 +117,7 @@ export const FacetedFilters: React.FC = () => {
           <select
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value)}
+            aria-label="Filter by comBGC consensus tier"
             className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs font-medium"
           >
             <option value="All">All Consensus Tiers</option>
@@ -127,7 +132,7 @@ export const FacetedFilters: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
         {/* Starship Pills */}
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <span className="text-slate-600 dark:text-slate-400 font-medium">Starship Mobilome:</span>
+          <span className="text-slate-700 dark:text-slate-300 font-medium">Starship Mobilome:</span>
           <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-dark-950 p-0.5 shadow-xs">
             {(['All', 'Linked', 'NotLinked'] as const).map((mode) => {
               const active = starshipFilter === mode;
@@ -139,12 +144,14 @@ export const FacetedFilters: React.FC = () => {
                   : 'Non-Starship';
               return (
                 <button
+                  type="button"
                   key={mode}
+                  aria-pressed={active}
                   onClick={() => setStarshipFilter(mode)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 ${
                     active
-                      ? 'bg-white dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-slate-200 dark:border-amber-500/30 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      ? 'bg-white dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-slate-200 dark:border-amber-500/30 shadow-xs font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {label}
@@ -156,7 +163,7 @@ export const FacetedFilters: React.FC = () => {
 
         {/* MIBiG Match Similarity Slider */}
         <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-          <span className="text-slate-600 dark:text-slate-400 font-medium">Min MIBiG Match:</span>
+          <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG Match:</span>
           <input
             type="range"
             min="0"
@@ -164,6 +171,7 @@ export const FacetedFilters: React.FC = () => {
             step="5"
             value={minSimilarity}
             onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
+            aria-label="Minimum MIBiG match percentage"
             className="w-32 accent-cyan-500 cursor-pointer"
           />
           <span className="font-mono text-cyan-600 dark:text-cyan-400 font-bold w-12 text-right">

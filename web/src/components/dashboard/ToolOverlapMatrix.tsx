@@ -77,13 +77,13 @@ export const ToolOverlapMatrix: React.FC = () => {
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Multi-Tool Consensus Overlap Matrix
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Ensemble prediction intersections across {displayTools.length} active mining tools
           </p>
         </div>
@@ -105,6 +105,8 @@ export const ToolOverlapMatrix: React.FC = () => {
           height={height}
           viewBox={`0 0 ${width} ${height}`}
           className="min-w-full font-sans select-none overflow-visible"
+          role="img"
+          aria-label="Multi-tool consensus overlap intersection matrix"
         >
           {/* Top Bar Chart (Frequency of each intersection combination) */}
           <g>
@@ -132,7 +134,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     textAnchor="middle"
                     fontSize="11"
                     fontWeight="700"
-                    className="fill-slate-700 dark:fill-slate-200 font-mono"
+                    className="fill-slate-800 dark:fill-slate-200 font-mono"
                   >
                     {combo.count}
                   </text>
@@ -158,7 +160,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     y={y + 4}
                     fontSize="11"
                     fontWeight="600"
-                    className="fill-slate-800 dark:fill-slate-100 font-semibold text-xs"
+                    className="fill-slate-900 dark:fill-slate-100 font-semibold text-xs"
                   >
                     {tool}
                   </text>
@@ -169,7 +171,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     textAnchor="end"
                     fontSize="11"
                     fontWeight="500"
-                    className="fill-slate-500 dark:fill-slate-400 font-mono text-xs"
+                    className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
                   >
                     {count}
                   </text>
@@ -189,7 +191,6 @@ export const ToolOverlapMatrix: React.FC = () => {
                   y1={y + rowHeight / 2}
                   x2={leftMargin + topCombos.length * colWidth}
                   y2={y + rowHeight / 2}
-                  stroke="#cbd5e1"
                   className="stroke-slate-200 dark:stroke-slate-800"
                   strokeWidth={1}
                 />
@@ -237,9 +238,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                         cx={colX}
                         cy={rowY}
                         r={isActive ? 6 : 3.5}
-                        fill={isActive ? '#06b6d4' : '#94a3b8'}
-                        className={isActive ? 'fill-cyan-500' : 'fill-slate-300 dark:fill-slate-700'}
-                        stroke={isActive ? '#ffffff' : 'none'}
+                        className={isActive ? 'fill-cyan-600 dark:fill-cyan-400 stroke-white dark:stroke-dark-900' : 'fill-slate-300 dark:fill-slate-700'}
                         strokeWidth={isActive ? 1.5 : 0}
                       />
                     );
@@ -251,18 +250,18 @@ export const ToolOverlapMatrix: React.FC = () => {
         </svg>
       </div>
 
-      <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-500" aria-hidden="true" />
             <span>High Agreement (&ge;3 tools)</span>
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+            <span className="w-2.5 h-2.5 rounded-full bg-cyan-600 dark:bg-cyan-500" aria-hidden="true" />
             <span>2-tool agreement</span>
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-400" aria-hidden="true" />
             <span>Single tool</span>
           </span>
         </div>

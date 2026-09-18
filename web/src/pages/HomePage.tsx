@@ -45,28 +45,28 @@ const PIPELINE_STEPS = [
     step: 'Step 1',
     title: 'BGC Mining & Mobilome',
     icon: Dna,
-    color: 'border-cyan-500/40 text-cyan-400',
+    color: 'border-cyan-500/40 text-cyan-600 dark:text-cyan-400',
     desc: 'Multi-model cluster discovery, Starship mobilome linking & BiG-SCAPE GCF clustering.',
   },
   {
     step: 'Step 2',
     title: 'Structure Prediction',
     icon: Binary,
-    color: 'border-emerald-500/40 text-emerald-400',
+    color: 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400',
     desc: 'Tractability gating, MASPR A-domain inference, RiPP precursor cleavage & RAIChU 2D synthesis.',
   },
   {
     step: 'Step 3',
     title: 'Chemical Classification',
     icon: Layers,
-    color: 'border-purple-500/40 text-purple-400',
+    color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
     desc: 'ClassyFire ChemOnt hierarchy, NPClassifier pathways & BGC-MAC 6-class attention ensemble.',
   },
   {
     step: 'Step 4',
     title: 'Bioactivity & ADMET',
     icon: Activity,
-    color: 'border-amber-500/40 text-amber-400',
+    color: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
     desc: 'Physicochemical drug-likeness (MW, LogP, QED), Deep-PK cytotoxicity & fungal bioactivity radar.',
   },
 ];
@@ -242,10 +242,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   return (
     <div>
       {/* ── MAIN CANVAS ── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-dark-900 via-dark-900 to-dark-950 border border-slate-800 shadow-2xl">
+      <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-gradient-to-br dark:from-dark-900 dark:via-dark-900 dark:to-dark-950 border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl">
         {/* Ambient glows */}
-        <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
-        <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
+        <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/10 dark:bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
+        <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/10 dark:bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
         <div className="relative z-10 p-5 sm:p-6 lg:p-8">
           {!stagedInfo ? (
@@ -255,16 +255,16 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               <div className="flex flex-col gap-4">
                 {/* Identity */}
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-800/80 text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950/70 dark:border-cyan-800/80 dark:text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
                     End-to-End Fungal Biosynthetic Discovery Suite
                   </div>
 
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                    FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-emerald-400 to-purple-400">-BGC-NP</span>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                    FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-600 via-emerald-600 to-purple-600 dark:from-cyan-400 dark:via-emerald-400 dark:to-purple-400">-BGC-NP</span>
                   </h1>
 
-                  <p className="text-xs text-slate-300 leading-relaxed max-w-md">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-md">
                     Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
                   </p>
                 </div>
@@ -276,16 +276,16 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     return (
                       <div
                         key={st.step}
-                        className={`rounded-xl border bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
+                        className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-dark-900/80 border border-white/10 text-slate-300">
+                          <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
                             {st.step}
                           </span>
-                          <Icon className="w-3.5 h-3.5" />
+                          <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         </div>
-                        <div className="text-xs font-bold text-white leading-tight">{st.title}</div>
-                        <p className="text-[10px] text-slate-400 leading-snug">{st.desc}</p>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{st.title}</div>
+                        <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-snug">{st.desc}</p>
                       </div>
                     );
                   })}
@@ -301,9 +301,18 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   onClick={() => fileInputRef.current?.click()}
                   className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-4 text-center transition-all duration-300 ${
                     isDragging
-                      ? 'border-cyan-400 bg-cyan-950/30 scale-[1.01] shadow-2xl shadow-cyan-500/20'
-                      : 'border-slate-700/80 bg-dark-900/60 hover:border-cyan-500/80 hover:bg-dark-850/80 shadow-xl'
+                      ? 'border-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/30 scale-[1.01] shadow-xl shadow-cyan-500/10'
+                      : 'border-slate-300 dark:border-slate-700/80 bg-slate-50/80 dark:bg-dark-900/60 hover:border-cyan-500 dark:hover:border-cyan-500/80 hover:bg-slate-100/80 dark:hover:bg-dark-850/80 shadow-md'
                   }`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Upload genome sequence file via drag and drop or browsing"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
                 >
                   <input
                     type="file"
@@ -311,62 +320,65 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     onChange={handleFileInputChange}
                     accept=".gbk,.gbff,.gb,.genbank,.fasta,.fna,.fa,.gff,.gff3,.zip,.tar.gz,.tgz"
                     className="hidden"
+                    aria-label="Select genome sequence file"
                   />
                   <div className="flex flex-col items-center justify-center space-y-2.5 max-w-sm mx-auto">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-600/20 to-purple-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 group-hover:scale-110 group-hover:text-cyan-300 transition-all duration-300 shadow-lg shadow-cyan-500/10">
-                      <UploadCloud className="w-6 h-6 animate-pulse" />
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 transition-all duration-300 shadow-sm">
+                      <UploadCloud className="w-6 h-6 animate-pulse" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-slate-100">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         Drag &amp; drop or browse
                       </h3>
-                      <p className="text-xs text-slate-400">
-                        GenBank (<span className="font-mono text-cyan-400">.gbk / .gbff</span>), FASTA + GFF3 (<span className="font-mono text-cyan-400">.fasta / .gff3</span>), or archive (<span className="font-mono text-cyan-400">.zip</span>)
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        GenBank (<span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold">.gbk / .gbff</span>), FASTA + GFF3 (<span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold">.fasta / .gff3</span>), or archive (<span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold">.zip</span>)
                       </p>
                     </div>
                   </div>
 
                   {isUploading && (
-                    <div className="absolute inset-0 bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-400 font-semibold text-sm">
-                      <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+                    <div className="absolute inset-0 bg-white/90 dark:bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-600 dark:text-cyan-400 font-semibold text-sm">
+                      <div className="w-5 h-5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
                       <span>Uploading and staging genome…</span>
                     </div>
                   )}
                 </div>
 
                 {/* Completed runs — below drop zone */}
-                <div className="bg-dark-950/60 border border-slate-800 rounded-2xl p-3 space-y-2 flex-1">
-                  <div className="flex items-center gap-2 pb-2 border-b border-slate-800">
-                    <Database className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                <div className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-2 flex-1">
+                  <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                    <Database className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Completed Runs
                     </span>
-                    <span className="ml-auto text-[10px] font-mono text-slate-500">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
+                    <span className="ml-auto text-[10px] font-mono text-slate-600 dark:text-slate-400">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
                   </div>
                   {availableSamples.length === 0 ? (
-                    <p className="text-[11px] text-slate-500 text-center py-3">No processed runs yet — upload a genome above.</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center py-3">No processed runs yet — upload a genome above.</p>
                   ) : (
                     <div className="space-y-1.5 max-h-40 overflow-y-auto scrollbar-thin pr-1">
                       {availableSamples.map((s) => (
-                        <div
+                        <button
+                          type="button"
                           key={s.id}
                           onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
-                          className="flex items-center justify-between p-2.5 rounded-xl bg-dark-900 border border-slate-800 hover:border-cyan-500/60 hover:bg-dark-850 cursor-pointer transition group"
+                          className="w-full text-left flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                          aria-label={`Load completed run for sample ${s.id}`}
                         >
                           <div className="min-w-0 pr-2">
-                            <div className="text-xs font-semibold text-slate-200 group-hover:text-cyan-300 transition truncate font-mono">
+                            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition truncate font-mono">
                               {s.id}
                             </div>
                             {(s.organism || s.strain) && (
-                              <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                                (<em className="text-slate-300">{s.organism}</em>
+                              <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                                (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
                                 {s.organism && s.strain && ' '}
                                 {s.strain && <span>{s.strain}</span>})
                               </div>
                             )}
                           </div>
-                          <span className="text-[10px] text-cyan-400 font-mono shrink-0">Load →</span>
-                        </div>
+                          <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono shrink-0 font-bold">Load →</span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -377,74 +389,78 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
             /* WHOLE CANVAS VIEW: PIPELINE CONFIGURATION SCREEN */
             <div className="space-y-6 animate-in fade-in duration-200">
               {/* Top Banner: Staged File Overview & Replace Action */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600/20 to-purple-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-lg shadow-cyan-500/10">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0 shadow-sm">
                     {stagedInfo.filename.endsWith('.zip') || stagedInfo.filename.endsWith('.tar.gz') ? (
-                      <Archive className="w-5 h-5" />
+                      <Archive className="w-5 h-5" aria-hidden="true" />
                     ) : (
-                      <Dna className="w-5 h-5" />
+                      <Dna className="w-5 h-5" aria-hidden="true" />
                     )}
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white font-mono">{stagedInfo.filename}</span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-950 border border-cyan-800 text-cyan-300">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{stagedInfo.filename}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950 dark:border-cyan-800 dark:text-cyan-300">
                         {stagedInfo.detected_format}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-mono mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-mono mt-0.5">
                       {(stagedInfo.size_bytes / (1024 * 1024)).toFixed(2)} MB &bull; {stagedInfo.files.length} sequence file(s) staged
                     </p>
                   </div>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setStagedInfo(null)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-dark-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Replace Input Genome</span>
                 </button>
               </div>
 
               {/* Parameters Row */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-dark-950/50 p-4 rounded-2xl border border-slate-800">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 dark:bg-dark-950/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-200">
+                  <label htmlFor="sample-id-input" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                     Sample Identifier
                   </label>
                   <input
+                    id="sample-id-input"
                     type="text"
                     value={sampleName}
                     onChange={(e) => setSampleName(e.target.value)}
-                    className="w-full bg-dark-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-300 focus:outline-hidden focus:border-cyan-500 transition"
+                    className="w-full bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden transition"
                     placeholder="e.g. Penicillium_ucsense_S1"
                   />
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     Sample name for results hierarchy, consolidated reports, and output directory structure.
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                      <Cpu className="w-3.5 h-3.5 text-purple-400" /> Parallel CPU Threads
+                    <label htmlFor="cpu-threads-slider" className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" aria-hidden="true" /> Parallel CPU Threads
                     </label>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-950/70 border border-purple-800 text-purple-300">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-100 border border-purple-300 text-purple-800 dark:bg-purple-950/70 dark:border-purple-800 dark:text-purple-300">
                       {cpus} Threads
                     </span>
                   </div>
                   <input
+                    id="cpu-threads-slider"
                     type="range"
                     min={1}
                     max={32}
                     step={1}
                     value={cpus}
                     onChange={(e) => setCpus(Number(e.target.value))}
-                    className="w-full accent-cyan-400 cursor-pointer mt-2"
+                    aria-label="Parallel CPU Threads"
+                    className="w-full accent-cyan-500 cursor-pointer mt-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                   />
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     Allocated cores for parallel HMM profiling, RiPP search, and machine learning inferences.
                   </p>
                 </div>
@@ -454,11 +470,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               <div className="space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Sliders className="w-4 h-4 text-emerald-400" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Sliders className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                       Step 1: BGC Mining Engines
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                       Select mining engines to execute. comBGC merges consensus coordinates across all active tools.
                     </p>
                   </div>
@@ -478,11 +494,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: false,
                         })
                       }
-                      className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition underline cursor-pointer"
+                      className="text-[11px] font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Defaults
                     </button>
-                    <span className="text-slate-600">&bull;</span>
+                    <span className="text-slate-400" aria-hidden="true">&bull;</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -498,7 +514,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: true,
                         })
                       }
-                      className="text-[11px] font-mono text-slate-400 hover:text-slate-200 transition underline cursor-pointer"
+                      className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Select All
                     </button>
@@ -513,8 +529,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         key={tool.id}
                         className={`relative flex items-start gap-3 p-3.5 rounded-2xl border transition-all select-none ${
                           isChecked
-                            ? 'bg-cyan-950/25 border-cyan-500/50 shadow-md shadow-cyan-500/5'
-                            : 'bg-dark-950/40 border-slate-800 hover:border-slate-700 hover:bg-dark-900/50'
+                            ? 'bg-cyan-50/70 border-cyan-400 dark:bg-cyan-950/25 dark:border-cyan-500/50 shadow-sm'
+                            : 'bg-white dark:bg-dark-950/40 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-dark-900/50'
                         } ${tool.disabled ? 'cursor-default' : 'cursor-pointer'}`}
                       >
                         <input
@@ -529,24 +545,24 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               }));
                             }
                           }}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-700 text-cyan-500 focus:ring-cyan-500 focus:ring-offset-dark-900 accent-cyan-400 disabled:cursor-not-allowed"
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-cyan-600 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden accent-cyan-500 disabled:cursor-not-allowed"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                            <span className="text-xs font-bold text-white leading-none">{tool.name}</span>
+                            <span className="text-xs font-bold text-slate-900 dark:text-white leading-none">{tool.name}</span>
                             <span
                               className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
                                 tool.disabled
-                                  ? 'bg-cyan-950 text-cyan-300 border-cyan-800'
+                                  ? 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800'
                                   : isChecked
-                                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                                  : 'bg-dark-900 text-slate-400 border-slate-800'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
                               }`}
                             >
                               {tool.badge}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400 leading-snug">{tool.desc}</p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">{tool.desc}</p>
                         </div>
                       </label>
                     );
@@ -555,11 +571,12 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               </div>
 
               {/* Bottom Launch Bar */}
-              <div className="flex items-center justify-end pt-3 border-t border-slate-800">
+              <div className="flex items-center justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button
+                  type="button"
                   onClick={handleStartPipeline}
                   disabled={isLaunching}
-                  className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                  className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
                   {isLaunching ? (
                     <>
@@ -568,7 +585,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     </>
                   ) : (
                     <>
-                      <Play className="w-4 h-4 fill-slate-950" />
+                      <Play className="w-4 h-4 fill-slate-950" aria-hidden="true" />
                       Start Pipeline
                     </>
                   )}
@@ -579,10 +596,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
           {/* Error alert */}
           {uploadError && (
-            <div className="mt-4 p-4 bg-rose-950/40 border border-rose-800/80 rounded-xl flex items-start gap-3 text-rose-300 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <div className="mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/80 dark:text-rose-300 rounded-xl flex items-start gap-3 text-xs" role="alert">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" aria-hidden="true" />
               <div>
-                <div className="font-bold text-rose-200 mb-1">Validation Notice</div>
+                <div className="font-bold text-rose-900 dark:text-rose-200 mb-1">Validation Notice</div>
                 <p className="leading-relaxed">{uploadError}</p>
               </div>
             </div>

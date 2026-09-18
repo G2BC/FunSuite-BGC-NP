@@ -17,7 +17,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
 
   if (!domains || domains.length === 0) {
     return (
-      <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-400 italic text-center">
+      <div className="p-6 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 italic text-center">
         No catalytic adenylation (A) or acyltransferase (AT) domains detected in this cluster.
       </div>
     );
@@ -40,7 +40,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
             {domains.length} {domains.length === 1 ? 'Domain' : 'Domains'}
           </span>
         </div>
-        <span className="text-xs text-slate-400 dark:text-slate-500">
+        <span className="text-xs text-slate-600 dark:text-slate-400">
           ESM-2 transformer specificities & 10-residue Stachelhaus codes
         </span>
       </div>
@@ -48,14 +48,14 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-2xs">
-              <th className="py-3 pl-4">Type</th>
-              <th className="py-3">Locus & Domain ID</th>
-              <th className="py-3">Predicted Substrate</th>
-              <th className="py-3">Confidence</th>
-              <th className="py-3">Signature Code</th>
-              <th className="py-3">Engine</th>
-              <th className="py-3 pr-4 text-right">Alternatives</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-2xs">
+              <th scope="col" className="py-3 pl-4">Type</th>
+              <th scope="col" className="py-3">Locus & Domain ID</th>
+              <th scope="col" className="py-3">Predicted Substrate</th>
+              <th scope="col" className="py-3">Confidence</th>
+              <th scope="col" className="py-3">Signature Code</th>
+              <th scope="col" className="py-3">Engine</th>
+              <th scope="col" className="py-3 pr-4 text-right">Alternatives</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -70,8 +70,17 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
               return (
                 <React.Fragment key={dom.domain_id}>
                   <tr
+                    role="row"
+                    tabIndex={0}
+                    aria-label={`Domain ${dom.domain_id}, predicted substrate ${dom.predicted_substrate || 'N/A'}`}
                     onClick={() => onSelectDomain && onSelectDomain(dom)}
-                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectDomain && onSelectDomain(dom);
+                      }
+                    }}
+                    className={`hover:bg-slate-50/90 dark:hover:bg-dark-800/60 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 ${
                       isSelected ? 'bg-cyan-50/60 dark:bg-cyan-950/40 font-semibold' : ''
                     }`}
                   >
@@ -129,7 +138,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           {dom.signature_code}
                         </code>
                       ) : (
-                        <span className="text-slate-400 text-2xs italic">N/A</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-2xs italic">N/A</span>
                       )}
                     </td>
 
@@ -142,14 +151,17 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     <td className="py-3 pr-4 text-right whitespace-nowrap">
                       {alts.length > 0 ? (
                         <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-label={`Toggle ${alts.length} alternative substrates for ${dom.domain_id}`}
                           onClick={(e) => toggleExpand(dom.domain_id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
                         >
                           <span>{alts.length} Alts</span>
                           {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                         </button>
                       ) : (
-                        <span className="text-slate-400 text-2xs">—</span>
+                        <span className="text-slate-400 dark:text-slate-500 text-2xs">—</span>
                       )}
                     </td>
                   </tr>
@@ -159,7 +171,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     <tr className="bg-slate-50/60 dark:bg-dark-950/80">
                       <td colSpan={7} className="p-3 pl-8">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+                          <span className="text-2xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Ranked Alternative Substrates:
                           </span>
                           {alts.map((alt, aidx) => (

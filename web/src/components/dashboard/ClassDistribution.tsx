@@ -60,13 +60,13 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Biosynthetic Class Distribution
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Consolidated product classification breakdown
           </p>
         </div>
@@ -90,6 +90,8 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
             height={size}
             viewBox={`0 0 ${size} ${size}`}
             className="overflow-visible"
+            role="img"
+            aria-label="Biosynthetic class distribution donut chart"
           >
             <g>
               {arcs.map((arc) => {
@@ -99,9 +101,8 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
                     key={arc.cls}
                     d={arc.pathData}
                     fill={arc.color}
-                    stroke="#ffffff"
+                    className="cursor-pointer transition-all duration-200 hover:opacity-90 stroke-white dark:stroke-dark-900"
                     strokeWidth={2}
-                    className="cursor-pointer transition-all duration-200 hover:opacity-90"
                     style={{
                       transform: isHovered ? 'scale(1.04)' : 'scale(1)',
                       transformOrigin: `${center}px ${center}px`,
@@ -133,7 +134,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
               fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
               fontSize="10"
               fontWeight="600"
-              className="fill-slate-500 dark:fill-slate-400 font-sans uppercase tracking-wider"
+              className="fill-slate-600 dark:fill-slate-400 font-sans uppercase tracking-wider"
             >
               {hoveredClass || 'Total BGCs'}
             </text>
@@ -148,23 +149,25 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
             const isHovered = hoveredClass === cls;
             return (
               <button
+                type="button"
                 key={cls}
                 onClick={() => onSelectClass && onSelectClass(cls)}
                 onMouseEnter={() => setHoveredClass(cls)}
                 onMouseLeave={() => setHoveredClass(null)}
-                className={`flex items-center justify-between gap-4 text-xs px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
+                aria-label={`Filter by class ${cls}: ${count} clusters`}
+                className={`flex items-center justify-between gap-4 text-xs px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                   isHovered
                     ? 'bg-slate-100 dark:bg-dark-800 ring-1 ring-slate-300 dark:ring-slate-700'
                     : 'hover:bg-slate-50 dark:hover:bg-dark-850'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">{cls}</span>
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                  <span className="text-slate-800 dark:text-slate-200 font-medium">{cls}</span>
                 </div>
                 <div className="font-mono text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                  <span className="text-slate-900 dark:text-slate-200 font-bold">{count}</span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500 w-12 text-right font-normal">({pct}%)</span>
+                  <span className="text-slate-900 dark:text-slate-100 font-bold">{count}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 w-12 text-right font-normal">({pct}%)</span>
                 </div>
               </button>
             );

@@ -79,23 +79,29 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           {/* Zoom controls */}
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5 text-xs">
             <button
+              type="button"
               onClick={() => setZoomLevel((prev) => Math.min(3.0, prev + 0.25))}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
               title="Zoom In"
+              aria-label="Zoom in synteny alignment"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => setZoomLevel((prev) => Math.max(0.75, prev - 0.25))}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
               title="Zoom Out"
+              aria-label="Zoom out synteny alignment"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => setZoomLevel(1)}
-              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="p-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
               title="Reset Zoom"
+              aria-label="Reset synteny alignment zoom"
             >
               <RotateCcw className="w-3 h-3" />
             </button>

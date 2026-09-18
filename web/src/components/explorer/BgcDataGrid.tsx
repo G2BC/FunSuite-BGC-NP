@@ -42,25 +42,26 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
       <div className="overflow-x-auto flex-1">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
-              <th className="py-3.5 pl-4">Cluster ID</th>
-              <th className="py-3.5">Biosynthetic Class</th>
-              <th className="py-3.5">Tractability</th>
-              <th className="py-3.5">Structure</th>
-              <th className="py-3.5">BGC-MAP</th>
-              <th className="py-3.5">QED</th>
-              <th className="py-3.5">Top Bioactivity</th>
-              <th className="py-3.5">Coordinates & Length</th>
-              <th className="py-3.5">Consensus Tier</th>
-              <th className="py-3.5">Starship Mobilome</th>
-              <th className="py-3.5">Top MIBiG Hit</th>
-              <th className="py-3.5 text-right pr-4">Actions</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
+              <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
+              <th scope="col" className="py-3.5">Biosynthetic Class</th>
+              <th scope="col" className="py-3.5">Tractability</th>
+              <th scope="col" className="py-3.5">Structure</th>
+              <th scope="col" className="py-3.5">BGC-MAP</th>
+              <th scope="col" className="py-3.5">QED</th>
+              <th scope="col" className="py-3.5">Top Bioactivity</th>
+              <th scope="col" className="py-3.5">Coordinates & Length</th>
+              <th scope="col" className="py-3.5">Consensus Tier</th>
+              <th scope="col" className="py-3.5">Starship Mobilome</th>
+              <th scope="col" className="py-3.5">Top MIBiG Hit</th>
+              <th scope="col" className="py-3.5">GCF ID</th>
+              <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {paginatedBgcs.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-12 text-center text-slate-400 italic">
+                <td colSpan={13} className="py-12 text-center text-slate-500 dark:text-slate-400 italic">
                   No biosynthetic gene clusters match the active filters.
                 </td>
               </tr>
@@ -73,8 +74,17 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                 return (
                   <tr
                     key={bgc.consolidated_id}
+                    role="row"
+                    tabIndex={0}
+                    aria-label={`Inspect BGC ${bgc.consolidated_id}, ${bgc.consensus_class}`}
                     onClick={() => onInspectBgc(bgc.consolidated_id)}
-                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onInspectBgc(bgc.consolidated_id);
+                      }
+                    }}
+                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
                   >
                     {/* Cluster ID */}
                     <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-600 dark:text-cyan-300 group-hover:underline whitespace-nowrap">
@@ -215,16 +225,20 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                     <td className="py-3.5 text-right pr-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <button
+                          type="button"
                           onClick={(e) => handleExportClusterJson(bgc, e)}
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer"
-                          title="Export cluster JSON"
+                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-dark-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500"
+                          title={`Export ${bgc.consolidated_id} JSON`}
+                          aria-label={`Export ${bgc.consolidated_id} JSON`}
                         >
                           <FileJson className="w-3.5 h-3.5" />
                         </button>
 
                         <button
+                          type="button"
                           onClick={() => onInspectBgc(bgc.consolidated_id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 font-medium transition-colors cursor-pointer text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          aria-label={`Inspect ${bgc.consolidated_id}`}
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
@@ -241,23 +255,27 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
 
       {/* Pagination Footer */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-dark-950/40 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-dark-950/40 text-xs text-slate-600 dark:text-slate-400">
           <div>
             Page <span className="text-slate-900 dark:text-slate-200 font-bold">{page}</span> of{' '}
             <span className="text-slate-900 dark:text-slate-200 font-bold">{totalPages}</span>
           </div>
           <div className="flex items-center gap-1">
             <button
+              type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              aria-label="Previous page"
             >
               Previous
             </button>
             <button
+              type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-100 dark:hover:bg-dark-750 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+              aria-label="Next page"
             >
               Next
             </button>
