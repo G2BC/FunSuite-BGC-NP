@@ -25,7 +25,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
   if (moleculeBgcs.length === 0) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-12 text-center shadow-xs">
-        <Atom className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3 animate-pulse" aria-hidden="true" />
+        <Atom className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
         <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
           No 2D Synthesized Structures Found
         </h4>
@@ -113,7 +113,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-3xs font-bold text-slate-800 dark:text-slate-300">
                       {b.consensus_class}
                     </span>
-                    <div className="p-1 rounded-md text-slate-400 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
+                    <div className="p-1 rounded-md text-slate-500 dark:text-slate-400 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
                       <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                     </div>
                   </div>

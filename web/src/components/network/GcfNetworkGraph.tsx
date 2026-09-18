@@ -429,7 +429,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
         <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
           {/* Quick Search */}
           <div className="relative flex-1 sm:flex-none sm:w-44">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
               value={searchQuery}
@@ -443,7 +443,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 text-xs cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               >
                 ✕
               </button>
@@ -797,9 +797,11 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedNode(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 cursor-pointer"
+                className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white p-1 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 title="Close"
+                aria-label="Close details"
               >
                 ✕
               </button>
@@ -860,7 +862,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     )}
                   </span>
                 ) : (
-                  <span className="text-slate-400 dark:text-slate-500 italic">Novel candidate</span>
+                  <span className="text-slate-600 dark:text-slate-400 italic">Novel candidate</span>
                 )}
               </div>
 
@@ -876,8 +878,9 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
             </div>
 
             <button
+              type="button"
               onClick={() => onInspectBgc(selectedNode.bgc_id)}
-              className="mt-4 w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium text-xs rounded-lg shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              className="mt-4 w-full py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium text-xs rounded-lg shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
             >
               <span>Inspect BGC in Visualizer</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -934,9 +937,10 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                   const isFiltered = classFilter === cls;
                   return (
                     <button
+                      type="button"
                       key={cls}
                       onClick={() => setClassFilter(isFiltered ? 'All' : cls)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                         isFiltered
                           ? 'bg-slate-200 dark:bg-dark-800 border-cyan-500 text-slate-900 dark:text-white shadow-xs'
                           : 'bg-white dark:bg-dark-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700'
@@ -945,7 +949,7 @@ export const GcfNetworkGraph: React.FC<{ onInspectBgc: (id: string) => void }> =
                     >
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
                       <span>{cls}</span>
-                      <span className="font-mono text-slate-400 text-[10px]">({count})</span>
+                      <span className="font-mono text-slate-600 dark:text-slate-400 text-[10px]">({count})</span>
                     </button>
                   );
                 })}

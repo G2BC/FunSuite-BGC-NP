@@ -102,7 +102,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                       <div className="font-mono text-cyan-600 dark:text-cyan-300 font-bold">
                         {dom.locus_tag}
                       </div>
-                      <div className="text-2xs text-slate-400 dark:text-slate-500 font-mono truncate max-w-xs">
+                      <div className="text-2xs text-slate-600 dark:text-slate-400 font-mono truncate max-w-xs">
                         {dom.domain_id}
                       </div>
                     </td>
@@ -127,7 +127,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           </span>
                         </div>
                       ) : (
-                        <span className="text-slate-400">N/A</span>
+                        <span className="text-slate-500 dark:text-slate-400">N/A</span>
                       )}
                     </td>
 
@@ -161,7 +161,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                         </button>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500 text-2xs">—</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-2xs">—</span>
                       )}
                     </td>
                   </tr>

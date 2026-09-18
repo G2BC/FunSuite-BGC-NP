@@ -688,7 +688,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 ) : isCurrent ? (
                   <Loader2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Clock className="w-4 h-4 text-slate-400 dark:text-slate-600" aria-hidden="true" />
+                  <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                 )}
               </div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>

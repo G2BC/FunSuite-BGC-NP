@@ -9,7 +9,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
   if (!mob || !mob.is_starship_linked) {
     return (
       <div className="py-12 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-        <Sparkles className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
+        <Sparkles className="w-8 h-8 text-slate-500 dark:text-slate-400 mx-auto mb-2 opacity-60" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           No Direct Starship Mobilome Association
         </h4>

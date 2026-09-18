@@ -123,7 +123,7 @@ export const KpiBanner: React.FC = () => {
                   <React.Fragment key={idx}>
                     <span>{rank}</span>
                     {idx < taxonomy.length - 1 && (
-                      <span className="text-slate-400 dark:text-slate-600 font-sans select-none">›</span>
+                      <span className="text-slate-500 dark:text-slate-400 font-sans select-none">›</span>
                     )}
                   </React.Fragment>
                 ))}

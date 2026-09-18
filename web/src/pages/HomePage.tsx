@@ -498,7 +498,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     >
                       Defaults
                     </button>
-                    <span className="text-slate-400" aria-hidden="true">&bull;</span>
+                    <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">&bull;</span>
                     <button
                       type="button"
                       onClick={() =>

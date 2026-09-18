@@ -93,7 +93,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
     maxVisible: number = 1
   ) => {
     if (!items || items.length === 0) {
-      return <span className="text-slate-400 dark:text-slate-600">-</span>;
+      return <span className="text-slate-500 dark:text-slate-400">-</span>;
     }
 
     const isExpanded = !!expandedFields[fieldKey];
@@ -122,8 +122,9 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           <button
             type="button"
             onClick={(e) => toggleExpand(fieldKey, e)}
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap ${moreBadgeClassName}`}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${moreBadgeClassName}`}
             title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(maxVisible).join(', ')}`}
+            aria-label={isExpanded ? 'Show less' : `Show ${remainingCount} more items`}
           >
             {isExpanded ? '−' : `+${remainingCount}`}
           </button>
@@ -164,7 +165,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
           {/* Search bar */}
           <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
               placeholder="Search orthology, KEGG, GO, Pfam, locus..."
@@ -220,7 +221,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     <td className="py-3 pl-2 font-mono font-semibold text-cyan-600 dark:text-cyan-300 whitespace-nowrap text-xs">
                       <div>{gene.gene_name || gene.locus_tag}</div>
                       {gene.gene_name && (
-                        <div className="text-xs text-slate-400 dark:text-slate-500 font-normal">{gene.locus_tag}</div>
+                        <div className="text-xs text-slate-600 dark:text-slate-400 font-normal">{gene.locus_tag}</div>
                       )}
                     </td>
 
@@ -261,7 +262,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     {/* Orthology (EggNOG + BUSCO) */}
                     <td className="py-3 font-mono text-xs min-w-[130px] w-[140px]">
                       {(!gene.eggnog || gene.eggnog.length === 0) && (!gene.busco || gene.busco.length === 0) ? (
-                        <span className="text-slate-400 dark:text-slate-600">-</span>
+                        <span className="text-slate-500 dark:text-slate-400">-</span>
                       ) : (
                         <div className="flex flex-col gap-0.5">
                           {gene.eggnog && gene.eggnog.length > 0 && (

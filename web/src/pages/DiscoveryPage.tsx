@@ -53,8 +53,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         </div>
         <div>
           <button
+            type="button"
             onClick={() => navigate('#/')}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
           >
             <span>Go to Home (Upload & Execute) &rarr;</span>
           </button>
@@ -134,7 +135,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               <div className="text-2xl font-black font-mono text-cyan-400">
                 {synthesizedCount}
               </div>
-              <div className="text-3xs uppercase font-bold text-slate-400 mt-0.5">
+              <div className="text-3xs uppercase font-bold text-slate-300 mt-0.5">
                 2D Structures
               </div>
             </div>
@@ -143,7 +144,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               <div className="text-2xl font-black font-mono text-emerald-400">
                 {bgcs.length}
               </div>
-              <div className="text-3xs uppercase font-bold text-slate-400 mt-0.5">
+              <div className="text-3xs uppercase font-bold text-slate-300 mt-0.5">
                 Total BGCs
               </div>
             </div>

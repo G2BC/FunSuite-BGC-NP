@@ -122,7 +122,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           <span>2D Model</span>
                         </span>
                       ) : (
-                        <span className="text-slate-400 text-2xs">—</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-2xs">—</span>
                       )}
                     </td>
 
@@ -134,7 +134,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-500 dark:text-slate-400">—</span>
                       )}
                     </td>
 
@@ -146,7 +146,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           {bgc.bioactivity_properties.qed.toFixed(2)}
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-500 dark:text-slate-400">—</span>
                       )}
                     </td>
 
@@ -163,7 +163,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                             : 'Profiled'}
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-500 dark:text-slate-400">—</span>
                       )}
                     </td>
 
@@ -206,7 +206,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           </span>
                         </div>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500 italic" title="No significant known cluster match">Novel candidate</span>
+                        <span className="text-slate-600 dark:text-slate-400 italic" title="No significant known cluster match">Novel candidate</span>
                       )}
                     </td>
 
@@ -217,7 +217,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                           {bgc.gcf_id}
                         </span>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500 italic text-xs">Unclustered</span>
+                        <span className="text-slate-600 dark:text-slate-400 italic text-xs">Unclustered</span>
                       )}
                     </td>
 

@@ -1,0 +1,272 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webDir = path.resolve(__dirname, '..', '..');
+const webSrcDir = path.resolve(webDir, 'src');
+
+// Helper to recursively collect all files with specified extensions
+function getAllFiles(dir, extensions) {
+  let results = [];
+  if (!fs.existsSync(dir)) return results;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules' && entry.name !== 'dist' && entry.name !== '.git') {
+        results = results.concat(getAllFiles(fullPath, extensions));
+      }
+    } else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+// Robust JSX tag parser that handles quotes, nested braces, and multi-line attributes
+function findOpeningTags(code, tagName) {
+  const regex = new RegExp('<' + tagName + '(?=[\\s>/])', 'g');
+  let match;
+  const tags = [];
+  while ((match = regex.exec(code)) !== null) {
+    const startIndex = match.index;
+    let i = startIndex + tagName.length + 1;
+    let depth = 0;
+    let inQuote = null;
+    while (i < code.length) {
+      const char = code[i];
+      const prev = code[i - 1];
+      if (inQuote) {
+        if (char === inQuote && prev !== '\\') {
+          inQuote = null;
+        }
+      } else {
+        if (char === '"' || char === "'" || char === '`') {
+          inQuote = char;
+        } else if (char === '{') {
+          depth++;
+        } else if (char === '}') {
+          depth--;
+        } else if (char === '>' && depth === 0) {
+          tags.push({
+            fullTag: code.slice(startIndex, i + 1),
+            attributes: code.slice(startIndex + tagName.length + 1, i),
+            index: startIndex,
+          });
+          break;
+        }
+      }
+      i++;
+    }
+  }
+  return tags;
+}
+
+describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
+  const tsxFiles = getAllFiles(webSrcDir, ['.tsx']);
+
+  it('should ensure all <button> elements have an explicit type attribute (WCAG 2.2 / O3 World)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const buttons = findOpeningTags(content, 'button');
+
+      for (const btn of buttons) {
+        const hasType = /\btype\s*=\s*(?:["'](?:button|submit|reset)["']|\{)/.test(btn.attributes);
+        if (!hasType) {
+          violations.push({
+            file: path.relative(webDir, file),
+            tag: btn.fullTag.replace(/\s+/g, ' ').slice(0, 100),
+          });
+        }
+      }
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} <button> tags missing explicit type="button|submit|reset":\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
+  it('should ensure all tabular <th> elements declare a scope attribute (WCAG 2.2 / O3 World)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const ths = findOpeningTags(content, 'th');
+
+      for (const th of ths) {
+        const hasScope = /\bscope\s*=\s*(?:["'](?:col|row|colgroup|rowgroup)["']|\{)/.test(th.attributes);
+        if (!hasScope) {
+          violations.push({
+            file: path.relative(webDir, file),
+            tag: th.fullTag.replace(/\s+/g, ' ').slice(0, 100),
+          });
+        }
+      }
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} <th> elements missing scope="col|row":\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
+  it('should ensure all form controls have programmatic accessible labels (WCAG 2.2 AA)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+
+      for (const tag of ['input', 'select', 'textarea']) {
+        const elements = findOpeningTags(content, tag);
+
+        for (const el of elements) {
+          if (/\btype\s*=\s*["']hidden["']/.test(el.attributes)) continue;
+
+          const hasAriaLabel = /\baria-label\s*=/.test(el.attributes);
+          const hasAriaLabelledBy = /\baria-labelledby\s*=/.test(el.attributes);
+
+          const idMatch = el.attributes.match(/\bid\s*=\s*["']([^"']+)["']/);
+          let hasAssociatedLabel = false;
+          if (idMatch) {
+            const id = idMatch[1];
+            if (content.includes(`htmlFor="${id}"`) || content.includes(`htmlFor='${id}'`)) {
+              hasAssociatedLabel = true;
+            }
+          }
+
+          const before = content.slice(0, el.index);
+          const lastLabelOpen = before.lastIndexOf('<label');
+          const lastLabelClose = before.lastIndexOf('</label>');
+          const wrappedInLabel = lastLabelOpen > lastLabelClose;
+
+          if (!hasAriaLabel && !hasAriaLabelledBy && !hasAssociatedLabel && !wrappedInLabel) {
+            violations.push({
+              file: path.relative(webDir, file),
+              control: tag,
+              tag: el.fullTag.replace(/\s+/g, ' ').slice(0, 100),
+            });
+          }
+        }
+      }
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} form controls missing programmatic labels:\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
+  it('should ensure all interactive buttons have clear keyboard focus indicators (WCAG 2.2 AA)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const buttons = findOpeningTags(content, 'button');
+
+      for (const btn of buttons) {
+        const hasFocusIndicator =
+          btn.attributes.includes('focus-visible:') ||
+          btn.attributes.includes('focus:') ||
+          btn.attributes.includes('focus-within:');
+        
+        if (!hasFocusIndicator) {
+          violations.push({
+            file: path.relative(webDir, file),
+            tag: btn.fullTag.replace(/\s+/g, ' ').slice(0, 100),
+          });
+        }
+      }
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} buttons without explicit focus indicator:\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
+  it('should enforce dual-theme parity and prevent bare low-contrast text classes (WCAG 2.2 AA)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const lines = content.split('\n');
+
+      lines.forEach((line, lineNo) => {
+        // Exclude dedicated dark code/terminal streaming console in ProgressPage
+        if (file.endsWith('ProgressPage.tsx') && lineNo >= 770 && lineNo <= 815) return;
+
+        // Check for isolated text-slate-400 / text-gray-400 on light mode without dark: or hover: or aria-hidden
+        const regex = /(?<!dark:|hover:|focus:|group-hover:|peer-focus:)text-(?:slate|gray|zinc)-400\b/g;
+        let match;
+        while ((match = regex.exec(line)) !== null) {
+          if (!line.includes('aria-hidden="true"')) {
+            violations.push({
+              file: path.relative(webDir, file),
+              line: lineNo + 1,
+              code: line.trim(),
+            });
+          }
+        }
+      });
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} instances of low-contrast text classes on light mode:\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
+  it('should verify semantic HTML landmarks and keyboard skip link in root application (O3 World)', () => {
+    const indexPath = path.resolve(webDir, 'index.html');
+    assert.ok(fs.existsSync(indexPath), `index.html must exist at ${indexPath}`);
+    const indexHtml = fs.readFileSync(indexPath, 'utf-8');
+    assert.ok(indexHtml.includes('<html lang="en"'), 'index.html must specify lang="en"');
+
+    const appPath = path.resolve(webSrcDir, 'App.tsx');
+    assert.ok(fs.existsSync(appPath), `App.tsx must exist at ${appPath}`);
+    const appContent = fs.readFileSync(appPath, 'utf-8');
+
+    // Skip to main content link
+    assert.ok(
+      appContent.includes('href="#main-content"') && appContent.includes('skip-link'),
+      'App.tsx must provide a skip-to-content link targeting #main-content'
+    );
+
+    // Semantic landmark <main id="main-content">
+    assert.ok(
+      appContent.includes('<main id="main-content"'),
+      'App.tsx must define a <main id="main-content"> landmark'
+    );
+
+    // Header and navigation
+    const navbarPath = path.resolve(webSrcDir, 'components/layout/Navbar.tsx');
+    assert.ok(fs.existsSync(navbarPath), `Navbar.tsx must exist at ${navbarPath}`);
+    const navbarContent = fs.readFileSync(navbarPath, 'utf-8');
+    assert.ok(navbarContent.includes('<header'), 'Navbar must contain a <header> landmark');
+    assert.ok(navbarContent.includes('<nav'), 'Navbar must contain a <nav> landmark');
+
+    // Footer landmark
+    const footerPath = path.resolve(webSrcDir, 'components/layout/Footer.tsx');
+    assert.ok(fs.existsSync(footerPath), `Footer.tsx must exist at ${footerPath}`);
+    const footerContent = fs.readFileSync(footerPath, 'utf-8');
+    assert.ok(footerContent.includes('<footer'), 'Footer must contain a <footer> landmark');
+  });
+});
+

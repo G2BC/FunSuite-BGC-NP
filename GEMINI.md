@@ -55,6 +55,20 @@ Whenever frontend components, pages, styles, or templates are added, modified, o
    - Every interactive element must display a clear, non-obscured focus indicator when focused via keyboard (e.g. `focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden`).
    - Ensure interactive targets meet minimum target dimensions (≥24x24px).
 
+## Frontend Testing & Verification Rule
+
+**Always create and perform automated tests to verify frontend changes based on accessibility and frontend guidelines.**
+Whenever frontend components, pages, forms, styles, or templates are added, modified, refactored, or fixed:
+- Automated tests (`npm --prefix web test` or `node --test web/src/tests/*.test.mjs`) must be executed across the whole frontend to verify compliance before concluding any task.
+- Automated tests must cover and enforce the guidelines:
+  1. **Button Semantics**: Every `<button>` must declare an explicit `type="button"`, `type="submit"`, or `type="reset"`.
+  2. **Tabular Accessibility**: Every data table `<th>` must declare `scope="col"` or `scope="row"`.
+  3. **Form Controls**: Every interactive `<input>`, `<select>`, and `<textarea>` must have an associated programmatic label (`<label htmlFor="...">`, `aria-label`, or `aria-labelledby`).
+  4. **Focus Indicators**: Every interactive button and control must declare visible keyboard focus indicators (e.g. `focus-visible:ring-2 focus-visible:ring-cyan-500`).
+  5. **Dual-Theme Contrast**: Dark and light mode parity must be maintained, preventing un-paired low-contrast classes on light mode (e.g. avoiding bare `text-slate-400` on light mode).
+  6. **Semantic Landmarks & Navigation**: Verification of root landmark structure (`<main id="main-content">`, `<nav>`, `<header>`, `<footer>`) and skip-to-content mechanism.
+- When new frontend features, components, or patterns are introduced, the automated test suite (`web/src/tests/frontendGuidelines.test.mjs`) must be maintained and updated to test the new functionality. Never complete a frontend task without running and passing these tests.
+
 ## Commit Guidelines
 
 **Always print an adequate git commit message whenever files are changed.**

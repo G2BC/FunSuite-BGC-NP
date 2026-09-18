@@ -3,11 +3,18 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webDir = path.resolve(__dirname, '..', '..');
+const repoRoot = path.resolve(webDir, '..');
+
 describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   const candidatePaths = [
-    path.resolve('./public/data/GCA_014839625.1.json'),
-    path.resolve('../results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json'),
-    path.resolve('../results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json'),
+    path.resolve(webDir, 'public/data/GCA_014839625.1.json'),
+    path.resolve(repoRoot, 'results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json'),
+    path.resolve(repoRoot, 'results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json'),
   ];
   const samplePath = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
 
