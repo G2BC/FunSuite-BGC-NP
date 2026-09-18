@@ -1,0 +1,155 @@
+# ==============================================================================
+# FunSuite-BGC-NP Pipeline Configuration
+# ==============================================================================
+
+# Path to the sample sheet (TSV format: sample_id, path, format)
+samples: "config/samples.tsv"
+
+# General directory layout
+dirs:
+  genomes: "data/genomes"
+  results: "results"
+  logs: "logs"
+  tmp: "tmp"
+
+# Active tools configuration across the 4 stages
+tools:
+  step1:
+    - "antismash"
+    - "fbgm"
+    - "toucan"
+    - "funbgcex"
+    - "icsbgc"
+    - "cassis"
+    - "smips"
+    - "starfish"
+    - "corefinder"
+    - "mibig_blast"
+    - "bigscape"
+    - "consolidate"
+  step2:
+    - "structure"
+  step3:
+    - "classify"
+  step4:
+    - "bioactivity"
+
+# ------------------------------------------------------------------------------
+# Step 1: Tool-specific Parameters & Resource Allocations
+# ------------------------------------------------------------------------------
+antismash:
+  annotation_profile: "comprehensive" # Options: comprehensive, standard, minimal
+  extra_args: ""
+  threads: 8
+  mem_mb: 12000
+  time_min: 240
+
+fbgm:
+  pred_score_top_ratio: 0.01
+  n_submodel: 16
+  fbgm_script: ""
+  threads: 4
+  mem_mb: 8000
+  time_min: 120
+
+toucan:
+  classifier: "randomforest"
+  threshold: 0.50
+  window_length: 7000
+  overlap: 0.50
+  successive: 1
+  min_genes: 2
+  threads: 4
+  mem_mb: 8000
+  time_min: 120
+
+funbgcex:
+  mode: "all"
+  funbgcex_script: ""
+  threads: 2
+  mem_mb: 8000
+  time_min: 120
+
+icsbgc:
+  evalue: 1.0e-4
+  threads: 2
+  mem_mb: 8000
+  time_min: 120
+
+cassis:
+  gap_length: 2
+  max_frequency: 0.01
+  evalue: 1.0e-4
+  threads: 2
+  mem_mb: 8000
+  time_min: 120
+
+smips:
+  evalue: 1.0e-4
+  threads: 2
+  mem_mb: 4000
+  time_min: 60
+
+starfish:
+  evalue: 1.0e-4
+  window_size: 100000
+  min_dr: 4
+  max_dr: 40
+  threads: 4
+  mem_mb: 8000
+  time_min: 120
+
+corefinder:
+  corefinder_script: ""
+  model_dir: ""
+  threads: 1
+  mem_mb: 8000
+  time_min: 60
+
+mibig_blast:
+  evalue: 1.0e-5
+  threads: 4
+  mem_mb: 8000
+  time_min: 60
+
+bigscape:
+  cutoff: 0.30
+  threads: 4
+  mem_mb: 8000
+  time_min: 120
+
+consolidation:
+  min_overlap_bp: 1
+  min_overlap_fraction: 0.0
+  starship_cutoff: 50000
+  skip_bigscape: false
+  skip_mibig_blast: false
+  skip_corefinder: false
+
+# ------------------------------------------------------------------------------
+# Step 2: Chemical Structure Prediction
+# ------------------------------------------------------------------------------
+step2:
+  engine: "ensemble" # Options: ensemble, raichu, maspr
+  threads: 2
+  mem_mb: 8000
+  time_min: 60
+
+# ------------------------------------------------------------------------------
+# Step 3: Chemical Classification
+# ------------------------------------------------------------------------------
+step3:
+  method: "bgc_mac" # Options: bgc_mac, npclassifier, chemont
+  threads: 2
+  mem_mb: 4000
+  time_min: 30
+
+# ------------------------------------------------------------------------------
+# Step 4: Bioactivity & ADMET Properties
+# ------------------------------------------------------------------------------
+step4:
+  model: "ensemble" # Options: ensemble, chemprop
+  threads: 2
+  mem_mb: 8000
+  time_min: 60
+

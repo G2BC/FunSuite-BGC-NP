@@ -52,6 +52,8 @@ packages = ["src/funsuite_bgc_np"]
 [tool.hatch.build.targets.sdist]
 include = [
   "/src",
+  "/workflow",
+  "/config",
   "/rules",
   "/envs",
   "/Snakefile",

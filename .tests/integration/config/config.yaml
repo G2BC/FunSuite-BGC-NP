@@ -1,0 +1,121 @@
+# ==============================================================================
+# FunSuite-BGC-NP Integration Test Configuration
+# ==============================================================================
+
+samples: ".tests/integration/config/samples.tsv"
+
+dirs:
+  genomes: ".tests/integration/data/genomes"
+  results: ".tests/integration/results"
+  logs: ".tests/integration/logs"
+  tmp: ".tests/integration/tmp"
+
+tools:
+  step1:
+    - "antismash"
+    - "fbgm"
+    - "toucan"
+    - "funbgcex"
+    - "icsbgc"
+    - "cassis"
+    - "smips"
+    - "starfish"
+    - "corefinder"
+    - "mibig_blast"
+    - "bigscape"
+    - "consolidate"
+  step2:
+    - "structure"
+  step3:
+    - "classify"
+  step4:
+    - "bioactivity"
+
+antismash:
+  annotation_profile: "minimal"
+  extra_args: ""
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+fbgm:
+  pred_score_top_ratio: 0.01
+  n_submodel: 1
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+toucan:
+  classifier: "randomforest"
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+funbgcex:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+icsbgc:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+cassis:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+smips:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+starfish:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+corefinder:
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+mibig_blast:
+  evalue: 1.0e-5
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+bigscape:
+  cutoff: 0.30
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+consolidation:
+  min_overlap_bp: 1
+  min_overlap_fraction: 0.0
+  starship_cutoff: 50000
+  skip_bigscape: false
+  skip_mibig_blast: false
+  skip_corefinder: false
+
+step2:
+  engine: "ensemble"
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+step3:
+  method: "bgc_mac"
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+
+step4:
+  model: "ensemble"
+  threads: 1
+  mem_mb: 2000
+  time_min: 10
+

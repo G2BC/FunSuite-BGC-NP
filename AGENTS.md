@@ -84,8 +84,28 @@ Whenever developing, modifying, or auditing frontend components, pages, or data 
 - **Strict UI Truthfulness**: Running frontend views, visualizations, analytics dashboards, and inspector tabs must never bundle, import, or render mock data, dummy heuristics, fake scores (e.g. `|| 0.88`), or synthetic cluster fallbacks.
 - **Accessible Dual-Theme Empty States**: When an active dataset is not loaded (`bgcs.length === 0`), or when specific genomic features (synteny alignments, transposons, predicted structures) are absent, components must display truthful, accessible dual-theme empty state messages explaining the absence of data rather than generating synthetic placeholders.
 
+## Snakemake Best-Practice Workflow Standards
+
+**All Snakemake workflows, rules, environments, and wrappers must strictly adhere to snakemake-workflows best practices and idiomatic Python design patterns.**
+Whenever workflows, rules, tools, environments, or pipeline scripts are added, updated, refactored, or fixed:
+1. **Canonical Directory Structure**:
+   - Organize all workflow components into `workflow/` (`workflow/Snakefile`, `workflow/rules/*.smk`, `workflow/envs/*.yaml`, `workflow/scripts/`).
+   - Maintain configuration and sample definitions in `config/` (`config/config.yaml`, `config/samples.tsv`, `config/README.md`).
+   - Maintain minimal synthetic integration test data in `.tests/integration/` (`.tests/integration/config/`, `.tests/integration/data/`).
+   - Maintain a root `Snakefile` that includes `workflow/Snakefile` for backward compatibility.
+2. **Idiomatic Python Design Patterns**:
+   - **Adapter Pattern**: External CLI tools must implement the abstract `ToolAdapter` interface (`workflow/scripts/adapters/`) with a uniform `run(input, output, config, threads, log) -> Path` contract.
+   - **Strategy Pattern**: Multi-stage pipeline steps (Steps 1–4) must implement swappable strategy classes (`workflow/scripts/strategies/`) selectable via `config/config.yaml`.
+   - **Factory Pattern**: Centralized factories (`workflow/scripts/factory.py`) must be used to register and instantiate tool adapters and execution strategies.
+3. **Declarative Rules & Dual-Mode Scripts**:
+   - Snakemake rules must use declarative directives (`input:`, `output:`, `log:`, `conda:`, `threads:`, `resources:`, `params:`, `script:`).
+   - Rule scripts in `workflow/scripts/` must support dual-mode execution (direct Snakemake `script:` invocation and standalone CLI invocation).
+4. **Mandatory Preflight Verification**:
+   - Workflows must perform strict upfront verification of active tools and dependencies during startup, immediately terminating if any asset is missing, without triggering background downloads.
+
 ## Commit Guidelines
 
 **Always print an adequate git commit message whenever files are changed.**
 The commit message must follow Conventional Commits standard (`fix(...)`, `feat(...)`, `refactor(...)`, etc.) with a concise title line and bullet points detailing the specific changes made across modified files.
+
 

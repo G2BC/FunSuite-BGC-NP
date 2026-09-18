@@ -1,0 +1,43 @@
+LOCUS       test_locus              1000 bp    DNA     linear   CON 18-SEP-2026
+DEFINITION  Synthetic test fungal locus for FunSuite-BGC-NP integration test.
+ACCESSION   test_locus
+VERSION     test_locus.1
+KEYWORDS    test; synthetic; BGC.
+SOURCE      Aspergillus niger TEST
+  ORGANISM  Aspergillus niger TEST
+            Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina.
+FEATURES             Location/Qualifiers
+     source          1..1000
+                     /organism="Aspergillus niger TEST"
+                     /mol_type="genomic DNA"
+                     /strain="TEST-01"
+     gene            100..900
+                     /gene="nrps1"
+                     /locus_tag="TEST_0001"
+     CDS             100..900
+                     /gene="nrps1"
+                     /locus_tag="TEST_0001"
+                     /codon_start=1
+                     /product="nonribosomal peptide synthetase"
+                     /protein_id="TEST_0001.1"
+                     /translation="MNIDIQKLLEIAEKRGVTLDQAAELFEQSYKTVTNKAEILKGLR"
+ORIGIN
+        1 atgaacattg atattcaaaa gcttctggaa attgccgaaa aacgcggcgt gaccctggat
+       61 caggcggcgg aactgtttga acagagctat aaaaccgtga ccaacaaagc ggaaattctg
+      121 aaaggcctgc gcatgaacat tgatattcaa aagcttctgg aaattgccga aaaacgcggc
+      181 gtgaccctgg atcaggcggc ggaactgttt gaacagagct ataaaaccgt gaccaacaaa
+      241 gcggaaattc tgaaaggcct gcgcatgaac attgatattc aaaagcttct ggaaattgcc
+      301 gaaaaacgcg gcgtgaccct ggatcaggcg gcggaactgt ttgaacagag ctataaaacc
+      361 gtgaccaaca aagcggaaat tctgaaaggc ctgcgcatga acattgatat tcaaaagctt
+      421 ctggaaattg ccgaaaaacg cggcgtgacc ctggatcagg cggcggaact gtttgaacag
+      481 agctataaaa ccgtgaccaa caaagcggaa attctgaaag gcctgcgcat gaacattgat
+      541 attcaaaagc ttctggaaat tgccgaaaaa cgcggcgtga ccctggatca ggcggcggaa
+      601 ctgtttgaac agagctataa aaccgtgacc aacaaagcgg aaattctgaa aggcctgcgc
+      661 atgaacattg atattcaaaa gcttctggaa attgccgaaa aacgcggcgt gaccctggat
+      721 caggcggcgg aactgtttga acagagctat aaaaccgtga ccaacaaagc ggaaattctg
+      781 aaaggcctgc gcatgaacat tgatattcaa aagcttctgg aaattgccga aaaacgcggc
+      841 gtgaccctgg atcaggcggc ggaactgttt gaacagagct ataaaaccgt gaccaacaaa
+      901 gcggaaattc tgaaaggcct gcgcaccatg gccgacgtca tgagcaagct ggccaagacc
+      961 ggctacgacc cggtcatcgc cggcgaggcg caggtcatga
+//
+

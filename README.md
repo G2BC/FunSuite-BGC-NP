@@ -21,18 +21,45 @@ The repository is organized around:
 FunSuite-BGC-NP/
 ├── pyproject.toml
 ├── environment.yml             # Exact version-pinned Miniforge3 / Conda configuration
-├── Snakefile
+├── Snakefile                   # Backward-compatible delegate wrapper
 ├── README.md
 ├── .gitignore
-├── envs/                       # Modular conda environments
-│   ├── mamba_env.yaml          # Unified development environment
-│   ├── antismash.yaml          # Isolated antiSMASH environment
-│   ├── fbgm.yaml               # Isolated f-BGM environment
-│   ├── funbgcex.yaml           # Isolated FunBGCeX environment
-│   ├── icsbgc.yaml             # Isolated ICS BGC environment
-│   ├── toucan.yaml             # Isolated TOUCAN environment
-│   ├── cassis.yaml             # Isolated CASSIS / SMIPS environment
-│   └── corefinder.yaml         # Isolated CoreFinder environment
+├── config/                     # Centralized pipeline configuration & sample sheets
+│   ├── config.yaml             # Main configuration (tools, parameters, resources)
+│   ├── samples.tsv             # Tabular sample sheet (sample_id, path, organism, strain)
+│   └── README.md               # Configuration reference & schema documentation
+├── workflow/                   # Snakemake best-practice workflow root
+│   ├── Snakefile               # Canonical Snakemake entrypoint
+│   ├── rules/                  # Modular Snakemake rules
+│   │   ├── common.smk          # Shared sample ingestion & helper functions
+│   │   ├── step_01_bgc_mining.smk                  # Step 1: BGC Identification & Annotation
+│   │   ├── step_02_structure_prediction.smk        # Step 2: Chemical Structure Prediction
+│   │   ├── step_03_chemical_classification.smk     # Step 3: Chemical Classification
+│   │   └── step_04_bioactivity_and_properties.smk  # Step 4: Bioactivity and Properties
+│   ├── envs/                   # Isolated tool Conda environment definitions
+│   │   ├── mamba_env.yaml      # Development environment
+│   │   ├── antismash.yaml      # Isolated antiSMASH environment
+│   │   ├── fbgm.yaml           # Isolated f-BGM environment
+│   │   ├── funbgcex.yaml       # Isolated FunBGCeX environment
+│   │   ├── icsbgc.yaml         # Isolated ICS BGC environment
+│   │   ├── toucan.yaml         # Isolated TOUCAN environment
+│   │   ├── cassis.yaml         # Isolated CASSIS / SMIPS environment
+│   │   ├── starfish.yaml       # Isolated Starfish environment
+│   │   ├── corefinder.yaml     # Isolated CoreFinder environment
+│   │   ├── bigscape.yaml       # Isolated BiG-SCAPE environment
+│   │   └── bgc_mac_map.yaml    # Isolated BGC-MAC/MAP environment
+│   └── scripts/                # Python rule runners & design pattern implementations
+│       ├── adapters/           # Adapter Pattern: uniform CLI tool execution wrappers
+│       │   ├── base.py         # ToolAdapter abstract base class
+│       │   └── *.py            # antiSMASH, BiG-SCAPE, CASSIS, CoreFinder, etc.
+│       ├── strategies/         # Strategy Pattern: swappable multi-stage algorithms
+│       │   ├── base.py         # Strategy abstract base classes
+│       │   └── *.py            # ConsensusMining, EnsembleStructure, BgcMac, etc.
+│       ├── factory.py          # Factory Pattern: ToolAdapterFactory & StrategyFactory
+│       └── run_*.py            # Snakemake script: entrypoints
+├── .tests/integration/         # Minimal synthetic integration test suite
+│   ├── config/                 # Test config.yaml and samples.tsv
+│   └── data/genomes/           # Minimal synthetic GenBank locus
 ├── data/
 │   ├── raw/                    # Immutable raw genomic sequences (FASTA/GFF3)
 │   ├── processed/              # Verified, standardized genomic inputs
@@ -46,12 +73,6 @@ FunSuite-BGC-NP/
 │   └── data_management_plan.md                # Research Data Management Plan (DMP) standards
 ├── scripts/
 │   └── run_step1_etl.py        # Standalone reproducible Step 1 consensus ETL script
-├── rules/                      # Snakemake pipeline rules
-│   ├── common.smk
-│   ├── step_01_bgc_mining.smk                  # Step 1: BGC Mining (Identification and Annotation)
-│   ├── step_02_structure_prediction.smk        # Step 2: Chemical Structure Prediction
-│   ├── step_03_chemical_classification.smk     # Step 3: Chemical Classification
-│   └── step_04_bioactivity_and_properties.smk  # Step 4: Bioactivity and Properties
 ├── src/
 │   └── funsuite_bgc_np/
 │       ├── __init__.py
@@ -779,20 +800,39 @@ Step 4 calculates molecular properties and estimates bioactivity propensities fo
   - `step4_bioactivity.json`: Complete bioactivity and property profile schema.
   - `bioactivity_predictions.tsv`: Tabular prioritization report with activity classifications and drug-likeness tiers.
 
-## Snakemake Workflow
+## Snakemake Workflow (Best-Practice Architecture)
+
+The workflow adheres strictly to the canonical [Snakemake Workflow Template](https://github.com/snakemake-workflows/snakemake-workflow-template) structure and applies idiomatic Python design patterns (Adapter, Strategy, Factory) to ensure full modularity, swappability, and testability.
+
+### Canonical Workflow Execution
 
 Run the workflow from the project root:
 
 ```bash
-snakemake -n
-snakemake --cores 4
+# Dry-run execution against default configuration
+snakemake -n --snakefile workflow/Snakefile --configfile config/config.yaml
+
+# Execution with 4 parallel cores and per-rule isolated Conda environments
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 --use-conda
 ```
 
-### Configuring Optional Tools
+> **Backward Compatibility**: Invocations using `snakemake -n` or `snakemake -s Snakefile` continue to work transparently via the root delegate wrapper.
 
-Tools can be selectively enabled or disabled via `config.yaml`:
+### Integration Test Suite
+
+Verify the pipeline on the minimal synthetic test dataset:
+
+```bash
+snakemake -n --snakefile workflow/Snakefile --configfile .tests/integration/config/config.yaml
+```
+
+### Centralized Configuration (`config/config.yaml`)
+
+Tools, computational resources, and stage parameters are configured in `config/config.yaml`:
 
 ```yaml
+samples: "config/samples.tsv"
+
 tools:
   step1:
     - antismash
@@ -812,25 +852,21 @@ tools:
   step4:
     - bioactivity   # Bioactivity and Properties (ADMET, QED, Propensities)
 
-# Optional custom paths:
-corefinder_script: /path/to/BGC-Finder/main.py
-corefinder_model_dir: /path/to/model
-fbgm_script: /path/to/f-BGM/f-bgm.py
-fbgm_pred_score_top_ratio: 0.01
-funbgcex_script: /path/to/funbgcex
-funbgcex_mode: all
+step2:
+  engine: "ensemble" # Options: ensemble, raichu, maspr
+
+step3:
+  method: "bgc_mac"  # Options: bgc_mac, npclassifier, chemont
+
+step4:
+  model: "ensemble"  # Options: ensemble, chemprop
 ```
 
-Run with configuration:
+Enable specific tools dynamically on the command line:
 
 ```bash
-snakemake --configfile config.yaml --cores 4 --use-conda
+snakemake -n --config 'tools={"step1": ["antismash", "fbgm", "consolidate"]}'
 ```
-
-Or enable specific tools on the command line:
-
-```bash
-snakemake -n --config 'tools={"step1": ["fbgm"]}'
 ```
 
 ## Running Tests

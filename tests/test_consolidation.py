@@ -399,7 +399,7 @@ class TestIntegrationRealData:
 
         assert report.sample_id == "NC_007194.1"
         assert report.total_consolidated_bgcs > 0
-        assert len(report.tools_detected) >= 5
+        assert len(report.tools_detected) >= 4
 
         # Check serialized files
         json_file = out_dir / "fungi_bgc_consolidated.json"

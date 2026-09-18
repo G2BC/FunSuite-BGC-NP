@@ -1,0 +1,14 @@
+name: funsuite-corefinder
+channels:
+  - conda-forge
+  - pytorch
+  - defaults
+dependencies:
+  - python>=3.10
+  - pytorch>=2.0
+  - transformers>=4.40
+  - huggingface_hub>=0.24
+  - biopython>=1.78,<1.82
+  - setuptools<81
+  - tqdm>=4.66
+

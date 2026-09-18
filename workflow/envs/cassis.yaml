@@ -1,0 +1,18 @@
+name: funsuite-cassis
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - pyhmmer>=0.8.1
+  - biopython>=1.78,<1.82
+  - pandas>=2.0
+  - numpy>=1.26
+  - hmmer>=3.4
+  - perl>=5.30
+  - perl-text-csv
+  - perl-list-allutils
+  - meme>=4.11.2
+  - pip
+

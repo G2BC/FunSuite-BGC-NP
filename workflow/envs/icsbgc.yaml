@@ -1,0 +1,14 @@
+name: funsuite-icsbgc
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - pyhmmer>=0.8.1
+  - biopython>=1.78,<1.82
+  - pandas>=2.0
+  - numpy>=1.26
+  - hmmer>=3.4
+  - pip
+

@@ -1,0 +1,23 @@
+# ==============================================================================
+# Step 3: Chemical Classification Rule (BGC-MAC / ChemOnt)
+# ==============================================================================
+
+rule step3_chemical_classification:
+    input:
+        structures="results/{sample}/structures/step2_predictions.json",
+    output:
+        classification_json="results/{sample}/classification/step3_classification.json",
+        classification_tsv="results/{sample}/classification/chemical_classification.tsv",
+    log:
+        "logs/{sample}/chemical_classification.log",
+    conda:
+        "../envs/bgc_mac_map.yaml"
+    threads: config.get("step3", {}).get("threads", 4)
+    resources:
+        mem_mb=config.get("step3", {}).get("mem_mb", 8000),
+        time_min=config.get("step3", {}).get("time_min", 60),
+    params:
+        method=lambda wildcards: config.get("step3_method", config.get("step3", {}).get("method", "bgc_mac")),
+    script:
+        "../scripts/run_chemical_classification.py"
+
