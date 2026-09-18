@@ -255,7 +255,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               <div className="flex flex-col gap-4">
                 {/* Identity */}
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950/70 dark:border-cyan-800/80 dark:text-cyan-300 text-[11px] font-mono font-semibold tracking-wide">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950/70 dark:border-cyan-800/80 dark:text-cyan-300 text-caption font-mono font-semibold tracking-wide">
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
                     End-to-End Fungal Biosynthetic Discovery Suite
                   </div>
@@ -279,13 +279,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         className={`rounded-xl border bg-slate-50 dark:bg-dark-950/60 p-2.5 space-y-1 ${st.color}`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
+                          <span className="text-caption font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-dark-900/80 border border-slate-300 dark:border-white/10 text-slate-700 dark:text-slate-300">
                             {st.step}
                           </span>
                           <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         </div>
                         <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{st.title}</div>
-                        <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-snug">{st.desc}</p>
+                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{st.desc}</p>
                       </div>
                     );
                   })}
@@ -348,13 +348,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 <div className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-2 flex-1">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                     <Database className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    <span className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Completed Runs
                     </span>
-                    <span className="ml-auto text-[10px] font-mono text-slate-600 dark:text-slate-400">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
+                    <span className="ml-auto text-caption font-mono text-slate-600 dark:text-slate-400">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
                   </div>
                   {availableSamples.length === 0 ? (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center py-3">No processed runs yet — upload a genome above.</p>
+                    <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-3">No processed runs yet — upload a genome above.</p>
                   ) : (
                     <div className="space-y-1.5 max-h-40 overflow-y-auto scrollbar-thin pr-1">
                       {availableSamples.map((s) => (
@@ -370,14 +370,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               {s.id}
                             </div>
                             {(s.organism || s.strain) && (
-                              <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
+                              <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-0.5">
                                 (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
                                 {s.organism && s.strain && ' '}
                                 {s.strain && <span>{s.strain}</span>})
                               </div>
                             )}
                           </div>
-                          <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono shrink-0 font-bold">Load →</span>
+                          <span className="text-caption text-cyan-600 dark:text-cyan-400 font-mono shrink-0 font-bold">Load →</span>
                         </button>
                       ))}
                     </div>
@@ -401,7 +401,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{stagedInfo.filename}</span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950 dark:border-cyan-800 dark:text-cyan-300">
+                      <span className="px-2 py-0.5 rounded-md text-caption font-mono font-bold bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950 dark:border-cyan-800 dark:text-cyan-300">
                         {stagedInfo.detected_format}
                       </span>
                     </div>
@@ -435,7 +435,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     className="w-full bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden transition"
                     placeholder="e.g. Penicillium_ucsense_S1"
                   />
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  <p className="text-caption text-slate-600 dark:text-slate-400">
                     Sample name for results hierarchy, consolidated reports, and output directory structure.
                   </p>
                 </div>
@@ -460,7 +460,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     aria-label="Parallel CPU Threads"
                     className="w-full accent-cyan-500 cursor-pointer mt-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                   />
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  <p className="text-caption text-slate-600 dark:text-slate-400">
                     Allocated cores for parallel HMM profiling, RiPP search, and machine learning inferences.
                   </p>
                 </div>
@@ -494,7 +494,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: false,
                         })
                       }
-                      className="text-[11px] font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+                      className="text-caption font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Defaults
                     </button>
@@ -514,7 +514,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: true,
                         })
                       }
-                      className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+                      className="text-caption font-mono font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Select All
                     </button>
@@ -551,7 +551,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
                             <span className="text-xs font-bold text-slate-900 dark:text-white leading-none">{tool.name}</span>
                             <span
-                              className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                              className={`text-caption font-mono font-bold px-1.5 py-0.5 rounded border ${
                                 tool.disabled
                                   ? 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800'
                                   : isChecked
@@ -562,7 +562,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               {tool.badge}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">{tool.desc}</p>
+                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{tool.desc}</p>
                         </div>
                       </label>
                     );

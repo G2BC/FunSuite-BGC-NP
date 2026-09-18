@@ -121,7 +121,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
               y={center - 6}
               textAnchor="middle"
               fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-              fontSize="28"
+              fontSize="24"
               fontWeight="800"
               className="fill-slate-900 dark:fill-white font-mono font-bold"
             >
@@ -132,7 +132,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
               y={center + 14}
               textAnchor="middle"
               fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-              fontSize="10"
+              fontSize="11"
               fontWeight="600"
               className="fill-slate-600 dark:fill-slate-400 font-sans uppercase tracking-wider"
             >

@@ -45,7 +45,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
         <div className="flex items-center gap-2 min-w-max">
           {/* Initiation Cap */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <span className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">Loading</span>
+            <span className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400">Loading</span>
             <span>Initiation</span>
           </div>
 
@@ -78,11 +78,11 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                 >
                   {/* Module Number & Type Badge */}
                   <div className="flex items-center gap-1.5 mb-1.5">
-                    <span className="text-2xs font-bold text-slate-500 dark:text-slate-400">
+                    <span className="text-caption font-bold text-slate-500 dark:text-slate-400">
                       #{idx + 1}
                     </span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-2xs font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-caption font-bold ${
                         domainType === 'A'
                           ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
                           : 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
@@ -98,7 +98,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                   </div>
 
                   {/* Locus Tag or Confidence */}
-                  <div className="text-2xs text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-1 font-mono">
+                  <div className="text-caption text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-1 font-mono">
                     <Dna className="w-2.5 h-2.5" />
                     <span>{domain?.locus_tag || `mod_${idx + 1}`}</span>
                     {domain?.confidence !== undefined && domain.confidence !== null && (
@@ -121,7 +121,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
 
           {/* Termination Cap */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <span className="text-2xs uppercase tracking-wider text-emerald-500">Release</span>
+            <span className="text-caption uppercase tracking-wider text-emerald-500">Release</span>
             <span>TE / Cyclization</span>
           </div>
         </div>

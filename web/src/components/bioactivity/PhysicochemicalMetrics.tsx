@@ -88,7 +88,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
               className="p-3 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/70 dark:border-slate-800/70 flex flex-col justify-between"
             >
               <div className="flex items-center justify-between">
-                <span className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <span className="text-caption font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {m.short}
                 </span>
                 <Icon className={`w-3.5 h-3.5 ${m.color}`} />
@@ -96,7 +96,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
               <div className="text-base font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">
                 {m.val}
               </div>
-              <div className="text-3xs text-slate-500 dark:text-slate-400 mt-1">
+              <div className="text-caption text-slate-500 dark:text-slate-400 mt-1">
                 Ideal: {m.ideal}
               </div>
             </div>

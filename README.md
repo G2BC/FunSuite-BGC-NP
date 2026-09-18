@@ -399,6 +399,7 @@ npm run build   # Production bundle compile
   - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG KnownClusterBlast Synteny).
 - **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
+- **Unified Typography Scale & Accessible Design Standards**: Built with an explicit 11px minimum legibility floor across all UI components, badges, and SVG charts, maintaining complete dark/light parity, WCAG 2.2 AA contrast compliance, and full keyboard accessibility.
 
 #### Results & Directory Storage During `funsuite serve` Execution
 

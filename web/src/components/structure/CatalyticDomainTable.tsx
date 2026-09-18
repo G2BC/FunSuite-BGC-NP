@@ -48,7 +48,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-2xs">
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-3 pl-4">Type</th>
               <th scope="col" className="py-3">Locus & Domain ID</th>
               <th scope="col" className="py-3">Predicted Substrate</th>
@@ -102,7 +102,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                       <div className="font-mono text-cyan-600 dark:text-cyan-300 font-bold">
                         {dom.locus_tag}
                       </div>
-                      <div className="text-2xs text-slate-600 dark:text-slate-400 font-mono truncate max-w-xs">
+                      <div className="text-caption text-slate-600 dark:text-slate-400 font-mono truncate max-w-xs">
                         {dom.domain_id}
                       </div>
                     </td>
@@ -138,7 +138,7 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           {dom.signature_code}
                         </code>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400 text-2xs italic">N/A</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-caption italic">N/A</span>
                       )}
                     </td>
 
@@ -155,13 +155,13 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                           aria-expanded={isExpanded}
                           aria-label={`Toggle ${alts.length} alternative substrates for ${dom.domain_id}`}
                           onClick={(e) => toggleExpand(dom.domain_id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-caption font-semibold bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500"
                         >
                           <span>{alts.length} Alts</span>
                           {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                         </button>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400 text-2xs">—</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-caption">—</span>
                       )}
                     </td>
                   </tr>
@@ -171,13 +171,13 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
                     <tr className="bg-slate-50/60 dark:bg-dark-950/80">
                       <td colSpan={7} className="p-3 pl-8">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-2xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          <span className="text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Ranked Alternative Substrates:
                           </span>
                           {alts.map((alt, aidx) => (
                             <span
                               key={aidx}
-                              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 font-mono text-2xs text-slate-700 dark:text-slate-300 flex items-center gap-1 shadow-2xs"
+                              className="px-2 py-0.5 rounded-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 font-mono text-caption text-slate-700 dark:text-slate-300 flex items-center gap-1 shadow-2xs"
                             >
                               <span className="font-semibold">{alt.substrate}</span>
                               {(alt.confidence !== undefined || alt.probability !== undefined) && (

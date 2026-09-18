@@ -863,7 +863,7 @@ export const GcfNetworkGraph: React.FC<{
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-slate-500 dark:text-slate-400">Biosynthetic Class:</span>
                 <span
-                  className="font-semibold px-2 py-0.5 rounded-md text-white text-[11px]"
+                  className="font-semibold px-2 py-0.5 rounded-md text-white text-caption"
                   style={{ backgroundColor: CLASS_COLORS[selectedNode.cluster_class] || '#64748b' }}
                 >
                   {selectedNode.cluster_class}
@@ -901,7 +901,7 @@ export const GcfNetworkGraph: React.FC<{
                         : selectedNode.similarity_to_mibig * 100
                     )}%
                     {selectedNode.mibig_compound && (
-                      <span className="text-[11px] font-normal text-slate-600 dark:text-slate-300 ml-1">
+                      <span className="text-caption font-normal text-slate-600 dark:text-slate-300 ml-1">
                         ({selectedNode.mibig_compound})
                       </span>
                     )}
@@ -973,7 +973,7 @@ export const GcfNetworkGraph: React.FC<{
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           {/* Column 1: Biosynthetic Classes */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+            <span className="text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
               Biosynthetic Classes (Node Fill)
             </span>
             <div className="flex flex-wrap gap-2">
@@ -996,7 +996,7 @@ export const GcfNetworkGraph: React.FC<{
                     >
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
                       <span>{cls}</span>
-                      <span className="font-mono text-slate-600 dark:text-slate-400 text-[10px]">({count})</span>
+                      <span className="font-mono text-slate-600 dark:text-slate-400 text-caption">({count})</span>
                     </button>
                   );
                 })}
@@ -1005,7 +1005,7 @@ export const GcfNetworkGraph: React.FC<{
 
           {/* Column 2: Mobilome & Structural Topology */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+            <span className="text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
               Mobilome & Node Structure
             </span>
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
@@ -1026,7 +1026,7 @@ export const GcfNetworkGraph: React.FC<{
 
           {/* Column 3: BiG-SCAPE Syntenic Distances */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+            <span className="text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
               BiG-SCAPE Syntenic Topology
             </span>
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
@@ -1043,7 +1043,7 @@ export const GcfNetworkGraph: React.FC<{
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-1.5 py-0.5 rounded-sm bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-mono text-[10px] font-bold">
+                <span className="px-1.5 py-0.5 rounded-sm bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-mono text-caption font-bold">
                   FAM_XXXXX
                 </span>
                 <span>

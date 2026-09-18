@@ -73,14 +73,14 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
               ClassyFire Taxonomy
             </h4>
-            <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 ml-auto">Rule-based</span>
+            <span className="text-caption font-mono text-slate-500 dark:text-slate-400 ml-auto">Rule-based</span>
           </div>
 
           <div className="space-y-2.5">
             {classyLevels.length > 0 ? (
               classyLevels.map((lvl, idx) => (
                 <div key={idx} className="flex items-start gap-2.5">
-                  <div className="w-20 shrink-0 text-2xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
+                  <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
                     {lvl.label}:
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs flex-1">
@@ -101,14 +101,14 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
               NPClassifier Ontology
             </h4>
-            <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 ml-auto">Deep Learning</span>
+            <span className="text-caption font-mono text-slate-500 dark:text-slate-400 ml-auto">Deep Learning</span>
           </div>
 
           <div className="space-y-2.5">
             {npLevels.length > 0 ? (
               npLevels.map((lvl, idx) => (
                 <div key={idx} className="flex items-start gap-2.5">
-                  <div className="w-20 shrink-0 text-2xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
+                  <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
                     {lvl.label}:
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-2xs flex-1">
@@ -126,7 +126,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
       {/* Row 2: Scaffold Topology & MIBiG Mapping */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/40 border border-slate-200 dark:border-slate-800">
-          <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1">
+          <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1">
             Structural Scaffold Topology
           </div>
           <div className="text-sm font-bold text-slate-800 dark:text-slate-100 font-mono">
@@ -135,7 +135,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
         </div>
 
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/40 border border-slate-200 dark:border-slate-800">
-          <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1">
+          <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1">
             MIBiG Secondary Metabolite Category
           </div>
           <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400 font-mono">

@@ -47,14 +47,14 @@ export const OrganismPanel: React.FC = () => {
             <span className="text-sm text-slate-600 dark:text-slate-400 font-mono">{strain}</span>
           )}
           {report.tax_id && (
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/50 dark:text-cyan-400 dark:border-cyan-800/60 font-semibold">
+            <span className="text-caption font-mono px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/50 dark:text-cyan-400 dark:border-cyan-800/60 font-semibold">
               NCBI:{report.tax_id}
             </span>
           )}
         </div>
         {taxonomy.length > 0 && (
           <div
-            className="text-[11px] font-mono text-slate-600 dark:text-slate-400 leading-relaxed flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
+            className="text-caption font-mono text-slate-600 dark:text-slate-400 leading-relaxed flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
             title={taxonomy.join(' > ')}
           >
             {taxonomy.map((rank, idx) => (
@@ -73,14 +73,14 @@ export const OrganismPanel: React.FC = () => {
       <div className="flex items-center gap-4 shrink-0">
         <div className="text-center">
           <div className="text-xl font-black font-mono text-cyan-700 dark:text-cyan-400">{totalBgcs}</div>
-          <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">BGCs</div>
-          <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
+          <div className="text-caption text-slate-600 dark:text-slate-400 font-medium">BGCs</div>
+          <div className="text-caption text-slate-600 dark:text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
         </div>
         {starshipCount > 0 && (
           <div className="text-center">
             <div className="text-xl font-black font-mono text-amber-700 dark:text-amber-300">{starshipCount}</div>
-            <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">Starship</div>
-            <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">linked BGCs</div>
+            <div className="text-caption text-slate-600 dark:text-slate-400 font-medium">Starship</div>
+            <div className="text-caption text-slate-600 dark:text-slate-400 font-mono">linked BGCs</div>
           </div>
         )}
       </div>

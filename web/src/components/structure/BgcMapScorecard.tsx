@@ -42,7 +42,7 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId }
             BGC-MAP Cross-Modal Match
           </h4>
         </div>
-        <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+        <span className="text-caption font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
           P(Structure | BGC)
         </span>
       </div>
@@ -80,7 +80,7 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId }
             <span className="text-xl font-black text-slate-800 dark:text-slate-100 font-mono">
               {hasScore ? `${pct}%` : 'N/A'}
             </span>
-            <span className="text-3xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+            <span className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
               Score
             </span>
           </div>

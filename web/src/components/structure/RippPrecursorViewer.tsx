@@ -47,7 +47,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
         <div className="mt-3 p-4 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800">
-          <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1.5 flex items-center justify-between">
+          <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1.5 flex items-center justify-between">
             <span>Precursor smORF Sequence ({fullPrecursor.length} aa)</span>
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">

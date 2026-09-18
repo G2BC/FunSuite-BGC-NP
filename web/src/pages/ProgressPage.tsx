@@ -433,7 +433,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
               </div>
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400 text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400 text-caption font-mono font-bold uppercase tracking-wider mb-1">
                   Pipeline Complete
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -450,7 +450,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <p className="leading-relaxed">
                 All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, ChemOnt taxonomies classified, and ADMET pharmacokinetic profiles scored.
               </p>
-              <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+              <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Full results package + complete execution logs are ready for download.</span>
               </div>
@@ -638,7 +638,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                <span className="text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
                   {s.badge}
                 </span>
                 {isPassed ? (
@@ -650,7 +650,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 )}
               </div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>
-              <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate mt-1">{s.tools}</div>
+              <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{s.tools}</div>
             </button>
           );
         })}
@@ -688,10 +688,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 </div>
                 <div className="flex items-center gap-2">
                   {tool.duration && (
-                    <span className="text-[10px] font-mono text-slate-600 dark:text-slate-500">{tool.duration}</span>
+                    <span className="text-caption font-mono text-slate-600 dark:text-slate-500">{tool.duration}</span>
                   )}
                   <span
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase ${
+                    className={`px-2 py-0.5 rounded-md text-caption font-mono font-bold uppercase ${
                       tool.status === 'completed'
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
                         : tool.status === 'running'
@@ -704,7 +704,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono leading-relaxed truncate">
+              <div className="text-caption text-slate-600 dark:text-slate-400 font-mono leading-relaxed truncate">
                 {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
               </div>
             </div>
@@ -726,7 +726,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={() => setAutoScroll(!autoScroll)}
-              className={`text-[10px] font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+              className={`text-caption font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                 autoScroll
                   ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
                   : 'bg-slate-200 dark:bg-dark-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'

@@ -309,6 +309,52 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
         JSON.stringify(mockReferences, null, 2)
     );
   });
+
+  it('should ensure no sub-11px font sizes or unmapped legacy tokens exist in frontend components (Typography Scale)', () => {
+    const allTsxAndTs = getAllFiles(webSrcDir, ['.tsx', '.ts']);
+    const violations = [];
+    const sub11Pattern = /\b(text-(?:2xs|3xs)|text-\[\s*(?:[0-9]|10)px\s*\])\b/;
+    const minFontPattern = /\bminFontSize\s*=\s*([0-9.]+)/;
+
+    for (const file of allTsxAndTs) {
+      const relPath = path.relative(webDir, file);
+      if (relPath.includes('tests/')) continue;
+
+      const content = fs.readFileSync(file, 'utf-8');
+      const lines = content.split('\n');
+
+      lines.forEach((line, idx) => {
+        const subMatch = line.match(sub11Pattern);
+        if (subMatch) {
+          violations.push({
+            file: relPath,
+            line: idx + 1,
+            token: subMatch[1],
+            reason: 'sub-11px or unmapped legacy font token used',
+            snippet: line.trim().slice(0, 80),
+          });
+        }
+        const minMatch = line.match(minFontPattern);
+        if (minMatch && parseFloat(minMatch[1]) < 11.0) {
+          violations.push({
+            file: relPath,
+            line: idx + 1,
+            token: minMatch[0],
+            reason: 'dynamic font size calculation shrinks below 11px floor',
+            snippet: line.trim().slice(0, 80),
+          });
+        }
+      });
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} typography scale violations in frontend:\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
 });
+
 
 

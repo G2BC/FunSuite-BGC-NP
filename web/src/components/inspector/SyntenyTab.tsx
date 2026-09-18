@@ -253,21 +253,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const gx2 = scaleX(g.end);
               const gw = Math.max(14, gx2 - gx1);
               const availableWidth = Math.max(8, gw - 6);
-              if (availableWidth < 12) return null;
+              if (availableWidth < 14) return null;
 
-              const maxFontSize = 9.5;
-              const minFontSize = 6.0;
+              const fontSize = 11.0;
               const charWidthRatio = 0.58;
-              const naturalTextWidth = g.locus_tag.length * (maxFontSize * charWidthRatio);
-              const fitsAtMax = naturalTextWidth <= availableWidth;
-              const calcFontSize = fitsAtMax
-                ? maxFontSize
-                : Math.max(
-                    minFontSize,
-                    Math.min(maxFontSize, availableWidth / (g.locus_tag.length * charWidthRatio))
-                  );
-              const currentTextWidth = g.locus_tag.length * (calcFontSize * charWidthRatio);
-              const needsCompress = currentTextWidth > availableWidth;
+              const naturalTextWidth = g.locus_tag.length * (fontSize * charWidthRatio);
+              const needsCompress = naturalTextWidth > availableWidth;
+              if (needsCompress && availableWidth < 20) return null;
 
               return (
                 <text
@@ -276,7 +268,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   y={topTrackY + 3.5}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={calcFontSize.toFixed(1)}
+                  fontSize="11"
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fontWeight="700"
                   className="fill-black dark:fill-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
@@ -298,21 +290,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const rx2 = scaleX(queryGene.end) + (idx % 2 === 0 ? 15 : -5);
               const rw = Math.max(14, rx2 - rx1);
               const availableWidth = Math.max(8, rw - 6);
-              if (availableWidth < 12) return null;
+              if (availableWidth < 14) return null;
 
-              const maxFontSize = 9.5;
-              const minFontSize = 6.0;
+              const fontSize = 11.0;
               const charWidthRatio = 0.58;
-              const naturalTextWidth = pair.target_locus.length * (maxFontSize * charWidthRatio);
-              const fitsAtMax = naturalTextWidth <= availableWidth;
-              const calcFontSize = fitsAtMax
-                ? maxFontSize
-                : Math.max(
-                    minFontSize,
-                    Math.min(maxFontSize, availableWidth / (pair.target_locus.length * charWidthRatio))
-                  );
-              const currentTextWidth = pair.target_locus.length * (calcFontSize * charWidthRatio);
-              const needsCompress = currentTextWidth > availableWidth;
+              const naturalTextWidth = pair.target_locus.length * (fontSize * charWidthRatio);
+              const needsCompress = naturalTextWidth > availableWidth;
+              if (needsCompress && availableWidth < 20) return null;
 
               return (
                 <g key={idx}>
@@ -333,7 +317,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     y={bottomTrackY + 3.5}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fontSize={calcFontSize.toFixed(1)}
+                    fontSize="11"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
                     fontWeight="700"
                     className="fill-black dark:fill-white pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"

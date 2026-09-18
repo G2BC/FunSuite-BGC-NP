@@ -289,7 +289,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Mobile cargo BGCs are flagged by <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong>, unified via <strong className="text-cyan-700 dark:text-cyan-300">comBGC</strong>, and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2.0</strong>.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-cyan-700 dark:text-cyan-400 font-semibold">
               Outputs: Consolidated BGCs &amp; GCF Networks
             </div>
           </div>
@@ -314,7 +314,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Specificities predicted by <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> and <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong> feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, validated by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
               Outputs: 2D SMILES, Cyclic Scaffolds &amp; SVG Diagrams
             </div>
           </div>
@@ -339,7 +339,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes, bypassing SMILES limitations for iterative clusters.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-purple-700 dark:text-purple-400 font-semibold">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-purple-700 dark:text-purple-400 font-semibold">
               Outputs: Hierarchical Taxonomy &amp; Biosynthetic Classes
             </div>
           </div>
@@ -364,7 +364,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 The <strong className="text-amber-700 dark:text-amber-300">Riedling et al. Model</strong> scores bioactivity propensities across antibacterial, antifungal, cytotoxic, and antiviral spectra tailored to fungal secondary metabolism.
               </p>
             </div>
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-amber-700 dark:text-amber-400 font-semibold">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-amber-700 dark:text-amber-400 font-semibold">
               Outputs: Prioritized Chemical Catalog &amp; Activity Radar
             </div>
           </div>
@@ -438,7 +438,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                         {tool.step}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                    <td className="px-4 py-4 text-slate-600 dark:text-slate-400 font-mono text-caption">
                       {tool.methodology}
                     </td>
                     <td className="px-5 py-4 text-slate-700 dark:text-slate-300 leading-relaxed">
@@ -449,7 +449,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                         href={tool.doiUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-[11px] transition shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-caption transition shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                       >
                         <span>{tool.citation}</span>
                         <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition" aria-hidden="true" />

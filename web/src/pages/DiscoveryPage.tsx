@@ -166,7 +166,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
                   <th scope="col" className="py-2.5 px-3">BGC ID</th>
                   <th scope="col" className="py-2.5 px-3">Consensus Class</th>
                   <th scope="col" className="py-2.5 px-3">ClassyFire Superclass</th>
@@ -188,7 +188,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                         {b.consolidated_id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
+                        <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
                           {b.consensus_class}
                         </span>
                       </td>
@@ -200,7 +200,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       </td>
                       <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
                         {cc?.npclassifier_pathway ? (
-                          <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                             {cc.npclassifier_pathway}
                           </span>
                         ) : (
@@ -209,7 +209,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       </td>
                       <td className="py-2.5 px-3">
                         {cc?.bgc_mac_prediction ? (
-                          <span className="px-2 py-0.5 rounded-md text-3xs font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                          <span className="px-2 py-0.5 rounded-md text-caption font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                             {cc.bgc_mac_prediction}
                           </span>
                         ) : (
@@ -221,7 +221,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           type="button"
                           onClick={() => handleInspectBgc(b.consolidated_id)}
                           aria-label={`Inspect ${b.consolidated_id}`}
-                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+                          className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
@@ -261,7 +261,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-3xs tracking-wider">
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
                   <th scope="col" className="py-2.5 px-3">BGC ID</th>
                   <th scope="col" className="py-2.5 px-3">Class</th>
                   <th scope="col" className="py-2.5 px-3">MW (Da)</th>
@@ -301,7 +301,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                         {b.consolidated_id}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-3xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
+                        <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200">
                           {b.consensus_class}
                         </span>
                       </td>
@@ -317,7 +317,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       <td className="py-2.5 px-3 font-mono">
                         {bp?.qed != null ? (
                           <span
-                            className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
+                            className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
                               bp.qed >= 0.5
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                 : 'bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-400'
@@ -332,7 +332,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       <td className="py-2.5 px-3">
                         {bp ? (
                           <span
-                            className={`px-1.5 py-0.5 rounded-md text-3xs font-bold ${
+                            className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
                               bp.lipinski_violations === 0
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
                                 : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
@@ -350,7 +350,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                             <span className="font-semibold text-slate-900 dark:text-slate-200">
                               {topBio}
                             </span>
-                            <span className="font-mono text-3xs text-cyan-700 dark:text-cyan-400 font-bold">
+                            <span className="font-mono text-caption text-cyan-700 dark:text-cyan-400 font-bold">
                               ({(topBioScore * 100).toFixed(0)}%)
                             </span>
                           </div>
@@ -363,7 +363,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           type="button"
                           onClick={() => handleInspectBgc(b.consolidated_id)}
                           aria-label={`Inspect ${b.consolidated_id}`}
-                          className="inline-flex items-center gap-1 text-3xs font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+                          className="inline-flex items-center gap-1 text-caption font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="w-3 h-3" aria-hidden="true" />

@@ -35,7 +35,7 @@ export const BgcMacProbabilityBar: React.FC<BgcMacProbabilityBarProps> = ({
             BGC-MAC Deep Learning Attention Ensemble
           </h4>
         </div>
-        <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+        <span className="text-caption font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
           6-Class Attention Network
         </span>
       </div>

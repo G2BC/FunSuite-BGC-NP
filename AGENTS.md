@@ -55,6 +55,12 @@ Whenever frontend components, pages, styles, or templates are added, modified, o
    - Every interactive element must display a clear, non-obscured focus indicator when focused via keyboard (e.g. `focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden`).
    - Ensure interactive targets meet minimum target dimensions (≥24x24px).
 
+4. **Unified Typography Scale & Legibility Standards**:
+   - A strict minimum font-size floor of **11px** (`0.6875rem` / `text-caption`) applies across all UI elements, data tables, badges, form helpers, and SVG/Canvas visualizations.
+   - All font sizes must pull from the centralized design tokens defined in `web/src/index.css` and `web/tailwind.config.js` (`caption`: 11px, `xs`: 12px, `sm`: 14px, `base`: 16px, `lg`: 18px, `xl`: 20px, `2xl`: 24px, `3xl`: 30px).
+   - Never use sub-11px arbitrary classes (such as `text-[9px]` or `text-[10px]`) or dynamic font size calculations that shrink labels below 11px (`minFontSize < 11`).
+   - SVG charts and visualizations must maintain visual parity with the UI typography scale: axis tick labels and legends must render at `11px` (`--fs-caption`), axis titles at `14px` (`--fs-sm`), and chart headings at `16px–18px`. Never allow SVG text to fall back to unstyled default browser sizes.
+
 ## Frontend Testing & Verification Rule
 
 **Always create and perform automated tests to verify frontend changes based on accessibility and frontend guidelines.**
@@ -67,6 +73,7 @@ Whenever frontend components, pages, forms, styles, or templates are added, modi
   4. **Focus Indicators**: Every interactive button and control must declare visible keyboard focus indicators (e.g. `focus-visible:ring-2 focus-visible:ring-cyan-500`).
   5. **Dual-Theme Contrast**: Dark and light mode parity must be maintained, preventing un-paired low-contrast classes on light mode (e.g. avoiding bare `text-slate-400` on light mode).
   6. **Semantic Landmarks & Navigation**: Verification of root landmark structure (`<main id="main-content">`, `<nav>`, `<header>`, `<footer>`) and skip-to-content mechanism.
+  7. **Typography & Legibility Standards**: Automated verification that no sub-11px font sizes (`text-[9px]`, `text-[10px]`, `text-[7px]`, `text-[8px]`, `minFontSize < 11`) or unmapped legacy tokens exist in frontend components.
 - When new frontend features, components, or patterns are introduced, the automated test suite (`web/src/tests/frontendGuidelines.test.mjs`) must be maintained and updated to test the new functionality. Never complete a frontend task without running and passing these tests.
 
 ## Frontend Data Integrity & Mock Data Rule

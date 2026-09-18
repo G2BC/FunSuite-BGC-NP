@@ -104,13 +104,13 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                     <span className="font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300 group-hover:underline block">
                       {b.consolidated_id}
                     </span>
-                    <span className="text-3xs font-medium text-slate-600 dark:text-slate-400">
+                    <span className="text-caption font-medium text-slate-600 dark:text-slate-400">
                       {b.scaffold}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-3xs font-bold text-slate-800 dark:text-slate-300">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-caption font-bold text-slate-800 dark:text-slate-300">
                       {b.consensus_class}
                     </span>
                     <div className="p-1 rounded-md text-slate-500 dark:text-slate-400 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 group-hover:bg-cyan-50 dark:group-hover:bg-cyan-950/50 transition-colors">
@@ -129,7 +129,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   ) : (
                     <div className="text-center p-2">
                       <Atom className="w-10 h-10 text-cyan-500/60 mx-auto mb-2" aria-hidden="true" />
-                      <code className="text-3xs font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
+                      <code className="text-caption font-mono text-cyan-700 dark:text-cyan-300 block truncate max-w-full font-bold">
                         {smiles}
                       </code>
                     </div>
@@ -139,7 +139,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                   <button
                     type="button"
                     onClick={(e) => handleCopy(b.consolidated_id, smiles, e)}
-                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-3xs font-semibold flex items-center gap-1 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                    className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/90 dark:bg-dark-900/90 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-400 hover:border-cyan-400 shadow-xs text-caption font-semibold flex items-center gap-1 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                     title="Copy SMILES"
                     aria-label={`Copy SMILES for ${b.consolidated_id}`}
                   >
@@ -155,10 +155,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
               </div>
 
               {/* Bottom Metrics Bar: BGC-MAP, QED, Bioactivity */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-2xs">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-caption">
                 {/* BGC-MAP */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
+                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">BGC-MAP</span>
                   <span className="font-mono font-bold text-cyan-700 dark:text-cyan-400">
                     {mapScore !== null && mapScore !== undefined
                       ? `${(mapScore * 100).toFixed(0)}%`
@@ -168,7 +168,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
                 {/* QED */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
+                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium">QED Score</span>
                   <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                     {qed !== null && qed !== undefined ? qed.toFixed(2) : 'N/A'}
                   </span>
@@ -176,7 +176,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
 
                 {/* Top Bioactivity */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
-                  <span className="text-3xs text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
+                  <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
                   <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block">
                     {topBioScore > 0 ? `${(topBioScore * 100).toFixed(0)}%` : 'N/A'}
                   </span>

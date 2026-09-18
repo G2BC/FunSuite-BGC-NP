@@ -102,7 +102,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
           <button
             type="button"
             onClick={() => onSelectStage(null)}
-            className="text-2xs font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
+            className="text-caption font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
           >
             Reset Filter
           </button>
@@ -134,14 +134,14 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
               }`}
             >
               <div>
-                <div className="flex items-center justify-between text-2xs text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
+                <div className="flex items-center justify-between text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
                   <span>Step {idx + 1}</span>
                   <span className="font-mono">{pctOfTotal}%</span>
                 </div>
                 <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {st.name}
                 </div>
-                <div className="text-3xs text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
+                <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
                   {st.desc}
                 </div>
               </div>
@@ -150,7 +150,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
                 <span className={`text-xl font-black font-mono ${st.textColor}`}>
                   {st.count}
                 </span>
-                <span className="text-3xs font-semibold text-slate-600 dark:text-slate-400">
+                <span className="text-caption font-semibold text-slate-600 dark:text-slate-400">
                   {idx === 0 ? 'Total' : `of ${total}`}
                 </span>
               </div>

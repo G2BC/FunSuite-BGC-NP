@@ -144,7 +144,8 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
                   y={ly}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  className="text-3xs font-semibold fill-slate-700 dark:fill-slate-300 select-none"
+                  fontSize="11"
+                  className="font-semibold fill-slate-700 dark:fill-slate-300 select-none"
                 >
                   {axis.label.split(' ')[0]} ({(axis.val * 100).toFixed(0)}%)
                 </text>
@@ -154,7 +155,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
         </svg>
       </div>
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-caption text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Averaged across {n} natural products</span>
         <span className="font-semibold text-emerald-600 dark:text-emerald-400">
           Strain Propensity

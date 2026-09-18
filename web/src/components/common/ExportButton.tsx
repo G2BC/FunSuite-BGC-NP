@@ -103,7 +103,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
           <div className="absolute right-0 mt-1.5 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-dark-900 shadow-2xl p-1.5 z-50">
-            <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
+            <div className="px-3 py-1.5 text-caption font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
               Publication Figure · Forced White BG
             </div>
 
@@ -117,11 +117,11 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
               <div>
                 <div className="font-semibold flex items-center gap-1.5">
                   <span>SVG Vector Graphics</span>
-                  <span className="text-[10px] bg-cyan-500/15 text-cyan-800 dark:text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">
+                  <span className="text-caption bg-cyan-500/15 text-cyan-800 dark:text-cyan-400 px-1.5 py-0.5 rounded font-mono font-bold">
                     Lossless
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5">
                   Light theme · title · full legend · defs preserved
                 </div>
               </div>
@@ -139,12 +139,12 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
               <div>
                 <div className="font-semibold flex items-center gap-1.5">
                   <span>PNG (300+ DPI)</span>
-                  <span className="text-[10px] bg-purple-500/15 text-purple-800 dark:text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold flex items-center gap-0.5">
+                  <span className="text-caption bg-purple-500/15 text-purple-800 dark:text-purple-300 px-1.5 py-0.5 rounded font-mono font-bold flex items-center gap-0.5">
                     <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
                     High-Res
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5">
                   4× rasterization · posters &amp; manuscripts
                 </div>
               </div>
@@ -154,7 +154,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
 
             {/* Error banner */}
             {exportError && (
-              <div className="mt-1 mx-1 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-[11px] text-red-700 dark:text-red-400 font-medium">
+              <div className="mt-1 mx-1 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-caption text-red-700 dark:text-red-400 font-medium">
                 {exportError}
               </div>
             )}

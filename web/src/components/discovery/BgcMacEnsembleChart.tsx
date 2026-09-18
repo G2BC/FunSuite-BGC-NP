@@ -43,7 +43,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
             BGC-MAC Deep Learning Distribution
           </h4>
         </div>
-        <span className="text-2xs font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+        <span className="text-caption font-mono text-slate-500 dark:text-slate-400 uppercase tracking-wider">
           {totalScored} Clusters
         </span>
       </div>
@@ -79,7 +79,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
                     <span className={`w-2 h-2 rounded-full ${CLASS_COLORS[cls]}`} />
                     <span className="font-semibold text-slate-700 dark:text-slate-300">{cls}</span>
                   </div>
-                  <span className="font-mono text-2xs text-slate-600 dark:text-slate-400">
+                  <span className="font-mono text-caption text-slate-600 dark:text-slate-400">
                     {count} ({pct}%)
                   </span>
                 </div>
@@ -93,7 +93,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
         </div>
       )}
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-2xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-caption text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>Attention Transformer Ensemble</span>
         <span className="font-semibold text-cyan-600 dark:text-cyan-400">Step 3 Classifier</span>
       </div>

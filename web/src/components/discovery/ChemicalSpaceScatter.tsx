@@ -137,7 +137,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={xScale(mw)}
               y={height - padding.bottom + 16}
               textAnchor="middle"
-              className="text-3xs fill-slate-500 dark:fill-slate-400 font-mono select-none"
+              fontSize="11"
+              className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {mw}
             </text>
@@ -146,7 +147,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             x={width / 2}
             y={height - 5}
             textAnchor="middle"
-            className="text-2xs font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+            fontSize="13"
+            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Molecular Weight (Da)
           </text>
@@ -158,7 +160,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={padding.left - 8}
               y={yScale(qed) + 3}
               textAnchor="end"
-              className="text-3xs fill-slate-500 dark:fill-slate-400 font-mono select-none"
+              fontSize="11"
+              className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {qed.toFixed(1)}
             </text>
@@ -168,7 +171,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             y={14}
             transform="rotate(-90)"
             textAnchor="middle"
-            className="text-2xs font-semibold fill-slate-600 dark:fill-slate-400 select-none"
+            fontSize="13"
+            className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Drug-Likeness (QED)
           </text>
@@ -217,7 +221,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       {/* Hover Card Popover */}
       {hoveredPoint && (
         <div
-          className="absolute z-20 p-2.5 rounded-xl bg-slate-900 text-white text-2xs shadow-xl border border-slate-700 pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2"
+          className="absolute z-20 p-2.5 rounded-xl bg-slate-900 text-white text-xs shadow-xl border border-slate-700 pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2"
           style={{
             left: `${hoveredPoint.x}px`,
             top: `${hoveredPoint.y}px`,
@@ -235,7 +239,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       )}
 
       {/* Legend Bar */}
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-2xs">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-caption">
         <span className="text-slate-500 dark:text-slate-400">Points sized by BGC-MAP match score</span>
         <div className="flex items-center gap-2 flex-wrap">
           {Object.entries(PATHWAY_COLORS).slice(0, 4).map(([p, col]) => (

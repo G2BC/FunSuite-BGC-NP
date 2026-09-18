@@ -111,7 +111,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               target="_blank"
               rel="noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className={`inline-flex items-center px-1.5 py-0.5 rounded border transition-colors font-medium text-[11px] whitespace-nowrap ${badgeClassName}`}
+              className={`inline-flex items-center px-1.5 py-0.5 rounded border transition-colors font-medium text-caption whitespace-nowrap ${badgeClassName}`}
               title={`${linkTitlePrefix} ${item}`}
             >
               {displayText}
@@ -122,7 +122,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           <button
             type="button"
             onClick={(e) => toggleExpand(fieldKey, e)}
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${moreBadgeClassName}`}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-caption font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${moreBadgeClassName}`}
             title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(maxVisible).join(', ')}`}
             aria-label={isExpanded ? 'Show less' : `Show ${remainingCount} more items`}
           >
@@ -450,7 +450,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
               {/* KEGG */}
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   KEGG Orthology
                 </span>
                 {selectedGene.kegg && selectedGene.kegg.length > 0 ? (
@@ -475,7 +475,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
               {/* EggNOG / UniProt */}
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   EggNOG / UniProt Cross-Reference
                 </span>
                 {selectedGene.eggnog && selectedGene.eggnog.length > 0 ? (
@@ -500,7 +500,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
               {/* BUSCO Orthology */}
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   BUSCO Orthology (OrthoDB)
                 </span>
                 {selectedGene.busco && selectedGene.busco.length > 0 ? (
@@ -526,7 +526,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               {/* EC Number */}
               {selectedGene.ec_numbers && selectedGene.ec_numbers.length > 0 && (
                 <div>
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                  <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                     Enzyme Commission (EC)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -556,7 +556,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
               {/* Secreted Signal Peptide */}
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   Secretory Pathway (Signal Peptide)
                 </span>
                 {selectedGene.secreted && selectedGene.secreted.length > 0 ? (
@@ -567,7 +567,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         className="p-2 rounded-lg bg-pink-500/10 border border-pink-500/30 text-pink-700 dark:text-pink-300 font-mono text-xs"
                       >
                         <div className="font-bold">SECRETED: {sec}; signal peptide</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400 font-sans mt-0.5">
+                        <div className="text-caption text-slate-600 dark:text-slate-400 font-sans mt-0.5">
                           Signal peptide cleavage predicted at {sec}
                         </div>
                       </div>
@@ -580,7 +580,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
               {/* TransMembrane Topology */}
               <div>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
+                <span className="text-caption font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   Transmembrane Helices & Topology
                 </span>
                 {selectedGene.membrane && selectedGene.membrane.length > 0 ? (
@@ -591,7 +591,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-800 dark:text-cyan-200 font-mono text-xs break-all"
                       >
                         <div className="font-bold">TransMembrane: {mem};</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400 font-sans mt-0.5">
+                        <div className="text-caption text-slate-600 dark:text-slate-400 font-sans mt-0.5">
                           Membrane spanning topology with inward/outward orientations
                         </div>
                       </div>
@@ -629,7 +629,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                               {goId}
                             </span>
                             <span
-                              className={`px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                              className={`px-1.5 py-0.2 rounded text-caption font-semibold ${
                                 category === 'Function'
                                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                                   : category === 'Process'
@@ -643,7 +643,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                             </span>
                           </div>
                           {termName && (
-                            <div className="text-slate-700 dark:text-slate-300 text-[11px] leading-tight">
+                            <div className="text-slate-700 dark:text-slate-300 text-caption leading-tight">
                               {termName}
                             </div>
                           )}

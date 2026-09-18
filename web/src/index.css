@@ -2,6 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Unified Bioinformatics Type Scale (Floor: 11px) */
+  --fs-caption: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-base: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+}
+
 @layer base {
   body {
     @apply bg-slate-50 text-slate-900 dark:bg-dark-950 dark:text-slate-100;

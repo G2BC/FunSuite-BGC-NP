@@ -615,21 +615,13 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
               // Fit text inside available body width of arrow
               const availableWidth = Math.max(8, w - headWidth - 4);
-              if (availableWidth < 12 && !isSel && !isHov) return null;
+              if (availableWidth < 14 && !isSel && !isHov) return null;
 
-              const maxFontSize = isSel || isHov ? 11 : 9.5;
-              const minFontSize = 6.0;
+              const fontSize = 11.0;
               const charWidthRatio = 0.58;
-              const naturalTextWidth = gene.locus_tag.length * (maxFontSize * charWidthRatio);
-              const fitsAtMax = naturalTextWidth <= availableWidth;
-              const calcFontSize = fitsAtMax
-                ? maxFontSize
-                : Math.max(
-                    minFontSize,
-                    Math.min(maxFontSize, availableWidth / (gene.locus_tag.length * charWidthRatio))
-                  );
-              const currentTextWidth = gene.locus_tag.length * (calcFontSize * charWidthRatio);
-              const needsCompress = currentTextWidth > availableWidth;
+              const naturalTextWidth = gene.locus_tag.length * (fontSize * charWidthRatio);
+              const needsCompress = naturalTextWidth > availableWidth;
+              if (needsCompress && availableWidth < 20 && !isSel && !isHov) return null;
 
               return (
                 <text
@@ -638,7 +630,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   y={cy}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={calcFontSize.toFixed(1)}
+                  fontSize="11"
                   fontWeight={isSel || isHov ? '800' : '700'}
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   className="fill-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"

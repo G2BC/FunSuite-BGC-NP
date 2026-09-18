@@ -109,11 +109,11 @@ export const HelpPage: React.FC = () => {
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Gene Coding Arrows:</strong> Directional arrows represent CDS features colored strictly by functional assignment:
               <div className="flex flex-wrap gap-2 mt-2">
-                <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-700 font-mono text-[11px] font-semibold">Core Biosynthetic</span>
-                <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-700 font-mono text-[11px] font-semibold">Tailoring Enzyme</span>
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-700 font-mono text-[11px] font-semibold">Transporter</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 font-mono text-[11px] font-semibold">Regulator</span>
-                <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-800 border border-pink-300 dark:bg-pink-950 dark:text-pink-300 dark:border-pink-700 font-mono text-[11px] font-semibold">Resistance</span>
+                <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-700 font-mono text-caption font-semibold">Core Biosynthetic</span>
+                <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-700 font-mono text-caption font-semibold">Tailoring Enzyme</span>
+                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-700 font-mono text-caption font-semibold">Transporter</span>
+                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 font-mono text-caption font-semibold">Regulator</span>
+                <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-800 border border-pink-300 dark:bg-pink-950 dark:text-pink-300 dark:border-pink-700 font-mono text-caption font-semibold">Resistance</span>
               </div>
             </li>
             <li>
@@ -297,7 +297,7 @@ export const HelpPage: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">{item.term}</h3>
-                  <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border ${item.badgeClass}`}>
+                  <span className={`text-caption font-mono font-semibold px-2 py-0.5 rounded border ${item.badgeClass}`}>
                     {item.badge}
                   </span>
                 </div>
