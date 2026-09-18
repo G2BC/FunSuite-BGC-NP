@@ -11,11 +11,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
   const syntenyPairs = useMemo(() => {
     if (!hit) return [];
-    return hit.synteny_genes || [
-      { source_locus: bgc.genes[0]?.locus_tag || 'gene_1', target_locus: 'ref_01', identity: hit.similarity },
-      { source_locus: bgc.genes[1]?.locus_tag || 'gene_2', target_locus: 'ref_02', identity: Math.max(50, hit.similarity - 5) },
-    ];
-  }, [hit, bgc.genes]);
+    return hit.synteny_genes || [];
+  }, [hit]);
 
   // Set of locus tags with detected synteny
   const syntenyLocusTags = useMemo(() => {
@@ -204,6 +201,19 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                 </g>
               );
             })}
+            {syntenyPairs.length === 0 && (
+              <text
+                x={currentWidth / 2}
+                y={(topTrackY + bottomTrackY) / 2 + 4}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="500"
+                fontFamily="'Inter', -apple-system, sans-serif"
+                className="fill-slate-500 dark:fill-slate-400 select-none"
+              >
+                Pairwise gene synteny coordinates unavailable for this MIBiG entry (Global sequence identity: {hit.similarity}%)
+              </text>
+            )}
           </g>
 
           {/* Query Genes (Top Track 1) */}

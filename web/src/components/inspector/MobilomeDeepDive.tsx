@@ -20,7 +20,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
     );
   }
 
-  const hgtPct = Math.round((mob.hgt_confidence || 0.88) * 100);
+  const hgtDisplay = mob.hgt_confidence != null ? `${Math.round(mob.hgt_confidence * 100)}%` : 'N/A';
 
   return (
     <div className="space-y-6">
@@ -48,7 +48,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
           <div className="flex items-center gap-4 bg-white/90 dark:bg-dark-900/90 border border-amber-500/30 rounded-xl p-3 shadow-xs">
             <div className="text-center">
               <div className="text-xs uppercase font-semibold text-slate-500 dark:text-slate-400">HGT Confidence</div>
-              <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">{hgtPct}%</div>
+              <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">{hgtDisplay}</div>
             </div>
             <div className="w-px h-8 bg-slate-300 dark:bg-slate-700" />
             <div className="text-center">
@@ -70,10 +70,10 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
             <span>Captain Gene Identity</span>
           </div>
           <div className="text-sm font-bold font-mono text-slate-900 dark:text-slate-100">
-            {mob.captain_gene || 'Tyrosine Recombinase'}
+            {mob.captain_gene || 'Unannotated'}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Family: <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">{mob.captain_family || 'tyrosine_recombinase (clade A)'}</span>
+            Family: <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">{mob.captain_family || 'Unclassified'}</span>
           </p>
           <div className="text-xs text-slate-600 dark:text-slate-400">
             Catalyzes site-specific excision, circularization, and integration into genomic target sites.
@@ -89,7 +89,7 @@ export const MobilomeDeepDive: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =>
           <div>
             <span className="text-slate-600 dark:text-slate-400">TSD Motif: </span>
             <span className="font-mono text-amber-700 dark:text-amber-300 font-bold bg-slate-100 dark:bg-dark-950 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-800">
-              {mob.tsd_sequence || "5'-TACTG-3'"}
+              {mob.tsd_sequence || 'N/A'}
             </span>
           </div>
           {mob.tir_boundaries && (

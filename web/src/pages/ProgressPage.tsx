@@ -39,100 +39,80 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     name: 'antiSMASH 8.0',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '4m 12s',
+    status: 'pending',
     outputArtifact: 'antismash/*.region*.gbk',
-    logSnippet: '[antiSMASH] Identified 46 candidate regions on scaffold WIWV01000001-000232.',
   },
   {
     id: 'fbgm',
     name: 'f-BGM (Deep Learning)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '1m 45s',
+    status: 'pending',
     outputArtifact: 'fbgm/fbgm_predictions.json',
-    logSnippet: '[f-BGM] Evaluated 18,400 windows with f-ESM2 deep learning representations.',
   },
   {
     id: 'toucan',
     name: 'TOUCAN (Supervised ML)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '38s',
+    status: 'pending',
     outputArtifact: 'toucan/toucan_candidates.bed',
-    logSnippet: '[TOUCAN] Multi-layer perceptron Pfam window scanner completed.',
   },
   {
     id: 'funbgcex',
     name: 'funbgcex (Domain-Less)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '42s',
+    status: 'pending',
     outputArtifact: 'funbgcex/funbgcex_clusters.json',
-    logSnippet: '[funbgcex] Queried 12 non-canonical enzyme motifs against FunBGCs.',
   },
   {
     id: 'cassis',
     name: 'CASSIS & SMIPS',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '1m 15s',
+    status: 'pending',
     outputArtifact: 'cassis/cassis_boundaries.gff3',
-    logSnippet: '[CASSIS] Delimited promoter motifs and predicted precise island-gap borders.',
   },
   {
     id: 'starfish',
     name: 'Starfish (Mobilome/HGT)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '22s',
+    status: 'pending',
     outputArtifact: 'starfish/starfish_elements.tsv',
-    logSnippet: '[Starfish] Discovered 4 Starship giant mobile elements; 3 BGCs mobilized as cargo.',
   },
   {
     id: 'icsbgc',
     name: 'icsBGC (Isocyanide Synthases)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '28s',
+    status: 'pending',
     outputArtifact: 'icsbgc/icsbgc_predictions.tsv',
-    logSnippet: '[icsBGC] Discovered PF05141 isocyanide synthase promoter motifs and boundaries.',
   },
   {
     id: 'combgc',
     name: 'comBGC Consensus Merger',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '18s',
+    status: 'pending',
     outputArtifact: 'consolidated/fungi_bgc_consolidated.json',
-    logSnippet: '[comBGC] Merged multi-tool coordinates into 46 consensus clusters.',
   },
   {
     id: 'bigscape',
     name: 'BiG-SCAPE 2.0 (GCF Networks)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '1m 08s',
+    status: 'pending',
     outputArtifact: 'bigscape/Network_Annotations_Full.tsv',
-    logSnippet: '[BiG-SCAPE] Clustered 46 BGCs into 38 Gene Cluster Families (cutoff c=0.30).',
   },
   {
     id: 'corefinder',
     name: 'CoreFinder (ESM-2/RoBERTa)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
-    status: 'completed',
-    duration: '54s',
+    status: 'pending',
     outputArtifact: 'corefinder/corefinder_tokens.tsv',
-    logSnippet: '[CoreFinder] Tagged 112 core biosynthetic enzyme tokens across 46 clusters.',
   },
 
   // STEP 2
@@ -141,50 +121,40 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     name: 'Tractability Gate',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
-    status: 'completed',
-    duration: '4s',
+    status: 'pending',
     outputArtifact: 'structures/tractability_audit.json',
-    logSnippet: '[Tractability Gate] 14 Tier A eligible (NRPS/PKS/RiPP); 32 non-collinear bypassed.',
   },
   {
     id: 'maspr',
     name: 'MASPR (ESM-2 A-Domains)',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
-    status: 'completed',
-    duration: '1m 24s',
+    status: 'pending',
     outputArtifact: 'structures/maspr_predictions.tsv',
-    logSnippet: '[MASPR] Inferred 28 A-domain amino acid substrate specificities.',
   },
   {
     id: 'ripp',
     name: 'Fungal RiPP Precursor Hunter',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
-    status: 'completed',
-    duration: '15s',
+    status: 'pending',
     outputArtifact: 'structures/ripp_precursors.json',
-    logSnippet: '[RiPP Hunter] Identified MSDIN amatoxin smORF and prolyl macrocyclase cleavage.',
   },
   {
     id: 'raichu',
     name: 'RAIChU Enzymatic Synthesis',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
-    status: 'completed',
-    duration: '48s',
+    status: 'pending',
     outputArtifact: 'structures/raichu/*.svg, step2_predictions.json',
-    logSnippet: '[RAIChU] Synthesized 14 2D SMILES and rendered publication-quality vector SVGs.',
   },
   {
     id: 'bgcmap',
     name: 'BGC-MAP Cross-Modal Match',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
-    status: 'completed',
-    duration: '1m 10s',
+    status: 'pending',
     outputArtifact: 'structures/bgc_map_rankings.tsv',
-    logSnippet: '[BGC-MAP] 9-model ensemble scored P(SMILES | BGC) across candidate structures.',
   },
 
   // STEP 3
@@ -193,30 +163,24 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     name: 'ClassyFire (ChemOnt)',
     step: 3,
     stageName: 'Step 3: Chemical Classification',
-    status: 'completed',
-    duration: '12s',
+    status: 'pending',
     outputArtifact: 'classification/classyfire.json',
-    logSnippet: '[ClassyFire] Assigned ChemOnt Superclass and Class to predicted SMILES.',
   },
   {
     id: 'npclassifier',
     name: 'NPClassifier',
     step: 3,
     stageName: 'Step 3: Chemical Classification',
-    status: 'completed',
-    duration: '16s',
+    status: 'pending',
     outputArtifact: 'classification/npclassifier.json',
-    logSnippet: '[NPClassifier] Deep graph classifier resolved natural product pathways.',
   },
   {
     id: 'bgcmac',
     name: 'BGC-MAC (Biosynthetic Ensemble)',
     step: 3,
     stageName: 'Step 3: Chemical Classification',
-    status: 'completed',
-    duration: '1m 02s',
+    status: 'pending',
     outputArtifact: 'classification/chemical_classification.tsv',
-    logSnippet: '[BGC-MAC] Multi-attention ensemble predicted 6-class biosynthetic probabilities.',
   },
 
   // STEP 4
@@ -225,30 +189,24 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     name: 'ADMET-AI Suite',
     step: 4,
     stageName: 'Step 4: Bioactivity & Properties',
-    status: 'completed',
-    duration: '32s',
+    status: 'pending',
     outputArtifact: 'bioactivity/admet_properties.json',
-    logSnippet: '[ADMET-AI] Screened 41 pharmacokinetic metrics (LogP, TPSA, QED, Lipinski).',
   },
   {
     id: 'deeppk',
     name: 'Deep-PK GNN',
     step: 4,
     stageName: 'Step 4: Bioactivity & Properties',
-    status: 'completed',
-    duration: '26s',
+    status: 'pending',
     outputArtifact: 'bioactivity/deeppk_predictions.tsv',
-    logSnippet: '[Deep-PK] Predicted excretion clearance and organ cytotoxicity profiles.',
   },
   {
     id: 'riedling',
     name: 'Riedling et al. Fungal Model',
     step: 4,
     stageName: 'Step 4: Bioactivity & Properties',
-    status: 'completed',
-    duration: '19s',
+    status: 'pending',
     outputArtifact: 'bioactivity/step4_bioactivity.json',
-    logSnippet: '[Riedling Model] Scored antifungal, antibacterial, and cytotoxic propensities.',
   },
 ];
 
@@ -771,7 +729,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               className={`text-[10px] font-mono px-2 py-1 rounded-md border transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
                 autoScroll
                   ? 'bg-cyan-950 border-cyan-800 text-cyan-300'
-                  : 'bg-dark-800 border-slate-700 text-slate-400'
+                  : 'bg-slate-200 dark:bg-dark-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
               }`}
             >
               Autoscroll: {autoScroll ? 'ON' : 'OFF'}
@@ -779,7 +737,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <button
               type="button"
               onClick={handleCopyLogs}
-              className="p-1 rounded-md bg-dark-800 hover:bg-dark-750 border border-slate-700 text-slate-400 hover:text-slate-200 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+              className="p-1 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-dark-800 dark:hover:bg-dark-750 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
               title="Copy terminal logs"
               aria-label="Copy terminal logs"
             >
@@ -793,7 +751,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800"
         >
           {logLines.length === 0 ? (
-            <div className="text-slate-500 italic">No logs recorded yet. Waiting for tool progress...</div>
+            <div className="text-slate-500 dark:text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>
           ) : (
             logLines.map((line, idx) => (
               <div
@@ -805,7 +763,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                     ? 'text-emerald-400'
                     : line.includes('▶ STEP')
                     ? 'text-cyan-300 font-bold'
-                    : 'text-slate-400'
+                    : 'text-slate-300 dark:text-slate-400'
                 }
               >
                 {line}

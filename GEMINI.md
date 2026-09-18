@@ -69,6 +69,14 @@ Whenever frontend components, pages, forms, styles, or templates are added, modi
   6. **Semantic Landmarks & Navigation**: Verification of root landmark structure (`<main id="main-content">`, `<nav>`, `<header>`, `<footer>`) and skip-to-content mechanism.
 - When new frontend features, components, or patterns are introduced, the automated test suite (`web/src/tests/frontendGuidelines.test.mjs`) must be maintained and updated to test the new functionality. Never complete a frontend task without running and passing these tests.
 
+## Frontend Data Integrity & Mock Data Rule
+
+**Mock data must be used only for verification and tests. Mock data never should be presented in the running frontend.**
+Whenever developing, modifying, or auditing frontend components, pages, or data structures:
+- **Exclusivity of Mock Data**: Mock datasets, simulated responses, dummy heuristics, and synthetic test fixtures must reside exclusively in automated test suites (`web/src/tests/*.test.mjs`, unit tests, schema conformance tests, or scratch test scripts) and must be used ONLY for verification and testing.
+- **Strict UI Truthfulness**: Running frontend views, visualizations, analytics dashboards, and inspector tabs must never bundle, import, or render mock data, dummy heuristics, fake scores (e.g. `|| 0.88`), or synthetic cluster fallbacks.
+- **Accessible Dual-Theme Empty States**: When an active dataset is not loaded (`bgcs.length === 0`), or when specific genomic features (synteny alignments, transposons, predicted structures) are absent, components must display truthful, accessible dual-theme empty state messages explaining the absence of data rather than generating synthetic placeholders.
+
 ## Commit Guidelines
 
 **Always print an adequate git commit message whenever files are changed.**

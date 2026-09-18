@@ -58,6 +58,19 @@ export const ToolOverlapMatrix: React.FC = () => {
     .sort((a, b) => b.count - a.count)
     .slice(0, 12);
 
+  if (topCombos.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col items-center justify-center min-h-[220px] text-center">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-1">
+          Multi-Tool Consensus Overlap Matrix
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          No multi-tool prediction overlaps detected in the active dataset.
+        </p>
+      </div>
+    );
+  }
+
   const maxComboCount = Math.max(1, ...topCombos.map((c) => c.count));
 
   // Layout geometry

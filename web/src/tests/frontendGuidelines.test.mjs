@@ -281,11 +281,24 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     const mockReferences = [];
 
     for (const file of allTsxAndTs) {
+      const relPath = path.relative(webDir, file);
+      // Skip test files themselves
+      if (relPath.includes('tests/')) continue;
+
       const content = fs.readFileSync(file, 'utf-8');
       if (content.includes('MOCK_') || content.includes('mockBgcData') || content.includes('FAM_MOCK')) {
-        mockReferences.push({
-          file: path.relative(webDir, file),
-        });
+        mockReferences.push({ file: relPath, reason: 'contains mock variable or import' });
+      }
+
+      // Check specific known synthetic fallbacks
+      if (relPath.includes('SyntenyTab.tsx') && (content.includes("'ref_01'") || content.includes('"ref_01"'))) {
+        mockReferences.push({ file: relPath, reason: 'contains synthetic ref_01 fallback' });
+      }
+      if (relPath.includes('MobilomeDeepDive.tsx') && (content.includes("5'-TACTG-3'") || content.includes('|| 0.88'))) {
+        mockReferences.push({ file: relPath, reason: 'contains synthetic mobilome fallbacks' });
+      }
+      if (relPath.includes('KpiBanner.tsx') && content.includes('Math.round(totalBgcs * 0.7)')) {
+        mockReferences.push({ file: relPath, reason: 'contains synthetic heuristic GCF fallback' });
       }
     }
 
