@@ -156,6 +156,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
   return (
     <div className="space-y-6">
+      {/* Organism / taxonomy panel */}
+      <OrganismPanel />
+
       {/* Top Header & Breadcrumbs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -175,12 +178,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
               <span className="text-xs font-mono text-cyan-600 dark:text-cyan-300 font-semibold">{currentBgc.consolidated_id}</span>
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-              {(currentBgc.organism || report.organism) && (
-                <span className="italic text-slate-700 dark:text-slate-300 font-semibold mr-1.5">
-                  {currentBgc.organism || report.organism}
-                  {(currentBgc.strain || report.strain) ? ` (${currentBgc.strain || report.strain})` : ''} •
-                </span>
-              )}
               Cluster {currentIndex + 1} of {bgcs.length} in {report.sample_id}
             </div>
           </div>
@@ -210,9 +207,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           </button>
         </div>
       </div>
-
-      {/* Organism / taxonomy panel */}
-      <OrganismPanel />
 
       {/* Multi-Track Interactive SVG Canvas */}
       <GenomicTrackCanvas
