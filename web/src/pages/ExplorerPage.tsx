@@ -3,6 +3,7 @@ import { TableProperties } from 'lucide-react';
 import { FacetedFilters } from '../components/explorer/FacetedFilters';
 import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
+import { OrganismPanel } from '../components/common/OrganismPanel';
 
 export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId } = useBgcData();
@@ -28,7 +29,7 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             onClick={() => navigate('#/')}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
           >
-            <span>Go to Home (Upload & Execute) &rarr;</span>
+            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
           </button>
         </div>
       </div>
@@ -42,6 +43,7 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
 
   return (
     <div className="space-y-6">
+      <OrganismPanel />
       <FacetedFilters />
       <BgcDataGrid onInspectBgc={handleInspectBgc} />
     </div>

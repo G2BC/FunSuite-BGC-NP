@@ -1,19 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
   Atom,
-  Sparkles,
-  Filter,
-  Shield,
-  Compass,
-  Cpu,
   Layers,
-  Binary,
   Activity,
   ArrowUpRight,
-  Table,
-  CheckCircle2,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
+import { OrganismPanel } from '../components/common/OrganismPanel';
 import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
@@ -110,87 +103,16 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
 
   return (
     <div className="space-y-6">
-      {/* SEQUENTIAL STEP TAB CONTROLS */}
-      <div className="flex items-center gap-2 overflow-x-auto bg-slate-100 dark:bg-dark-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">
-        <button
-          type="button"
-          onClick={() => setActiveStep('all')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-            activeStep === 'all'
-              ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>All Downstream Stages (Overview)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveStep(2)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-            activeStep === 2
-              ? 'bg-emerald-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
-          }`}
-        >
-          <Binary className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Step 2: Structures &amp; RiPPs</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
-            {synthesizedCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveStep(3)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-            activeStep === 3
-              ? 'bg-purple-600 text-white shadow-md font-extrabold'
-              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Step 3: Chemotaxonomy (BGC-MAC)</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
-            {classifiedCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveStep(4)}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-            activeStep === 4
-              ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-              : 'text-slate-700 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-dark-800'
-          }`}
-        >
-          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Step 4: Bioactivity &amp; ADMET</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-dark-950/60 font-mono text-slate-800 dark:text-slate-200">
-            {bioactivityCount}
-          </span>
-        </button>
-      </div>
+      {/* Organism / taxonomy panel — shared across all steps */}
+      <OrganismPanel />
 
       {/* STEP 2 VIEW: Tractability & Chemical Structure Synthesis */}
       {(activeStep === 'all' || activeStep === 2) && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-              <Binary className="w-4 h-4 text-emerald-400" />
-              <span>Step 2 &bull; Biological Tractability & Chemical Synthesis</span>
-            </h2>
-            <span className="text-xs text-slate-500 font-mono">MASPR &bull; RAIChU &bull; BGC-MAP</span>
-          </div>
-
-          <TractabilityFunnel
-            bgcs={bgcs}
-            activeStage={activeStage}
-            onSelectStage={setActiveStage}
-          />
-        </div>
+        <TractabilityFunnel
+          bgcs={bgcs}
+          activeStage={activeStage}
+          onSelectStage={setActiveStage}
+        />
       )}
 
       {/* STEP 3 & 4 ANALYTICS TRIO */}

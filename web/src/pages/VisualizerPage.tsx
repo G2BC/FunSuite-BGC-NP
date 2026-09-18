@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { GeneFeature } from '../types/bgc';
+import { OrganismPanel } from '../components/common/OrganismPanel';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
 import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
@@ -209,6 +210,9 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           </button>
         </div>
       </div>
+
+      {/* Organism / taxonomy panel */}
+      <OrganismPanel />
 
       {/* Multi-Track Interactive SVG Canvas */}
       <GenomicTrackCanvas

@@ -1,28 +1,11 @@
 import React from 'react';
 import { Layers, CheckCircle2, Sparkles, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
+import { OrganismPanel } from '../common/OrganismPanel';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
   const bgcs = report.bgcs || [];
-
-  // Taxonomy
-  const species =
-    report.organism ||
-    report.species ||
-    (report.metadata?.organism as string) ||
-    (report.metadata?.species as string) ||
-    null;
-
-  const strain =
-    report.strain ||
-    (report.metadata?.strain as string) ||
-    null;
-
-  const taxonomy: string[] =
-    (report.taxonomy && report.taxonomy.length > 0 ? report.taxonomy : null) ||
-    (report.metadata?.taxonomy as string[]) ||
-    [];
 
   const uniqueScaffolds = Array.from(new Set(bgcs.map((b) => b.scaffold))).length;
 
@@ -95,61 +78,8 @@ export const KpiBanner: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Taxonomy Info Block */}
-      {species && (
-        <div className="relative group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
-          {/* Species, strain, & taxonomy lineage */}
-          <div className="flex-1 min-w-0 space-y-1">
-            <div className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-              Organism
-            </div>
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-base font-bold italic text-slate-900 dark:text-white tracking-tight">
-                {species}
-              </span>
-              {strain && (
-                <span className="text-sm text-slate-600 dark:text-slate-400 font-mono">{strain}</span>
-              )}
-              {report.tax_id && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/50 dark:text-cyan-400 dark:border-cyan-800/60 font-semibold">
-                  NCBI:{report.tax_id}
-                </span>
-              )}
-            </div>
-            {taxonomy.length > 0 && (
-              <div
-                className="text-[11px] font-mono text-slate-600 dark:text-slate-400 leading-relaxed pt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
-                title={taxonomy.join(' > ')}
-              >
-                {taxonomy.map((rank, idx) => (
-                  <React.Fragment key={idx}>
-                    <span>{rank}</span>
-                    {idx < taxonomy.length - 1 && (
-                      <span className="text-slate-500 dark:text-slate-400 font-sans select-none">›</span>
-                    )}
-                  </React.Fragment>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Quick counters */}
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="text-center">
-              <div className="text-xl font-black font-mono text-cyan-700 dark:text-cyan-400">{totalBgcs}</div>
-              <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">BGCs</div>
-              <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
-            </div>
-            {starshipCount > 0 && (
-              <div className="text-center">
-                <div className="text-xl font-black font-mono text-amber-700 dark:text-amber-300">{starshipCount}</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-medium">Starship</div>
-                <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">linked BGCs</div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Shared organism/taxonomy panel */}
+      <OrganismPanel />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
