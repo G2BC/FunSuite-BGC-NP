@@ -82,7 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
         type="button"
         key={item.id}
         onClick={() => navigate(item.path)}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
           isActive
             ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
             : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'

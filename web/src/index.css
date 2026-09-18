@@ -4,6 +4,7 @@
 
 :root {
   /* Unified Bioinformatics Type Scale (+1pt / +1.333px increase across all tokens) */
+  --fs-nav:     calc(var(--fs-xs) - 1pt); /* 12px (9pt) — reduced 1pt for menu tabs */
   --fs-caption: calc(11px + 1pt); /* 12.333px */
   --fs-xs:      calc(12px + 1pt); /* 13.333px */
   --fs-sm:      calc(14px + 1pt); /* 15.333px */

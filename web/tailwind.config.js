@@ -41,6 +41,7 @@ export default {
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       fontSize: {
+        'nav': ['var(--fs-nav, 12px)', { lineHeight: '1.125rem' }],
         'caption': ['var(--fs-caption, 12.33px)', { lineHeight: '1.1rem' }],
         '2xs': ['var(--fs-caption, 12.33px)', { lineHeight: '1.1rem' }],
         '3xs': ['var(--fs-caption, 12.33px)', { lineHeight: '1.1rem' }],
