@@ -292,7 +292,7 @@ export function buildPublicationSvgDocument(
     const titleText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     titleText.setAttribute('x', String(padX));
     titleText.setAttribute('y', String(yCursor));
-    titleText.setAttribute('font-size', '20');
+    titleText.setAttribute('font-size', '21.33');
     titleText.setAttribute('font-weight', '800');
     titleText.setAttribute('fill', '#0f172a');
     titleText.setAttribute('letter-spacing', '-0.3');
@@ -304,7 +304,7 @@ export function buildPublicationSvgDocument(
     watermark.setAttribute('x', String(totalWidth - padX));
     watermark.setAttribute('y', String(yCursor - 2));
     watermark.setAttribute('text-anchor', 'end');
-    watermark.setAttribute('font-size', '11');
+    watermark.setAttribute('font-size', '12.33');
     watermark.setAttribute('font-weight', '600');
     watermark.setAttribute('fill', '#0891b2');
     watermark.textContent = metadata || 'FunSuite-BGC-Map • Step 1 BGC Mining';
@@ -316,7 +316,7 @@ export function buildPublicationSvgDocument(
     const subText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     subText.setAttribute('x', String(padX));
     subText.setAttribute('y', String(yCursor));
-    subText.setAttribute('font-size', '14');
+    subText.setAttribute('font-size', '15.33');
     subText.setAttribute('font-weight', '500');
     subText.setAttribute('fill', '#475569');
     subText.textContent = subtitle;
@@ -370,7 +370,7 @@ export function buildPublicationSvgDocument(
     const legendLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     legendLabel.setAttribute('x', String(padX + 18));
     legendLabel.setAttribute('y', String(legendStartY + 22));
-    legendLabel.setAttribute('font-size', '11');
+    legendLabel.setAttribute('font-size', '12.33');
     legendLabel.setAttribute('font-weight', '700');
     legendLabel.setAttribute('fill', '#64748b');
     legendLabel.setAttribute('letter-spacing', '0.08em');
@@ -418,7 +418,7 @@ export function buildPublicationSvgDocument(
       const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       labelEl.setAttribute('x', String(ix + (item.shape === 'line' ? 26 : 22)));
       labelEl.setAttribute('y', String(iy));
-      labelEl.setAttribute('font-size', '11');
+      labelEl.setAttribute('font-size', '12.33');
       labelEl.setAttribute('font-weight', '600');
       labelEl.setAttribute('fill', '#1e293b');
       labelEl.textContent = labelText;
@@ -441,7 +441,7 @@ export function buildPublicationSvgDocument(
   creditText.setAttribute('x', String(totalWidth / 2));
   creditText.setAttribute('y', String(creditY));
   creditText.setAttribute('text-anchor', 'middle');
-  creditText.setAttribute('font-size', '11');
+  creditText.setAttribute('font-size', '12.33');
   creditText.setAttribute('font-weight', '500');
   creditText.setAttribute('fill', '#94a3b8');
   creditText.textContent = `FunSuite-BGC-Map • Fungal Genome Mining Platform • ${new Date().toISOString().split('T')[0]}`;

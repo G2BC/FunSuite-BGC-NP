@@ -56,10 +56,10 @@ Whenever frontend components, pages, styles, or templates are added, modified, o
    - Ensure interactive targets meet minimum target dimensions (≥24x24px).
 
 4. **Unified Typography Scale & Legibility Standards**:
-   - A strict minimum font-size floor of **11px** (`0.6875rem` / `text-caption`) applies across all UI elements, data tables, badges, form helpers, and SVG/Canvas visualizations.
-   - All font sizes must pull from the centralized design tokens defined in `web/src/index.css` and `web/tailwind.config.js` (`caption`: 11px, `xs`: 12px, `sm`: 14px, `base`: 16px, `lg`: 18px, `xl`: 20px, `2xl`: 24px, `3xl`: 30px).
-   - Never use sub-11px arbitrary classes (such as `text-[9px]` or `text-[10px]`) or dynamic font size calculations that shrink labels below 11px (`minFontSize < 11`).
-   - SVG charts and visualizations must maintain visual parity with the UI typography scale: axis tick labels and legends must render at `11px` (`--fs-caption`), axis titles at `14px` (`--fs-sm`), and chart headings at `16px–18px`. Never allow SVG text to fall back to unstyled default browser sizes.
+   - A strict minimum font-size floor of **12.33px** (`calc(11px + 1pt)` / `text-caption`) applies across all UI elements, data tables, badges, form helpers, and SVG/Canvas visualizations.
+   - All font sizes must pull from the centralized design tokens defined in `web/src/index.css` and `web/tailwind.config.js` (`caption`: `calc(11px + 1pt)` / 12.33px, `xs`: `calc(12px + 1pt)` / 13.33px, `sm`: `calc(14px + 1pt)` / 15.33px, `base`: `calc(16px + 1pt)` / 17.33px, `lg`: `calc(18px + 1pt)` / 19.33px, `xl`: `calc(20px + 1pt)` / 21.33px, `2xl`: `calc(24px + 1pt)` / 25.33px, `3xl`: `calc(30px + 1pt)` / 31.33px).
+   - Never use sub-11px or sub-12px arbitrary classes (such as `text-[9px]` or `text-[10px]`) or dynamic font size calculations that shrink labels below the floor (`minFontSize < 11`).
+   - SVG charts and visualizations must maintain visual parity with the UI typography scale: axis tick labels and legends must render at `12.33px` (`--fs-caption`), axis titles at `14.33px`–`15.33px` (`--fs-sm`), and chart headings at `17.33px`–`25.33px`. Never allow SVG text to fall back to unstyled default browser sizes.
 
 ## Frontend Testing & Verification Rule
 

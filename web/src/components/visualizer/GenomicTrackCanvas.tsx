@@ -617,7 +617,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const availableWidth = Math.max(8, w - headWidth - 4);
               if (availableWidth < 14 && !isSel && !isHov) return null;
 
-              const fontSize = 11.0;
+              const fontSize = 12.33;
               const charWidthRatio = 0.58;
               const naturalTextWidth = gene.locus_tag.length * (fontSize * charWidthRatio);
               const needsCompress = naturalTextWidth > availableWidth;
@@ -630,7 +630,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   y={cy}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize="11"
+                  fontSize="12.33"
                   fontWeight={isSel || isHov ? '800' : '700'}
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   className="fill-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"

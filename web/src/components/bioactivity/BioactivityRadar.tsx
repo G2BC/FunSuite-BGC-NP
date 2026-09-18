@@ -161,7 +161,7 @@ export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity,
                   y={ly}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize="11"
+                  fontSize="12.33"
                   className="font-semibold fill-slate-600 dark:fill-slate-300 select-none"
                 >
                   {axis.label.split(' ')[0]} ({(axis.val * 100).toFixed(0)}%)

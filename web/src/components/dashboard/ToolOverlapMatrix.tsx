@@ -145,7 +145,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     x={x}
                     y={y - 4}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="12.33"
                     fontWeight="700"
                     className="fill-slate-800 dark:fill-slate-200 font-mono"
                   >
@@ -171,7 +171,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                   <text
                     x={26}
                     y={y + 4}
-                    fontSize="11"
+                    fontSize="12.33"
                     fontWeight="600"
                     className="fill-slate-900 dark:fill-slate-100 font-semibold text-xs"
                   >
@@ -182,7 +182,7 @@ export const ToolOverlapMatrix: React.FC = () => {
                     x={leftMargin - 12}
                     y={y + 4}
                     textAnchor="end"
-                    fontSize="11"
+                    fontSize="12.33"
                     fontWeight="500"
                     className="fill-slate-600 dark:fill-slate-400 font-mono text-xs"
                   >

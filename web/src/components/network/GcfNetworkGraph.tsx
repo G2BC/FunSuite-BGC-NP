@@ -768,7 +768,7 @@ export const GcfNetworkGraph: React.FC<{
                   y={cluster.labelY}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize="11"
+                  fontSize="12.33"
                   fontWeight="800"
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fill="#0e7490"
@@ -796,7 +796,7 @@ export const GcfNetworkGraph: React.FC<{
                 y={selectedNode.y - 18}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize="11"
+                fontSize="12.33"
                 fontWeight="800"
                 fill="#0e7490"
                 stroke="white"
@@ -815,7 +815,7 @@ export const GcfNetworkGraph: React.FC<{
                 y={hoveredNode.y - 16}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize="11"
+                fontSize="12.33"
                 fontWeight="800"
                 fill="#0e7490"
                 stroke="white"

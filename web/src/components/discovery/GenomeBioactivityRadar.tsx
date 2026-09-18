@@ -144,7 +144,7 @@ export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ 
                   y={ly}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize="11"
+                  fontSize="12.33"
                   className="font-semibold fill-slate-700 dark:fill-slate-300 select-none"
                 >
                   {axis.label.split(' ')[0]} ({(axis.val * 100).toFixed(0)}%)

@@ -137,7 +137,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={xScale(mw)}
               y={height - padding.bottom + 16}
               textAnchor="middle"
-              fontSize="11"
+              fontSize="12.33"
               className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {mw}
@@ -147,7 +147,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             x={width / 2}
             y={height - 5}
             textAnchor="middle"
-            fontSize="13"
+            fontSize="14.33"
             className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Molecular Weight (Da)
@@ -160,7 +160,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               x={padding.left - 8}
               y={yScale(qed) + 3}
               textAnchor="end"
-              fontSize="11"
+              fontSize="12.33"
               className="fill-slate-500 dark:fill-slate-400 font-mono select-none"
             >
               {qed.toFixed(1)}
@@ -171,7 +171,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             y={14}
             transform="rotate(-90)"
             textAnchor="middle"
-            fontSize="13"
+            fontSize="14.33"
             className="font-semibold fill-slate-600 dark:fill-slate-400 select-none"
           >
             Drug-Likeness (QED)

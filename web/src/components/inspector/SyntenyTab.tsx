@@ -144,7 +144,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
         >
           {/* Track 1 Label (Query BGC) */}
           <text x={20} y={topTrackY - 18}
-            fontSize="11" fontWeight="700"
+            fontSize="12.33" fontWeight="700"
             fontFamily="'JetBrains Mono', Menlo, monospace"
             className="fill-slate-800 dark:fill-slate-100"
           >
@@ -154,7 +154,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
           {/* Track 2 Label (MIBiG Reference) */}
           <text x={20} y={bottomTrackY + 30}
-            fontSize="11" fontWeight="700"
+            fontSize="12.33" fontWeight="700"
             fontFamily="'JetBrains Mono', Menlo, monospace"
             className="fill-purple-700 dark:fill-purple-300"
           >
@@ -191,7 +191,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     x={(qx1 + rx1) / 2 + 15}
                     y={(topTrackY + bottomTrackY) / 2}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="12.33"
                     fontWeight="700"
                     fill="#0891b2"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
@@ -206,7 +206,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                 x={currentWidth / 2}
                 y={(topTrackY + bottomTrackY) / 2 + 4}
                 textAnchor="middle"
-                fontSize="11"
+                fontSize="12.33"
                 fontWeight="500"
                 fontFamily="'Inter', -apple-system, sans-serif"
                 className="fill-slate-500 dark:fill-slate-400 select-none"
@@ -255,7 +255,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const availableWidth = Math.max(8, gw - 6);
               if (availableWidth < 14) return null;
 
-              const fontSize = 11.0;
+              const fontSize = 12.33;
               const charWidthRatio = 0.58;
               const naturalTextWidth = g.locus_tag.length * (fontSize * charWidthRatio);
               const needsCompress = naturalTextWidth > availableWidth;
@@ -268,7 +268,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                   y={topTrackY + 3.5}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize="11"
+                  fontSize="12.33"
                   fontFamily="'JetBrains Mono', Menlo, monospace"
                   fontWeight="700"
                   className="fill-black dark:fill-white dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
@@ -292,7 +292,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
               const availableWidth = Math.max(8, rw - 6);
               if (availableWidth < 14) return null;
 
-              const fontSize = 11.0;
+              const fontSize = 12.33;
               const charWidthRatio = 0.58;
               const naturalTextWidth = pair.target_locus.length * (fontSize * charWidthRatio);
               const needsCompress = naturalTextWidth > availableWidth;
@@ -317,7 +317,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                     y={bottomTrackY + 3.5}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fontSize="11"
+                    fontSize="12.33"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
                     fontWeight="700"
                     className="fill-black dark:fill-white pointer-events-none dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
