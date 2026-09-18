@@ -247,14 +247,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/10 dark:bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/10 dark:bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
-        <div className="relative z-10 p-5 sm:p-6 lg:p-8">
+        <div className="relative z-10 p-4 sm:p-5 lg:px-8 lg:py-5">
           {!stagedInfo ? (
             /* 2-COLUMN VIEW: HERO / STEPS + UPLOAD DROPZONE / COMPLETED RUNS */
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-stretch">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8 items-stretch">
               {/* LEFT — Identity + Pipeline steps */}
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3">
                 {/* Identity */}
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-100 border border-cyan-300 text-cyan-800 dark:bg-cyan-950/70 dark:border-cyan-800/80 dark:text-cyan-300 text-caption font-mono font-semibold tracking-wide">
                     <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
                     End-to-End Fungal Biosynthetic Discovery Suite
@@ -264,7 +264,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     FunSuite<span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-600 via-emerald-600 to-purple-600 dark:from-cyan-400 dark:via-emerald-400 dark:to-purple-400">-BGC-NP</span>
                   </h1>
 
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-md">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
                     Upload a raw fungal genome to launch automated multi-model BGC mining, algorithmic chemical structure prediction, natural product taxonomy, and translational bioactivity scoring — all in a single 4-step pipeline.
                   </p>
                 </div>
@@ -293,13 +293,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               </div>
 
               {/* RIGHT — Upload zone + completed runs */}
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
                 <div
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`relative group cursor-pointer border-2 border-dashed rounded-2xl p-4 text-center transition-all duration-300 ${
+                  className={`relative group cursor-pointer border-2 border-dashed rounded-2xl py-3 px-4 text-center transition-all duration-300 ${
                     isDragging
                       ? 'border-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/30 scale-[1.01] shadow-xl shadow-cyan-500/10'
                       : 'border-slate-300 dark:border-slate-700/80 bg-slate-50/80 dark:bg-dark-900/60 hover:border-cyan-500 dark:hover:border-cyan-500/80 hover:bg-slate-100/80 dark:hover:bg-dark-850/80 shadow-md'
@@ -322,11 +322,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     className="hidden"
                     aria-label="Select genome sequence file"
                   />
-                  <div className="flex flex-col items-center justify-center space-y-2.5 max-w-sm mx-auto">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 transition-all duration-300 shadow-sm">
-                      <UploadCloud className="w-6 h-6 animate-pulse" aria-hidden="true" />
+                  <div className="flex flex-col items-center justify-center space-y-1.5 max-w-sm mx-auto">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 group-hover:scale-110 transition-all duration-300 shadow-sm">
+                      <UploadCloud className="w-5 h-5 animate-pulse" aria-hidden="true" />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         Drag &amp; drop or browse
                       </h3>
@@ -345,8 +345,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 </div>
 
                 {/* Completed runs — below drop zone */}
-                <div className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-2 flex-1">
-                  <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                <div className="bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 space-y-1.5 flex-1">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
                     <Database className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
                     <span className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Completed Runs
@@ -354,15 +354,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span className="ml-auto text-caption font-mono text-slate-600 dark:text-slate-400">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
                   </div>
                   {availableSamples.length === 0 ? (
-                    <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-3">No processed runs yet — upload a genome above.</p>
+                    <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-2.5">No processed runs yet — upload a genome above.</p>
                   ) : (
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto scrollbar-thin pr-1">
+                    <div className="space-y-1.5 max-h-32 sm:max-h-36 overflow-y-auto scrollbar-thin pr-1">
                       {availableSamples.map((s) => (
                         <button
                           type="button"
                           key={s.id}
                           onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
-                          className="w-full text-left flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                           aria-label={`Load completed run for sample ${s.id}`}
                         >
                           <div className="min-w-0 pr-2">
@@ -387,11 +387,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
             </div>
           ) : (
             /* WHOLE CANVAS VIEW: PIPELINE CONFIGURATION SCREEN */
-            <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="space-y-4 animate-in fade-in duration-200">
               {/* Top Banner: Staged File Overview & Replace Action */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-600/15 to-purple-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shrink-0 shadow-sm">
                     {stagedInfo.filename.endsWith('.zip') || stagedInfo.filename.endsWith('.tar.gz') ? (
                       <Archive className="w-5 h-5" aria-hidden="true" />
                     ) : (
@@ -414,7 +414,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                 <button
                   type="button"
                   onClick={() => setStagedInfo(null)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Replace Input Genome</span>
@@ -422,7 +422,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               </div>
 
               {/* Parameters Row */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 dark:bg-dark-950/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-dark-950/50 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
                 <div className="space-y-1.5">
                   <label htmlFor="sample-id-input" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                     Sample Identifier
