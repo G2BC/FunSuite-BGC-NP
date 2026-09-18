@@ -485,7 +485,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           <div className="flex items-center gap-2.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-100 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-800/80 text-cyan-800 dark:text-cyan-300 text-xs font-mono font-semibold">
               <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-              <span>Pipeline Telemetry &amp; Execution Monitor</span>
+              <span>Pipeline Execution Monitor</span>
             </div>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase ${
@@ -505,13 +505,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            Execution Telemetry:{' '}
+            Sample:{' '}
             <span className="text-cyan-600 dark:text-cyan-400 font-mono">
               {sampleDisplayName || 'Standby (Ready for Execution)'}
             </span>
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-            Full 4-Step Pipeline &bull; antiSMASH 8 &bull; RAIChU SMILES/SVGs &bull; BGC-MAC &bull; ADMET-AI
+            Full 4-Step Pipeline
           </p>
         </div>
 
