@@ -515,3 +515,47 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
     registry._tools.pop("mocka", None)
     registry._tools.pop("mockb", None)
 
+
+def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
+    """Verify that discover_bgcs safely strips non-mining tools (bigscape, combgc) without KeyError."""
+    from funsuite_bgc_np.base import registry, BaseTool
+
+    sample_dir = tmp_path / "sample"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.fna", "genes.gff3")
+
+    class MockMiningTool(BaseTool):
+        name = "mockmining"
+        step = 1
+        step_name = "BGC Identification"
+        description = "Mock Mining Tool"
+
+        def check_dependencies(self) -> bool:
+            return True
+
+        def bootstrap(self, reporter=None):
+            pass
+
+        def run(self, input_path, output_dir, reporter=None, log_file=None, **kwargs):
+            out = Path(output_dir) / Path(input_path).name
+            out.mkdir(parents=True, exist_ok=True)
+            return out
+
+    registry.register(MockMiningTool())
+
+    try:
+        # Pass non-mining tools like bigscape and combgc along with mockmining
+        # When 1 mining tool is executed, discover_bgcs returns results[tool_name] (list of Paths)
+        res = discover_bgcs(
+            [sample_dir],
+            output_dir=tmp_path / "results",
+            tools=["mockmining", "bigscape", "combgc"],
+            consolidate=False,
+        )
+        assert isinstance(res, list)
+        assert len(res) == 1
+        assert res[0].name == "sample"
+    finally:
+        registry._tools.pop("mockmining", None)
+
+

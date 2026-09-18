@@ -290,16 +290,21 @@ def run_pipeline_worker(
         reporter.complete_initialization()
 
         # Mark active mining tools as running
+        mining_candidates = {"antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
         for t_id in tool_list:
-            job_manager.update_tool_status(job_id, t_id, "running")
+            if t_id in mining_candidates:
+                job_manager.update_tool_status(job_id, t_id, "running")
+
+        mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
+        sanitized_tools = ",".join(mining_tools_list)
 
         # Execute Step 1 discovery & consolidation
         discover_bgcs(
             [str(input_p)],
             output_dir=out_root,
             cpus=cpus,
-            tools=tools,
+            tools=sanitized_tools,
             reporter=reporter,
             consolidate=True,
             sample_name=sample_name,
@@ -340,20 +345,34 @@ def run_pipeline_worker(
 
         # Mark Step 1 tools as completed or bypassed
         for t in ["antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc"]:
-            if t in tool_list:
+            if t in mining_tools_list:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
             else:
                 job_manager.update_tool_status(job_id, t, "bypassed", f"{t} not selected")
 
+        bigscape_tsv = sample_out_dir / "bigscape" / "Network_Annotations_Full.tsv"
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
         else:
-            job_manager.update_tool_status(job_id, "bigscape", "completed", "BiG-SCAPE GCF networking completed")
+            job_manager.update_tool_status(
+                job_id,
+                "bigscape",
+                "completed",
+                "BiG-SCAPE GCF networking completed",
+                str(bigscape_tsv) if bigscape_tsv.is_file() else "",
+            )
 
+        corefinder_tsv = sample_out_dir / "corefinder" / "corefinder_tokens.tsv"
         if skip_corefinder:
             job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
         else:
-            job_manager.update_tool_status(job_id, "corefinder", "completed", "Tagged core biosynthetic enzymes across consolidated BGCs")
+            job_manager.update_tool_status(
+                job_id,
+                "corefinder",
+                "completed",
+                "Tagged core biosynthetic enzymes across consolidated BGCs",
+                str(corefinder_tsv) if corefinder_tsv.is_file() else "",
+            )
 
         job_manager.update_tool_status(
             job_id, "combgc", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)

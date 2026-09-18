@@ -124,12 +124,6 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Shared promoter regulatory motifs and precise cluster boundary delimitation.',
   },
   {
-    id: 'bigscape',
-    name: 'BiG-SCAPE 2.0',
-    badge: 'GCF Networks',
-    desc: 'Gene Cluster Family networking, similarity matrix computation & BGC clustering.',
-  },
-  {
     id: 'corefinder',
     name: 'CoreFinder',
     badge: 'Transformer / RoBERTa (Optional)',
@@ -155,7 +149,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     fbgm: false,
     toucan: false,
     cassis: false,
-    bigscape: false,
     corefinder: false,
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -490,7 +483,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           fbgm: false,
                           toucan: false,
                           cassis: false,
-                          bigscape: false,
                           corefinder: false,
                         })
                       }
@@ -510,7 +502,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           fbgm: true,
                           toucan: true,
                           cassis: true,
-                          bigscape: true,
                           corefinder: true,
                         })
                       }
@@ -553,7 +544,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             <span
                               className={`text-caption font-mono font-bold px-1.5 py-0.5 rounded border ${
                                 tool.disabled
-                                  ? 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800'
+                                   ? 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800'
                                   : isChecked
                                   ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
                                   : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
@@ -567,6 +558,17 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </label>
                     );
                   })}
+                </div>
+
+                {/* comBGC Consensus & BiG-SCAPE 2.0 Automatic Stage Notice */}
+                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-caption">
+                  <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="leading-relaxed">
+                    <strong className="text-slate-900 dark:text-white font-semibold">Post-Mining Consolidation &amp; Networking:</strong>{' '}
+                    <span>
+                      comBGC consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery.
+                    </span>
+                  </div>
                 </div>
               </div>
 

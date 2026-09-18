@@ -342,9 +342,15 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         elif "run_bigscape" in data:
             skip_bigscape = not bool(data["run_bigscape"])
         else:
-            skip_bigscape = "bigscape" not in tool_set
+            # BiG-SCAPE always executes after consensus unless explicitly skipped
+            skip_bigscape = False
 
         skip_mibig_blast = bool(data.get("skip_mibig_blast", False))
+
+        # Filter out post-consensus/consolidation tools from mining tools string
+        non_mining_tools = {"bigscape", "combgc", "consolidate", "consolidation", "mibig_blast"}
+        mining_tools_list = [t for t in tool_set if t not in non_mining_tools] or ["antismash"]
+        tools = ",".join(sorted(mining_tools_list))
 
         if not sample_name or not input_folder:
             self.send_error_json("Missing required fields: 'sample_name' and 'input_folder'", status=400)

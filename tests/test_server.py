@@ -383,6 +383,26 @@ class TestServerEndpoints:
         assert launched_kwargs["sample_name"] == "SampleStartTest"
         assert launched_kwargs["input_folder"] == staged_dir.resolve()
         assert launched_kwargs["skip_corefinder"] is True
+        # BiG-SCAPE defaults to running after consensus
+        assert launched_kwargs["skip_bigscape"] is False
+
+        # Test passing bigscape in tools string: stripped from candidate tools
+        payload2 = {
+            "sample_name": "SampleStartTest2",
+            "input_folder": str(staged_dir),
+            "tools": "antismash,bigscape,starfish",
+            "cpus": 2,
+            "skip_bigscape": True,
+        }
+        req2 = urllib.request.Request(
+            f"{base_url}/api/pipeline/start",
+            data=json.dumps(payload2).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req2) as resp:
+            assert resp.status == 200
+        assert launched_kwargs["tools"] == "antismash,starfish"
         assert launched_kwargs["skip_bigscape"] is True
 
     def test_matplotlib_thread_safety(self):

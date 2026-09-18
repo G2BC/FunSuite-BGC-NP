@@ -381,7 +381,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS, SMIPS, Starfish, comBGC, BiG-SCAPE 2, CoreFinder (optional)',
+      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS & SMIPS, Starfish, icsBGC, comBGC, BiG-SCAPE 2, CoreFinder (optional)',
       color: 'cyan',
     },
     {
