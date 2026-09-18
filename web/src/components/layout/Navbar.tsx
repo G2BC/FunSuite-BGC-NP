@@ -1,19 +1,5 @@
 import React from 'react';
-import {
-  Dna,
-  Home,
-  LayoutDashboard,
-  Atom,
-  TableProperties,
-  Binary,
-  Network,
-  Activity,
-  BookOpen,
-  HelpCircle,
-  Sun,
-  Moon,
-  Layers,
-} from 'lucide-react';
+import { type LucideIcon, Dna, Home, LayoutDashboard, Atom, TableProperties, Binary, Network, Activity, BookOpen, HelpCircle, Sun, Moon, Layers } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getPipelineStatus } from '../../services/api';
@@ -24,7 +10,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
-  const { selectedBgcId } = useBgcData();
+  const { report, selectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
 
@@ -48,17 +34,26 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     };
   }, []);
 
-  // Core pipeline navigation tabs only (Progress is shown only during execution)
-  const navItems = [
-    { id: 'home', label: 'Home', icon: Home, path: '#/' },
-    { id: 'step1', label: 'Step 1: Mining', icon: LayoutDashboard, path: '#/dashboard' },
-    { id: 'step2', label: 'Step 2: Structures', icon: Binary, path: '#/step2' },
-    { id: 'step3', label: 'Step 3: Classification', icon: Layers, path: '#/step3' },
+  /** True when a completed run with BGC data is loaded */
+  const hasActiveRun = Array.isArray(report.bgcs) && report.bgcs.length > 0;
+
+  // Always-visible home item
+  const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };
+
+  // Dashboard step items — visible only when a run is loaded
+  const dashboardItems = [
+    { id: 'step1', label: 'Step 1: BGC Mining', icon: LayoutDashboard, path: '#/dashboard' },
+    { id: 'step2', label: 'Step 2: Chemical Structures', icon: Binary, path: '#/step2' },
+    { id: 'step3', label: 'Step 3: Chemotaxonomy', icon: Layers, path: '#/step3' },
     { id: 'step4', label: 'Step 4: Bioactivity', icon: Atom, path: '#/step4' },
+  ];
+
+  // Additional page items — visible only when a run is loaded
+  const additionalItems = [
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
     {
       id: 'visualizer',
-      label: 'Visualizer',
+      label: 'BGC Visualizer',
       icon: Dna,
       path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',
     },
@@ -67,6 +62,38 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
   const isPipelineActive = currentRoute === '#/pipeline';
   const isHelpActive = currentRoute === '#/help';
+
+  const getIsActive = (id: string, path: string): boolean => {
+    if (id === 'home') return currentRoute === '#/' || currentRoute === '';
+    if (id === 'step1') return currentRoute === '#/dashboard' || currentRoute === '#/step1';
+    if (id === 'step2') return currentRoute === '#/step2' || currentRoute === '#/structures';
+    if (id === 'step3') return currentRoute === '#/step3' || currentRoute === '#/classification';
+    if (id === 'step4') return currentRoute === '#/step4' || currentRoute === '#/bioactivity';
+    if (id === 'explorer') return currentRoute === '#/bgcs';
+    if (id === 'visualizer') return currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
+    return currentRoute.startsWith(path);
+  };
+
+  const renderNavButton = (item: { id: string; label: string; icon: LucideIcon; path: string }) => {
+    const Icon = item.icon;
+    const isActive = getIsActive(item.id, item.path);
+    return (
+      <button
+        type="button"
+        key={item.id}
+        onClick={() => navigate(item.path)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
+          isActive
+            ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
+            : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
+        }`}
+        aria-current={isActive ? 'page' : undefined}
+      >
+        <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-600 dark:text-slate-400'}`} aria-hidden="true" />
+        <span>{item.label}</span>
+      </button>
+    );
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-dark-950/95 backdrop-blur-md shadow-xs">
@@ -163,45 +190,24 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       {/* LINE 2: Core pipeline navigation tabs */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
         <nav aria-label="Main Pipeline Navigation" className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-dark-900/90 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800/80 scrollbar-none">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            let isActive = false;
+          {/* Home — always visible */}
+          {renderNavButton(homeItem)}
 
-            if (item.id === 'home') {
-              isActive = currentRoute === '#/' || currentRoute === '';
-            } else if (item.id === 'step1') {
-              isActive = currentRoute === '#/dashboard' || currentRoute === '#/step1';
-            } else if (item.id === 'step2') {
-              isActive = currentRoute === '#/step2' || currentRoute === '#/structures';
-            } else if (item.id === 'step3') {
-              isActive = currentRoute === '#/step3' || currentRoute === '#/classification';
-            } else if (item.id === 'step4') {
-              isActive = currentRoute === '#/step4' || currentRoute === '#/bioactivity';
-            } else if (item.id === 'explorer') {
-              isActive = currentRoute === '#/bgcs';
-            } else if (item.id === 'visualizer') {
-              isActive = currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
-            } else {
-              isActive = currentRoute.startsWith(item.path);
-            }
+          {/* Dashboard steps — visible only when a run is loaded */}
+          {hasActiveRun && (
+            <>
+              <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
+              {dashboardItems.map(renderNavButton)}
+            </>
+          )}
 
-            return (
-              <button
-                type="button"
-                key={item.id}
-                onClick={() => navigate(item.path)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden ${
-                  isActive
-                    ? 'bg-cyan-500 text-slate-950 dark:bg-cyan-400 dark:text-slate-950 shadow-md shadow-cyan-500/25 border border-cyan-400'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-dark-800'
-                }`}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-600 dark:text-slate-400'}`} aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+          {/* Additional pages — visible only when a run is loaded */}
+          {hasActiveRun && (
+            <>
+              <div className="w-px h-5 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
+              {additionalItems.map(renderNavButton)}
+            </>
+          )}
         </nav>
       </div>
     </header>

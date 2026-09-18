@@ -110,48 +110,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
 
   return (
     <div className="space-y-6">
-      {/* Studio Hero Banner */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-900 via-dark-900 to-slate-950 p-6 sm:p-8 text-white relative overflow-hidden shadow-lg">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold uppercase tracking-wider mb-3">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Downstream Discovery & Chemoinformatics Studio</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              Natural Products & Chemical Space
-            </h1>
-            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Synthesizing algorithmic chemical structures (Step 2), categorizing chemotaxonomies (Step 3), and evaluating therapeutic bioactivity and ADMET profiles (Step 4) across{' '}
-              <span className="font-semibold text-cyan-300 italic">
-                {report.organism || report.sample_id}
-              </span>.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center min-w-28">
-              <div className="text-2xl font-black font-mono text-cyan-400">
-                {synthesizedCount}
-              </div>
-              <div className="text-3xs uppercase font-bold text-slate-300 mt-0.5">
-                2D Structures
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center min-w-28">
-              <div className="text-2xl font-black font-mono text-emerald-400">
-                {bgcs.length}
-              </div>
-              <div className="text-3xs uppercase font-bold text-slate-300 mt-0.5">
-                Total BGCs
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* SEQUENTIAL STEP TAB CONTROLS */}
       <div className="flex items-center gap-2 overflow-x-auto bg-slate-100 dark:bg-dark-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">
         <button

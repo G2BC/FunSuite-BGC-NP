@@ -389,12 +389,15 @@ npm run build   # Production bundle compile
 - **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, `BiG-SCAPE 2.0`, and `CoreFinder` optional) before clicking **"Start Pipeline"**.
 - **Live Progress Telemetry During Execution** (`#/progress`): Real-time telemetry monitor active strictly during pipeline runs (not a static navbar menu item). Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`. Automatically redirects to Home if no job is active.
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
-- **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution:
-  1. **Step 1: Mining & Mobilome** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar, BGC Explorer data grid (`#/bgcs`), and Synteny visualizer (`#/visualizer`).
-  2. **Step 2: Structure Prediction & RiPPs** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
-  3. **Step 3: Chemical Classification** (`#/step3`): ChemOnt / ClassyFire taxonomic hierarchy, NPClassifier pathway distributions, and BGC-MAC multi-attention 6-class ensemble.
-  4. **Step 4: Bioactivity & ADMET** (`#/step4`): Physicochemical metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5), Deep-PK organ cytotoxicity & clearance, and Riedling fungal bioactivity radar.
-- **Gene Cluster Family Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
+- **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
+  1. **Step 1: BGC Mining** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar.
+  2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
+  3. **Step 3: Chemotaxonomy** (`#/step3`): ChemOnt / ClassyFire taxonomic hierarchy, NPClassifier pathway distributions, and BGC-MAC multi-attention 6-class ensemble.
+  4. **Step 4: Bioactivity** (`#/step4`): Physicochemical metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5), Deep-PK organ cytotoxicity & clearance, and Riedling fungal bioactivity radar.
+- **Additional Pages** (run-gated):
+  - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
+  - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG KnownClusterBlast Synteny).
+- **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 
 #### Results & Directory Storage During `funsuite serve` Execution

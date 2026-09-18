@@ -19,7 +19,6 @@ import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
 import { SyntenyTab } from '../components/inspector/SyntenyTab';
 import { GeneFeatureTable } from '../components/inspector/GeneFeatureTable';
-import { ChemicalDiscoveryCockpit } from '../components/inspector/ChemicalDiscoveryCockpit';
 import { ChemicalStructureViewer } from '../components/structure/ChemicalStructureViewer';
 import { AssemblyRibbon } from '../components/structure/AssemblyRibbon';
 import { CatalyticDomainTable } from '../components/structure/CatalyticDomainTable';
@@ -38,7 +37,6 @@ interface VisualizerPageProps {
 }
 
 type TabId =
-  | 'cockpit'
   | 'structure'
   | 'classification'
   | 'bioactivity'
@@ -107,16 +105,10 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     !!currentBgc.bioactivity_properties;
   const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
 
-  const [activeTab, setActiveTab] = useState<TabId>(hasChemicalData ? 'cockpit' : 'genes');
+  const [activeTab, setActiveTab] = useState<TabId>(hasChemicalData ? 'structure' : 'genes');
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
 
   const tabs: TabItem[] = [
-    {
-      id: 'cockpit',
-      label: 'Chemical Discovery (Steps 2–4)',
-      icon: Sparkles,
-      highlight: hasChemicalData,
-    },
     {
       id: 'structure',
       label: 'Step 2: Structure & Assembly',
@@ -267,8 +259,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
       {/* Active Tab Content */}
       <div>
-        {activeTab === 'cockpit' && <ChemicalDiscoveryCockpit bgc={currentBgc} />}
-
         {activeTab === 'structure' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
