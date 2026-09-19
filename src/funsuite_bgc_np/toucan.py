@@ -1146,7 +1146,9 @@ def run_toucan(
     Pre-flight verification ensures models and databases exist; zero downloads occur.
     """
     input_p = Path(input_path).expanduser().resolve()
-    sample_out = resolve_tool_output_dir(input_p, output_dir, "toucan")
+    sample_out = resolve_tool_output_dir(
+        input_p, output_dir, "toucan", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_out.parent.name
     display_name = f"TOUCAN ({sample_name})"
 

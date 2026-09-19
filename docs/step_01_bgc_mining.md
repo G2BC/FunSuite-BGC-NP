@@ -222,8 +222,10 @@ funsuite consolidate results/GCA_014839625.1 \
   --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff \
   --skip-bigscape --skip-corefinder --skip-mibig-blast
 
-# Launch interactive visualizer
-funsuite view results/GCA_014839625.1
+# Launch interactive web platform & discovery studio
+funsuite server
+# or specify results directory and port:
+funsuite server results/GCA_014839625.1 --port 8000
 ```
 
 ---

@@ -785,7 +785,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     view_parser = subparsers.add_parser(
         "view",
-        aliases=["serve"],
+        aliases=["serve", "server"],
         help="Launch interactive FunSuite-BGC-NP client-server platform with REST API and web UI.",
     )
     view_parser.add_argument(
@@ -1625,7 +1625,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_step(1)
         reporter.close()
 
-    elif args.command in ("view", "serve"):
+    elif args.command in ("view", "serve", "server"):
         return run_view(
             results_path=args.results_path,
             port=args.port,

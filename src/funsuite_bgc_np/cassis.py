@@ -1432,7 +1432,9 @@ def run_smips(
     **kwargs: Any,
 ) -> Path:
     """Execute SMIPS secondary metabolite anchor discovery on a genome."""
-    sample_out = resolve_tool_output_dir(input_path, output_dir, "smips")
+    sample_out = resolve_tool_output_dir(
+        input_path, output_dir, "smips", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_out.parent.name
     display_name = f"SMIPS ({sample_name})"
 
@@ -1549,7 +1551,9 @@ def run_cassis(
     Pre-flight verification ensures models and databases exist; zero downloads occur.
     """
     input_p = Path(input_path).expanduser().resolve()
-    sample_out = resolve_tool_output_dir(input_p, output_dir, "cassis")
+    sample_out = resolve_tool_output_dir(
+        input_p, output_dir, "cassis", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_out.parent.name
     display_name = f"CASSIS ({sample_name})"
 

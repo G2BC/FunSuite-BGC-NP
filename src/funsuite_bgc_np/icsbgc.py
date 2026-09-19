@@ -1042,7 +1042,7 @@ def run_icsbgc(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
-    **_kwargs: Any,
+    **kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
 
@@ -1054,7 +1054,9 @@ def run_icsbgc(
     6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
-    sample_out = resolve_tool_output_dir(genome_path, output_dir, "icsbgc")
+    sample_out = resolve_tool_output_dir(
+        genome_path, output_dir, "icsbgc", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_out.parent.name
     display_name = f"ICS-BGC ({sample_name})"
 

@@ -160,6 +160,7 @@ def resolve_tool_output_dir(
     input_path: str | Path,
     output_dir: str | Path,
     tool_name: str,
+    sample_name: str | None = None,
 ) -> Path:
     """Resolve sample-centric output directory: <output_root>/<sample>/<tool>.
 
@@ -171,20 +172,31 @@ def resolve_tool_output_dir(
         input_path: Path to input genome folder, sequence file, or previous tool artifact.
         output_dir: Target root or subfolder directory passed by caller.
         tool_name: Canonical tool name (e.g. "antismash", "corefinder", "toucan").
+        sample_name: Optional explicit sample name (overrides filename stem inference).
 
     Returns:
         Resolved Path to `<sample_root>/<tool_name>` guaranteed to exist on disk.
     """
-    sample_name = extract_sample_name(input_path)
+    sample_name = sample_name or extract_sample_name(input_path)
     out = Path(output_dir).expanduser().resolve()
     t_name = tool_name.lower().strip()
 
     def _matches_sample(val: str) -> bool:
-        return val.lower() == sample_name.lower() or val.split(".")[0].lower() == sample_name.split(".")[0].lower()
+        v = val.lower()
+        s = sample_name.lower()
+        return (
+            v == s
+            or v.split(".")[0] == s.split(".")[0]
+            or s.startswith(v)
+            or v.startswith(s)
+        )
+
+    generic_roots = {"results", "output", "out", "build", "dist", "tmp", "temp", "."}
 
     # Case 1: output_dir ends with tool_name (e.g. <root>/<sample>/<tool> or legacy <root>/<tool>)
     if out.name.lower() == t_name:
-        if _matches_sample(out.parent.name):
+        # If parent directory is already the sample folder (not a generic output root), preserve it
+        if out.parent.name.lower() not in generic_roots or _matches_sample(out.parent.name):
             # Check if double-nested like <root>/<sample>/<sample_stem>/<tool>
             if (
                 out.parent.parent
@@ -197,7 +209,7 @@ def resolve_tool_output_dir(
         else:
             target = out.parent / sample_name / t_name
     # Case 2: output_dir is <...>/<sample>
-    elif _matches_sample(out.name):
+    elif _matches_sample(out.name) or (out.name.lower() not in generic_roots and len(out.parts) > 1):
         target = out / t_name
     # Case 3: output_dir is root e.g. results or custom directory
     else:

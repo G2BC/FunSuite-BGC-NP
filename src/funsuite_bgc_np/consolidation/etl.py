@@ -138,30 +138,46 @@ class ConsolidationEngine:
 
         # Find tool directories under sample_dir
         # Can be sample_dir/<tool>/ or sample_dir itself if tools are subfolders
-        tool_folders = [d for d in sample_dir.iterdir() if d.is_dir() and d.name != "consolidated"]
+        # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
+        ignored_names = {"consolidated", "logs", "structures", "bioactivity", "classification", "mibig_blast", "bigscape"}
+        candidate_dirs: list[Path] = []
+        for d in sample_dir.iterdir():
+            if d.is_dir() and d.name.lower() not in ignored_names:
+                candidate_dirs.append(d)
+                try:
+                    for sub in d.iterdir():
+                        if sub.is_dir() and sub.name.lower() not in ignored_names:
+                            candidate_dirs.append(sub)
+                except OSError:
+                    pass
 
         for parser in self.parsers:
             # Check candidate directories
-            matching_dirs = [d for d in tool_folders if parser.tool_name.lower() in d.name.lower() or d.name.lower() in parser.tool_name.lower()]
+            matching_dirs = [d for d in candidate_dirs if parser.tool_name.lower() in d.name.lower() or d.name.lower() in parser.tool_name.lower()]
             if not matching_dirs:
                 # Also check direct folder name mapping
                 p_slug = parser.tool_name.lower().replace("-", "").replace("_", "")
-                matching_dirs = [d for d in tool_folders if p_slug in d.name.lower().replace("-", "").replace("_", "")]
+                matching_dirs = [d for d in candidate_dirs if p_slug in d.name.lower().replace("-", "").replace("_", "")]
 
-            for d in matching_dirs:
-                if parser.can_parse(d):
-                    tools_detected.append(parser.tool_name)
-                    parsed = parser.parse(d, sample_name, known_scaffolds=known_scaffolds)
-                    raw_bgcs.extend(parsed)
+            # Filter to directories that actually contain valid, parsable outputs
+            valid_dirs = [d for d in matching_dirs if parser.can_parse(d)]
+            if valid_dirs:
+                # Prefer directories with more files / latest modification time
+                valid_dirs.sort(key=lambda d: (len(list(d.iterdir())), d.stat().st_mtime), reverse=True)
+                target_dir = valid_dirs[0]
 
-                    if isinstance(parser, StarfishParser):
-                        starships.extend(parser.parse_starships(d, sample_name, known_scaffolds=known_scaffolds))
+                tools_detected.append(parser.tool_name)
+                parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
+                raw_bgcs.extend(parsed)
 
-                    if reporter:
-                        reporter.progress(
-                            f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
-                            log_file=log_file,
-                        )
+                if isinstance(parser, StarfishParser):
+                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
+
+                if reporter:
+                    reporter.progress(
+                        f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
+                        log_file=log_file,
+                    )
 
         # 2.5 Pre-Consolidation Enrichment:
         # A. antiSMASH-style MIBiG DIAMOND/BLAST across all raw_bgcs

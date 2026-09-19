@@ -325,7 +325,9 @@ def annotate_with_corefinder(
     Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
     <sample>_corefinder_summary.json alongside upstream pickle outputs.
     """
-    output_path = resolve_tool_output_dir(input_path, output_dir, "corefinder")
+    output_path = resolve_tool_output_dir(
+        input_path, output_dir, "corefinder", sample_name=kwargs.get("sample_name")
+    )
     input_p = Path(input_path).expanduser().resolve()
     sample_name = extract_sample_name(input_p)
     display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"

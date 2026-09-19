@@ -372,7 +372,9 @@ def run_fbgm(
     genome_file = genome_info.genome
     annotation_file = genome_info.annotation
 
-    sample_output = resolve_tool_output_dir(resolved_input, output_dir, "fbgm")
+    sample_output = resolve_tool_output_dir(
+        resolved_input, output_dir, "fbgm", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_output.parent.name
     display_name = f"f-BGM ({sample_name})"
 

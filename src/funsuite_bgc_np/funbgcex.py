@@ -344,7 +344,9 @@ def run_funbgcex(
     manually curated FunBGCs database.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
-    sample_out = resolve_tool_output_dir(genome_path, output_dir, "funbgcex")
+    sample_out = resolve_tool_output_dir(
+        genome_path, output_dir, "funbgcex", sample_name=kwargs.get("sample_name")
+    )
     sample_name = sample_out.parent.name
     display_name = f"FunBGCeX ({sample_name})"
 

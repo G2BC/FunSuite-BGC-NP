@@ -385,19 +385,19 @@ python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starshi
 
 ### Client-Server Web Platform & REST API
 
-`FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
+`FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite server` / `funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
 
 ```bash
 # Launch the client-server platform in clean standby mode (ready for uploads at http://localhost:8080):
-funsuite serve
+funsuite server
 
 # Or launch pointing to an existing results directory:
-funsuite serve results/GCA_014839625.1
+funsuite server results/GCA_014839625.1
 
 # Custom port, host binding, and staging options:
-funsuite serve --port 8080 --host 0.0.0.0 --upload-dir uploads
+funsuite server --port 8000 --host 127.0.0.1 --upload-dir uploads
 
-# For frontend development with live hot-reloading (proxies /api to localhost:8080):
+# For frontend development with live hot-reloading (proxies /api to localhost:8000):
 cd web
 npm install
 npm run dev     # Dev server at http://localhost:5173
@@ -407,7 +407,7 @@ npm run build   # Production bundle compile
 
 **Key Capabilities & Client-Server Features:**
 - **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.
-- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, `BiG-SCAPE 2.0`, and `CoreFinder` optional) before clicking **"Start Pipeline"**.
+- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 candidate mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, and `CoreFinder` optional; comBGC interval consensus and BiG-SCAPE 2.0 GCF family networking execute automatically post-discovery across all candidate clusters) before clicking **"Start Pipeline"**.
 - **Live Progress Telemetry During Execution** (`#/progress`): Real-time telemetry monitor active strictly during pipeline runs (not a static navbar menu item). Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`. Automatically redirects to Home if no job is active.
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
@@ -418,9 +418,9 @@ npm run build   # Production bundle compile
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
   - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG KnownClusterBlast Synteny).
-- **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
+  - **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
-- **Unified Typography Scale & Accessible Design Standards**: Built with an explicit 11px minimum legibility floor across all UI components, badges, and SVG charts, maintaining complete dark/light parity, WCAG 2.2 AA contrast compliance, and full keyboard accessibility.
+- **Unified Typography Scale & Accessible Design Standards**: Built with an explicit 12.33px minimum legibility floor (`calc(11px + 1pt)` / `text-caption`) across all UI components, badges, and SVG charts (with `12px` / `text-nav` dedicated to menu items), maintaining complete dark/light parity, WCAG 2.2 AA contrast compliance, and full keyboard accessibility.
 
 #### Results & Directory Storage During `funsuite serve` Execution
 

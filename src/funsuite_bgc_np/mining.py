@@ -251,8 +251,8 @@ def run_antismash(
     genome_file = genome_info.genome
     annotation_file = genome_info.annotation
 
-    sample_name = extract_sample_name(resolved_input)
-    sample_output = resolve_tool_output_dir(resolved_input, output_dir, "antismash")
+    sample_name = kwargs.get("sample_name") or extract_sample_name(resolved_input)
+    sample_output = resolve_tool_output_dir(resolved_input, output_dir, "antismash", sample_name=sample_name)
     display_name = f"antiSMASH ({sample_name})"
 
     own_tool_lifecycle = False
