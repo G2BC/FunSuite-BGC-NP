@@ -255,6 +255,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
         if (statusRes.job) {
           const job = statusRes.job;
           setActiveJob(job);
+          if (job.sample_name) {
+            sessionStorage.setItem('funsuite_active_sample', job.sample_name);
+            sessionStorage.setItem('funsuite_active_sample_name', job.sample_name);
+          }
           setJobStatus(job.status);
           sessionStorage.setItem('funsuite_active_job_status', job.status);
           setActiveStepIndex(job.current_step || 1);
@@ -287,6 +291,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             }
 
             if (job.sample_name) {
+              sessionStorage.setItem('funsuite_active_sample', job.sample_name);
+              sessionStorage.setItem('funsuite_active_sample_name', job.sample_name);
               // Silently preload in background so dataset is ready when user clicks Explore Results
               loadSampleById(job.sample_name, { silent: true }).catch(() => {});
             }
@@ -333,30 +339,28 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   }, [logLines, autoScroll]);
 
   const handleStopPipeline = async () => {
-    if (!activeJob) return;
+    if (!activeJobId) return;
     setIsStopping(true);
     try {
-      await stopPipeline(activeJob.id);
+      await stopPipeline(activeJobId);
       setJobStatus('cancelled');
       sessionStorage.setItem('funsuite_active_job_status', 'cancelled');
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
+    } catch {
+      // ignore
     } finally {
       setIsStopping(false);
     }
   };
 
   const handleCopyLogs = () => {
+    if (logLines.length === 0) return;
     navigator.clipboard.writeText(logLines.join('\n'));
     setCopiedLogs(true);
     setTimeout(() => setCopiedLogs(false), 2000);
   };
 
   const handleDownloadZip = () => {
-    const sample = activeJob?.sample_name || activeSampleName;
-    if (!sample) return;
+    const sample = activeJob?.sample_name || activeSampleName || 'sample';
     const url = getResultsDownloadUrl(sample, activeJob?.id);
     const a = document.createElement('a');
     a.href = url;
@@ -367,7 +371,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   };
 
   const handleViewResults = async () => {
-    const sampleId = activeJob?.sample_name || activeSampleName;
+    const sampleId =
+      activeJob?.sample_name ||
+      activeSampleName ||
+      sessionStorage.getItem('funsuite_active_sample') ||
+      sessionStorage.getItem('funsuite_active_sample_name') ||
+      '';
     try {
       await loadSampleById(sampleId);
     } catch {

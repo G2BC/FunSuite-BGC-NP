@@ -1,13 +1,29 @@
 import React from 'react';
-import { TableProperties } from 'lucide-react';
+import { TableProperties, Loader2 } from 'lucide-react';
 import { FacetedFilters } from '../components/explorer/FacetedFilters';
 import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 
 export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
-  const { report, setSelectedBgcId } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
   const bgcs = report.bgcs || [];
+
+  if (isLoading) {
+    return (
+      <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
+        <div className="w-16 h-16 rounded-3xl bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mx-auto border border-cyan-500/30 shadow-xl animate-pulse">
+          <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+          Loading Consolidated Dataset…
+        </h2>
+        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
+          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
+        </p>
+      </div>
+    );
+  }
 
   if (bgcs.length === 0) {
     return (
@@ -32,6 +48,32 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             <span>Go to Home (Upload &amp; Execute) &rarr;</span>
           </button>
         </div>
+
+        {availableSamples.length > 0 && (
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Or load an available processed dataset:
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {availableSamples.map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => loadSampleById(s.id)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                >
+                  <span className="text-cyan-600 dark:text-cyan-400">{s.id}</span>
+                  {s.organism && (
+                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
+                      ({s.organism})
+                    </span>
+                  )}
+                  <span className="text-cyan-600 dark:text-cyan-400 font-bold">&rarr;</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

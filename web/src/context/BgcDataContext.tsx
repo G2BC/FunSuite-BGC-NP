@@ -63,7 +63,9 @@ export const EMPTY_REPORT: ConsolidatedSampleReport = {
 
 export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [report, setReport] = useState<ConsolidatedSampleReport>(EMPTY_REPORT);
-  const [activeSampleName, setActiveSampleName] = useState<string>('');
+  const [activeSampleName, setActiveSampleName] = useState<string>(() => {
+    return sessionStorage.getItem('funsuite_active_sample') || sessionStorage.getItem('funsuite_active_sample_name') || '';
+  });
   const [availableSamples, setAvailableSamples] = useState<{ id: string; name: string; organism: string; strain: string; isReal: boolean }[]>([]);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
@@ -86,8 +88,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [starshipFilter, setStarshipFilter] = useState<'All' | 'Linked' | 'NotLinked'>('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
-  // Initial load: Initiate serve clean and EMPTY.
-  // Fetch available genuine samples from the backend without auto-loading previous or mock results.
+  // Initial load: Fetch available genuine samples from the backend.
   const refreshAvailableSamples = useCallback(async () => {
     try {
       const res = await fetch('/api/samples');
@@ -110,17 +111,8 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
-  useEffect(() => {
-    refreshAvailableSamples();
-  }, [refreshAvailableSamples]);
-
-  const loadSampleById = useCallback(async (id: string, options?: { silent?: boolean }) => {
-    if (!id) {
-      setReport(EMPTY_REPORT);
-      setActiveSampleName('');
-      setSelectedBgcId(null);
-      return;
-    }
+  const loadSampleById = useCallback(async (id?: string, options?: { silent?: boolean }) => {
+    const targetId = (id || '').trim();
 
     const isSilent = options?.silent ?? false;
     if (!isSilent) {
@@ -129,34 +121,53 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     try {
-      // Try fetching from backend REST API or public/data/<id>.json
-      const paths = [
-        `/api/results?sample=${encodeURIComponent(id)}`,
-        `./data/${id}.json`,
-        `/data/${id}.json`,
-      ];
+      // Robust multi-path search across backend REST API and local public data
+      const paths: string[] = [];
+      if (targetId) {
+        paths.push(`/api/results?sample=${encodeURIComponent(targetId)}`);
+        const stripped = targetId.replace(/_genomic$|_sequence$|_assembly$/, '');
+        if (stripped !== targetId) {
+          paths.push(`/api/results?sample=${encodeURIComponent(stripped)}`);
+        }
+      }
+      // Fallback: query /api/results (loads active or latest completed run on server)
+      paths.push('/api/results');
+      if (targetId) {
+        paths.push(`./data/${targetId}.json`);
+        paths.push(`/data/${targetId}.json`);
+      }
+
       let loadedData: ConsolidatedSampleReport | null = null;
 
       for (const p of paths) {
         try {
           const res = await fetch(p);
           if (res.ok) {
-            loadedData = await res.json();
-            break;
+            const parsed = await res.json();
+            if (parsed && Array.isArray(parsed.bgcs)) {
+              loadedData = parsed;
+              break;
+            }
           }
         } catch {
-          // continue
+          // continue to next candidate path
         }
       }
 
       if (loadedData && Array.isArray(loadedData.bgcs)) {
         setReport(loadedData);
-        const sName = loadedData.sample_id || id;
-        const speciesName = loadedData.species || loadedData.organism || 'Fungal species';
-        const strainName = loadedData.strain || '';
+        const sName = loadedData.sample_id || targetId || 'sample';
+        const speciesName =
+          loadedData.species ||
+          loadedData.organism ||
+          (loadedData.metadata?.organism as string) ||
+          (loadedData.metadata?.species as string) ||
+          'Fungal species';
+        const strainName = loadedData.strain || (loadedData.metadata?.strain as string) || '';
         setActiveSampleName(sName);
         setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
         sessionStorage.setItem('funsuite_active_sample', sName);
+        sessionStorage.setItem('funsuite_active_sample_name', sName);
 
         // Keep available samples in sync
         setAvailableSamples((prev) => {
@@ -166,12 +177,12 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return [{ id: sName, name: sName, organism: speciesName, strain: strainName, isReal: true }, ...prev];
         });
       } else if (!isSilent) {
-        throw new Error(`Could not load dataset for "${id}"`);
+        throw new Error(`Could not load dataset for "${targetId || 'active sample'}"`);
       }
     } catch (err: unknown) {
       console.warn('Dataset fetch failed:', err);
       if (!isSilent) {
-        setError(`Could not load results for sample "${id}".`);
+        setError(`Could not load results for sample "${targetId}".`);
         setReport(EMPTY_REPORT);
         setActiveSampleName('');
       }
@@ -181,6 +192,17 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
   }, []);
+
+  // Restore active sample on mount if stored in session
+  useEffect(() => {
+    refreshAvailableSamples();
+    const savedSample =
+      sessionStorage.getItem('funsuite_active_sample') ||
+      sessionStorage.getItem('funsuite_active_sample_name');
+    if (savedSample) {
+      loadSampleById(savedSample, { silent: true }).catch(() => {});
+    }
+  }, [refreshAvailableSamples, loadSampleById]);
 
   const loadCustomJson = async (fileOrJson: File | string) => {
     setIsLoading(true);

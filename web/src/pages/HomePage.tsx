@@ -223,6 +223,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       });
       sessionStorage.setItem('funsuite_active_job_id', res.job_id);
       sessionStorage.setItem('funsuite_active_sample_name', res.sample_name);
+      sessionStorage.setItem('funsuite_active_sample', res.sample_name);
       sessionStorage.setItem('funsuite_active_job_status', 'running');
       sessionStorage.setItem('funsuite_active_job_progress', '0');
       navigate('#/progress');
@@ -354,7 +355,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         <button
                           type="button"
                           key={s.id}
-                          onClick={() => { loadSampleById(s.id); navigate('#/dashboard'); }}
+                          onClick={async () => {
+                            await loadSampleById(s.id);
+                            navigate('#/dashboard');
+                          }}
                           className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                           aria-label={`Load completed run for sample ${s.id}`}
                         >

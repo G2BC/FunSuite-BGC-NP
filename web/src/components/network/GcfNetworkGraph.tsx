@@ -14,6 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
   LayoutGrid,
+  Loader2,
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
@@ -66,7 +67,7 @@ export const GcfNetworkGraph: React.FC<{
   onInspectBgc: (id: string) => void;
   navigate?: (route: string) => void;
 }> = ({ onInspectBgc, navigate }) => {
-  const { report, setSelectedBgcId } = useBgcData();
+  const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
 
   // View state & filters
@@ -81,6 +82,22 @@ export const GcfNetworkGraph: React.FC<{
   const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
 
   const bgcs = report.bgcs || [];
+
+  if (isLoading) {
+    return (
+      <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
+        <div className="w-16 h-16 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl animate-pulse">
+          <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+          Loading Consolidated Dataset…
+        </h2>
+        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
+          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
+        </p>
+      </div>
+    );
+  }
 
   // If no dataset is loaded, show clean empty state
   if (bgcs.length === 0) {
@@ -103,9 +120,35 @@ export const GcfNetworkGraph: React.FC<{
             onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
           >
-            <span>Go to Home (Upload & Execute) &rarr;</span>
+            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
           </button>
         </div>
+
+        {availableSamples.length > 0 && (
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Or load an available processed dataset:
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {availableSamples.map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => loadSampleById(s.id)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-xs focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
+                >
+                  <span className="text-purple-600 dark:text-purple-400">{s.id}</span>
+                  {s.organism && (
+                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
+                      ({s.organism})
+                    </span>
+                  )}
+                  <span className="text-purple-600 dark:text-purple-400 font-bold">&rarr;</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
