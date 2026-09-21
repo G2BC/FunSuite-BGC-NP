@@ -5,12 +5,40 @@
 `AGENTS.md` (imported above) is the single source of truth for project rules. Its rules override
 any skill: where a skill (e.g. `ponytail`, `ui-ux-master`) conflicts with `AGENTS.md`, follow `AGENTS.md`.
 
+## Run the app
+
+```bash
+conda activate funsuite-bgc-np
+funsuite setup --check-only        # audit tools, models and databases; downloads nothing
+npm --prefix web run build         # the server serves web/dist, which is git-ignored: build first
+funsuite view --host 127.0.0.1 --port 8080 --no-browser   # aliases: serve, server
+npm --prefix web run dev           # optional hot reload on :5173, proxies /api to :8080
+```
+
+## Architecture (read before changing behaviour)
+
+The `funsuite` CLI (`src/funsuite_bgc_np/cli.py`, argparse) is the shared contract. Three execution paths sit on it:
+
+1. **CLI** → package modules directly.
+2. **Snakemake** → `workflow/scripts/adapters/*` → shells out to `funsuite <tool>`. Adapters never import the package.
+3. **Web** → stdlib `ThreadingHTTPServer` in `server/app.py` (no FastAPI/Flask) → `server/pipeline_runner.py` runs the steps in-process in a thread, with state in `server/job_manager.py`. It does NOT run Snakemake.
+
+A new tool or option must be wired in all three, plus `setup_tools.py`, the package `ToolRegistry` (`base.py`) and the workflow `ToolAdapterFactory` (`workflow/scripts/factory.py`). These two registries are separate.
+
 ## Layout
 
 - Backend (Python package, CLI, API server): `src/funsuite_bgc_np/` (`cli.py`, `setup_tools.py`, `server/`, `consolidation/`)
-- Pipeline: `workflow/` (`Snakefile`, `rules/`, `envs/`, `scripts/adapters/`, `scripts/strategies/`, `scripts/factory.py`), `config/`, root `Snakefile`
-- Frontend (React + Vite + Tailwind): `web/`
+- Pipeline: `workflow/` (`Snakefile`, `rules/`, `envs/`, `scripts/adapters/`, `scripts/strategies/`, `scripts/factory.py`), `config/`, root `Snakefile` (shim that includes `workflow/Snakefile`)
+- Frontend: `web/`
 - Tests: `tests/` (pytest), `.tests/integration/` (Snakemake), `web/src/tests/` (node:test)
+- **Legacy, do not edit:** root `rules/` (stale, diverged from `workflow/rules/`) and root `envs/` (duplicate of `workflow/envs/`). Snakemake only reads the `workflow/` copies.
+- Runtime, git-ignored: `results/`, `uploads/`, `logs/`, `data/genomes/`, `third_party/` (upstream tool clones).
+
+## Setup & preflight
+
+- Install/download/configure: `setup_all_tools` → `bootstrap_tool` in `src/funsuite_bgc_np/setup_tools.py`, exposed as `funsuite setup` and `funsuite bootstrap-<tool>`.
+- Verify only: `check_tool_health`, `ensure_tool_ready` (used per CLI command), `preflight_check_tools` (called with `auto_download=False` from the `onstart:` block of `workflow/Snakefile`).
+- Tool locations can be overridden with `FUNSUITE_<TOOL>_DIR`, `FUNSUITE_PFAM_HMM`, `FUNSUITE_MIBIG_DIR`, `AUGUSTUS_CONFIG_PATH`. Read these through the existing helpers; do not add new lookup paths.
 
 ## Verification commands
 
@@ -19,11 +47,59 @@ Python tooling (pytest, ruff, snakemake, snakefmt) lives in the `funsuite-bgc-np
 ```bash
 python -m pytest tests -q
 ruff check src workflow tests
-snakefmt --check workflow rules Snakefile
+snakefmt --check workflow Snakefile
 snakemake -n --configfile .tests/integration/config/config.yaml
 npm --prefix web test
 npm --prefix web run build
 ```
+
+There is no CI, no pre-commit and no ruff/snakefmt config: these local commands are the only gate. The frontend tests are static source scans (nothing is rendered), so a UI behaviour change is only verified by building and running the app. If that was not done, say so.
+
+## Wrapping external bioinformatics tools
+
+This pipeline integrates specialized tools (starfish, antiSMASH, RAIChU, CoreFinder, etc.)
+that are NOT pure-Python libraries — many are Perl/C++/R toolkits with their own conda
+environments or containers.
+
+When asked to "encapsulate" or "integrate" one of these tools:
+- NEVER reimplement the tool's core algorithm in Python.
+- ALWAYS wrap the real CLI via subprocess calls to the actual installed binary,
+  or the tool's official container (conda env / Apptainer / Docker).
+- If the tool isn't installed in this environment, write the installation step
+  and the subprocess wrapper — do not substitute your own logic and present it
+  as equivalent.
+- Cite the tool's actual documentation/manual for exact command sequences and
+  file formats; do not guess at CLI flags or I/O formats.
+
+### Known deviations (legacy — not templates)
+
+Some existing modules predate this rule: `toucan.py` (scikit-learn + pyhmmer reimplementation), `starfish.py` (native HMM/repeat heuristics at runtime; upstream is only cloned), `cassis.py` and `icsbgc.py` (fall back to `consensus_kmer` / `syntenic_fallback` / `synteny_heuristic` when MEME/FIMO are missing).
+
+- Do not extend these reimplementations or copy them for new tools.
+- Never add a silent fallback: a missing binary is a preflight failure (`AGENTS.md` Mandatory Rule).
+- Any result not produced by the upstream tool must say so in its `method` / evidence field.
+- Replacing them with real CLI wrappers is separate work: propose it, do not start it unasked.
+
+## Data contract & coordinates
+
+- The schema lives in three hand-synced places with no automated check: `src/funsuite_bgc_np/consolidation/models.py` (Pydantic v2, source of truth) → `web/src/types/bgc.ts` → `docs/data_dictionary.md`. Change all three together and update `web/src/tests/dataIngestion.test.mjs`.
+- Outputs under `results/{sample}/`: `consolidated/fungi_bgc_consolidated.json` (+ `.tsv`, `.gff3`, `.gbk`), `structures/step2_predictions.json`, `classification/step3_classification.json`, `bioactivity/step4_bioactivity.json`.
+- Coordinates are **1-based inclusive**, strand `1` / `-1`, in models, JSON, TSV, GFF3 and the frontend. Convert to BioPython 0-based half-open only inside `consolidation/genome_io.py` (`FeatureLocation(start - 1, end)`). Overlap length is `min(ends) - max(starts) + 1` (`consolidation/ontology.py`).
+
+## Frontend stack
+
+- React 18, Vite 6, TypeScript `strict`, Tailwind **v3** (`@tailwind` directives, `darkMode: 'class'`). No ESLint/Prettier; `tsc` in `npm run build` is the type gate.
+- No router library: hash routing is hand-rolled in `web/src/App.tsx`. No state library: `BgcDataContext` (dataset, selection, shared filters) and `ThemeContext` (localStorage key `fungibgc_theme`).
+- No chart or graph library: every visualization is hand-written SVG, including `components/network/GcfNetworkGraph.tsx` and `components/visualizer/GenomicTrackCanvas.tsx` (SVG despite the name). Tables paginate client-side; nothing is virtualized.
+- API calls go through `web/src/services/api.ts` (same-origin `fetch`). There is no error boundary and no shared empty/loading component yet; states are inlined per page.
+- Do not add a dependency for something this stack already does. Propose it first.
+
+## Gotchas
+
+- `.gitignore` ignores `*.tsv`, `*.csv`, `*.gff*`, `*.fasta`, `*.fa`, `*.bed` and more everywhere. New fixtures or sample sheets of those types need `git add -f`; check with `git status --ignored`.
+- Genomes, GenBank files and result JSONs are large. Never `cat` them into context; use `head`, `jq`, `grep -c`. Never commit them.
+- The server is unauthenticated and binds `0.0.0.0` by default. Use `--host 127.0.0.1` in examples. Every new endpoint keeps the upload allow-list (`is_allowed_step1_file`) and the `basename` + `resolve()` path checks in `server/app.py`.
+- Reproducibility: pin versions in `workflow/envs/*.yaml`, give every stochastic step a fixed seed, and record the tool name and version in outputs.
 
 ## Skills and scoped rules
 
