@@ -23,6 +23,12 @@ FunSuite-BGC-NP/
 ├── environment.yml             # Exact version-pinned Miniforge3 / Conda configuration
 ├── Snakefile                   # Backward-compatible delegate wrapper
 ├── README.md
+├── AGENTS.md                   # Project rules for AI coding assistants (single source of truth)
+├── CLAUDE.md                   # Claude Code entrypoint (imports AGENTS.md, layout, verification commands)
+├── .claude/                    # Claude Code project configuration
+│   ├── settings.json           # Pre-approved verification commands (tests, lint, dry-run)
+│   ├── rules/                  # Path-scoped checklists: frontend.md, backend.md, delivery.md
+│   └── skills/                 # Project skills: frontend-mock-data-policy, snakemake-workflow-best-practices
 ├── .gitignore
 ├── config/                     # Centralized pipeline configuration & sample sheets
 │   ├── config.yaml             # Main configuration (tools, parameters, resources)
@@ -116,6 +122,16 @@ FunSuite-BGC-NP/
     │   └── tests/              # Frontend schema ingestion & export tests
     └── vite.config.ts
 ```
+
+### AI Assistant Configuration
+
+Development with AI coding assistants is configured in the repository:
+
+- `AGENTS.md` holds all project rules (installation vs. initialization, documentation, frontend accessibility, testing, mock data, Snakemake standards, commits). It is tool-neutral and is the single source of truth.
+- `CLAUDE.md` is the Claude Code entrypoint. It imports `AGENTS.md` and adds the repository layout and verification commands. `AGENTS.md` overrides any skill that conflicts with it.
+- `.claude/rules/` holds path-scoped checklists loaded only when matching files are touched: `frontend.md` (`web/**`), `backend.md` (Python package, workflow, config, tests) and `delivery.md` (always).
+- `.claude/skills/` holds the project skills `frontend-mock-data-policy` and `snakemake-workflow-best-practices`.
+- `.claude/settings.json` pre-approves the verification commands; personal overrides go in the git-ignored `.claude/settings.local.json`.
 
 ## Pipeline Architecture & Modular Tools
 

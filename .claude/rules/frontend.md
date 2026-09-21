@@ -1,0 +1,27 @@
+---
+paths:
+  - "web/**"
+---
+
+# Frontend checklist (`web/`)
+
+Rules are in `AGENTS.md` (Frontend Accessibility & Quality, Testing & Verification, Data Integrity). Before finishing any change under `web/`:
+
+- Run `npm --prefix web test` (whole suite) and `npm --prefix web run build` (type check). Never finish with failures.
+- New component/pattern → extend `web/src/tests/frontendGuidelines.test.mjs` to cover it.
+- Font sizes and colors come only from the tokens in `web/src/index.css` and `web/tailwind.config.js`.
+- Every surface/border/text class has its light + dark pair (`bg-white dark:bg-dark-900`, `text-slate-600 dark:text-slate-400`).
+- No mock data or fallback scores in running views; show dual-theme empty states (see the `frontend-mock-data-policy` skill).
+- Before adding a component or utility, run the `ponytail` ladder: check `web/src/components`, `web/src/utils`, `web/src/services` and `web/package.json` first.
+
+## Using `ui-ux-master` here
+
+The FunSuite design system already exists, so the skill's "consistency" principle applies: `web/src/index.css` + `web/tailwind.config.js` are the Design System Master. Surface = product (scientific dashboard). Phase 1 only declares deviations; it does not pick a new style, palette or fonts.
+
+- Inter + JetBrains Mono (loaded in `web/index.html`) stay; no font swaps unless asked.
+- `AGENTS.md` class pairs win over "never pure white/black"; no palette rewrite.
+- Target size: 24×24px is the enforced floor; aim for 44×44px on touch/mobile layouts where feasible.
+- The 12.33px typography floor and token scale win over any skill sizing advice.
+- New or changed animations get `motion-reduce:` variants; do not retrofit existing ones unless asked.
+- Keep the skill's anti-pattern lint, empty/error states, semantic z-index, overflow handling and honesty rule: compute WCAG contrast with code, otherwise report "not verified".
+- Refinement verbs are invoked as `/ui-ux-master <verb>` (e.g. `/ui-ux-master audit`) or in plain words; a bare `/audit` is not a command here.

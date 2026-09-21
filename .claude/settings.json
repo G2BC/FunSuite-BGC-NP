@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --prefix web test:*)",
+      "Bash(npm --prefix web run build)",
+      "Bash(node --test web/src/tests/*)",
+      "Bash(python -m pytest:*)",
+      "Bash(pytest:*)",
+      "Bash(ruff check:*)",
+      "Bash(snakefmt --check:*)",
+      "Bash(snakemake -n:*)",
+      "Bash(conda run -n funsuite-bgc-np python -m pytest:*)",
+      "Bash(conda run -n funsuite-bgc-np ruff check:*)",
+      "Bash(conda run -n funsuite-bgc-np snakefmt --check:*)",
+      "Bash(conda run -n funsuite-bgc-np snakemake -n:*)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
+  }
+}
