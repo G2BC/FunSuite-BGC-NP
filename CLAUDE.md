@@ -73,7 +73,7 @@ When asked to "encapsulate" or "integrate" one of these tools:
 
 ### Known deviations (legacy — not templates)
 
-Some existing modules predate this rule: `toucan.py` (scikit-learn + pyhmmer reimplementation), `starfish.py` (native HMM/repeat heuristics at runtime; upstream is only cloned), `cassis.py` and `icsbgc.py` (fall back to `consensus_kmer` / `syntenic_fallback` / `synteny_heuristic` when MEME/FIMO are missing).
+Some existing modules predate this rule. `toucan.py` (scikit-learn + pyhmmer reimplementation) is the one still running. `starfish.py` and `cassis.py` (CASSIS + SMIPS) had their in-house engines deleted and are disabled until the upstream CLIs are wrapped (T17/T18; wrappers T30/T32/T35). `icsbgc.py` keeps only the faithful PF05141 anchor scan and emits single-gene loci with `boundary_method: not_computed` until real CASSIS delimits them (T19; wrapper T36).
 
 - Do not extend these reimplementations or copy them for new tools.
 - Never add a silent fallback: a missing binary is a preflight failure (`AGENTS.md` Mandatory Rule).

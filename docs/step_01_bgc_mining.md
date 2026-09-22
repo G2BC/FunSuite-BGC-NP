@@ -59,7 +59,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` (anchor genes from InterProScan domain annotations) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T35`); the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T32`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
-| **icsbgc** | Syntenic motif pipeline for isocyanide synthases | PF05141 isocyanide synthase gene clusters |
+| **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1). Cluster boundaries are **not computed** (`boundary_method = not_computed`) until the real CASSIS wrapper lands (`docs/remediation/tasks/T36`); the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase anchor loci (single gene each) |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
@@ -248,7 +248,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis`, `smips` | `meme` and `fimo` binaries (MEME Suite) + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`; both tools are **disabled** and still fail after this gate (T32, T35) |
-| `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
+| `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`); `hmmpress` is reported, not required. No MEME/FIMO gate: only the anchor scan runs and every locus has `boundary_method = not_computed` until the real CASSIS wrapper lands (T36) |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |

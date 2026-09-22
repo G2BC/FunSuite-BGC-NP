@@ -104,7 +104,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     id: 'icsbgc',
     name: 'icsBGC',
     badge: 'Isocyanide Synthases',
-    desc: 'Promoter-motif & synteny-anchored pipeline purpose-built for isocyanide synthases.',
+    desc: 'PF05141 anchor-gene scan for isocyanide synthases; cluster boundaries await the CASSIS wrapper.',
   },
   {
     id: 'fbgm',

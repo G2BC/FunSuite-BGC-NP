@@ -441,7 +441,9 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         assert health["ready"] is False
         assert len(health["errors"]) >= 1
 
-    # Assets present but MEME/FIMO absent: the boundary algorithm cannot run
+    # Assets present, nothing on PATH: still ready. Only the PF05141 anchor scan runs, so
+    # MEME/FIMO are not a gate (boundaries are not computed until T36) and `hmmpress` is
+    # informational.
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
@@ -451,10 +453,9 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
     ):
         health = check_tool_health("icsbgc")
-        assert health["ready"] is False
-        assert health["binaries"]["meme"] is False
-        assert health["binaries"]["fimo"] is False
-        assert any("'meme'" in err for err in health["errors"])
+        assert health["ready"] is True
+        assert health["errors"] == []
+        assert health["binaries"] == {"hmmpress": False}
 
     # When all present
     with (
@@ -467,7 +468,7 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
     ):
         health = check_tool_health("icsbgc")
         assert health["ready"] is True
-        assert health["binaries"]["meme"] is True
+        assert health["binaries"] == {"hmmpress": True}
 
 
 def test_check_tool_health_toucan(tmp_path: Path) -> None:

@@ -43,7 +43,6 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "starfish": ("starfish", "cnef"),
     "cassis": ("meme", "fimo"),
     "smips": ("meme", "fimo"),
-    "icsbgc": ("meme", "fimo"),
     "mibig_blast": ("diamond",),
 }
 
@@ -346,7 +345,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
             )
 
-        # MEME/FIMO delimit the cluster boundaries: required, not optional.
+        # Only the PF05141 anchor scan runs (pyhmmer): no MEME/FIMO gate until the real
+        # CASSIS wrapper delimits the loci (T36). `hmmpress` is recorded for information.
         _check_binaries(status, "icsbgc")
 
     elif name == "toucan":

@@ -1,10 +1,31 @@
-"""Promoter-motif-based pipeline for isocyanide synthase (ICS) BGCs.
+"""PF05141 anchor-gene scan for isocyanide synthase (ICS) BGCs.
 
-Based on Fungal_ICSBGCs (Nicholas et al., Nucleic Acids Research, 2023, DOI: 10.1093/nar/gkad513).
-Isocyanide synthases represent a chemically distinct natural product family whose core catalytic
-enzyme contains the PF05141 domain (DIT1_PvcA / isocyanide synthase). Because antiSMASH does not
-detect isocyanide synthases as a core rule, this purpose-built pipeline identifies ICS anchor genes
-and predicts cluster boundaries using promoter motifs and syntenic gene architectures.
+Based on Fungal_ICSBGCs (Nickles, Oestereicher, Keller & Drott, Nucleic Acids Research, 2023,
+51(14):7220-7235, DOI: 10.1093/nar/gkad573; https://github.com/gnick18/Fungal_ICSBGCs).
+Isocyanide synthases are a chemically distinct natural product family whose core enzyme carries
+the PF05141 domain (DIT1_PvcA / isocyanide synthase), which antiSMASH does not detect as a core
+rule.
+
+What this module does
+---------------------
+* Scans every CDS translation against ``PF05141.hmm`` with pyhmmer (upstream step 1). Each hit
+  is an ICS anchor gene; its provenance is ``method = upstream:pyhmmer-PF05141@<pyhmmer version>``
+  (:func:`anchor_method_label`).
+* Emits every anchor as a **single-gene locus** (the anchor CDS only) and exports it as
+  GenBank / FASTA / GFF3 plus a summary TSV/JSON (:data:`SUMMARY_FIELDNAMES`).
+* Flags a flanking gene as ``biosynthetic`` only when a Pfam accession present in the *input
+  annotation* appears in upstream's ``pfam_biosynthetic.txt`` list
+  (:func:`annotated_biosynthetic_pfams`); nothing is inferred from product names.
+
+What this module does NOT do
+----------------------------
+* Cluster boundaries are **not computed**: every locus carries
+  ``boundary_method = not_computed`` and ``boundary_start_gene == boundary_end_gene ==`` the
+  anchor locus tag. Upstream delimits each anchor with CASSIS (MEME/FIMO promoter-motif
+  islands); the real ``cassis.pl`` wrapper is separate work (docs/remediation/tasks/T36). The
+  former in-house MEME/FIMO re-implementation and the intergenic-distance "synteny heuristic"
+  were removed (T19): neither reproduced upstream and the latter invented boundaries.
+* Upstream step 4 (BiG-SCAPE with ``--anchorfile``) is not wired.
 
 Mandatory Rule:
 All downloads and configurations must occur during installation and NOT during initialization.
@@ -18,6 +39,7 @@ import gzip
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -34,10 +56,40 @@ from .reporting import PipelineReporter
 # Standard constants
 PF05141_ACCESSION = "PF05141"
 DEFAULT_EVALUE_THRESHOLD = 1e-4
-DEFAULT_PROMOTER_UPSTREAM = 1000
-DEFAULT_PROMOTER_DOWNSTREAM = 50
-DEFAULT_FLANKING_GENES = 10
-DEFAULT_MAX_GAP_LENGTH = 2
+
+#: Boundary provenance of every locus until the real CASSIS wrapper lands (T36).
+BOUNDARY_NOT_COMPUTED = "not_computed"
+
+#: Pfam accession token (``PFxxxxx``) as it appears in ``db_xref`` / ``inference`` /
+#: ``sec_met_domain`` qualifiers of an annotated input genome.
+_PFAM_ACCESSION_RE = re.compile(r"\bPF\d{5}\b")
+
+#: Columns of ``<sample>_ics_summary.tsv`` / ``.json`` (one row per anchor locus).
+SUMMARY_FIELDNAMES: tuple[str, ...] = (
+    "sample",
+    "cluster_id",
+    "contig",
+    "start",
+    "end",
+    "length_bp",
+    "anchor_locus_tag",
+    "anchor_protein_id",
+    "anchor_score",
+    "anchor_evalue",
+    "anchor_method",
+    "boundary_start_gene",
+    "boundary_end_gene",
+    "boundary_method",
+    "gene_count",
+    "gbk_file",
+)
+
+
+def anchor_method_label() -> str:
+    """Provenance label of the anchor scan: ``upstream:pyhmmer-PF05141@<pyhmmer version>``."""
+    import pyhmmer
+
+    return f"upstream:pyhmmer-PF05141@{pyhmmer.__version__}"
 
 
 def icsbgc_assets_dir() -> Path:
@@ -121,16 +173,10 @@ def prepare_icsbgc(reporter: PipelineReporter | None = None) -> None:
 
     if reporter:
         reporter.initialization(f"icsbgc: verified assets at {icsbgc_assets_dir()}")
-        meme_path = shutil.which("meme")
-        fimo_path = shutil.which("fimo")
-        if meme_path and fimo_path:
-            reporter.initialization(
-                f"icsbgc: MEME ({meme_path}) and FIMO ({fimo_path}) available for motif discovery"
-            )
-        else:
-            reporter.initialization(
-                "icsbgc: using native synteny-anchored cluster boundary heuristic"
-            )
+        reporter.initialization(
+            "icsbgc: PF05141 anchor scan only; cluster boundaries are not computed "
+            f"(boundary_method={BOUNDARY_NOT_COMPUTED}) until the real CASSIS wrapper lands (T36)"
+        )
 
 
 def bootstrap_icsbgc(
@@ -290,7 +336,13 @@ class ICSAnchorHit:
 
 @dataclass
 class PredictedCluster:
-    """Predicted ICS biosynthetic gene cluster."""
+    """An ICS anchor locus.
+
+    ``method`` is the provenance of the anchor detection (:func:`anchor_method_label`).
+    Until the real CASSIS wrapper lands (T36) every locus is the anchor CDS alone:
+    ``start_gene == end_gene == anchor.cds.locus_tag`` and
+    ``boundary_method == BOUNDARY_NOT_COMPUTED``.
+    """
 
     cluster_id: str
     anchor: ICSAnchorHit
@@ -300,6 +352,7 @@ class PredictedCluster:
     start_gene: str
     end_gene: str
     method: str
+    boundary_method: str
     genes: list[CDSAnnotation] = field(default_factory=list)
 
     @property
@@ -557,192 +610,19 @@ def find_ics_anchors(
     return hits
 
 
-def extract_promoter_sequences(
-    cds_list: list[CDSAnnotation],
-    contig_rec: SeqRecord,
-    upstream: int = DEFAULT_PROMOTER_UPSTREAM,
-    downstream: int = DEFAULT_PROMOTER_DOWNSTREAM,
-) -> dict[str, str]:
-    """Extract promoter sequences for a list of CDS features (default: 1000 bp upstream of TSS)."""
-    promoters: dict[str, str] = {}
-    contig_len = len(contig_rec.seq)
-
-    for cds in cds_list:
-        if cds.strand == 1:
-            p_start = max(0, cds.start - upstream)
-            p_end = min(contig_len, cds.start + downstream)
-            seq_slice = contig_rec.seq[p_start:p_end]
-        else:
-            p_start = max(0, cds.end - downstream)
-            p_end = min(contig_len, cds.end + upstream)
-            seq_slice = contig_rec.seq[p_start:p_end].reverse_complement()
-        promoters[cds.locus_tag] = str(seq_slice)
-
-    return promoters
-
-
-def run_cassis_motif_boundary(
-    anchor: ICSAnchorHit,
-    flanking_cds: list[CDSAnnotation],
-    contig_rec: SeqRecord,
-    work_dir: Path,
-) -> tuple[str, str, str]:
-    """Attempt MEME and FIMO de novo motif boundary prediction on flanking promoters.
-
-    Returns (start_gene_locus, end_gene_locus, method_name).
-    Falls back to syntenic boundary heuristic if MEME/FIMO are missing or yield 0 islands.
-    """
-    meme_bin = shutil.which("meme")
-    fimo_bin = shutil.which("fimo")
-
-    if not meme_bin or not fimo_bin:
-        return predict_syntenic_boundary(anchor, flanking_cds)
-
-    promoters = extract_promoter_sequences(flanking_cds, contig_rec)
-    anchor_tag = anchor.cds.locus_tag
-    anchor_idx = next(
-        (i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), -1
-    )
-    if anchor_idx == -1 or len(flanking_cds) < 3:
-        return predict_syntenic_boundary(anchor, flanking_cds)
-
-    run_dir = work_dir / f"meme_{anchor_tag}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    promoters_fasta = run_dir / "promoters.fasta"
-
-    with open(promoters_fasta, "w", encoding="utf-8") as fh:
-        fh.writelines(f">{tag}\n{pseq}\n" for tag, pseq in promoters.items())
-
-    meme_out = run_dir / "meme_out"
-    meme_cmd = [
-        meme_bin,
-        str(promoters_fasta),
-        "-oc",
-        str(meme_out),
-        "-dna",
-        "-nostatus",
-        "-mod",
-        "anr",
-        "-nmotifs",
-        "1",
-        "-minw",
-        "6",
-        "-maxw",
-        "12",
-        "-revcomp",
-        "-evt",
-        "1.0e+005",
-    ]
-
-    try:
-        subprocess.run(meme_cmd, check=True, capture_output=True, timeout=60)
-        meme_xml = meme_out / "meme.xml"
-        if not meme_xml.is_file() or meme_xml.stat().st_size == 0:
-            return predict_syntenic_boundary(anchor, flanking_cds)
-
-        fimo_out = run_dir / "fimo_out"
-        fimo_cmd = [
-            fimo_bin,
-            "-thresh",
-            "0.00006",
-            "-oc",
-            str(fimo_out),
-            str(meme_xml),
-            str(promoters_fasta),
-        ]
-        subprocess.run(fimo_cmd, check=True, capture_output=True, timeout=60)
-        fimo_tsv = fimo_out / "fimo.tsv"
-
-        hit_promoters: set[str] = set()
-        if fimo_tsv.is_file():
-            with open(fimo_tsv, encoding="utf-8") as fh:
-                for line in fh:
-                    if line.startswith("#") or not line.strip():
-                        continue
-                    cols = line.strip().split("\t")
-                    if len(cols) >= 3:
-                        hit_promoters.add(cols[2].strip())
-
-        left_idx = anchor_idx
-        gap = 0
-        for i in range(anchor_idx - 1, -1, -1):
-            tag = flanking_cds[i].locus_tag
-            if tag in hit_promoters:
-                left_idx = i
-                gap = 0
-            else:
-                gap += 1
-                if gap > DEFAULT_MAX_GAP_LENGTH:
-                    break
-
-        right_idx = anchor_idx
-        gap = 0
-        for i in range(anchor_idx + 1, len(flanking_cds)):
-            tag = flanking_cds[i].locus_tag
-            if tag in hit_promoters:
-                right_idx = i
-                gap = 0
-            else:
-                gap += 1
-                if gap > DEFAULT_MAX_GAP_LENGTH:
-                    break
-
-        start_gene = flanking_cds[left_idx].locus_tag
-        end_gene = flanking_cds[right_idx].locus_tag
-        return start_gene, end_gene, "cassis_motif"
-
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return predict_syntenic_boundary(anchor, flanking_cds)
-
-
-def predict_syntenic_boundary(
-    anchor: ICSAnchorHit,
-    flanking_cds: list[CDSAnnotation],
-    max_genes: int = 6,
-    max_intergenic_gap: int = 8000,
-) -> tuple[str, str, str]:
-    """Pure-Python syntenic heuristic boundary predictor.
-
-    Extends cluster boundaries from the anchor gene while intergenic spacing
-    remains within typical fungal BGC thresholds (default: max 6 genes each side, max gap 8 kb).
-    """
-    anchor_tag = anchor.cds.locus_tag
-    anchor_idx = next(
-        (i for i, c in enumerate(flanking_cds) if c.locus_tag == anchor_tag), 0
-    )
-
-    left_idx = anchor_idx
-    for i in range(anchor_idx - 1, max(-1, anchor_idx - max_genes - 1), -1):
-        prev_cds = flanking_cds[i + 1]
-        curr_cds = flanking_cds[i]
-        gap = prev_cds.start - curr_cds.end
-        if gap > max_intergenic_gap:
-            break
-        left_idx = i
-
-    right_idx = anchor_idx
-    for i in range(anchor_idx + 1, min(len(flanking_cds), anchor_idx + max_genes + 1)):
-        prev_cds = flanking_cds[i - 1]
-        curr_cds = flanking_cds[i]
-        gap = curr_cds.start - prev_cds.end
-        if gap > max_intergenic_gap:
-            break
-        right_idx = i
-
-    start_gene = flanking_cds[left_idx].locus_tag
-    end_gene = flanking_cds[right_idx].locus_tag
-    return start_gene, end_gene, "synteny_heuristic"
-
-
 def predict_ics_clusters(
     genome_data: GenomeData,
     hits: list[ICSAnchorHit],
-    output_dir: Path,
 ) -> list[PredictedCluster]:
-    """Form cluster boundaries around each ICS anchor gene hit."""
+    """Emit one single-gene locus per PF05141 anchor hit.
+
+    No cluster boundary is computed: the locus spans the anchor CDS only and carries
+    ``boundary_method = BOUNDARY_NOT_COMPUTED``. Upstream delimits each anchor with CASSIS;
+    that wrapper is docs/remediation/tasks/T36.
+    """
     clusters: list[PredictedCluster] = []
     seen_anchors: set[str] = set()
-    cluster_counter = 1
+    method = anchor_method_label()
 
     for hit in hits:
         anchor_tag = hit.cds.locus_tag
@@ -751,66 +631,43 @@ def predict_ics_clusters(
         seen_anchors.add(anchor_tag)
 
         contig_id = hit.cds.contig_id
-        contig_cds = genome_data.cds_by_contig.get(contig_id, [])
-        contig_rec = genome_data.records.get(contig_id)
-        if not contig_cds or not contig_rec:
+        if contig_id not in genome_data.records:
             continue
 
-        anchor_idx = next(
-            (i for i, c in enumerate(contig_cds) if c.locus_tag == anchor_tag), -1
-        )
-        if anchor_idx == -1:
-            continue
-
-        start_scan = max(0, anchor_idx - DEFAULT_FLANKING_GENES)
-        end_scan = min(len(contig_cds), anchor_idx + DEFAULT_FLANKING_GENES + 1)
-        candidate_cds = contig_cds[start_scan:end_scan]
-
-        work_dir = output_dir / "_temp_work"
-        start_gene, end_gene, method = run_cassis_motif_boundary(
-            hit,
-            candidate_cds,
-            contig_rec,
-            work_dir=work_dir,
-        )
-
-        cluster_cds_sub: list[CDSAnnotation] = []
-        in_cluster = False
-        for cds in contig_cds:
-            if cds.locus_tag == start_gene:
-                in_cluster = True
-            if in_cluster:
-                cluster_cds_sub.append(cds)
-            if cds.locus_tag == end_gene:
-                break
-
-        if not cluster_cds_sub:
-            cluster_cds_sub = [hit.cds]
-
-        c_start = min(c.start for c in cluster_cds_sub)
-        c_end = max(c.end for c in cluster_cds_sub)
-
-        cluster_id = f"ics_cluster_{cluster_counter:02d}"
         clusters.append(
             PredictedCluster(
-                cluster_id=cluster_id,
+                cluster_id=f"ics_cluster_{len(clusters) + 1:02d}",
                 anchor=hit,
                 contig_id=contig_id,
-                cluster_start=c_start,
-                cluster_end=c_end,
-                start_gene=start_gene,
-                end_gene=end_gene,
+                cluster_start=hit.cds.start,
+                cluster_end=hit.cds.end,
+                start_gene=anchor_tag,
+                end_gene=anchor_tag,
                 method=method,
-                genes=cluster_cds_sub,
+                boundary_method=BOUNDARY_NOT_COMPUTED,
+                genes=[hit.cds],
             )
         )
-        cluster_counter += 1
-
-    temp_work = output_dir / "_temp_work"
-    if temp_work.is_dir():
-        shutil.rmtree(temp_work, ignore_errors=True)
 
     return clusters
+
+
+def annotated_biosynthetic_pfams(
+    cds: CDSAnnotation, biosynthetic_pfams: set[str]
+) -> list[str]:
+    """Pfam accessions in the CDS's input annotation that upstream lists as biosynthetic.
+
+    Reads ``PFxxxxx`` tokens out of the feature qualifiers (``db_xref``, ``inference``,
+    ``sec_met_domain``, ...) and intersects them with ``pfam_biosynthetic.txt``. No Pfam
+    search is run here and nothing is inferred from product names.
+    """
+    if not biosynthetic_pfams or cds.feature is None:
+        return []
+    tokens: set[str] = set()
+    for vals in cds.feature.qualifiers.values():
+        for val in vals if isinstance(vals, (list, tuple)) else [vals]:
+            tokens.update(_PFAM_ACCESSION_RE.findall(str(val)))
+    return sorted(tokens & biosynthetic_pfams)
 
 
 def export_cluster_artifacts(
@@ -833,12 +690,15 @@ def export_cluster_artifacts(
             cluster_slice_seq,
             id=record_id,
             name=cluster.cluster_id[:16],
-            description=f"{genome_data.sample_name} ICS BGC ({cluster.cluster_id}) around anchor {cluster.anchor.cds.locus_tag}",
+            description=(
+                f"{genome_data.sample_name} ICS anchor locus {cluster.cluster_id} "
+                f"({cluster.anchor.cds.locus_tag}); boundary_method={cluster.boundary_method}"
+            ),
         )
         cluster_gbk_rec.annotations["molecule_type"] = "DNA"
         cluster_gbk_rec.annotations["topology"] = "linear"
         cluster_gbk_rec.annotations["source"] = (
-            "FunSuite-BGC-NP icsbgc (Nicholas et al., 2023)"
+            "FunSuite-BGC-NP icsbgc (Fungal_ICSBGCs; Nickles et al., 2023, doi:10.1093/nar/gkad573)"
         )
         cluster_gbk_rec.annotations["organism"] = genome_data.sample_name
 
@@ -860,6 +720,8 @@ def export_cluster_artifacts(
                 "region_number": [str(cluster.cluster_id)],
                 "tool": ["icsbgc"],
                 "rules": [f"isocyanide:{PF05141_ACCESSION}"],
+                "anchor_method": [cluster.method],
+                "boundary_method": [cluster.boundary_method],
             },
         )
         cluster_gbk_rec.features.append(region_feat)
@@ -896,38 +758,12 @@ def export_cluster_artifacts(
                 ]
                 cds_quals["product"] = ["isocyanide synthase"]
             else:
-                prod_lower = cds.product.lower()
-                is_biosyn = any(
-                    kw in prod_lower
-                    for kw in [
-                        "synthase",
-                        "synthetase",
-                        "transferase",
-                        "oxygenase",
-                        "p450",
-                        "cytochrome",
-                        "methyltransferase",
-                        "reductase",
-                        "dehydrogenase",
-                        "hydrolase",
-                        "cyclase",
-                    ]
-                )
-                if not is_biosyn and biosynthetic_pfams and cds.feature:
-                    feat_quals_str = " ".join(
-                        str(v)
-                        for vals in cds.feature.qualifiers.values()
-                        for v in (vals if isinstance(vals, (list, tuple)) else [vals])
-                    )
-                    for pfam_acc in biosynthetic_pfams:
-                        if pfam_acc in feat_quals_str:
-                            is_biosyn = True
-                            break
-
-                if is_biosyn:
+                biosyn_hits = annotated_biosynthetic_pfams(cds, biosynthetic_pfams)
+                if biosyn_hits:
                     cds_quals["gene_kind"] = ["biosynthetic"]
                     cds_quals["gene_functions"] = [
-                        "biosynthetic-additional (rule-based-clusters)"
+                        "biosynthetic-additional (pfam_biosynthetic.txt) "
+                        + ",".join(biosyn_hits)
                     ]
 
             cds_feat = SeqFeature(loc, type="CDS", qualifiers=cds_quals)
@@ -981,34 +817,18 @@ def export_cluster_artifacts(
                 "anchor_protein_id": cluster.anchor.cds.protein_id,
                 "anchor_score": cluster.anchor.score,
                 "anchor_evalue": cluster.anchor.evalue,
+                "anchor_method": cluster.method,
                 "boundary_start_gene": cluster.start_gene,
                 "boundary_end_gene": cluster.end_gene,
-                "prediction_method": cluster.method,
+                "boundary_method": cluster.boundary_method,
                 "gene_count": len(cluster.genes),
                 "gbk_file": gbk_out.name,
             }
         )
 
     tsv_out = output_dir / f"{genome_data.sample_name}_ics_summary.tsv"
-    fieldnames = [
-        "sample",
-        "cluster_id",
-        "contig",
-        "start",
-        "end",
-        "length_bp",
-        "anchor_locus_tag",
-        "anchor_protein_id",
-        "anchor_score",
-        "anchor_evalue",
-        "boundary_start_gene",
-        "boundary_end_gene",
-        "prediction_method",
-        "gene_count",
-        "gbk_file",
-    ]
     with open(tsv_out, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+        writer = csv.DictWriter(fh, fieldnames=list(SUMMARY_FIELDNAMES), delimiter="\t")
         writer.writeheader()
         writer.writerows(summary_rows)
     generated_files.append(tsv_out)
@@ -1050,8 +870,9 @@ def run_icsbgc(
     1. Checks if complete results already exist and reuses them if available.
     2. Performs pre-flight verification (zero network downloads).
     3. Parses genome contigs and annotations.
-    4. Detects PF05141 isocyanide synthase core enzymes.
-    5. Predicts promoter-motif / syntenic cluster boundaries.
+    4. Detects PF05141 isocyanide synthase anchor genes (pyhmmer).
+    5. Emits each anchor as a single-gene locus. Cluster boundaries are NOT computed
+       (``boundary_method = not_computed``) until the real CASSIS wrapper lands (T36).
     6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
@@ -1107,9 +928,16 @@ def run_icsbgc(
     )
 
     if not hits:
+        # Header-only summary TSV and an empty JSON list.
+        export_cluster_artifacts(
+            clusters=[],
+            genome_data=genome_data,
+            output_dir=sample_out,
+            biosynthetic_pfams=biosyn_set,
+        )
         if reporter and log_file:
             reporter.progress(
-                "0 isocyanide synthase (ICS) BGCs detected",
+                "0 isocyanide synthase (ICS) anchor genes detected",
                 log_file=log_file,
             )
             if own_tool_lifecycle:
@@ -1120,14 +948,6 @@ def run_icsbgc(
                     display_name,
                     details=str(sample_out),
                 )
-        tsv_out = sample_out / f"{sample_name}_ics_summary.tsv"
-        with open(tsv_out, "w", encoding="utf-8") as fh:
-            fh.write(
-                "sample\tcluster_id\tcontig\tstart\tend\tlength_bp\tanchor_locus_tag\tanchor_protein_id\tanchor_score\tanchor_evalue\tboundary_start_gene\tboundary_end_gene\tprediction_method\tgene_count\tgbk_file\n"
-            )
-        json_out = sample_out / f"{sample_name}_ics_summary.json"
-        with open(json_out, "w", encoding="utf-8") as fh:
-            json.dump([], fh, indent=2)
         return sample_out
 
     if reporter and log_file:
@@ -1138,11 +958,12 @@ def run_icsbgc(
                 f"contig={h.cds.contig_id}, score={h.score:.1f}, evalue={h.evalue:.2e}",
             )
         reporter.progress(
-            f"Detected {len(hits)} candidate ICS anchor enzyme(s). Predicting cluster boundaries...",
+            f"Detected {len(hits)} ICS anchor gene(s); emitting single-gene loci "
+            f"(cluster boundaries not computed: boundary_method={BOUNDARY_NOT_COMPUTED})",
             log_file=log_file,
         )
 
-    clusters = predict_ics_clusters(genome_data, hits=hits, output_dir=sample_out)
+    clusters = predict_ics_clusters(genome_data, hits=hits)
 
     export_cluster_artifacts(
         clusters=clusters,
@@ -1155,11 +976,13 @@ def run_icsbgc(
         for c in clusters:
             reporter.record(
                 log_file,
-                f"ICS cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
-                f"method={c.method}, genes={len(c.cds_features)}",
+                f"ICS locus: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
+                f"anchor_method={c.method}, boundary_method={c.boundary_method}, "
+                f"genes={len(c.cds_features)}",
             )
         reporter.progress(
-            f"ICS-BGC: successfully generated {len(clusters)} ICS BGC cluster artifact(s)",
+            f"ICS-BGC: exported {len(clusters)} anchor locus artifact(s); "
+            "cluster boundaries are not computed until the real CASSIS wrapper lands (T36)",
             log_file=log_file,
         )
         reporter.progress(
@@ -1179,12 +1002,15 @@ def run_icsbgc(
 
 
 class ICSBGCTool(BaseTool):
-    """Step 1 tool wrapper for promoter-motif-based isocyanide synthase (ICS) BGC discovery."""
+    """Step 1 tool wrapper: PF05141 anchor-gene scan for isocyanide synthase (ICS) BGCs."""
 
     name = "icsbgc"
     step = 1
     step_name = "BGC Identification"
-    description = "Promoter-motif-based BGC mining purpose-built for isocyanide synthases (PF05141)"
+    description = (
+        "Anchor-gene scan for isocyanide synthases (PF05141, pyhmmer); cluster boundaries "
+        "are not computed until the real CASSIS wrapper lands"
+    )
 
     def check_dependencies(self) -> bool:
         missing = verify_icsbgc_dependencies()

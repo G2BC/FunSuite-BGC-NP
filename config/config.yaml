@@ -71,6 +71,9 @@ funbgcex:
   mem_mb: 8000
   time_min: 120
 
+# icsbgc runs only the PF05141 anchor scan (pyhmmer E-value threshold `evalue`). Cluster
+# boundaries are not computed (every locus is the anchor gene, boundary_method =
+# not_computed) until the real CASSIS wrapper lands (docs/remediation/tasks/T36).
 icsbgc:
   evalue: 1.0e-4
   threads: 2

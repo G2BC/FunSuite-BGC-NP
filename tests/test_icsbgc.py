@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,23 +11,28 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+import funsuite_bgc_np.icsbgc as icsbgc_module
 from funsuite_bgc_np.base import registry
+from funsuite_bgc_np.consolidation.models import METHOD_LABEL_PATTERN
+from funsuite_bgc_np.consolidation.parsers.icsbgc import ICSBGCParser
 from funsuite_bgc_np.icsbgc import (
+    BOUNDARY_NOT_COMPUTED,
+    SUMMARY_FIELDNAMES,
     CDSAnnotation,
     GenomeData,
     ICSAnchorHit,
     ICSBGCTool,
     PredictedCluster,
+    anchor_method_label,
+    annotated_biosynthetic_pfams,
     check_icsbgc_assets,
     export_cluster_artifacts,
-    extract_promoter_sequences,
     icsbgc_assets_dir,
     is_icsbgc_complete,
     load_biosynthetic_pfams,
     parse_genome_inputs,
-    predict_syntenic_boundary,
+    predict_ics_clusters,
     prepare_icsbgc,
-    run_cassis_motif_boundary,
     run_icsbgc,
     verify_icsbgc_dependencies,
 )
@@ -184,117 +190,103 @@ def test_parse_genome_inputs_missing_raises(tmp_path: Path) -> None:
         parse_genome_inputs(empty_dir)
 
 
-def test_extract_promoter_sequences() -> None:
-    seq_str = "A" * 1500 + "ATGCCC" + "G" * 1500
-    rec = SeqRecord(Seq(seq_str), id="contig_1")
-    cds_fwd = CDSAnnotation(
+def _cds(
+    locus_tag: str,
+    start: int,
+    end: int,
+    product: str = "hypothetical protein",
+    feature: SeqFeature | None = None,
+) -> CDSAnnotation:
+    return CDSAnnotation(
         contig_id="contig_1",
-        locus_tag="cds_fwd",
-        protein_id="p1",
-        gene_name="g1",
-        product="test",
-        start=1500,
-        end=1506,
+        locus_tag=locus_tag,
+        protein_id=f"prot_{locus_tag}",
+        gene_name=locus_tag,
+        product=product,
+        start=start,
+        end=end,
         strand=1,
-        protein_seq="MP",
-        feature=SeqFeature(),
-    )
-    cds_rev = CDSAnnotation(
-        contig_id="contig_1",
-        locus_tag="cds_rev",
-        protein_id="p2",
-        gene_name="g2",
-        product="test",
-        start=1500,
-        end=1506,
-        strand=-1,
-        protein_seq="MP",
-        feature=SeqFeature(),
+        protein_seq="M",
+        feature=SeqFeature() if feature is None else feature,
     )
 
-    promoters = extract_promoter_sequences(
-        [cds_fwd, cds_rev], contig_rec=rec, upstream=500, downstream=10
-    )
-    assert "cds_fwd" in promoters
-    assert "cds_rev" in promoters
-    assert len(promoters["cds_fwd"]) == 510
-    assert len(promoters["cds_rev"]) == 510
+
+def test_anchor_method_label_is_a_valid_upstream_label() -> None:
+    label = anchor_method_label()
+    assert label.startswith("upstream:pyhmmer-PF05141@")
+    assert METHOD_LABEL_PATTERN.match(label)
 
 
-def test_predict_syntenic_boundary() -> None:
-    cds_list: list[CDSAnnotation] = []
-    # Create 5 genes: g0, g1, anchor(g2), g3, g4
-    # Make gap between g3 and g4 large (10,000 bp)
-    coords = [
-        ("g0", 1000, 2000),
-        ("g1", 3000, 4000),
-        ("g2", 5000, 6000),  # Anchor
-        ("g3", 7000, 8000),
-        ("g4", 19000, 20000),  # 11,000 bp gap > 8,000
+def test_predict_ics_clusters_emits_single_gene_loci(tmp_path: Path) -> None:
+    genome_dir = tmp_path / "genome"
+    genome_dir.mkdir()
+    with open(genome_dir / "genome.gbk", "w", encoding="utf-8") as fh:
+        SeqIO.write(_make_dummy_genbank_record(), fh, "genbank")
+    gdata = parse_genome_inputs(genome_dir)
+    anchor = gdata.all_cds[1]
+    assert anchor.locus_tag == "gene2"
+
+    # A duplicate hit on the same locus tag collapses into one locus.
+    hits = [
+        ICSAnchorHit(cds=anchor, score=250.0, evalue=1e-50),
+        ICSAnchorHit(cds=anchor, score=250.0, evalue=1e-50),
     ]
-    for tag, start, end in coords:
-        cds_list.append(
-            CDSAnnotation(
-                contig_id="c1",
-                locus_tag=tag,
-                protein_id=tag,
-                gene_name=tag,
-                product="dummy",
-                start=start,
-                end=end,
-                strand=1,
-                protein_seq="M",
-                feature=SeqFeature(),
-            )
-        )
+    clusters = predict_ics_clusters(gdata, hits)
 
-    anchor_hit = ICSAnchorHit(cds=cds_list[2], score=250.0, evalue=1e-50)
-    start_gene, end_gene, method = predict_syntenic_boundary(
-        anchor_hit, cds_list, max_genes=6, max_intergenic_gap=8000
+    assert len(clusters) == 1
+    locus = clusters[0]
+    assert locus.cluster_id == "ics_cluster_01"
+    # The locus is the anchor CDS alone: no flanking gene, no invented boundary.
+    assert (locus.cluster_start, locus.cluster_end) == (anchor.start, anchor.end) == (3000, 5000)
+    assert locus.start_gene == locus.end_gene == "gene2"
+    assert locus.genes == [anchor]
+    assert locus.method == anchor_method_label()
+    assert locus.boundary_method == BOUNDARY_NOT_COMPUTED == "not_computed"
+
+
+def test_predict_ics_clusters_skips_hits_on_unknown_contigs() -> None:
+    rec = SeqRecord(Seq("A" * 100), id="contig_1")
+    gdata = GenomeData("s", {"contig_1": rec}, {"contig_1": []}, [])
+    orphan = CDSAnnotation("missing_contig", "gX", "pX", "gX", "p", 0, 10, 1, "M", SeqFeature())
+    assert predict_ics_clusters(gdata, [ICSAnchorHit(cds=orphan, score=1.0, evalue=1e-9)]) == []
+
+
+def test_boundary_heuristics_are_gone() -> None:
+    """T19: no cluster boundary is invented; the MEME/FIMO branch and synteny heuristic are gone."""
+    for name in (
+        "predict_syntenic_boundary",
+        "run_cassis_motif_boundary",
+        "extract_promoter_sequences",
+        "DEFAULT_FLANKING_GENES",
+        "DEFAULT_MAX_GAP_LENGTH",
+    ):
+        assert not hasattr(icsbgc_module, name), name
+    source = Path(icsbgc_module.__file__).read_text(encoding="utf-8")
+    for token in ("synteny_heuristic", "cassis_motif", "max_intergenic_gap", "gkad513", "Nicholas"):
+        assert token not in source, token
+    assert "10.1093/nar/gkad573" in source
+
+
+def test_annotated_biosynthetic_pfams_uses_pfam_hits_not_product_names() -> None:
+    biosyn = {"PF00501", "PF05141"}
+    flagged = _cds(
+        "g1",
+        0,
+        10,
+        feature=SeqFeature(
+            qualifiers={
+                "db_xref": ["PFAM:PF00501.30", "InterPro:IPR000873"],
+                "inference": ["protein motif:Pfam:PF00109"],  # not in the list
+            }
+        ),
     )
+    by_name_only = _cds("g2", 0, 10, product="polyketide synthase")
+    no_feature = CDSAnnotation("c", "g3", "p", "g3", "p450", 0, 10, 1, "M", None)
 
-    assert start_gene == "g0"
-    assert end_gene == "g3"  # Stopped before g4 due to large gap
-    assert method == "synteny_heuristic"
-
-
-def test_run_cassis_motif_boundary_fallback() -> None:
-    cds_list: list[CDSAnnotation] = [
-        CDSAnnotation(
-            contig_id="c1",
-            locus_tag="g1",
-            protein_id="p1",
-            gene_name="g1",
-            product="dummy",
-            start=1000,
-            end=2000,
-            strand=1,
-            protein_seq="M",
-            feature=SeqFeature(),
-        ),
-        CDSAnnotation(
-            contig_id="c1",
-            locus_tag="g2",
-            protein_id="p2",
-            gene_name="g2",
-            product="dummy",
-            start=3000,
-            end=4000,
-            strand=1,
-            protein_seq="M",
-            feature=SeqFeature(),
-        ),
-    ]
-    anchor = ICSAnchorHit(cds=cds_list[0], score=100.0, evalue=1e-20)
-    rec = SeqRecord(Seq("A" * 5000), id="c1")
-
-    # When meme/fimo binaries do not exist
-    with patch("shutil.which", return_value=None):
-        start_gene, _end_gene, method = run_cassis_motif_boundary(
-            anchor, cds_list, rec, work_dir=Path("/tmp")
-        )
-        assert start_gene == "g1"
-        assert method == "synteny_heuristic"
+    assert annotated_biosynthetic_pfams(flagged, biosyn) == ["PF00501"]
+    assert annotated_biosynthetic_pfams(by_name_only, biosyn) == []
+    assert annotated_biosynthetic_pfams(no_feature, biosyn) == []
+    assert annotated_biosynthetic_pfams(flagged, set()) == []
 
 
 def test_export_cluster_artifacts(tmp_path: Path) -> None:
@@ -314,7 +306,7 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
                     2000,
                     1,
                     "M" * 50,
-                    SeqFeature(),
+                    SeqFeature(qualifiers={"db_xref": ["PFAM:PF00501.30"]}),
                 ),
                 CDSAnnotation(
                     "contig_1",
@@ -355,7 +347,8 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
         cluster_end=8000,
         start_gene="gene1",
         end_gene="gene3",
-        method="cassis_motif",
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
         genes=gdata.all_cds,
     )
 
@@ -366,7 +359,7 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
         clusters=[cluster],
         genome_data=gdata,
         output_dir=out_dir,
-        biosynthetic_pfams={"PF05141"},
+        biosynthetic_pfams={"PF05141", "PF00501"},
     )
     assert len(exported) == 5
 
@@ -396,6 +389,18 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     assert anchor_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
     assert "PF05141" in anchor_cds.qualifiers.get("gene_functions", [""])[0]
 
+    # Other genes are flagged from Pfam hits in the annotation only, never from names
+    gene1_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene1"])
+    assert gene1_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
+    assert gene1_cds.qualifiers["gene_functions"] == [
+        "biosynthetic-additional (pfam_biosynthetic.txt) PF00501"
+    ]
+    gene3_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene3"])
+    assert "gene_kind" not in gene3_cds.qualifiers  # "methyltransferase" product, no Pfam hit
+    region = next(f for f in gbk_record.features if f.type == "region")
+    assert region.qualifiers["boundary_method"] == [BOUNDARY_NOT_COMPUTED]
+    assert region.qualifiers["anchor_method"] == [anchor_method_label()]
+
     # Validate TSV summary
     with open(tsv_file, encoding="utf-8") as fh:
         reader = csv.DictReader(fh, delimiter="\t")
@@ -403,7 +408,10 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
         assert len(rows) == 1
         assert rows[0]["cluster_id"] == "ics_cluster_1"
         assert rows[0]["anchor_locus_tag"] == "gene2"
-        assert rows[0]["prediction_method"] == "cassis_motif"
+        assert list(reader.fieldnames or []) == list(SUMMARY_FIELDNAMES)
+        assert "prediction_method" not in rows[0]
+        assert rows[0]["anchor_method"] == anchor_method_label()
+        assert rows[0]["boundary_method"] == "not_computed"
 
 
 def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
@@ -500,6 +508,10 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
         assert len(rows) >= 1
         anchor_tags = [r["anchor_locus_tag"] for r in rows]
         assert "AFUA_5G02660" in anchor_tags
+        for row in rows:
+            assert row["boundary_method"] == "not_computed"
+            assert row["boundary_start_gene"] == row["boundary_end_gene"] == row["anchor_locus_tag"]
+            assert row["gene_count"] == "1"
 
         # Verify cluster GenBank exists for each
         for row in rows:
@@ -533,7 +545,8 @@ def test_predicted_cluster_compatibility_properties() -> None:
         cluster_end=5000,
         start_gene="L1",
         end_gene="L1",
-        method="heuristic",
+        method=anchor_method_label(),
+        boundary_method=BOUNDARY_NOT_COMPUTED,
         genes=[cds],
     )
 
@@ -541,3 +554,80 @@ def test_predicted_cluster_compatibility_properties() -> None:
     assert cluster.start == 100
     assert cluster.end == 5000
     assert cluster.cds_features == [cds]
+
+
+def test_run_icsbgc_writes_single_gene_loci(tmp_path: Path) -> None:
+    genome_dir = tmp_path / "dummy_genome"
+    genome_dir.mkdir()
+    with open(genome_dir / "genome.gbk", "w", encoding="utf-8") as fh:
+        SeqIO.write(_make_dummy_genbank_record(), fh, "genbank")
+
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        anchor = next(c for c in genome_data.all_cds if c.locus_tag == "gene2")
+        return [ICSAnchorHit(cds=anchor, score=300.0, evalue=1e-60)]
+
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc"),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results")
+
+    with open(res / "dummy_genome_ics_summary.tsv", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["anchor_locus_tag"] == "gene2"
+    assert row["anchor_method"] == anchor_method_label()
+    assert row["boundary_start_gene"] == row["boundary_end_gene"] == "gene2"
+    assert row["boundary_method"] == "not_computed"
+    assert (row["start"], row["end"], row["length_bp"], row["gene_count"]) == (
+        "3000",
+        "5000",
+        "2000",
+        "1",
+    )
+    with open(res / "dummy_genome_ics_summary.json", encoding="utf-8") as fh:
+        json_rows = json.load(fh)
+    assert [r["boundary_method"] for r in json_rows] == ["not_computed"]
+
+    rec = SeqIO.read(res / row["gbk_file"], "genbank")
+    assert len(rec.seq) == 2000
+    cds_feats = [f for f in rec.features if f.type == "CDS"]
+    assert len(cds_feats) == 1
+    assert cds_feats[0].qualifiers["locus_tag"] == ["gene2"]
+    assert "gkad573" in rec.annotations["source"]
+    assert not (res / "_temp_work").exists()
+
+
+def test_consolidation_parser_reads_anchor_locus(tmp_path: Path) -> None:
+    tool_dir = tmp_path / "icsbgc"
+    tool_dir.mkdir()
+    (tool_dir / "s_ics_summary.json").write_text(
+        json.dumps(
+            [
+                {
+                    "sample": "s",
+                    "cluster_id": "ics_cluster_01",
+                    "contig": "contig_1",
+                    "start": 3000,
+                    "end": 5000,
+                    "anchor_locus_tag": "gene2",
+                    "anchor_score": 300.0,
+                    "anchor_evalue": 1e-60,
+                    "anchor_method": "upstream:pyhmmer-PF05141@0.0.0",
+                    "boundary_start_gene": "gene2",
+                    "boundary_end_gene": "gene2",
+                    "boundary_method": "not_computed",
+                    "gene_count": 1,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    raw = ICSBGCParser().parse(tool_dir, "s")
+    assert len(raw) == 1
+    assert raw[0].core_genes == ["gene2"]
+    assert raw[0].all_genes == ["gene2"]  # anchor == both boundary genes, listed once
+    assert raw[0].metadata["anchor_method"] == "upstream:pyhmmer-PF05141@0.0.0"
+    assert raw[0].metadata["boundary_method"] == "not_computed"
+    assert "prediction_method" not in raw[0].metadata

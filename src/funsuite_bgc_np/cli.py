@@ -499,7 +499,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
-        help="Step 1: identify isocyanide synthase (ICS) BGCs via promoter motifs & syntenic architectures.",
+        help=(
+            "Step 1: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer). "
+            "Cluster boundaries are not computed until the real CASSIS wrapper lands."
+        ),
     )
     icsbgc_parser.add_argument(
         "genome_folder",
