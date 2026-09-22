@@ -105,7 +105,7 @@ FunSuite-BGC-NP/
 │       ├── mibig_blast.py             # antiSMASH KnownClusterBlast MIBiG similarity scoring
 │       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
 │       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR, RAIChU)
-│       ├── step3_chemical_classifier.py # Step 3: Chemical Classifier (ClassyFire, NPClassifier, MIBiG)
+│       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, MIBiG-hit class and rule-based class labels
 │       └── step4_bioactivity_properties.py # Step 4: Bioactivity & Properties (ADMET, QED, Propensities)
 ├── tests/
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
@@ -140,7 +140,7 @@ Development with AI coding assistants is configured in the repository:
 | --- | --- | --- | --- |
 | **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
-| **Step 3 - Chemical Classification** | Classify chemical structures into hierarchical taxonomies (ClassyFire, NPClassifier, MIBiG secondary metabolite categories) from predicted SMILES and chemical scaffolds, and predict biosynthetic classes with BGC-MAC deep learning attention ensemble. | • **ClassyFire Taxonomy** (Kingdom, Superclass, Class, Subclass)<br>• **NPClassifier Ontology** (Pathways, Superclasses, Classes)<br>• **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG Ontology Mapping** (Polyketide, NRP, Terpene, Alkaloid, Saccharide) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
+| **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from Step 1 KnownClusterBlast top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
 Each tool is **optional and isolated**:
@@ -506,7 +506,7 @@ npm run build   # Production bundle compile
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
   1. **Step 1: BGC Mining** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar.
   2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
-  3. **Step 3: Chemotaxonomy** (`#/step3`): ChemOnt / ClassyFire taxonomic hierarchy, NPClassifier pathway distributions, and BGC-MAC multi-attention 6-class ensemble.
+  3. **Step 3: Chemotaxonomy** (`#/step3`): BGC-MAC multi-attention 6-class ensemble plus MIBiG-hit and rule-based class labels; the ClassyFire/NPClassifier panels stay empty because those services are not wired.
   4. **Step 4: Bioactivity** (`#/step4`): Physicochemical metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5), Deep-PK organ cytotoxicity & clearance, and Riedling fungal bioactivity radar.
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
@@ -541,7 +541,7 @@ FunSuite-BGC-NP/
 │       │   └── ripp_precursors.json          # Fungal RiPP smORF precursor cleavage analyses
 │       ├── classification/                   # Step 3: Chemical Classification
 │       │   ├── step3_chemical_classifications.json  # Structured taxonomy report
-│       │   └── chemical_classification.tsv   # ClassyFire ChemOnt, NPClassifier, BGC-MAC scores
+│       │   └── chemical_classification.tsv   # BGC-MAC scores, MIBiG-hit and rule-based class, provenance
 │       └── bioactivity/                      # Step 4: Bioactivity & ADMET Properties
 │           ├── step4_bioactivity_properties.json    # Structured bioactivity report
 │           └── step4_bioactivity.tsv         # Physicochemical metrics, Deep-PK, Riedling radar
@@ -556,7 +556,7 @@ FunSuite-BGC-NP/
 
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), MASPR A-domain substrate specificity integration, and plugin architecture.
-- **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: Hierarchical natural product taxonomy integration (ClassyFire, NPClassifier, MIBiG secondary metabolite ontology) and structure classification.
+- **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: BGC-MAC biosynthetic class ensemble, MIBiG-hit class, the FunSuite rule-based class, and which taxonomy fields are deliberately left `not_computed`.
 - **[Step 4 Bioactivity & Properties Profiling](docs/step_04_bioactivity_and_properties.md)**: Physicochemical/ADMET property profiling (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity estimation across five therapeutic classes.
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
@@ -601,10 +601,10 @@ funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/fig
 funsuite structure results/GCA_014839625.1 --maspr-output path/to/maspr_predictions.tsv
 ```
 
-### Step 3: Chemical Classification (ClassyFire, NPClassifier & BGC-MAC)
+### Step 3: Chemical Classification (BGC-MAC, MIBiG-hit & rule-based class)
 
 ```bash
-# Classify chemical structures into ClassyFire, NPClassifier, MIBiG taxonomies, and BGC-MAC deep learning ensemble
+# BGC-MAC deep learning ensemble plus MIBiG-hit and FunSuite rule-based class labels (no ClassyFire/NPClassifier call)
 funsuite classify results/GCA_014839625.1
 
 # Skip BGC-MAC deep learning ensemble inference:
@@ -873,12 +873,11 @@ The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-
 
 ## Step 3 Tools: Chemical Classification
 
-### ClassyFire, NPClassifier Taxonomies & BGC-MAC Attention Ensemble
-Step 3 organizes predicted chemical structures into standardized natural product taxonomies and performs direct deep-learning biosynthetic classification:
-- **Taxonomies & Deep Learning**:
-  - `ClassyFire`: Kingdom, Superclass, Class, and Subclass hierarchies.
-  - `NPClassifier`: Natural product pathway, superclass, and class ontology.
-  - `MIBiG Ontology`: Standard secondary metabolite chemotype mapping (Polyketides, NRPs, Terpenes, etc.).
+### BGC-MAC Attention Ensemble, MIBiG-hit Class & Rule-Based Class
+Step 3 attaches three class labels per BGC. It does **not** call ClassyFire or NPClassifier: those schema fields are `null` and declared `not_computed` in `metadata.provenance` until real REST adapters exist.
+- **Labels**:
+  - `mibig_chemical_class`: chemical class copied from the Step 1 MIBiG top hit (`null` without a hit).
+  - `funsuite_rule_based_class`: FunSuite string rule over the consensus class (`NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene`, `Alkaloid`), labelled `method: funsuite-heuristic:class-rule`.
   - `BGC-MAC`: Multi-attention ensemble (*J. Chem. Inf. Model.* 2026) querying learned biosynthetic class embeddings against ESM-2 650M representations to predict calibrated probabilities across 6 primary classes (`NRP`, `Polyketide`, `Terpene`, `RiPP`, `Saccharide`, `Other`).
 - **Outputs**:
   - `step3_classification.json`: Enriched classification schema linked to BGC clusters, containing `bgc_mac_prediction` and `bgc_mac_probabilities`.
@@ -949,7 +948,7 @@ tools:
   step2:
     - structure     # Chemical Structure Prediction (Tractability Gate & MASPR)
   step3:
-    - classify      # Chemical Classification (ClassyFire, NPClassifier, MIBiG)
+    - classify      # Chemical Classification (BGC-MAC, MIBiG-hit and rule-based class)
   step4:
     - bioactivity   # Bioactivity and Properties (ADMET, QED, Propensities)
 

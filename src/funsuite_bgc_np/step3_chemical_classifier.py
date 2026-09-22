@@ -1,12 +1,19 @@
-"""Step 3: Chemical Classification — Natural Product Taxonomy & Scaffold Classification.
+"""Step 3: Chemical Classification.
 
-This module implements Step 3 of the FunSuite-BGC-NP pipeline.
-It ingests Step 2 predicted chemical structures (or Step 1 consolidated BGC databases),
-analyzes predicted monomers, scaffolds, and chemical classes, and classifies them into
-hierarchical chemical taxonomies:
-1. ClassyFire taxonomy (Kingdom, Superclass, Class, Subclass)
-2. NPClassifier taxonomy (Pathway, Superclass, Class)
-3. MIBiG Natural Product chemical classes & scaffold families
+Consumes the Step 2 predictions (``structures/step2_predictions.json``) or the Step 1
+consolidated report and writes one ``ChemicalClassification`` record per BGC:
+
+* ``bgc_mac_prediction`` / ``bgc_mac_probabilities``: BGC-MAC ensemble output when its
+  assets are installed (``funsuite setup``); ``None`` otherwise.
+* ``mibig_chemical_class``: copied verbatim from the Step 1 MIBiG top hit; ``None`` when the
+  BGC has no hit.
+* ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the Step 1 consensus
+  class into the MIBiG-style vocabulary (``NRP``, ``Polyketide``, ``Polyketide+NRP``,
+  ``Terpene``, ``Alkaloid``). It is labelled ``method: funsuite-heuristic:class-rule`` and is
+  not a chemical classification of a structure.
+* ``classyfire_*``, ``npclassifier_*``, ``scaffold_family`` and ``confidence``: always ``None``
+  and declared ``not_computed`` in ``metadata.provenance``. No external classification
+  service is called by this module; those fields stay empty until real REST adapters exist.
 """
 
 from __future__ import annotations
@@ -19,11 +26,16 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import (
+    METHOD_NOT_COMPUTED,
     ChemicalClassification,
     Step3ClassificationReport,
+    heuristic_method,
 )
 
 logger = logging.getLogger("funsuite.step3")
+
+#: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
+CLASS_RULE_METHOD = heuristic_method("class-rule")
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
@@ -44,8 +56,32 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
     return log
 
 
+def rule_based_class(consensus_class: str | None) -> str | None:
+    """Rewrite a Step 1 consensus class into the MIBiG-style biosynthetic class vocabulary.
+
+    This is a string rule over the antiSMASH-style consensus label only (``NRPS``,
+    ``T1PKS``, ``HR-PKS``, ``Hybrid PKS-NRPS``, ``Terpene``, ``Indole`` ...). It never looks at
+    monomers or SMILES, and it returns ``None`` for any class outside the five labels below
+    instead of echoing the input back as a "class".
+    """
+    c_class = (consensus_class or "").upper().strip()
+    if not c_class:
+        return None
+    if "NRPS" in c_class and "PKS" not in c_class:
+        return "NRP"
+    if "HYBRID" in c_class or ("PKS" in c_class and "NRPS" in c_class):
+        return "Polyketide+NRP"
+    if "PKS" in c_class or "POLYKETIDE" in c_class:
+        return "Polyketide"
+    if "TERPENE" in c_class:
+        return "Terpene"
+    if "INDOLE" in c_class or "ALKALOID" in c_class:
+        return "Alkaloid"
+    return None
+
+
 class Step3ChemicalClassifier:
-    """Step 3 orchestrator for chemical classification and natural product taxonomy."""
+    """Step 3 orchestrator: BGC-MAC class prediction plus MIBiG-hit and rule-based class labels."""
 
     def __init__(self, logger_instance: logging.Logger | None = None) -> None:
         self.logger = logger_instance or logger
@@ -62,183 +98,41 @@ class Step3ChemicalClassifier:
         bgc_mac_prediction: str | None = None,
         bgc_mac_probabilities: dict[str, float] | None = None,
     ) -> ChemicalClassification:
-        """Classify a single BGC into chemical taxonomy hierarchies.
+        """Build the Step 3 record for one BGC.
 
-        Utilizes consensus class, catalytic monomers, and RAIChU-synthesized 2D
-        chemical structures (including cyclic scaffolds) for precise taxonomy assignments.
-        Optionally integrates BGC-MAC attention-based biosynthetic class predictions.
+        Only three labels are ever filled in: the BGC-MAC prediction passed in by the
+        caller, the chemical class of the Step 1 MIBiG top hit, and
+        ``funsuite_rule_based_class`` from ``rule_based_class``. Every taxonomy field that
+        would need an external classification service is left ``None`` and declared
+        ``not_computed`` in ``metadata["provenance"]``.
         """
-        c_class = consensus_class.upper().strip()
         monomers = monomers or []
         is_cyclic = bool(cyclic_smiles) or (
             raichu_details is not None
             and raichu_details.get("cyclic_products_count", 0) > 0
         )
 
-        # Default classification variables
-        cf_kingdom = "Organic compounds"
-        cf_superclass: str | None = None
-        cf_class: str | None = None
-        cf_subclass: str | None = None
-
-        np_pathway: str | None = None
-        np_superclass: str | None = None
-        np_class: str | None = None
-
+        # Chemical class of the MIBiG top hit, when Step 1 found one. Never filled from a rule.
         mibig_chem_class: str | None = None
-        scaffold_family: str | None = None
-        confidence: float = 0.85
-
-        # Check MIBiG top hit if available
         if mibig_hit:
             raw_mibig_class = mibig_hit.get("product_class") or mibig_hit.get("class")
             if raw_mibig_class:
                 mibig_chem_class = str(raw_mibig_class)
 
-        # 1. Non-Ribosomal Peptides (NRPS)
-        if "NRPS" in c_class and "PKS" not in c_class:
-            cf_superclass = "Organic acids and derivatives"
-            np_pathway = "Non-ribosomal peptide"
-            np_superclass = "Oligopeptides"
+        rule_class = rule_based_class(consensus_class)
+        rule_method = CLASS_RULE_METHOD if rule_class else METHOD_NOT_COMPUTED
 
-            if is_cyclic:
-                # 2-mer cyclic peptides or diketopiperazines
-                if len(monomers) == 2 or (
-                    smiles and ("NC(=O)CNC" in smiles or "NC1C" in smiles)
-                ):
-                    cf_class = "Diketopiperazines"
-                    cf_subclass = "Cyclic peptides"
-                    np_class = "Cyclic peptide (Diketopiperazine)"
-                    scaffold_family = "Cyclic non-ribosomal peptide (Diketopiperazine)"
-                    confidence = 0.95
-                else:
-                    cf_class = "Peptidomimetics"
-                    cf_subclass = "Cyclic peptides"
-                    np_class = (
-                        f"Cyclic peptide ({len(monomers)}-mer)"
-                        if len(monomers) >= 2
-                        else "Cyclic peptide"
-                    )
-                    scaffold_family = "Cyclic non-ribosomal peptide"
-                    confidence = 0.92
-            else:
-                cf_class = "Peptidomimetics"
-                cf_subclass = "Linear peptides" if smiles else "Non-ribosomal peptides"
-                if len(monomers) >= 2:
-                    np_class = f"Oligopeptide ({len(monomers)}-mer)"
-                    scaffold_family = "Linear non-ribosomal peptide"
-                else:
-                    np_class = "Amino acid derivative peptide"
-                    scaffold_family = "Peptide-like scaffold"
-
-            if not mibig_chem_class:
-                mibig_chem_class = "NRP"
-
-        # 2. Hybrid PKS-NRPS
-        elif "HYBRID" in c_class or ("PKS" in c_class and "NRPS" in c_class):
-            cf_superclass = "Phenylpropanoids and polyketides"
-            np_pathway = "Hybrid"
-            np_superclass = "Polyketide-Non-ribosomal peptide"
-            np_class = "Acyl-peptide / Peptidyl-polyketide"
-
-            if is_cyclic:
-                cf_class = "Hybrid polyketide-peptides"
-                cf_subclass = "Peptidyl-polyketide macrolactams"
-                scaffold_family = "Cyclic polyketide-peptide hybrid"
-                confidence = 0.93
-            else:
-                cf_class = "Hybrid polyketide-peptides"
-                cf_subclass = "Peptidyl-polyketides"
-                scaffold_family = "Polyketide-peptide hybrid"
-
-            if not mibig_chem_class:
-                mibig_chem_class = "Polyketide+NRP"
-
-        # 3. Polyketides (PKS / T1PKS / HR-PKS / NR-PKS)
-        elif "PKS" in c_class or "POLYKETIDE" in c_class:
-            cf_superclass = "Phenylpropanoids and polyketides"
-            if "HR-PKS" in c_class:
-                cf_class = "Aliphatic polyketides"
-                cf_subclass = "Reduced polyketides"
-                np_pathway = "Polyketide"
-                np_superclass = "Linear polyketides"
-                np_class = "Highly reduced polyketide"
-                scaffold_family = "Aliphatic fatty-acyl polyketide"
-            elif "NR-PKS" in c_class:
-                cf_class = "Aromatic polyketides"
-                cf_subclass = "Anthracenes / Polyphenols"
-                np_pathway = "Polyketide"
-                np_superclass = "Aromatic polyketides"
-                np_class = "Non-reduced aromatic polyketide"
-                scaffold_family = "Polycyclic aromatic polyketide"
-            else:
-                if is_cyclic:
-                    cf_class = "Macrolides and lactone polyketides"
-                    cf_subclass = "Macrolactones"
-                    np_pathway = "Polyketide"
-                    np_superclass = "Macrolides"
-                    np_class = "Polyketide macrolactone"
-                    scaffold_family = "Polyketide macrolide"
-                    confidence = 0.92
-                else:
-                    cf_class = "Aliphatic polyketides"
-                    cf_subclass = "Linear polyketides"
-                    np_pathway = "Polyketide"
-                    np_superclass = "Linear polyketides"
-                    np_class = "Type I modular polyketide"
-                    scaffold_family = "Polyketide macrolide" if not smiles else "Linear polyketide chain"
-
-            if not mibig_chem_class:
-                mibig_chem_class = "Polyketide"
-
-        # 4. Terpenes
-        elif "TERPENE" in c_class:
-            cf_superclass = "Lipids and lipid-like molecules"
-            cf_class = "Prenol lipids"
-            cf_subclass = "Terpenoids"
-
-            np_pathway = "Terpenoid"
-            np_superclass = "Fungal terpenoids"
-            np_class = "Sesquiterpene / Diterpene"
-            scaffold_family = "Isoprenoid carbocycle"
-
-            if not mibig_chem_class:
-                mibig_chem_class = "Terpene"
-
-        # 5. Indoles / Alkaloids
-        elif "INDOLE" in c_class or "ALKALOID" in c_class:
-            cf_superclass = "Organoheterocyclic compounds"
-            cf_class = "Indoles and derivatives"
-            cf_subclass = "Prenylated indole alkaloids"
-
-            np_pathway = "Alkaloid"
-            np_superclass = "Tryptophan-derived alkaloids"
-            np_class = "Prenylated indole alkaloid"
-            scaffold_family = "Indole-diketopiperazine"
-
-            if not mibig_chem_class:
-                mibig_chem_class = "Alkaloid"
-
-        # 6. Fallback / Other
-        else:
-            cf_superclass = "Organic secondary metabolites"
-            cf_class = "Specialized fungal metabolites"
-            cf_subclass = c_class.title()
-
-            np_pathway = "Other"
-            np_superclass = "Fungal specialized metabolite"
-            np_class = c_class.title()
-            scaffold_family = "Unspecified natural product"
-            confidence = 0.60
-
-            if not mibig_chem_class:
-                mibig_chem_class = c_class.title()
-
-        meta = {
+        meta: dict[str, Any] = {
             "source": "Step3ChemicalClassifier",
             "consensus_class": consensus_class,
             "monomer_count": len(monomers),
             "monomers": monomers,
+            "provenance": {
+                "classyfire": METHOD_NOT_COMPUTED,
+                "npclassifier": METHOD_NOT_COMPUTED,
+                "scaffold_family": METHOD_NOT_COMPUTED,
+                "funsuite_rule_based_class": rule_method,
+            },
         }
         if smiles:
             meta["predicted_structure_smiles"] = smiles
@@ -251,18 +145,21 @@ class Step3ChemicalClassifier:
         return ChemicalClassification(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
-            classyfire_kingdom=cf_kingdom,
-            classyfire_superclass=cf_superclass,
-            classyfire_class=cf_class,
-            classyfire_subclass=cf_subclass,
-            npclassifier_pathway=np_pathway,
-            npclassifier_superclass=np_superclass,
-            npclassifier_class=np_class,
+            # Taxonomy services are not wired: these stay None (not_computed) by design.
+            classyfire_kingdom=None,
+            classyfire_superclass=None,
+            classyfire_class=None,
+            classyfire_subclass=None,
+            npclassifier_pathway=None,
+            npclassifier_superclass=None,
+            npclassifier_class=None,
             mibig_chemical_class=mibig_chem_class,
-            scaffold_family=scaffold_family,
-            confidence=confidence,
+            funsuite_rule_based_class=rule_class,
+            scaffold_family=None,
+            confidence=None,
             bgc_mac_prediction=bgc_mac_prediction,
             bgc_mac_probabilities=bgc_mac_probabilities,
+            method=rule_method,
             metadata=meta,
         )
 
@@ -469,7 +366,11 @@ class Step3ChemicalClassifier:
 
     @staticmethod
     def export_tsv(classifications: list[ChemicalClassification], tsv_path: Path) -> Path:
-        """Export chemical classifications into a standardized TSV table."""
+        """Export chemical classifications into a standardized TSV table.
+
+        The ``classyfire_*`` and ``npclassifier_*`` columns are kept for a stable layout but
+        are ``N/A`` until the real services are wired; ``method`` carries the provenance.
+        """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
             "bgc_id",
@@ -482,10 +383,12 @@ class Step3ChemicalClassifier:
             "npclassifier_superclass",
             "npclassifier_class",
             "mibig_chemical_class",
+            "funsuite_rule_based_class",
             "scaffold_family",
             "confidence",
             "bgc_mac_prediction",
             "bgc_mac_probabilities",
+            "method",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -502,10 +405,11 @@ class Step3ChemicalClassifier:
                     c.npclassifier_superclass or "N/A",
                     c.npclassifier_class or "N/A",
                     c.mibig_chemical_class or "N/A",
+                    c.funsuite_rule_based_class or "N/A",
                     c.scaffold_family or "N/A",
                     f"{c.confidence:.4f}" if c.confidence is not None else "N/A",
                     c.bgc_mac_prediction or "N/A",
                     json.dumps(c.bgc_mac_probabilities) if c.bgc_mac_probabilities else "N/A",
+                    c.method or "N/A",
                 ])
         return tsv_path
-

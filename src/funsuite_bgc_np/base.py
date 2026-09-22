@@ -72,8 +72,7 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
         "maspr",
     ],
     3: [
-        "npclassifier",
-        "classyfire",
+        "bgc_mac_map",
     ],
     4: [
         "bioactivity",

@@ -208,7 +208,7 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
 
       lines.forEach((line, lineNo) => {
         // Exclude dedicated dark code/terminal streaming console in ProgressPage
-        if (file.endsWith('ProgressPage.tsx') && lineNo >= 770 && lineNo <= 815) return;
+        if (file.endsWith('ProgressPage.tsx') && lineNo >= 754 && lineNo <= 799) return;
 
         // Check for isolated text-slate-400 / text-gray-400 on light mode without dark: or hover: or aria-hidden
         const regex = /(?<!dark:|hover:|focus:|group-hover:|peer-focus:)text-(?:slate|gray|zinc)-400\b/g;

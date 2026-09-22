@@ -130,7 +130,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
             Structural Scaffold Topology
           </div>
           <div className="text-sm font-bold text-slate-800 dark:text-slate-100 font-mono">
-            {classification.scaffold_family || 'Linear or cyclic scaffold'}
+            {classification.scaffold_family || 'Not computed'}
           </div>
         </div>
 
@@ -139,7 +139,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
             MIBiG Secondary Metabolite Category
           </div>
           <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400 font-mono">
-            {classification.mibig_chemical_class || consensusClass}
+            {classification.mibig_chemical_class || 'No MIBiG hit'}
           </div>
         </div>
       </div>

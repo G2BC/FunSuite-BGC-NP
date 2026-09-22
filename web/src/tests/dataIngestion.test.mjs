@@ -159,12 +159,30 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const bgcsWithClass = data.bgcs.filter((b) => b.chemical_classification);
     assert.ok(bgcsWithClass.length > 0, 'Must have clusters with Step 3 chemical_classification');
 
+    const CLASSYFIRE_FIELDS = ['classyfire_kingdom', 'classyfire_superclass', 'classyfire_class', 'classyfire_subclass'];
+    const NPCLASSIFIER_FIELDS = ['npclassifier_pathway', 'npclassifier_superclass', 'npclassifier_class'];
+
     for (const b of bgcsWithClass) {
       const cc = b.chemical_classification;
       assert.ok(typeof cc.bgc_id === 'string');
       if (cc.bgc_mac_probabilities) {
         assert.strictEqual(typeof cc.bgc_mac_probabilities, 'object');
         assert.ok(Object.keys(cc.bgc_mac_probabilities).length > 0);
+      }
+      if (cc.funsuite_rule_based_class !== null && cc.funsuite_rule_based_class !== undefined) {
+        assert.strictEqual(typeof cc.funsuite_rule_based_class, 'string');
+      }
+      // A taxonomy declared not_computed must not carry any label (no fabricated ClassyFire/NPClassifier output).
+      const provenance = cc.metadata && cc.metadata.provenance ? cc.metadata.provenance : {};
+      if (provenance.classyfire === 'not_computed') {
+        for (const key of CLASSYFIRE_FIELDS) {
+          assert.ok(cc[key] === null || cc[key] === undefined, `${cc.bgc_id}.${key} must be null when classyfire is not_computed`);
+        }
+      }
+      if (provenance.npclassifier === 'not_computed') {
+        for (const key of NPCLASSIFIER_FIELDS) {
+          assert.ok(cc[key] === null || cc[key] === undefined, `${cc.bgc_id}.${key} must be null when npclassifier is not_computed`);
+        }
       }
     }
 

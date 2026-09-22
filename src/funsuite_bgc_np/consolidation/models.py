@@ -225,7 +225,12 @@ class Step2StructureReport(BaseModel):
 
 
 class ChemicalClassification(BaseModel):
-    """Step 3: Chemical taxonomy and scaffold classification for a predicted natural product."""
+    """Step 3: per-BGC class labels (BGC-MAC, MIBiG hit, FunSuite rule) and taxonomy slots.
+
+    The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by a real service
+    call; FunSuite never derives them. Until those adapters exist they are ``None`` and
+    ``metadata["provenance"]`` marks them ``not_computed``.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -238,7 +243,8 @@ class ChemicalClassification(BaseModel):
     npclassifier_pathway: str | None = None
     npclassifier_superclass: str | None = None
     npclassifier_class: str | None = None
-    mibig_chemical_class: str | None = None
+    mibig_chemical_class: str | None = None  # Copied from the Step 1 MIBiG top hit; never inferred
+    funsuite_rule_based_class: str | None = None  # Consensus-class string rule (funsuite-heuristic:class-rule)
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes

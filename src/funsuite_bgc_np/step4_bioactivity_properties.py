@@ -405,9 +405,8 @@ class Step4BioactivityPropertiesPredictor:
                 c_class = (
                     item.get("consensus_class")
                     or meta.get("consensus_class")
-                    or item.get("npclassifier_pathway")
+                    or item.get("funsuite_rule_based_class")
                     or item.get("mibig_chemical_class")
-                    or item.get("classyfire_class")
                     or "Unknown"
                 )
                 smiles = item.get("predicted_structure_smiles")

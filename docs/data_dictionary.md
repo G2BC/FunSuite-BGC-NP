@@ -67,7 +67,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
-| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 chemical taxonomy classification (ClassyFire, NPClassifier, scaffold family). |
+| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, MIBiG-hit class and FunSuite rule-based class. The ClassyFire/NPClassifier slots are `null` (`not_computed`) until their service adapters exist. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 bioactivity propensity scores and physicochemical/ADMET properties. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself (the consensus/merge procedure that produced it). |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
@@ -246,7 +246,7 @@ Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution o
 
 ## 8. Step 3 Chemical Classification Entities
 
-Step 3 classifies predicted structures and natural product scaffolds into hierarchical chemical taxonomies (ClassyFire, NPClassifier, MIBiG).
+Step 3 attaches three class labels to each BGC: the BGC-MAC ensemble prediction, the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. No ClassyFire or NPClassifier service is called; those slots stay `null` and are declared `not_computed` in `metadata.provenance` (see [Step 3 guide](step_03_chemical_classification.md)).
 
 ### A. Sub-Entity: `ChemicalClassification`
 
@@ -254,20 +254,21 @@ Step 3 classifies predicted structures and natural product scaffolds into hierar
 | :--- | :--- | :--- | :--- |
 | `bgc_id` | `string` | Yes | Canonical BGC identifier. |
 | `predicted_structure_smiles` | `string \| null` | No | Putative or resolved SMILES string if available. |
-| `classyfire_kingdom` | `string \| null` | No | ClassyFire Kingdom (e.g., `Organic compounds`). |
-| `classyfire_superclass` | `string \| null` | No | ClassyFire Superclass (e.g., `Phenylpropanoids and polyketides`, `Organic acids and derivatives`). |
-| `classyfire_class` | `string \| null` | No | ClassyFire Class (e.g., `Peptidomimetics`, `Macrolides and lactone polyketides`). |
-| `classyfire_subclass` | `string \| null` | No | ClassyFire Subclass (e.g., `Non-ribosomal peptides`, `Modular polyketides`). |
-| `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway (e.g., `Non-ribosomal peptide`, `Polyketide`, `Terpenoid`, `Alkaloid`, `Hybrid`). |
-| `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass (e.g., `Oligopeptides`, `Macrolides`, `Polyketide-Non-ribosomal peptide`). |
-| `npclassifier_class` | `string \| null` | No | NPClassifier Class (e.g., `Oligopeptide (3-mer)`, `Type I modular polyketide`). |
-| `mibig_chemical_class` | `string \| null` | No | MIBiG natural product chemical class (`NRP`, `Polyketide`, `Terpene`, `Alkaloid`, `Polyketide+NRP`). |
-| `scaffold_family` | `string \| null` | No | Structural scaffold family topology (e.g., `Linear or cyclic non-ribosomal peptide`, `Polyketide macrolide`). |
-| `confidence` | `float \| null` | No | Taxonomy assignment confidence ($0.0 \le score \le 1.0$). |
+| `classyfire_kingdom` | `string \| null` | No | ClassyFire Kingdom. Always `null`: no ClassyFire call is made (`metadata.provenance.classyfire = not_computed`). |
+| `classyfire_superclass` | `string \| null` | No | ClassyFire Superclass. Always `null` (see `classyfire_kingdom`). |
+| `classyfire_class` | `string \| null` | No | ClassyFire Class. Always `null` (see `classyfire_kingdom`). |
+| `classyfire_subclass` | `string \| null` | No | ClassyFire Subclass. Always `null` (see `classyfire_kingdom`). |
+| `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway. Always `null`: no NPClassifier call is made (`metadata.provenance.npclassifier = not_computed`). |
+| `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass. Always `null` (see `npclassifier_pathway`). |
+| `npclassifier_class` | `string \| null` | No | NPClassifier Class. Always `null` (see `npclassifier_pathway`). |
+| `mibig_chemical_class` | `string \| null` | No | Chemical class copied verbatim from the Step 1 `mibig_top_hit.product_class`; `null` when the BGC has no MIBiG hit. Never inferred from the consensus class. |
+| `funsuite_rule_based_class` | `string \| null` | No | FunSuite string rule over the consensus class: `NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene` or `Alkaloid`; `null` for any other class. Provenance `funsuite-heuristic:class-rule`. |
+| `scaffold_family` | `string \| null` | No | Scaffold family. Always `null` (`metadata.provenance.scaffold_family = not_computed`). |
+| `confidence` | `float \| null` | No | Taxonomy assignment confidence. Always `null`: no service reports one. |
 | `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`). |
 | `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Probability distribution across all 6 biosynthetic classes from BGC-MAC ensemble. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the taxonomy assignment; `not_computed` when the classification services were not run. |
-| `metadata` | `dict[string, any]` | No | Taxonomic provenance and monomer count. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:class-rule` when `funsuite_rule_based_class` is set, otherwise `not_computed`. |
+| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, and `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`) using the §0 vocabulary. |
 
 ### B. Top-Level Entity: `Step3ClassificationReport`
 
@@ -290,18 +291,20 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 | :--- | :--- | :--- |
 | `bgc_id` | `string` | Consensus cluster identifier (e.g. `BGC_013_WIWV01000006.1`). |
 | `predicted_structure_smiles` | `string` | Synthesized SMILES string from RAIChU or `N/A`. |
-| `classyfire_kingdom` | `string` | ClassyFire Kingdom (e.g. `Organic compounds`). |
-| `classyfire_superclass` | `string` | ClassyFire Superclass (e.g. `Organic acids and derivatives`). |
-| `classyfire_class` | `string` | ClassyFire Class (e.g. `Diketopiperazines`, `Peptidomimetics`). |
-| `classyfire_subclass` | `string` | ClassyFire Subclass (e.g. `Cyclic peptides`, `Linear peptides`). |
-| `npclassifier_pathway` | `string` | NPClassifier natural product pathway (e.g. `Non-ribosomal peptide`). |
-| `npclassifier_superclass` | `string` | NPClassifier Superclass (e.g. `Oligopeptides`). |
-| `npclassifier_class` | `string` | NPClassifier Class (e.g. `Cyclic peptide (Diketopiperazine)`). |
-| `mibig_chemical_class` | `string` | Resolved MIBiG natural product class (`NRP`, `Polyketide`, etc.). |
-| `scaffold_family` | `string` | Structural scaffold family topology. |
-| `confidence` | `float` | Taxonomy assignment confidence score formatted to 4 decimals. |
+| `classyfire_kingdom` | `string` | Always `N/A` (ClassyFire not called). |
+| `classyfire_superclass` | `string` | Always `N/A`. |
+| `classyfire_class` | `string` | Always `N/A`. |
+| `classyfire_subclass` | `string` | Always `N/A`. |
+| `npclassifier_pathway` | `string` | Always `N/A` (NPClassifier not called). |
+| `npclassifier_superclass` | `string` | Always `N/A`. |
+| `npclassifier_class` | `string` | Always `N/A`. |
+| `mibig_chemical_class` | `string` | Chemical class of the Step 1 MIBiG top hit, or `N/A`. |
+| `funsuite_rule_based_class` | `string` | Rule-based class (`NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene`, `Alkaloid`) or `N/A`. |
+| `scaffold_family` | `string` | Always `N/A`. |
+| `confidence` | `string` | Always `N/A`. |
 | `bgc_mac_prediction` | `string` | Top biosynthetic class from BGC-MAC attention ensemble, or `N/A`. |
 | `bgc_mac_probabilities` | `string` | JSON-encoded probability dictionary across all 6 classes from BGC-MAC. |
+| `method` | `string` | Record provenance label (`funsuite-heuristic:class-rule` or `not_computed`). |
 
 ---
 
