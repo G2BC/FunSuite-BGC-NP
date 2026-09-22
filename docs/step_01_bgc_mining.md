@@ -253,6 +253,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `consolidate` | `biopython`, `pydantic` packages |
 
 - Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
+- Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (CoreFinder, f-BGM, MASPR, BGC-MAC/MAP), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
 - A Step 1 tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite mine --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.
 
 ```bash

@@ -1,3 +1,8 @@
+# Environment of the `step3_chemical_classification` rule (BGC-MAC / BGC-MAP): the
+# `ml` extra brings fair-esm, hydra-core, omegaconf and rotary-embedding-torch.
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-bgc-mac-map
 channels:
   - conda-forge
@@ -13,8 +18,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - fair-esm>=2.0.0
-      - rotary-embedding-torch>=0.6.0
-      - hydra-core>=1.3.2
-      - omegaconf>=2.3.0
-
+      - "-e ../..[ml]"

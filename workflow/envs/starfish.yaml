@@ -1,3 +1,8 @@
+# Environment of the `starfish_mining` rule: the starfish toolkit binaries are provided
+# separately (see `funsuite setup`); only the base funsuite package is needed (no extras).
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-starfish
 channels:
   - conda-forge
@@ -14,4 +19,5 @@ dependencies:
   - blast>=2.12.0
   - perl>=5.30
   - pip
-
+  - pip:
+      - "-e ../.."

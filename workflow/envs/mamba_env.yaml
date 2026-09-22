@@ -1,3 +1,13 @@
+# Full FunSuite environment: development, the CLI, the web server and the Snakemake rules
+# `bgc_consolidation`, `step2_structure_prediction` and `step4_bioactivity_and_properties`.
+# `-e ../..[ml,structure,web]` installs the package with every extra. `funbgcex`
+# (biopython>=1.85) and `raichu` (biopython==1.76) cannot resolve against the base pin
+# (<1.82, shared with antiSMASH), so they are installed with `pip install --no-deps` by
+# mamba_env.post-deploy.sh under `snakemake --use-conda` and by `funsuite setup` after a
+# manual `mamba env create`. Moving them into their own envs is tracked as T05.
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-bgc-np
 channels:
   - conda-forge
@@ -29,12 +39,5 @@ dependencies:
   - natsort>=8.4
   - pydantic>=2.0
   - pip:
-      - pygustus>=0.8.3
-      - fair-esm>=2.0.0
+      - "-e ../..[ml,structure,web]"
       - tensorflow
-      - funbgcex>=1.0.1
-      - pikachu-chem>=1.1.6
-      - timeout-decorator>=0.5.0
-      - raichu>=1.0.2
-      - rotary-embedding-torch>=0.6.0
-      - hydra-core>=1.3.2

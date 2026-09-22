@@ -1,3 +1,8 @@
+# Environment of the `antismash_mining` rule: `funsuite antismash` shells out to the
+# antiSMASH binary, so only the base funsuite package is needed (no extras).
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-antismash
 channels:
   - conda-forge
@@ -6,4 +11,6 @@ channels:
 dependencies:
   - python>=3.10
   - antismash>=8.0
-
+  - pip
+  - pip:
+      - "-e ../.."
