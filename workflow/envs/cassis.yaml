@@ -1,3 +1,8 @@
+# Environment of the `cassis_mining` and `smips_mining` rules (MEME Suite + pyhmmer):
+# only the base funsuite package is needed (no extras).
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-cassis
 channels:
   - conda-forge
@@ -15,4 +20,5 @@ dependencies:
   - perl-list-allutils
   - meme>=4.11.2
   - pip
-
+  - pip:
+      - "-e ../.."

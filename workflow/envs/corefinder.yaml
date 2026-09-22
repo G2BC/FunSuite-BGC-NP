@@ -1,3 +1,8 @@
+# Environment of the `corefinder_annotation` rule (BGC-Finder / CoreFinder): the `ml`
+# extra covers torch and transformers; setuptools<81 keeps `pkg_resources` importable.
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-corefinder
 channels:
   - conda-forge
@@ -11,4 +16,6 @@ dependencies:
   - biopython>=1.78,<1.82
   - setuptools<81
   - tqdm>=4.66
-
+  - pip
+  - pip:
+      - "-e ../..[ml]"

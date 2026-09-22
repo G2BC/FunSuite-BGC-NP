@@ -1,6 +1,10 @@
 # Environment of the `mibig_blast` rule. `funsuite mibig-blast` runs DIAMOND blastp
 # against the MIBiG proteins.dmnd database that `funsuite setup` installs; the health
 # gate requires the `diamond` binary (NCBI blastp is only reported, not sufficient).
+# Only the base funsuite package is needed (no extras).
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-mibig-blast
 channels:
   - conda-forge
@@ -11,3 +15,5 @@ dependencies:
   - diamond>=2.1.13
   - biopython>=1.78,<1.82
   - pip
+  - pip:
+      - "-e ../.."

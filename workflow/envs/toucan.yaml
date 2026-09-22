@@ -1,3 +1,8 @@
+# Environment of the `toucan_mining` rule: scikit-learn and joblib are base dependencies
+# of the funsuite package, so no extra is needed.
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-toucan
 channels:
   - conda-forge
@@ -13,4 +18,5 @@ dependencies:
   - numpy>=1.26
   - hmmer>=3.4
   - pip
-
+  - pip:
+      - "-e ../.."

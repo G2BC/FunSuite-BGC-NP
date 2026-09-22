@@ -43,7 +43,7 @@ FunSuite-BGC-NP/
 │   │   ├── step_03_chemical_classification.smk     # Step 3: Chemical Classification
 │   │   └── step_04_bioactivity_and_properties.smk  # Step 4: Bioactivity and Properties
 │   ├── envs/                   # Isolated tool Conda environment definitions
-│   │   ├── mamba_env.yaml      # Development environment
+│   │   ├── mamba_env.yaml      # Full environment: dev, CLI, web server, consolidation / Step 2 / Step 4 rules
 │   │   ├── antismash.yaml      # Isolated antiSMASH environment
 │   │   ├── fbgm.yaml           # Isolated f-BGM environment
 │   │   ├── funbgcex.yaml       # Isolated FunBGCeX environment
@@ -53,6 +53,7 @@ FunSuite-BGC-NP/
 │   │   ├── starfish.yaml       # Isolated Starfish environment
 │   │   ├── corefinder.yaml     # Isolated CoreFinder environment
 │   │   ├── bigscape.yaml       # Isolated BiG-SCAPE environment
+│   │   ├── mibig_blast.yaml    # Isolated MIBiG KnownClusterBlast (DIAMOND) environment
 │   │   └── bgc_mac_map.yaml    # Isolated BGC-MAC/MAP environment
 │   └── scripts/                # Python rule runners & design pattern implementations
 │       ├── adapters/           # Adapter Pattern: uniform CLI tool execution wrappers
@@ -197,19 +198,22 @@ This guarantees fast, idempotent reruns across the entire suite.
 To create the environment and download all required databases and models in a single automated step:
 
 ```bash
-# 1. Create and activate the conda environment
-mamba env create -f envs/mamba_env.yaml
+# 1. Create and activate the conda environment. Its pip section installs the FunSuite
+#    package in editable mode with every extra (`-e ../..[ml,structure,web]`).
+mamba env create -f workflow/envs/mamba_env.yaml
 conda activate funsuite-bgc-np
 
-# 2. Install FunSuite package in editable mode
-pip install -e .
+# 2. Only after moving or re-cloning the checkout: refresh the editable install
+pip install -e ".[all]"
+#    (`funbgcex` and `raichu` are not in the env file: their biopython pins conflict with the
+#    package's, so `funsuite setup` below installs them with `pip install --no-deps`)
 
 # 3. Run automated setup to download and configure all models & databases
 funsuite setup
 ```
 
 `funsuite setup` automatically:
-- Checks and verifies all Python packages and system binaries.
+- Checks and verifies all Python packages and system binaries, and installs `funbgcex` and `raichu` with `pip install --no-deps` (their biopython pins, `>=1.85` and `==1.76`, cannot be resolved together with the package's `<1.82`; under `snakemake --use-conda` the `workflow/envs/*.post-deploy.sh` scripts do the same).
 - Configures antiSMASH databases via `download-antismash-databases`.
 - Clones and configures CoreFinder and downloads its Hugging Face model weights into `third_party/corefinder/`.
 - Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
@@ -246,36 +250,66 @@ funsuite setup --check-only
 
 Two further rules apply: an unknown name in a `config/config.yaml` `tools:` list aborts the pre-flight instead of being skipped, and a Step 1 tool module that fails to import is recorded as `tool_unavailable`, so `funsuite mine --tools all` (and the web runner) refuse to run a silently shorter tool list.
 
-### Isolated Tool Environments (Optional)
+### Optional dependency groups (extras)
 
-For maximum isolation and independence when upgrading tools:
+The base package (`pip install -e .`) is deliberately light: BioPython, NumPy, pandas, scikit-learn, pyhmmer, pydantic and the other pure-Python dependencies that `funsuite --help`, the CLI dispatcher, consensus consolidation, the web server and the Step 1 wrappers that only shell out to a binary need. The heavy stacks are `[project.optional-dependencies]` extras in `pyproject.toml`:
+
+| Extra | Packages | Needed by |
+|---|---|---|
+| `ml` | `torch`, `transformers`, `fair-esm`, `hydra-core`, `omegaconf`, `rotary-embedding-torch` | CoreFinder, f-BGM, MASPR (Step 2), BGC-MAC / BGC-MAP (Steps 2–3) |
+| `structure` | `pikachu-chem`, `timeout-decorator` | RAIChU drawing (Step 2), PIKAChU properties (Step 4) |
+| `web` | `bokeh`, `plotly` | the upstream f-BGM plotting scripts |
+| `all` | `ml` + `structure` + `web` | the full environment (`workflow/envs/mamba_env.yaml`) |
+| `dev` | `pytest`, `ruff`, `snakefmt` | the verification commands |
 
 ```bash
-# antiSMASH environment
-mamba env create -f envs/antismash.yaml
+pip install -e ".[ml]"              # one extra
+pip install -e ".[ml,structure]"    # several
+pip install -e ".[all]"             # everything except the dev tooling
+```
+
+`raichu` is not an extra: raichu 1.0.2 pins `biopython==1.76`, which conflicts with the package's own pin, so `funsuite setup` installs it with `pip install --no-deps`. `funsuite setup --check-only` reports which packages a tool is missing; the fix is to install the extra named above, never a run-time download.
+
+### Isolated Tool Environments (Optional)
+
+Every file in `workflow/envs/` is a self-contained environment for one Snakemake rule. Each one installs the FunSuite package from the repository root through its pip section (`-e ../..`, plus the extra the rule needs, e.g. `-e ../..[ml]` for CoreFinder), so `funsuite <tool>` resolves inside the env and the adapters in `workflow/scripts/adapters/` keep shelling out to it. The relative path works for both invocation modes: `conda env create -f workflow/envs/<tool>.yaml` runs pip from the env file's directory, and `snakemake --use-conda` copies the file into `<workdir>/.snakemake/conda/` before creating the env. Run Snakemake from the repository root with the default conda prefix; a `--conda-prefix` outside the repository breaks that relative path. Two envs also carry a `<name>.post-deploy.sh` script, which Snakemake runs after creating the env: `funbgcex.yaml` and `mamba_env.yaml` install `funbgcex` (and `raichu`) with `pip install --no-deps` because their biopython pins cannot be resolved together with the package's.
+
+```bash
+# antiSMASH environment (base package only)
+mamba env create -f workflow/envs/antismash.yaml
 conda activate funsuite-antismash
+funsuite --help
 download-antismash-databases
 
-# CoreFinder environment (PyTorch, Transformers, ESM2)
-mamba env create -f envs/corefinder.yaml
+# CoreFinder environment (PyTorch, Transformers; extra `ml`)
+mamba env create -f workflow/envs/corefinder.yaml
 
-# f-BGM environment (PyTorch, PyHMMER, Augustus)
-mamba env create -f envs/fbgm.yaml
+# f-BGM environment (PyTorch, ESM-2, Augustus, bokeh; extras `ml,web`)
+mamba env create -f workflow/envs/fbgm.yaml
+
+# BGC-MAC / BGC-MAP environment for Step 3 (extra `ml`)
+mamba env create -f workflow/envs/bgc_mac_map.yaml
 
 # TOUCAN environment (scikit-learn, joblib, PyHMMER)
-mamba env create -f envs/toucan.yaml
+mamba env create -f workflow/envs/toucan.yaml
 
-# FunBGCeX environment (DIAMOND, HMMER, TensorFlow)
-mamba env create -f envs/funbgcex.yaml
+# FunBGCeX environment (DIAMOND, HMMER, TensorFlow); Snakemake runs the post-deploy
+# script itself, after a manual create run it once to add funbgcex with --no-deps
+mamba env create -f workflow/envs/funbgcex.yaml
+conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
 
 # CASSIS / SMIPS environment (pyhmmer, MEME Suite)
-mamba env create -f envs/cassis.yaml
+mamba env create -f workflow/envs/cassis.yaml
 
 # ICS BGC environment (PyHMMER, BioPython)
-mamba env create -f envs/icsbgc.yaml
+mamba env create -f workflow/envs/icsbgc.yaml
 
 # Starfish environment (pyhmmer, biopython, bedtools, blast)
-mamba env create -f envs/starfish.yaml
+mamba env create -f workflow/envs/starfish.yaml
+
+# MIBiG KnownClusterBlast (DIAMOND) and BiG-SCAPE 2 environments
+mamba env create -f workflow/envs/mibig_blast.yaml
+mamba env create -f workflow/envs/bigscape.yaml
 ```
 
 ## CLI Usage
@@ -856,7 +890,7 @@ snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores
 
 ### Rule wiring: envs, DAG and adapter subprocesses
 
-- **Every rule declares `conda:`.** Mining rules use their tool env (`workflow/envs/<tool>.yaml`), `mibig_blast` uses `workflow/envs/mibig_blast.yaml` (DIAMOND), and `bgc_consolidation`, `step2_structure_prediction` and `step4_bioactivity_and_properties` use `workflow/envs/mamba_env.yaml` (the full FunSuite environment) because they import or call the `funsuite` package. The per-tool env files do not yet install the `funsuite` package itself; that is tracked in `docs/remediation/README.md` (T04).
+- **Every rule declares `conda:`.** Mining rules use their tool env (`workflow/envs/<tool>.yaml`), `mibig_blast` uses `workflow/envs/mibig_blast.yaml` (DIAMOND), and `bgc_consolidation`, `step2_structure_prediction` and `step4_bioactivity_and_properties` use `workflow/envs/mamba_env.yaml` (the full FunSuite environment) because they import or call the `funsuite` package. Every env file installs the `funsuite` package from the repository root (`pip: -e ../..[<extras>]`, see [Optional dependency groups](#optional-dependency-groups-extras)), so `funsuite <tool>` resolves inside the rule's env; `tests/test_workflow_patterns.py` checks the extras each env declares against the rules that use it.
 - **Step 1 DAG.** `corefinder_annotation`, `mibig_blast` and `bigscape_clustering` consume the active mining directories (`get_primary_mining_dirs` in `workflow/rules/common.smk`). `bgc_consolidation` consumes those plus `results/{sample}/corefinder`, `mibig_blast` and `bigscape` when they are enabled (`get_sample_mining_dirs`), so annotation and GCF clustering always run before consolidation. `bgc_consolidation` honours `consolidation.threads`, `consolidation.mem_mb` and `consolidation.time_min` (defaults 1, 8000, 60).
 - **Adapter subprocesses run in the rule's environment only.** `ToolAdapter._execute_command` (`workflow/scripts/adapters/base.py`) builds the subprocess environment from the activated prefix (`CONDA_PREFIX`, else `sys.prefix`): `PATH` is `<prefix>/bin` followed by the system directories, the launching shell's `PATH` is never merged, and `PYTHONPATH`/`PYTHONHOME` are dropped. A binary missing from that environment aborts with `binary '<name>' is not present in environment '<env>'` instead of being picked up from another environment; nothing is downloaded at run time.
 - **Wiring test.** `tests/test_workflow_patterns.py` checks that every rule's `script:` and `conda:` file exists, that every `tool_name=` / `get_adapter(...)` is registered in `ToolAdapterFactory`, that the annotation rules do not depend on their own output, and that the consolidation runner calls `consolidate_sample` with its real keyword names.

@@ -1,3 +1,8 @@
+# Environment of the `fbgm_mining` rule: the upstream f-BGM scripts need torch + fair-esm
+# (`ml`) and bokeh + plotly (`web`); pygustus is part of the base package.
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-fbgm
 channels:
   - pytorch
@@ -15,6 +20,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - pygustus>=0.8.3
-      - fair-esm>=2.0.0
-
+      - "-e ../..[ml,web]"

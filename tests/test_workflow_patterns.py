@@ -176,6 +176,129 @@ def _load_step1_input_functions(config: dict):
     return namespace
 
 
+ENVS_DIR = REPO_ROOT / "workflow" / "envs"
+PIP_EDITABLE_RE = re.compile(r"^-e \.\./\.\.(?:\[([a-z,]+)\])?$")
+
+#: Extras each env installs on top of the base package (T04). A rule that only shells out
+#: to a binary needs no extra; the ML and chemoinformatics stacks are extras so that the
+#: base install (and `funsuite --help`) stays light.
+EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
+    "antismash.yaml": set(),
+    "bgc_mac_map.yaml": {"ml"},
+    "bigscape.yaml": set(),
+    "cassis.yaml": set(),
+    "corefinder.yaml": {"ml"},
+    "fbgm.yaml": {"ml", "web"},
+    "funbgcex.yaml": set(),
+    "icsbgc.yaml": set(),
+    "mamba_env.yaml": {"ml", "structure", "web"},
+    "mibig_blast.yaml": set(),
+    "starfish.yaml": set(),
+    "toucan.yaml": set(),
+}
+#: Packages that must never be base dependencies (they belong to ml / structure / web).
+HEAVY_PACKAGES = {
+    "torch",
+    "transformers",
+    "fair-esm",
+    "hydra-core",
+    "rotary-embedding-torch",
+    "pikachu-chem",
+    "bokeh",
+}
+
+
+def _load_pyproject() -> dict:
+    try:
+        import tomllib
+    except ImportError:  # Python < 3.11
+        return {}
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _requirement_name(spec: str) -> str:
+    return re.split(r"[\s<>=!~\[;]", spec.strip(), maxsplit=1)[0].lower()
+
+
+@unittest.skipIf(yaml is None, "PyYAML not installed")
+class TestEnvFilesInstallFunsuite(unittest.TestCase):
+    """Every per-tool env installs funsuite with the extra its rule needs (T04)."""
+
+    def _pip_section(self, env_path: Path) -> list:
+        env = yaml.safe_load(env_path.read_text(encoding="utf-8"))
+        deps = env.get("dependencies", [])
+        self.assertIn("pip", deps, f"{env_path.name}: conda dependencies must include 'pip'")
+        sections = [d["pip"] for d in deps if isinstance(d, dict) and "pip" in d]
+        self.assertEqual(len(sections), 1, f"{env_path.name}: expected exactly one pip: section")
+        return sections[0]
+
+    def test_every_env_installs_funsuite_editable_from_repo_root(self):
+        env_files = sorted(ENVS_DIR.glob("*.yaml"))
+        self.assertEqual(
+            {p.name for p in env_files},
+            set(EXPECTED_ENV_EXTRAS),
+            "workflow/envs/*.yaml and EXPECTED_ENV_EXTRAS are out of sync",
+        )
+        for env_path in env_files:
+            editable = [str(line) for line in self._pip_section(env_path) if str(line).startswith("-e ")]
+            self.assertEqual(len(editable), 1, f"{env_path.name}: expected one '-e ../..' line, got {editable}")
+            match = PIP_EDITABLE_RE.match(editable[0])
+            self.assertIsNotNone(match, f"{env_path.name}: {editable[0]!r} must be '-e ../..' or '-e ../..[extra,...]'")
+            extras = set(match.group(1).split(",")) if match.group(1) else set()
+            self.assertEqual(extras, EXPECTED_ENV_EXTRAS[env_path.name], f"{env_path.name}: unexpected extras")
+
+    def test_env_extras_exist_in_pyproject(self):
+        pyproject = _load_pyproject()
+        if not pyproject:
+            self.skipTest("tomllib unavailable")
+        declared = set(pyproject["project"]["optional-dependencies"])
+        for name, extras in EXPECTED_ENV_EXTRAS.items():
+            self.assertTrue(extras <= declared, f"{name}: extras {extras - declared} not declared in pyproject.toml")
+
+    def test_heavy_packages_are_extras_not_base_dependencies(self):
+        pyproject = _load_pyproject()
+        if not pyproject:
+            self.skipTest("tomllib unavailable")
+        base = {_requirement_name(s) for s in pyproject["project"]["dependencies"]}
+        self.assertFalse(HEAVY_PACKAGES & base, f"heavy packages must not be base dependencies: {HEAVY_PACKAGES & base}")
+        optional = pyproject["project"]["optional-dependencies"]
+        in_extras = {_requirement_name(s) for key in ("ml", "structure", "web") for s in optional[key]}
+        self.assertTrue(HEAVY_PACKAGES <= in_extras, f"missing from ml/structure/web extras: {HEAVY_PACKAGES - in_extras}")
+        self.assertEqual(optional["all"], ["funsuite-bgc-np[ml,structure,web]"])
+
+    def test_conflicting_tool_packages_are_installed_without_deps(self):
+        """funbgcex (biopython>=1.85) and raichu (biopython==1.76) cannot resolve with the
+        funsuite pin, so they come from a post-deploy script with --no-deps, never the pip
+        section."""
+        for env_name, packages in (("funbgcex.yaml", {"funbgcex"}), ("mamba_env.yaml", {"funbgcex", "raichu"})):
+            pip_names = {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / env_name)}
+            self.assertFalse(packages & pip_names, f"{env_name}: {packages & pip_names} must not be in the pip section")
+            script = ENVS_DIR / env_name.replace(".yaml", ".post-deploy.sh")
+            self.assertTrue(script.is_file(), f"missing {script.name}")
+            text = script.read_text(encoding="utf-8")
+            self.assertIn("--no-deps", text)
+            for package in packages:
+                self.assertIn(package, text, f"{script.name} does not install {package}")
+
+    def test_rules_use_envs_with_the_extras_their_step_needs(self):
+        needs = {
+            "corefinder_annotation": {"ml"},
+            "fbgm_mining": {"ml", "web"},
+            "step2_structure_prediction": {"ml", "structure"},
+            "step3_chemical_classification": {"ml"},
+            "step4_bioactivity_and_properties": {"structure"},
+        }
+        rules: dict[str, str] = {}
+        for smk in sorted(RULES_DIR.glob("*.smk")):
+            rules.update(_parse_rule_blocks(smk))
+        for rule, required in needs.items():
+            conda = CONDA_RE.search(rules[rule])
+            self.assertIsNotNone(conda, f"rule {rule} has no conda: directive")
+            env_name = Path(conda.group(1)).name
+            available = EXPECTED_ENV_EXTRAS[env_name]
+            self.assertTrue(required <= available, f"rule {rule} uses {env_name}, which lacks extras {required - available}")
+
+
 class TestSnakemakeRuleWiring(unittest.TestCase):
     """Every rule's script, conda env and adapter must exist (T03)."""
 
