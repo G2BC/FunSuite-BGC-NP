@@ -300,6 +300,30 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
       if (relPath.includes('KpiBanner.tsx') && content.includes('Math.round(totalBgcs * 0.7)')) {
         mockReferences.push({ file: relPath, reason: 'contains synthetic heuristic GCF fallback' });
       }
+      // T22: the RiPP viewer must not substitute a generic family/cleavage label when the
+      // unbenchmarked precursor hunter produced none, and must not read the retracted keys.
+      if (relPath.includes('RippPrecursorViewer.tsx')) {
+        for (const placeholder of [
+          "'Ribosomal Peptide (RiPP)'",
+          "'Enzymatic Proteolysis'",
+          "'Identified via tailoring machinery'",
+        ]) {
+          if (content.includes(placeholder)) {
+            mockReferences.push({
+              file: relPath,
+              reason: `contains synthetic RiPP placeholder ${placeholder}`,
+            });
+          }
+        }
+        for (const retracted of ['ripp_family;', 'details.ripp_family ', 'cleavage_type']) {
+          if (content.includes(retracted)) {
+            mockReferences.push({
+              file: relPath,
+              reason: `reads retracted un-hedged RiPP key (${retracted.trim()})`,
+            });
+          }
+        }
+      }
     }
 
     // No result dataset may ship inside the static bundle: Vite copies web/public/ verbatim into dist/.

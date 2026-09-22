@@ -165,21 +165,68 @@ Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Clu
 3. **9-Model Cross-Attention Ensemble**: Attends BGC protein query vectors to SMILES key/value tokens, generating match probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
 4. **Validation of Synthesized Structures**: Evaluates RAIChU-predicted 2D structures and ranks candidate cyclic scaffolds to prioritize high-confidence biosynthetic matches (`bgc_map_match_score`).
 
-### 4.6 Native Fungal RiPP Precursor & Structure Synthesis Engine (`FungalRippPrecursorHunter` & `RaichuRippRunner`)
-Fungal Ribosomally synthesized and Post-translationally modified Peptides (RiPPs)—including amatoxins, phallotoxins, dikaritins (ustiloxins), and borosins—are synthesized from short precursor open reading frames (smORFs) that undergo enzymatic cleavage, cross-linking, and macrocyclization. FunSuite-BGC-NP provides an autonomous native fungal RiPP engine:
-1. **Machinery & Tailoring Enzyme Detection (`detect_machinery`)**:
-   - Scans cluster annotations and Pfam domains for hallmark fungal tailoring enzymes: Prolyl oligopeptidase macrocyclase (`POPB` / `Peptidase_S9`), `DUF3328` (dikaritin peptidase), `UstH` (tyrosine-hydroxylase / cyclization factor), Lanthipeptide synthetases (`LanA`, `LanM`), RiPP Recognition Elements (`RRE`), Radical SAM enzymes, and Methyltransferases.
-2. **Precursor smORF Extraction (`extract_candidate_smorfs`)**:
-   - Extracts annotated short CDS features ($\le 150$ aa) and performs 6-frame DNA translation across the cluster region targeting smORFs between 20 and 150 amino acids.
-3. **Motif-Guided Core Peptide Cleavage (`predict_core_peptide`)**:
-   - **MSDIN Family (Amatoxins & Phallotoxins)**: Recognizes conserved N-terminal leader motifs (`MSDIN...`) and extracts the 7–10 aa hypervariable core peptide ending at conserved Proline residues (`[A-Z]{6,9}P$`).
-   - **Dikaritin / Ustiloxin Family**: Discovers multi-repeat precursor architectures cleaved between flanking basic residues (`[KR]...[KR]`) using non-consuming boundary lookahead regex, prioritizing aromatic-rich cores (Tyr, Trp, Phe).
-   - **Borosin Family**: Detects C-terminal core repeats processed by POPB-family cyclases.
-4. **RAIChU Ribosomal Peptide Assembly & Cyclization (`RaichuRippRunner`)**:
-   - Assembles the core peptide via RAIChU's `raichu.ripp.RiPPCluster` and `make_peptide()`.
-   - Executes enzymatic head-to-tail cyclization (`cyclisation()`) to produce stereochemically explicit cyclic SMILES.
-   - Generates publication-quality 2D chemical structure vector diagrams (`*_ripp_product.svg`).
-5. **Cross-Modal Validation**: Evaluates the synthesized cyclic SMILES against BGC sequences using BGC-MAP cross-attention matching.
+### 4.6 Fungal RiPP Precursor Heuristic & Linear Peptide Assembly (`FungalRippPrecursorHunter` & `RaichuRippRunner`)
+
+> **This is a FunSuite heuristic, not a tool.** `FungalRippPrecursorHunter` is a
+> regular-expression scanner written for this project. It is not benchmarked against any
+> curated precursor set, no published RiPP predictor is consulted, and no upstream tool
+> supplies its family or cleavage calls. Every value it emits is therefore a *hypothesis*,
+> named `ripp_family_hypothesis` / `cleavage_hypothesis` and labelled
+> `method: funsuite-heuristic:ripp-hunter (unbenchmarked)`. Replacing it with FunBGCeX
+> `-m ripps` output is tracked as remediation task T22 follow-up work.
+
+Fungal Ribosomally synthesized and Post-translationally modified Peptides (RiPPs) — amatoxins,
+phallotoxins, dikaritins (ustiloxins) and borosins — derive from short precursor open reading
+frames (smORFs) that are proteolytically processed, cross-linked and often macrocyclized.
+FunSuite-BGC-NP offers a first-pass hypothesis over that biology:
+
+1. **Tailoring-enzyme keyword scan (`detect_machinery`)**:
+   Matches annotation text (`product`, `note`, `function`, `gene`, `sec_met_domain`, `db_xref`)
+   against keyword/Pfam-accession regexes. This is a **text match, not an HMM search**: there is
+   no e-value and no domain boundary. The accessions were checked against the
+   [InterPro Pfam API](https://www.ebi.ac.uk/interpro/api/entry/pfam/):
+
+   | Signature | Pfam | InterPro short name | Meaning |
+   | --- | --- | --- | --- |
+   | `POPB` | `PF00326` | `Peptidase_S9` | Prolyl oligopeptidase family (POPB macrocyclase) |
+   | `DUF3328` | `PF11807` | `UstYa` | Mycotoxin biosynthesis protein UstYa (the DUF3328 family) |
+   | `LANTHIPEPTIDE` | `PF04738`, `PF05147`, `PF13575` | `Lant_dehydr_N`, `LANC_like`, `DUF4135` | Lantibiotic dehydratase / lanthionine synthetase C-like / LanM domain |
+   | `RRE` | `PF05402` | `PqqD` | PqqD-like fold of the RiPP Recognition Element |
+   | `RADICAL_SAM` | `PF04055` | `Radical_SAM` | Radical SAM superfamily |
+
+   Three accessions were wrong before T22 and have been corrected: `PF11796` is `DUF3323`
+   (not DUF3328), and `PF00583` (`Acetyltransf_1`, a GNAT acetyltransferase) and `PF17417`
+   (`Glycoprot_B_PH2`, a herpesvirus glycoprotein domain) had nothing to do with the RRE.
+   The `copper amine oxidase` keyword was likewise removed from the `DUF3328` signature: UstYa
+   proteins are not copper amine oxidases.
+2. **Precursor smORF extraction (`extract_candidate_smorfs`)**:
+   Collects annotated CDS translations and performs a six-frame `ATG…stop` translation of the
+   region, keeping peptides of 15–140 aa composed only of the 20 standard amino acids.
+3. **Motif-guided leader/core boundary hypothesis (`predict_core_peptide`)**:
+   - **MSDIN (amatoxins & phallotoxins)**: `MSDIN`-like N-terminus or detected POPB, core taken
+     as the C-terminal `[A-Z]{6,9}P` window (`cleavage_hypothesis: prolyl_cleavage`).
+   - **Dikaritin / ustiloxin**: with DUF3328 or UstH keywords, the longest aromatic-containing
+     `[KR]`-flanked window (`basic_cleavage`).
+   - **Borosin**: with a methyltransferase keyword, the C-terminal `[A-Z]{8,14}[VP]` window.
+   - **Generic**: a C-terminal window containing Cys/Ser/Thr (`terminal_cleavage`).
+   - **No motif**: a peptide of ≤15 aa is hypothesised to be its own core; anything longer gets
+     **no core at all** (`core_peptide: null`, both hypothesis fields `null`). The former
+     `seq[-10:]` fallback invented a boundary and was deleted in T22.
+   `heuristic_rank_score` on each candidate is an arbitrary ordering weight used to sort
+   candidates inside one record. It is not a probability, an e-value or a calibrated confidence.
+4. **RAIChU linear peptide assembly (`RaichuRippRunner`)**:
+   - Builds the core peptide with `raichu.ripp.RiPPCluster` + `make_peptide()` and emits its
+     SMILES, then renders `*_ripp_product.svg`.
+   - **The product is linear.** RAIChU closes rings only from explicit
+     `MacrocyclizationRepresentation` atom pairs, and nothing in this pipeline determines the
+     ring-closure atoms of a fungal RiPP, so `is_cyclic` is always `false` and `cyclic_smiles`
+     is always empty. The pre-T22 code searched the graph for any free amine and any free
+     hydroxyl and bonded them, which fabricated a macrocycle that no tool had predicted.
+   - A missing RAIChU/PIKAChU install raises `RaichuUnavailableError` telling the user to use the
+     `funsuite-raichu` environment or run `funsuite setup`; it never degrades silently.
+5. **Cross-modal validation**: the assembled SMILES is scored against the BGC with BGC-MAP
+   (§4.5) when its assets are present.
+
 
 ---
 

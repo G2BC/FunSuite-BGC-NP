@@ -1116,7 +1116,10 @@ def build_parser() -> argparse.ArgumentParser:
     # Fungal RiPP Precursor & Structure Predictor Command
     ripp_parser = subparsers.add_parser(
         "ripp",
-        help="Fungal RiPP Engine: Mine precursor peptides and synthesize 2D chemical structures (SMILES/SVG).",
+        help=(
+            "Fungal RiPP precursor hunter (FunSuite heuristic, unbenchmarked: family and "
+            "cleavage are hypotheses) plus RAIChU linear core-peptide assembly (SMILES/SVG)."
+        ),
     )
     ripp_parser.add_argument(
         "gbk",
@@ -2012,13 +2015,18 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "ripp":
         reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "Fungal RiPP Engine (Mining & Structure Prediction)")
+        log = reporter.start_tool(
+            2, 1, 1, "Fungal RiPP precursor hunter (heuristic) & RAIChU linear assembly"
+        )
 
         gbk_p = Path(args.gbk).expanduser().resolve()
         if not gbk_p.is_file():
             parser.error(f"GenBank file not found: {gbk_p}")
 
-        reporter.progress(f"Mining fungal RiPP precursors & synthesizing structures for {gbk_p.name}...", log_file=log)
+        reporter.progress(
+            f"Hypothesising fungal RiPP precursors & assembling linear structures for {gbk_p.name}...",
+            log_file=log,
+        )
         from .ripp import predict_ripp_from_genbank
 
         res = predict_ripp_from_genbank(gbk_p, output_svg_dir=getattr(args, "svg_dir", None))
@@ -2033,7 +2041,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(json.dumps(res, indent=2))
 
-        reporter.complete_tool(2, 1, 1, "Fungal RiPP Engine", details=f"Status: {res.get('status')}")
+        reporter.complete_tool(
+            2, 1, 1, "Fungal RiPP precursor hunter", details=f"Status: {res.get('status')}"
+        )
         reporter.close()
 
     elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):

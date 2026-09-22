@@ -38,6 +38,13 @@ Prediction Engines:
    Stachelhaus-NN matcher otherwise; AT-domain specificities come only from antiSMASH.
    Every value carries the ``tool`` that produced it and a ``method`` label; a domain no
    producer could call keeps ``null`` values with ``method`` = ``not_computed``.
+4. Fungal RiPP precursor hunter (FunSuite heuristic, ``method`` =
+   ``funsuite-heuristic:ripp-hunter (unbenchmarked)``):
+   Keyword/Pfam scan of the regional GenBank plus regex leader-core boundary guesses
+   (``funsuite_bgc_np.ripp``). Its family and cleavage calls are hypotheses, surfaced as
+   ``ripp_family_hypothesis`` / ``cleavage_hypothesis``; RAIChU then assembles only the
+   **linear** core peptide, because nothing determines the macrocyclisation atoms
+   (see ``docs/step_02_structure_prediction.md`` §4.6, remediation task T22).
 """
 
 from __future__ import annotations
@@ -1532,6 +1539,13 @@ class Step2StructurePredictor:
                 bgc.consolidated_id,
                 bgc.consensus_class,
             )
+            from .ripp import (
+                RIPP_HUNTER_METHOD,
+                FungalRippPrecursorHunter,
+                RaichuRippRunner,
+                RaichuUnavailableError,
+            )
+
             predicted_smiles = None
             cyclic_smiles_list = []
             product_svg_path = None
@@ -1541,8 +1555,6 @@ class Step2StructurePredictor:
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
             if gbk_file and gbk_file.is_file() and not kwargs.get("skip_ripp", False) and not skip_raichu:
                 try:
-                    from .ripp import FungalRippPrecursorHunter, RaichuRippRunner
-
                     hunt_res = FungalRippPrecursorHunter.hunt(gbk_file)
                     top_cand = hunt_res.get("top_candidate")
                     if top_cand and top_cand.get("core_peptide"):
@@ -1560,7 +1572,6 @@ class Step2StructurePredictor:
                             core_peptide=core_pep,
                             full_peptide=full_pep,
                             gene_name=gene_name,
-                            is_cyclic=True,
                             output_svg_path=prod_svg,
                         )
                         predicted_smiles = synth_res.get("smiles")
@@ -1571,11 +1582,15 @@ class Step2StructurePredictor:
                             "source_mode": "fungal_ripp_hunter",
                             "core_peptide": core_pep,
                             "full_precursor": full_pep,
-                            "ripp_family": top_cand.get("family"),
-                            "cleavage_type": top_cand.get("cleavage_type"),
+                            "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
+                            "cleavage_hypothesis": top_cand.get("cleavage_hypothesis"),
+                            "ripp_hunter_method": RIPP_HUNTER_METHOD,
                             "machinery": hunt_res.get("machinery", []),
                             "is_cyclic": synth_res.get("is_cyclic", False),
                         }
+                except RaichuUnavailableError:
+                    # Missing RAIChU is an installation failure; never degrade silently.
+                    raise
                 except Exception as ripp_exc:
                     logger.debug("RiPP structure prediction failed for %s: %s", bgc.consolidated_id, ripp_exc)
 
@@ -1608,6 +1623,7 @@ class Step2StructurePredictor:
                 bgc_map_match_score=bgc_map_score,
                 metadata={
                     "engine": "ripp_hunter_raichu",
+                    "ripp_hunter_method": RIPP_HUNTER_METHOD,
                     "total_monomers_predicted": len(monomers),
                     "raichu_smiles": predicted_smiles,
                     "bgc_map_match_score": bgc_map_score,

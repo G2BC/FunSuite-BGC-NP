@@ -5,13 +5,16 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import pytest
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.consolidation.models import ConsolidatedBGC
 from funsuite_bgc_np.ripp import (
+    RIPP_HUNTER_METHOD,
     FungalRippPrecursorHunter,
+    RaichuUnavailableError,
     RaichuRippRunner,
     predict_ripp_from_genbank,
 )
@@ -86,7 +89,7 @@ def test_extract_candidate_smorfs():
 
 
 def test_predict_core_peptide_msdin():
-    """Verify MSDIN leader detection and proline core peptide cleavage."""
+    """Verify the MSDIN leader / proline boundary hypothesis."""
     precursor = "MSDINATRLVPGATATRWGIGCNP"
     core, cleav, fam = FungalRippPrecursorHunter.predict_core_peptide(precursor, machinery=["POPB"])
     assert core == "RWGIGCNP"
@@ -95,7 +98,7 @@ def test_predict_core_peptide_msdin():
 
 
 def test_predict_core_peptide_dikaritin():
-    """Verify Dikaritin [KR]...[KR] basic cleavage detection."""
+    """Verify the Dikaritin [KR]...[KR] boundary hypothesis."""
     # UstA precursor repeat: ...K-YAIGR-K...
     precursor = "MDLKSEAKYAIGRKSTAA"
     core, cleav, fam = FungalRippPrecursorHunter.predict_core_peptide(precursor, machinery=["DUF3328", "USTH"])
@@ -105,32 +108,81 @@ def test_predict_core_peptide_dikaritin():
 
 
 def test_predict_core_peptide_borosin():
-    """Verify Borosin C-terminal repeat detection."""
+    """Verify the Borosin C-terminal repeat hypothesis."""
     precursor = "MSAMETWVITVVGGVIGV"
     core, cleav, fam = FungalRippPrecursorHunter.predict_core_peptide(precursor, machinery=["METHYLTRANSFERASE"])
     assert core == "WVITVVGGVIGV"
     assert "Borosin" in fam
 
 
+def test_predict_core_peptide_returns_no_core_without_motif():
+    """T22: an unmatched long precursor yields no core, not an invented C-terminal window."""
+    # No MSDIN leader, no machinery, no C/S/T anywhere in the C-terminal window.
+    precursor = "MAAGGLLAAGGLLAAGGLLAAGGLLAAGGLLAAGGLL"
+    core, cleav, fam = FungalRippPrecursorHunter.predict_core_peptide(precursor, machinery=[])
+    assert core is None
+    assert cleav is None
+    assert fam is None
+
+
+def test_hunt_labels_every_candidate_as_a_hypothesis():
+    """T22: hunt() emits *_hypothesis fields and the unbenchmarked method label."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp_p = Path(td)
+        gbk = create_synthetic_ripp_genbank(tmp_p, include_msdin=True)
+        res = FungalRippPrecursorHunter.hunt(gbk)
+
+        assert res["method"] == RIPP_HUNTER_METHOD
+        assert "unbenchmarked" in RIPP_HUNTER_METHOD
+        assert res["candidates"], "expected at least one candidate"
+        for cand in res["candidates"]:
+            assert cand["method"] == RIPP_HUNTER_METHOD
+            assert "ripp_family_hypothesis" in cand
+            assert "cleavage_hypothesis" in cand
+            # The old un-hedged keys must be gone.
+            assert "family" not in cand
+            assert "cleavage_type" not in cand
+            # Ranking weight is explicitly not a score/probability.
+            assert "score" not in cand
+            assert isinstance(cand["heuristic_rank_score"], float)
+
+
 def test_raichu_ripp_runner_synthesis_and_svg():
-    """Verify linear and cyclic peptide SMILES generation and SVG drawing."""
+    """Verify linear peptide SMILES generation and SVG drawing; no cyclisation is invented."""
     with tempfile.TemporaryDirectory() as td:
         svg_file = Path(td) / "test_product.svg"
         res = RaichuRippRunner.synthesize_structure(
             core_peptide="RWGIGCNP",
             full_peptide="MSDINATRLVPGATATRWGIGCNP",
             gene_name="AMA_001",
-            is_cyclic=True,
             output_svg_path=svg_file,
         )
 
         assert res["smiles"] is not None
         assert res["linear_smiles"] is not None
-        assert len(res["cyclic_smiles"]) > 0
-        assert res["is_cyclic"] is True
+        assert res["smiles"] == res["linear_smiles"]
+        # T22: no macrocyclisation is guessed, so no cyclic product is claimed.
+        assert res["cyclic_smiles"] == []
+        assert res["is_cyclic"] is False
         assert res["core_peptide"] == "RWGIGCNP"
         assert svg_file.is_file()
         assert svg_file.stat().st_size > 0
+
+
+def test_synthesize_structure_raises_when_raichu_missing(monkeypatch):
+    """T22: a missing RAIChU install is a loud failure, never a silent degradation."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _blocked(name, *args, **kwargs):
+        if name.startswith(("raichu", "pikachu")):
+            raise ImportError(f"No module named {name!r}")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _blocked)
+    with pytest.raises(RaichuUnavailableError, match="funsuite setup"):
+        RaichuRippRunner.synthesize_structure(core_peptide="RWGIGCNP")
 
 
 def test_predict_ripp_from_genbank_facade():
@@ -144,8 +196,15 @@ def test_predict_ripp_from_genbank_facade():
         assert "POPB" in res["machinery"]
         assert res["core_peptide"] == "RWGIGCNP"
         assert res["smiles"] is not None
-        assert res["is_cyclic"] is True
+        assert res["is_cyclic"] is False
+        assert res["cyclic_smiles"] == []
         assert res["product_svg"] is not None
+        # T22: hedged field names plus the unbenchmarked provenance label.
+        assert res["method"] == RIPP_HUNTER_METHOD
+        assert res["ripp_family_hypothesis"] == "Amatoxin/Phallotoxin (MSDIN)"
+        assert res["cleavage_hypothesis"] == "prolyl_cleavage"
+        assert "ripp_family" not in res
+        assert "cleavage_type" not in res
 
 
 def test_step2_routes_ripp_cluster():
@@ -191,3 +250,10 @@ def test_step2_routes_ripp_cluster():
         assert pred.predicted_structure_smiles is not None
         assert pred.raichu_details.get("core_peptide") == "RWGIGCNP"
         assert pred.raichu_details.get("source_mode") == "fungal_ripp_hunter"
+        # T22: Step 2 propagates the hedged field names and the method label.
+        assert pred.raichu_details.get("ripp_family_hypothesis") == "Amatoxin/Phallotoxin (MSDIN)"
+        assert pred.raichu_details.get("cleavage_hypothesis") == "prolyl_cleavage"
+        assert pred.raichu_details.get("ripp_hunter_method") == RIPP_HUNTER_METHOD
+        assert pred.raichu_details.get("is_cyclic") is False
+        assert "ripp_family" not in pred.raichu_details
+        assert "cleavage_type" not in pred.raichu_details
