@@ -302,6 +302,30 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
       }
     }
 
+    // No result dataset may ship inside the static bundle: Vite copies web/public/ verbatim into dist/.
+    const publicDataDir = path.resolve(webDir, 'public/data');
+    if (fs.existsSync(publicDataDir)) {
+      for (const entry of fs.readdirSync(publicDataDir)) {
+        if (entry.endsWith('.json')) {
+          mockReferences.push({
+            file: path.relative(webDir, path.join(publicDataDir, entry)),
+            reason: 'bundled result dataset under web/public/data (must come from /api/results?sample=<id>)',
+          });
+        }
+      }
+    }
+
+    // The data context loads exactly one URL per sample: no static /data/*.json and no bare /api/results
+    // ("latest run") fallbacks that could present results the user did not ask for.
+    const contextPath = path.resolve(webSrcDir, 'context/BgcDataContext.tsx');
+    const contextContent = fs.readFileSync(contextPath, 'utf-8');
+    if (/[`'"]\.?\/data\//.test(contextContent)) {
+      mockReferences.push({ file: 'src/context/BgcDataContext.tsx', reason: 'references a bundled /data/*.json fallback path' });
+    }
+    if (/[`'"]\/api\/results[`'"]/.test(contextContent)) {
+      mockReferences.push({ file: 'src/context/BgcDataContext.tsx', reason: 'fetches /api/results without an explicit sample (latest-run fallback)' });
+    }
+
     assert.strictEqual(
       mockReferences.length,
       0,

@@ -128,6 +128,15 @@ def sanitize_locus_tag(val: str) -> str:
     return clean[:16] if clean else "BGC_CLUSTER"
 
 
+def _cds_is_pseudo(feat: SeqFeature) -> bool:
+    """CDS flagged ``/pseudo`` or ``/pseudogene`` (no functional translation)."""
+    return "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers
+
+
+def _cds_has_translation(feat: SeqFeature) -> bool:
+    return any(v is not None and str(v).strip() for v in feat.qualifiers.get("translation", []))
+
+
 def stage_predicted_bgcs(
     raw_bgcs: list[Any],
     assembly_records: dict[str, SeqRecord] | None,
@@ -138,6 +147,8 @@ def stage_predicted_bgcs(
     Ensures every staged .gbk record:
     - Has a valid LOCUS line <= 16 characters.
     - Has CDS features with /gene_kind="biosynthetic" (for core/biosynthetic genes) and /translation.
+    - Carries no CDS flagged /pseudo or lacking a /translation: BiG-SCAPE needs the protein, so
+      such features are left out rather than staged with an empty or invented sequence.
     """
     staging_dir.mkdir(parents=True, exist_ok=True)
     staged_files: list[Path] = []
@@ -156,9 +167,12 @@ def stage_predicted_bgcs(
                 if recs:
                     rec = recs[0]
                     rec.name = sanitize_locus_tag(file_stem)
-                    # Standardize CDS qualifiers
+                    # Standardize CDS qualifiers; drop CDS without a usable protein
+                    kept_features = []
                     for feat in rec.features:
                         if feat.type == "CDS":
+                            if _cds_is_pseudo(feat):
+                                continue
                             if "gene_kind" not in feat.qualifiers:
                                 feat.qualifiers["gene_kind"] = ["biosynthetic"]
                             if "translation" not in feat.qualifiers and feat.location:
@@ -167,6 +181,10 @@ def stage_predicted_bgcs(
                                     feat.qualifiers["translation"] = [str(subseq.translate(to_stop=True))]
                                 except Exception:
                                     pass
+                            if not _cds_has_translation(feat):
+                                continue
+                        kept_features.append(feat)
+                    rec.features = kept_features
                     SeqIO.write(rec, str(out_file), "genbank")
                     staged_files.append(out_file)
                     continue
@@ -207,7 +225,7 @@ def stage_predicted_bgcs(
 
             # Slice intersecting CDS
             for feat in parent_rec.features:
-                if feat.type == "CDS" and feat.location:
+                if feat.type == "CDS" and feat.location and not _cds_is_pseudo(feat):
                     f_start = int(feat.location.start)
                     f_end = int(feat.location.end)
                     if f_start < e_idx and f_end > s_idx:
@@ -229,6 +247,8 @@ def stage_predicted_bgcs(
                                     new_feat.qualifiers["translation"] = [str(cds_seq.translate(to_stop=True))]
                                 except Exception:
                                     pass
+                            if not _cds_has_translation(new_feat):
+                                continue
                             rec.features.append(new_feat)
 
             SeqIO.write(rec, str(out_file), "genbank")

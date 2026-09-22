@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from ..base import extract_sample_name
 from ..bigscape import (
@@ -80,9 +82,15 @@ class ConsolidationEngine:
         skip_bigscape: bool = False,
         run_corefinder: bool = False,
         skip_corefinder: bool = False,
+        sample_metadata: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> ConsolidatedSampleReport:
-        """Execute consensus merging ETL across all available tool results for a sample."""
+        """Execute consensus merging ETL across all available tool results for a sample.
+
+        ``sample_metadata`` carries the explicit ``organism`` / ``strain`` / ``taxonomy`` /
+        ``tax_id`` values from the sample sheet or CLI flags; they take precedence over the
+        GenBank ORGANISM/source fields (see :func:`extract_taxonomic_metadata`).
+        """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         sample_name = extract_sample_name(sample_dir)
 
@@ -112,7 +120,7 @@ class ConsolidationEngine:
         primary_scaffolds = set(assembly_recs.keys()) if assembly_recs else set()
         known_scaffolds = primary_scaffolds if primary_scaffolds else {sample_name}
 
-        tax_meta = extract_taxonomic_metadata(assembly_recs, gff_path=sources.gff_path)
+        tax_meta = extract_taxonomic_metadata(assembly_recs, sample_metadata=sample_metadata)
         if tax_meta.get("organism") and reporter:
             strain_info = f" strain {tax_meta['strain']}" if tax_meta.get("strain") else ""
             reporter.progress(
@@ -251,11 +259,13 @@ class ConsolidationEngine:
             },
         )
 
-        # Propagate sample organism and strain to individual BGCs if missing
+        # Propagate sample organism and strain to every BGC: explicit sample metadata wins,
+        # otherwise the report value only fills BGCs whose assembly record declared none.
+        explicit = sample_metadata or {}
         for b in report.bgcs:
-            if not b.organism and report.organism:
+            if report.organism and (explicit.get("organism") or not b.organism):
                 b.organism = report.organism
-            if not b.strain and report.strain:
+            if report.strain and (explicit.get("strain") or not b.strain):
                 b.strain = report.strain
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
@@ -488,11 +498,32 @@ class ConsolidationEngine:
 
         # 1. Export individual cluster GenBanks for all consolidated BGCs
         clusters_dir = target_out / "clusters"
-        cluster_files = export_cluster_genbanks(
+        export = export_cluster_genbanks(
             assembly_records=assembly_records,
             bgcs=report.bgcs,
             output_dir=target_out,
         )
+        cluster_files = export.usable
+        if reporter:
+            for excluded_file, why in export.excluded.items():
+                reporter.warning(
+                    f"{excluded_file.stem} excluded from CoreFinder input ({why}); "
+                    f"written to {excluded_file.parent.name}/ for inspection only",
+                    log_file=log_file,
+                )
+            for cluster_id, dropped in export.dropped_cds.items():
+                reporter.warning(
+                    f"{cluster_id}: {len(dropped)} CDS without a derivable translation removed "
+                    f"from CoreFinder input: {'; '.join(dropped)}",
+                    log_file=log_file,
+                )
+        if not cluster_files:
+            if reporter:
+                reporter.warning(
+                    "CoreFinder skipped: no cluster GenBank carries a CDS with a translation.",
+                    log_file=log_file,
+                )
+            return
 
         cf_dir = sample_dir / "corefinder"
 
@@ -831,6 +862,7 @@ def consolidate_sample(
     skip_bigscape: bool = False,
     run_corefinder: bool = False,
     skip_corefinder: bool = False,
+    sample_metadata: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
@@ -859,5 +891,6 @@ def consolidate_sample(
         skip_bigscape=skip_bigscape,
         run_corefinder=run_corefinder,
         skip_corefinder=skip_corefinder,
+        sample_metadata=sample_metadata,
         **kwargs,
     )

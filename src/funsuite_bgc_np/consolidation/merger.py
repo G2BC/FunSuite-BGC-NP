@@ -160,7 +160,9 @@ class ConsensusMerger:
             elif hasattr(assembly_record, "annotations"):
                 rec = assembly_record
             if rec:
-                bgc_organism = rec.annotations.get("organism") or rec.annotations.get("source")
+                # Structured ORGANISM header only: the free-text SOURCE line (often name + strain,
+                # or a bare description) is not an organism name.
+                bgc_organism = rec.annotations.get("organism") or None
                 for f in getattr(rec, "features", []):
                     if f.type == "source":
                         if "strain" in f.qualifiers:

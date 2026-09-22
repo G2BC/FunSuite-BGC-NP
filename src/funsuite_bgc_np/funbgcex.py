@@ -141,7 +141,8 @@ def verify_funbgcex_dependencies() -> list[str]:
     for mod, pkg in FUNBGCEX_RUNTIME_MODULES.items():
         if importlib.util.find_spec(mod) is None:
             missing.append(
-                f"Python package '{pkg}' is missing (install via pip: pip install {pkg})"
+                f"Python package '{pkg}' is missing (workflow/envs/funbgcex.yaml installs it "
+                "when that environment is created)"
             )
 
     # Check funbgcex package or executable
@@ -152,7 +153,8 @@ def verify_funbgcex_dependencies() -> list[str]:
     ).is_file()
     if not (funbgcex_installed or funbgcex_bin or managed_source):
         missing.append(
-            "FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'"
+            "FunBGCeX package or source not found. Run 'funsuite setup' (clones the upstream "
+            "source) or create workflow/envs/funbgcex.yaml, which installs the funbgcex package."
         )
 
     if not check_funbgcex_assets():
@@ -167,12 +169,14 @@ def bootstrap_funbgcex(
     assets_dir: Path | None = None,
     reporter: PipelineReporter | None = None,
     clone_repo: bool = True,
-    install_package: bool = True,
 ) -> Path:
-    """Clone FunBGCeX source repository and configure dependencies during installation.
+    """Clone the FunBGCeX source repository (database assets) during installation.
 
     Mandatory Rule:
     All downloads and configurations must occur during installation and NOT during initialization.
+    The ``funbgcex`` Python package is never pip-installed here (T05): it comes from
+    ``workflow/envs/funbgcex.post-deploy.sh`` (pinned, hash-checked) when that environment
+    is created, because its ``biopython>=1.85`` pin cannot coexist with antiSMASH's.
     """
     target = assets_dir or funbgcex_assets_dir()
     source_dir = target / "source"
@@ -195,33 +199,6 @@ def bootstrap_funbgcex(
             reporter.run_command(command, log_file=reporter.initialization_log)
         else:
             subprocess.run(command, check=True)
-
-    if install_package and importlib.util.find_spec("funbgcex") is None:
-        if reporter:
-            reporter.initialization("Installing funbgcex package via pip")
-        else:
-            print("  ➜ Installing funbgcex package via pip...")
-        try:
-            subprocess.run(
-                [sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"],
-                check=True,
-            )
-        except subprocess.CalledProcessError:
-            if (source_dir / "setup.py").is_file() or (
-                source_dir / "setup.cfg"
-            ).is_file():
-                subprocess.run(
-                    [
-                        sys.executable,
-                        "-m",
-                        "pip",
-                        "install",
-                        "--no-deps",
-                        "-e",
-                        str(source_dir),
-                    ],
-                    check=True,
-                )
 
     _patch_funbgcex_pandas_compatibility(target)
     return target

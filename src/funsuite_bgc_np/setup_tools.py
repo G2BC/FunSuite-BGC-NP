@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +25,7 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .mining import (
     check_antismash_databases,
-    ensure_nrpys_ready,
+    check_nrpys_import,
     setup_antismash,
 )
 from .reporting import PipelineReporter
@@ -63,6 +61,31 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "fimo": "the MEME Suite (conda install -c bioconda meme)",
     "diamond": "DIAMOND (conda install -c bioconda diamond)",
 }
+
+#: Root environment spec (repository root). Every tool not listed in
+#: ``DEDICATED_ENV_TOOLS`` gets its Python packages from it when the env is created.
+ROOT_ENV_FILE = "environment.yml"
+ROOT_ENV_NAME = "funsuite-bgc-np"
+
+#: Tools whose Python packages never enter the root environment: their pins are mutually
+#: exclusive with antiSMASH's ``biopython==1.81`` (raichu 1.0.2 pins ``==1.76``; funbgcex
+#: 1.0.1 pins ``>=1.85`` and needs tensorflow) or they carry their own heavy stack
+#: (CoreFinder: transformers). ``funsuite setup`` downloads their assets from any
+#: environment but never pip-installs a package: the packages come from the listed env
+#: file when that environment is created (``*.post-deploy.sh`` pins and hash-checks the
+#: conflicting ones) and are verified with ``funsuite setup --check-only`` inside it.
+DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
+    "corefinder": ("workflow/envs/corefinder.yaml", "funsuite-corefinder"),
+    "funbgcex": ("workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
+    "raichu": ("workflow/envs/raichu.yaml", "funsuite-raichu"),
+}
+
+
+def package_env_hint(tool: str) -> str:
+    """Environment spec that provides a tool's Python packages (at creation time only)."""
+    env_file, env_name = DEDICATED_ENV_TOOLS.get(tool, (ROOT_ENV_FILE, ROOT_ENV_NAME))
+    return f"{env_file} (conda env '{env_name}')"
+
 
 #: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. Pipeline steps
 #: (``structure``, ``classify``, ``bioactivity``, ``consolidate``) are composite entries
@@ -180,7 +203,9 @@ def _check_packages(status: dict[str, Any], modules: dict[str, str]) -> None:
         if not present:
             status["ready"] = False
             status["errors"].append(
-                f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
+                f"Missing Python package: {pkg}. It is installed when the environment is "
+                f"created from {package_env_hint(status['name'])}; create that environment "
+                "and rerun inside it (nothing is pip-installed by 'funsuite setup' or at run time)."
             )
 
 
@@ -215,52 +240,19 @@ def _composite_health(name: str, components: list[str]) -> dict[str, Any]:
     return status
 
 
-def install_missing_packages(
-    packages: list[str], reporter: PipelineReporter | None = None
-) -> None:
-    """Install missing Python packages via pip into the current environment during setup."""
-    if not packages:
-        return
-    msg = f"Installing missing Python packages via pip: {' '.join(packages)}"
-    if reporter:
-        reporter.initialization(msg)
-    else:
-        print(f"  ➜ {msg}")
-    general_pkgs = [p for p in packages if p.lower() not in {"funbgcex", "raichu"}]
-    if general_pkgs:
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", *general_pkgs], check=True
-        )
-    if any(p.lower() == "funbgcex" for p in packages):
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--no-deps", "funbgcex"],
-            check=True,
-        )
-    if any(p.lower() == "raichu" for p in packages):
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "pikachu-chem>=1.1.6",
-                "timeout-decorator>=0.5.0",
-            ],
-            check=True,
-        )
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--no-deps", "raichu"],
-            check=True,
-        )
-
-
 def check_tool_health(tool_name: str) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool."""
     name = tool_name.lower().strip()
     status = _new_status(name)
 
     if name == "antismash":
-        ensure_nrpys_ready()
+        # nrpys is antiSMASH's NRPS/PKS predictor; a broken build (e.g. the bioconda noarch
+        # wheel on macOS arm64) is an installation problem reported here, never repaired.
+        nrpys_error = check_nrpys_import()
+        status["packages"]["nrpys"] = nrpys_error is None
+        if nrpys_error:
+            status["ready"] = False
+            status["errors"].append(nrpys_error)
         antismash_bin = shutil.which("antismash")
         downloader_bin = shutil.which("download-antismash-databases")
         status["binaries"]["antismash"] = antismash_bin is not None
@@ -355,7 +347,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         if not (funbgcex_pkg or funbgcex_bin or managed_source):
             status["ready"] = False
             status["errors"].append(
-                "FunBGCeX package or source not found. Run 'funsuite setup' or 'pip install funbgcex'"
+                "FunBGCeX package or source not found. Run 'funsuite setup' (clones the upstream "
+                "source) or create workflow/envs/funbgcex.yaml, which installs the funbgcex package."
             )
 
         assets_ready = check_funbgcex_assets()
@@ -631,36 +624,30 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
             bootstrap_tool(component, reporter=reporter)
         return True
     elif name in ("bioactivity", "predict", "consolidate", "consolidation"):
-        # Pure-Python pipeline steps: no assets to download, only packages can be missing.
-        _install_missing_packages_for(name, reporter=reporter)
+        # Pure-Python pipeline steps: nothing to download; packages come from environment.yml.
+        _report_no_assets(name, reporter=reporter)
         return True
     raise ValueError(
         f"Cannot bootstrap unknown tool '{tool_name}'. Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
     )
 
 
-def _install_missing_packages_for(
-    tool_name: str, reporter: PipelineReporter | None = None
-) -> list[str]:
-    """Install (installation phase only) the Python packages ``check_tool_health`` reports missing."""
-    health = check_tool_health(tool_name)
-    missing = [pkg for pkg, present in health["packages"].items() if not present]
-    install_missing_packages(missing, reporter=reporter)
-    return missing
+def _report_no_assets(name: str, reporter: PipelineReporter | None = None) -> None:
+    """Installation step for tools made of Python packages only: nothing to download.
 
-
-def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
-    """Install the RAIChU stack (raichu, pikachu-chem, timeout-decorator) if absent. Installation only."""
-    missing = _install_missing_packages_for("raichu", reporter=reporter)
-    msg = (
-        f"RAIChU packages installed: {', '.join(missing)}"
-        if missing
-        else "RAIChU packages already present."
-    )
+    Nothing is pip-installed here (T05): the packages come from the environment spec when
+    the environment is created, and ``check_tool_health`` reports any that are missing.
+    """
+    msg = f"{name}: no assets to download; Python packages come from {package_env_hint(name)}"
     if reporter:
         reporter.initialization(msg)
     else:
         print(f"  ➜ {msg}")
+
+
+def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
+    """RAIChU has no downloadable assets; its packages come from workflow/envs/raichu.yaml."""
+    _report_no_assets("raichu", reporter=reporter)
 
 
 def bootstrap_maspr(reporter: PipelineReporter | None = None) -> Path:
@@ -721,15 +708,44 @@ def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     return True
 
 
+def _only_packages_missing(health: dict[str, Any]) -> bool:
+    """True when a tool's binaries and assets are present and only Python packages are absent."""
+    missing_packages = [k for k, v in health.get("packages", {}).items() if not v]
+    missing_other = [
+        k
+        for section in ("binaries", "assets")
+        for k, v in health.get(section, {}).items()
+        if not v
+    ]
+    return bool(missing_packages) and not missing_other
+
+
+def _print_health(tool: str, health: dict[str, Any]) -> None:
+    if health["ready"]:
+        print(f"  ✓ {tool}: ready")
+        return
+    print(f"  ✗ {tool}: NOT ready")
+    for err in health["errors"]:
+        print(f"    - {err}")
+    if tool in DEDICATED_ENV_TOOLS:
+        env_file, env_name = DEDICATED_ENV_TOOLS[tool]
+        print(
+            f"    (its Python packages live only in {env_file}; run this check inside "
+            f"conda env '{env_name}')"
+        )
+
+
 def setup_all_tools(
     reporter: PipelineReporter | None = None,
-    auto_install_deps: bool = True,
     check_only: bool = False,
 ) -> None:
-    """Download and configure all dependencies, models, and databases during installation.
+    """Download and configure all tool assets, models and databases during installation.
 
-    This function represents the INSTALLATION step. It guarantees that after completion,
-    the pipeline will run completely offline without requiring downloads at initialization.
+    This is the INSTALLATION step. Python packages are never pip-installed here: they come
+    from ``environment.yml`` or, for ``DEDICATED_ENV_TOOLS``, from the tool's own
+    ``workflow/envs/<tool>.yaml`` when that environment is created. After completion the
+    pipeline runs offline; a tool whose packages live in a dedicated environment has its
+    assets configured here and is verified inside that environment.
     """
     print("=" * 70)
     print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
@@ -751,29 +767,12 @@ def setup_all_tools(
         "bgc_mac_map",
     ]
 
-    # 1. Check and optionally install missing Python packages
-    if auto_install_deps and not check_only:
-        missing_pkgs: list[str] = []
-        for tool in tools:
-            health = check_tool_health(tool)
-            for pkg, present in health["packages"].items():
-                if not present and pkg not in missing_pkgs:
-                    missing_pkgs.append(pkg)
-        if missing_pkgs:
-            print(f"\nMissing Python packages detected: {', '.join(missing_pkgs)}")
-            install_missing_packages(missing_pkgs, reporter=reporter)
-
-    # 2. Configure tool assets (databases, models, code)
+    # Configure tool assets (databases, models, code); packages are never installed here.
+    deferred: list[str] = []
     for tool in tools:
         print(f"\n[Tool: {tool}]")
         if check_only:
-            health = check_tool_health(tool)
-            if health["ready"]:
-                print(f"  ✓ {tool}: ready")
-            else:
-                print(f"  ✗ {tool}: NOT ready")
-                for err in health["errors"]:
-                    print(f"    - {err}")
+            _print_health(tool, check_tool_health(tool))
             continue
 
         try:
@@ -782,6 +781,18 @@ def setup_all_tools(
             health = check_tool_health(tool)
             if health["ready"]:
                 print(f"  ✓ {tool}: fully configured and verified")
+            elif tool in DEDICATED_ENV_TOOLS and _only_packages_missing(health):
+                env_file, env_name = DEDICATED_ENV_TOOLS[tool]
+                deferred.append(tool)
+                print(
+                    f"  ○ {tool}: assets configured; its Python packages are not part of "
+                    "this environment."
+                )
+                print(
+                    f"    They are installed when {env_file} is created "
+                    f"(mamba env create -f {env_file});"
+                )
+                print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
             else:
                 print(f"  ✗ {tool}: verification incomplete")
                 for err in health["errors"]:
@@ -796,7 +807,15 @@ def setup_all_tools(
         print("Pre-flight audit completed.")
     else:
         print("All downloads and configurations completed successfully.")
-        print("The pipeline is now fully configured and ready to run.")
+        if deferred:
+            print(
+                "Verified in this environment except: "
+                + ", ".join(deferred)
+                + " (their packages live in their own workflow/envs/ environment; "
+                "verify there)."
+            )
+        else:
+            print("The pipeline is now fully configured and ready to run.")
     print("=" * 70)
 
 

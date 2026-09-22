@@ -329,7 +329,8 @@ def verify_starfish_dependencies() -> None:
     if missing_pkgs:
         raise RuntimeError(
             f"Starfish requires the following missing Python packages: {', '.join(missing_pkgs)}\n"
-            f"Please run 'pip install {' '.join(missing_pkgs)}' or 'funsuite setup'."
+            "They are installed when the environment is created from environment.yml or "
+            "workflow/envs/starfish.yaml; nothing is installed at run time."
         )
 
     if not check_starfish_assets():

@@ -83,12 +83,13 @@ FunSuite accepts any of the following input formats in `data/genomes/<sample>/` 
 1. **Annotated GenBank assembly** (`.gbff`, `.gbk`, `.genbank`)
 2. **FASTA sequence + GFF3 annotation** (`.fasta` / `.fa` / `.fna` + `.gff3` / `.gff`)
 
-### 3.1 Taxonomic Metadata Extraction
-FunSuite automatically extracts and propagates the complete taxonomic context into all report headers:
-- **Organism**: Extracted from GenBank `ORGANISM` / `/organism=`, FASTA headers (`[organism=...]`), GFF3 pragmas (`##species`, `##organism`), or companion NCBI `*assembly_report.txt`.
-- **Strain**: Extracted from `/strain=`, `[strain=...]`, `##species strain=...`, or NCBI assembly report.
-- **Taxonomy Lineage**: Parsed hierarchically (e.g. `Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina; Eurotiomycetes; Eurotiales; Aspergillaceae; Penicillium`).
-- **TaxID**: Extracted from `/db_xref="taxon:..."` or assembly report.
+### 3.1 Taxonomic Metadata
+The report header fields `organism`, `strain`, `taxonomy` and `tax_id` are resolved field by field, in this order, and propagated to every BGC:
+1. **Explicit sample metadata**: the optional sample-sheet columns `organism`, `strain`, `taxonomy` (`;`-separated lineage) and `tax_id` (`taxon:NNN` or a bare integer) in `config/samples.tsv` (Snakemake), or the flags `--organism`, `--strain`, `--taxonomy`, `--tax-id` of `funsuite mine` / `funsuite mine-consolidate` (CLI).
+2. **Structured GenBank fields**: the `ORGANISM` header (name and lineage) and the `source` feature's `/organism`, `/strain` and `/db_xref="taxon:..."` of an annotated GenBank assembly.
+3. Otherwise `null` (`[]` for the lineage).
+
+Nothing is guessed from free text: FASTA description lines (`[organism=...]`), GFF3 pragmas (`##species`) and NCBI `*assembly_report.txt` files are not read. A FASTA+GFF3 sample therefore needs the sample-sheet columns or the CLI flags to carry organism metadata.
 
 ### 3.2 Comprehensive Gene Annotations (14 Categories)
 When parsing GenBank CDS features or synthesizing them from FASTA + GFF3, FunSuite captures:
@@ -163,7 +164,8 @@ All Step 1 consolidated outputs are saved in `results/<sample>/consolidated/`:
 | `fungi_bgc_consolidated.tsv` | TSV | Tabular summary: cluster IDs, classes, tiers, GCFs, MIBiG, mobilome |
 | `fungi_bgc_consolidated.gff3` | GFF3 | Standard GFF3 tracks with `gene_cluster` parents and enriched `CDS` children |
 | `fungi_bgc_consolidated.gbk` | GenBank | Full genomic assembly augmented with `region` and `cand_cluster` features |
-| `clusters/<sample>_BGCxxx.gbk` | GenBank | Extracted regional GenBank records for individual consensus BGCs |
+| `clusters/<sample>_BGCxxx.gbk` | GenBank | Regional GenBank record per consensus BGC, the CoreFinder input: every CDS carries a genuine `/translation` (declared upstream or derived from the sequence with exon order and `/codon_start` honoured); CDS without one are dropped and listed in `COMMENT` |
+| `clusters_excluded/<sample>_BGCxxx.gbk` | GenBank | BGCs that cannot feed CoreFinder/BiG-SCAPE: scaffold sequence missing (all-`N` `/note="synthetic placeholder: …"` record, CDS `/pseudo`) or no translatable CDS. Inspection only |
 
 ---
 

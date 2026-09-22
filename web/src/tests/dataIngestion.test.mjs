@@ -21,15 +21,31 @@ function assertMethodLabel(value, where) {
   assert.match(value, METHOD_LABEL_PATTERN, `${where}.method has an invalid provenance label: ${value}`);
 }
 
-describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
-  const candidatePaths = [
-    path.resolve(webDir, 'public/data/GCA_014839625.1.json'),
-    path.resolve(repoRoot, 'results/Palbidus_MPD161/consolidated/fungi_bgc_consolidated.json'),
-    path.resolve(repoRoot, 'results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.json'),
-  ];
-  const samplePath = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
+// No consolidated dataset is bundled with the frontend (web/public/data/ is git-ignored, T07).
+// The schema-conformance checks below run against real pipeline output only: the file named by
+// FUNSUITE_CONSOLIDATED_JSON, or else the first results/<sample>/consolidated/fungi_bgc_consolidated.json
+// found in the repo. When neither exists the checks are skipped (reported, never silently passed).
+function findLocalConsolidatedJson() {
+  const override = process.env.FUNSUITE_CONSOLIDATED_JSON;
+  if (override && fs.existsSync(override)) return path.resolve(override);
+  const resultsDir = path.resolve(repoRoot, 'results');
+  if (!fs.existsSync(resultsDir)) return null;
+  const hits = fs
+    .readdirSync(resultsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => path.join(resultsDir, d.name, 'consolidated', 'fungi_bgc_consolidated.json'))
+    .filter((p) => fs.existsSync(p))
+    .sort();
+  return hits[0] ?? null;
+}
 
-  it('should parse real consolidated JSON output without error', () => {
+describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
+  const samplePath = findLocalConsolidatedJson();
+  const skipReason = samplePath
+    ? false
+    : 'no local results/<sample>/consolidated/fungi_bgc_consolidated.json (run the pipeline or set FUNSUITE_CONSOLIDATED_JSON)';
+
+  it('should parse real consolidated JSON output without error', { skip: skipReason }, () => {
     assert.ok(fs.existsSync(samplePath), `Expected sample file at ${samplePath}`);
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
@@ -44,7 +60,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.strictEqual(data.bgcs.length, data.total_consolidated_bgcs);
   });
 
-  it('should validate ConsolidatedBGC fields on every cluster', () => {
+  it('should validate ConsolidatedBGC fields on every cluster', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
@@ -71,7 +87,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should correctly evaluate mobilome linkage constraints', () => {
+  it('should correctly evaluate mobilome linkage constraints', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
@@ -88,7 +104,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should validate taxonomic metadata and gene functional annotations', () => {
+  it('should validate taxonomic metadata and gene functional annotations', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
@@ -115,7 +131,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should validate Step 2, Step 3, and Step 4 schemas on enriched BGCs', () => {
+  it('should validate Step 2, Step 3, and Step 4 schemas on enriched BGCs', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
@@ -193,7 +209,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  it('should carry a valid `method` label (or none) on every provenance-bearing record', () => {
+  it('should carry a valid `method` label (or none) on every provenance-bearing record', { skip: skipReason }, () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 

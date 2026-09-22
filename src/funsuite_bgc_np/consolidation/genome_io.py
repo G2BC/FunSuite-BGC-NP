@@ -1,14 +1,25 @@
-"""Genomic assembly I/O, FASTA+GFF3 to GenBank synthesis, and GenBank enrichment."""
+"""Genomic assembly I/O, FASTA+GFF3 to GenBank synthesis, and GenBank enrichment.
+
+Translation policy: a ``/translation`` qualifier is either the one declared by the assembly
+annotation or derived from the scaffold sequence by :func:`derive_cds_translation` (exons in
+transcript order, ``/codon_start`` and ``/transl_table`` honoured). It is never invented. A CDS
+whose protein cannot be derived is flagged ``/pseudo`` with ``/note="translation unavailable: …"``
+and is excluded from the CoreFinder and BiG-SCAPE inputs, which both require ``/translation``.
+"""
 
 from __future__ import annotations
 
 import copy
+import math
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from Bio import SeqIO
+from Bio.Data.CodonTable import TranslationError
+from Bio.Seq import Seq, UndefinedSequenceError
 from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
@@ -17,6 +28,12 @@ from .models import ConsolidatedBGC, ConsolidatedSampleReport
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
 FASTA_EXTS = (".fasta", ".fa", ".fna")
 GFF_EXTS = (".gff3", ".gff")
+
+# Text of the /note qualifiers written by this module (tests and docs refer to them).
+TRANSLATION_UNAVAILABLE_NOTE = "translation unavailable"
+SYNTHETIC_PLACEHOLDER_NOTE = "synthetic placeholder"
+# Sample-sheet columns / CLI flags accepted as explicit taxonomic metadata.
+SAMPLE_METADATA_KEYS = ("organism", "strain", "taxonomy", "tax_id")
 
 
 @dataclass
@@ -262,7 +279,8 @@ def extract_comprehensive_gene_annotations(
     for k, v in qualifiers.items():
         if k in ("translation",):
             continue
-        cleaned_annotations[k] = v if isinstance(v, list) else [str(v)]
+        values = v if isinstance(v, list) else [v]
+        cleaned_annotations[k] = ["" if item is None else str(item) for item in values]
 
     return {
         "gene_name": gene_name,
@@ -287,6 +305,99 @@ def extract_comprehensive_gene_annotations(
 def _first_qualifier(qualifiers: dict[str, list[Any]], key: str) -> str | None:
     vals = qualifiers.get(key, [])
     return str(vals[0]).strip() if vals else None
+
+
+def _sequence_is_defined(seq: Any) -> bool:
+    """True when ``seq`` carries real nucleotide content.
+
+    GenBank records without an ``ORIGIN`` block parse to a length-only ``Seq(None, length=n)``:
+    ``len()`` is positive but reading the letters raises ``UndefinedSequenceError``.
+    """
+    if seq is None:
+        return False
+    try:
+        if len(seq) == 0:
+            return False
+        defined = getattr(seq, "defined", None)
+        if defined is not None:
+            return bool(defined)
+        str(seq)
+    except UndefinedSequenceError:
+        return False
+    return True
+
+
+def derive_cds_translation(feature: SeqFeature, parent_seq: Any) -> tuple[str | None, str | None]:
+    """Translate a CDS feature from its parent sequence, or return why that is impossible.
+
+    Follows ``Bio.SeqFeature.SeqFeature.translate``: the location is extracted with its parts in
+    transcript order (reverse-complemented on the minus strand), the ``/codon_start`` qualifier
+    (GFF3 phase + 1) is applied and ``/transl_table`` is honoured. Nothing is invented: a trailing
+    partial codon is dropped, one terminal stop is stripped, and ``(None, reason)`` is returned
+    when the sequence is undefined, shorter than one codon, entirely ambiguous, or the frame
+    contains an internal stop codon.
+    """
+    if not _sequence_is_defined(parent_seq):
+        return None, "no nucleotide sequence in the assembly record"
+    raw_codon_start = feature.qualifiers.get("codon_start", ["1"])[0]
+    try:
+        codon_start = int(raw_codon_start)
+    except (TypeError, ValueError):
+        return None, f"invalid /codon_start qualifier ({raw_codon_start!r})"
+    if codon_start not in (1, 2, 3):
+        return None, f"invalid /codon_start qualifier ({codon_start})"
+    try:
+        nt = feature.extract(parent_seq)[codon_start - 1 :]
+    except (ValueError, UndefinedSequenceError) as exc:
+        return None, f"feature location could not be extracted ({exc})"
+    usable = len(nt) - len(nt) % 3
+    if usable < 3:
+        return None, "fewer than one complete codon after applying /codon_start"
+    table = feature.qualifiers.get("transl_table", ["Standard"])[0]
+    try:
+        protein = str(Seq(str(nt[:usable])).translate(table=table, to_stop=False))
+    except (TranslationError, ValueError, KeyError) as exc:
+        return None, f"translation failed ({exc})"
+    protein = protein.removesuffix("*")
+    if not protein:
+        return None, "translation is empty"
+    if "*" in protein:
+        return None, "internal stop codon"
+    if set(protein) <= {"X"}:
+        return None, "sequence is entirely ambiguous (N)"
+    return protein, None
+
+
+def mark_translation_unavailable(feature: SeqFeature, reason: str) -> None:
+    """Flag a CDS whose protein could not be derived: ``/pseudo`` plus an explanatory ``/note``.
+
+    The feature keeps its coordinates and other qualifiers. CoreFinder and BiG-SCAPE input
+    builders skip it because both tools read ``/translation`` unconditionally.
+    """
+    feature.qualifiers.pop("translation", None)
+    feature.qualifiers["pseudo"] = [None]
+    notes = list(feature.qualifiers.get("note", []))
+    notes.append(f"{TRANSLATION_UNAVAILABLE_NOTE}: {reason}")
+    feature.qualifiers["note"] = notes
+
+
+def feature_has_translation(feature: SeqFeature) -> bool:
+    """True when the feature carries a non-empty ``/translation`` qualifier."""
+    return any(v is not None and str(v).strip() for v in feature.qualifiers.get("translation", []))
+
+
+def feature_is_pseudo(feature: SeqFeature) -> bool:
+    """True for features flagged ``/pseudo`` or ``/pseudogene`` (no functional translation)."""
+    return "pseudo" in feature.qualifiers or "pseudogene" in feature.qualifiers
+
+
+def _translation_unavailable_reason(feature: SeqFeature) -> str:
+    """Reason recorded by :func:`mark_translation_unavailable`, or a generic one for upstream flags."""
+    for note in feature.qualifiers.get("note", []):
+        text = str(note)
+        if text.startswith(TRANSLATION_UNAVAILABLE_NOTE):
+            return text
+    return "flagged /pseudo in the assembly annotation, no /translation"
 
 
 def create_records_from_fasta_gff(
@@ -390,12 +501,17 @@ def create_records_from_fasta_gff(
         if locus_tag and ".t" in locus_tag:
             locus_tag = locus_tag.split(".t")[0]
 
-        # Build feature location (CompoundLocation for multi-exon CDSs)
+        # Build the feature location with exons in transcript order: ascending on the plus
+        # strand, descending on the minus strand. CompoundLocation.extract() concatenates the
+        # parts in list order and the GenBank writer derives complement(join(...)) from it, so
+        # an ascending list on the minus strand scrambles both the protein and the location.
+        ordered = sorted(segments, key=lambda s: s[1], reverse=(strand == -1))
         locs = [
             FeatureLocation(seg_start - 1, seg_end, strand=seg_strand)
-            for _, seg_start, seg_end, seg_strand, _, _ in sorted(segments, key=lambda s: s[1])
+            for _, seg_start, seg_end, seg_strand, _, _ in ordered
         ]
         location = locs[0] if len(locs) == 1 else CompoundLocation(locs)
+        first_phase = ordered[0][4]
 
         # Standard GenBank qualifiers
         qualifiers: dict[str, list[str]] = {"locus_tag": [locus_tag]}
@@ -414,22 +530,20 @@ def create_records_from_fasta_gff(
             qualifiers.setdefault("db_xref", []).extend(merged_attrs["Ontology_term"])
         if "note" in merged_attrs:
             qualifiers["note"] = merged_attrs["note"]
+        # GFF3 phase of the first coding segment in transcript order -> INSDC /codon_start
+        qualifiers["codon_start"] = [str(first_phase + 1)]
 
         # Preserve all other direct and merged GFF3 attributes (KEGG, EggNog, busco, secreted, transmembrane, etc.)
         for k, v in merged_attrs.items():
             if k not in qualifiers:
                 qualifiers[k] = list(v)
 
-        # Compute translation
-        try:
-            cds_seq = location.extract(rec.seq)
-            if len(cds_seq) >= 3:
-                prot_seq = str(cds_seq.translate(to_stop=False))
-                qualifiers["translation"] = [prot_seq]
-        except (ValueError, KeyError):
-            pass
-
         cds_feat = SeqFeature(location, type="CDS", qualifiers=qualifiers)
+        protein, reason = derive_cds_translation(cds_feat, rec.seq)
+        if protein is not None:
+            cds_feat.qualifiers["translation"] = [protein]
+        else:
+            mark_translation_unavailable(cds_feat, reason or "unknown")
         rec.features.append(cds_feat)
 
         # Add corresponding gene feature
@@ -477,112 +591,86 @@ def load_or_synthesize_genome_records(
     return {}, "", False
 
 
+def _clean_metadata_value(value: Any) -> str | None:
+    """Normalise one sample-sheet / CLI metadata cell: blanks and pandas NaN become ``None``."""
+    if value is None:
+        return None
+    if isinstance(value, float) and math.isnan(value):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _normalise_taxonomy(value: Any) -> list[str]:
+    """Lineage as a list of ranks, from a list or a ``;``-separated string."""
+    if isinstance(value, (list, tuple)):
+        return [str(t).strip() for t in value if str(t).strip()]
+    text = _clean_metadata_value(value)
+    if not text:
+        return []
+    return [t.strip() for t in text.split(";") if t.strip()]
+
+
+def _normalise_tax_id(value: Any) -> str | None:
+    """NCBI taxon cross-reference in the ``taxon:NNN`` form used by INSDC ``/db_xref``."""
+    text = _clean_metadata_value(value)
+    if not text:
+        return None
+    if text.lower().startswith("taxon:"):
+        digits = text.split(":", 1)[1].strip()
+        return f"taxon:{digits}" if digits else None
+    return f"taxon:{text}" if text.isdigit() else text
+
+
 def extract_taxonomic_metadata(
     records_dict: dict[str, SeqRecord],
-    gff_path: Path | None = None,
+    sample_metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Extract taxonomic, organism, and strain metadata from assembly records or GFF annotations.
+    """Resolve organism, taxonomy lineage, strain and NCBI taxon ID for a sample.
 
-    Retrieves:
-    - organism: e.g. "Penicillium ucsense"
-    - taxonomy: e.g. ["Eukaryota", "Fungi", ..., "Penicillium"]
-    - strain: e.g. "S1M29"
-    - tax_id: e.g. "taxon:2839758"
+    Precedence, field by field:
+
+    1. Explicit sample metadata: the optional sample-sheet columns ``organism``, ``strain``,
+       ``taxonomy`` (``;``-separated lineage, or a list) and ``tax_id`` (``taxon:NNN`` or a bare
+       integer), or the equivalent ``--organism/--strain/--taxonomy/--tax-id`` CLI flags.
+    2. Structured INSDC fields declared by a GenBank assembly: the ``ORGANISM`` header (name and
+       lineage) and the ``source`` feature's ``/organism``, ``/strain`` and ``/db_xref="taxon:…"``.
+    3. ``None`` (``[]`` for the lineage).
+
+    Nothing is scraped from FASTA headers, GFF3 pragmas or NCBI assembly reports: a FASTA+GFF3
+    sample without sample-sheet metadata reports ``null`` fields.
     """
-    organism: str | None = None
-    taxonomy: list[str] = []
-    strain: str | None = None
-    tax_id: str | None = None
+    meta = sample_metadata or {}
+    organism = _clean_metadata_value(meta.get("organism"))
+    strain = _clean_metadata_value(meta.get("strain"))
+    taxonomy = _normalise_taxonomy(meta.get("taxonomy"))
+    tax_id = _normalise_tax_id(meta.get("tax_id"))
 
-    # 1. Inspect SeqRecord annotations and source features
+    seen: set[int] = set()
     for rec in records_dict.values():
-        if not organism:
-            organism = rec.annotations.get("organism") or rec.annotations.get("source")
-        if not taxonomy and "taxonomy" in rec.annotations:
-            tax = rec.annotations["taxonomy"]
-            if isinstance(tax, list):
-                taxonomy = [str(t).strip() for t in tax if str(t).strip()]
-            elif isinstance(tax, str):
-                taxonomy = [t.strip() for t in tax.split(";") if t.strip()]
-
-        if hasattr(rec, "features"):
-            for feat in rec.features:
-                if feat.type == "source":
-                    q = feat.qualifiers
-                    if not organism and "organism" in q:
-                        organism = str(q["organism"][0]).strip()
-                    if not strain and "strain" in q:
-                        strain = str(q["strain"][0]).strip()
-                    if not tax_id and "db_xref" in q:
-                        for xref in q["db_xref"]:
-                            if "taxon:" in xref:
-                                tax_id = xref.strip()
-                                break
-
-        # Check FASTA header / description if present
-        if not organism or not strain or not tax_id:
-            desc = getattr(rec, "description", "") or ""
-            if "[organism=" in desc and not organism:
-                m = re.search(r"\[organism=([^\]]+)\]", desc)
-                if m:
-                    organism = m.group(1).strip()
-            if "[strain=" in desc and not strain:
-                m = re.search(r"\[strain=([^\]]+)\]", desc)
-                if m:
-                    strain = m.group(1).strip()
-            if "taxon:" in desc and not tax_id:
-                m = re.search(r"(taxon:\d+)", desc)
-                if m:
-                    tax_id = m.group(1).strip()
-
-        if organism and strain and taxonomy:
+        if id(rec) in seen:
+            continue
+        seen.add(id(rec))
+        if organism and strain and taxonomy and tax_id:
             break
-
-    # 2. If GFF provided and fields still missing, inspect GFF comments/pragmas
-    if gff_path and gff_path.is_file() and (not organism or not strain or not tax_id):
-        try:
-            with open(gff_path, encoding="utf-8") as fh:
-                for line in fh:
-                    if not line.startswith("#"):
+        if not organism:
+            organism = _clean_metadata_value(rec.annotations.get("organism"))
+        if not taxonomy:
+            lineage = rec.annotations.get("taxonomy")
+            if isinstance(lineage, (list, tuple)):
+                taxonomy = _normalise_taxonomy(lineage)
+        for feat in getattr(rec, "features", []):
+            if feat.type != "source":
+                continue
+            if not organism:
+                organism = _clean_metadata_value(_first_qualifier(feat.qualifiers, "organism"))
+            if not strain:
+                strain = _clean_metadata_value(_first_qualifier(feat.qualifiers, "strain"))
+            if not tax_id:
+                for xref in feat.qualifiers.get("db_xref", []):
+                    if str(xref).lower().startswith("taxon:"):
+                        tax_id = _normalise_tax_id(xref)
                         break
-                    if line.startswith("##species") or line.startswith("##organism"):
-                        cleaned = re.sub(r"^##(species|organism)\s*", "", line).strip()
-                        if "taxon:" in cleaned and not tax_id:
-                            m = re.search(r"(taxon:\d+)", cleaned)
-                            if m:
-                                tax_id = m.group(1)
-                        organism = organism or cleaned.split(";")[0].strip()
-                    elif "strain=" in line and not strain:
-                        m = re.search(r"strain=([^;\s]+)", line)
-                        if m:
-                            strain = m.group(1).strip()
-                    elif "taxon:" in line and not tax_id:
-                        m = re.search(r"(taxon:\d+)", line)
-                        if m:
-                            tax_id = m.group(1).strip()
-        except Exception:
-            pass
-
-    # 3. Check for NCBI assembly_report or metadata.tsv in GFF/records directories
-    search_dirs = []
-    if gff_path and gff_path.is_file():
-        search_dirs.append(gff_path.parent)
-    for sdir in search_dirs:
-        for rep in list(sdir.glob("*assembly_report.txt")) + list(sdir.glob("metadata.tsv")):
-            try:
-                for rline in rep.read_text(encoding="utf-8", errors="ignore").splitlines():
-                    if "Organism name:" in rline and not organism:
-                        organism = rline.split("Organism name:", 1)[1].strip()
-                    if "Infraspecific name:" in rline and not strain and "strain=" in rline:
-                        m = re.search(r"strain=([^\s,]+)", rline)
-                        if m:
-                            strain = m.group(1).strip()
-                    if "Taxid:" in rline and not tax_id:
-                        tid = rline.split("Taxid:", 1)[1].strip().split()[0]
-                        if tid.isdigit():
-                            tax_id = f"taxon:{tid}"
-            except Exception:
-                pass
 
     return {
         "organism": organism,
@@ -760,30 +848,133 @@ def export_consolidated_genbank(
     return output_file
 
 
+@dataclass
+class ClusterExportResult:
+    """Outcome of :func:`export_cluster_genbanks`.
+
+    ``usable`` lists the files under ``clusters/`` that CoreFinder and BiG-SCAPE may consume:
+    every CDS in them carries a genuine ``/translation``. ``excluded`` maps each file written to
+    ``clusters_excluded/`` to the reason it is unusable (no scaffold sequence, or no CDS with a
+    derivable translation). ``dropped_cds`` lists, per consolidated BGC, the CDS removed from a
+    usable file because no translation could be derived for them.
+    """
+
+    usable: list[Path] = field(default_factory=list)
+    excluded: dict[Path, str] = field(default_factory=dict)
+    dropped_cds: dict[str, list[str]] = field(default_factory=dict)
+
+
+def _cds_features_from_genes(bgc: ConsolidatedBGC, seq_len: int) -> list[SeqFeature]:
+    """Single-interval CDS features rebuilt from consolidated gene coordinates.
+
+    Used only when the sliced assembly record carries no CDS annotation of its own. Exon
+    structure and phase are unknown, so every feature says so in ``/note`` and gets
+    ``/codon_start=1``; the translation step keeps it only when the interval translates cleanly
+    in that frame, otherwise it is flagged and excluded.
+    """
+    feats: list[SeqFeature] = []
+    for g in bgc.genes:
+        g_start = max(0, g.start - bgc.max_start)
+        g_end = min(seq_len, g.end - bgc.max_start + 1)
+        if g_end <= g_start:
+            continue
+        strand = g.strand if g.strand in (1, -1) else None
+        feat = SeqFeature(
+            FeatureLocation(g_start, g_end, strand=strand),
+            type="CDS",
+            qualifiers={
+                "locus_tag": [g.locus_tag],
+                "product": [g.product or "hypothetical protein"],
+                "codon_start": ["1"],
+                "note": [
+                    (
+                        "single-interval CDS rebuilt from consolidated gene coordinates; "
+                        "exon structure and phase unknown"
+                    )
+                ],
+            },
+        )
+        if strand is None:
+            mark_translation_unavailable(feat, "strand unknown")
+        feats.append(feat)
+    return feats
+
+
+def _placeholder_cluster_record(bgc: ConsolidatedBGC, reason: str) -> SeqRecord:
+    """All-``N`` stand-in for a BGC whose scaffold sequence is unavailable.
+
+    It preserves the gene layout for inspection, says so in ``/note="synthetic placeholder: …"``
+    on its ``source`` feature, marks every CDS ``/pseudo`` and is never handed to CoreFinder or
+    BiG-SCAPE.
+    """
+    seq_len = max(bgc.max_end - bgc.max_start + 1, 1)
+    sub_rec = SeqRecord(
+        Seq("N" * seq_len),
+        id=bgc.consolidated_id,
+        name=bgc.consolidated_id[:16],
+        description=f"Consolidated BGC {bgc.consolidated_id} ({SYNTHETIC_PLACEHOLDER_NOTE}: {reason})",
+    )
+    sub_rec.annotations["molecule_type"] = "DNA"
+    sub_rec.features.append(
+        SeqFeature(
+            FeatureLocation(0, seq_len, strand=1),
+            type="source",
+            qualifiers={
+                "mol_type": ["genomic DNA"],
+                "note": [
+                    (
+                        f"{SYNTHETIC_PLACEHOLDER_NOTE}: {reason}; "
+                        "excluded from CoreFinder and BiG-SCAPE input"
+                    )
+                ],
+            },
+        )
+    )
+    for feat in _cds_features_from_genes(bgc, seq_len):
+        if not feature_is_pseudo(feat):
+            mark_translation_unavailable(feat, "no nucleotide sequence")
+        sub_rec.features.append(feat)
+    return sub_rec
+
+
+def _write_genbank(record: SeqRecord, out_file: Path) -> None:
+    try:
+        SeqIO.write([record], str(out_file), "genbank")
+    except ValueError:
+        # Biopython rejects LOCUS names it cannot format (too long or with blanks).
+        record.name = re.sub(r"[^A-Za-z0-9_.]", "_", record.name)[:16] or "BGC"
+        SeqIO.write([record], str(out_file), "genbank")
+
+
 def export_cluster_genbanks(
     assembly_records: dict[str, SeqRecord],
     bgcs: list[ConsolidatedBGC],
     output_dir: Path,
-) -> list[Path]:
-    """Slice and export individual regional GenBank files for each consolidated BGC.
+) -> ClusterExportResult:
+    """Slice one regional GenBank file per consolidated BGC for CoreFinder / BiG-SCAPE.
 
-    These regional GenBank files serve as input for post-consolidation tools
-    like CoreFinder (BGC-Finder). Every CDS feature is verified to ensure it
-    contains a locus_tag and in-frame amino acid translation.
+    Files under ``<output_dir>/clusters/`` are tool input: every CDS carries a ``/translation``
+    that either came from the assembly annotation or was derived from the scaffold sequence by
+    :func:`derive_cds_translation`. A CDS whose translation cannot be derived is removed from the
+    file and listed in the record's ``COMMENT`` block (upstream BGC-Finder reads
+    ``/translation`` unconditionally). A BGC whose scaffold has no sequence, or no CDS with a
+    derivable translation, is written to ``<output_dir>/clusters_excluded/`` instead and is not
+    reported as usable. No translation is ever fabricated.
     """
-    from Bio.Seq import Seq
-
     clusters_dir = output_dir / "clusters"
+    excluded_dir = output_dir / "clusters_excluded"
     clusters_dir.mkdir(parents=True, exist_ok=True)
-    generated: list[Path] = []
+    result = ClusterExportResult()
 
-    # Map records by both original and normalized keys
+    # Map records by original, case-folded, punctuation-normalised and version-stripped keys
     norm_records: dict[str, SeqRecord] = {}
     for k, v in assembly_records.items():
         norm_records[k] = v
         norm_records[k.lower()] = v
         clean_k = re.sub(r"[^a-zA-Z0-9_.]", "_", k).lower()
         norm_records[clean_k] = v
+        if "." in k:
+            norm_records.setdefault(k.split(".")[0].lower(), v)
 
     for bgc in bgcs:
         scaff = bgc.scaffold
@@ -792,57 +983,22 @@ def export_cluster_genbanks(
             or norm_records.get(scaff.lower())
             or norm_records.get(re.sub(r"[^a-zA-Z0-9_.]", "_", scaff).lower())
         )
+        dropped: list[str] = []
+        exclusion: str | None = None
+
         if rec is None:
-            # Fallback: create synthetic record from bgc genes
-            seq_len = max(bgc.max_end - bgc.max_start + 1, 1000)
-            sub_rec = SeqRecord(
-                Seq("N" * seq_len),
-                id=bgc.consolidated_id,
-                name=bgc.consolidated_id[:16],
-                description=f"Consolidated BGC {bgc.consolidated_id}",
-            )
-            sub_rec.annotations["molecule_type"] = "DNA"
-            for g in bgc.genes:
-                g_start = max(0, g.start - bgc.max_start)
-                g_end = max(g_start + 3, g.end - bgc.max_start + 1)
-                cds_feat = SeqFeature(
-                    FeatureLocation(g_start, g_end, strand=g.strand or 1),
-                    type="CDS",
-                    qualifiers={
-                        "locus_tag": [g.locus_tag],
-                        "product": [g.product or "hypothetical protein"],
-                        "translation": [
-                            g.annotations.get("translation", "M" + "A" * max(10, (g_end - g_start) // 3))
-                        ],
-                    },
-                )
-                sub_rec.features.append(cds_feat)
+            exclusion = f"scaffold '{scaff}' is not present in the loaded assembly"
+            sub_rec = _placeholder_cluster_record(bgc, exclusion)
+        elif not _sequence_is_defined(rec.seq):
+            exclusion = f"assembly record '{scaff}' carries no nucleotide sequence"
+            sub_rec = _placeholder_cluster_record(bgc, exclusion)
         else:
-            rec_len = len(rec.seq) if len(rec.seq) > 0 else max(bgc.max_end, 1000)
-            start_0 = max(0, bgc.max_start - 1)
-            end_0 = min(rec_len, bgc.max_end)
-            if start_0 >= end_0:
-                end_0 = start_0 + 1000
-
-            if len(rec.seq) > 0:
-                sub_rec = copy.deepcopy(rec[start_0:end_0])
-            else:
-                sub_rec = SeqRecord(
-                    Seq("N" * (end_0 - start_0)),
-                    id=bgc.consolidated_id,
-                    name=bgc.consolidated_id[:16],
-                )
-                # Transfer overlapping features
-                for feat in rec.features:
-                    f_start = int(feat.location.start)
-                    f_end = int(feat.location.end)
-                    if f_end > start_0 and f_start < end_0:
-                        rel_start = max(0, f_start - start_0)
-                        rel_end = min(end_0 - start_0, f_end - start_0)
-                        c_feat = copy.deepcopy(feat)
-                        c_feat.location = FeatureLocation(rel_start, rel_end, strand=feat.location.strand)
-                        sub_rec.features.append(c_feat)
-
+            rec_len = len(rec.seq)
+            start_0 = min(max(0, bgc.max_start - 1), rec_len)
+            end_0 = max(start_0, min(rec_len, bgc.max_end))
+            # Biopython slicing keeps only features fully inside the window and re-bases their
+            # locations (CompoundLocation parts included).
+            sub_rec = copy.deepcopy(rec[start_0:end_0])
             sub_rec.id = bgc.consolidated_id
             sub_rec.name = bgc.consolidated_id[:16]
             sub_rec.description = (
@@ -851,60 +1007,64 @@ def export_cluster_genbanks(
             )
             sub_rec.annotations["molecule_type"] = "DNA"
 
-            # If no CDS features transferred from assembly, populate from bgc.genes
-            has_cds = any(f.type == "CDS" for f in sub_rec.features)
-            if not has_cds and bgc.genes:
-                for g in bgc.genes:
-                    g_start = max(0, g.start - bgc.max_start)
-                    g_end = max(g_start + 3, min(len(sub_rec.seq), g.end - bgc.max_start + 1))
-                    cds_feat = SeqFeature(
-                        FeatureLocation(g_start, g_end, strand=g.strand or 1),
-                        type="CDS",
-                        qualifiers={
-                            "locus_tag": [g.locus_tag],
-                            "product": [g.product or "hypothetical protein"],
-                            "translation": [
-                                g.annotations.get("translation", "M" + "A" * max(10, (g_end - g_start) // 3))
-                            ],
-                        },
-                    )
-                    sub_rec.features.append(cds_feat)
+            # No CDS annotation inside the window: rebuild intervals from the consolidated genes.
+            if not any(f.type == "CDS" for f in sub_rec.features) and bgc.genes:
+                sub_rec.features.extend(_cds_features_from_genes(bgc, len(sub_rec.seq)))
 
-            # Ensure all CDS features have locus_tag and translation for CoreFinder / BGC-Finder
+            kept: list[SeqFeature] = []
             cds_count = 0
             for feat in sub_rec.features:
-                if feat.type == "CDS":
-                    cds_count += 1
-                    if "locus_tag" not in feat.qualifiers:
-                        tag = (
-                            feat.qualifiers.get("gene", [None])[0]
-                            or feat.qualifiers.get("Name", [None])[0]
-                            or feat.qualifiers.get("ID", [None])[0]
-                            or f"{bgc.consolidated_id}_CDS{cds_count:03d}"
-                        )
-                        feat.qualifiers["locus_tag"] = [str(tag)]
-                    if "translation" not in feat.qualifiers and len(sub_rec.seq) > 0:
-                        try:
-                            aa = str(feat.extract(sub_rec.seq).translate(to_stop=False)).rstrip("*")
-                            if aa and set(aa) - {"X", "N"}:
-                                feat.qualifiers["translation"] = [aa]
-                            else:
-                                feat.qualifiers["translation"] = [
-                                    "M" + "A" * max(10, len(feat.location) // 3)
-                                ]
-                        except Exception:
-                            feat.qualifiers["translation"] = [
-                                "M" + "A" * max(10, len(feat.location) // 3)
-                            ]
+                if feat.type != "CDS":
+                    kept.append(feat)
+                    continue
+                cds_count += 1
+                if "locus_tag" not in feat.qualifiers:
+                    tag = (
+                        feat.qualifiers.get("gene", [None])[0]
+                        or feat.qualifiers.get("Name", [None])[0]
+                        or feat.qualifiers.get("ID", [None])[0]
+                        or f"{bgc.consolidated_id}_CDS{cds_count:03d}"
+                    )
+                    feat.qualifiers["locus_tag"] = [str(tag)]
+                tag = str(feat.qualifiers["locus_tag"][0])
+                if feature_has_translation(feat):
+                    kept.append(feat)
+                    continue
+                if feature_is_pseudo(feat):
+                    dropped.append(f"{tag}: {_translation_unavailable_reason(feat)}")
+                    continue
+                protein, reason = derive_cds_translation(feat, sub_rec.seq)
+                if protein is None:
+                    dropped.append(f"{tag}: {reason}")
+                    continue
+                feat.qualifiers["translation"] = [protein]
+                kept.append(feat)
+            kept.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
+            sub_rec.features = kept
+            if not any(f.type == "CDS" for f in kept):
+                exclusion = "no CDS feature with a derivable translation"
 
-        out_file = clusters_dir / f"{bgc.consolidated_id}.gbk"
-        try:
-            SeqIO.write([sub_rec], str(out_file), "genbank")
-            generated.append(out_file)
-        except Exception:
-            sub_rec.name = "BGC"
-            SeqIO.write([sub_rec], str(out_file), "genbank")
-            generated.append(out_file)
+        if dropped:
+            result.dropped_cds[bgc.consolidated_id] = dropped
+            comment = (
+                "CDS excluded from CoreFinder/BiG-SCAPE input (no derivable translation): "
+                + "; ".join(dropped)
+            )
+            existing = sub_rec.annotations.get("comment")
+            if isinstance(existing, list):
+                existing = "\n".join(str(x) for x in existing)
+            sub_rec.annotations["comment"] = f"{existing}\n{comment}" if existing else comment
 
-    return generated
+        if exclusion is None:
+            out_file = clusters_dir / f"{bgc.consolidated_id}.gbk"
+            _write_genbank(sub_rec, out_file)
+            result.usable.append(out_file)
+        else:
+            excluded_dir.mkdir(parents=True, exist_ok=True)
+            out_file = excluded_dir / f"{bgc.consolidated_id}.gbk"
+            _write_genbank(sub_rec, out_file)
+            result.excluded[out_file] = exclusion
+
+    return result
+
 

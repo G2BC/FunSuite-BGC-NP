@@ -54,6 +54,40 @@ from .step3_chemical_classifier import Step3ChemicalClassifier
 from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
 from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
+SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
+
+
+def _add_sample_metadata_args(parser: argparse.ArgumentParser) -> None:
+    """Explicit taxonomic metadata flags shared by `mine` and `mine-consolidate`."""
+    group = parser.add_argument_group(
+        "sample metadata",
+        "Organism metadata for the consolidated report. These values take precedence over the "
+        "GenBank ORGANISM/source fields; nothing is scraped from FASTA headers or GFF3 pragmas, "
+        "so a FASTA+GFF3 sample reports null organism fields without them.",
+    )
+    group.add_argument(
+        "--organism", default=None, help="Scientific organism name, e.g. 'Aspergillus fumigatus'."
+    )
+    group.add_argument("--strain", default=None, help="Strain or isolate code, e.g. 'Af293'.")
+    group.add_argument(
+        "--taxonomy",
+        default=None,
+        help="Semicolon-separated lineage, e.g. 'Eukaryota; Fungi; Dikarya; Ascomycota'.",
+    )
+    group.add_argument(
+        "--tax-id",
+        dest="tax_id",
+        default=None,
+        help="NCBI Taxonomy ID, e.g. 746128 or taxon:746128.",
+    )
+
+
+def _sample_metadata_from_args(args: argparse.Namespace) -> dict[str, str] | None:
+    """Collect the --organism/--strain/--taxonomy/--tax-id flags; None when none was given."""
+    meta = {key: getattr(args, key, None) for key in SAMPLE_METADATA_FLAGS}
+    meta = {key: value for key, value in meta.items() if value}
+    return meta or None
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -112,6 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
+    _add_sample_metadata_args(mine_parser)
     mine_parser.add_argument(
         "--cpus",
         type=int,
@@ -460,9 +495,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--assets-dir", help="Directory for FunBGCeX managed assets."
     )
     bootstrap_funbgcex_parser.add_argument(
-        "--no-pip-install", action="store_true", help="Skip pip install of funbgcex."
-    )
-    bootstrap_funbgcex_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -784,6 +816,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
+    _add_sample_metadata_args(consolidate_parser)
     consolidate_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1177,11 +1210,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Audit dependencies and assets without downloading or installing.",
     )
     setup_parser.add_argument(
-        "--no-auto-install",
-        action="store_true",
-        help="Skip auto-installing missing Python packages via pip.",
-    )
-    setup_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1288,6 +1316,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
+            sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.complete_step(1)
         reporter.close()
@@ -1370,7 +1399,6 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_funbgcex(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
-            install_package=not args.no_pip_install,
         )
         reporter.close()
 
@@ -1528,7 +1556,6 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         setup_all_tools(
             reporter=reporter,
-            auto_install_deps=not args.no_auto_install,
             check_only=args.check_only,
         )
         reporter.close()
@@ -1564,6 +1591,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
+            sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.progress(
             f"Consolidated {len(report.bgcs)} BGC(s) across {len(report.tools_detected)} tool(s).",

@@ -89,6 +89,27 @@ class TestBigscape:
         assert cds_feats[0].qualifiers["gene_kind"] == ["biosynthetic"]
         assert "translation" in cds_feats[0].qualifiers
 
+    def test_stage_predicted_bgcs_excludes_pseudo_and_untranslatable_cds(self, tmp_path: Path):
+        """BiG-SCAPE reads /translation: CDS flagged /pseudo or without a protein are left out."""
+        coding = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"
+        rec = SeqRecord(Seq(coding + "N" * 45 + coding), id="scaffold_1")
+        rec.features = [
+            SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GOOD"]}),
+            SeqFeature(
+                FeatureLocation(45, 90, strand=1),
+                type="CDS",
+                qualifiers={"locus_tag": ["PSEUDO"], "pseudo": [None], "note": ["translation unavailable: test"]},
+            ),
+            SeqFeature(FeatureLocation(90, 135, strand=1), type="CDS", qualifiers={"locus_tag": ["UPSTREAM"], "translation": ["MKVLVLGSGGIGSR"]}),
+        ]
+        raw_bgc = RawBGC(tool_name="fbgm", original_id="bgc_02", scaffold="scaffold_1", start=1, end=135, raw_class="NRPS")
+        staged_files = stage_predicted_bgcs(raw_bgcs=[raw_bgc], assembly_records={"scaffold_1": rec}, staging_dir=tmp_path / "staged")
+        parsed = SeqIO.read(str(staged_files[0]), "genbank")
+        cds = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
+        assert set(cds) == {"GOOD", "UPSTREAM"}
+        assert all("translation" in f.qualifiers and "pseudo" not in f.qualifiers for f in cds.values())
+        assert cds["UPSTREAM"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
+
     def test_parse_bigscape_tsv_results(self, tmp_path: Path):
         # Mock BiG-SCAPE TSV output
         output_files = tmp_path / "output_files"

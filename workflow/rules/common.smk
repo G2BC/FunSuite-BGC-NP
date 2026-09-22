@@ -36,6 +36,28 @@ def get_genome_input(wildcards):
     return str(candidate_dir)
 
 
+# Optional sample-sheet columns forwarded to consolidation as explicit taxonomic metadata.
+SAMPLE_METADATA_COLUMNS = ("organism", "strain", "taxonomy", "tax_id")
+
+
+def get_sample_metadata(wildcards):
+    """Explicit organism/strain/taxonomy/tax_id of a sample from the sample sheet.
+
+    Blank cells are omitted; an empty dict means the consolidation falls back to the GenBank
+    ORGANISM/source fields, then to null (nothing is scraped from FASTA or GFF3 headers).
+    """
+    meta = {}
+    if SAMPLES_DF is not None and wildcards.sample in SAMPLES_DF.index:
+        row = SAMPLES_DF.loc[wildcards.sample]
+        for column in SAMPLE_METADATA_COLUMNS:
+            if column not in SAMPLES_DF.columns:
+                continue
+            value = row[column]
+            if pd.notna(value) and str(value).strip():
+                meta[column] = str(value).strip()
+    return meta
+
+
 # Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
 # read the mining outputs (and must therefore never depend on their own directory);
 # bgc_consolidation reads all of them.

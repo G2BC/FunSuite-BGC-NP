@@ -113,78 +113,70 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const loadSampleById = useCallback(async (id?: string, options?: { silent?: boolean }) => {
     const targetId = (id || '').trim();
-
     const isSilent = options?.silent ?? false;
+
+    // Truthful empty state: nothing stays "active" unless the server actually returned it.
+    const clearActiveSample = () => {
+      setReport(EMPTY_REPORT);
+      setActiveSampleName('');
+      setSelectedBgcId(null);
+      sessionStorage.removeItem('funsuite_active_sample');
+      sessionStorage.removeItem('funsuite_active_sample_name');
+    };
+
     if (!isSilent) {
       setIsLoading(true);
       setError(null);
     }
 
     try {
-      // Robust multi-path search across backend REST API and local public data
-      const paths: string[] = [];
-      if (targetId) {
-        paths.push(`/api/results?sample=${encodeURIComponent(targetId)}`);
-        const stripped = targetId.replace(/_genomic$|_sequence$|_assembly$/, '');
-        if (stripped !== targetId) {
-          paths.push(`/api/results?sample=${encodeURIComponent(stripped)}`);
+      if (!targetId) {
+        throw new Error('No sample selected. Choose a completed run or launch the pipeline from the Home page.');
+      }
+
+      // Single source of truth: the server resolves `sample` by exact results directory name and
+      // answers 404 otherwise. No bundled datasets, no static-file fallback, no "latest run" fallback.
+      const res = await fetch(`/api/results?sample=${encodeURIComponent(targetId)}`);
+      if (res.status === 404) {
+        throw new Error(
+          `No consolidated results exist for sample "${targetId}". Run the pipeline on this genome or pick a completed run.`
+        );
+      }
+      if (!res.ok) {
+        throw new Error(`The server returned HTTP ${res.status} while loading sample "${targetId}".`);
+      }
+
+      const loadedData = (await res.json()) as ConsolidatedSampleReport | null;
+      if (!loadedData || !Array.isArray(loadedData.bgcs)) {
+        throw new Error(`The results file for sample "${targetId}" is not a consolidated BGC report (missing "bgcs" array).`);
+      }
+
+      setReport(loadedData);
+      const sName = loadedData.sample_id || targetId;
+      const speciesName =
+        loadedData.species ||
+        loadedData.organism ||
+        (loadedData.metadata?.organism as string) ||
+        (loadedData.metadata?.species as string) ||
+        '';
+      const strainName = loadedData.strain || (loadedData.metadata?.strain as string) || '';
+      setActiveSampleName(sName);
+      setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
+      sessionStorage.setItem('funsuite_active_sample', sName);
+      sessionStorage.setItem('funsuite_active_sample_name', sName);
+
+      // Keep available samples in sync
+      setAvailableSamples((prev) => {
+        if (prev.some((s) => s.id === sName)) {
+          return prev.map((s) => (s.id === sName ? { ...s, organism: speciesName, strain: strainName } : s));
         }
-      }
-      // Fallback: query /api/results (loads active or latest completed run on server)
-      paths.push('/api/results');
-      if (targetId) {
-        paths.push(`./data/${targetId}.json`);
-        paths.push(`/data/${targetId}.json`);
-      }
-
-      let loadedData: ConsolidatedSampleReport | null = null;
-
-      for (const p of paths) {
-        try {
-          const res = await fetch(p);
-          if (res.ok) {
-            const parsed = await res.json();
-            if (parsed && Array.isArray(parsed.bgcs)) {
-              loadedData = parsed;
-              break;
-            }
-          }
-        } catch {
-          // continue to next candidate path
-        }
-      }
-
-      if (loadedData && Array.isArray(loadedData.bgcs)) {
-        setReport(loadedData);
-        const sName = loadedData.sample_id || targetId || 'sample';
-        const speciesName =
-          loadedData.species ||
-          loadedData.organism ||
-          (loadedData.metadata?.organism as string) ||
-          (loadedData.metadata?.species as string) ||
-          'Fungal species';
-        const strainName = loadedData.strain || (loadedData.metadata?.strain as string) || '';
-        setActiveSampleName(sName);
-        setSelectedBgcId(loadedData.bgcs[0]?.consolidated_id || null);
-        sessionStorage.setItem('funsuite_active_sample', sName);
-        sessionStorage.setItem('funsuite_active_sample_name', sName);
-
-        // Keep available samples in sync
-        setAvailableSamples((prev) => {
-          if (prev.some((s) => s.id === sName)) {
-            return prev.map((s) => (s.id === sName ? { ...s, organism: speciesName, strain: strainName } : s));
-          }
-          return [{ id: sName, name: sName, organism: speciesName, strain: strainName, isReal: true }, ...prev];
-        });
-      } else if (!isSilent) {
-        throw new Error(`Could not load dataset for "${targetId || 'active sample'}"`);
-      }
+        return [{ id: sName, name: sName, organism: speciesName, strain: strainName, isReal: true }, ...prev];
+      });
     } catch (err: unknown) {
       console.warn('Dataset fetch failed:', err);
+      clearActiveSample();
       if (!isSilent) {
-        setError(`Could not load results for sample "${targetId}".`);
-        setReport(EMPTY_REPORT);
-        setActiveSampleName('');
+        setError(err instanceof Error ? err.message : `Could not load results for sample "${targetId}".`);
       }
     } finally {
       if (!isSilent) {

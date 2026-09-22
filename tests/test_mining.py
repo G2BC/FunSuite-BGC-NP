@@ -112,7 +112,6 @@ def test_setup_antismash_downloads_databases() -> None:
             "funsuite_bgc_np.mining.shutil.which",
             side_effect=["antismash", "download-antismash-databases"],
         ),
-        patch("funsuite_bgc_np.mining.ensure_nrpys_ready"),
         patch("funsuite_bgc_np.mining.subprocess.run") as run,
     ):
         setup_antismash()
@@ -122,24 +121,33 @@ def test_setup_antismash_downloads_databases() -> None:
     assert "env" in run.call_args[1]
 
 
-def test_ensure_nrpys_ready_bypasses_when_valid() -> None:
-    from funsuite_bgc_np.mining import ensure_nrpys_ready
+def test_check_nrpys_import_accepts_a_real_module() -> None:
+    from funsuite_bgc_np.mining import check_nrpys_import
 
     mock_nrpys = type("MockNrpys", (), {"__file__": "/path/to/nrpys", "run": lambda: None})
     with patch.dict("sys.modules", {"nrpys": mock_nrpys}), patch("subprocess.run") as mock_run:
-        ensure_nrpys_ready()
+        assert check_nrpys_import() is None
         mock_run.assert_not_called()
 
 
-def test_ensure_nrpys_ready_installs_when_namespace_or_missing() -> None:
-    from funsuite_bgc_np.mining import ensure_nrpys_ready
+def test_check_nrpys_import_reports_namespace_package_without_installing() -> None:
+    from funsuite_bgc_np.mining import check_nrpys_import
 
     mock_nrpys_namespace = type("MockNrpysNamespace", (), {"__file__": None})
     with patch.dict("sys.modules", {"nrpys": mock_nrpys_namespace}), patch("subprocess.run") as mock_run:
-        ensure_nrpys_ready()
-        mock_run.assert_called_once()
-        args = mock_run.call_args[0][0]
-        assert "pip" in args and "install" in args and "nrpys" in args
+        error = check_nrpys_import()
+        assert error is not None and "namespace" in error
+        mock_run.assert_not_called()
+
+
+def test_check_nrpys_import_reports_import_failure_without_installing() -> None:
+    from funsuite_bgc_np.mining import check_nrpys_import
+
+    # ``None`` in sys.modules makes ``import nrpys`` raise ImportError, like a broken build.
+    with patch.dict("sys.modules", {"nrpys": None}), patch("subprocess.run") as mock_run:
+        error = check_nrpys_import()
+        assert error is not None and "cannot be imported" in error
+        mock_run.assert_not_called()
 
 
 def test_prepare_antismash_does_not_download_during_initialization() -> None:

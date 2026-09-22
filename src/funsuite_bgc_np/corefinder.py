@@ -65,7 +65,8 @@ def verify_corefinder_dependencies() -> None:
         packages = ", ".join(missing)
         raise RuntimeError(
             f"CoreFinder dependencies are missing: {packages}. "
-            "Install the project environment from envs/mamba_env.yaml before running FunSuite."
+            "Create workflow/envs/corefinder.yaml (conda env 'funsuite-corefinder') and run "
+            "CoreFinder inside it; the root environment.yml does not carry transformers."
         )
 
 

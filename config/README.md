@@ -5,7 +5,7 @@ This directory contains the central configuration files for FunSuite-BGC-NP.
 ## Files
 
 - **`config.yaml`**: Main workflow configuration parameters, resource allocations, active tool lists, and strategy selections.
-- **`samples.tsv`**: Sample sheet defining sample IDs, genome input paths, and sequence formats (`genbank`, `fasta_gff`).
+- **`samples.tsv`**: Sample sheet defining sample IDs, genome input paths, and sequence formats (`genbank`, `fasta_gff`). Optional columns `organism`, `strain`, `taxonomy` (`;`-separated lineage) and `tax_id` (`taxon:NNN` or a bare integer) are forwarded to the `bgc_consolidation` rule as explicit taxonomic metadata; they override the GenBank `ORGANISM`/`source` fields and are the only way a FASTA+GFF3 sample gets organism metadata (nothing is scraped from FASTA or GFF3 headers). Blank cells are ignored.
 
 ## Configuration Sections
 
@@ -19,7 +19,11 @@ Defines active tools to run across the four pipeline stages:
 - **`step3`**: Chemotaxonomy classification (`classify`).
 - **`step4`**: Bioactivity and ADMET scoring (`bioactivity`).
 
-Every name in these lists is verified by the Snakemake `onstart` pre-flight (`preflight_check_tools`) before any job runs. Step names expand to the real tools they call (`structure` → MASPR + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem`, `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded at this stage: run `funsuite setup` first.
+Every name in these lists is verified by the Snakemake `onstart` pre-flight (`preflight_check_tools`) before any job runs. Step names expand to the real tools they call (`structure` → MASPR + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem`, `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded or pip-installed at this stage: run `funsuite setup` first, and create the environments below.
+
+### Environments
+
+Python packages are installed only when an environment is created, never by `funsuite setup` and never at run time. The root spec is `environment.yml` (conda env `funsuite-bgc-np`: antiSMASH 8.0.4, biopython 1.81, pyhmmer ≥ 0.12, BiG-SCAPE 2.0.3, Python ≥ 3.11); it is the environment Snakemake itself runs in, and the `bgc_consolidation` and `step4_bioactivity_and_properties` rules reference it by name. Every other rule runs in its own `workflow/envs/<tool>.yaml`, created by `snakemake --use-conda`. Three tools exist only in their own environment because their pins conflict with antiSMASH's biopython: `structure` (Step 2) runs in `workflow/envs/raichu.yaml` (`raichu==1.0.2` via `raichu.post-deploy.sh`), `funbgcex` in `workflow/envs/funbgcex.yaml` (`funbgcex==1.0.1` + TensorFlow via `funbgcex.post-deploy.sh`) and `corefinder` in `workflow/envs/corefinder.yaml` (transformers). The `onstart` pre-flight runs in the root environment, so it verifies those three tools' assets there while their packages are verified inside their own env (`conda run -n funsuite-<tool> funsuite setup --check-only`).
 
 ### `consolidation`
 Parameters of the `bgc_consolidation` rule (`funsuite consolidate` in the CLI): `min_overlap_bp` (default 1), `min_overlap_fraction` (0.0), `starship_cutoff` (50000, forwarded to the consensus engine as `starship_distance_cutoff`), `skip_bigscape`, `skip_mibig_blast`, `skip_corefinder` (all `false`), and the scheduling keys `threads` (1), `mem_mb` (8000), `time_min` (60). In Snakemake the rule depends on the output directory of every other active `step1` entry, including `corefinder`, `mibig_blast` and `bigscape`, so those run first; `corefinder`, `mibig_blast` and `bigscape` themselves depend only on the mining tools.

@@ -31,7 +31,7 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
 - Pipeline: `workflow/` (`Snakefile`, `rules/`, `envs/`, `scripts/adapters/`, `scripts/strategies/`, `scripts/factory.py`), `config/`, root `Snakefile` (shim that includes `workflow/Snakefile`)
 - Frontend: `web/`
 - Tests: `tests/` (pytest), `.tests/integration/` (Snakemake), `web/src/tests/` (node:test)
-- **Legacy, do not edit:** root `rules/` (stale, diverged from `workflow/rules/`) and root `envs/` (duplicate of `workflow/envs/`). Snakemake only reads the `workflow/` copies.
+- Environment specs: root `environment.yml` is the only root-level spec (dev, CLI, web server; the `bgc_consolidation` and `step4` rules reference it by name), and `workflow/envs/*.yaml` is one env per rule. RAIChU, FunBGCeX and CoreFinder live only in `workflow/envs/raichu.yaml`, `funbgcex.yaml` and `corefinder.yaml`; nothing pip-installs at setup or run time. The stale root `rules/` and `envs/` copies were deleted (T05): never recreate them.
 - Runtime, git-ignored: `results/`, `uploads/`, `logs/`, `data/genomes/`, `third_party/` (upstream tool clones).
 
 ## Setup & preflight

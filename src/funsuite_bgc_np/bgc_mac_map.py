@@ -256,7 +256,9 @@ def check_bgc_annotation_assets() -> dict[str, Any]:
         if not present:
             status["ready"] = False
             status["errors"].append(
-                f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
+                f"Missing Python package: {pkg} (installed when the environment is created "
+                "from environment.yml or workflow/envs/bgc_mac_map.yaml; nothing is "
+                "installed at run time)"
             )
 
     # Check checkpoints and models
