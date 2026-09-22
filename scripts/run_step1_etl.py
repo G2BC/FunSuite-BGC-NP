@@ -78,7 +78,7 @@ def main() -> int:
 
     print(f"Starting BGC Consensus Consolidation for: {args.sample_dir}")
     report = consolidate_sample(
-        sample_results_dir=args.sample_dir,
+        sample_dir=args.sample_dir,
         output_dir=args.output_dir,
         assembly_path=args.assembly,
         gff_path=args.gff,

@@ -1,0 +1,13 @@
+# Environment of the `mibig_blast` rule. `funsuite mibig-blast` runs DIAMOND blastp
+# against the MIBiG proteins.dmnd database that `funsuite setup` installs; the health
+# gate requires the `diamond` binary (NCBI blastp is only reported, not sufficient).
+name: funsuite-mibig-blast
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - diamond>=2.1.13
+  - biopython>=1.78,<1.82
+  - pip

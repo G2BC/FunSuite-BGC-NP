@@ -824,6 +824,7 @@ def consolidate_sample(
     log_file: Path | None = None,
     min_overlap_bp: int = 1,
     min_overlap_fraction: float = 0.0,
+    starship_distance_cutoff: int = 50000,
     run_mibig_blast: bool = True,
     skip_mibig_blast: bool = False,
     run_bigscape: bool = True,
@@ -832,10 +833,17 @@ def consolidate_sample(
     skip_corefinder: bool = False,
     **kwargs: Any,
 ) -> ConsolidatedSampleReport:
-    """Convenience functional interface for sample consolidation."""
+    """Convenience functional interface for sample consolidation.
+
+    The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``,
+    ``starship_distance_cutoff``) configure the :class:`ConsolidationEngine`; they are
+    forwarded explicitly because the engine's ``consolidate_sample`` method would
+    otherwise swallow them silently through ``**kwargs``.
+    """
     engine = ConsolidationEngine(
         min_overlap_bp=min_overlap_bp,
         min_overlap_fraction=min_overlap_fraction,
+        starship_distance_cutoff=starship_distance_cutoff,
     )
     return engine.consolidate_sample(
         sample_results_dir=sample_dir,

@@ -2,6 +2,7 @@
 # Step 4: Bioactivity and ADMET Properties Rule
 # ==============================================================================
 
+
 rule step4_bioactivity_and_properties:
     input:
         structures="results/{sample}/structures/step2_predictions.json",
@@ -11,12 +12,15 @@ rule step4_bioactivity_and_properties:
         bioactivity_tsv="results/{sample}/bioactivity/bioactivity_predictions.tsv",
     log:
         "logs/{sample}/bioactivity_prediction.log",
+    conda:
+        "../envs/mamba_env.yaml"
     threads: config.get("step4", {}).get("threads", 4)
     resources:
         mem_mb=config.get("step4", {}).get("mem_mb", 8000),
         time_min=config.get("step4", {}).get("time_min", 60),
     params:
-        model=lambda wildcards: config.get("step4_model", config.get("step4", {}).get("model", "ensemble")),
+        model=lambda wildcards: config.get(
+            "step4_model", config.get("step4", {}).get("model", "ensemble")
+        ),
     script:
         "../scripts/run_bioactivity_prediction.py"
-

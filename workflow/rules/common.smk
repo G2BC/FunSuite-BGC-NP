@@ -10,7 +10,9 @@ samples_path = Path(samples_file)
 SAMPLES_DF = None
 if samples_path.is_file() and samples_path.stat().st_size > 0:
     try:
-        SAMPLES_DF = pd.read_csv(samples_path, sep="\t", dtype=str).set_index("sample_id", drop=False)
+        SAMPLES_DF = pd.read_csv(samples_path, sep="\t", dtype=str).set_index(
+            "sample_id", drop=False
+        )
     except Exception:
         SAMPLES_DF = None
 
@@ -34,22 +36,46 @@ def get_genome_input(wildcards):
     return str(candidate_dir)
 
 
-def get_sample_mining_dirs(wildcards):
-    """Return all active candidate mining tool output directory dependencies for a sample."""
-    sample = wildcards.sample
-    tools = config.get("tools", {}).get("step1", ["antismash", "consolidate"])
-    candidate_tools = [
-        "antismash",
-        "fbgm",
-        "funbgcex",
-        "icsbgc",
-        "toucan",
-        "cassis",
-        "smips",
-        "starfish",
-    ]
-    deps = [f"results/{sample}/{t}" for t in candidate_tools if t in tools]
+# Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
+# read the mining outputs (and must therefore never depend on their own directory);
+# bgc_consolidation reads all of them.
+STEP1_MINING_TOOLS = [
+    "antismash",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "toucan",
+    "cassis",
+    "smips",
+    "starfish",
+]
+STEP1_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
+
+
+def _active_step1_tools():
+    return config.get("tools", {}).get("step1", ["antismash", "consolidate"])
+
+
+def get_primary_mining_dirs(wildcards):
+    """Active mining-tool output directories for a sample.
+
+    Inputs of corefinder_annotation, mibig_blast and bigscape_clustering.
+    """
+    tools = _active_step1_tools()
+    deps = [f"results/{wildcards.sample}/{t}" for t in STEP1_MINING_TOOLS if t in tools]
     if not deps:
-        deps.append(f"results/{sample}/antismash")
+        deps.append(f"results/{wildcards.sample}/antismash")
     return deps
 
+
+def get_sample_mining_dirs(wildcards):
+    """Every active Step 1 producer for a sample: mining plus corefinder/mibig_blast/bigscape.
+
+    Input of bgc_consolidation, so annotation and GCF clustering run before consolidation.
+    """
+    tools = _active_step1_tools()
+    deps = get_primary_mining_dirs(wildcards)
+    deps.extend(
+        f"results/{wildcards.sample}/{t}" for t in STEP1_ANNOTATION_TOOLS if t in tools
+    )
+    return deps
