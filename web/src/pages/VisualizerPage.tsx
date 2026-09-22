@@ -148,7 +148,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     },
     {
       id: 'synteny',
-      label: 'MIBiG KnownClusterBlast Synteny',
+      label: 'MIBiG Synteny',
       icon: Award,
       highlight: !!currentBgc.mibig_top_hit,
     },

@@ -53,7 +53,7 @@ FunSuite-BGC-NP/
 │   │   ├── corefinder.yaml     # Isolated CoreFinder environment (the only env with transformers)
 │   │   ├── raichu.yaml         # Isolated RAIChU environment; runs the Step 2 rule (+ raichu.post-deploy.sh)
 │   │   ├── bigscape.yaml       # Isolated BiG-SCAPE environment
-│   │   ├── mibig_blast.yaml    # Isolated MIBiG KnownClusterBlast (DIAMOND) environment
+│   │   ├── mibig_blast.yaml    # Isolated MIBiG DIAMOND search environment
 │   │   └── bgc_mac_map.yaml    # Isolated BGC-MAC/MAP environment
 │   └── scripts/                # Python rule runners & design pattern implementations
 │       ├── adapters/           # Adapter Pattern: uniform CLI tool execution wrappers
@@ -102,7 +102,7 @@ FunSuite-BGC-NP/
 │       ├── cassis.py                  # CASSIS promoter-motif & SMIPS domain anchor pipeline
 │       ├── starfish.py                # Starfish giant mobile element & cargo BGC pipeline
 │       ├── bigscape.py                # BiG-SCAPE 2 candidate BGC GCF family clustering
-│       ├── mibig_blast.py             # antiSMASH KnownClusterBlast MIBiG similarity scoring
+│       ├── mibig_blast.py             # MIBiG DIAMOND search + FunSuite synteny scoring (heuristic)
 │       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
 │       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, Stachelhaus-NN, RAIChU)
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, MIBiG-hit class and rule-based class labels
@@ -138,14 +138,14 @@ Development with AI coding assistants is configured in the repository:
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **Pfam-window classifier** (`funsuite-pfamwin`, a FunSuite heuristic: sliding-window Random Forest / MLP / Logit on Pfam profile counts, trained at setup; no upstream tool)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (anchor genes from InterProScan domains via the upstream `smips.pl` — **disabled until the real CLI is wrapped**)<br>• **CASSIS** (promoter-motif island borders via the upstream `cassis.pl` — **disabled until the real CLI is wrapped**)<br>• **icsbgc** (PF05141 isocyanide synthase anchor-gene scan via pyhmmer; cluster boundaries **not computed** until the real CASSIS wrapper lands)<br>• **Starfish** (giant mobile element / Starship mining via the upstream starfish toolkit — **disabled until the real CLI is wrapped**)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
+| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **Pfam-window classifier** (`funsuite-pfamwin`, a FunSuite heuristic: sliding-window Random Forest / MLP / Logit on Pfam profile counts, trained at setup; no upstream tool)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (anchor genes from InterProScan domains via the upstream `smips.pl` — **disabled until the real CLI is wrapped**)<br>• **CASSIS** (promoter-motif island borders via the upstream `cassis.pl` — **disabled until the real CLI is wrapped**)<br>• **icsbgc** (PF05141 isocyanide synthase anchor-gene scan via pyhmmer; cluster boundaries **not computed** until the real CASSIS wrapper lands)<br>• **Starfish** (giant mobile element / Starship mining via the upstream starfish toolkit — **disabled until the real CLI is wrapped**)<br>• **MIBiG DIAMOND search** (DIAMOND blastp against MIBiG across all candidate BGCs before consolidation, ranked by the FunSuite synteny heuristic `funsuite-heuristic:mibig-synteny`, not by antiSMASH KnownClusterBlast scoring)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & hypothesise cleavage sites, match unassigned A-domain Stachelhaus codes (Stachelhaus-NN heuristic), synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **Stachelhaus-NN** (A-domain code matcher, FunSuite heuristic)<br>• **RAIChU** (Modular assembly & cyclization, RiPP linear core peptide, SVG diagrams)<br>• **Fungal RiPP precursor hunter** (FunSuite heuristic, unbenchmarked: smORF discovery, motif cleavage *hypotheses*: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
-| **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from Step 1 KnownClusterBlast top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
+| **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from the Step 1 MIBiG top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute the molecular weight of each predicted SMILES with PIKAChU. LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` (`not_computed`) until a real predictor is wired (ADMET-AI, T40); the former hand-written approximations and per-class constants were removed (T11). | • **PIKAChU** (average molecular mass from the predicted SMILES, `upstream:pikachu-chem@<version>`) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
-- Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder is optional (off by default) and can be enabled via `--run-corefinder` or by specifying `corefinder` in `--tools`.
+- Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND (scored by the FunSuite synteny heuristic) and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder is optional (off by default) and can be enabled via `--run-corefinder` or by specifying `corefinder` in `--tools`.
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`workflow/envs/*.yaml`; see [Rule wiring](#rule-wiring-envs-dag-and-adapter-subprocesses)).
 
 ### Tool integration status & references
@@ -162,7 +162,7 @@ Every tool named in this README, on the web About page and in the pipeline tool 
 | icsbgc (Fungal_ICSBGCs) | 1 | heuristic (PF05141 anchor scan only; `boundary_method: not_computed`) | Nickles et al. 2023, *Nucleic Acids Res.* 51(14): 7220–7235, [10.1093/nar/gkad573](https://doi.org/10.1093/nar/gkad573) |
 | CASSIS & SMIPS | 1 | not integrated (disabled until T32 / T35) | Wolf et al. 2016, *Bioinformatics* 32(8): 1138–1143, [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713) |
 | Starfish | 1 | not integrated (disabled until T30) | Gluck-Thaler & Vogan 2024, *Nucleic Acids Res.* 52(10): 5496–5513, [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327) |
-| MIBiG KnownClusterBlast | 1 | heuristic (FunSuite DIAMOND search and scoring, not the antiSMASH module; T23 / T41) | — |
+| MIBiG DIAMOND search | 1 | heuristic (`funsuite-heuristic:mibig-synteny`): real DIAMOND blastp against antiSMASH's MIBiG database, ranked by FunSuite's own gene-overlap formula, **not** the antiSMASH KnownClusterBlast module. Porting antiSMASH's published scoring is T41. | database and search shared with antiSMASH 8: Blin et al. 2025, *Nucleic Acids Res.* 53(W1): W32–W38, [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334) |
 | BiG-SCAPE 2 | 1 | wrapped | Navarro-Muñoz et al. 2020, *Nat. Chem. Biol.* 16: 60–68, [10.1038/s41589-019-0400-9](https://doi.org/10.1038/s41589-019-0400-9) |
 | FunSuite Consensus Merger | 1 | heuristic (`funsuite-heuristic:consensus-sweep`) | — |
 | Stachelhaus-NN (tool id `maspr`) | 2 | heuristic (`funsuite-heuristic:stachelhaus-nn`) | reference table from MASPR, which is not wrapped (T37): Adduri et al. 2025, *bioRxiv*, [10.1101/2025.01.13.632878](https://doi.org/10.1101/2025.01.13.632878) |
@@ -203,7 +203,7 @@ results/
      ├── icsbgc/                # ICS BGC isocyanide synthase predictions & GenBanks
      ├── starfish/              # Starfish mobile elements, captain & cargo BGC records
      ├── bigscape/              # BiG-SCAPE 2 GCF clustering results, networks, and output.db
-     └── mibig_blast/           # antiSMASH-style MIBiG DIAMOND KnownClusterBlast TSV and JSON summaries
+     └── mibig_blast/           # MIBiG DIAMOND TSV and JSON summaries (FunSuite synteny scores)
 ```
 
 - **Preservation of Version Dotted Accessions**: Inputs like `NC_007194.1` or `GCF_000002655.1` retain their full accession version string, preventing double-nested folders (e.g. `results/NC_007194.1/corefinder` instead of `results/NC_007194.1/NC_007194/corefinder`).
@@ -263,7 +263,7 @@ conda run -n funsuite-raichu funsuite setup --check-only        # repeat inside 
 - Clones the upstream CASSIS and SMIPS repositories (`cassis.pl`, `smips.pl`) into `third_party/cassis/` and `third_party/smips/`. Both tools stay **disabled** until their wrappers land (T32, T35); the former Pfam subset (`smips_pfam.hmm`) that stood in for InterProScan was removed.
 - Bundles and verifies Starfish YR Captain (`YRsuperfams.p1-512.hmm`) and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`. They are byte-identical copies of the upstream `db/` directory (AGPL-3.0; attribution in `src/funsuite_bgc_np/data/starfish/README.md`).
 - Verifies BiG-SCAPE 2 binary, Pfam profile HMM database (`Pfam-A.hmm`), and reference directories.
-- Verifies antiSMASH-style MIBiG KnownClusterBlast DIAMOND database (`proteins.dmnd`, `clusters.txt`).
+- Verifies the MIBiG DIAMOND database shipped with the antiSMASH databases (`proteins.dmnd`, `clusters.txt`).
 - Clones and configures BGC-MAC & BGC-MAP repository (`third_party/bgc_annotation/`), downloads 9-model ensemble checkpoints (`MAC_default.ckpt`, `MAP_default.ckpt`), and configures Meta ESM-2 650M transformer weights (`esm2_t33_650M_UR50D.pt`).
 
 You can also audit installation health at any time without downloading:
@@ -354,7 +354,7 @@ mamba env create -f workflow/envs/icsbgc.yaml
 # Starfish environment (pyhmmer, biopython, bedtools, blast)
 mamba env create -f workflow/envs/starfish.yaml
 
-# MIBiG KnownClusterBlast (DIAMOND) and BiG-SCAPE 2 environments
+# MIBiG DIAMOND search and BiG-SCAPE 2 environments
 mamba env create -f workflow/envs/mibig_blast.yaml
 mamba env create -f workflow/envs/bigscape.yaml
 ```
@@ -393,13 +393,14 @@ funsuite funbgcex data/genomes/NC_007194.1 --output-dir results
 funsuite icsbgc data/genomes/NC_007194.1 --output-dir results
 # funsuite starfish data/genomes/NC_007194.1 --output-dir results   # disabled: fails after pre-flight until the upstream wrapper lands (T30)
 funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape
-funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_blast
+funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_blast \
+  --evalue 1e-10 --cpus 8            # --mibig-dir <dir> overrides the MIBiG database location
 ```
 
 ### Step 1 Consensus Merging & Data Consolidation (`mine-consolidate`)
 
 The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
-1. **Pre-Consolidation MIBiG KnownClusterBlast**: Runs high-speed antiSMASH-style DIAMOND blastp against the local MIBiG database across all candidate BGCs from all tools, calculating percentage similarity, core/tailoring matches, cumulative bitscore, and e-values.
+1. **Pre-Consolidation MIBiG DIAMOND search**: Runs high-speed DIAMOND blastp against the local MIBiG database across all candidate BGCs from all tools, then ranks the reference clusters with the FunSuite synteny heuristic (`funsuite_synteny_score`, `funsuite_jaccard_score`, `funsuite_ranking_score`, cumulative bitscore and e-values; `method: funsuite-heuristic:mibig-synteny`). These are FunSuite scores, not antiSMASH KnownClusterBlast similarities — see [docs/step_01_bgc_mining.md §5](docs/step_01_bgc_mining.md).
 2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Standardizes candidate BGCs into BiG-SCAPE compliant GenBank files with `/gene_kind="biosynthetic"` and LOCUS tags $\le 16$ characters, executing BiG-SCAPE 2 (`cutoff=0.30`) to cluster BGCs into Gene Cluster Families (GCFs).
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
 4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
@@ -428,8 +429,8 @@ funsuite consolidate results/NC_007194.1
 ```
 
 Consolidated outputs are written to `results/<sample>/consolidated/`:
-- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG KnownClusterBlast hit (`mibig_top_hit`), raw tool evidence provenance, gene features, and mobilome context. Provenance-bearing records carry an optional `method` label (`upstream:<tool>@<version>`, `funsuite-heuristic:<name>` or `not_computed`; see [docs/data_dictionary.md §0](docs/data_dictionary.md#0-provenance-the-method-field)).
-- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), top MIBiG compound and similarity %, tools present, core genes, and Starship links.
+- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG hit (`mibig_top_hit`, FunSuite-scored or carried through from the tool that found it), raw tool evidence provenance, gene features, and mobilome context. Provenance-bearing records carry an optional `method` label (`upstream:<tool>@<version>`, `funsuite-heuristic:<name>` or `not_computed`; see [docs/data_dictionary.md §0](docs/data_dictionary.md#0-provenance-the-method-field)).
+- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), the top MIBiG hit as `accession: compound` (the `top_mibig_hit` column carries no percentage; read the JSON for the score), tools present, core genes, and Starship links.
 - `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track containing `gcf_id` and MIBiG attributes.
 - `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations including `/gcf_id` and `/mibig_hit` qualifiers.
 - `clusters/`: Sliced regional GenBank files for each consolidated BGC cluster (`<sample>_BGC001.gbk`, etc.), the CoreFinder input. Every CDS carries a `/translation` that was declared by the assembly annotation or derived from the scaffold sequence (exons in transcript order, `/codon_start` applied); translations are never invented. CDS without a derivable translation are removed from the file and listed in its `COMMENT`; BGCs whose scaffold has no sequence, or no translatable CDS, go to `clusters_excluded/` (all-`N` placeholder marked `/note="synthetic placeholder: …"`, CDS `/pseudo`) and are not fed to CoreFinder or BiG-SCAPE.
@@ -540,7 +541,7 @@ npm run build   # Production bundle compile
   4. **Step 4: Bioactivity** (`#/step4`): PIKAChU molecular weight per predicted SMILES; the LogP/TPSA/QED/Lipinski panels and the bioactivity radar have no data (`not_computed`) because no ADMET or bioactivity predictor is wired.
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
-  - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG KnownClusterBlast Synteny).
+  - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG Synteny).
   - **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 - **Unified Typography Scale & Accessible Design Standards**: Built with an explicit 12.33px minimum legibility floor (`calc(11px + 1pt)` / `text-caption`) across all UI components, badges, and SVG charts (with `12px` / `text-nav` dedicated to menu items), maintaining complete dark/light parity, WCAG 2.2 AA contrast compliance, and full keyboard accessibility.
@@ -584,7 +585,7 @@ FunSuite-BGC-NP/
 
 ### Documentation & Specifications
 
-- **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, FunSuite interval consensus mathematics, and FASTA+GFF3 input processing.
+- **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology (FunSuite synteny scoring) & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, FunSuite interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), Stachelhaus-NN A-domain code-matching heuristic (no deep-learning predictor is wired), and plugin architecture.
 - **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: BGC-MAC biosynthetic class ensemble, MIBiG-hit class, the FunSuite rule-based class, and which taxonomy fields are deliberately left `not_computed`.
 - **[Step 4 Bioactivity & Properties](docs/step_04_bioactivity_and_properties.md)**: PIKAChU molecular weight of the predicted SMILES; every other physicochemical/ADMET and bioactivity field is `null` (`not_computed`) until a real predictor is wired.

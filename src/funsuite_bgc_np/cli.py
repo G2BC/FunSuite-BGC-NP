@@ -1085,7 +1085,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     mibig_parser = subparsers.add_parser(
         "mibig-blast",
-        help="Run antiSMASH-style KnownClusterBlast against MIBiG database.",
+        help=(
+            "DIAMOND blastp of candidate BGCs against the MIBiG database, ranked by the "
+            "FunSuite synteny heuristic (funsuite-heuristic:mibig-synteny, not antiSMASH "
+            "KnownClusterBlast scoring)."
+        ),
     )
     mibig_parser.add_argument(
         "input_path",
@@ -1112,6 +1116,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=1e-5,
         help="E-value threshold for DIAMOND BLAST (default: 1e-5).",
+    )
+    mibig_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
     )
     # Fungal RiPP Precursor & Structure Predictor Command
     ripp_parser = subparsers.add_parser(
@@ -1651,7 +1658,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "mibig_blast"
         )
-        log = reporter.start_tool(1, 1, 1, "MIBiG KnownClusterBlast")
+        log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (FunSuite synteny scoring)")
         from .consolidation import ConsolidationEngine
 
         engine = ConsolidationEngine()
@@ -1659,11 +1666,17 @@ def main(argv: list[str] | None = None) -> int:
             sample_results_dir=in_p,
             output_dir=out_dir.parent if out_dir.name == "mibig_blast" else out_dir,
             reporter=reporter,
+            log_file=log,
             run_mibig_blast=True,
+            mibig_db_dir=Path(args.mibig_dir).expanduser().resolve() if args.mibig_dir else None,
+            mibig_evalue=args.evalue,
+            mibig_threads=args.cpus,
             skip_bigscape=True,
             skip_corefinder=True,
         )
-        reporter.complete_tool(1, 1, 1, "MIBiG KnownClusterBlast", details=str(out_dir))
+        reporter.complete_tool(
+            1, 1, 1, "MIBiG DIAMOND search (FunSuite synteny scoring)", details=str(out_dir)
+        )
         reporter.complete_step(1)
         reporter.close()
 

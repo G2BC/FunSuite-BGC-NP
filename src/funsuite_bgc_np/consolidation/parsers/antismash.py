@@ -56,6 +56,12 @@ class AntiSMASHParser(BaseParser):
         raw_bgcs: list[RawBGC] = []
         records = data.get("records", [])
 
+        # antiSMASH stamps its own version at the top of the JSON; it is the only place a
+        # genuine `upstream:antiSMASH@<version>` provenance label can come from. Without it
+        # the hits below stay unlabelled rather than claim a version we did not read.
+        as_version = str(data.get("version") or "").strip()
+        mibig_method = f"upstream:antiSMASH@{as_version}" if as_version else None
+
         for record in records:
             scaffold = standardize_scaffold_name(record.get("id", sample_name), known_scaffolds)
             modules = record.get("modules", {})
@@ -102,12 +108,17 @@ class AntiSMASHParser(BaseParser):
                             except (ValueError, TypeError):
                                 sim_val = None
 
+                        # antiSMASH's own KnownClusterBlast similarity, carried through
+                        # verbatim. Never mixed with the FunSuite `funsuite_synteny_score`
+                        # produced by mibig_blast.py.
                         top_mibig = {
                             "accession": top_hit_data.get("accession"),
                             "description": top_hit_data.get("description"),
                             "cluster_type": top_hit_data.get("cluster_type"),
                             "similarity": float(sim_val) if sim_val is not None else None,
                         }
+                        if mibig_method:
+                            top_mibig["method"] = mibig_method
 
                 original_id = f"region{idx + 1:03d}"
                 raw_bgcs.append(

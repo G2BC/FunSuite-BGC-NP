@@ -78,6 +78,9 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         run_mibig_blast: bool = True,
         skip_mibig_blast: bool = False,
+        mibig_db_dir: str | Path | None = None,
+        mibig_evalue: float = 1e-5,
+        mibig_threads: int = 4,
         run_bigscape: bool = True,
         skip_bigscape: bool = False,
         run_corefinder: bool = False,
@@ -90,6 +93,10 @@ class ConsolidationEngine:
         ``sample_metadata`` carries the explicit ``organism`` / ``strain`` / ``taxonomy`` /
         ``tax_id`` values from the sample sheet or CLI flags; they take precedence over the
         GenBank ORGANISM/source fields (see :func:`extract_taxonomic_metadata`).
+
+        ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
+        :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` and back the
+        ``funsuite mibig-blast --mibig-dir / --evalue / --cpus`` flags.
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         sample_name = extract_sample_name(sample_dir)
@@ -190,7 +197,7 @@ class ConsolidationEngine:
                     )
 
         # 2.5 Pre-Consolidation Enrichment:
-        # A. antiSMASH-style MIBiG DIAMOND/BLAST across all raw_bgcs
+        # A. MIBiG DIAMOND search + FunSuite synteny scoring across all raw_bgcs
         if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
             try:
                 mibig_count = annotate_raw_bgcs_with_mibig(
@@ -199,10 +206,14 @@ class ConsolidationEngine:
                     output_dir=sample_dir / "mibig_blast",
                     sample_name=sample_name,
                     reporter=reporter,
+                    custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
+                    evalue=mibig_evalue,
+                    threads=mibig_threads,
                 )
                 if reporter and mibig_count > 0:
                     reporter.progress(
-                        f"Enriched candidate BGCs with antiSMASH-style MIBiG KnownClusterBlast hits ({mibig_count} hit(s))",
+                        f"Enriched candidate BGCs with MIBiG DIAMOND hits scored by the "
+                        f"FunSuite synteny heuristic ({mibig_count} hit(s))",
                         log_file=log_file,
                     )
             except Exception as err:
@@ -860,6 +871,9 @@ def consolidate_sample(
     starship_distance_cutoff: int = 50000,
     run_mibig_blast: bool = True,
     skip_mibig_blast: bool = False,
+    mibig_db_dir: str | Path | None = None,
+    mibig_evalue: float = 1e-5,
+    mibig_threads: int = 4,
     run_bigscape: bool = True,
     skip_bigscape: bool = False,
     run_corefinder: bool = False,
@@ -889,6 +903,9 @@ def consolidate_sample(
         log_file=log_file,
         run_mibig_blast=run_mibig_blast,
         skip_mibig_blast=skip_mibig_blast,
+        mibig_db_dir=mibig_db_dir,
+        mibig_evalue=mibig_evalue,
+        mibig_threads=mibig_threads,
         run_bigscape=run_bigscape,
         skip_bigscape=skip_bigscape,
         run_corefinder=run_corefinder,

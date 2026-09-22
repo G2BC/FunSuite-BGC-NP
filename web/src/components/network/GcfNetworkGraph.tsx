@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
+import { mibigHitScore } from '../../utils/mibigScore';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -246,7 +247,7 @@ export const GcfNetworkGraph: React.FC<{
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
             is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
-            gcf_id: gcfKey, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
             x: Math.max(25, Math.min(width - 25, nx)),
@@ -335,7 +336,7 @@ export const GcfNetworkGraph: React.FC<{
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
             is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
-            gcf_id: gcfKey, similarity_to_mibig: b.mibig_top_hit?.similarity || 0,
+            gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
             x: Math.max(25, Math.min(width - 25, nx)),
@@ -928,7 +929,7 @@ export const GcfNetworkGraph: React.FC<{
               </div>
 
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-slate-500 dark:text-slate-400">MIBiG Similarity:</span>
+                <span className="text-slate-600 dark:text-slate-400">MIBiG hit score:</span>
                 {selectedNode.similarity_to_mibig > 0 ? (
                   <span
                     className="font-semibold text-emerald-700 dark:text-emerald-400 text-right truncate max-w-[170px]"

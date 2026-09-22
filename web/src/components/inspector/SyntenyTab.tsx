@@ -3,11 +3,14 @@ import { Network, ExternalLink, Award, ZoomIn, ZoomOut, RotateCcw } from 'lucide
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { getGeneRoleColor } from '../../utils/colorScales';
+import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 
 export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const hit = bgc.mibig_top_hit;
+  const hitScore = mibigHitScore(hit);
+  const hitScoreLabel = mibigHitScoreLabel(hit);
 
   const syntenyPairs = useMemo(() => {
     if (!hit) return [];
@@ -30,9 +33,9 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
     return (
       <div className="py-12 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
         <Award className="w-8 h-8 text-cyan-500 mx-auto mb-2 opacity-80" />
-        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Novel Candidate Biosynthetic Cluster</h4>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          No significant KnownClusterBlast homology detected in MIBiG 4.0 (similarity &lt; 15%). This cluster represents a high-priority candidate for novel natural product pathway discovery.
+        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No MIBiG Homolog Recorded</h4>
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          No MIBiG reference cluster passed the DIAMOND search for this locus, so no homolog is reported. A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.
         </p>
       </div>
     );
@@ -58,11 +61,13 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
             <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-              KnownClusterBlast Synteny: {hit.compound || hit.accession}
+              MIBiG Synteny: {hit.compound || hit.accession}
             </h4>
-            <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
-              {hit.similarity}% Synteny Similarity
-            </span>
+            {hitScore !== null && (
+              <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
+                {hitScore}% {hitScoreLabel}
+              </span>
+            )}
             {hit.matched_genes_count !== undefined && (
               <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                 ({hit.matched_genes_count}/{hit.total_query_genes ?? bgc.genes.length} query genes, {hit.matched_mibig_count ?? hit.matched_genes_count}/{hit.total_mibig_genes ?? '?'} MIBiG)
@@ -120,8 +125,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             targetRef={svgRef}
             filename={`${bgc.consolidated_id}_synteny`}
             size="sm"
-            title={`KnownClusterBlast Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
-            subtitle={`Synteny Identity: ${hit.similarity}% • ${hit.description || 'MIBiG reference cluster alignment'}`}
+            title={`MIBiG Synteny: ${bgc.consolidated_id} vs ${hit.accession} (${hit.compound || 'MIBiG Compound'})`}
+            subtitle={`${hitScoreLabel}: ${hitScore ?? 'n/a'}% • ${hit.description || 'MIBiG reference cluster alignment'}`}
             metadata="FunSuite-BGC-Map Synteny"
             legend={[
               { label: 'Query Gene', color: '#6366f1' },
@@ -211,7 +216,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
                 fontFamily="'Inter', -apple-system, sans-serif"
                 className="fill-slate-500 dark:fill-slate-400 select-none"
               >
-                Pairwise gene synteny coordinates unavailable for this MIBiG entry (Global sequence identity: {hit.similarity}%)
+                Pairwise gene synteny coordinates unavailable for this MIBiG entry ({hitScoreLabel}: {hitScore ?? 'n/a'}%)
               </text>
             )}
           </g>
