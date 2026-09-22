@@ -27,7 +27,7 @@ FunSuite-BGC-NP/
 │       ├── smips/            # Raw SMIPS anchor predictions
 │       ├── consolidated/     # Step 1 Final consolidated consensus outputs
 │       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (enriched with Steps 2–4)
-│       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with comBGC annotations
+│       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with consensus annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
 │       │   └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
 │       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)

@@ -108,16 +108,6 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doiUrl: 'https://doi.org/10.1073/pnas.2215682120',
     },
     {
-      name: 'comBGC',
-      step: 'Step 1',
-      category: 'Consensus Merging',
-      methodology: 'Sweeping Window Consensus Engine',
-      role: 'Synthesizes multi-tool predictions into a unified, non-redundant consensus BGC database with calculated consensus tiers (High, Medium, Low).',
-      citation: 'Pfeiffer et al. (2022) Bioinformatics',
-      doi: '10.1093/bioinformatics/btac585',
-      doiUrl: 'https://doi.org/10.1093/bioinformatics/btac585',
-    },
-    {
       name: 'BiG-SCAPE 2.0',
       step: 'Step 1',
       category: 'GCF Clustering',
@@ -286,7 +276,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Deploys a multi-model ensemble combining profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal transformers (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), novel domain mining (<strong className="text-cyan-700 dark:text-cyan-300">funbgcex</strong>), and promoter motifs (<strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong>, <strong className="text-cyan-700 dark:text-cyan-300">ICS BGC</strong>).
               </p>
               <p>
-                Mobile cargo BGCs are flagged by <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong>, unified via <strong className="text-cyan-700 dark:text-cyan-300">comBGC</strong>, and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2.0</strong>.
+                Mobile cargo BGCs are flagged by <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong>, merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2.0</strong>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-cyan-700 dark:text-cyan-400 font-semibold">

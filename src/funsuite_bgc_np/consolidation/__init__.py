@@ -1,12 +1,12 @@
 """BGC Data Consolidation Engine for FungiBGC-View (Step 1 Consensus Merging)."""
 
 from .consolidator import (
-    Consolidator,
+    CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     compute_consensus_tier,
     link_starship_elements,
     stream_tabular_rows,
-    sweep_combgc_windows,
+    sweep_consensus_windows,
 )
 from .etl import ConsolidationEngine, consolidate_sample
 from .genome_io import (
@@ -71,6 +71,7 @@ from .parsers import (
 )
 
 __all__ = [
+    "CONSENSUS_SWEEP_METHOD",
     "METHOD_NOT_COMPUTED",
     "SAMPLE_METADATA_KEYS",
     "SYNTHETIC_PLACEHOLDER_NOTE",
@@ -86,7 +87,6 @@ __all__ = [
     "ConsolidatedBGC",
     "ConsolidatedSampleReport",
     "ConsolidationEngine",
-    "Consolidator",
     "CoreFinderParser",
     "FBGMParser",
     "FunBGCeXParser",
@@ -127,7 +127,7 @@ __all__ = [
     "standardize_product_class",
     "standardize_scaffold_name",
     "stream_tabular_rows",
-    "sweep_combgc_windows",
+    "sweep_consensus_windows",
     "synthesize_consensus_class",
     "upstream_method",
     "validate_method_label",

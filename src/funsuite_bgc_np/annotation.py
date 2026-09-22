@@ -2,7 +2,7 @@
 
 Note: In FunSuite-BGC-NP, annotation is an integral part of
 Step 1 - BGC Mining (Identification and Annotation) performed by the
-Consolidation Engine (comBGC consensus, MIBiG homology, BiG-SCAPE GCFs,
+Consolidation Engine (FunSuite consensus sweep, MIBiG homology, BiG-SCAPE GCFs,
 and post-consolidation CoreFinder token classification).
 """
 

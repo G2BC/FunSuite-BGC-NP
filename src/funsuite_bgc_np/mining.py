@@ -505,7 +505,7 @@ def discover_bgcs(
             raw_requested = [t for t in raw_requested if t != "corefinder"]
 
         # Filter out post-consensus and consolidation tools that are not candidate mining tools
-        non_mining_tools = {"bigscape", "combgc", "consolidate", "consolidation", "mibig_blast"}
+        non_mining_tools = {"bigscape", "consensus", "consolidate", "consolidation", "mibig_blast"}
         raw_requested = [t for t in raw_requested if t.lower() not in non_mining_tools]
 
         requested_tools = raw_requested or ["antismash"]

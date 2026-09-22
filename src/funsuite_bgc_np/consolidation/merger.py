@@ -1,14 +1,19 @@
-"""Consensus merger implementing comBGC-style interval sweeping and mobilome linking."""
+"""FunSuite Consensus Merger: interval sweeping and mobilome linking.
+
+The merge is FunSuite-internal code (no upstream consolidation tool runs); every record
+it emits carries ``method = CONSENSUS_SWEEP_METHOD``.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from .consolidator import (
+    CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     compute_consensus_tier,
     link_starship_elements,
-    sweep_combgc_windows,
+    sweep_consensus_windows,
 )
 from .models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
 from .ontology import (
@@ -19,7 +24,7 @@ from .parsers.base import RawBGC, RawStarship
 
 
 class ConsensusMerger:
-    """comBGC-inspired sweeping window consensus merger with zero data loss."""
+    """FunSuite sweeping window consensus merger with zero data loss."""
 
     def __init__(
         self,
@@ -60,7 +65,7 @@ class ConsensusMerger:
 
         # 2. Sweeping interval window on each scaffold
         for scaffold, bgc_list in by_scaffold.items():
-            components = sweep_combgc_windows(
+            components = sweep_consensus_windows(
                 bgc_list,
                 min_overlap_bp=self.min_overlap_bp,
                 min_overlap_fraction=self.min_overlap_fraction,
@@ -193,6 +198,7 @@ class ConsensusMerger:
             mobilome=mobilome,
             gcf_id=assigned_gcf,
             mibig_top_hit=top_mibig,
+            method=CONSENSUS_SWEEP_METHOD,
             metadata=meta_dict,
         )
 

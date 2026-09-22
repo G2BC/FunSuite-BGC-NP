@@ -83,9 +83,9 @@ FunSuite-BGC-NP/
 ├── src/
 │   └── funsuite_bgc_np/
 │       ├── __init__.py
-│       ├── consolidator.py            # Top-level facade for comBGC consensus engine
+│       ├── consolidator.py            # Top-level facade for the FunSuite Consensus Merger
 │       ├── consolidation/             # Production BGC Consensus Consolidation Package
-│       │   ├── consolidator.py        # Pure comBGC sweeping window & mobilome linking
+│       │   ├── consolidator.py        # Pure consensus sweeping window & mobilome linking
 │       │   ├── etl.py                 # ConsolidationEngine & multi-tool orchestrator
 │       │   ├── merger.py              # ConsensusMerger facade
 │       │   ├── genome_io.py           # GenBank / FASTA / GFF3 export & synthesis
@@ -371,7 +371,7 @@ funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_
 The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
 1. **Pre-Consolidation MIBiG KnownClusterBlast**: Runs high-speed antiSMASH-style DIAMOND blastp against the local MIBiG database across all candidate BGCs from all tools, calculating percentage similarity, core/tailoring matches, cumulative bitscore, and e-values.
 2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Standardizes candidate BGCs into BiG-SCAPE compliant GenBank files with `/gene_kind="biosynthetic"` and LOCUS tags $\le 16$ characters, executing BiG-SCAPE 2 (`cutoff=0.30`) to cluster BGCs into Gene Cluster Families (GCFs).
-3. **Consensus Merging**: Harmonizes genomic coordinates, applies a sweeping-interval window consensus algorithm (inspired by `comBGC`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
+3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
 4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 
 ```bash
@@ -430,8 +430,8 @@ flowchart TD
         BIGSCAPE["BiG-SCAPE 2 (GCF Clustering)"]
     end
 
-    subgraph CONSOLIDATOR["comBGC Consensus Engine (consolidator.py)"]
-        SWEEP["comBGC Sweeping Window O(N log N)"]
+    subgraph CONSOLIDATOR["FunSuite Consensus Merger (consolidator.py, merger.py)"]
+        SWEEP["Sweeping Window O(N log N)"]
         SPAN["Boundary Calculation (min start, max end)"]
         TIER["Consensus Tiering (High/Med/Low)"]
         MOBILOME["Starfish 50kb Mobilome Linking"]
@@ -500,7 +500,7 @@ npm run build   # Production bundle compile
 
 **Key Capabilities & Client-Server Features:**
 - **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.
-- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 candidate mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, and `CoreFinder` optional; comBGC interval consensus and BiG-SCAPE 2.0 GCF family networking execute automatically post-discovery across all candidate clusters) before clicking **"Start Pipeline"**.
+- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 candidate mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `Starfish`, `funbgcex`, and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, and `CoreFinder` optional; FunSuite interval consensus and BiG-SCAPE 2.0 GCF family networking execute automatically post-discovery across all candidate clusters) before clicking **"Start Pipeline"**.
 - **Live Progress Telemetry During Execution** (`#/progress`): Real-time telemetry monitor active strictly during pipeline runs (not a static navbar menu item). Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`. Automatically redirects to Home if no job is active.
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
@@ -554,7 +554,7 @@ FunSuite-BGC-NP/
 
 ### Documentation & Specifications
 
-- **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
+- **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, FunSuite interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), Stachelhaus-NN A-domain code-matching heuristic (no deep-learning predictor is wired), and plugin architecture.
 - **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: BGC-MAC biosynthetic class ensemble, MIBiG-hit class, the FunSuite rule-based class, and which taxonomy fields are deliberately left `not_computed`.
 - **[Step 4 Bioactivity & Properties](docs/step_04_bioactivity_and_properties.md)**: PIKAChU molecular weight of the predicted SMILES; every other physicochemical/ADMET and bioactivity field is `null` (`not_computed`) until a real predictor is wired.

@@ -1,6 +1,6 @@
 """Step 1 BGC Consensus Consolidation runner.
 
-Executes comBGC consensus clustering and consolidation across multi-tool mining
+Executes the FunSuite consensus sweep and consolidation across multi-tool mining
 results, generating the authoritative fungi_bgc_consolidated.json artifact.
 Supports both Snakemake rule execution and standalone CLI invocation.
 """
@@ -31,7 +31,7 @@ def run_consolidation_job(
     skip_mibig_blast: bool = False,
     sample_metadata: dict[str, str] | None = None,
 ) -> Path:
-    """Execute comBGC consolidation and return the output JSON path.
+    """Execute the FunSuite consensus consolidation and return the output JSON path.
 
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
     ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank

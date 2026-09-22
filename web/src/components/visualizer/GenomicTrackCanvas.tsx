@@ -355,7 +355,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
   // Track Layout Positions
   const rulerY = 32;
-  const comBgcTrackY = 80;
+  const consensusTrackY = 80;
   const starshipTrackY = isZoomedIn ? 195 : 170;
   const toolTrackStartY = isZoomedIn ? 260 : 225;
 
@@ -524,19 +524,19 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             canvasWidth={canvasWidth}
           />
 
-          {/* Track 1 Label: Consolidated comBGC CDS Arrows */}
+          {/* Track 1 Label: Consolidated consensus CDS Arrows */}
           <text
             x={12}
-            y={comBgcTrackY - 14}
+            y={consensusTrackY - 14}
             className="fill-slate-700 dark:fill-slate-300 font-bold text-xs uppercase tracking-wider"
           >
-            Track 1: Consolidated comBGC Architecture
+            Track 1: Consolidated Consensus Architecture
           </text>
           <line
             x1={10}
-            y1={comBgcTrackY}
+            y1={consensusTrackY}
             x2={canvasWidth - 10}
-            y2={comBgcTrackY}
+            y2={consensusTrackY}
             className="stroke-slate-200 dark:stroke-slate-800"
             strokeWidth={1}
             strokeDasharray="3 3"
@@ -552,7 +552,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                   <>
                     <rect
                       x={cx1}
-                      y={comBgcTrackY - 26}
+                      y={consensusTrackY - 26}
                       width={Math.max(4, cx2 - cx1)}
                       height={40}
                       fill="rgba(244, 63, 94, 0.08)"
@@ -563,7 +563,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                     />
                     <text
                       x={(cx1 + cx2) / 2}
-                      y={comBgcTrackY - 30}
+                      y={consensusTrackY - 30}
                       textAnchor="middle"
                       className="fill-rose-500 dark:fill-rose-400 font-mono text-xs font-bold"
                     >
@@ -583,7 +583,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 key={gene.locus_tag}
                 gene={gene}
                 bpToX={bpToX}
-                trackY={comBgcTrackY}
+                trackY={consensusTrackY}
                 isSelected={selectedGene?.locus_tag === gene.locus_tag}
                 isHovered={hoveredGene?.locus_tag === gene.locus_tag}
                 onSelect={onSelectGene}
@@ -609,7 +609,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const isSel = selectedGene?.locus_tag === gene.locus_tag;
               const isHov = hoveredGene?.locus_tag === gene.locus_tag;
               const cx = xLeft + w / 2 - (strand === 1 ? headWidth / 4 : -headWidth / 4);
-              const cy = comBgcTrackY + 4;
+              const cy = consensusTrackY + 4;
 
               if (cx < -50 || cx > canvasWidth + 50) return null;
 

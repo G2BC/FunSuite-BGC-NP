@@ -227,6 +227,7 @@ export interface ConsolidatedBGC {
   structure_prediction?: TierAStructurePrediction | null;
   chemical_classification?: ChemicalClassification | null;
   bioactivity_properties?: BioactivityProperties | null;
+  // `funsuite-heuristic:consensus-sweep` on every record written by the FunSuite Consensus Merger.
   method?: MethodLabel | null;
   metadata?: JsonObject;
 }

@@ -6,7 +6,7 @@ Step 1 is the foundational stage of **FunSuite-BGC-NP**. Its goal is to take raw
 
 Step 1 integrates two complementary pillars:
 1. **BGC Identification**: Detecting candidate biosynthetic gene cluster loci across whole-genome assemblies using 8 diverse computational engines, cross-referencing against the MIBiG database, and clustering into BiG-SCAPE 2 Gene Cluster Families (GCFs).
-2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the comBGC interval consensus engine, optional classification of core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
+2. **BGC Annotation & Consolidation**: Consolidating multi-tool predictions with the FunSuite interval consensus engine, optional classification of core vs. tailoring gene roles via post-consolidation CoreFinder transformer token classification, standardizing chemical classes, and serving results in the interactive FungiBGC-View visualizer.
 
 ```
    Raw Genomic Assembly (.gbff / .gbk OR .fasta + .gff3)
@@ -24,7 +24,7 @@ Step 1 integrates two complementary pillars:
    • Starfish (Mobilome/Starships)
          │
          ▼
-   [Annotation & Consolidation (comBGC Engine)]
+   [Annotation & Consolidation (FunSuite Consensus Merger)]
    • Reciprocal overlap interval clustering
    • Agreement tier classification (High / Medium / Low)
    • Mobilome & Starship transposon linking
@@ -112,9 +112,9 @@ When parsing GenBank CDS features or synthesizing them from FASTA + GFF3, FunSui
 
 ---
 
-## 4. Consolidation Mechanics (comBGC Engine)
+## 4. Consolidation Mechanics (FunSuite Consensus Merger)
 
-Candidate BGC predictions from heterogeneous tools have varying boundaries and naming schemes. FunSuite's `comBGC` engine harmonizes them using coordinate-space interval sweeping.
+Candidate BGC predictions from heterogeneous tools have varying boundaries and naming schemes. FunSuite's own consensus merger (`consolidation/consolidator.py::sweep_consensus_windows`, driven by `consolidation/merger.py::ConsensusMerger`) harmonizes them using coordinate-space interval sweeping. No upstream consolidation tool is wrapped or run: the merge is FunSuite-internal code, and every `ConsolidatedBGC` it writes carries `method: funsuite-heuristic:consensus-sweep` (see `docs/data_dictionary.md` §0) so consumers never mistake the consensus boundaries for a third-party tool's output. In the web app the stage is reported as `consensus` ("FunSuite Consensus Merger").
 
 ### 4.1 Reciprocal Overlap & Clustering
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.

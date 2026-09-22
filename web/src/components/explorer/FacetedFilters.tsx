@@ -112,12 +112,12 @@ export const FacetedFilters: React.FC = () => {
           </select>
         </div>
 
-        {/* comBGC Consensus Tier */}
+        {/* FunSuite Consensus Tier */}
         <div>
           <select
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value)}
-            aria-label="Filter by comBGC consensus tier"
+            aria-label="Filter by consensus tier"
             className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-500 cursor-pointer shadow-xs font-medium"
           >
             <option value="All">All Consensus Tiers</option>

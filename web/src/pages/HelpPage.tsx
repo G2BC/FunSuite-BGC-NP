@@ -81,7 +81,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, comBGC tier (High, Medium, Low), Starship mobile element linkage, or minimum MIBiG homology percentage.
+              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), Starship mobile element linkage, or minimum MIBiG homology percentage.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by gene name, locus tag, product, Pfam accession, CAZyme family, or GCF family ID.
@@ -179,10 +179,10 @@ export const HelpPage: React.FC = () => {
 
   const GLOSSARY_ITEMS = [
     {
-      term: 'comBGC Consensus Tiers',
+      term: 'FunSuite Consensus Tiers',
       badge: 'High / Medium / Low',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Calculated agreement tier across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, TOUCAN).',
+      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, TOUCAN).',
     },
     {
       term: 'Starship Mobile Element',

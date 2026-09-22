@@ -525,7 +525,7 @@ def test_discover_bgcs_multi_tool_reporting_and_log_isolation(tmp_path: Path) ->
 
 
 def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
-    """Verify that discover_bgcs safely strips non-mining tools (bigscape, combgc) without KeyError."""
+    """Verify that discover_bgcs safely strips non-mining tools (bigscape, consensus) without KeyError."""
     from funsuite_bgc_np.base import registry, BaseTool
 
     sample_dir = tmp_path / "sample"
@@ -552,12 +552,12 @@ def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
     registry.register(MockMiningTool())
 
     try:
-        # Pass non-mining tools like bigscape and combgc along with mockmining
+        # Pass non-mining tools like bigscape and consensus along with mockmining
         # When 1 mining tool is executed, discover_bgcs returns results[tool_name] (list of Paths)
         res = discover_bgcs(
             [sample_dir],
             output_dir=tmp_path / "results",
-            tools=["mockmining", "bigscape", "combgc"],
+            tools=["mockmining", "bigscape", "consensus"],
             consolidate=False,
         )
         assert isinstance(res, list)
