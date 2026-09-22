@@ -139,7 +139,7 @@ step2:
 # Step 3: Chemical Classification
 # ------------------------------------------------------------------------------
 step3:
-  method: "bgc_mac" # Options: bgc_mac, npclassifier, chemont
+  method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
   threads: 2
   mem_mb: 4000
   time_min: 30
@@ -148,7 +148,7 @@ step3:
 # Step 4: Bioactivity & ADMET Properties
 # ------------------------------------------------------------------------------
 step4:
-  model: "ensemble" # Options: ensemble, chemprop
+  model: "ensemble" # Options: ensemble (any other name aborts the run)
   threads: 2
   mem_mb: 8000
   time_min: 60

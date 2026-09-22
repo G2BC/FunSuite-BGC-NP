@@ -69,12 +69,11 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIsInstance(strat_consensus, MiningStrategy)
         self.assertEqual(strat_consensus.name, "consensus")
 
-        strat_single = StrategyFactory.get_mining_strategy("single")
-        self.assertIsInstance(strat_single, MiningStrategy)
-        self.assertEqual(strat_single.name, "single_tool")
-
-        with self.assertRaises(ValueError):
-            StrategyFactory.get_mining_strategy("nonexistent")
+        for alias in ["single", "single_tool", "nonexistent"]:
+            with self.assertRaises(ValueError) as ctx:
+                StrategyFactory.get_mining_strategy(alias)
+            self.assertIn(alias, str(ctx.exception))
+            self.assertIn("consensus", str(ctx.exception))
 
     def test_strategy_factory_structure(self):
         """Verify Step 2 structure prediction strategies."""
@@ -83,28 +82,38 @@ class TestWorkflowPatterns(unittest.TestCase):
             self.assertIsInstance(strat, StructurePredictionStrategy)
             self.assertEqual(strat.name, engine)
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as ctx:
             StrategyFactory.get_structure_strategy("invalid_engine")
+        self.assertIn("step2.engine", str(ctx.exception))
+        self.assertIn("maspr", str(ctx.exception))
 
     def test_strategy_factory_classification(self):
         """Verify Step 3 chemical classification strategies."""
-        for method in ["bgc_mac", "npclassifier", "chemont"]:
-            strat = StrategyFactory.get_classification_strategy(method)
-            self.assertIsInstance(strat, ChemicalClassificationStrategy)
-            self.assertEqual(strat.name, method)
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        self.assertIsInstance(strat, ChemicalClassificationStrategy)
+        self.assertEqual(strat.name, "bgc_mac")
+        self.assertEqual(StrategyFactory.list_classification_strategies(), ["bgc_mac"])
 
-        with self.assertRaises(ValueError):
-            StrategyFactory.get_classification_strategy("invalid_method")
+        for alias in ["npclassifier", "chemont", "invalid_method"]:
+            with self.assertRaises(ValueError) as ctx:
+                StrategyFactory.get_classification_strategy(alias)
+            self.assertIn(alias, str(ctx.exception))
+            self.assertIn("step3.method", str(ctx.exception))
+            self.assertIn("bgc_mac", str(ctx.exception))
 
     def test_strategy_factory_bioactivity(self):
         """Verify Step 4 bioactivity prediction strategies."""
-        for model in ["ensemble", "chemprop"]:
-            strat = StrategyFactory.get_bioactivity_strategy(model)
-            self.assertIsInstance(strat, BioactivityPredictionStrategy)
-            self.assertEqual(strat.name, model)
+        strat = StrategyFactory.get_bioactivity_strategy("ensemble")
+        self.assertIsInstance(strat, BioactivityPredictionStrategy)
+        self.assertEqual(strat.name, "ensemble")
+        self.assertEqual(StrategyFactory.list_bioactivity_strategies(), ["ensemble"])
 
-        with self.assertRaises(ValueError):
-            StrategyFactory.get_bioactivity_strategy("invalid_model")
+        for alias in ["chemprop", "invalid_model"]:
+            with self.assertRaises(ValueError) as ctx:
+                StrategyFactory.get_bioactivity_strategy(alias)
+            self.assertIn(alias, str(ctx.exception))
+            self.assertIn("step4.model", str(ctx.exception))
+            self.assertIn("ensemble", str(ctx.exception))
 
     def test_config_yaml_validity(self):
         """Verify production and integration config YAML files exist and are well-formed."""

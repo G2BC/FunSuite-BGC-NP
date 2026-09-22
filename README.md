@@ -955,10 +955,10 @@ step2:
   engine: "ensemble" # Options: ensemble, raichu, maspr
 
 step3:
-  method: "bgc_mac"  # Options: bgc_mac, npclassifier, chemont
+  method: "bgc_mac"  # Options: bgc_mac (any other name aborts the run)
 
 step4:
-  model: "ensemble"  # Options: ensemble, chemprop
+  model: "ensemble"  # Options: ensemble (any other name aborts the run)
 ```
 
 Enable specific tools dynamically on the command line:

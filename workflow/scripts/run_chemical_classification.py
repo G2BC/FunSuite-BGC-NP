@@ -45,7 +45,7 @@ def main_cli() -> None:
     parser.add_argument("structures_json", type=Path, help="Input Step 2 structures JSON")
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
-    parser.add_argument("--method", default="bgc_mac", choices=["bgc_mac", "npclassifier", "chemont"], help="Classification method")
+    parser.add_argument("--method", default="bgc_mac", choices=StrategyFactory.list_classification_strategies(), help="Classification method")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 

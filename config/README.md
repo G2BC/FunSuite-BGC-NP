@@ -35,12 +35,8 @@ Chemical structure prediction strategy:
 - `maspr`: Deep-learning BGC-to-SMILES prediction.
 
 ### `step3.method`
-Chemical classification strategy:
-- `bgc_mac` / `npclassifier`: NPClassifier hierarchical chemotaxonomy.
-- `chemont`: ChemOnt / ClassyFire ontology matching.
+Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble plus the MIBiG-hit and FunSuite rule-based class labels; no ClassyFire or NPClassifier service is called). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices.
 
 ### `step4.model`
-Bioactivity prediction strategy:
-- `ensemble`: Multi-target propensity, ADMET properties, and cytotoxic scoring.
-- `chemprop`: Message-passing graph neural network bioactivity prediction.
+Bioactivity prediction strategy. The only registered value is `ensemble`, which runs `funsuite bioactivity` (PIKAChU molecular weight; no bioactivity or ADMET model is wired). The former `chemprop` name was an alias of the same code and was removed: any name other than `ensemble` now aborts the run with a `ValueError` listing the valid choices.
 
