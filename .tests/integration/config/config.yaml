@@ -19,7 +19,7 @@ tools:
     - "icsbgc"
     - "cassis"
     - "smips"
-    - "starfish"
+    # "starfish" is disabled until its upstream wrapper lands (T30).
     - "corefinder"
     - "mibig_blast"
     - "bigscape"

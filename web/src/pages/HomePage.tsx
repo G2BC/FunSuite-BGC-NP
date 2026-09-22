@@ -90,8 +90,9 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   {
     id: 'starfish',
     name: 'Starfish',
-    badge: 'Mobilome / HGT',
-    desc: 'Mining giant mobile Starship elements and mobilized fungal BGC cargo.',
+    badge: 'Mobilome / HGT (Disabled)',
+    desc: 'Upstream starfish toolkit for giant mobile Starship elements. Its CLI is not yet wrapped into FunSuite, so the tool cannot be selected.',
+    disabled: true,
   },
   {
     id: 'funbgcex',
@@ -143,7 +144,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const [cpus, setCpus] = useState<number>(8);
   const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
     antismash: true,
-    starfish: true,
+    starfish: false,
     funbgcex: true,
     icsbgc: true,
     fbgm: false,
@@ -481,7 +482,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       onClick={() =>
                         setSelectedTools({
                           antismash: true,
-                          starfish: true,
+                          starfish: false,
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: false,
@@ -500,7 +501,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       onClick={() =>
                         setSelectedTools({
                           antismash: true,
-                          starfish: true,
+                          starfish: false,
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,

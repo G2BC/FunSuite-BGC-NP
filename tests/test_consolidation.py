@@ -393,75 +393,53 @@ class TestParsers:
         assert results[0].raw_class == "terpene"
         assert results[0].score == 0.92
 
-    def test_starfish_parser(self, tmp_path):
+    def test_starfish_parser_ignores_legacy_heuristic_outputs(self, tmp_path):
+        # starfish_elements.tsv / starfish_summary.json were written by the Python
+        # reimplementation removed in T17, not by starfish: never recognised again.
         sf_dir = tmp_path / "starfish"
         sf_dir.mkdir()
-        tsv_content = (
-            "Element_ID\tScaffold\tStart\tEnd\tLength\tCaptain_Gene\tCaptain_Family\tBGC_Cargo\n"
-            "ship_01\tscaffold_1\t10000\t45000\t35000\tcapt_01\tCaptain_A\tNRPS\n"
-            "ship_02\tscaffold_1\t50000\t70000\t20000\tcapt_02\tCaptain_B\tStarship-Unclassified\n"
+        (sf_dir / "starfish_elements.tsv").write_text(
+            "element_id\tcontig\tstart\tend\tcaptain_locus\tbgc_classes\n"
+            "ship_01\tscaffold_1\t10000\t45000\tcapt_01\tNRPS\n",
+            encoding="utf-8",
         )
-        (sf_dir / "starfish_elements.tsv").write_text(tsv_content, encoding="utf-8")
+        (sf_dir / "starfish_summary.json").write_text(
+            json.dumps(
+                {
+                    "elements": [
+                        {
+                            "element_id": "ship_json_01",
+                            "contig_id": "scaffold_1",
+                            "start": 10000,
+                            "end": 45000,
+                            "captain": {"locus_tag": "capt_json", "family": "galacticaFam"},
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        (sf_dir / "sample_starship_001.gbk").write_text("LOCUS stale\n//\n", encoding="utf-8")
+        parser = StarfishParser()
+        assert parser.can_parse(sf_dir) is False
+        assert parser.parse(sf_dir, "sample") == []
+        assert parser.parse_starships(sf_dir, "sample") == []
+
+    def test_starfish_parser_real_outputs_fail_loudly_until_t31(self, tmp_path):
+        # Real `starfish summarize` element files are recognised, but their column
+        # layout is not pinned yet: parsing must fail loudly, never guess.
+        sf_dir = tmp_path / "starfish"
+        sf_dir.mkdir()
+        (sf_dir / "sample.elements.bed").write_text(
+            "scaffold_1\t9999\t45000\tship_01\n", encoding="utf-8"
+        )
+        (sf_dir / "sample.elements.feat").write_text("", encoding="utf-8")
         parser = StarfishParser()
         assert parser.can_parse(sf_dir) is True
-        bgcs = parser.parse(sf_dir, "sample")
-        assert len(bgcs) == 2
-        assert bgcs[0].tool_name == "starfish"
-        assert bgcs[0].raw_class == "NRPS"
-        assert bgcs[1].tool_name == "starfish"
-        assert bgcs[1].raw_class == "Starship-Unclassified"
-        starships = parser.parse_starships(sf_dir, "sample")
-        assert len(starships) == 2
-        assert starships[0].element_id == "ship_01"
-        assert starships[0].captain_locus == "capt_01"
-        assert starships[1].element_id == "ship_02"
-
-    def test_starfish_json_parser(self, tmp_path):
-        sf_dir = tmp_path / "starfish"
-        sf_dir.mkdir()
-        json_data = {
-            "sample": "test_sample",
-            "total_elements": 1,
-            "elements": [
-                {
-                    "element_id": "ship_json_01",
-                    "contig_id": "scaffold_1",
-                    "start": 10000,
-                    "end": 45000,
-                    "strand": -1,
-                    "captain": {
-                        "locus_tag": "capt_json",
-                        "family": "galacticaFam",
-                        "score": 450.0,
-                    },
-                    "cargo_genes": [{"locus_tag": "cargo_1"}],
-                    "bgc_classes": ["PKS"],
-                    "target_site_dr": "ACGT",
-                }
-            ],
-        }
-        import json
-
-        (sf_dir / "starfish_summary.json").write_text(json.dumps(json_data), encoding="utf-8")
-        parser = StarfishParser()
-        starships = parser.parse_starships(sf_dir, "test_sample")
-        assert len(starships) == 1
-        assert starships[0].element_id == "ship_json_01"
-        assert starships[0].captain_locus == "capt_json"
-        assert starships[0].captain_family == "galacticaFam"
-        assert starships[0].has_dr is True
-        assert starships[0].dr_sequence == "ACGT"
-        assert starships[0].cargo_genes == ["cargo_1"]
-        bgcs = parser.parse(sf_dir, "test_sample")
-        assert len(bgcs) == 1
-        assert bgcs[0].original_id == "ship_json_01"
-        assert bgcs[0].core_genes == ["capt_json"]
-        assert bgcs[0].all_genes == ["cargo_1"]
-
-
-
-class TestConsensusMerger:
-    """Test the FunSuite interval window consensus and agreement scoring."""
+        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T31"):
+            parser.parse(sf_dir, "sample")
+        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T31"):
+            parser.parse_starships(sf_dir, "sample")
 
     def test_merge_agreement_tiers(self):
         merger = ConsensusMerger(min_overlap_bp=1)

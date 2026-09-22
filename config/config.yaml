@@ -22,7 +22,8 @@ tools:
     - "icsbgc"
     - "cassis"
     - "smips"
-    - "starfish"
+    # "starfish" is disabled: the upstream starfish CLI is not yet wrapped
+    # (docs/remediation/tasks/T30); listing it fails after pre-flight.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
@@ -90,11 +91,10 @@ smips:
   mem_mb: 4000
   time_min: 60
 
+# starfish is disabled until the upstream CLI is wrapped (docs/remediation/tasks/T30).
+# The former evalue/window_size/min_dr/max_dr keys belonged to the removed heuristic
+# engine; only the scheduling keys of the `starfish_mining` rule remain.
 starfish:
-  evalue: 1.0e-4
-  window_size: 100000
-  min_dr: 4
-  max_dr: 40
   threads: 4
   mem_mb: 8000
   time_min: 120

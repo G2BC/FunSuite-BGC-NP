@@ -16,7 +16,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "toucan", "name": "TOUCAN (Supervised ML)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "cassis", "name": "CASSIS & SMIPS", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "starfish", "name": "Starfish (Mobilome/HGT)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # starfish is disabled until the upstream CLI is wrapped (T30): it is never selected by
+    # default and any run that requests it fails after pre-flight.
+    {"id": "starfish", "name": "Starfish (Mobilome/HGT — disabled: wrapper pending)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "icsbgc", "name": "icsBGC (Isocyanide Synthases)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
