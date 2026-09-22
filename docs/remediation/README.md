@@ -41,7 +41,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T05 | One env spec; no runtime pip; delete root `envs/`,`rules/` | 1 | M | T04 | C0.4 | done (t05-single-env-spec-no-runtime-pip) | [T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md](tasks/T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md) |
 | T06 | Container support (`container:` + Apptainer defs) | 1 | M | — | C0.5 | todo | [T06-container-support.md](tasks/T06-container-support.md) |
 | T07 | Retract shipped fabricated outputs; remove data fallbacks | 1 | S | — | C0.6 | done (t07-retract-shipped-outputs) | [T07-retract-shipped-fabricated-outputs-remove-data-f.md](tasks/T07-retract-shipped-fabricated-outputs-remove-data-f.md) |
-| T10 | Step 3: remove fake ClassyFire/NPClassifier taxonomy | 2 | M | T01 | C1.7/C1.8 | todo | [T10-step-3-remove-fake-classyfire-npclassifier-taxon.md](tasks/T10-step-3-remove-fake-classyfire-npclassifier-taxon.md) |
+| T10 | Step 3: remove fake ClassyFire/NPClassifier taxonomy | 2 | M | T01 | C1.7/C1.8 | done (t10-step3-remove-fake-taxonomy) | [T10-step-3-remove-fake-classyfire-npclassifier-taxon.md](tasks/T10-step-3-remove-fake-classyfire-npclassifier-taxon.md) |
 | T11 | Step 4: remove fake ADMET/QED/bioactivity values | 2 | M | T01 | C1.9 | todo | [T11-step-4-remove-fake-admet-qed-bioactivity-values.md](tasks/T11-step-4-remove-fake-admet-qed-bioactivity-values.md) |
 | T12 | Delete method aliases (chemont/npclassifier/chemprop) | 2 | S | — | C1.9 | todo | [T12-delete-method-aliases.md](tasks/T12-delete-method-aliases.md) |
 | T13 | MASPR: relabel Stachelhaus matcher, fix constants | 2 | M | T01 | C1.6 | todo | [T13-maspr-relabel-stachelhaus-matcher-fix-constants.md](tasks/T13-maspr-relabel-stachelhaus-matcher-fix-constants.md) |

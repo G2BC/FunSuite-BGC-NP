@@ -174,6 +174,7 @@ export interface ChemicalClassification {
   npclassifier_superclass?: string | null;
   npclassifier_class?: string | null;
   mibig_chemical_class?: string | null;
+  funsuite_rule_based_class?: string | null;
   scaffold_family?: string | null;
   confidence?: number | null;
   bgc_mac_prediction?: string | null;

@@ -115,11 +115,10 @@ class TestStep4BioactivityProperties:
             "classifications": [
                 {
                     "bgc_id": "BGC_CYCLIC_001",
-                    "consensus_class": "NRPS",
-                    "classyfire_class": "Cyclic peptides",
-                    "npclassifier_class": "Cyclic peptides",
+                    "funsuite_rule_based_class": "NRP",
+                    "method": "funsuite-heuristic:class-rule",
                     "predicted_structure_smiles": "O=C1NCC(=O)N1",
-                    "metadata": {"monomers": ["Gly", "Gly"]},
+                    "metadata": {"consensus_class": "NRPS", "monomers": ["Gly", "Gly"]},
                 }
             ],
         }

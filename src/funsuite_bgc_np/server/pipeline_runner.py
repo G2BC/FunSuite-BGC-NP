@@ -62,8 +62,8 @@ class JobPipelineReporter(PipelineReporter):
             return "bigscape"
         if "maspr" in n or "raichu" in n or "structure" in n:
             return "raichu"
-        if "classyfire" in n or "npclassifier" in n or "classification" in n:
-            return "classyfire"
+        if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
+            return "bgcmac"
         if "bioactivity" in n or "admet" in n:
             return "admet"
         return None
@@ -469,8 +469,6 @@ def run_pipeline_worker(
         step3_out = sample_out_dir / "classification" / "step3_chemical_classifications.json"
         step3_tsv = sample_out_dir / "classification" / "chemical_classification.tsv"
 
-        job_manager.update_tool_status(job_id, "classyfire", "running")
-        job_manager.update_tool_status(job_id, "npclassifier", "running")
         job_manager.update_tool_status(job_id, "bgcmac", "running")
 
         classifier3 = Step3ChemicalClassifier()
@@ -480,8 +478,6 @@ def run_pipeline_worker(
             output_tsv=step3_tsv,
         )
 
-        job_manager.update_tool_status(job_id, "classyfire", "completed", "ChemOnt taxonomy assigned")
-        job_manager.update_tool_status(job_id, "npclassifier", "completed", "NP pathway categorization complete")
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
         job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
 

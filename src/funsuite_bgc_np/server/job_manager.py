@@ -28,8 +28,6 @@ ALL_PIPELINE_TOOLS = [
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
     # Step 3
-    {"id": "classyfire", "name": "ClassyFire (ChemOnt)", "step": 3, "stageName": "Step 3: Chemical Classification"},
-    {"id": "npclassifier", "name": "NPClassifier", "step": 3, "stageName": "Step 3: Chemical Classification"},
     {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4
     {"id": "admet", "name": "ADMET-AI Suite", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},

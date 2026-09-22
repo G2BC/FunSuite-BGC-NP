@@ -159,22 +159,6 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
 
   // STEP 3
   {
-    id: 'classyfire',
-    name: 'ClassyFire (ChemOnt)',
-    step: 3,
-    stageName: 'Step 3: Chemical Classification',
-    status: 'pending',
-    outputArtifact: 'classification/classyfire.json',
-  },
-  {
-    id: 'npclassifier',
-    name: 'NPClassifier',
-    step: 3,
-    stageName: 'Step 3: Chemical Classification',
-    status: 'pending',
-    outputArtifact: 'classification/npclassifier.json',
-  },
-  {
     id: 'bgcmac',
     name: 'BGC-MAC (Biosynthetic Ensemble)',
     step: 3,
@@ -404,7 +388,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 3,
       title: 'Chemical Classification',
       badge: 'Step 3',
-      tools: 'ClassyFire (ChemOnt), NPClassifier Pathways, BGC-MAC Multi-Attention Ensemble',
+      tools: 'BGC-MAC Multi-Attention Ensemble, MIBiG-hit class, FunSuite rule-based class',
       color: 'purple',
     },
     {
@@ -457,7 +441,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             {/* Content Box */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
               <p className="leading-relaxed">
-                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, ChemOnt taxonomies classified, and ADMET pharmacokinetic profiles scored.
+                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and ADMET pharmacokinetic profiles scored.
               </p>
               <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -588,7 +572,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 All 4 Pipeline Steps Completed Successfully!
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
-                Consolidated dataset generated with 2D RAIChU chemical structures, ChemOnt natural product taxonomies, and ADMET bioactivity radars.
+                Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and ADMET bioactivity radars.
               </p>
             </div>
           </div>

@@ -944,7 +944,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — Classify predicted natural products into chemical taxonomies (ClassyFire, NPClassifier, MIBiG).",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1790,9 +1790,9 @@ def main(argv: list[str] | None = None) -> int:
         for tool in required_tools_for_step(3, skip_bgc_mac=skip_bgc_mac):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "Chemical Classification (ClassyFire / NPClassifier)")
+        log = reporter.start_tool(3, 1, 1, "Chemical Classification (BGC-MAC / FunSuite class rule)")
         reporter.progress(
-            f"Classifying chemical structures and natural product taxonomy for {in_p.name}...",
+            f"Assigning BGC-MAC, MIBiG-hit and rule-based class labels for {in_p.name}...",
             log_file=log,
         )
 
@@ -1806,7 +1806,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
-        step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) classified into chemical taxonomies."
+        step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
         if raichu_classified > 0:
             step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
@@ -1820,8 +1820,8 @@ def main(argv: list[str] | None = None) -> int:
             3,
             1,
             1,
-            "Chemical Classification (ClassyFire / NPClassifier)",
-            details=f"Classified {report.total_classified_bgcs} BGCs",
+            "Chemical Classification (BGC-MAC / FunSuite class rule)",
+            details=f"Processed {report.total_classified_bgcs} BGCs",
         )
         reporter.complete_step(3)
         reporter.close()

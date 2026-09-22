@@ -77,8 +77,12 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 21
+        assert len(job.tools) == 19
         assert "icsbgc" in job.tools
+        assert "bgcmac" in job.tools
+        # No ClassyFire / NPClassifier service is wired, so no card may claim they ran.
+        assert "classyfire" not in job.tools
+        assert "npclassifier" not in job.tools
 
         # Start job
         jm.start_job("test-job-01")
@@ -551,9 +555,10 @@ class TestEnrichmentAndEmptyServe:
             "classifications": [
                 {
                     "bgc_id": "BGC_001_scaffold_1",
-                    "classyfire_superclass": "Organic acids",
-                    "classyfire_class": "Peptides",
-                    "npclassifier_pathway": "NRP",
+                    "classyfire_class": None,
+                    "npclassifier_pathway": None,
+                    "funsuite_rule_based_class": "NRP",
+                    "method": "funsuite-heuristic:class-rule",
                     "bgc_mac_prediction": "NRP",
                 }
             ],
@@ -592,8 +597,11 @@ class TestEnrichmentAndEmptyServe:
         assert bgc["structure_prediction"]["raichu_svg"] == '<svg id="prod">Product SVG</svg>'
 
         assert "chemical_classification" in bgc
-        assert bgc["chemical_classification"]["classyfire_class"] == "Peptides"
-        assert bgc["chemical_classification"]["npclassifier_pathway"] == "NRP"
+        assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
+        assert bgc["chemical_classification"]["method"] == "funsuite-heuristic:class-rule"
+        assert bgc["chemical_classification"]["bgc_mac_prediction"] == "NRP"
+        assert bgc["chemical_classification"]["classyfire_class"] is None
+        assert bgc["chemical_classification"]["npclassifier_pathway"] is None
 
         assert "bioactivity_properties" in bgc
         assert bgc["bioactivity_properties"]["molecular_weight"] == 342.1
