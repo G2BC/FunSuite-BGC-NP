@@ -237,3 +237,26 @@ In strict accordance with project rules:
 - At runtime, FunSuite performs strictly **pre-flight verification** without initiating background downloads.
 - If any required model weights, database files, or binary executables are missing, FunSuite fails upfront with actionable diagnostics instructing the user to run `funsuite setup`.
 
+The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared by `funsuite setup --check-only`, every CLI command, the web runner (before each step) and the Snakemake `onstart` pre-flight. A tool reports `ready` only with its real binaries, packages and weights present:
+
+| Tool / step name | Ready only when |
+|---|---|
+| `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
+| `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
+| `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
+| `maspr` | `torch` + `fair-esm` packages, `esm2_t30_150M_UR50D.pt` **with** its `-contact-regression.pt` head, reference TSV |
+| `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
+| `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
+| `structure` (Step 2) | `maspr` + `raichu` + `bgc_mac_map` (ensemble engine) |
+| `classify` (Step 3) | `bgc_mac_map` |
+| `bioactivity` (Step 4) | `pikachu-chem` package |
+| `consolidate` | `biopython`, `pydantic` packages |
+
+- Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
+- A Step 1 tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite mine --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.
+
+```bash
+conda activate funsuite-bgc-np
+funsuite setup --check-only        # per-tool ready / NOT ready with the missing items listed
+```
+

@@ -599,6 +599,8 @@ class TestStep2CliIntegration:
                 str(tmp_path / "logs"),
             ],
         )
+        # Pre-flight is host-dependent (ESM-2 / BGC-MAP weights); it has its own tests.
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
         exit_code = main()
         assert exit_code == 0
 

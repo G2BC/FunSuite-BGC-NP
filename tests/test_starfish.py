@@ -329,12 +329,21 @@ def test_starfish_tool_registry() -> None:
 
 
 def test_check_tool_health_starfish() -> None:
-    health = check_tool_health("starfish")
+    # Ready only with the upstream starfish toolkit (starfish + cnef) on PATH.
+    with patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"):
+        health = check_tool_health("starfish")
     assert health["name"] == "starfish"
     assert health["ready"] is True
     assert health["packages"]["pyhmmer"] is True
     assert health["packages"]["biopython"] is True
     assert health["assets"]["models_and_databases"] is True
+    assert health["binaries"]["starfish"] is True
+    assert health["binaries"]["cnef"] is True
+
+    with patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None):
+        health = check_tool_health("starfish")
+    assert health["ready"] is False
+    assert health["binaries"]["starfish"] is False
 
 
 def test_cli_parser_starfish() -> None:

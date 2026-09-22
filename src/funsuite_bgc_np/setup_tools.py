@@ -34,6 +34,186 @@ from .reporting import PipelineReporter
 from .starfish import bootstrap_starfish, check_starfish_assets, starfish_assets_dir
 from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
+# ---------------------------------------------------------------------------
+# Readiness gates (AGENTS.md Mandatory Rule: a missing binary, package or model
+# weight is a pre-flight failure, never a silent fallback).
+# ---------------------------------------------------------------------------
+
+#: Binaries a tool cannot run without. Each is recorded in ``status["binaries"]``
+#: and a missing one sets ``ready=False``.
+REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
+    "starfish": ("starfish", "cnef"),
+    "cassis": ("meme", "fimo"),
+    "smips": ("meme", "fimo"),
+    "icsbgc": ("meme", "fimo"),
+    "mibig_blast": ("diamond",),
+}
+
+#: Binaries recorded for information only; their absence never changes readiness.
+OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
+    "starfish": ("metaeuk", "blastn", "bedtools"),
+    "icsbgc": ("hmmpress",),
+    "mibig_blast": ("blastp",),
+}
+
+_BINARY_INSTALL_HINTS: dict[str, str] = {
+    "starfish": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
+    "cnef": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
+    "meme": "the MEME Suite (conda install -c bioconda meme)",
+    "fimo": "the MEME Suite (conda install -c bioconda meme)",
+    "diamond": "DIAMOND (conda install -c bioconda diamond)",
+}
+
+#: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. Pipeline steps
+#: (``structure``, ``classify``, ``bioactivity``, ``consolidate``) are composite entries
+#: that expand to the real tools the step calls.
+KNOWN_TOOLS: frozenset[str] = frozenset(
+    {
+        "antismash",
+        "corefinder",
+        "fbgm",
+        "funbgcex",
+        "icsbgc",
+        "toucan",
+        "cassis",
+        "smips",
+        "starfish",
+        "bigscape",
+        "mibig_blast",
+        "maspr",
+        "raichu",
+        "structure",
+        "classify",
+        "bioactivity",
+        "predict",
+        "consolidate",
+        "consolidation",
+        "bgc_mac_map",
+        "bgc_mac",
+        "bgc_map",
+        "bgc_annotation",
+    }
+)
+
+#: fair-esm model name of the ESM-2 checkpoint MASPR embeds A-domains with.
+MASPR_ESM_MODEL = "esm2_t30_150M_UR50D"
+#: Download roots used by fair-esm 2.0.0 (``esm.pretrained._download_model_and_regression_data``
+#: and ``esm.pretrained.load_regression_hub``).
+_ESM_MODELS_URL = "https://dl.fbaipublicfiles.com/fair-esm/models"
+_ESM_REGRESSION_URL = "https://dl.fbaipublicfiles.com/fair-esm/regression"
+MASPR_REFERENCE_TSV = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
+
+
+def maspr_esm_checkpoint_candidates() -> tuple[Path, ...]:
+    """Locations MASPR accepts for its ESM-2 checkpoint, in lookup order.
+
+    Must stay in sync with ``MasprDeepLearningEngine._resolve_checkpoint`` in
+    ``step2_structure_predictor.py``. ``bootstrap_maspr`` downloads to the first entry.
+    """
+    hub_checkpoints = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
+    return (
+        hub_checkpoints / f"{MASPR_ESM_MODEL}.pt",
+        hub_checkpoints / "esm2_t33_650M_UR50D.pt",
+        Path.home() / ".funsuite" / "maspr" / f"{MASPR_ESM_MODEL}.pt",
+    )
+
+
+def esm_contact_regression_path(checkpoint: Path) -> Path:
+    """Co-located ``<model>-contact-regression.pt`` that ``esm.pretrained.load_model_and_alphabet_local`` requires."""
+    return checkpoint.with_name(f"{checkpoint.stem}-contact-regression.pt")
+
+
+def find_maspr_esm_checkpoint() -> Path | None:
+    """First candidate checkpoint whose model and contact-regression files both exist."""
+    for candidate in maspr_esm_checkpoint_candidates():
+        if candidate.is_file() and esm_contact_regression_path(candidate).is_file():
+            return candidate
+    return None
+
+
+def required_tools_for_step(
+    step: int,
+    *,
+    engine: str = "ensemble",
+    skip_raichu: bool = False,
+    skip_bgc_map: bool = False,
+    skip_bgc_mac: bool = False,
+) -> list[str]:
+    """Names of the tools a pipeline step will call with the given options.
+
+    Shared by the CLI (``funsuite structure|classify|bioactivity``), the web runner and the
+    composite ``structure`` / ``classify`` health checks used by the Snakemake pre-flight, so
+    every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
+    """
+    if step == 2:
+        tools: list[str] = []
+        if engine in ("ensemble", "maspr"):
+            tools.append("maspr")
+        if engine in ("ensemble", "raichu") and not skip_raichu:
+            tools.append("raichu")
+        if not skip_bgc_map:
+            tools.append("bgc_mac_map")
+        return tools
+    if step == 3:
+        return [] if skip_bgc_mac else ["bgc_mac_map"]
+    if step == 4:
+        return ["bioactivity"]
+    raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
+
+
+def _new_status(name: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "ready": True,
+        "binaries": {},
+        "packages": {},
+        "assets": {},
+        "errors": [],
+    }
+
+
+def _check_packages(status: dict[str, Any], modules: dict[str, str]) -> None:
+    """Record importability of ``{module: pip_name}``; a missing module sets ``ready=False``."""
+    for mod, pkg in modules.items():
+        present = importlib.util.find_spec(mod) is not None
+        status["packages"][pkg] = present
+        if not present:
+            status["ready"] = False
+            status["errors"].append(
+                f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
+            )
+
+
+def _check_binaries(status: dict[str, Any], tool: str) -> None:
+    """Record the tool's binaries; a missing *required* binary sets ``ready=False``."""
+    for binary in REQUIRED_BINARIES.get(tool, ()):
+        found = shutil.which(binary) is not None
+        status["binaries"][binary] = found
+        if not found:
+            status["ready"] = False
+            hint = _BINARY_INSTALL_HINTS.get(binary, "the upstream tool")
+            status["errors"].append(
+                f"Required binary '{binary}' not found on PATH: install {hint} "
+                "during installation, then re-run 'funsuite setup'."
+            )
+    for binary in OPTIONAL_BINARIES.get(tool, ()):
+        status["binaries"][binary] = shutil.which(binary) is not None
+
+
+def _composite_health(name: str, components: list[str]) -> dict[str, Any]:
+    """Health of a pipeline step: ready only when every component tool is ready."""
+    status = _new_status(name)
+    status["components"] = {}
+    for component in components:
+        part = check_tool_health(component)
+        status["components"][component] = bool(part.get("ready"))
+        for section in ("binaries", "packages", "assets"):
+            status[section].update(part.get(section, {}))
+        if not part.get("ready"):
+            status["ready"] = False
+            status["errors"].extend(f"[{component}] {err}" for err in part.get("errors", []))
+    return status
+
 
 def install_missing_packages(
     packages: list[str], reporter: PipelineReporter | None = None
@@ -77,14 +257,7 @@ def install_missing_packages(
 def check_tool_health(tool_name: str) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool."""
     name = tool_name.lower().strip()
-    status: dict[str, Any] = {
-        "name": name,
-        "ready": True,
-        "binaries": {},
-        "packages": {},
-        "assets": {},
-        "errors": [],
-    }
+    status = _new_status(name)
 
     if name == "antismash":
         ensure_nrpys_ready()
@@ -119,14 +292,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "tqdm": "tqdm",
             "Bio": "biopython",
         }
-        for mod, pkg in cf_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, cf_modules)
 
         assets = corefinder_assets_dir()
         source_ready = (assets / "source" / "main.py").is_file()
@@ -152,14 +318,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "bokeh": "bokeh",
             "plotly": "plotly",
         }
-        for mod, pkg in fbgm_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, fbgm_modules)
 
         assets = fbgm_assets_dir()
         source_ready = (assets / "source" / "f-bgm.py").is_file()
@@ -186,14 +345,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     f"Binary '{binary}' not found on PATH. Install via conda: conda install -c bioconda {binary}"
                 )
 
-        for mod, pkg in FUNBGCEX_RUNTIME_MODULES.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, FUNBGCEX_RUNTIME_MODULES)
 
         funbgcex_pkg = importlib.util.find_spec("funbgcex") is not None
         funbgcex_bin = shutil.which("funbgcex") is not None
@@ -221,14 +373,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "pandas": "pandas",
             "numpy": "numpy",
         }
-        for mod, pkg in ics_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, ics_modules)
 
         assets = icsbgc_assets_dir()
         assets_ready = check_icsbgc_assets()
@@ -239,10 +384,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
             )
 
-        # Optional binaries
-        for binary in ["meme", "fimo", "hmmer"]:
-            found = shutil.which(binary) is not None
-            status["binaries"][binary] = found
+        # MEME/FIMO delimit the cluster boundaries: required, not optional.
+        _check_binaries(status, "icsbgc")
 
     elif name == "toucan":
         toucan_modules = {
@@ -253,14 +396,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "pandas": "pandas",
             "numpy": "numpy",
         }
-        for mod, pkg in toucan_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, toucan_modules)
 
         assets = toucan_assets_dir()
         assets_ready = check_toucan_assets()
@@ -279,14 +415,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "pandas": "pandas",
             "numpy": "numpy",
         }
-        for mod, pkg in cassis_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, cassis_modules)
 
         assets = cassis_assets_dir()
         assets_ready = check_cassis_assets()
@@ -298,9 +427,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
             )
 
-        # Optional external motif binaries (MEME suite)
-        for binary in ["meme", "fimo"]:
-            status["binaries"][binary] = shutil.which(binary) is not None
+        # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
+        _check_binaries(status, name)
 
     elif name == "starfish":
         starfish_modules = {
@@ -309,14 +437,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "pandas": "pandas",
             "numpy": "numpy",
         }
-        for mod, pkg in starfish_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run: pip install {pkg})"
-                )
+        _check_packages(status, starfish_modules)
 
         assets = starfish_assets_dir()
         assets_ready = check_starfish_assets()
@@ -328,9 +449,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
             )
 
-        # Optional binaries
-        for binary in ["starfish", "cnef", "metaeuk", "blastn", "bedtools"]:
-            status["binaries"][binary] = shutil.which(binary) is not None
+        # The upstream starfish toolkit (starfish + cnef) is the tool: required.
+        _check_binaries(status, "starfish")
 
     elif name == "bigscape":
         has_module = importlib.util.find_spec("big_scape") is not None
@@ -356,13 +476,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "mibig_blast":
-        has_diamond = shutil.which("diamond") is not None
-        has_blastp = shutil.which("blastp") is not None
-        status["binaries"]["diamond"] = has_diamond
-        status["binaries"]["blastp"] = has_blastp
-        if not has_diamond and not has_blastp:
-            status["ready"] = False
-            status["errors"].append("Neither 'diamond' nor 'blastp' binary was found on PATH.")
+        # KnownClusterBlast runs DIAMOND against proteins.dmnd; blastp is only reported.
+        _check_binaries(status, "mibig_blast")
 
         try:
             from .mibig_blast import find_mibig_database
@@ -378,36 +493,58 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "maspr":
-        ref_tsv = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
-        esm2_pt = Path.home() / ".cache" / "torch" / "hub" / "checkpoints" / "esm2_t30_150M_UR50D.pt"
-        status["assets"]["reference_tsv"] = ref_tsv.is_file()
-        status["assets"]["esm2_weights"] = esm2_pt.is_file()
-        if not ref_tsv.is_file():
+        _check_packages(status, {"torch": "torch", "esm": "fair-esm"})
+        checkpoint = find_maspr_esm_checkpoint()
+        status["assets"]["reference_tsv"] = MASPR_REFERENCE_TSV.is_file()
+        status["assets"]["esm2_weights"] = checkpoint is not None
+        if not MASPR_REFERENCE_TSV.is_file():
             status["ready"] = False
-            status["errors"].append(f"MASPR A-domain reference dataset missing at {ref_tsv}")
-        if not esm2_pt.is_file():
+            status["errors"].append(
+                f"MASPR A-domain reference dataset missing at {MASPR_REFERENCE_TSV}"
+            )
+        if checkpoint is None:
+            looked_in = ", ".join(str(p) for p in maspr_esm_checkpoint_candidates())
             status["ready"] = False
-            status["errors"].append(f"ESM-2 model weights missing at {esm2_pt}. Run 'funsuite setup' during installation.")
+            status["errors"].append(
+                f"ESM-2 checkpoint ({MASPR_ESM_MODEL}.pt with its -contact-regression.pt) "
+                f"not found in: {looked_in}. Run 'funsuite setup' during installation."
+            )
 
-    elif name in ("raichu", "structure"):
-        raichu_modules = {
-            "raichu": "raichu",
-            "pikachu": "pikachu-chem",
-            "timeout_decorator": "timeout-decorator",
-        }
-        for mod, pkg in raichu_modules.items():
-            present = importlib.util.find_spec(mod) is not None
-            status["packages"][pkg] = present
-            if not present:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Missing Python package: {pkg} (run 'funsuite setup' or pip install {pkg})"
-                )
+    elif name == "raichu":
+        _check_packages(
+            status,
+            {
+                "raichu": "raichu",
+                "pikachu": "pikachu-chem",
+                "timeout_decorator": "timeout-decorator",
+            },
+        )
+
+    elif name == "structure":
+        # Step 2 (ensemble engine): MASPR + RAIChU + BGC-MAP.
+        return _composite_health(name, required_tools_for_step(2))
+
+    elif name == "classify":
+        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights.
+        return _composite_health(name, required_tools_for_step(3))
+
+    elif name in ("bioactivity", "predict"):
+        # Step 4 computes exact physicochemical properties from SMILES with PIKAChU.
+        _check_packages(status, {"pikachu": "pikachu-chem"})
+
+    elif name in ("consolidate", "consolidation"):
+        _check_packages(status, {"Bio": "biopython", "pydantic": "pydantic"})
 
     elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
         from .bgc_mac_map import check_bgc_annotation_assets
 
         return check_bgc_annotation_assets()
+
+    else:
+        status["ready"] = False
+        status["errors"].append(
+            f"Unknown tool '{tool_name}'. Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
+        )
 
     return status
 
@@ -483,7 +620,86 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
 
         bootstrap_bgc_annotation(reporter=reporter)
         return True
-    return True
+    elif name == "maspr":
+        bootstrap_maspr(reporter=reporter)
+        return True
+    elif name == "raichu":
+        bootstrap_raichu(reporter=reporter)
+        return True
+    elif name in ("structure", "classify"):
+        for component in required_tools_for_step(2 if name == "structure" else 3):
+            bootstrap_tool(component, reporter=reporter)
+        return True
+    elif name in ("bioactivity", "predict", "consolidate", "consolidation"):
+        # Pure-Python pipeline steps: no assets to download, only packages can be missing.
+        _install_missing_packages_for(name, reporter=reporter)
+        return True
+    raise ValueError(
+        f"Cannot bootstrap unknown tool '{tool_name}'. Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
+    )
+
+
+def _install_missing_packages_for(
+    tool_name: str, reporter: PipelineReporter | None = None
+) -> list[str]:
+    """Install (installation phase only) the Python packages ``check_tool_health`` reports missing."""
+    health = check_tool_health(tool_name)
+    missing = [pkg for pkg, present in health["packages"].items() if not present]
+    install_missing_packages(missing, reporter=reporter)
+    return missing
+
+
+def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
+    """Install the RAIChU stack (raichu, pikachu-chem, timeout-decorator) if absent. Installation only."""
+    missing = _install_missing_packages_for("raichu", reporter=reporter)
+    msg = (
+        f"RAIChU packages installed: {', '.join(missing)}"
+        if missing
+        else "RAIChU packages already present."
+    )
+    if reporter:
+        reporter.initialization(msg)
+    else:
+        print(f"  ➜ {msg}")
+
+
+def bootstrap_maspr(reporter: PipelineReporter | None = None) -> Path:
+    """Download MASPR's ESM-2 checkpoint and its contact-regression head. Installation only.
+
+    Uses the same download roots as fair-esm 2.0.0 (``esm.pretrained``) so the files land
+    where ``MasprDeepLearningEngine`` and ``esm.pretrained.load_model_and_alphabet_local``
+    look for them. Never called at runtime: ``check_tool_health("maspr")`` only verifies.
+    """
+    existing = find_maspr_esm_checkpoint()
+    if existing is not None:
+        msg = f"MASPR ESM-2 checkpoint already present: {existing}"
+        if reporter:
+            reporter.initialization(msg)
+        else:
+            print(f"  ➜ {msg}")
+        return existing
+
+    import torch  # fair-esm depends on torch; if absent, check_tool_health("maspr") reports it
+
+    checkpoint = maspr_esm_checkpoint_candidates()[0]
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    downloads = (
+        (f"{_ESM_MODELS_URL}/{MASPR_ESM_MODEL}.pt", checkpoint),
+        (
+            f"{_ESM_REGRESSION_URL}/{MASPR_ESM_MODEL}-contact-regression.pt",
+            esm_contact_regression_path(checkpoint),
+        ),
+    )
+    for url, destination in downloads:
+        if destination.is_file():
+            continue
+        msg = f"Downloading {url} -> {destination}"
+        if reporter:
+            reporter.initialization(msg)
+        else:
+            print(f"  ➜ {msg}")
+        torch.hub.download_url_to_file(url, str(destination), progress=reporter is None)
+    return checkpoint
 
 
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
@@ -601,29 +817,11 @@ def preflight_check_tools(
     else:
         tool_set = {"antismash", "corefinder"}
 
-    # Filter to known tools
-    known = {
-        "antismash",
-        "corefinder",
-        "fbgm",
-        "funbgcex",
-        "icsbgc",
-        "toucan",
-        "cassis",
-        "smips",
-        "starfish",
-        "bigscape",
-        "mibig_blast",
-        "maspr",
-        "raichu",
-        "structure",
-        "bgc_mac_map",
-        "bgc_mac",
-        "bgc_map",
-        "bgc_annotation",
-    }
+    unknown = sorted(t for t in tool_set if t.lower() not in KNOWN_TOOLS)
+    if unknown:
+        raise RuntimeError(
+            f"Unknown tool name(s) in the pipeline configuration: {', '.join(unknown)}. "
+            f"Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
+        )
     for tool in sorted(tool_set):
-        if tool.lower() in known:
-            ensure_tool_ready(
-                tool.lower(), reporter=reporter, auto_download=auto_download
-            )
+        ensure_tool_ready(tool.lower(), reporter=reporter, auto_download=auto_download)

@@ -413,6 +413,21 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         assert health["ready"] is False
         assert len(health["errors"]) >= 1
 
+    # Assets present but MEME/FIMO absent: the boundary algorithm cannot run
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+    ):
+        health = check_tool_health("icsbgc")
+        assert health["ready"] is False
+        assert health["binaries"]["meme"] is False
+        assert health["binaries"]["fimo"] is False
+        assert any("'meme'" in err for err in health["errors"])
+
     # When all present
     with (
         patch(
@@ -420,9 +435,11 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
             return_value=MagicMock(),
         ),
         patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
     ):
         health = check_tool_health("icsbgc")
         assert health["ready"] is True
+        assert health["binaries"]["meme"] is True
 
 
 def test_check_tool_health_toucan(tmp_path: Path) -> None:
@@ -465,6 +482,21 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
         assert health["ready"] is False
         assert len(health["errors"]) >= 1
 
+    # Assets present but MEME/FIMO absent: not ready (applies to the smips alias too)
+    for tool in ("cassis", "smips"):
+        with (
+            patch(
+                "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+                return_value=MagicMock(),
+            ),
+            patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+            patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+        ):
+            health = check_tool_health(tool)
+            assert health["ready"] is False
+            assert health["binaries"] == {"meme": False, "fimo": False}
+            assert any("'fimo'" in err for err in health["errors"])
+
     # When all present
     with (
         patch(
@@ -472,9 +504,325 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
             return_value=MagicMock(),
         ),
         patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
     ):
         health = check_tool_health("cassis")
         assert health["ready"] is True
+
+
+def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_starfish_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+    ):
+        health = check_tool_health("starfish")
+        assert health["ready"] is False
+        assert health["binaries"]["starfish"] is False
+        assert health["binaries"]["cnef"] is False
+        # accessory binaries are reported but do not gate
+        assert set(health["binaries"]) == {"starfish", "cnef", "metaeuk", "blastn", "bedtools"}
+        assert sum("Required binary" in err for err in health["errors"]) == 2
+
+    # Only the accessory binaries missing: still ready
+    def which_core_only(binary: str) -> str | None:
+        return "/bin/" + binary if binary in ("starfish", "cnef") else None
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_starfish_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=which_core_only),
+    ):
+        health = check_tool_health("starfish")
+        assert health["ready"] is True
+        assert health["binaries"]["bedtools"] is False
+
+
+def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    dmnd = tmp_path / "proteins.dmnd"
+    clusters = tmp_path / "clusters.txt"
+    dmnd.touch()
+    clusters.touch()
+
+    def which_blastp_only(binary: str) -> str | None:
+        return "/bin/blastp" if binary == "blastp" else None
+
+    with (
+        patch(
+            "funsuite_bgc_np.mibig_blast.find_mibig_database",
+            return_value=(dmnd, None, clusters),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=which_blastp_only),
+    ):
+        health = check_tool_health("mibig_blast")
+        assert health["ready"] is False
+        assert health["binaries"] == {"diamond": False, "blastp": True}
+        assert any("'diamond'" in err for err in health["errors"])
+
+    with (
+        patch(
+            "funsuite_bgc_np.mibig_blast.find_mibig_database",
+            return_value=(dmnd, None, clusters),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
+    ):
+        health = check_tool_health("mibig_blast")
+        assert health["ready"] is True
+
+
+def test_check_tool_health_maspr_requires_esm2_checkpoint_pair(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    ckpt = tmp_path / "esm2_t30_150M_UR50D.pt"
+    regression = tmp_path / "esm2_t30_150M_UR50D-contact-regression.pt"
+    ref_tsv = tmp_path / "adomain_reference_data.tsv"
+    ref_tsv.touch()
+
+    common = (
+        patch(
+            "funsuite_bgc_np.setup_tools.maspr_esm_checkpoint_candidates",
+            return_value=(ckpt,),
+        ),
+        patch("funsuite_bgc_np.setup_tools.MASPR_REFERENCE_TSV", ref_tsv),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+    )
+
+    # No checkpoint at all
+    with common[0], common[1], common[2]:
+        health = check_tool_health("maspr")
+        assert health["ready"] is False
+        assert health["assets"]["esm2_weights"] is False
+        assert health["assets"]["reference_tsv"] is True
+        assert health["packages"] == {"torch": True, "fair-esm": True}
+        assert any("ESM-2 checkpoint" in err for err in health["errors"])
+
+    # Model weights without the contact-regression head that fair-esm's local loader needs
+    ckpt.touch()
+    with common[0], common[1], common[2]:
+        assert check_tool_health("maspr")["ready"] is False
+
+    regression.touch()
+    with common[0], common[1], common[2]:
+        health = check_tool_health("maspr")
+        assert health["ready"] is True
+        assert health["assets"]["esm2_weights"] is True
+
+    # Packages missing: not ready even with the weights on disk
+    with (
+        common[0],
+        common[1],
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None),
+    ):
+        health = check_tool_health("maspr")
+        assert health["ready"] is False
+        assert health["packages"] == {"torch": False, "fair-esm": False}
+
+
+def test_check_tool_health_raichu_requires_packages() -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None):
+        health = check_tool_health("raichu")
+        assert health["ready"] is False
+        assert set(health["packages"]) == {"raichu", "pikachu-chem", "timeout-decorator"}
+
+    with patch(
+        "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()
+    ):
+        assert check_tool_health("raichu")["ready"] is True
+
+
+def test_check_tool_health_unknown_tool_is_not_ready() -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    health = check_tool_health("no-such-tool")
+    assert health["ready"] is False
+    assert "Unknown tool" in health["errors"][0]
+
+
+def test_pipeline_step_names_are_known_and_checkable() -> None:
+    from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, check_tool_health
+
+    for name in ("structure", "classify", "bioactivity", "consolidate", "maspr"):
+        assert name in KNOWN_TOOLS
+
+    with patch(
+        "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
+    ):
+        bio = check_tool_health("bioactivity")
+        assert bio["ready"] is False
+        assert bio["packages"] == {"pikachu-chem": False}
+        cons = check_tool_health("consolidate")
+        assert cons["ready"] is False
+        assert set(cons["packages"]) == {"biopython", "pydantic"}
+
+    with patch(
+        "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()
+    ):
+        assert check_tool_health("bioactivity")["ready"] is True
+        assert check_tool_health("consolidate")["ready"] is True
+
+
+def test_composite_step_health_fails_when_any_component_fails() -> None:
+    from funsuite_bgc_np.setup_tools import _composite_health
+
+    def fake_health(name: str) -> dict:
+        ready = name != "maspr"
+        return {
+            "name": name,
+            "ready": ready,
+            "binaries": {},
+            "packages": {name: True},
+            "assets": {},
+            "errors": [] if ready else ["ESM-2 checkpoint missing"],
+        }
+
+    with patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=fake_health):
+        health = _composite_health("structure", ["maspr", "raichu", "bgc_mac_map"])
+        assert health["ready"] is False
+        assert health["components"] == {"maspr": False, "raichu": True, "bgc_mac_map": True}
+        assert health["errors"] == ["[maspr] ESM-2 checkpoint missing"]
+        assert set(health["packages"]) == {"maspr", "raichu", "bgc_mac_map"}
+
+        health = _composite_health("classify", ["bgc_mac_map"])
+        assert health["ready"] is True
+
+
+def test_required_tools_for_step() -> None:
+    from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+    assert required_tools_for_step(2) == ["maspr", "raichu", "bgc_mac_map"]
+    assert required_tools_for_step(2, engine="maspr") == ["maspr", "bgc_mac_map"]
+    assert required_tools_for_step(2, engine="raichu") == ["raichu", "bgc_mac_map"]
+    assert required_tools_for_step(2, engine="antismash", skip_bgc_map=True) == []
+    assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["maspr"]
+    assert required_tools_for_step(3) == ["bgc_mac_map"]
+    assert required_tools_for_step(3, skip_bgc_mac=True) == []
+    assert required_tools_for_step(4) == ["bioactivity"]
+    with pytest.raises(ValueError):
+        required_tools_for_step(1)
+
+
+def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_tool
+
+    with patch("funsuite_bgc_np.setup_tools.bootstrap_maspr") as mock_maspr:
+        assert bootstrap_tool("maspr") is True
+        mock_maspr.assert_called_once_with(reporter=None)
+
+    with patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu:
+        assert bootstrap_tool("raichu") is True
+        mock_raichu.assert_called_once_with(reporter=None)
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.bootstrap_maspr") as mock_maspr,
+        patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu,
+        patch("funsuite_bgc_np.bgc_mac_map.bootstrap_bgc_annotation") as mock_mac,
+    ):
+        assert bootstrap_tool("structure") is True
+        mock_maspr.assert_called_once()
+        mock_raichu.assert_called_once()
+        mock_mac.assert_called_once()
+
+    with pytest.raises(ValueError, match="Cannot bootstrap unknown tool 'no-such-tool'"):
+        bootstrap_tool("no-such-tool")
+
+
+def test_bootstrap_maspr_downloads_checkpoint_pair_from_fair_esm(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_maspr
+
+    torch = pytest.importorskip("torch")
+    ckpt = tmp_path / "hub" / "esm2_t30_150M_UR50D.pt"
+
+    def fake_download(url: str, dst: str, progress: bool = True) -> None:
+        Path(dst).write_bytes(b"weights")
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.maspr_esm_checkpoint_candidates",
+            return_value=(ckpt,),
+        ),
+        patch.object(torch.hub, "download_url_to_file", side_effect=fake_download) as dl,
+    ):
+        assert bootstrap_maspr() == ckpt
+        urls = [call.args[0] for call in dl.call_args_list]
+        assert urls == [
+            "https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t30_150M_UR50D.pt",
+            "https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t30_150M_UR50D-contact-regression.pt",
+        ]
+        assert ckpt.is_file()
+        assert (tmp_path / "hub" / "esm2_t30_150M_UR50D-contact-regression.pt").is_file()
+
+        # Already present: verification only, no download
+        dl.reset_mock()
+        assert bootstrap_maspr() == ckpt
+        dl.assert_not_called()
+
+
+def test_register_step1_tools_records_import_failures() -> None:
+    from funsuite_bgc_np import mining
+
+    real_import = mining.importlib.import_module
+
+    def failing_import(name: str, package: str | None = None):
+        if name == ".cassis":
+            raise ImportError("No module named 'pyhmmer'")
+        return real_import(name, package=package)
+
+    try:
+        with patch.object(mining.importlib, "import_module", side_effect=failing_import):
+            unavailable = mining.register_step1_tools()
+        assert unavailable == {"cassis": "ImportError: No module named 'pyhmmer'"}
+        assert mining.TOOL_UNAVAILABLE == unavailable
+        # A later successful import clears the recorded status
+        assert mining.register_step1_tools() == {}
+    finally:
+        mining.TOOL_UNAVAILABLE.clear()
+
+
+def test_discover_bgcs_refuses_unavailable_tools(tmp_path: Path) -> None:
+    sample = tmp_path / "sample_01"
+    sample.mkdir()
+    (sample / "sample.gbk").touch()
+    out_root = tmp_path / "results"
+
+    with (
+        patch(
+            "funsuite_bgc_np.mining.register_step1_tools",
+            return_value={"starfish": "ImportError: No module named 'pyhmmer'"},
+        ),
+        patch(
+            "funsuite_bgc_np.mining.run_antismash",
+            return_value=out_root / "sample_01" / "antismash",
+        ) as mock_as,
+    ):
+        # tools="all" must not silently run a shorter list
+        with pytest.raises(RuntimeError, match=r"tool_unavailable[\s\S]*starfish"):
+            discover_bgcs([sample], output_dir=out_root, tools="all", consolidate=False)
+        with pytest.raises(RuntimeError, match="starfish"):
+            discover_bgcs([sample], output_dir=out_root, tools=["all"], consolidate=False)
+        # An explicit request for the unavailable tool fails with the recorded reason
+        with pytest.raises(RuntimeError, match="No module named 'pyhmmer'"):
+            discover_bgcs([sample], output_dir=out_root, tools="antismash,starfish", consolidate=False)
+        mock_as.assert_not_called()
+
+        # Available tools still run
+        res = discover_bgcs([sample], output_dir=out_root, tools="antismash", consolidate=False)
+        assert res == [out_root / "sample_01" / "antismash"]
+        mock_as.assert_called_once()
 
 
 def test_ensure_tool_ready_rejects_missing_assets_at_initialization() -> None:
@@ -568,6 +916,29 @@ def test_preflight_check_tools_verifies_enabled() -> None:
         mock_ensure.assert_any_call("toucan", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("cassis", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("smips", reporter=None, auto_download=False)
+
+    # Pipeline step names (config/config.yaml defaults) are verified, not skipped
+    with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure:
+        preflight_check_tools(
+            tools={
+                "step1": ["antismash", "consolidate"],
+                "step2": ["structure"],
+                "step3": ["classify"],
+                "step4": ["bioactivity"],
+            },
+            auto_download=False,
+        )
+        assert mock_ensure.call_count == 5
+        for name in ("consolidate", "structure", "classify", "bioactivity"):
+            mock_ensure.assert_any_call(name, reporter=None, auto_download=False)
+
+    # An unknown name is a configuration error, not a silent skip
+    with (
+        patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure,
+        pytest.raises(RuntimeError, match="Unknown tool name.*typo_tool"),
+    ):
+        preflight_check_tools(tools={"step1": ["antismash", "typo_tool"]})
+    mock_ensure.assert_not_called()
 
 
 def test_cli_setup_command(tmp_path: Path) -> None:

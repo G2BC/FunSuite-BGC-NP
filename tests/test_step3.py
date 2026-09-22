@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
@@ -142,7 +143,9 @@ class TestStep3CliIntegration:
         with open(structures_dir / "step2_predictions.json", "w") as f:
             json.dump(step2_payload, f)
 
-        rc = main(["classify", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+        # Pre-flight is host-dependent (BGC-MAC checkpoints); it has its own tests.
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+            rc = main(["classify", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         json_out = sample_dir / "classification" / "step3_classification.json"
         assert json_out.is_file()

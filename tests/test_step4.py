@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
@@ -170,7 +171,9 @@ class TestStep4CliIntegration:
         with open(structures_dir / "step2_predictions.json", "w") as f:
             json.dump(step2_payload, f)
 
-        rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+        # Pre-flight is host-dependent (pikachu-chem); it has its own tests.
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"

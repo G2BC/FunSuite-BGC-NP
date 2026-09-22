@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import shutil
 import subprocess
@@ -430,6 +431,47 @@ class AntiSMASHTool(BaseTool):
 
 registry.register(AntiSMASHTool())
 
+#: Step 1 tool modules that register themselves with ``registry`` when imported.
+STEP1_TOOL_MODULES: tuple[str, ...] = (
+    "corefinder",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "toucan",
+    "cassis",
+    "starfish",
+)
+
+#: ``tool_unavailable`` status: tool name -> why its module could not be imported.
+#: A tool listed here is never run; ``discover_bgcs`` refuses ``tools="all"`` and any
+#: explicit request for it instead of silently dropping it.
+TOOL_UNAVAILABLE: dict[str, str] = {}
+
+
+def register_step1_tools() -> dict[str, str]:
+    """Import every Step 1 tool module so it registers itself; record import failures.
+
+    Returns a copy of ``TOOL_UNAVAILABLE``. Import errors are recorded, never swallowed:
+    a missing dependency is a pre-flight failure, not a silently shorter tool list.
+    """
+    for mod_name in STEP1_TOOL_MODULES:
+        try:
+            importlib.import_module(f".{mod_name}", package=__package__)
+        except ImportError as exc:
+            TOOL_UNAVAILABLE[mod_name] = f"{type(exc).__name__}: {exc}"
+        else:
+            TOOL_UNAVAILABLE.pop(mod_name, None)
+    return dict(TOOL_UNAVAILABLE)
+
+
+def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
+    lines = "\n  - ".join(f"{name}: {reason}" for name, reason in sorted(unavailable.items()))
+    return RuntimeError(
+        f"Step 1 tool(s) unavailable in this environment (tool_unavailable):\n  - {lines}\n\n"
+        "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
+        "Run 'funsuite setup' or install the missing dependencies, or request only available tools."
+    )
+
 
 def discover_bgcs(
     genomes: list[str] | list[Path],
@@ -449,38 +491,14 @@ def discover_bgcs(
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Ensure Step 1 tools are registered
-    try:
-        from . import corefinder  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import fbgm  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import funbgcex  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import icsbgc  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import toucan  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import cassis  # noqa: F401
-    except ImportError:
-        pass
-    try:
-        from . import starfish  # noqa: F401
-    except ImportError:
-        pass
+    # Register Step 1 tools; an import failure is recorded, not hidden.
+    unavailable = register_step1_tools()
 
     corefinder_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
+        # "all" means every Step 1 tool: refuse to run a silently shorter list.
+        if unavailable:
+            raise _tool_unavailable_error(unavailable)
         # Initial pre-consolidation mining runs cluster detection tools;
         # CoreFinder is an optional post-consolidation token classifier (not run by default).
         requested_tools = [
@@ -490,6 +508,9 @@ def discover_bgcs(
         raw_requested = [t.strip() for t in tools.split(",")] if isinstance(tools, str) else list(tools)
         # Normalize iscbgc alias to icsbgc
         raw_requested = ["icsbgc" if t.lower() == "iscbgc" else t for t in raw_requested]
+        blocked = {t: unavailable[t.lower()] for t in raw_requested if t.lower() in unavailable}
+        if blocked:
+            raise _tool_unavailable_error(blocked)
         if "corefinder" in raw_requested:
             corefinder_requested = True
             if reporter:
