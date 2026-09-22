@@ -41,7 +41,7 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `tier_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by consensus confidence tier (`High`, `Medium`, `Low`). |
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
-| `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. |
+| `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. Always empty today: Starfish is disabled until its upstream wrapper lands (T30). |
 | `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. |
 
 ---
@@ -60,10 +60,10 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
 | `organism` | `string \| null` | No | Organism name inherited from parent sample or contig metadata. |
 | `strain` | `string \| null` | No | Strain or isolate code. |
-| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. |
+| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. Always `null` today: CASSIS is disabled until its upstream wrapper lands (T32). |
 | `genes` | `list[GeneFeature]` | Yes | Consolidated CDS features located within the cluster span. |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
-| `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements. |
+| `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements (§4). Always unlinked today, see §4. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
@@ -107,6 +107,8 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 ## 4. Sub-Entity: `MobilomeContext`
 
 Details spatial and functional association with Starfish Starship giant mobile elements.
+
+**Current status**: Starfish is disabled until its upstream wrapper lands (T30), so no element is ever produced and every record carries `is_starship_linked: false`, `distance_to_bgc: -1` and `null` for the other fields. No frontend view, dashboard value or export derives anything from a Starship link today.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |

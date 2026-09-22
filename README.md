@@ -148,6 +148,35 @@ Each tool is **optional and isolated**:
 - Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder is optional (off by default) and can be enabled via `--run-corefinder` or by specifying `corefinder` in `--tools`.
 - In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`workflow/envs/*.yaml`; see [Rule wiring](#rule-wiring-envs-dag-and-adapter-subprocesses)).
 
+### Tool integration status & references
+
+Every tool named in this README, on the web About page and in the pipeline tool cards carries one of three integration statuses. **wrapped**: the upstream tool runs (subprocess or package call) and produced the value. **heuristic**: FunSuite code stands in for it and every value it emits is labelled `method: funsuite-heuristic:<name>` (or `not_computed`). **not integrated**: nothing runs and the corresponding fields are `null`. Each DOI below was resolved against the Crossref API and points to the paper (or preprint) of the named tool; `web/src/pages/AboutPipelinePage.tsx` holds the same list and must be kept in sync with this table.
+
+| Tool | Step | Status | Reference |
+| --- | --- | --- | --- |
+| antiSMASH 8 | 1 | wrapped | Blin et al. 2025, *Nucleic Acids Res.* 53(W1): W32–W38, [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334) |
+| f-BGM | 1 | wrapped | Zhou et al. 2025, *bioRxiv*, [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937) |
+| CoreFinder (BGC-Finder) | 1 | wrapped (optional, off by default) | Kang et al. 2025, *bioRxiv*, [10.1101/2025.04.29.651206](https://doi.org/10.1101/2025.04.29.651206) |
+| Pfam-window classifier (`funsuite-pfamwin`, tool id `toucan`) | 1 | heuristic (`funsuite-heuristic:pfamwin`) | design after TOUCAN, which is not wrapped: Almeida et al. 2020, *NAR Genom. Bioinform.*, [10.1093/nargab/lqaa098](https://doi.org/10.1093/nargab/lqaa098) |
+| FunBGCeX | 1 | wrapped | Tang & Matsuda 2024, *Nat. Commun.*, [10.1038/s41467-024-48771-7](https://doi.org/10.1038/s41467-024-48771-7) |
+| icsbgc (Fungal_ICSBGCs) | 1 | heuristic (PF05141 anchor scan only; `boundary_method: not_computed`) | Nickles et al. 2023, *Nucleic Acids Res.* 51(14): 7220–7235, [10.1093/nar/gkad573](https://doi.org/10.1093/nar/gkad573) |
+| CASSIS & SMIPS | 1 | not integrated (disabled until T32 / T35) | Wolf et al. 2016, *Bioinformatics* 32(8): 1138–1143, [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713) |
+| Starfish | 1 | not integrated (disabled until T30) | Gluck-Thaler & Vogan 2024, *Nucleic Acids Res.* 52(10): 5496–5513, [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327) |
+| MIBiG KnownClusterBlast | 1 | heuristic (FunSuite DIAMOND search and scoring, not the antiSMASH module; T23 / T41) | — |
+| BiG-SCAPE 2 | 1 | wrapped | Navarro-Muñoz et al. 2020, *Nat. Chem. Biol.* 16: 60–68, [10.1038/s41589-019-0400-9](https://doi.org/10.1038/s41589-019-0400-9) |
+| FunSuite Consensus Merger | 1 | heuristic (`funsuite-heuristic:consensus-sweep`) | — |
+| Stachelhaus-NN (tool id `maspr`) | 2 | heuristic (`funsuite-heuristic:stachelhaus-nn`) | reference table from MASPR, which is not wrapped (T37): Adduri et al. 2025, *bioRxiv*, [10.1101/2025.01.13.632878](https://doi.org/10.1101/2025.01.13.632878) |
+| Fungal RiPP Engine | 2 | heuristic (relabel tracked in T22) | — |
+| RAIChU | 2 | wrapped | Terlouw et al. 2024, *J. Cheminform.*, [10.1186/s13321-024-00898-x](https://doi.org/10.1186/s13321-024-00898-x) |
+| BGC-MAP | 2 | wrapped | Lu et al. 2026, *J. Chem. Inf. Model.* 66(1): 138–151, [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082) |
+| BGC-MAC | 3 | wrapped | Lu et al. 2026, *J. Chem. Inf. Model.* 66(1): 138–151, [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082) |
+| ClassyFire | 3 | not integrated (fields `null`; T39) | Djoumbou Feunang et al. 2016, *J. Cheminform.*, [10.1186/s13321-016-0174-y](https://doi.org/10.1186/s13321-016-0174-y) |
+| NPClassifier | 3 | not integrated (fields `null`; T38) | Kim et al. 2021, *J. Nat. Prod.*, [10.1021/acs.jnatprod.1c00399](https://doi.org/10.1021/acs.jnatprod.1c00399) |
+| PIKAChU | 4 | wrapped (molecular weight only) | Terlouw et al. 2022, *J. Cheminform.*, [10.1186/s13321-022-00616-5](https://doi.org/10.1186/s13321-022-00616-5) |
+| ADMET-AI | 4 | not integrated (planned, T40) | Swanson et al. 2024, *Bioinformatics*, [10.1093/bioinformatics/btae416](https://doi.org/10.1093/bioinformatics/btae416) |
+
+No Deep-PK, Riedling et al. or Chemprop model is wired (T53 decides whether one ever will be), so none is cited anywhere in the suite.
+
 ## Results Directory Hierarchy & Idempotent Reuse
 
 ### Sample-Centric Results Organization
@@ -418,16 +447,16 @@ flowchart TD
     subgraph ENSEMBLE["Step 1 Mining Tool Ensemble"]
         AS["antiSMASH 8.0 (Profile HMMs)"]
         FBGM["f-BGM (Deep Learning)"]
-        STARFISH["Starfish (Starship Mobilome)"]
+        STARFISH["Starfish (disabled: wrapper pending, T30)"]
         PFAMWIN["Pfam-window classifier (FunSuite heuristic)"]
         FUNBGCEX["FunBGCeX (Curated DB)"]
-        SMIPS["SMIPS (Anchor Enzymes)"]
-        CASSIS["CASSIS (TFBS Motifs)"]
-        ICSBGC["ICSBGC (Isocyanide)"]
+        SMIPS["SMIPS (disabled: wrapper pending, T35)"]
+        CASSIS["CASSIS (disabled: wrapper pending, T32)"]
+        ICSBGC["icsbgc (PF05141 anchor scan only)"]
     end
 
     subgraph PRE_ENRICH["Pre-Consolidation Enrichment"]
-        MIBIG["MIBiG BLAST+ (Homology Scoring)"]
+        MIBIG["MIBiG DIAMOND search (FunSuite scoring)"]
         BIGSCAPE["BiG-SCAPE 2 (GCF Clustering)"]
     end
 
@@ -435,7 +464,7 @@ flowchart TD
         SWEEP["Sweeping Window O(N log N)"]
         SPAN["Boundary Calculation (min start, max end)"]
         TIER["Consensus Tiering (High/Med/Low)"]
-        MOBILOME["Starfish 50kb Mobilome Linking"]
+        MOBILOME["Mobilome Linking (no Starfish elements today)"]
     end
 
     subgraph POST_ENRICH["Post-Consolidation Deep Learning"]
@@ -663,7 +692,7 @@ funsuite bootstrap-starfish
 ## Step 1 Tools
 
 ### antiSMASH 8
-Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and comprehensive automated annotation. Beyond detecting core megasynthases, FunSuite-BGC-NP automatically annotates all surrounding cluster genes (tailoring enzymes, transporters, transcription factors), catalytic active sites, MIBiG homology, and smCOGs.
+antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI: [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334)) uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and comprehensive automated annotation. Beyond detecting core megasynthases, FunSuite-BGC-NP automatically annotates all surrounding cluster genes (tailoring enzymes, transporters, transcription factors), catalytic active sites, MIBiG homology, and smCOGs.
 
 - **Inputs**: Annotated GenBank files (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`, `.fa`) + GFF3 (`.gff3`, `.gff`) pairs.
 - **Outputs**: Complete antiSMASH interactive HTML reports, GenBank region files (`.region*.gbk`) with rich Pfam, smCOG, GO, and MIBiG annotations in `results/antismash/<sample>/`.
@@ -693,7 +722,7 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   ```
 
 ### CoreFinder / BGC-Finder
-[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Ning Kang Lab) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder is an **optional tool (not executed by default)** that runs post-consolidation (after BiG-SCAPE 2 GCF networking) across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`). When enabled via `--run-corefinder`, it performs deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, the Pfam-window classifier, FunBGCeX, antiSMASH, etc.).
+[BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Kang et al., *bioRxiv* 2025, DOI: [10.1101/2025.04.29.651206](https://doi.org/10.1101/2025.04.29.651206)) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder is an **optional tool (not executed by default)** that runs post-consolidation (after BiG-SCAPE 2 GCF networking) across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`). When enabled via `--run-corefinder`, it performs deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, the Pfam-window classifier, FunBGCeX, antiSMASH, etc.).
 
 - **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). When run on a sample directory, CoreFinder automatically evaluates consolidated clusters, falling back to antiSMASH regions or whole-genome GenBanks if needed.
 - **Source & Pretrained Models**: Cloned into `third_party/corefinder/source/` and model weights downloaded from Hugging Face (`KangHuggingface/BGC-Finder`) into `third_party/corefinder/model/corefinder_model/`. Configured automatically via `funsuite setup`.
@@ -717,7 +746,7 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   ```
 
 ### f-BGM
-[f-BGM](https://github.com/bingozhyr/f-BGM) (*f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, bioRxiv DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
+[f-BGM](https://github.com/bingozhyr/f-BGM) (Zhou et al., *bioRxiv* 2025, *f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
 
 - **Inputs**: GenBank file or FASTA + GFF3 pair. When only a FASTA file is supplied, f-BGM executes Augustus for *de novo* gene prediction.
 - **Source**: Cloned automatically into `third_party/fbgm/source/`.
@@ -732,7 +761,7 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   - `putative_BGC_detail/`: BGC nucleotide FASTA, Pfam JSON, and interactive attention weight HTML visualizers.
 
 ### FunBGCeX
-[FunBGCeX](https://github.com/ydmatsd/funbgcex) (*Fungal Biosynthetic Gene Cluster eXtractor*, Tang & Matsuda, *Nat. Commun.* 2024, DOI: [10.5281/zenodo.8126796](https://doi.org/10.5281/zenodo.8126796)) detects biosynthetic proteins and clusters using profile HMMs and DIAMOND alignments against the manually curated [FunBGCs](http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs.html) fungal natural product BGC database.
+[FunBGCeX](https://github.com/ydmatsd/funbgcex) (*Fungal Biosynthetic Gene Cluster eXtractor*, Tang & Matsuda, *Nat. Commun.* 2024, DOI: [10.1038/s41467-024-48771-7](https://doi.org/10.1038/s41467-024-48771-7)) detects biosynthetic proteins and clusters using profile HMMs and DIAMOND alignments against the manually curated [FunBGCs](http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs.html) fungal natural product BGC database.
 
 - **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) with CDS features. FunSuite automatically isolates the GenBank file into a clean staging directory to prevent parser collisions.
 - **Source**: Managed clone in `third_party/funbgcex/source/` and/or `funbgcex` Python package.
@@ -777,7 +806,7 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - `<sample>_ics_summary.json`: The same rows as JSON.
 
 ### Pfam-window classifier (`funsuite-pfamwin`)
-**A FunSuite heuristic, not an upstream tool.** The `toucan` subcommand (legacy identifier, renamed in `docs/remediation/tasks/T69`) runs a sliding-window Pfam-domain classifier written for FunSuite: pyhmmer scans every CDS against the Pfam profiles of the model vocabulary, overlapping windows (7,000 aa, 50 % overlap) are scored with a scikit-learn classifier, positive calls are propagated to `--successive` following windows and averaged per gene, and runs of at least `--min-genes` consecutive positive genes become loci. Every locus carries `method: funsuite-heuristic:pfamwin`; the GFF3 source column, the GenBank `/tool` qualifier and the consolidated evidence (`tool_name: funsuite-pfamwin`) say the same. The upstream supervised framework TOUCAN, whose window / majority-vote design this follows, is **not** wrapped and must not be cited for these results (`docs/remediation/tasks/T49`).
+**A FunSuite heuristic, not an upstream tool.** The `toucan` subcommand (legacy identifier, renamed in `docs/remediation/tasks/T69`) runs a sliding-window Pfam-domain classifier written for FunSuite: pyhmmer scans every CDS against the Pfam profiles of the model vocabulary, overlapping windows (7,000 aa, 50 % overlap) are scored with a scikit-learn classifier, positive calls are propagated to `--successive` following windows and averaged per gene, and runs of at least `--min-genes` consecutive positive genes become loci. Every locus carries `method: funsuite-heuristic:pfamwin`; the GFF3 source column, the GenBank `/tool` qualifier and the consolidated evidence (`tool_name: funsuite-pfamwin`) say the same. The upstream supervised framework TOUCAN (Almeida et al., *NAR Genomics and Bioinformatics*, 2020, DOI: [10.1093/nargab/lqaa098](https://doi.org/10.1093/nargab/lqaa098)), whose window / majority-vote design this follows, is **not** wrapped and must not be cited as the producer of these results (`docs/remediation/tasks/T49`).
 
 - **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
 - **Models (built at setup, never bundled)**: `funsuite setup` / `funsuite bootstrap-toucan` download the public fungal BGC benchmark corpus `pos50neg50` ([bioinfoUQAM/fungalbgcdata](https://github.com/bioinfoUQAM/fungalbgcdata), commit `314a69e`, CC BY 4.0; Almeida, Tsang & Diallo 2019, [arXiv:2001.03260](https://arxiv.org/abs/2001.03260)) and refuse any archive whose SHA-256 differs from the pinned value. The Pfam profiles of the corpus accessions are extracted from a full `Pfam-A.hmm` (`FUNSUITE_PFAM_HMM`, `~/.funsuite/toucan/Pfam-A.hmm`, f-BGM's or antiSMASH's copy; downloaded from EBI when none exists) into `pfamwin_pfam.hmm`; accessions absent from that Pfam release are dropped from the vocabulary and listed in the model card. The three classifiers (`randomforest`: 100-tree Random Forest; `mlp`: (64, 32) multilayer perceptron; `logit`: logistic regression; seed 42) are fitted on the `train/` split (160 BGCs + 160 non-BGC regions) and evaluated on the held-out `validation/` split (40 + 40). Precision, recall, F1 and accuracy per classifier, the vocabulary, the corpus and Pfam provenance and the library versions are written to `~/.funsuite/toucan/pfamwin_model_card.json`; the pre-flight fails when the card, a model or the Pfam subset is missing. Features are counts of Pfam accessions per instance (whole clusters at training time, 7,000 aa windows at prediction time), so read the recorded metrics as a corpus benchmark, not as a genome-scan accuracy.
@@ -822,11 +851,11 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) as well as fungal RiPP precursor smORF clusters into deterministic chemical monomer assemblies, 2D stereochemically resolved SMILES, vector diagrams, and cross-modal BGC-to-chemical structure match scoring.
 - **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and regional GenBank files (`antismash/*.region*.gbk` or `consolidated/clusters/*.gbk`).
 - **Engines**:
-  - `Stachelhaus-NN` (FunSuite heuristic, `method: funsuite-heuristic:stachelhaus-nn`): nearest-neighbour matching of NRPS A-domain Stachelhaus codes against a bundled 891-record reference table (exact match, else minimum Hamming distance; the similarity is not a calibrated probability). No deep-learning A-domain predictor is wired; see the Step 2 guide §4.2.
+  - `Stachelhaus-NN` (FunSuite heuristic, `method: funsuite-heuristic:stachelhaus-nn`): nearest-neighbour matching of NRPS A-domain Stachelhaus codes against a bundled 891-record reference table (exact match, else minimum Hamming distance; the similarity is not a calibrated probability). No deep-learning A-domain predictor is wired; see the Step 2 guide §4.2. The reference table is the one published with MASPR (Adduri et al., *bioRxiv* 2025, DOI: [10.1101/2025.01.13.632878](https://doi.org/10.1101/2025.01.13.632878)); the MASPR predictor itself is not wrapped (T37).
   - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
   - `Fungal RiPP Engine`: Native mining of short precursor open reading frames (smORFs, 20–150 aa) combined with motif-guided cleavage (MSDIN amatoxins/phallotoxins, dikaritins/ustiloxins, borosins) and hallmark tailoring enzyme detection (POPB, DUF3328, UstH, Lanthipeptides, RRE, Radical SAM).
-  - `RAIChU`: Translates collinear catalytic domain modules and RiPP core precursors into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
-  - `BGC-MAP`: Deep cross-modal contrastive ensemble (9 PyTorch models) aligning Meta ESM-2 650M layer 33 protein representations with a 138-token SMILES vocabulary to score $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
+  - `RAIChU` (Terlouw et al., *J. Cheminform.* 2024, DOI: [10.1186/s13321-024-00898-x](https://doi.org/10.1186/s13321-024-00898-x)): Translates collinear catalytic domain modules and RiPP core precursors into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
+  - `BGC-MAP` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)): Deep cross-modal contrastive ensemble (9 PyTorch models) aligning Meta ESM-2 650M layer 33 protein representations with a 138-token SMILES vocabulary to score $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
   - `Ensemble`: antiSMASH values when harvested, Stachelhaus-NN for A domains antiSMASH left unassigned, plus the RiPP hunter, RAIChU and BGC-MAP; every value names its single producer (`tool`) and carries a `method` label.
 - **Outputs**:
   - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, synthesized SMILES, cyclic product SMILES, `bgc_map_match_score`, and SVG paths.
@@ -837,11 +866,11 @@ The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-
 ## Step 3 Tools: Chemical Classification
 
 ### BGC-MAC Attention Ensemble, MIBiG-hit Class & Rule-Based Class
-Step 3 attaches three class labels per BGC. It does **not** call ClassyFire or NPClassifier: those schema fields are `null` and declared `not_computed` in `metadata.provenance` until real REST adapters exist.
+Step 3 attaches three class labels per BGC. It does **not** call ClassyFire (Djoumbou Feunang et al., *J. Cheminform.* 2016, DOI: [10.1186/s13321-016-0174-y](https://doi.org/10.1186/s13321-016-0174-y)) or NPClassifier (Kim et al., *J. Nat. Prod.* 2021, DOI: [10.1021/acs.jnatprod.1c00399](https://doi.org/10.1021/acs.jnatprod.1c00399)): those schema fields are `null` and declared `not_computed` in `metadata.provenance` until real REST adapters exist (T39, T38).
 - **Labels**:
   - `mibig_chemical_class`: chemical class copied from the Step 1 MIBiG top hit (`null` without a hit).
   - `funsuite_rule_based_class`: FunSuite string rule over the consensus class (`NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene`, `Alkaloid`), labelled `method: funsuite-heuristic:class-rule`.
-  - `BGC-MAC`: Multi-attention ensemble (*J. Chem. Inf. Model.* 2026) querying learned biosynthetic class embeddings against ESM-2 650M representations to predict calibrated probabilities across 6 primary classes (`NRP`, `Polyketide`, `Terpene`, `RiPP`, `Saccharide`, `Other`).
+  - `BGC-MAC` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)): Multi-attention ensemble querying learned biosynthetic class embeddings against ESM-2 650M representations to predict calibrated probabilities across 6 primary classes (`NRP`, `Polyketide`, `Terpene`, `RiPP`, `Saccharide`, `Other`).
 - **Outputs**:
   - `step3_classification.json`: Enriched classification schema linked to BGC clusters, containing `bgc_mac_prediction` and `bgc_mac_probabilities`.
   - `chemical_classification.tsv`: 14-column tabular summary of chemical classes, pathways, confidence metrics, and BGC-MAC predictions.
@@ -849,8 +878,8 @@ Step 3 attaches three class labels per BGC. It does **not** call ClassyFire or N
 ## Step 4 Tools: Bioactivity and Properties
 
 ### PIKAChU molecular weight (the only Step 4 computation)
-Step 4 parses each predicted SMILES with PIKAChU (`pikachu-chem`) and reports its average molecular mass (sum of PIKAChU's `element_to_amu` table over the explicit-hydrogen graph), labelled `upstream:pikachu-chem@<version>`.
-- **Not computed (T11)**: LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` and declared `not_computed` in `metadata.provenance`. The former ad-hoc formulas (presented as Wildman-Crippen logP, Ertl TPSA and QED), the monomer/class fallbacks and the per-class constant scores were removed because no upstream tool produced them. ADMET-AI (Swanson et al. 2024, doi:10.1093/bioinformatics/btae416) is the planned source (T40); no Deep-PK or Riedling et al. model is wired.
+Step 4 parses each predicted SMILES with PIKAChU (`pikachu-chem`; Terlouw et al., *J. Cheminform.* 2022, DOI: [10.1186/s13321-022-00616-5](https://doi.org/10.1186/s13321-022-00616-5)) and reports its average molecular mass (sum of PIKAChU's `element_to_amu` table over the explicit-hydrogen graph), labelled `upstream:pikachu-chem@<version>`.
+- **Not computed (T11)**: LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` and declared `not_computed` in `metadata.provenance`. The former ad-hoc formulas (presented as Wildman-Crippen logP, Ertl TPSA and QED), the monomer/class fallbacks and the per-class constant scores were removed because no upstream tool produced them. ADMET-AI (Swanson et al., *Bioinformatics* 2024, DOI: [10.1093/bioinformatics/btae416](https://doi.org/10.1093/bioinformatics/btae416)) is the planned source (T40); no Deep-PK or Riedling et al. model is wired.
 - **Outputs**:
   - `step4_bioactivity.json`: one record per BGC with per-field provenance.
   - `bioactivity_predictions.tsv`: 16 columns; only `molecular_weight` can hold a value, the rest are `N/A`.
@@ -933,12 +962,13 @@ snakemake -n --config 'tools={"step1": ["antismash", "fbgm", "consolidate"]}'
 
 ## Running Tests
 
-Install development dependencies and run the tests:
+Activate the `funsuite-bgc-np` environment (or prefix each command with `conda run -n funsuite-bgc-np`) and run the gates:
 
 ```bash
-pytest -q
-ruff check src tests
-snakefmt --check Snakefile rules
+python -m pytest tests -q
+ruff check src workflow tests
+snakefmt --check workflow Snakefile
+npm --prefix web test
 ```
 
 ## License

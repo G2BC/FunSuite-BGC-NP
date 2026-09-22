@@ -61,7 +61,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Class Distribution:</strong> Donut breakdown across secondary metabolite classes (Polyketide, NRP, Terpene, RiPP, Hybrid PKS-NRPS, Indole, Saccharide). Clicking any slice filters the BGC Explorer directly.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Starship Mobilome Radar:</strong> Visualizes candidate clusters mobilized by giant mobile elements (Starships) with transposase/tyrosine recombinase Captain genes.
+              <strong className="text-slate-900 dark:text-slate-200">Starship Mobilome Radar:</strong> Visualizes candidate clusters mobilized by giant mobile elements (Starships) with transposase/tyrosine recombinase Captain genes. Starfish is disabled until its upstream wrapper lands, so no BGC is Starship-linked today and the radar shows its empty state.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, the Pfam-window classifier (funsuite-pfamwin), funbgcex, and other discovery engines.
@@ -137,16 +137,16 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through MASPR and RAIChU to produce 2D SMILES and publication SVG diagrams.
+              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic; MASPR is not wrapped) and RAIChU to produce 2D SMILES and publication SVG diagrams.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Chemical Ontologies:</strong> NPClassifier pathways (Alkaloid, Terpenoid, Polyketide, NRP) and ClassyFire ChemOnt hierarchy.
+              <strong className="text-slate-900 dark:text-slate-200">Chemical Classes:</strong> BGC-MAC 6-class prediction, the MIBiG-hit class and the FunSuite rule-based class. ClassyFire and NPClassifier are not integrated, so their fields are empty.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Bioactivity &amp; ADMET Radar:</strong> Multi-axis radar diagram displaying predicted antifungal, antibacterial, and cytotoxic propensities alongside QED drug-likeness and Lipinski compliance.
+              <strong className="text-slate-900 dark:text-slate-200">Molecular Weight Only:</strong> Step 4 reports the PIKAChU molecular weight of each predicted structure. Bioactivity propensities, QED and Lipinski compliance are not computed: no predictor is wired, so those fields are null.
             </li>
           </ul>
         </div>

@@ -84,7 +84,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'icsbgc',
-    name: 'icsBGC (Isocyanide Synthases)',
+    name: 'icsBGC (PF05141 anchor scan; boundaries not computed)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
@@ -92,7 +92,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'consensus',
-    name: 'FunSuite Consensus Merger',
+    name: 'FunSuite Consensus Merger (FunSuite heuristic)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
@@ -118,7 +118,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   // STEP 2
   {
     id: 'tractability',
-    name: 'Tractability Gate',
+    name: 'Tractability Gate (FunSuite rule)',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
     status: 'pending',
@@ -126,7 +126,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'maspr',
-    name: 'Stachelhaus-NN (A-domain code matcher)',
+    name: 'Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
     status: 'pending',
@@ -359,7 +359,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS & SMIPS, Starfish, icsBGC, FunSuite Consensus Merger, BiG-SCAPE 2, CoreFinder (optional)',
+      tools: 'antiSMASH 8, f-BGM, Pfam-window classifier (FunSuite heuristic), FunBGCeX, icsbgc (PF05141 anchor scan), FunSuite Consensus Merger (heuristic), MIBiG KnownClusterBlast, BiG-SCAPE 2, CoreFinder (optional); CASSIS & SMIPS and Starfish are disabled until their wrappers land',
       color: 'cyan',
     },
     {

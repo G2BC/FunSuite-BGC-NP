@@ -60,14 +60,14 @@ const PIPELINE_STEPS = [
     title: 'Chemical Classification',
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
-    desc: 'ClassyFire ChemOnt hierarchy, NPClassifier pathways & BGC-MAC 6-class attention ensemble.',
+    desc: 'BGC-MAC 6-class attention ensemble, MIBiG-hit class & FunSuite rule-based class (ClassyFire and NPClassifier are not integrated).',
   },
   {
     step: 'Step 4',
-    title: 'Bioactivity & ADMET',
+    title: 'Bioactivity & Properties',
     icon: Activity,
     color: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
-    desc: 'Physicochemical drug-likeness (MW, LogP, QED), Deep-PK cytotoxicity & fungal bioactivity radar.',
+    desc: 'PIKAChU molecular weight per predicted structure. LogP, QED and bioactivity scores are not computed: no predictor is wired yet.',
   },
 ];
 
