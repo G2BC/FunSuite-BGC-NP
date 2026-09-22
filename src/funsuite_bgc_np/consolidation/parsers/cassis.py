@@ -1,27 +1,47 @@
-"""Parser for CASSIS promoter-motif co-regulation predictions."""
+"""Parser for upstream ``cassis.pl`` outputs — not yet implemented (T33).
+
+``cassis.pl --prediction`` writes, per anchor gene,
+``<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv`` (``cassis.pl`` lines 1718–1722 of
+clone ``aacb854``; header ``# motif, motif score, first promoter, last promoter, first gene,
+last gene, length``), the genome-wide promoter table ``<dir>/PROMOTERS/all_promoter_positions.csv``
+(line 611) and, per motif, the FIMO binding-site counts ``bs_per_promoter_fimo.csv`` (TAB;
+header ``#  promoter  binding sites  lowest p-value  contig``, lines 1630–1646). The column
+semantics have not been pinned against a real run, so no parser exists yet: ``can_parse``
+recognises a directory that holds real ``*_all_predictions.csv`` files and ``parse`` then fails
+loudly instead of guessing (see ``docs/remediation/tasks/T33``).
+
+The previous parser read ``<sample>_cassis_summary.tsv`` / ``.json``, an invented schema written
+by the Python reimplementation deleted in T18. Those files are no longer recognised, so stale
+heuristic cluster calls can never enter consolidation (``cassis_boundaries`` stays ``null``
+until T33).
+"""
 
 from __future__ import annotations
 
-import csv
-import json
 from pathlib import Path
-from typing import Any
 
-from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
+from .base import BaseParser, RawBGC
+
+#: Suffix of the per-anchor prediction table written by ``cassis.pl`` (``<anchor>_all_predictions.csv``).
+CASSIS_PREDICTIONS_SUFFIX = "_all_predictions.csv"
+
+CASSIS_PARSER_NOT_IMPLEMENTED = (
+    "CASSIS output parser not yet implemented: the <anchor>_all_predictions.csv column "
+    "semantics must be pinned against a real cassis.pl run before it is parsed; see "
+    "docs/remediation/tasks/T33."
+)
 
 
 class CASSISParser(BaseParser):
-    """Parses CASSIS delimited motif island cluster summaries."""
+    """Recognises upstream ``cassis.pl`` prediction tables; parsing lands with T33."""
 
     tool_name = "CASSIS"
 
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
             return False
-        return (
-            any(tool_dir.glob("*_cassis_summary.tsv"))
-            or any(tool_dir.glob("*_cassis_summary.json"))
+        return any(
+            entry.is_file() for entry in tool_dir.rglob(f"*{CASSIS_PREDICTIONS_SUFFIX}")
         )
 
     def parse(
@@ -30,79 +50,6 @@ class CASSISParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
-        json_files = list(tool_dir.glob("*_cassis_summary.json"))
-        tsv_files = list(tool_dir.glob("*_cassis_summary.tsv"))
-
-        if json_files:
-            records = safe_read_json(json_files[0])
-            if isinstance(records, list):
-                return self._parse_records(records, sample_name, known_scaffolds)
-
-        if tsv_files:
-            records = safe_read_tabular(tsv_files[0], delimiter="\t")
-            if records:
-                return self._parse_records(records, sample_name, known_scaffolds)
-
-        return []
-
-    def _parse_records(
-        self,
-        records: list[dict[str, Any]],
-        sample_name: str,
-        known_scaffolds: set[str] | None = None,
-    ) -> list[RawBGC]:
-        raw_bgcs: list[RawBGC] = []
-
-        for rec in records:
-            cluster_id = rec.get("cluster_id", "cassis_cluster")
-            contig = rec.get("contig", sample_name)
-            scaffold = standardize_scaffold_name(str(contig), known_scaffolds)
-
-            try:
-                start = int(rec.get("start", 1))
-                end = int(rec.get("end", start))
-            except ValueError:
-                continue
-
-            raw_class = str(rec.get("anchor_type", "Other"))
-            anchor = rec.get("anchor_gene")
-            core_genes = [str(anchor)] if anchor else []
-
-            score = None
-            if "score" in rec and rec["score"] is not None:
-                try:
-                    score = float(rec["score"])
-                except ValueError:
-                    pass
-
-            genes_raw = rec.get("genes", [])
-            if isinstance(genes_raw, str):
-                all_genes = [g.strip() for g in genes_raw.split(",") if g.strip()]
-            elif isinstance(genes_raw, list):
-                all_genes = [str(g) for g in genes_raw]
-            else:
-                all_genes = []
-
-            motif = rec.get("motif_consensus")
-            method = rec.get("method")
-
-            raw_bgcs.append(
-                RawBGC(
-                    tool_name=self.tool_name,
-                    original_id=cluster_id,
-                    scaffold=scaffold,
-                    start=start,
-                    end=end,
-                    raw_class=raw_class,
-                    score=score,
-                    core_genes=core_genes,
-                    all_genes=all_genes,
-                    metadata={
-                        "motif_consensus": motif,
-                        "method": method,
-                        "anchor_gene": anchor,
-                    },
-                )
-            )
-
-        return raw_bgcs
+        if not self.can_parse(tool_dir):
+            return []
+        raise NotImplementedError(CASSIS_PARSER_NOT_IMPLEMENTED)

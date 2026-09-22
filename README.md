@@ -97,7 +97,7 @@ FunSuite-BGC-NP/
 │       ├── mining.py                  # antiSMASH orchestration & multi-tool coordinator
 │       ├── fbgm.py                    # f-BGM orchestration & Figshare asset manager
 │       ├── funbgcex.py                # FunBGCeX orchestration & compatibility engine
-│       ├── icsbgc.py                  # Promoter-motif & syntenic pipeline for isocyanide synthases
+│       ├── icsbgc.py                  # PF05141 anchor-gene scan for isocyanide synthases (no boundaries yet)
 │       ├── toucan.py                  # TOUCAN supervised ML pipeline & Pfam engine
 │       ├── cassis.py                  # CASSIS promoter-motif & SMIPS domain anchor pipeline
 │       ├── starfish.py                # Starfish giant mobile element & cargo BGC pipeline
@@ -138,7 +138,7 @@ Development with AI coding assistants is configured in the repository:
 
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
-| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (giant mobile element / Starship mining via the upstream starfish toolkit — **disabled until the real CLI is wrapped**)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
+| **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (anchor genes from InterProScan domains via the upstream `smips.pl` — **disabled until the real CLI is wrapped**)<br>• **CASSIS** (promoter-motif island borders via the upstream `cassis.pl` — **disabled until the real CLI is wrapped**)<br>• **icsbgc** (PF05141 isocyanide synthase anchor-gene scan via pyhmmer; cluster boundaries **not computed** until the real CASSIS wrapper lands)<br>• **Starfish** (giant mobile element / Starship mining via the upstream starfish toolkit — **disabled until the real CLI is wrapped**)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, match unassigned A-domain Stachelhaus codes (Stachelhaus-NN heuristic), synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **Stachelhaus-NN** (A-domain code matcher, FunSuite heuristic)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
 | **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from Step 1 KnownClusterBlast top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute the molecular weight of each predicted SMILES with PIKAChU. LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` (`not_computed`) until a real predictor is wired (ADMET-AI, T40); the former hand-written approximations and per-class constants were removed (T11). | • **PIKAChU** (average molecular mass from the predicted SMILES, `upstream:pikachu-chem@<version>`) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
@@ -169,8 +169,8 @@ results/
      ├── fbgm/                  # f-BGM deep learning predictions & putative_BGC.csv
      ├── toucan/                # TOUCAN Pfam ML predictions & cluster GenBank records
      ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
-     ├── smips/                 # SMIPS anchor gene summary TSV
-     ├── cassis/                # CASSIS motif island predictions & cluster GenBanks
+     ├── smips/                 # SMIPS — disabled: nothing is written until the smips.pl wrapper lands (T35)
+     ├── cassis/                # CASSIS — disabled: nothing is written until the cassis.pl wrapper lands (T32)
      ├── icsbgc/                # ICS BGC isocyanide synthase predictions & GenBanks
      ├── starfish/              # Starfish mobile elements, captain & cargo BGC records
      ├── bigscape/              # BiG-SCAPE 2 GCF clustering results, networks, and output.db
@@ -231,7 +231,7 @@ conda run -n funsuite-raichu funsuite setup --check-only        # repeat inside 
 - Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
 - Bundles and verifies TOUCAN pre-trained supervised models (Random Forest, MLP, Logistic Regression) and Pfam vocabulary in `src/funsuite_bgc_np/data/toucan/` and `~/.funsuite/toucan/`.
-- Bundles and verifies CASSIS & SMIPS domain profile HMMs and rule definitions in `src/funsuite_bgc_np/data/cassis/` and `~/.funsuite/cassis/`.
+- Clones the upstream CASSIS and SMIPS repositories (`cassis.pl`, `smips.pl`) into `third_party/cassis/` and `third_party/smips/`. Both tools stay **disabled** until their wrappers land (T32, T35); the former Pfam subset (`smips_pfam.hmm`) that stood in for InterProScan was removed.
 - Bundles and verifies Starfish YR Captain (`YRsuperfams.p1-512.hmm`) and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`. They are byte-identical copies of the upstream `db/` directory (AGPL-3.0; attribution in `src/funsuite_bgc_np/data/starfish/README.md`).
 - Verifies BiG-SCAPE 2 binary, Pfam profile HMM database (`Pfam-A.hmm`), and reference directories.
 - Verifies antiSMASH-style MIBiG KnownClusterBlast DIAMOND database (`proteins.dmnd`, `clusters.txt`).
@@ -249,7 +249,8 @@ funsuite setup --check-only
 | Tool / step name | Ready only when |
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
-| `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
+| `cassis`, `smips` | `meme` and `fimo` binaries (MEME Suite) + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`. Both tools are **disabled**: a run that passes this gate still fails with `wrapper not yet implemented` (T32, T35) |
+| `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`); `hmmpress` is reported, not required. No MEME/FIMO gate: only the anchor scan runs and every locus has `boundary_method = not_computed` until the real CASSIS wrapper lands (T36) |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages (present only in `funsuite-raichu`, `workflow/envs/raichu.yaml`) |
@@ -315,7 +316,7 @@ mamba env create -f workflow/envs/toucan.yaml
 mamba env create -f workflow/envs/funbgcex.yaml
 conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
 
-# CASSIS / SMIPS environment (pyhmmer, MEME Suite)
+# CASSIS / SMIPS environment (MEME Suite, perl) — both tools are disabled until T32 / T35
 mamba env create -f workflow/envs/cassis.yaml
 
 # ICS BGC environment (PyHMMER, BioPython)
@@ -358,8 +359,8 @@ funsuite corefinder results/NC_007194.1 --output-dir results
 funsuite fbgm data/genomes/NC_007194.1 --output-dir results
 funsuite toucan data/genomes/NC_007194.1 --output-dir results
 funsuite funbgcex data/genomes/NC_007194.1 --output-dir results
-funsuite smips data/genomes/NC_007194.1 --output-dir results
-funsuite cassis data/genomes/NC_007194.1 --output-dir results
+# funsuite smips data/genomes/NC_007194.1 --output-dir results    # disabled: fails after pre-flight until the smips.pl wrapper lands (T35)
+# funsuite cassis data/genomes/NC_007194.1 --output-dir results   # disabled: fails after pre-flight until the cassis.pl wrapper lands (T32)
 funsuite icsbgc data/genomes/NC_007194.1 --output-dir results
 # funsuite starfish data/genomes/NC_007194.1 --output-dir results   # disabled: fails after pre-flight until the upstream wrapper lands (T30)
 funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape
@@ -500,7 +501,7 @@ npm run build   # Production bundle compile
 
 **Key Capabilities & Client-Server Features:**
 - **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.
-- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 candidate mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `funbgcex` and `icsBGC` enabled by default; `f-BGM`, `TOUCAN`, `CASSIS`, and `CoreFinder` optional; `Starfish` shown but locked off until its upstream wrapper lands; FunSuite interval consensus and BiG-SCAPE 2.0 GCF family networking execute automatically post-discovery across all candidate clusters) before clicking **"Start Pipeline"**.
+- **Full-Canvas Execution Configuration**: Once a valid genome sequence or archive is uploaded, the application opens a spacious, full-canvas configuration studio. Users configure parallel CPU threads, define sample naming, and select Step 1 candidate mining engines via interactive checkboxes (`antiSMASH` mandatory/locked, `funbgcex` and `icsBGC` enabled by default; `f-BGM`, `TOUCAN` and `CoreFinder` optional; `CASSIS & SMIPS` and `Starfish` shown but locked off until their upstream wrappers land; FunSuite interval consensus and BiG-SCAPE 2.0 GCF family networking execute automatically post-discovery across all candidate clusters) before clicking **"Start Pipeline"**.
 - **Live Progress Telemetry During Execution** (`#/progress`): Real-time telemetry monitor active strictly during pipeline runs (not a static navbar menu item). Tracks active step (1 to 4), tool-level status matrix across all 18 tools, and streaming terminal logs directly from `PipelineReporter`. Automatically redirects to Home if no job is active.
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
@@ -526,7 +527,7 @@ FunSuite-BGC-NP/
 ├── results/                                  # Default results root directory (funsuite serve results/)
 │   └── <sample_name>/                        # Per-sample analysis tree
 │       ├── antismash/                        # Step 1: antiSMASH regional GenBanks, JSON, HTML
-│       ├── cassis/                           # Step 1: CASSIS motif & SMIPS boundary predictions
+│       ├── cassis/                           # Step 1: CASSIS (disabled until the cassis.pl wrapper lands, T32)
 │       ├── starfish/                         # Step 1: Starfish giant Starship mobile transposons
 │       ├── corefinder/                       # Step 1: CoreFinder enzyme classification tokens
 │       ├── bigscape/                         # Step 1: BiG-SCAPE 2.0 Gene Cluster Family networks
@@ -652,7 +653,7 @@ funsuite bootstrap-icsbgc
 # Pre-configure & optionally retrain TOUCAN ML models from benchmark dataset
 funsuite bootstrap-toucan
 
-# Pre-download & configure CASSIS & SMIPS source repositories & domain HMMs
+# Clone the upstream CASSIS & SMIPS repositories (cassis.pl / smips.pl) into third_party/
 funsuite bootstrap-cassis
 
 # Pre-download & configure Starfish HMM databases & upstream source repository
@@ -758,23 +759,22 @@ Uses rule-based profile HMMs and ClusterBlast for fungal BGC discovery and compr
   - `all_clusters/`: Individual GenBank files for each extracted cluster.
 
 ### icsbgc (Fungal_ICSBGCs)
-[Fungal_ICSBGCs](https://github.com/gnick18/Fungal_ICSBGCs) (Nicholas et al., *Nucleic Acids Research*, 2023, DOI: [10.1093/nar/gkad513](https://doi.org/10.1093/nar/gkad513)) is a purpose-built pipeline for isocyanide synthase (ICS) BGCs.
-Isocyanide synthases represent a chemically distinct natural product family (e.g. xanthocillin, trichovirins) whose core catalytic enzyme contains the `PF05141` domain (DIT1_PvcA / isocyanide synthase). **Because antiSMASH does not detect isocyanide synthases as a core rule**, this specialized tool scans genomes for `PF05141` anchor enzymes and predicts cluster boundaries using promoter motif co-occurrence and fungal syntenic heuristics.
+[Fungal_ICSBGCs](https://github.com/gnick18/Fungal_ICSBGCs) (Nickles, Oestereicher, Keller & Drott, *Nucleic Acids Research*, 2023, 51(14):7220–7235, DOI: [10.1093/nar/gkad573](https://doi.org/10.1093/nar/gkad573)) is a purpose-built pipeline for isocyanide synthase (ICS) BGCs.
+Isocyanide synthases represent a chemically distinct natural product family (e.g. xanthocillin, trichovirins) whose core catalytic enzyme contains the `PF05141` domain (DIT1_PvcA / isocyanide synthase). **Because antiSMASH does not detect isocyanide synthases as a core rule**, FunSuite reproduces upstream's first step, the `PF05141` anchor-gene scan, and exports every anchor as a single-gene locus.
 
 - **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
-- **Scanning Engine**: In-memory PyHMMER profile HMM search against `PF05141.hmm` at user-configurable E-value threshold (default: `1e-4`).
-- **Cluster Boundary Prediction**:
-  - *CASSIS promoter motif co-occurrence*: Extracts 1,000 bp upstream promoter regions and identifies shared regulatory cis-elements using MEME (`anr`, 6–12 nt width) and FIMO island boundaries (`gap-length <= 2`).
-  - *Syntenic distance fallback (legacy heuristic, slated for removal)*: if MEME/FIMO produce 0 motif islands, cluster boundaries are predicted using an intergenic distance heuristic calibrated to fungal BGC architectures (max gap: 8 kb, max flanking: 6 genes). MEME and FIMO themselves are **required**: `funsuite icsbgc` and the workflow pre-flight fail when they are missing.
-- **Standardized Export**: Generates BiG-SCAPE and clinker-compatible GenBank files with `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` qualifiers.
+- **Anchor scan (upstream step 1)**: In-memory PyHMMER profile HMM search of every CDS translation against `PF05141.hmm` at a user-configurable E-value threshold (default: `1e-4`). Provenance: `anchor_method = upstream:pyhmmer-PF05141@<pyhmmer version>`.
+- **Cluster boundaries: not computed.** Upstream delimits each anchor with CASSIS (MEME/FIMO promoter-motif islands). That wrapper is separate work (`docs/remediation/tasks/T36`); until it lands every locus spans the anchor CDS only, with `boundary_start_gene == boundary_end_gene == anchor_locus_tag`, `gene_count = 1` and `boundary_method = not_computed`. The former in-house MEME/FIMO re-implementation and the intergenic-distance "synteny heuristic" were removed (T19): neither reproduced upstream and the latter invented boundaries. `meme`/`fimo` are therefore no longer a readiness gate for this tool.
+- **Biosynthetic flags**: A flanking gene (none until T36) is tagged `/gene_kind="biosynthetic"` only when a Pfam accession in its input annotation (`db_xref`, `inference`, `sec_met_domain`, ...) appears in upstream's curated `pfam_biosynthetic.txt`; product names are never used.
+- **Standardized Export**: BiG-SCAPE and clinker-compatible GenBank files with `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` on the anchor, and `/anchor_method` + `/boundary_method` on the `region` feature.
 - **Key Options**:
   - `--evalue`: E-value threshold for `PF05141` anchor detection (default: `1e-4`).
 - **Outputs**:
-  - `<sample>_<cluster_id>.gbk`: Standardized GenBank cluster files ready for BiG-SCAPE clustering and annotation.
-  - `<sample>_<cluster_id>.fna`: Cluster nucleotide FASTA.
+  - `<sample>_<cluster_id>.gbk`: Standardized GenBank locus files (anchor CDS only until T36).
+  - `<sample>_<cluster_id>.fna`: Locus nucleotide FASTA.
   - `<sample>_<cluster_id>.gff`: GFF3 feature coordinates.
-  - `<sample>_ics_summary.tsv`: Tabular summary of detected ICS anchor loci, E-values, bitscores, boundary genes, and prediction method.
-  - `<sample>_ics_summary.json`: JSON summary data.
+  - `<sample>_ics_summary.tsv`: One row per anchor locus: coordinates, E-value, bitscore, `anchor_method`, `boundary_start_gene` / `boundary_end_gene` (both the anchor) and `boundary_method` (`not_computed`).
+  - `<sample>_ics_summary.json`: The same rows as JSON.
 
 ### TOUCAN
 [TOUCAN](https://github.com/bioinfoUQAM/TOUCAN) (Almeida et al., *NAR Genomics and Bioinformatics*, 2020, DOI: [10.1093/nargab/lqaa098](https://doi.org/10.1093/nargab/lqaa098)) is a supervised machine learning framework for fungal BGC detection based on sliding windows and Pfam domain profile frequency vectors. FunSuite incorporates a modern, pure-Python execution engine that eliminates legacy dependencies (PySpark, Perl) while achieving F1 > 0.93 across benchmark fungal genomes.
@@ -805,26 +805,15 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - `<sample>_toucan_summary.json`: JSON summary data.
 
 ### CASSIS & SMIPS
-[CASSIS / SMIPS](https://sbi.hki-jena.de/cassis) (Wolf et al., *Bioinformatics*, 2016, 32(8): 1138–1143, DOI: [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713)) is a secondary metabolite gene cluster prediction suite for fungal genomes. It couples genome-wide anchor enzyme discovery (SMIPS) with promoter motif and island-gap border prediction (CASSIS):
-- **SMIPS (Secondary Metabolites from InterProScan / Domain Profiling)**:
-  - Scans protein sequences with profile HMMs to classify fungal core megasynthases into PKS, NRPS, DMATS (prenyltransferases), and hybrid enzymes.
-  - Evaluates minimal domain requirements (e.g. KS + AT + PP for PKS, A + C + PP for NRPS, Prenyltransferase for DMATS) in-memory with PyHMMER in <2 seconds.
-- **CASSIS (Cluster Assignment by Islands of Sites)**:
-  - Evaluates -1000/+50 bp promoter sequences around detected anchor genes respecting contig boundaries and intergenic distances.
-  - Identifies shared transcription factor binding site (TFBS) motifs via MEME and FIMO. Both binaries are **required**: `funsuite cassis` / `funsuite smips` and the workflow pre-flight fail when they are missing (the de novo k-mer consensus in the code is a legacy heuristic slated for removal).
-  - Delimits cluster boundaries using an island-gap heuristic (maximum 2 consecutive promoters without motif hits).
-- **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
-- **BiG-SCAPE Compatibility**: Exports standardized `.gbk` files annotated with `/gene_kind="biosynthetic"` and `/gene_functions` qualifiers, fully compatible with BiG-SCAPE and clinker.
-- **Key Options**:
-  - `--gap-length`: Maximum consecutive non-motif promoters permitted within cluster (default: `2`).
-  - `--max-frequency`: Maximum genome-wide promoter frequency threshold before fallback to syntenic heuristics (default: `0.01`).
-  - `--evalue`: SMIPS domain HMM search E-value threshold (default: `1e-4`).
-- **Outputs**:
-  - `<sample>_cassis_cluster_<NNN>.gbk`: BiG-SCAPE compatible GenBank cluster records.
-  - `<sample>_cassis_cluster_<NNN>.fna`: Cluster nucleotide FASTA.
-  - `<sample>_cassis_cluster_<NNN>.gff`: GFF3 feature coordinates.
-  - `<sample>_cassis_summary.tsv` & `.json`: Delimited cluster coordinates, anchor genes, architectures, scores, and prediction methods.
-  - `<sample>_smips_summary.tsv`: Genome-wide detected SMIPS anchors and domain architectures.
+[CASSIS / SMIPS](https://sbi.hki-jena.de/cassis) (Wolf et al., *Bioinformatics*, 2016, 32(8): 1138–1143, DOI: [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713); GPL-3.0; [lu-p-us/cassis](https://github.com/lu-p-us/cassis), [lu-p-us/smips](https://github.com/lu-p-us/smips)) is a secondary metabolite gene cluster prediction suite for fungal genomes. **SMIPS** (Secondary Metabolites from InterProScan) classifies anchor genes (PKS, NRPS, DMATS and hybrids) from InterProScan domain annotations; **CASSIS** (Cluster Assignment by Islands of Sites) delimits the cluster around one anchor gene from shared promoter motifs found by MEME and located genome-wide by FIMO.
+
+**Status: disabled — neither upstream Perl CLI is wrapped yet.** FunSuite previously shipped a Python reimplementation and presented its output as SMIPS and CASSIS: a PyHMMER scan of 18 Pfam-A profiles in place of InterProScan, a consensus k-mer "motif" in place of MEME, plain substring counting in place of FIMO, a syntenic fallback window and a pseudo-score `1 - frequency`. That engine was removed in T18: none of its anchors or clusters were produced by the upstream tools. The `cassis.pl` wrapper is tracked in `docs/remediation/tasks/T32` and its output parser in `T33`; the `smips.pl` wrapper and parser in `T35` (which needs the InterProScan environment, `T34`). Until they land:
+
+- `smips` and `cassis` are **not** in the default `tools.step1` list and are locked off in the web launcher. Requesting either anyway (`funsuite smips`, `funsuite cassis`, `funsuite mine --tools ...,smips,cassis`, or `config/config.yaml`) runs the pre-flight and then fails with `SMIPS wrapper not yet implemented; see docs/remediation/tasks/T35` / `CASSIS wrapper not yet implemented; see docs/remediation/tasks/T32`. No output is written, and no consolidation record or `cassis_boundaries` value is derived from either tool.
+- Stale `results/<sample>/smips/` and `results/<sample>/cassis/` directories written by the removed engine (`<sample>_smips_summary.tsv`, `<sample>_cassis_summary.tsv/.json`, `<sample>_cassis_cluster_<NNN>.gbk/.fna/.gff`) are ignored by consolidation and never reused as a completed run; delete them.
+- **Pre-flight** (`funsuite setup --check-only`) reports `cassis` / `smips` ready only with `meme` and `fimo` on `PATH`, `biopython`, and the upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` (`funsuite bootstrap-cassis` clones them). The `--gap-length`, `--max-frequency` and `--evalue` flags of the two subcommands are accepted and ignored until T32 / T35 map them onto the real options (`cassis.pl --gap-length` 0–5 and `--frequency` as an integer percentage, default 14; SMIPS has no E-value option, it consumes InterProScan output).
+- **Bundled data**: `src/funsuite_bgc_np/data/cassis/smips_domains.json` keeps only the InterPro → domain table of `smips.pl` (lines 72–142, transcribed one-to-one; attribution in the `README.md` next to it). The former `smips_pfam.hmm` was deleted.
+- **Upstream outputs the wrappers will parse**: `<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv`, `PROMOTERS/all_promoter_positions.csv` and `bs_per_promoter_fimo.csv` (CASSIS); `<input>.anchor_genes.csv` and `<input>.anchor_gene_domains.csv` (SMIPS). Consolidation recognises these files and currently fails loudly if they are present, instead of guessing their columns.
 
 ### Starfish
 [Starfish](https://github.com/egluckthaler/starfish) (Gluck-Thaler & Vogan, *Nucleic Acids Research*, 2024, 52(10): 5496–5513, DOI: [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327); AGPL-3.0) is a modular toolkit for annotating giant eukaryotic mobile elements (**Starships**, typically 20 kb to >500 kb) that mobilise secondary metabolite BGCs as **cargo** across fungal lineages.
@@ -922,8 +911,8 @@ tools:
     - fbgm          # Optional: include f-BGM in Step 1
     - toucan        # Optional: include TOUCAN ML pipeline in Step 1
     - funbgcex      # Optional: include FunBGCeX in Step 1
-    - smips         # Optional: include SMIPS anchor scanner in Step 1
-    - cassis        # Optional: include CASSIS promoter-motif miner in Step 1
+    # - smips       # Disabled: the upstream smips.pl is not yet wrapped (T35); a run fails after pre-flight
+    # - cassis      # Disabled: the upstream cassis.pl is not yet wrapped (T32); a run fails after pre-flight
     - icsbgc        # Optional: include ICS BGC pipeline in Step 1
     # - starfish    # Disabled: the upstream starfish CLI is not yet wrapped (T30); a run fails after pre-flight
     - corefinder    # Post-consolidation: annotate all consolidated BGC clusters

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import json
 from pathlib import Path
 from typing import Any
 
@@ -74,9 +72,11 @@ class ICSBGCParser(BaseParser):
             anchor = rec.get("anchor_locus_tag")
             core_genes = [str(anchor)] if anchor else []
 
+            # Until the real CASSIS wrapper lands (T36) both boundary genes are the anchor
+            # itself and ``boundary_method`` is ``not_computed``.
             b_start = rec.get("boundary_start_gene")
             b_end = rec.get("boundary_end_gene")
-            all_genes = [g for g in (anchor, b_start, b_end) if g]
+            all_genes = list(dict.fromkeys(str(g) for g in (anchor, b_start, b_end) if g))
 
             raw_bgcs.append(
                 RawBGC(
@@ -90,7 +90,8 @@ class ICSBGCParser(BaseParser):
                     core_genes=core_genes,
                     all_genes=all_genes,
                     metadata={
-                        "prediction_method": rec.get("prediction_method"),
+                        "anchor_method": rec.get("anchor_method"),
+                        "boundary_method": rec.get("boundary_method"),
                         "anchor_evalue": rec.get("anchor_evalue"),
                     },
                 )

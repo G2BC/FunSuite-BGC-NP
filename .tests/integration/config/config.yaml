@@ -17,8 +17,7 @@ tools:
     - "toucan"
     - "funbgcex"
     - "icsbgc"
-    - "cassis"
-    - "smips"
+    # "cassis" and "smips" are disabled until their upstream wrappers land (T32, T35).
     # "starfish" is disabled until its upstream wrapper lands (T30).
     - "corefinder"
     - "mibig_blast"

@@ -1,77 +1,6 @@
 {
   "source": "SMIPS (Wolf et al., Bioinformatics 2016, DOI: 10.1093/bioinformatics/btv713)",
-  "domains": {
-    "KS": {
-      "type": "PKS",
-      "description": "Beta-ketoacyl synthase",
-      "pfams": ["PF00109", "PF02801"]
-    },
-    "AT": {
-      "type": "PKS",
-      "description": "Acyl transferase",
-      "pfams": ["PF00698"]
-    },
-    "PP": {
-      "type": "PKS/NRPS",
-      "description": "Phosphopantetheine attachment site / ACP / PCP",
-      "pfams": ["PF00550"]
-    },
-    "A": {
-      "type": "NRPS",
-      "description": "Adenylation domain",
-      "pfams": ["PF00501", "PF13193"]
-    },
-    "C": {
-      "type": "NRPS",
-      "description": "Condensation domain",
-      "pfams": ["PF00668"]
-    },
-    "TE": {
-      "type": "PKS/NRPS",
-      "description": "Thioesterase",
-      "pfams": ["PF00975"]
-    },
-    "KR": {
-      "type": "PKS",
-      "description": "Beta-ketoacyl reductase",
-      "pfams": ["PF08659"]
-    },
-    "DH": {
-      "type": "PKS",
-      "description": "Dehydratase",
-      "pfams": ["PF14765"]
-    },
-    "ER": {
-      "type": "PKS",
-      "description": "Enoylreductase",
-      "pfams": ["PF04449"]
-    },
-    "MT": {
-      "type": "PKS/NRPS",
-      "description": "Methyltransferase",
-      "pfams": ["PF01222", "PF08241", "PF08242"]
-    },
-    "Cyc": {
-      "type": "PKS",
-      "description": "Cyclase",
-      "pfams": ["PF04675"]
-    },
-    "Prenyltransferase": {
-      "type": "DMATS",
-      "description": "Dimethylallyl tryptophan synthase / Prenyltransferase",
-      "pfams": ["PF11991", "PF02742"]
-    },
-    "xPKS": {
-      "type": "PKS",
-      "description": "General PKS domain",
-      "pfams": ["PF08545"]
-    },
-    "xNRPS": {
-      "type": "NRPS",
-      "description": "General NRPS domain",
-      "pfams": ["PF13193"]
-    }
-  },
+  "provenance": "ipr_to_domain transcribes the %iprs table of smips.pl (lines 72-142 of the github.com/lu-p-us/smips clone cfbd7fc, GPL-3.0) one-to-one; see README.md. The former 'domains' block (label -> Pfam accessions) drove a PyHMMER substitute for InterProScan and was removed in T18 together with smips_pfam.hmm.",
   "ipr_to_domain": {
     "IPR015083": "xPKS",
     "IPR013601": "xPKS",
@@ -119,4 +48,3 @@
     "IPR000537": "Prenyltransferase"
   }
 }
-

@@ -15,7 +15,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "toucan", "name": "TOUCAN (Supervised ML)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "cassis", "name": "CASSIS & SMIPS", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # cassis/smips are disabled until the upstream cassis.pl / smips.pl are wrapped (T32, T35):
+    # never selected by default and any run that requests them fails after pre-flight.
+    {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — disabled: wrappers pending)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # starfish is disabled until the upstream CLI is wrapped (T30): it is never selected by
     # default and any run that requests it fails after pre-flight.
     {"id": "starfish", "name": "Starfish (Mobilome/HGT — disabled: wrapper pending)", "step": 1, "stageName": "Step 1: BGC Mining"},

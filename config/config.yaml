@@ -20,8 +20,8 @@ tools:
     - "toucan"
     - "funbgcex"
     - "icsbgc"
-    - "cassis"
-    - "smips"
+    # "cassis" and "smips" are disabled: the upstream cassis.pl / smips.pl are not yet
+    # wrapped (docs/remediation/tasks/T32, T35); listing either fails after pre-flight.
     # "starfish" is disabled: the upstream starfish CLI is not yet wrapped
     # (docs/remediation/tasks/T30); listing it fails after pre-flight.
     - "corefinder"
@@ -71,22 +71,26 @@ funbgcex:
   mem_mb: 8000
   time_min: 120
 
+# icsbgc runs only the PF05141 anchor scan (pyhmmer E-value threshold `evalue`). Cluster
+# boundaries are not computed (every locus is the anchor gene, boundary_method =
+# not_computed) until the real CASSIS wrapper lands (docs/remediation/tasks/T36).
 icsbgc:
   evalue: 1.0e-4
   threads: 2
   mem_mb: 8000
   time_min: 120
 
+# cassis and smips are disabled until the upstream Perl tools are wrapped
+# (docs/remediation/tasks/T32, T35). The former gap_length/max_frequency/evalue keys
+# belonged to the removed heuristic engine (the real cassis.pl --gap-length / --frequency
+# options return with T32); only the scheduling keys of the `cassis_mining` and
+# `smips_mining` rules remain.
 cassis:
-  gap_length: 2
-  max_frequency: 0.01
-  evalue: 1.0e-4
   threads: 2
   mem_mb: 8000
   time_min: 120
 
 smips:
-  evalue: 1.0e-4
   threads: 2
   mem_mb: 4000
   time_min: 60

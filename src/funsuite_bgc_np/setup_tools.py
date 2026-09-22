@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .cassis import bootstrap_cassis, cassis_assets_dir, check_cassis_assets
+from .cassis import bootstrap_cassis, check_cassis_assets
 from .corefinder import bootstrap_corefinder, corefinder_assets_dir
 from .fbgm import bootstrap_fbgm, fbgm_assets_dir
 from .funbgcex import (
@@ -43,7 +43,6 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "starfish": ("starfish", "cnef"),
     "cassis": ("meme", "fimo"),
     "smips": ("meme", "fimo"),
-    "icsbgc": ("meme", "fimo"),
     "mibig_blast": ("diamond",),
 }
 
@@ -346,7 +345,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
             )
 
-        # MEME/FIMO delimit the cluster boundaries: required, not optional.
+        # Only the PF05141 anchor scan runs (pyhmmer): no MEME/FIMO gate until the real
+        # CASSIS wrapper delimits the loci (T36). `hmmpress` is recorded for information.
         _check_binaries(status, "icsbgc")
 
     elif name == "toucan":
@@ -371,22 +371,18 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name in ("cassis", "smips"):
-        cassis_modules = {
-            "pyhmmer": "pyhmmer",
-            "Bio": "biopython",
-            "pandas": "pandas",
-            "numpy": "numpy",
-        }
-        _check_packages(status, cassis_modules)
+        # Both tools are disabled until the upstream Perl programs are wrapped (T32 / T35).
+        # This gate verifies what those wrappers will need; a run that passes it still fails
+        # with "wrapper not yet implemented" (src/funsuite_bgc_np/cassis.py).
+        _check_packages(status, {"Bio": "biopython"})
 
-        assets = cassis_assets_dir()
         assets_ready = check_cassis_assets()
         status["assets"]["models_and_databases"] = assets_ready
         if not assets_ready:
             status["ready"] = False
             status["errors"].append(
-                f"CASSIS/SMIPS assets (smips_domains.json / smips_pfam.hmm) missing in {assets} or package data. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+                "Upstream CASSIS/SMIPS sources missing (third_party/cassis/cassis.pl, "
+                "third_party/smips/smips.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
             )
 
         # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.

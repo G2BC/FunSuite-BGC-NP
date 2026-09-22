@@ -499,7 +499,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
-        help="Step 1: identify isocyanide synthase (ICS) BGCs via promoter motifs & syntenic architectures.",
+        help=(
+            "Step 1: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer). "
+            "Cluster boundaries are not computed until the real CASSIS wrapper lands."
+        ),
     )
     icsbgc_parser.add_argument(
         "genome_folder",
@@ -598,7 +601,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cassis_parser = subparsers.add_parser(
         "cassis",
-        help="Step 1: identify fungal BGCs via promoter motifs & island borders with CASSIS.",
+        help="Step 1: promoter-motif BGC borders with the upstream cassis.pl — disabled: fails after pre-flight until the wrapper lands (docs/remediation/tasks/T32).",
     )
     cassis_parser.add_argument(
         "genome_folder",
@@ -631,7 +634,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bootstrap_cassis_parser = subparsers.add_parser(
         "bootstrap-cassis",
-        help="Download, clone, and configure CASSIS & SMIPS models and domain assets.",
+        help="Clone the upstream CASSIS & SMIPS repositories (cassis.pl / smips.pl) into third_party/.",
     )
     bootstrap_cassis_parser.add_argument(
         "--assets-dir", help="Directory for CASSIS managed assets."
@@ -642,7 +645,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: identify secondary metabolite anchor genes and domain architectures with SMIPS.",
+        help="Step 1: secondary metabolite anchor genes with the upstream smips.pl — disabled: fails after pre-flight until the wrapper lands (docs/remediation/tasks/T35).",
     )
     smips_parser.add_argument(
         "genome_folder",

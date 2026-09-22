@@ -14,7 +14,7 @@ Path to the tab-delimited sample sheet (default: `config/samples.tsv`).
 
 ### `tools`
 Defines active tools to run across the four pipeline stages:
-- **`step1`**: Candidate cluster discovery and consolidation tools (`antismash`, `fbgm`, `toucan`, `funbgcex`, `icsbgc`, `cassis`, `smips`, `starfish`, `corefinder`, `mibig_blast`, `bigscape`, `consolidate`). `starfish` is accepted but **disabled**: its upstream CLI is not yet wrapped, so a run that lists it fails after pre-flight (`docs/remediation/tasks/T30`); it is not in the default list.
+- **`step1`**: Candidate cluster discovery and consolidation tools (`antismash`, `fbgm`, `toucan`, `funbgcex`, `icsbgc`, `cassis`, `smips`, `starfish`, `corefinder`, `mibig_blast`, `bigscape`, `consolidate`). `starfish` is accepted but **disabled**: its upstream CLI is not yet wrapped, so a run that lists it fails after pre-flight (`docs/remediation/tasks/T30`); it is not in the default list. `cassis` and `smips` are likewise accepted but **disabled** until the upstream `cassis.pl` / `smips.pl` are wrapped (`T32`, `T35`), and are not in the default list either.
 - **`step2`**: Chemical structure prediction (`structure`).
 - **`step3`**: Chemotaxonomy classification (`classify`).
 - **`step4`**: Bioactivity and ADMET scoring (`bioactivity`).
