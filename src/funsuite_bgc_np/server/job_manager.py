@@ -21,14 +21,14 @@ ALL_PIPELINE_TOOLS = [
     # starfish is disabled until the upstream CLI is wrapped (T30): it is never selected by
     # default and any run that requests it fails after pre-flight.
     {"id": "starfish", "name": "Starfish (Mobilome/HGT — disabled: wrapper pending)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "icsbgc", "name": "icsBGC (Isocyanide Synthases)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "consensus", "name": "FunSuite Consensus Merger", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan; boundaries not computed)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2
-    {"id": "tractability", "name": "Tractability Gate", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "maspr", "name": "Stachelhaus-NN (A-domain code matcher)", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "ripp", "name": "Fungal RiPP Hunter", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "tractability", "name": "Tractability Gate (FunSuite rule)", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "maspr", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
     # Step 3

@@ -58,7 +58,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
             No Consolidated Dataset Loaded
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To explore Steps 2, 3, and 4 (Chemical Structure Predictions, Chemotaxonomy Classifications, and ADMET Bioactivities), please upload a fungal genome sequence or launch the 4-step pipeline from the Home page.
+            To explore Steps 2, 3, and 4 (Chemical Structure Predictions, Chemical Classification, and Molecular Properties), please upload a fungal genome sequence or launch the 4-step pipeline from the Home page.
           </p>
         </div>
         <div>
@@ -137,7 +137,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
   ).length;
 
   const classifiedCount = bgcs.filter(
-    (b) => b.chemical_classification && (b.chemical_classification.classyfire_class || b.chemical_classification.bgc_mac_prediction)
+    (b) =>
+      b.chemical_classification &&
+      (b.chemical_classification.bgc_mac_prediction ||
+        b.chemical_classification.mibig_chemical_class ||
+        b.chemical_classification.funsuite_rule_based_class)
   ).length;
 
   const bioactivityCount = bgcs.filter(
@@ -194,10 +198,10 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Step 3 &bull; Chemical Classification & Chemotaxonomy
+                  Step 3 &bull; Chemical Classification
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  ClassyFire ChemOnt hierarchy, NPClassifier pathway categorization & BGC-MAC attention scoring
+                  BGC-MAC attention scoring, MIBiG-hit class &amp; FunSuite rule-based class (ClassyFire and NPClassifier are not integrated)
                 </p>
               </div>
             </div>
@@ -212,9 +216,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
                   <th scope="col" className="py-2.5 px-3">BGC ID</th>
                   <th scope="col" className="py-2.5 px-3">Consensus Class</th>
-                  <th scope="col" className="py-2.5 px-3">ClassyFire Superclass</th>
-                  <th scope="col" className="py-2.5 px-3">ClassyFire Class</th>
-                  <th scope="col" className="py-2.5 px-3">NPClassifier Pathway</th>
+                  <th scope="col" className="py-2.5 px-3">MIBiG-hit Class</th>
+                  <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
                   <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>
                   <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                 </tr>
@@ -236,15 +239,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
-                        {cc?.classyfire_superclass || '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 font-medium">
-                        {cc?.classyfire_class || '—'}
+                        {cc?.mibig_chemical_class || '—'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">
-                        {cc?.npclassifier_pathway ? (
+                        {cc?.funsuite_rule_based_class ? (
                           <span className="px-2 py-0.5 rounded-md text-caption font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                            {cc.npclassifier_pathway}
+                            {cc.funsuite_rule_based_class}
                           </span>
                         ) : (
                           '—'
@@ -289,10 +289,10 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Step 4 &bull; Bioactivity &amp; ADMET Drug-Likeness Profiles
+                  Step 4 &bull; Bioactivity &amp; Properties
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Physicochemical parameters, Lipinski Rule of 5 violations, QED scores &amp; multi-class bioactivity radar
+                  PIKAChU molecular weight per predicted structure; LogP, TPSA, QED, Lipinski and bioactivity scores are not computed (no predictor is wired)
                 </p>
               </div>
             </div>

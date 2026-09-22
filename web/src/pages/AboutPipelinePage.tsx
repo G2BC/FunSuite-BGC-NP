@@ -10,218 +10,265 @@ import {
   Cpu,
 } from 'lucide-react';
 
+type IntegrationStatus = 'wrapped' | 'heuristic' | 'not integrated';
+
 interface ToolSpec {
   name: string;
   step: string;
   category: string;
   methodology: string;
   role: string;
-  citation: string;
-  doi: string;
-  doiUrl: string;
+  /** wrapped: the upstream tool runs; heuristic: FunSuite code stands in; not integrated: nothing runs. */
+  status: IntegrationStatus;
+  statusNote: string;
+  /** Author-year string of the paper the DOI resolves to; null when FunSuite code has no upstream publication. */
+  citation: string | null;
+  doi: string | null;
 }
+
+const STATUS_BADGE: Record<IntegrationStatus, string> = {
+  wrapped:
+    'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+  heuristic:
+    'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800',
+  'not integrated':
+    'bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+};
 
 export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }> = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
 
+  // Every DOI below was resolved against the Crossref API (T21); the citation string is the
+  // author-year of the record the DOI returns. Keep this list in sync with the
+  // "Tool integration status & references" table in README.md.
   const TOOLS_DATA: ToolSpec[] = [
     // STEP 1 TOOLS
     {
-      name: 'antiSMASH 8.0',
+      name: 'antiSMASH 8',
       step: 'Step 1',
       category: 'BGC Identification',
       methodology: 'Profile HMMs, Rule Engine & ClusterBlast',
-      role: 'Primary core BGC identification tuned for fungal models with automated Pfam/NRPS-PKS domain prediction and KnownClusterBlast similarity.',
-      citation: 'Blin et al. (2024) Nucleic Acids Res.',
-      doi: '10.1093/nar/gkae304',
-      doiUrl: 'https://doi.org/10.1093/nar/gkae304',
+      role: 'Primary rule-based BGC identification with fungal taxon settings, Pfam/NRPS-PKS domain annotation and KnownClusterBlast similarity.',
+      status: 'wrapped',
+      statusNote: 'Upstream antiSMASH 8 CLI runs in its own environment.',
+      citation: 'Blin et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkaf334',
     },
     {
       name: 'f-BGM',
       step: 'Step 1',
       category: 'BGC Identification',
       methodology: 'Fungal Deep Learning (f-DLC & f-ESM2)',
-      role: 'Deep-learning classifier specifically trained on fungal genomic repertoires to capture atypical or non-canonical BGCs.',
-      citation: 'Zhang et al. (2023) Brief. Bioinform.',
-      doi: '10.1093/bib/bbad191',
-      doiUrl: 'https://doi.org/10.1093/bib/bbad191',
+      role: 'Deep-learning classifier trained on fungal genomes to capture atypical or non-canonical BGCs.',
+      status: 'wrapped',
+      statusNote: 'Upstream f-bgm.py runs on the Figshare models fetched at setup.',
+      citation: 'Zhou et al. (2025) bioRxiv preprint',
+      doi: '10.1101/2025.07.08.662937',
     },
     {
-      name: 'CoreFinder',
+      name: 'CoreFinder (BGC-Finder)',
       step: 'Step 1',
       category: 'Core Enzyme Classification',
       methodology: 'ESM-2 + RoBERTa Transformer Token Classifier',
-      role: 'Post-consolidation token classification identifying core biosynthetic enzymes, tailoring enzymes, and border delimiters across fungal BGCs.',
-      citation: 'Navarro-Muñoz et al. (2024) Bioinformatics',
-      doi: '10.1093/bioinformatics/btae641',
-      doiUrl: 'https://doi.org/10.1093/bioinformatics/btae641',
+      role: 'Optional post-consolidation gene-role classification (core, tailoring, regulatory, transport) across consolidated BGCs.',
+      status: 'wrapped',
+      statusNote: 'Upstream source and Hugging Face weights; off by default (--run-corefinder).',
+      citation: 'Kang et al. (2025) bioRxiv preprint',
+      doi: '10.1101/2025.04.29.651206',
     },
     {
-      name: 'TOUCAN',
+      name: 'Pfam-window classifier (funsuite-pfamwin)',
       step: 'Step 1',
       category: 'BGC Identification',
-      methodology: 'Supervised Sliding-Window ML on Pfam Profiles',
-      role: 'Supervised machine learning (Random Forest, MLP, Logit) trained on fungal genomic data detecting co-occurring Pfam domains.',
-      citation: 'Vesth et al. (2018) Nucleic Acids Res.',
-      doi: '10.1093/nar/gky851',
-      doiUrl: 'https://doi.org/10.1093/nar/gky851',
+      methodology: 'Sliding-window scikit-learn classifier on Pfam counts',
+      role: 'FunSuite heuristic: pyhmmer Pfam scan, 7,000 aa windows scored by a Random Forest / MLP / Logit model trained at setup; loci carry method funsuite-heuristic:pfamwin.',
+      status: 'heuristic',
+      statusNote: 'Design follows TOUCAN, but TOUCAN itself is not wrapped and did not produce these results.',
+      citation: 'Design after TOUCAN: Almeida et al. (2020) NAR Genom. Bioinform.',
+      doi: '10.1093/nargab/lqaa098',
     },
     {
-      name: 'funbgcex',
+      name: 'FunBGCeX',
       step: 'Step 1',
       category: 'BGC Identification',
-      methodology: 'Curated FunBGCs Database & Domain-Less HMMs',
-      role: 'Extracts fungal BGCs encoding novel enzymes that lack detectable Pfam domains and escape canonical rule-based detectors.',
-      citation: 'Matsuda et al. (2024) Brief. Bioinform.',
-      doi: '10.1093/bib/bbae491',
-      doiUrl: 'https://doi.org/10.1093/bib/bbae491',
+      methodology: 'Curated FunBGCs Database, Profile HMMs & DIAMOND',
+      role: 'Extracts fungal BGCs, including clusters whose core enzymes lack detectable Pfam domains, against the curated FunBGCs database.',
+      status: 'wrapped',
+      statusNote: 'Upstream funbgcex package runs in its own environment.',
+      citation: 'Tang & Matsuda (2024) Nat. Commun.',
+      doi: '10.1038/s41467-024-48771-7',
     },
     {
-      name: 'ICS BGC Finder',
+      name: 'icsbgc (Fungal_ICSBGCs)',
       step: 'Step 1',
       category: 'BGC Identification',
-      methodology: 'Promoter-Motif & Syntenic Pipeline',
-      role: 'Purpose-built discovery pipeline for isocyanide synthase (ICS - PF05141) BGCs, a chemically unique class not covered by standard rules.',
-      citation: 'Nickles et al. (2023) J. Nat. Prod.',
-      doi: '10.1021/acs.jnatprod.2c00918',
-      doiUrl: 'https://doi.org/10.1021/acs.jnatprod.2c00918',
+      methodology: 'PF05141 anchor-gene scan (pyhmmer)',
+      role: 'Isocyanide synthase (PF05141) anchor loci, a class antiSMASH does not detect as a core rule. Each locus spans the anchor gene only.',
+      status: 'heuristic',
+      statusNote: 'Only upstream step 1 (the PF05141 scan) is reproduced; cluster boundaries are not computed until the real CASSIS wrapper lands (T36).',
+      citation: 'Nickles et al. (2023) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkad573',
     },
     {
       name: 'CASSIS & SMIPS',
       step: 'Step 1',
       category: 'Border Delimitation',
-      methodology: 'Promoter-Motif Analysis & Island-Gap Heuristics',
-      role: 'Determines precise fungal BGC physical boundaries by identifying shared transcription-factor binding motifs and anchor enzyme signatures.',
-      citation: 'Wolf et al. (2016) Nucleic Acids Res.',
-      doi: '10.1093/nar/gkw367',
-      doiUrl: 'https://doi.org/10.1093/nar/gkw367',
+      methodology: 'Promoter-motif islands (MEME/FIMO) & InterProScan anchors',
+      role: 'Upstream tools delimit fungal BGC borders from shared promoter motifs around SMIPS anchor enzymes.',
+      status: 'not integrated',
+      statusNote: 'Disabled: the upstream cassis.pl / smips.pl are not wrapped yet (T32, T35). No CASSIS or SMIPS value is produced.',
+      citation: 'Wolf et al. (2016) Bioinformatics',
+      doi: '10.1093/bioinformatics/btv713',
     },
     {
-      name: 'Starfish (Starships)',
+      name: 'Starfish',
       step: 'Step 1',
       category: 'Mobilome & HGT',
-      methodology: 'Captain Profile HMMs & TIR/TSD Repeat Scans',
-      role: 'Detects fungal giant mobile elements (Starships) and flags cargo BGCs mobilized by horizontal gene transfer.',
-      citation: 'Gluck-Thaler et al. (2022) PNAS',
-      doi: '10.1073/pnas.2215682120',
-      doiUrl: 'https://doi.org/10.1073/pnas.2215682120',
+      methodology: 'Captain Profile HMMs & Element Boundary Annotation',
+      role: 'Upstream toolkit annotates giant mobile elements (Starships) that carry cargo BGCs across fungal lineages.',
+      status: 'not integrated',
+      statusNote: 'Disabled: the upstream starfish CLI is not wrapped yet (T30). No mobilome link is produced.',
+      citation: 'Gluck-Thaler & Vogan (2024) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae327',
     },
     {
-      name: 'BiG-SCAPE 2.0',
+      name: 'MIBiG KnownClusterBlast',
+      step: 'Step 1',
+      category: 'Homology Scoring',
+      methodology: 'DIAMOND search against MIBiG with FunSuite similarity scoring',
+      role: 'Ranks MIBiG reference clusters for every candidate BGC before consolidation.',
+      status: 'heuristic',
+      statusNote: 'FunSuite DIAMOND search and scoring, not the antiSMASH KnownClusterBlast module (relabel T23, upstream scoring T41).',
+      citation: null,
+      doi: null,
+    },
+    {
+      name: 'BiG-SCAPE 2',
       step: 'Step 1',
       category: 'GCF Clustering',
       methodology: 'Biosynthetic Gene Similarity Distance Networks',
       role: 'Calculates pairwise distances across BGC domain architectures to group clusters into Gene Cluster Families (GCFs) linked to MIBiG.',
+      status: 'wrapped',
+      statusNote: 'Upstream bigscape CLI runs in its own environment.',
       citation: 'Navarro-Muñoz et al. (2020) Nat. Chem. Biol.',
       doi: '10.1038/s41589-019-0400-9',
-      doiUrl: 'https://doi.org/10.1038/s41589-019-0400-9',
+    },
+    {
+      name: 'FunSuite Consensus Merger',
+      step: 'Step 1',
+      category: 'Consolidation',
+      methodology: 'Interval sweep over overlapping tool predictions',
+      role: 'Merges overlapping candidate loci into consensus BGCs with a confidence tier; recorded as funsuite-heuristic:consensus-sweep.',
+      status: 'heuristic',
+      statusNote: 'In-house code; not an external tool.',
+      citation: null,
+      doi: null,
     },
 
     // STEP 2 TOOLS
     {
-      name: 'MASPR',
+      name: 'Stachelhaus-NN (tool id: maspr)',
       step: 'Step 2',
       category: 'Structure Prediction',
-      methodology: 'Meta ESM-2 150M Transformer Embeddings',
-      role: 'Predicts NRPS Adenylation (A) domain amino acid substrate specificities across 40 substrate classes with calibrated deep learning confidence.',
-      citation: 'Shi et al. (2024) J. Chem. Inf. Model.',
-      doi: '10.1021/acs.jcim.4c00084',
-      doiUrl: 'https://doi.org/10.1021/acs.jcim.4c00084',
+      methodology: 'Nearest-neighbour Stachelhaus code matching',
+      role: 'Assigns NRPS A-domain substrates by exact or minimum-Hamming-distance match of the 10-residue Stachelhaus code against a bundled reference table; method funsuite-heuristic:stachelhaus-nn.',
+      status: 'heuristic',
+      statusNote: 'The reference table ships with MASPR; the MASPR deep-learning predictor itself is not wrapped (T37).',
+      citation: 'Reference table from MASPR: Adduri et al. (2025) bioRxiv preprint',
+      doi: '10.1101/2025.01.13.632878',
     },
     {
       name: 'RAIChU',
       step: 'Step 2',
       category: 'Structure Prediction',
       methodology: 'Reaction Assessment by In Silico Chemical Understanding',
-      role: 'Simulates collinear enzymatic assembly, tailoring reactions, and thioesterase macrocyclization to synthesize 2D SMILES and publication SVG diagrams.',
-      citation: 'The Dragon Master & Medema (2024) J. Cheminform.',
+      role: 'Simulates collinear enzymatic assembly, tailoring reactions and thioesterase macrocyclization to produce 2D SMILES and SVG diagrams.',
+      status: 'wrapped',
+      statusNote: 'Upstream raichu package runs in its own environment.',
+      citation: 'Terlouw et al. (2024) J. Cheminform.',
       doi: '10.1186/s13321-024-00898-x',
-      doiUrl: 'https://doi.org/10.1186/s13321-024-00898-x',
     },
     {
       name: 'Fungal RiPP Engine',
       step: 'Step 2',
       category: 'Structure Prediction',
-      methodology: '6-Frame smORF Scanning & Tailoring Peptidase Cleavage',
-      role: 'Native fungal RiPP precursor hunter identifying core peptides (MSDIN amatoxins/phallotoxins, dikaritins, borosins) with RAIChU cyclic SMILES synthesis.',
-      citation: 'Tietz et al. (2017) Nat. Chem. Biol.',
-      doi: '10.1038/nchembio.2319',
-      doiUrl: 'https://doi.org/10.1038/nchembio.2319',
+      methodology: '6-Frame smORF Scanning & Motif-Guided Cleavage',
+      role: 'FunSuite precursor-peptide hunter for MSDIN, dikaritin and borosin core peptides, passed to RAIChU for cyclic SMILES.',
+      status: 'heuristic',
+      statusNote: 'In-house code with no upstream tool behind it (relabel tracked in T22).',
+      citation: null,
+      doi: null,
     },
     {
       name: 'BGC-MAP',
       step: 'Step 2',
       category: 'Structure Matching',
       methodology: 'ESM-2 650M Cross-Modal Attention Ensemble',
-      role: 'Cross-modal 9-model neural ensemble scoring the match probability P(SMILES | BGC) between candidate chemical structures and cluster sequences.',
-      citation: 'EvoCatalysis (2026) J. Chem. Inf. Model.',
+      role: 'Cross-modal 9-model ensemble scoring the match probability P(SMILES | BGC) between candidate structures and cluster sequences.',
+      status: 'wrapped',
+      statusNote: 'Upstream checkpoints fetched at setup run in the bgc_mac_map environment.',
+      citation: 'Lu et al. (2026) J. Chem. Inf. Model.',
       doi: '10.1021/acs.jcim.5c02082',
-      doiUrl: 'https://doi.org/10.1021/acs.jcim.5c02082',
     },
 
     // STEP 3 TOOLS
-    {
-      name: 'ClassyFire',
-      step: 'Step 3',
-      category: 'Chemical Classification',
-      methodology: 'ChemOnt Rule-Based Chemical Ontology',
-      role: 'Assigns hierarchical chemical taxonomies (Kingdom, Superclass, Class, Subclass) from predicted SMILES structures.',
-      citation: 'Djoumbou Feunang et al. (2016) J. Cheminform.',
-      doi: '10.1186/s13321-016-0174-y',
-      doiUrl: 'https://doi.org/10.1186/s13321-016-0174-y',
-    },
-    {
-      name: 'NPClassifier',
-      step: 'Step 3',
-      category: 'Chemical Classification',
-      methodology: 'Graph Neural Network Natural Product Taxonomy',
-      role: 'Deep-learning structural classifier mapping candidate natural product SMILES onto biosynthetic pathways, superclasses, and classes.',
-      citation: 'Kim et al. (2021) J. Nat. Prod.',
-      doi: '10.1021/acs.jnatprod.1c00399',
-      doiUrl: 'https://doi.org/10.1021/acs.jnatprod.1c00399',
-    },
     {
       name: 'BGC-MAC',
       step: 'Step 3',
       category: 'Biosynthetic Classification',
       methodology: 'ESM-2 650M Multi-Attention Biosynthetic Ensemble',
-      role: 'Predicts 6 primary biosynthetic classes (NRP, Polyketide, Terpene, RiPP, Saccharide, Other) directly from regional BGC sequence representations.',
-      citation: 'EvoCatalysis (2026) J. Chem. Inf. Model.',
+      role: 'Predicts 6 biosynthetic classes (NRP, Polyketide, Terpene, RiPP, Saccharide, Other) directly from BGC sequence representations.',
+      status: 'wrapped',
+      statusNote: 'Upstream checkpoints fetched at setup run in the bgc_mac_map environment.',
+      citation: 'Lu et al. (2026) J. Chem. Inf. Model.',
       doi: '10.1021/acs.jcim.5c02082',
-      doiUrl: 'https://doi.org/10.1021/acs.jcim.5c02082',
+    },
+    {
+      name: 'ClassyFire',
+      step: 'Step 3',
+      category: 'Chemical Classification',
+      methodology: 'ChemOnt Rule-Based Chemical Ontology',
+      role: 'Would assign the ChemOnt hierarchy (Kingdom, Superclass, Class, Subclass) from predicted SMILES.',
+      status: 'not integrated',
+      statusNote: 'No ClassyFire call is made; the classyfire_* fields are null (not_computed) until the REST adapter lands (T39).',
+      citation: 'Djoumbou Feunang et al. (2016) J. Cheminform.',
+      doi: '10.1186/s13321-016-0174-y',
+    },
+    {
+      name: 'NPClassifier',
+      step: 'Step 3',
+      category: 'Chemical Classification',
+      methodology: 'Deep Neural Network Natural Product Taxonomy',
+      role: 'Would map predicted SMILES onto natural product pathways, superclasses and classes.',
+      status: 'not integrated',
+      statusNote: 'No NPClassifier call is made; the npclassifier_* fields are null (not_computed) until the REST adapter lands (T38).',
+      citation: 'Kim et al. (2021) J. Nat. Prod.',
+      doi: '10.1021/acs.jnatprod.1c00399',
     },
 
     // STEP 4 TOOLS
     {
+      name: 'PIKAChU',
+      step: 'Step 4',
+      category: 'Molecular Properties',
+      methodology: 'SMILES parsing & average molecular mass',
+      role: 'Parses each predicted SMILES and reports its average molecular mass; the only Step 4 value computed today (method upstream:pikachu-chem@<version>).',
+      status: 'wrapped',
+      statusNote: 'Upstream pikachu-chem package.',
+      citation: 'Terlouw et al. (2022) J. Cheminform.',
+      doi: '10.1186/s13321-022-00616-5',
+    },
+    {
       name: 'ADMET-AI',
       step: 'Step 4',
       category: 'ADMET & Drug-likeness',
-      methodology: 'Message Passing Chemprop Graph Neural Network',
-      role: 'High-throughput chemical profiling calculating 41 ADMET pharmacokinetic and toxicity properties from 2D molecular graphs.',
-      citation: 'Swanson et al. (2024) J. Chem. Inf. Model.',
-      doi: '10.1021/acs.jcim.3c01747',
-      doiUrl: 'https://doi.org/10.1021/acs.jcim.3c01747',
-    },
-    {
-      name: 'Deep-PK',
-      step: 'Step 4',
-      category: 'Pharmacokinetics & Toxicity',
-      methodology: 'Deep Graph Convolutional Neural Networks',
-      role: 'Evaluates absorption, distribution, metabolism, excretion, and toxicity parameters with calibrated uncertainty estimation.',
-      citation: 'BioSig (2024) Bioinformatics',
-      doi: '10.1093/bioinformatics/btae120',
-      doiUrl: 'https://doi.org/10.1093/bioinformatics/btae120',
-    },
-    {
-      name: 'Riedling et al. Model',
-      step: 'Step 4',
-      category: 'Fungal Bioactivity',
-      methodology: 'Fungal-Adapted Machine Learning Classifier',
-      role: 'Predicts secondary metabolite bioactivity propensities specifically calibrated to fungal evolutionary and ecological contexts.',
-      citation: 'Riedling et al. (2023) J. Nat. Prod.',
-      doi: '10.1021/acs.jnatprod.3c00427',
-      doiUrl: 'https://doi.org/10.1021/acs.jnatprod.3c00427',
+      methodology: 'Chemprop Message-Passing Graph Neural Network',
+      role: 'Would compute physicochemical, pharmacokinetic and toxicity properties (LogP, TPSA, QED, Lipinski) from 2D molecular graphs.',
+      status: 'not integrated',
+      statusNote: 'Planned source for the physicochemical/ADMET columns (T40); those fields are null (not_computed) today. No Deep-PK or bioactivity-propensity model is wired either.',
+      citation: 'Swanson et al. (2024) Bioinformatics',
+      doi: '10.1093/bioinformatics/btae416',
     },
   ];
 
@@ -230,7 +277,8 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       tool.methodology.toLowerCase().includes(searchQuery.toLowerCase()) ||
       tool.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tool.citation.toLowerCase().includes(searchQuery.toLowerCase());
+      tool.status.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (tool.citation ?? '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCat = categoryFilter === 'ALL' || tool.step === categoryFilter;
     return matchesSearch && matchesCat;
   });
@@ -247,7 +295,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           FunSuite-BGC-NP Pipeline Architecture
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          Detailed technical specifications, biological rationale, and academic literature citations for all tools integrated into the four-step fungal discovery workflow.
+          Technical specifications, biological rationale and literature references for every tool of the four-step fungal discovery workflow, with an honest integration status: whether the upstream tool runs, a FunSuite heuristic stands in for it, or it is not integrated yet.
         </p>
       </div>
 
@@ -269,14 +317,14 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">BGC Mining &amp; Annotation</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Multi-Tool Discovery, Border Consolidation &amp; GCFs</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Multi-Tool Discovery, Consensus Merging &amp; GCFs</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Deploys a multi-model ensemble combining profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal transformers (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), novel domain mining (<strong className="text-cyan-700 dark:text-cyan-300">funbgcex</strong>), and promoter motifs (<strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong>, <strong className="text-cyan-700 dark:text-cyan-300">ICS BGC</strong>).
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, boundaries not computed). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> and <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> are disabled until their upstream CLIs are wrapped.
               </p>
               <p>
-                Mobile cargo BGCs are flagged by <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong>, merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2.0</strong>.
+                Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-cyan-700 dark:text-cyan-400 font-semibold">
@@ -294,14 +342,14 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Chemical Structure Prediction</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Tractability Gate, RAIChU &amp; BGC-MAP</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Tractability Gate, Stachelhaus-NN, RAIChU &amp; BGC-MAP</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
                 The <strong className="text-emerald-700 dark:text-emerald-300">Tractability Gate</strong> filters collinear assembly-line enzymes (NRPS, Type I PKS, Hybrids) and RiPP precursor smORFs into deterministic structure generation.
               </p>
               <p>
-                Specificities predicted by <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> and <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong> feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, validated by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
+                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic; MASPR is not wrapped), feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
@@ -319,18 +367,18 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Chemical Classification</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Dual SMILES &amp; BGC Sequence Taxonomy</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">BGC-MAC, MIBiG-hit Class &amp; Rule-Based Class</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                From predicted SMILES: <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> assigns ChemOnt chemical ontology, and <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> predicts natural product pathways and superclasses.
+                Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes. The MIBiG-hit class is copied from the Step 1 top hit and a FunSuite string rule adds a coarse class label.
               </p>
               <p>
-                Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes, bypassing SMILES limitations for iterative clusters.
+                <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> and <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> are not integrated: their fields are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>) until their REST adapters exist.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-purple-700 dark:text-purple-400 font-semibold">
-              Outputs: Hierarchical Taxonomy &amp; Biosynthetic Classes
+              Outputs: Biosynthetic Class Probabilities &amp; Class Labels
             </div>
           </div>
 
@@ -344,18 +392,18 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Bioactivity &amp; Properties</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">ADMET-AI, Deep-PK &amp; Fungal Propensities</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">PIKAChU Molecular Weight</p>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> and <strong className="text-amber-700 dark:text-amber-300">Deep-PK</strong> calculate 40+ physicochemical, pharmacokinetic, and toxicity metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5).
+                <strong className="text-amber-700 dark:text-amber-300">PIKAChU</strong> parses each predicted SMILES and reports its average molecular mass, the only Step 4 value computed today.
               </p>
               <p>
-                The <strong className="text-amber-700 dark:text-amber-300">Riedling et al. Model</strong> scores bioactivity propensities across antibacterial, antifungal, cytotoxic, and antiviral spectra tailored to fungal secondary metabolism.
+                LogP, TPSA, QED, Lipinski violations and the bioactivity propensity scores are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>): no ADMET or bioactivity predictor is wired. <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> is the planned source.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-amber-700 dark:text-amber-400 font-semibold">
-              Outputs: Prioritized Chemical Catalog &amp; Activity Radar
+              Outputs: Molecular Weight per Predicted Structure
             </div>
           </div>
         </div>
@@ -367,10 +415,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Cpu className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-              <span>Integrated Tool Encyclopedia &amp; Literature Citations</span>
+              <span>Tool Encyclopedia, Integration Status &amp; References</span>
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Search by tool name, method, or biological role. Every tool links directly to its peer-reviewed publication DOI.
+              Search by tool name, method, role or status. Each row states whether the upstream tool runs (wrapped), FunSuite code stands in for it (heuristic) or nothing runs (not integrated), and links to the publication or preprint its DOI resolves to.
             </p>
           </div>
 
@@ -399,7 +447,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
               <option value="Step 1">Step 1: Mining &amp; Annotation</option>
               <option value="Step 2">Step 2: Structure Prediction</option>
               <option value="Step 3">Step 3: Chemical Classification</option>
-              <option value="Step 4">Step 4: Bioactivity &amp; ADMET</option>
+              <option value="Step 4">Step 4: Bioactivity &amp; Properties</option>
             </select>
           </div>
         </div>
@@ -412,9 +460,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 <tr>
                   <th scope="col" className="px-5 py-3.5">Tool Name</th>
                   <th scope="col" className="px-4 py-3.5">Stage</th>
+                  <th scope="col" className="px-4 py-3.5">Integration</th>
                   <th scope="col" className="px-4 py-3.5">Methodology</th>
                   <th scope="col" className="px-5 py-3.5 w-2/5">Biosynthetic Function &amp; Role</th>
-                  <th scope="col" className="px-5 py-3.5">Peer-Reviewed Literature DOI</th>
+                  <th scope="col" className="px-5 py-3.5">Reference (DOI)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
@@ -428,22 +477,38 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                         {tool.step}
                       </span>
                     </td>
+                    <td className="px-4 py-4 align-top">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-md border text-caption font-semibold whitespace-nowrap ${STATUS_BADGE[tool.status]}`}
+                      >
+                        {tool.status}
+                      </span>
+                      <p className="mt-1.5 text-caption text-slate-600 dark:text-slate-400 leading-snug max-w-[16rem]">
+                        {tool.statusNote}
+                      </p>
+                    </td>
                     <td className="px-4 py-4 text-slate-600 dark:text-slate-400 font-mono text-caption">
                       {tool.methodology}
                     </td>
                     <td className="px-5 py-4 text-slate-700 dark:text-slate-300 leading-relaxed">
                       {tool.role}
                     </td>
-                    <td className="px-5 py-4 whitespace-nowrap">
-                      <a
-                        href={tool.doiUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-caption transition shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
-                      >
-                        <span>{tool.citation}</span>
-                        <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition" aria-hidden="true" />
-                      </a>
+                    <td className="px-5 py-4">
+                      {tool.doi && tool.citation ? (
+                        <a
+                          href={`https://doi.org/${tool.doi}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-caption transition shadow-xs focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                        >
+                          <span>{tool.citation}</span>
+                          <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <span className="text-caption text-slate-600 dark:text-slate-400">
+                          FunSuite code; no upstream publication
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -458,7 +523,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structural Tractability</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Non-iterative collinear assembly lines (NRPS, modular Type I PKS) and RiPP precursor smORFs follow deterministic logic modeled by MASPR and RAIChU. Iterative HR-PKS and NR-PKS pathways recycle active sites and are classified at the scaffold/vector level.
+            Non-iterative collinear assembly lines (NRPS, modular Type I PKS) and RiPP precursor smORFs follow deterministic logic modeled from antiSMASH specificities, the Stachelhaus-NN code matcher and RAIChU. Iterative HR-PKS and NR-PKS pathways recycle active sites and are classified at the scaffold/vector level.
           </p>
         </div>
 
@@ -470,9 +535,9 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         </div>
 
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
-          <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Fungal Bioactivity Triage</h3>
+          <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Bioactivity: Not Yet Predicted</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Translational triage applies the Riedling et al. predictive model trained directly on fungal evolutionary regimes, prioritizing candidate natural products with high antifungal, antibacterial, or cytotoxic potential.
+            No bioactivity or ADMET predictor is wired. Step 4 reports only the PIKAChU molecular weight of each predicted structure; the propensity scores and drug-likeness fields stay <code className="font-mono">null</code> until a real predictor such as ADMET-AI is integrated.
           </p>
         </div>
       </div>
