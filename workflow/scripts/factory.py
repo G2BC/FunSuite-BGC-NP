@@ -31,16 +31,12 @@ try:
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
-        ChemOntClassificationStrategy,
-        ChempropBioactivityStrategy,
         ConsensusMiningStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
         MiningStrategy,
-        NPClassifierClassificationStrategy,
         RaichuStructureStrategy,
-        SingleToolMiningStrategy,
         StructurePredictionStrategy,
     )
 except (ImportError, ValueError):
@@ -63,16 +59,12 @@ except (ImportError, ValueError):
         BgcMacClassificationStrategy,
         BioactivityPredictionStrategy,
         ChemicalClassificationStrategy,
-        ChemOntClassificationStrategy,
-        ChempropBioactivityStrategy,
         ConsensusMiningStrategy,
         EnsembleBioactivityStrategy,
         EnsembleStructureStrategy,
         MasprStructureStrategy,
         MiningStrategy,
-        NPClassifierClassificationStrategy,
         RaichuStructureStrategy,
-        SingleToolMiningStrategy,
         StructurePredictionStrategy,
     )
 
@@ -127,12 +119,14 @@ class ToolAdapterFactory:
 
 
 class StrategyFactory:
-    """Factory for instantiating pipeline stage strategies."""
+    """Factory for instantiating pipeline stage strategies.
+
+    Every registered name maps to distinct code. There are no aliases: a name
+    that is not registered raises ``ValueError`` listing the valid choices.
+    """
 
     _mining_strategies: dict[str, Type[MiningStrategy]] = {
         "consensus": ConsensusMiningStrategy,
-        "single": SingleToolMiningStrategy,
-        "single_tool": SingleToolMiningStrategy,
     }
 
     _structure_strategies: dict[str, Type[StructurePredictionStrategy]] = {
@@ -143,55 +137,52 @@ class StrategyFactory:
 
     _classification_strategies: dict[str, Type[ChemicalClassificationStrategy]] = {
         "bgc_mac": BgcMacClassificationStrategy,
-        "npclassifier": NPClassifierClassificationStrategy,
-        "chemont": ChemOntClassificationStrategy,
     }
 
     _bioactivity_strategies: dict[str, Type[BioactivityPredictionStrategy]] = {
         "ensemble": EnsembleBioactivityStrategy,
-        "chemprop": ChempropBioactivityStrategy,
     }
+
+    @staticmethod
+    def _lookup(
+        registry: dict[str, type], name: str, stage: str, config_key: str | None = None
+    ) -> type:
+        key = name.lower().strip()
+        strat_cls = registry.get(key)
+        if strat_cls is None:
+            available = ", ".join(sorted(registry))
+            where = f" (config key '{config_key}')" if config_key else ""
+            raise ValueError(
+                f"Unknown {stage} strategy '{name}'{where}. Valid choices: [{available}]"
+            )
+        return strat_cls
+
+    @classmethod
+    def list_classification_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``step3.method``."""
+        return sorted(cls._classification_strategies)
+
+    @classmethod
+    def list_bioactivity_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``step4.model``."""
+        return sorted(cls._bioactivity_strategies)
 
     @classmethod
     def get_mining_strategy(cls, name: str = "consensus") -> MiningStrategy:
-        key = name.lower().strip()
-        strat_cls = cls._mining_strategies.get(key)
-        if not strat_cls:
-            available = ", ".join(sorted(cls._mining_strategies.keys()))
-            raise ValueError(
-                f"Unknown mining strategy '{name}'. Available: [{available}]"
-            )
-        return strat_cls()
+        return cls._lookup(cls._mining_strategies, name, "mining")()
 
     @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:
-        key = engine.lower().strip()
-        strat_cls = cls._structure_strategies.get(key)
-        if not strat_cls:
-            available = ", ".join(sorted(cls._structure_strategies.keys()))
-            raise ValueError(
-                f"Unknown structure engine strategy '{engine}'. Available: [{available}]"
-            )
-        return strat_cls()
+        return cls._lookup(cls._structure_strategies, engine, "structure engine", "step2.engine")()
 
     @classmethod
     def get_classification_strategy(cls, method: str = "bgc_mac") -> ChemicalClassificationStrategy:
-        key = method.lower().strip()
-        strat_cls = cls._classification_strategies.get(key)
-        if not strat_cls:
-            available = ", ".join(sorted(cls._classification_strategies.keys()))
-            raise ValueError(
-                f"Unknown chemical classification strategy '{method}'. Available: [{available}]"
-            )
-        return strat_cls()
+        return cls._lookup(
+            cls._classification_strategies, method, "chemical classification", "step3.method"
+        )()
 
     @classmethod
     def get_bioactivity_strategy(cls, model: str = "ensemble") -> BioactivityPredictionStrategy:
-        key = model.lower().strip()
-        strat_cls = cls._bioactivity_strategies.get(key)
-        if not strat_cls:
-            available = ", ".join(sorted(cls._bioactivity_strategies.keys()))
-            raise ValueError(
-                f"Unknown bioactivity prediction strategy '{model}'. Available: [{available}]"
-            )
-        return strat_cls()
+        return cls._lookup(
+            cls._bioactivity_strategies, model, "bioactivity prediction", "step4.model"
+        )()

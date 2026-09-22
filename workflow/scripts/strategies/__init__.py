@@ -8,19 +8,9 @@ from .base import (
     MiningStrategy,
     StructurePredictionStrategy,
 )
-from .bioactivity_strategies import (
-    ChempropBioactivityStrategy,
-    EnsembleBioactivityStrategy,
-)
-from .classification_strategies import (
-    BgcMacClassificationStrategy,
-    ChemOntClassificationStrategy,
-    NPClassifierClassificationStrategy,
-)
-from .mining_strategies import (
-    ConsensusMiningStrategy,
-    SingleToolMiningStrategy,
-)
+from .bioactivity_strategies import EnsembleBioactivityStrategy
+from .classification_strategies import BgcMacClassificationStrategy
+from .mining_strategies import ConsensusMiningStrategy
 from .structure_strategies import (
     EnsembleStructureStrategy,
     MasprStructureStrategy,
@@ -33,13 +23,9 @@ __all__ = [
     "ChemicalClassificationStrategy",
     "BioactivityPredictionStrategy",
     "ConsensusMiningStrategy",
-    "SingleToolMiningStrategy",
     "EnsembleStructureStrategy",
     "RaichuStructureStrategy",
     "MasprStructureStrategy",
     "BgcMacClassificationStrategy",
-    "NPClassifierClassificationStrategy",
-    "ChemOntClassificationStrategy",
     "EnsembleBioactivityStrategy",
-    "ChempropBioactivityStrategy",
 ]

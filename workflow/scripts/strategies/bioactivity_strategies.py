@@ -46,29 +46,3 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
             subprocess.run(cmd, check=True)
 
         return output_json, output_tsv
-
-
-class ChempropBioactivityStrategy(BioactivityPredictionStrategy):
-    """Deep learning Chemprop message-passing bioactivity prediction strategy."""
-
-    name: str = "chemprop"
-
-    def predict_bioactivity(
-        self,
-        structures_json: Path,
-        classification_json: Path,
-        output_json: Path,
-        output_tsv: Path,
-        config: dict[str, Any] | None = None,
-        log_file: Path | None = None,
-    ) -> tuple[Path, Path]:
-        # Chemprop execution delegates through bioactivity runner
-        return EnsembleBioactivityStrategy().predict_bioactivity(
-            structures_json=structures_json,
-            classification_json=classification_json,
-            output_json=output_json,
-            output_tsv=output_tsv,
-            config=config,
-            log_file=log_file,
-        )
-

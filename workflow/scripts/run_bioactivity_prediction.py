@@ -48,7 +48,7 @@ def main_cli() -> None:
     parser.add_argument("--classification", type=Path, required=True, help="Input Step 3 classification JSON")
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
-    parser.add_argument("--model", default="ensemble", choices=["ensemble", "chemprop"], help="Prediction model")
+    parser.add_argument("--model", default="ensemble", choices=StrategyFactory.list_bioactivity_strategies(), help="Prediction model")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 

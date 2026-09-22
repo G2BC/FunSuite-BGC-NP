@@ -58,30 +58,3 @@ class ConsensusMiningStrategy(MiningStrategy):
 
         consolidated_json = output_dir / "consolidated" / "fungi_bgc_consolidated.json"
         return consolidated_json
-
-
-class SingleToolMiningStrategy(MiningStrategy):
-    """Single-tool mining strategy (e.g. antiSMASH only)."""
-
-    name: str = "single_tool"
-
-    def __init__(self, tool_name: str = "antismash") -> None:
-        self.tool_name = tool_name
-
-    def mine(
-        self,
-        genome_path: Path,
-        output_dir: Path,
-        config: dict[str, Any] | None = None,
-        threads: int = 4,
-        log_file: Path | None = None,
-    ) -> Path:
-        # Run tool and consolidate
-        return ConsensusMiningStrategy().mine(
-            genome_path=genome_path,
-            output_dir=output_dir,
-            config=config,
-            threads=threads,
-            log_file=log_file,
-        )
-

@@ -101,10 +101,12 @@ class ToolAdapter(ABC):
 
 ### B. Strategy Pattern (`workflow/scripts/strategies/`)
 Pipelines for Steps 1 through 4 must allow swappable algorithms selected directly via `config/config.yaml`:
-- **Step 1 (Mining)**: `ConsensusMiningStrategy`, `SingleToolMiningStrategy`.
+- **Step 1 (Mining)**: `ConsensusMiningStrategy`.
 - **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy`.
-- **Step 3 (Classification)**: `BgcMacClassificationStrategy`, `ChemOntClassificationStrategy`.
-- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy`, `ChempropBioactivityStrategy`.
+- **Step 3 (Classification)**: `BgcMacClassificationStrategy`.
+- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy`.
+
+Every registered strategy name maps to distinct code. Never register an alias that silently substitutes another strategy; an unknown name must raise `ValueError` naming the valid choices.
 
 ### C. Factory Pattern (`workflow/scripts/factory.py`)
 Decouples rule definitions from specific tool or strategy implementations:
