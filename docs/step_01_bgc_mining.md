@@ -21,7 +21,7 @@ Step 1 integrates two complementary pillars:
    • SMIPS (Anchor Enzymes)
    • CASSIS (Promoter Motifs)
    • icsbgc (Isocyanide Synthases)
-   • Starfish (Mobilome/Starships)
+   • Starfish (Mobilome/Starships) — disabled until wrapped
          │
          ▼
    [Annotation & Consolidation (FunSuite Consensus Merger)]
@@ -60,7 +60,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **SMIPS** | Secondary metabolite anchor enzyme prediction | Upstream/downstream domain-informed anchor genes |
 | **CASSIS** | Promoter motif enrichment & island-gap borders | Syntenic co-regulated promoter binding site clusters |
 | **icsbgc** | Syntenic motif pipeline for isocyanide synthases | PF05141 isocyanide synthase gene clusters |
-| **Starfish** | Profile HMMs & terminal inverted repeat (TIR) heuristics | Giant mobile elements (Starships) & cargo BGCs |
+| **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
@@ -131,6 +131,7 @@ Each consensus cluster is assigned an agreement tier based on multi-tool consens
 Consensus clusters are cross-referenced with Starfish mobilome elements:
 - If a cluster falls within a Starship transposon or within $10\text{ kb}$ of a tyrosine recombinase (captain gene), it is flagged as **Starship-linked** (`is_starship_linked: true`).
 - Captures the Starship element ID, captain gene locus, TIR boundary coordinates, and distance in base pairs.
+- **Current status**: no Starship elements are produced because the starfish wrapper (`T30`) and its output parser (`T31`) are pending, so every consolidated BGC carries `is_starship_linked: false` and empty mobilome fields. Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read.
 
 ---
 
@@ -199,13 +200,14 @@ funsuite view results/GCA_014839625.1 --port 9000
 ## 8. CLI Reference
 
 ```bash
-# Run default mining tools on a genome folder (CoreFinder is optional, off by default)
-funsuite mine data/genomes/GCA_014839625.1 --tools all
+# Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
+# `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), so it fails after pre-flight.
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,smips,cassis,icsbgc
 
 # Enable optional CoreFinder post-consolidation analysis
-funsuite mine data/genomes/GCA_014839625.1 --tools all --run-corefinder
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --run-corefinder
 # or:
-funsuite mine data/genomes/GCA_014839625.1 --tools antismash,starfish,corefinder
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,corefinder
 
 # Run specific mining tools
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,cassis

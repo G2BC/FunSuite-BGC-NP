@@ -154,8 +154,9 @@ class TestParserResilience:
         assert parser.parse(empty_dir, "sample1") == []
         assert parser.parse(corrupted_dir, "sample1") == []
 
-    def test_starfish_valid_mock(self, tmp_path: Path):
-        tool_dir = tmp_path / "starfish_valid"
+    def test_starfish_legacy_outputs_not_recognised(self, tmp_path: Path):
+        # The removed heuristic engine's TSV must never enter consolidation again (T17).
+        tool_dir = tmp_path / "starfish_legacy"
         tool_dir.mkdir()
         tsv_content = (
             "element_id\tcontig\tstart\tend\tstrand\tcaptain_locus\tcaptain_family\tcargo_genes\n"
@@ -164,13 +165,19 @@ class TestParserResilience:
         (tool_dir / "starfish_elements.tsv").write_text(tsv_content, encoding="utf-8")
 
         parser = StarfishParser()
+        assert parser.can_parse(tool_dir) is False
+        assert parser.parse_starships(tool_dir, "sample") == []
+        assert parser.parse(tool_dir, "sample") == []
+
+    def test_starfish_real_outputs_not_yet_parsed(self, tmp_path: Path):
+        tool_dir = tmp_path / "starfish_real"
+        tool_dir.mkdir()
+        (tool_dir / "sample.elements.bed").write_text("scaffold_1\t39999\t85000\tship_1\n", encoding="utf-8")
+
+        parser = StarfishParser()
         assert parser.can_parse(tool_dir) is True
-        starships = parser.parse_starships(tool_dir, "sample")
-        assert len(starships) == 1
-        assert starships[0].element_id == "ship_1"
-        assert starships[0].start == 40000
-        assert starships[0].end == 85000
-        assert starships[0].captain_locus == "cap_01"
+        with pytest.raises(NotImplementedError, match="T31"):
+            parser.parse_starships(tool_dir, "sample")
 
     def test_corefinder_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
         parser = CoreFinderParser()
