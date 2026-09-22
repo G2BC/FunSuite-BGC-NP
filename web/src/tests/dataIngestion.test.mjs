@@ -288,5 +288,62 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     }
   });
+
+  // T23: the local MIBiG ranking metrics are FunSuite heuristics, not antiSMASH
+  // KnownClusterBlast output, and carry `funsuite_` names plus a `method` label.
+  it('should declare the renamed FunSuite MIBiG metrics in the MibigHit type', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const block = types.slice(types.indexOf('export interface MibigHit'));
+    const iface = block.slice(0, block.indexOf('\n}'));
+    for (const field of ['funsuite_synteny_score', 'funsuite_jaccard_score', 'funsuite_ranking_score']) {
+      assert.ok(iface.includes(field), `MibigHit must declare ${field}`);
+    }
+    for (const stale of ['jaccard_similarity', 'ranking_score', 'core_proteins', 'core_genes_matched']) {
+      assert.doesNotMatch(
+        iface,
+        new RegExp(`(?<![A-Za-z_])${stale}`),
+        `MibigHit must not declare the retired field ${stale}`
+      );
+    }
+  });
+
+  it('should read MIBiG hit scores through the shared helper, never the raw field', () => {
+    const srcDir = path.join(webDir, 'src');
+    const offenders = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(full);
+        } else if (/\.tsx?$/.test(entry.name) && entry.name !== 'mibigScore.ts' && entry.name !== 'bgc.ts') {
+          const text = fs.readFileSync(full, 'utf-8');
+          if (/mibig_top_hit[^\n]*\.similarity/.test(text)) {
+            offenders.push(path.relative(webDir, full));
+          }
+        }
+      }
+    };
+    walk(srcDir);
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      `read mibig_top_hit scores via mibigHitScore() from utils/mibigScore: ${offenders.join(', ')}`
+    );
+  });
+
+  // Records written before T23 keep their old keys and load unchanged (data dictionary section 0);
+  // only a hit that carries the new FunSuite score must also declare where that score came from.
+  it('should label every FunSuite-scored MIBiG hit with its heuristic provenance', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const hit = bgc.mibig_top_hit;
+      if (!hit || !('funsuite_synteny_score' in hit)) continue;
+      assert.strictEqual(
+        hit.method,
+        'funsuite-heuristic:mibig-synteny',
+        `${bgc.consolidated_id}.mibig_top_hit carries a FunSuite score without its method label`
+      );
+    }
+  });
 });
 

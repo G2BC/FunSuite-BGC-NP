@@ -1,9 +1,16 @@
-"""antiSMASH-style MIBiG DIAMOND/BLAST Engine for Candidate BGCs.
+"""FunSuite MIBiG DIAMOND search and synteny scoring for candidate BGCs.
 
 Executes DIAMOND blastp (or NCBI blastp fallback) against the local MIBiG
-protein database and calculates KnownClusterBlast scores, percentage similarity,
-matched core/tailoring genes, and bitscore rankings for all predicted BGCs
-prior to consensus consolidation.
+protein database shipped with the antiSMASH databases, then ranks the reference
+clusters with FunSuite's own gene-overlap heuristic.
+
+**This is not antiSMASH's KnownClusterBlast module.** Only the DIAMOND search and
+the MIBiG database are shared with antiSMASH (Blin et al., *Nucleic Acids
+Research*, 2025, 53(W1): W32-W38, DOI 10.1093/nar/gkaf334); every score emitted
+here is computed by FunSuite and carries
+``method: funsuite-heuristic:mibig-synteny`` so that no consumer mistakes it for
+an upstream KnownClusterBlast similarity. Replacing this heuristic with
+antiSMASH's published scoring algorithm is tracked as task T41.
 
 Rule:
 All database lookups check local disk only. If the required database files are
@@ -30,16 +37,27 @@ from Bio.SeqRecord import SeqRecord
 
 from .reporting import PipelineReporter
 
+#: Provenance label stamped on every hit scored by this module (see
+#: ``docs/data_dictionary.md`` section 0). The DIAMOND search is real; the
+#: ranking metrics below are FunSuite heuristics, not antiSMASH output.
+FUNSUITE_MIBIG_METHOD = "funsuite-heuristic:mibig-synteny"
+
 
 @dataclass
 class MibigClusterDef:
-    """Parsed MIBiG reference cluster definition from clusters.txt."""
+    """Parsed MIBiG reference cluster definition from antiSMASH ``clusters.txt``.
+
+    The file is tab-separated with the columns ``accession``, ``description``,
+    ``cluster_label``, ``type``, ``tags`` and ``proteins``. Column 5 holds free-text
+    tags for the reference entry, **not** a list of core protein identifiers; the
+    earlier ``core_proteins`` name mislabelled it.
+    """
 
     accession: str
     description: str
     cluster_number: str
     cluster_type: str
-    core_proteins: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
     all_proteins: list[str] = field(default_factory=list)
 
 
@@ -113,7 +131,7 @@ def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
             description = parts[1].strip()
             cluster_num = parts[2].strip()
             cluster_type = parts[3].strip()
-            core_prots = [p.strip() for p in parts[4].split(";") if p.strip()]
+            tags = [p.strip() for p in parts[4].split(";") if p.strip()]
             all_prots = [p.strip() for p in parts[5].split(";") if p.strip()]
 
             cdef = MibigClusterDef(
@@ -121,7 +139,7 @@ def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
                 description=description,
                 cluster_number=cluster_num,
                 cluster_type=cluster_type,
-                core_proteins=core_prots,
+                tags=tags,
                 all_proteins=all_prots,
             )
             clusters[accession] = cdef
@@ -211,7 +229,13 @@ def run_diamond_search(
     diamond_bin = resolve_binary("diamond")
     if not diamond_bin:
         # Check blastp fallback
-        return run_blastp_fallback(query_fasta, dmnd_path, evalue=evalue, max_target_seqs=max_target_seqs)
+        return run_blastp_fallback(
+            query_fasta,
+            dmnd_path,
+            evalue=evalue,
+            max_target_seqs=max_target_seqs,
+            threads=threads,
+        )
 
     with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as tmp_out:
         out_tsv = tmp_out.name
@@ -261,6 +285,7 @@ def run_blastp_fallback(
     dmnd_or_fasta_path: Path,
     evalue: float = 1e-5,
     max_target_seqs: int = 10000,
+    threads: int = 4,
 ) -> list[dict[str, Any]]:
     """Fallback runner using NCBI blastp if diamond is absent."""
     blastp_bin = resolve_binary("blastp")
@@ -284,6 +309,8 @@ def run_blastp_fallback(
         str(evalue),
         "-max_target_seqs",
         str(max_target_seqs),
+        "-num_threads",
+        str(threads),
         "-outfmt",
         "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore",
         "-out",
@@ -328,21 +355,23 @@ def parse_blast_tabular(tsv_path: Path) -> list[dict[str, Any]]:
     return hits
 
 
-def score_knownclusterblast_hits(
+def score_mibig_synteny_hits(
     blast_hits: list[dict[str, Any]],
     clusters_dict: dict[str, MibigClusterDef],
     query_gene_counts: dict[str, int] | None = None,
     min_identity: float = 30.0,
     max_evalue: float = 1e-5,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Score and rank MIBiG hits per candidate BGC using antiSMASH KnownClusterBlast metrics.
+    """Rank MIBiG reference clusters per candidate BGC with the FunSuite synteny heuristic.
 
-    Similarity is computed bi-directionally taking both the query BGC total gene count
-    and the MIBiG reference cluster gene count into account, preventing false 100% scores
-    when a large query cluster matches a tiny MIBiG record.
+    None of the metrics produced here come from antiSMASH: ``funsuite_synteny_score``
+    is a bidirectional gene-overlap ratio and ``funsuite_ranking_score`` is an
+    in-house weighted sum, both stamped with :data:`FUNSUITE_MIBIG_METHOD`. They must
+    never be reported as a KnownClusterBlast similarity. Task T41 replaces this
+    function with antiSMASH's published scoring algorithm.
 
     Returns:
-        dict[bgc_id, list[hit_dict]] sorted by score descending.
+        dict[bgc_id, list[hit_dict]] sorted by ``funsuite_ranking_score`` descending.
     """
     bgc_mibig_hits: dict[str, dict[str, list[dict[str, Any]]]] = {}
 
@@ -404,7 +433,9 @@ def score_knownclusterblast_hits(
                 cdef = clusters_dict.get(base_acc)
 
             total_prots = len(cdef.all_proteins) if cdef and cdef.all_proteins else 1
-            core_prots = set(cdef.core_proteins) if cdef else set()
+            # Column 5 of clusters.txt is a free-text tag list, not a core-protein
+            # list; matching MIBiG protein IDs against it is a FunSuite heuristic.
+            ref_tags = set(cdef.tags) if cdef else set()
 
             matched_mibig_prots: set[str] = set()
             matched_query_genes: set[str] = set()
@@ -437,21 +468,21 @@ def score_knownclusterblast_hits(
             # Determine query cluster size (at least matched_query_count)
             eff_query_genes = max(total_query_genes, matched_query_count, 1)
 
-            # Bidirectional synteny similarity
+            # FunSuite bidirectional gene-overlap heuristic (not antiSMASH's formula)
             query_coverage = round((matched_query_count / eff_query_genes) * 100.0, 1)
             reference_coverage = round((matched_mibig_count / total_prots) * 100.0, 1)
-            synteny_similarity = round(
+            funsuite_synteny_score = round(
                 (matched_query_count / max(eff_query_genes, total_prots)) * 100.0, 1
             )
-            jaccard_similarity = round(
+            funsuite_jaccard_score = round(
                 (matched_query_count / (eff_query_genes + total_prots - matched_query_count)) * 100.0, 1
             )
 
-            core_hits = len(matched_mibig_prots.intersection(core_prots))
-            ranking_score = (
+            tag_matches = len(matched_mibig_prots.intersection(ref_tags))
+            funsuite_ranking_score = (
                 (matched_query_count * 10.0)
-                + (core_hits * 15.0)
-                + (synteny_similarity * 0.5)
+                + (tag_matches * 15.0)
+                + (funsuite_synteny_score * 0.5)
                 + (total_bitscore * 0.01)
             )
 
@@ -464,24 +495,32 @@ def score_knownclusterblast_hits(
                 "accession": cdef.accession if cdef else mibig_acc,
                 "description": cdef.description if cdef else "Unknown compound",
                 "cluster_type": cdef.cluster_type if cdef else "Other",
-                "similarity": synteny_similarity,
+                "funsuite_synteny_score": funsuite_synteny_score,
                 "query_coverage": query_coverage,
                 "reference_coverage": reference_coverage,
-                "jaccard_similarity": jaccard_similarity,
+                "funsuite_jaccard_score": funsuite_jaccard_score,
                 "matched_genes_count": matched_query_count,
                 "matched_mibig_count": matched_mibig_count,
                 "total_query_genes": eff_query_genes,
                 "total_mibig_genes": total_prots,
-                "core_genes_matched": core_hits,
+                "funsuite_tag_matches": tag_matches,
                 "bitscore": round(total_bitscore, 1),
                 "evalue": best_evalue,
-                "score": round(ranking_score, 2),
+                "funsuite_ranking_score": round(funsuite_ranking_score, 2),
                 "matched_genes": sorted(list(matched_query_genes)),
                 "synteny_genes": synteny_pairs,
+                "method": FUNSUITE_MIBIG_METHOD,
             }
             cluster_scores.append(entry)
 
-        cluster_scores.sort(key=lambda x: (x["score"], x["similarity"], x["bitscore"]), reverse=True)
+        cluster_scores.sort(
+            key=lambda x: (
+                x["funsuite_ranking_score"],
+                x["funsuite_synteny_score"],
+                x["bitscore"],
+            ),
+            reverse=True,
+        )
         results[bgc_id] = cluster_scores
 
     return results
@@ -494,8 +533,14 @@ def annotate_raw_bgcs_with_mibig(
     sample_name: str = "sample",
     reporter: PipelineReporter | None = None,
     custom_db_dir: Path | None = None,
+    evalue: float = 1e-5,
+    threads: int = 4,
 ) -> int:
     """Run DIAMOND blastp against MIBiG for all candidate BGCs and decorate RawBGC instances.
+
+    ``evalue`` and ``threads`` are forwarded to DIAMOND (or to the blastp fallback) and
+    to the hit filter; ``custom_db_dir`` overrides MIBiG database discovery. All three
+    are exposed as ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``.
 
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
@@ -539,7 +584,8 @@ def annotate_raw_bgcs_with_mibig(
 
     if reporter:
         reporter.progress(
-            f"Running antiSMASH KnownClusterBlast against MIBiG for {len(all_queries)} proteins across candidate BGCs..."
+            f"Running DIAMOND against MIBiG for {len(all_queries)} proteins across candidate BGCs "
+            f"(E-value {evalue}, {threads} thread(s); FunSuite synteny scoring, not antiSMASH KnownClusterBlast)..."
         )
 
     # 2. Write queries to temporary FASTA
@@ -549,9 +595,14 @@ def annotate_raw_bgcs_with_mibig(
             qf.write(f">{qid}\n{seq}\n")
 
     try:
-        blast_hits = run_diamond_search(query_fasta, dmnd_path)
-        ranked_results = score_knownclusterblast_hits(
-            blast_hits, clusters_dict, query_gene_counts=query_gene_counts
+        blast_hits = run_diamond_search(
+            query_fasta, dmnd_path, evalue=evalue, threads=threads
+        )
+        ranked_results = score_mibig_synteny_hits(
+            blast_hits,
+            clusters_dict,
+            query_gene_counts=query_gene_counts,
+            max_evalue=evalue,
         )
     finally:
         if query_fasta.is_file():
@@ -570,10 +621,11 @@ def annotate_raw_bgcs_with_mibig(
                 "description": top_hit["description"],
                 "compound": top_hit["description"],
                 "cluster_type": top_hit["cluster_type"],
-                "similarity": top_hit["similarity"],
+                "funsuite_synteny_score": top_hit["funsuite_synteny_score"],
                 "query_coverage": top_hit["query_coverage"],
                 "reference_coverage": top_hit["reference_coverage"],
-                "jaccard_similarity": top_hit["jaccard_similarity"],
+                "funsuite_jaccard_score": top_hit["funsuite_jaccard_score"],
+                "funsuite_ranking_score": top_hit["funsuite_ranking_score"],
                 "matched_genes_count": top_hit["matched_genes_count"],
                 "matched_mibig_count": top_hit["matched_mibig_count"],
                 "total_query_genes": top_hit["total_query_genes"],
@@ -582,6 +634,7 @@ def annotate_raw_bgcs_with_mibig(
                 "synteny_genes": top_hit.get("synteny_genes", []),
                 "bitscore": top_hit["bitscore"],
                 "evalue": top_hit["evalue"],
+                "method": FUNSUITE_MIBIG_METHOD,
             }
             bgc.mibig_top_hit = hit_payload
             bgc.metadata["mibig_hits"] = ranking[:10]
@@ -597,7 +650,7 @@ def annotate_raw_bgcs_with_mibig(
                     "top_mibig_accession": top_hit["accession"],
                     "top_mibig_compound": top_hit["description"],
                     "top_mibig_type": top_hit["cluster_type"],
-                    "similarity_percent": top_hit["similarity"],
+                    "funsuite_synteny_score": top_hit["funsuite_synteny_score"],
                     "query_coverage": top_hit["query_coverage"],
                     "reference_coverage": top_hit["reference_coverage"],
                     "matched_genes_count": top_hit["matched_genes_count"],
@@ -605,6 +658,7 @@ def annotate_raw_bgcs_with_mibig(
                     "total_mibig_genes": top_hit["total_mibig_genes"],
                     "bitscore": top_hit["bitscore"],
                     "evalue": top_hit["evalue"],
+                    "method": FUNSUITE_MIBIG_METHOD,
                 }
             )
 
@@ -625,7 +679,7 @@ def annotate_raw_bgcs_with_mibig(
                 "top_mibig_accession",
                 "top_mibig_compound",
                 "top_mibig_type",
-                "similarity_percent",
+                "funsuite_synteny_score",
                 "query_coverage",
                 "reference_coverage",
                 "matched_genes_count",
@@ -633,6 +687,7 @@ def annotate_raw_bgcs_with_mibig(
                 "total_mibig_genes",
                 "bitscore",
                 "evalue",
+                "method",
             ]
             writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t", extrasaction="ignore")
             writer.writeheader()

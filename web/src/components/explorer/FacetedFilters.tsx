@@ -161,9 +161,9 @@ export const FacetedFilters: React.FC = () => {
           </div>
         </div>
 
-        {/* MIBiG Match Similarity Slider */}
+        {/* Minimum MIBiG hit score slider (FunSuite synteny score, or upstream similarity) */}
         <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-          <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG Match:</span>
+          <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG hit score:</span>
           <input
             type="range"
             min="0"
@@ -171,7 +171,7 @@ export const FacetedFilters: React.FC = () => {
             step="5"
             value={minSimilarity}
             onChange={(e) => setMinSimilarity(parseInt(e.target.value, 10))}
-            aria-label="Minimum MIBiG match percentage"
+            aria-label="Minimum MIBiG hit score percentage"
             className="w-32 accent-cyan-500 cursor-pointer"
           />
           <span className="font-mono text-cyan-600 dark:text-cyan-400 font-bold w-12 text-right">

@@ -14,7 +14,7 @@ Step 1 integrates two complementary pillars:
          ┌────────────────┴────────────────┐
          ▼                                 ▼
    [Identification: 8 Mining Tools]  [Pre-Consolidation Homology & Clustering]
-   • antiSMASH 8                     • MIBiG KnownClusterBlast (DIAMOND)
+   • antiSMASH 8                     • MIBiG DIAMOND search (FunSuite scoring)
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
@@ -64,9 +64,10 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
-1. **MIBiG KnownClusterBlast (DIAMOND blastp)**:
-   - Evaluates protein homology against the entire MIBiG 4.0 reference database.
-   - Calculates **bidirectional synteny similarity**, query cluster coverage, reference coverage, cumulative bitscore, and minimum e-values.
+1. **MIBiG DIAMOND search (FunSuite synteny scoring)**:
+   - Evaluates protein homology against the entire MIBiG reference database shipped with the antiSMASH databases.
+   - Ranks the reference clusters with FunSuite's own gene-overlap heuristic (`funsuite_synteny_score`, `funsuite_jaccard_score`, `funsuite_ranking_score`, all stamped `method: funsuite-heuristic:mibig-synteny`), plus query cluster coverage, reference coverage, cumulative bitscore and minimum e-values. **This is not antiSMASH's KnownClusterBlast module** — only DIAMOND and the database are shared with antiSMASH (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334)). Porting antiSMASH's published scoring algorithm is task T41.
+   - `--evalue`, `--cpus` and `--mibig-dir` on `funsuite mibig-blast` are forwarded to DIAMOND (or the blastp fallback) and to the database lookup.
 2. **BiG-SCAPE 2 (Gene Cluster Family Clustering)**:
    - Groups candidate BGCs into sytenic GCF families using Pfam domain distance matrices at a default cutoff of $c \le 0.30$.
 
@@ -135,23 +136,31 @@ Consensus clusters are cross-referenced with Starfish mobilome elements:
 
 ---
 
-## 5. MIBiG KnownClusterBlast Synteny Calculation
+## 5. FunSuite MIBiG Synteny Scoring (heuristic)
 
-To prevent misleading 100% similarity scores when a small 2-gene MIBiG entry matches 2 genes of a 20-gene query cluster, FunSuite calculates **bidirectional synteny metrics**:
+Everything in this section is computed by FunSuite (`src/funsuite_bgc_np/mibig_blast.py`), not by antiSMASH. Every hit it produces carries `method: funsuite-heuristic:mibig-synteny` and `funsuite_`-prefixed field names so that no consumer reports it as a KnownClusterBlast similarity. Task T41 replaces these formulas with antiSMASH's published algorithm.
 
-1. **Query Cluster Coverage**:
+To prevent misleading 100% scores when a small 2-gene MIBiG entry matches 2 genes of a 20-gene query cluster, FunSuite calculates **bidirectional gene-overlap metrics**:
+
+1. **Query Cluster Coverage** (`query_coverage`):
    $$\text{Query Coverage} = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}}} \times 100\%$$
-2. **Reference Cluster Coverage**:
+2. **Reference Cluster Coverage** (`reference_coverage`):
    $$\text{Reference Coverage} = \frac{N_{\text{matched MIBiG proteins}}}{N_{\text{total MIBiG proteins}}} \times 100\%$$
-3. **Bidirectional Synteny Similarity**:
-   $$\text{Synteny Similarity} = \frac{N_{\text{matched query genes}}}{\max(N_{\text{total query genes}}, N_{\text{total MIBiG proteins}})} \times 100\%$$
-4. **Jaccard Synteny Index**:
+3. **Bidirectional Synteny Score** (`funsuite_synteny_score`):
+   $$S_{\text{synteny}} = \frac{N_{\text{matched query genes}}}{\max(N_{\text{total query genes}}, N_{\text{total MIBiG proteins}})} \times 100\%$$
+4. **Jaccard Gene Overlap** (`funsuite_jaccard_score`):
    $$J = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}} + N_{\text{total MIBiG proteins}} - N_{\text{matched query genes}}} \times 100\%$$
+5. **Ranking Score** (`funsuite_ranking_score`, orders the hit list; not a percentage):
+   $$R = 10 N_{\text{matched query genes}} + 15 N_{\text{tag matches}} + 0.5\,S_{\text{synteny}} + 0.01\,B_{\text{bitscore}}$$
+
+`N_tag matches` counts matched MIBiG proteins that also appear in column 5 of antiSMASH's `clusters.txt`. That column is the reference entry's **tag** list, not a core-protein list; the earlier `core_proteins` name mislabelled it and the derived count is reported as `funsuite_tag_matches`, never as "core genes matched".
 
 *Example*: If a query cluster of 20 genes matches all 2 genes of a 2-protein MIBiG cluster:
 - Reference coverage: $2 / 2 = 100.0\%$
 - Query coverage: $2 / 20 = 10.0\%$
-- **Synteny Similarity**: $2 / \max(20, 2) = 10.0\%$ (transparent and biologically accurate).
+- **`funsuite_synteny_score`**: $2 / \max(20, 2) = 10.0\%$ (transparent and biologically accurate).
+
+Hits that arrive with an upstream tool's own percentage (antiSMASH KnownClusterBlast via its JSON, or the FunBGCeX `Similarity score` column) keep that value in `similarity` and carry none of the `funsuite_` fields. See [`docs/data_dictionary.md` §5](data_dictionary.md#5-sub-entity-mibighit).
 
 ---
 
@@ -186,7 +195,7 @@ funsuite view results/GCA_014839625.1 --port 9000
 1. **Header Banner & Taxonomy Badge**: Displays sample accession, organism, strain, and taxonomic hierarchy.
 2. **Multi-Track Synteny Canvas**:
    - **Track 1**: Query BGC consensus genes colored by role (biosynthetic, tailoring, transport, regulator) with fitted locus tags.
-   - **Track 2**: Top MIBiG KnownClusterBlast reference cluster showing synteny ribbons between homologous genes with identity percentages.
+   - **Track 2**: Top MIBiG reference cluster showing synteny ribbons between homologous genes with identity percentages.
 3. **Consolidated Gene Table**:
    - Columns: Locus Tag, Role, Coordinates, Product, **KEGG**, **Orthology (EggNOG + BUSCO)**, **GO Terms**, **PFAM**, **InterPro**, **Features & Topology** (Secreted signal peptides, TransMembrane helices, EC, CAZy, COG).
    - Interactive external links to KEGG, UniProt, OrthoDB, AmiGO 2, and InterPro.

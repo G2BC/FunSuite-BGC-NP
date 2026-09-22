@@ -7,7 +7,7 @@ Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
 | `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`) on the BGC's regional GenBank file | BGC-MAC model output; `null` with `--skip-bgc-mac` or when no GenBank file is found |
-| `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 KnownClusterBlast; `null` when the BGC has no MIBiG hit |
+| `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 MIBiG top hit; `null` when the BGC has no MIBiG hit |
 | `funsuite_rule_based_class` | `rule_based_class()`: a string rule over the Step 1 consensus class | `method: funsuite-heuristic:class-rule`; `null` (`not_computed`) outside the rule |
 | `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | none | always `null`; `metadata.provenance.classyfire = not_computed` |
 | `npclassifier_pathway` / `_superclass` / `_class` | none | always `null`; `metadata.provenance.npclassifier = not_computed` |

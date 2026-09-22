@@ -91,11 +91,26 @@ export interface MobilomeContext {
 export interface MibigHit {
   accession: string;
   description: string;
-  similarity: number; // 0 - 100 percentage
+  /**
+   * Percentage reported by the upstream tool that found the hit (antiSMASH
+   * KnownClusterBlast, or the FunBGCeX "Similarity score" column). Absent on hits
+   * scored by FunSuite's own DIAMOND search - read `funsuite_synteny_score` there.
+   */
+  similarity?: number; // 0 - 100 percentage
+  /**
+   * FunSuite bidirectional gene-overlap heuristic, `matched / max(query, reference)`
+   * (`method: funsuite-heuristic:mibig-synteny`). Never an antiSMASH KnownClusterBlast
+   * similarity. Use `mibigHitScore()` from `utils/mibigScore` rather than reading the
+   * two percentage fields directly.
+   */
+  funsuite_synteny_score?: number; // 0 - 100 percentage
   compound?: string;
   query_coverage?: number;
   reference_coverage?: number;
-  jaccard_similarity?: number;
+  /** FunSuite Jaccard gene overlap, part of the same heuristic. */
+  funsuite_jaccard_score?: number;
+  /** FunSuite weighted ranking sum used to order the hit list. Not a percentage. */
+  funsuite_ranking_score?: number;
   matched_genes_count?: number;
   matched_mibig_count?: number;
   total_query_genes?: number;

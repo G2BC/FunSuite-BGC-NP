@@ -1,4 +1,4 @@
-"""Unit tests for antiSMASH-style MIBiG KnownClusterBlast engine."""
+"""Unit tests for the FunSuite MIBiG DIAMOND search and synteny scoring heuristic."""
 
 from __future__ import annotations
 
@@ -13,18 +13,20 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.consolidation.merger import RawBGC
 from funsuite_bgc_np.mibig_blast import (
+    FUNSUITE_MIBIG_METHOD,
     MibigClusterDef,
     annotate_raw_bgcs_with_mibig,
     extract_bgc_cds_proteins,
     find_mibig_database,
     parse_mibig_clusters_txt,
-    score_knownclusterblast_hits,
+    score_mibig_synteny_hits,
 )
 
 
 @pytest.fixture
 def sample_clusters_txt(tmp_path: Path) -> Path:
     clusters_file = tmp_path / "clusters.txt"
+    # Columns: accession, description, cluster_label, type, tags, proteins.
     content = (
         "BGC0000001\tAflatoxin\t1\tPKS\tprotA;protB\tprotA;protB;protC;protD\n"
         "BGC0000002\tPenicillin\t2\tNRP\tprotP1\tprotP1;protP2;protP3\n"
@@ -34,7 +36,7 @@ def sample_clusters_txt(tmp_path: Path) -> Path:
 
 
 class TestMibigBlast:
-    """Test MIBiG KnownClusterBlast database parsing and scoring."""
+    """Test MIBiG database parsing and the FunSuite synteny scoring heuristic."""
 
     def test_parse_mibig_clusters_txt(self, sample_clusters_txt: Path):
         clusters = parse_mibig_clusters_txt(sample_clusters_txt)
@@ -42,13 +44,14 @@ class TestMibigBlast:
         c1 = clusters["BGC0000001"]
         assert c1.description == "Aflatoxin"
         assert c1.cluster_type == "PKS"
-        assert c1.core_proteins == ["protA", "protB"]
+        # Column 5 is antiSMASH's tag list, not a core-protein list.
+        assert c1.tags == ["protA", "protB"]
         assert c1.all_proteins == ["protA", "protB", "protC", "protD"]
 
         assert "BGC0000002" in clusters
         c2 = clusters["BGC0000002"]
         assert c2.description == "Penicillin"
-        assert c2.core_proteins == ["protP1"]
+        assert c2.tags == ["protP1"]
 
     def test_find_mibig_database_real_or_missing(self):
         try:
@@ -88,7 +91,7 @@ class TestMibigBlast:
         assert prots2[0][0] == "antismash_region01___GENE_001"
         assert prots2[0][1] == "MAIVMGRKKKKLLLL"
 
-    def test_score_knownclusterblast_hits(self, sample_clusters_txt: Path):
+    def test_score_mibig_synteny_hits(self, sample_clusters_txt: Path):
         clusters = parse_mibig_clusters_txt(sample_clusters_txt)
 
         # Mock diamond hits
@@ -119,7 +122,7 @@ class TestMibigBlast:
             },
         ]
 
-        scored = score_knownclusterblast_hits(mock_hits, clusters)
+        scored = score_mibig_synteny_hits(mock_hits, clusters)
         assert "BGC_A" in scored
         hits_a = scored["BGC_A"]
         assert len(hits_a) > 0
@@ -128,14 +131,20 @@ class TestMibigBlast:
         assert top_a["description"] == "Aflatoxin"
         assert top_a["matched_genes_count"] == 2
         # Matched 2 of 4 proteins = 50%
-        assert top_a["similarity"] == 50.0
+        assert top_a["funsuite_synteny_score"] == 50.0
         assert top_a["bitscore"] == 830.0
+        # Every scored hit declares the FunSuite heuristic, never an upstream label.
+        assert top_a["method"] == FUNSUITE_MIBIG_METHOD
+        assert "similarity" not in top_a
+        assert "jaccard_similarity" not in top_a
+        assert "score" not in top_a
+        assert "funsuite_ranking_score" in top_a
 
         assert "BGC_B" in scored
         hits_b = scored["BGC_B"]
         top_b = hits_b[0]
         assert top_b["accession"] == "BGC0000002"
-        assert top_b["similarity"] == round((1 / 3) * 100, 1)
+        assert top_b["funsuite_synteny_score"] == round((1 / 3) * 100, 1)
 
     def test_bidirectional_synteny_prevents_false_100_percent(self):
         """Verify that a 20-gene query cluster matching only 2 genes of a 2-gene MIBiG cluster
@@ -148,7 +157,7 @@ class TestMibigBlast:
                 description="Small pathway",
                 cluster_number="9999",
                 cluster_type="PKS",
-                core_proteins=["m_prot1"],
+                tags=["m_prot1"],
                 all_proteins=["m_prot1", "m_prot2"],
             )
         }
@@ -171,7 +180,7 @@ class TestMibigBlast:
             },
         ]
         # Query cluster has 20 genes
-        scored = score_knownclusterblast_hits(
+        scored = score_mibig_synteny_hits(
             mock_hits, clusters, query_gene_counts={"BGC_20G": 20}
         )
         assert "BGC_20G" in scored
@@ -183,8 +192,8 @@ class TestMibigBlast:
         assert top["reference_coverage"] == 100.0
         # Query coverage is 2/20 = 10%
         assert top["query_coverage"] == 10.0
-        # Bidirectional synteny similarity is 2/max(20, 2) = 10% (NOT 100%!)
-        assert top["similarity"] == 10.0
+        # Bidirectional synteny score is 2/max(20, 2) = 10% (NOT 100%!)
+        assert top["funsuite_synteny_score"] == 10.0
         # Check pairwise synteny genes
         assert len(top["synteny_genes"]) == 2
         assert top["synteny_genes"][0]["source_locus"] in ("gene1", "gene2")
@@ -235,9 +244,53 @@ class TestMibigBlast:
         assert raw_bgc.mibig_top_hit is not None
         assert raw_bgc.mibig_top_hit["accession"] == "BGC0000001"
         assert raw_bgc.mibig_top_hit["description"] == "Aflatoxin"
+        assert raw_bgc.mibig_top_hit["method"] == FUNSUITE_MIBIG_METHOD
+        assert "funsuite_synteny_score" in raw_bgc.mibig_top_hit
+        assert "similarity" not in raw_bgc.mibig_top_hit
 
         tsv_file = out_dir / "sample_test_mibig_blast.tsv"
         json_file = out_dir / "sample_test_mibig_blast.json"
         assert tsv_file.is_file()
         assert json_file.is_file()
+
+        header = tsv_file.read_text(encoding="utf-8").splitlines()[0].split("\t")
+        assert "funsuite_synteny_score" in header
+        assert "similarity_percent" not in header
+        assert "method" in header
+
+    @patch("funsuite_bgc_np.mibig_blast.find_mibig_database")
+    @patch("funsuite_bgc_np.mibig_blast.run_diamond_search")
+    def test_annotate_forwards_evalue_and_threads(
+        self, mock_search, mock_find_db, tmp_path: Path, sample_clusters_txt: Path
+    ):
+        """``--evalue`` / ``--cpus`` must reach DIAMOND, not be silently dropped."""
+        mock_find_db.return_value = (
+            tmp_path / "proteins.dmnd",
+            tmp_path / "proteins.fasta",
+            sample_clusters_txt,
+        )
+        mock_search.return_value = []
+
+        raw_bgc = RawBGC(
+            tool_name="antismash",
+            original_id="region01",
+            scaffold="scaffold_1",
+            start=1000,
+            end=5000,
+            raw_class="PKS",
+            gene_annotations={
+                "GENE_001": {"translation": "MTESTPROTEINSEQUENCELONG12345"}
+            },
+        )
+
+        annotate_raw_bgcs_with_mibig(
+            raw_bgcs=[raw_bgc],
+            custom_db_dir=tmp_path,
+            evalue=1e-12,
+            threads=9,
+        )
+
+        assert mock_find_db.call_args.args[0] == tmp_path
+        assert mock_search.call_args.kwargs["evalue"] == 1e-12
+        assert mock_search.call_args.kwargs["threads"] == 9
 

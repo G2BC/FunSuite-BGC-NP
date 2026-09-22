@@ -2,6 +2,7 @@ import React from 'react';
 import { Layers, CheckCircle2, Sparkles, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
+import { mibigHitScore } from '../../utils/mibigScore';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
@@ -27,9 +28,9 @@ export const KpiBanner: React.FC = () => {
   const starshipCount = bgcs.filter((b) => b.mobilome && b.mobilome.is_starship_linked).length;
   const starshipPct = totalBgcs > 0 ? ((starshipCount / totalBgcs) * 100).toFixed(1) : '0.0';
 
-  // Novelty rate: similarity <= 10% or no MIBiG match
+  // Novelty rate: MIBiG hit score <= 15% or no MIBiG match
   const novelCount = bgcs.filter(
-    (b) => !b.mibig_top_hit || (b.mibig_top_hit.similarity || 0) <= 15
+    (b) => !b.mibig_top_hit || (mibigHitScore(b.mibig_top_hit) ?? 0) <= 15
   ).length;
   const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
   const gcfCount = new Set(

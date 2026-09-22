@@ -23,6 +23,21 @@ from .ontology import (
 from .parsers.base import RawBGC, RawStarship
 
 
+def mibig_hit_score(hit: dict[str, Any]) -> float:
+    """Return the comparable score of a ``MibigHit`` record, whatever produced it.
+
+    ``funsuite_synteny_score`` is FunSuite's own gene-overlap heuristic
+    (``mibig_blast.py``, ``method: funsuite-heuristic:mibig-synteny``); ``similarity``
+    is antiSMASH's KnownClusterBlast value read from its own JSON. The two are not the
+    same quantity and are never mixed inside one record, so the first present wins.
+    """
+    for key in ("funsuite_synteny_score", "similarity"):
+        value = hit.get(key)
+        if value is not None:
+            return float(value)
+    return 0.0
+
+
 class ConsensusMerger:
     """FunSuite sweeping window consensus merger with zero data loss."""
 
@@ -116,15 +131,17 @@ class ConsensusMerger:
         # Lossless tool predictions (Zero Data Loss)
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
 
-        # Check top MIBiG hit across predictions (favoring highest similarity/bitscore)
+        # Check top MIBiG hit across predictions (favouring highest score/bitscore).
+        # ``funsuite_synteny_score`` is the FunSuite heuristic (mibig_blast.py);
+        # ``similarity`` is antiSMASH's own KnownClusterBlast value parsed from its JSON.
         top_mibig: dict[str, Any] | None = None
         for p in predictions:
             if p.mibig_top_hit:
                 if top_mibig is None:
                     top_mibig = p.mibig_top_hit
                 else:
-                    cur_sim = top_mibig.get("similarity") or 0.0
-                    new_sim = p.mibig_top_hit.get("similarity") or 0.0
+                    cur_sim = mibig_hit_score(top_mibig)
+                    new_sim = mibig_hit_score(p.mibig_top_hit)
                     cur_bit = top_mibig.get("bitscore") or 0.0
                     new_bit = p.mibig_top_hit.get("bitscore") or 0.0
                     if (new_sim, new_bit) > (cur_sim, cur_bit):

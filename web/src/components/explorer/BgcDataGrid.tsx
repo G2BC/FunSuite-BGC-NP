@@ -10,6 +10,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { StarshipBadge } from '../common/StarshipBadge';
 import { formatBp } from '../../utils/coordinateMath';
+import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface BgcDataGridProps {
@@ -67,7 +68,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               </tr>
             ) : (
               paginatedBgcs.map((bgc) => {
-                const sim = bgc.mibig_top_hit?.similarity || 0;
+                const sim = mibigHitScore(bgc.mibig_top_hit) ?? 0;
                 const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
                 const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
 
@@ -193,7 +194,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       {bgc.mibig_top_hit ? (
                         <div
                           className="inline-flex items-center gap-2 cursor-help"
-                          title={`${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}%`}
+                          title={`${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}% ${mibigHitScoreLabel(bgc.mibig_top_hit)}`}
                         >
                           <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
                             <div

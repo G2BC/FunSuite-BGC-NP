@@ -54,7 +54,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T20 | TOUCAN: delete local models; relabel or disable (decision 1) | 2 | M | T01,T02 | C1.2 | done (t20-pfamwin-relabel) | [T20-toucan-delete-local-models-relabel-or-disable.md](tasks/T20-toucan-delete-local-models-relabel-or-disable.md) |
 | T21 | Citations and claims (DOIs, README/About/Help/Discovery, docs) | 2 | M | — | C4.2 | done (t21-citations-and-claims) | [T21-citations-and-claims.md](tasks/T21-citations-and-claims.md) |
 | T22 | RiPP engine: relabel as hypothesis; fix Pfam IDs/cyclisation | 2 | M | T01 | C3.5 | in-progress (t22-ripp-hypothesis) | [T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md](tasks/T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md) |
-| T23 | KnownClusterBlast: relabel invented metrics; wire CLI args | 2 | S | T01 | C3.2 | todo | [T23-knownclusterblast-relabel-invented-metrics-wire.md](tasks/T23-knownclusterblast-relabel-invented-metrics-wire.md) |
+| T23 | KnownClusterBlast: relabel invented metrics; wire CLI args | 2 | S | T01 | C3.2 | in-progress (t23-mibig-relabel) | [T23-knownclusterblast-relabel-invented-metrics-wire.md](tasks/T23-knownclusterblast-relabel-invented-metrics-wire.md) |
 | T30 | starfish wrapper (env/container, preflight, subcommand chain) | 3 | L | T02,T04,T06,T17 | C1.1 | todo | [T30-starfish-wrapper.md](tasks/T30-starfish-wrapper.md) |
 | T31 | starfish parser + real fixture + tests | 3 | M | T30 | C1.1 | todo | [T31-starfish-parser-real-fixture-tests.md](tasks/T31-starfish-parser-real-fixture-tests.md) |
 | T32 | CASSIS env + wrapper (`cassis.pl` per anchor) | 3 | L | T02,T04,T18 | C1.3 | todo | [T32-cassis-env-wrapper.md](tasks/T32-cassis-env-wrapper.md) |
