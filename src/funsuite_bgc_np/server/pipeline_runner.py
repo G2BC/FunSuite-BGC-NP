@@ -21,6 +21,7 @@ except Exception:
 from ..base import extract_sample_name
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
+from ..setup_tools import ensure_tool_ready, required_tools_for_step
 from ..step2_structure_predictor import Step2StructurePredictor
 from ..step3_chemical_classifier import Step3ChemicalClassifier
 from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
@@ -250,6 +251,26 @@ def enrich_consolidated_json(
     consolidated_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def _preflight(
+    job_manager: JobManager,
+    job_id: str,
+    reporter: PipelineReporter,
+    step: int,
+    tools: list[str],
+) -> None:
+    """Verify every tool a step will call before it starts; a failure fails the job.
+
+    No downloads happen here: ``ensure_tool_ready`` raises ``RuntimeError`` with the
+    ``funsuite setup`` instruction, which the worker records via ``fail_job``.
+    """
+    job_manager.append_log(
+        job_id,
+        f"Pre-flight verification (Step {step}/4): {', '.join(tools) if tools else 'no external tools'}",
+    )
+    for tool in tools:
+        ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+
+
 def run_pipeline_worker(
     job_id: str,
     sample_name: str,
@@ -289,15 +310,24 @@ def run_pipeline_worker(
 
         reporter.complete_initialization()
 
-        # Mark active mining tools as running
         mining_candidates = {"antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
-        for t_id in tool_list:
-            if t_id in mining_candidates:
-                job_manager.update_tool_status(job_id, t_id, "running")
-
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
+
+        # Pre-flight: every Step 1 tool this job will call, before anything is marked running.
+        step1_required = [*mining_tools_list, "consolidate"]
+        if not skip_mibig_blast:
+            step1_required.append("mibig_blast")
+        if not skip_bigscape:
+            step1_required.append("bigscape")
+        if not skip_corefinder:
+            step1_required.append("corefinder")
+        _preflight(job_manager, job_id, reporter, 1, step1_required)
+
+        # Mark active mining tools as running
+        for t_id in mining_tools_list:
+            job_manager.update_tool_status(job_id, t_id, "running")
 
         # Execute Step 1 discovery & consolidation
         discover_bgcs(
@@ -387,6 +417,8 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
+        _preflight(job_manager, job_id, reporter, 2, required_tools_for_step(2))
+
         step2_out = sample_out_dir / "structures" / "step2_predictions.json"
         step2_tsv = sample_out_dir / "structures" / "maspr_predictions.tsv"
         step2_svg = sample_out_dir / "structures" / "raichu"
@@ -432,6 +464,8 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 3: CHEMICAL CLASSIFICATION & TAXONOMY")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
+        _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3))
+
         step3_out = sample_out_dir / "classification" / "step3_chemical_classifications.json"
         step3_tsv = sample_out_dir / "classification" / "chemical_classification.tsv"
 
@@ -465,6 +499,8 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
         job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & ADMET PREDICTION")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
+
+        _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4))
 
         step4_out = sample_out_dir / "bioactivity" / "step4_bioactivity_properties.json"
         step4_tsv = sample_out_dir / "bioactivity" / "step4_bioactivity.tsv"

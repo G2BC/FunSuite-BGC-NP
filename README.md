@@ -227,6 +227,25 @@ You can also audit installation health at any time without downloading:
 funsuite setup --check-only
 ```
 
+#### Readiness gates (what "ready" means)
+
+`funsuite setup --check-only`, every `funsuite <tool>` / `funsuite structure|classify|bioactivity` command, the web runner (before each of the four steps) and the Snakemake `onstart` pre-flight all share one gate, `check_tool_health`. A tool is ready **only when its real binaries, Python packages and model weights are present**; nothing is downloaded at run time, and a missing item aborts with a message pointing back to `funsuite setup`:
+
+| Tool / step name | Ready only when |
+|---|---|
+| `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
+| `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
+| `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
+| `maspr` | `torch` + `fair-esm` packages, `esm2_t30_150M_UR50D.pt` **with** its `-contact-regression.pt` head, reference TSV |
+| `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
+| `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
+| `structure` (Step 2) | `maspr` + `raichu` + `bgc_mac_map` (ensemble engine) |
+| `classify` (Step 3) | `bgc_mac_map` |
+| `bioactivity` (Step 4) | `pikachu-chem` package |
+| `consolidate` | `biopython`, `pydantic` packages |
+
+Two further rules apply: an unknown name in a `config/config.yaml` `tools:` list aborts the pre-flight instead of being skipped, and a Step 1 tool module that fails to import is recorded as `tool_unavailable`, so `funsuite mine --tools all` (and the web runner) refuse to run a silently shorter tool list.
+
 ### Isolated Tool Environments (Optional)
 
 For maximum isolation and independence when upgrading tools:
@@ -688,7 +707,7 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 - **Scanning Engine**: In-memory PyHMMER profile HMM search against `PF05141.hmm` at user-configurable E-value threshold (default: `1e-4`).
 - **Cluster Boundary Prediction**:
   - *CASSIS promoter motif co-occurrence*: Extracts 1,000 bp upstream promoter regions and identifies shared regulatory cis-elements using MEME (`anr`, 6–12 nt width) and FIMO island boundaries (`gap-length <= 2`).
-  - *Syntenic distance fallback*: If MEME/FIMO are not available or produce 0 motif islands, cluster boundaries are predicted using an intergenic distance heuristic calibrated to fungal BGC architectures (max gap: 8 kb, max flanking: 6 genes).
+  - *Syntenic distance fallback (legacy heuristic, slated for removal)*: if MEME/FIMO produce 0 motif islands, cluster boundaries are predicted using an intergenic distance heuristic calibrated to fungal BGC architectures (max gap: 8 kb, max flanking: 6 genes). MEME and FIMO themselves are **required**: `funsuite icsbgc` and the workflow pre-flight fail when they are missing.
 - **Standardized Export**: Generates BiG-SCAPE and clinker-compatible GenBank files with `/gene_kind="biosynthetic"` and `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` qualifiers.
 - **Key Options**:
   - `--evalue`: E-value threshold for `PF05141` anchor detection (default: `1e-4`).
@@ -734,7 +753,7 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
   - Evaluates minimal domain requirements (e.g. KS + AT + PP for PKS, A + C + PP for NRPS, Prenyltransferase for DMATS) in-memory with PyHMMER in <2 seconds.
 - **CASSIS (Cluster Assignment by Islands of Sites)**:
   - Evaluates -1000/+50 bp promoter sequences around detected anchor genes respecting contig boundaries and intergenic distances.
-  - Identifies shared transcription factor binding site (TFBS) motifs via MEME and FIMO (or de novo k-mer consensus when external binaries are not installed).
+  - Identifies shared transcription factor binding site (TFBS) motifs via MEME and FIMO. Both binaries are **required**: `funsuite cassis` / `funsuite smips` and the workflow pre-flight fail when they are missing (the de novo k-mer consensus in the code is a legacy heuristic slated for removal).
   - Delimits cluster boundaries using an island-gap heuristic (maximum 2 consecutive promoters without motif hits).
 - **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) or FASTA (`.fna`, `.fasta`) + GFF3 (`.gff3`, `.gff`) pair.
 - **BiG-SCAPE Compatibility**: Exports standardized `.gbk` files annotated with `/gene_kind="biosynthetic"` and `/gene_functions` qualifiers, fully compatible with BiG-SCAPE and clinker.

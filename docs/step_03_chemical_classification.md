@@ -150,6 +150,8 @@ Standardized 14-column tab-delimited file:
 
 ## 5. Command-Line Execution Reference
 
+**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: checkpoints, ESM-2 650M weights, packages) before any work and aborts with a `funsuite setup` instruction if they are missing; nothing is downloaded at run time. The web runner and the Snakemake `classify` pre-flight apply the same gate.
+
 Step 3 is executed via the unified `funsuite` CLI entry point:
 
 ```bash

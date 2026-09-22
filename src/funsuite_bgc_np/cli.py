@@ -42,7 +42,12 @@ from .mining import discover_bgcs, prepare_antismash
 from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
 from .server import run_server
-from .setup_tools import bootstrap_bigscape, ensure_tool_ready, setup_all_tools
+from .setup_tools import (
+    bootstrap_bigscape,
+    ensure_tool_ready,
+    required_tools_for_step,
+    setup_all_tools,
+)
 from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
 from .step2_structure_predictor import Step2StructurePredictor
 from .step3_chemical_classifier import Step3ChemicalClassifier
@@ -1682,6 +1687,15 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         reporter = PipelineReporter(args.log_dir)
+        engine = getattr(args, "engine", "ensemble")
+        skip_raichu = getattr(args, "skip_raichu", False)
+        skip_bgc_map = getattr(args, "skip_bgc_map", False)
+        # Pre-flight: every engine this run will call is verified before any work starts
+        # (no downloads during initialization).
+        for tool in required_tools_for_step(
+            2, engine=engine, skip_raichu=skip_raichu, skip_bgc_map=skip_bgc_map
+        ):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A: MASPR & RAIChU)")
         reporter.progress(
@@ -1689,7 +1703,6 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        skip_raichu = getattr(args, "skip_raichu", False)
         svg_dir = getattr(args, "svg_dir", None)
 
         predictor = Step2StructurePredictor()
@@ -1698,11 +1711,11 @@ def main(argv: list[str] | None = None) -> int:
             output_path=out_p,
             maspr_file=maspr_p,
             output_tsv_path=tsv_p,
-            engine=getattr(args, "engine", "ensemble"),
+            engine=engine,
             antismash_dir=getattr(args, "antismash_dir", None),
             output_svg_dir=svg_dir,
             skip_raichu=skip_raichu,
-            skip_bgc_map=getattr(args, "skip_bgc_map", False),
+            skip_bgc_map=skip_bgc_map,
             skip_ripp=getattr(args, "skip_ripp", False),
         )
 
@@ -1744,6 +1757,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"Input path does not exist: {in_p}")
 
         reporter = PipelineReporter(args.log_dir)
+        skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
+        # Pre-flight: BGC-MAC assets are verified before any work starts (no downloads at runtime).
+        for tool in required_tools_for_step(3, skip_bgc_mac=skip_bgc_mac):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         log = reporter.start_tool(3, 1, 1, "Chemical Classification (ClassyFire / NPClassifier)")
         reporter.progress(
@@ -1757,7 +1774,7 @@ def main(argv: list[str] | None = None) -> int:
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
             output_tsv=Path(args.output_tsv).expanduser().resolve() if getattr(args, "output_tsv", None) else None,
             log_file=log,
-            skip_bgc_mac=getattr(args, "skip_bgc_mac", False),
+            skip_bgc_mac=skip_bgc_mac,
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
@@ -1793,6 +1810,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"Input path does not exist: {in_p}")
 
         reporter = PipelineReporter(args.log_dir)
+        # Pre-flight: the chemoinformatics stack is verified before any work starts.
+        for tool in required_tools_for_step(4):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         log = reporter.start_tool(4, 1, 1, "Bioactivity and Properties Prediction")
         reporter.progress(

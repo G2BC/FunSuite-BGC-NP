@@ -137,7 +137,7 @@ Step 2 integrates both native deep-learning prediction and antiSMASH heuristic h
 
 ### 4.2 Native MASPR Deep-Learning Engine (`MasprDeepLearningEngine`)
 1. Embedded benchmark library: Curated from MASPR's 894 reference A-domains (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`) covering 40 distinct amino acid substrate classes.
-2. Local ESM-2 Model Execution: Uses the locally installed `esm2_t30_150M_UR50D` transformer checkpoint (`~/.cache/torch/hub/checkpoints/esm2_t30_150M_UR50D.pt`), fully pre-downloaded during installation with zero runtime network requests.
+2. Local ESM-2 Model Execution: Uses the locally installed `esm2_t30_150M_UR50D` transformer checkpoint (`~/.cache/torch/hub/checkpoints/esm2_t30_150M_UR50D.pt`) together with its `esm2_t30_150M_UR50D-contact-regression.pt` head, which fair-esm's local loader requires. `funsuite setup` (`bootstrap_maspr`) downloads both from the fair-esm release server during installation; at run time they are only verified (`check_tool_health("maspr")`), never fetched.
 3. Specificity Classification: Computes signature similarity and ESM-2 sequence embeddings to assign high-confidence substrate calls when antiSMASH predictions are unassigned or discordant.
 
 ### 4.3 RAIChU Chemoinformatics & Structure Synthesis Engine (`RaichuRunner`)
@@ -182,6 +182,8 @@ Fungal Ribosomally synthesized and Post-translationally modified Peptides (RiPPs
 ---
 
 ## 5. Command-Line Execution Reference
+
+**Pre-flight.** Before any work, `funsuite structure` verifies every engine the run will call and aborts with a `funsuite setup` instruction if one is not ready (no downloads at run time): `maspr` (ESM-2 checkpoint pair, `torch`, `fair-esm`) for `--engine ensemble|maspr`, `raichu` (packages) for `--engine ensemble|raichu` unless `--skip-raichu`, and `bgc_mac_map` (BGC-MAP checkpoints, ESM-2 650M weights) unless `--skip-bgc-map`. The web runner applies the same gate with the ensemble defaults; the Snakemake pre-flight checks the composite `structure` entry (all three).
 
 FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
 

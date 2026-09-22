@@ -73,18 +73,24 @@ rule all:
 
 onstart:
     shell("mkdir -p results logs tmp")
+    # Pre-flight verification only: no downloads here (AGENTS.md Mandatory Rule).
+    # A missing package, binary or model weight aborts the run with a diagnostic;
+    # an unimportable funsuite package is itself a pre-flight failure, never skipped.
     try:
         from funsuite_bgc_np.setup_tools import preflight_check_tools
-
-        preflight_check_tools(
-            tools={
-                "step1": STEP1_TOOLS,
-                "step2": STEP2_TOOLS,
-                "step3": STEP3_TOOLS,
-                "step4": STEP4_TOOLS,
-            },
-            auto_download=False,
-        )
-    except ImportError:
-        pass
+    except ImportError as exc:
+        raise RuntimeError(
+            "FunSuite pre-flight cannot run: the 'funsuite_bgc_np' package is not importable "
+            f"in this environment ({exc}). Activate the funsuite-bgc-np environment and run "
+            "'funsuite setup' before starting the workflow."
+        ) from exc
+    preflight_check_tools(
+        tools={
+            "step1": STEP1_TOOLS,
+            "step2": STEP2_TOOLS,
+            "step3": STEP3_TOOLS,
+            "step4": STEP4_TOOLS,
+        },
+        auto_download=False,
+    )
 

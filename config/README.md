@@ -19,6 +19,8 @@ Defines active tools to run across the four pipeline stages:
 - **`step3`**: Chemotaxonomy classification (`classify`).
 - **`step4`**: Bioactivity and ADMET scoring (`bioactivity`).
 
+Every name in these lists is verified by the Snakemake `onstart` pre-flight (`preflight_check_tools`) before any job runs. Step names expand to the real tools they call (`structure` → MASPR + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem`, `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded at this stage: run `funsuite setup` first.
+
 ### `step2.engine`
 Chemical structure prediction strategy:
 - `ensemble`: Combines MASPR, RAIChU enzymatic assembly, and rule-based prediction.
