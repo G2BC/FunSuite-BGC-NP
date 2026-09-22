@@ -56,8 +56,8 @@ class JobPipelineReporter(PipelineReporter):
             return "starfish"
         if "ics" in n or "isc" in n or "isocyanide" in n:
             return "icsbgc"
-        if "combgc" in n or "consolidation" in n:
-            return "combgc"
+        if "consensus" in n or "consolidation" in n:
+            return "consensus"
         if "bigscape" in n:
             return "bigscape"
         if "maspr" in n or "raichu" in n or "structure" in n:
@@ -405,7 +405,7 @@ def run_pipeline_worker(
             )
 
         job_manager.update_tool_status(
-            job_id, "combgc", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)
+            job_id, "consensus", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)
         )
         reporter.complete_step(1)
 

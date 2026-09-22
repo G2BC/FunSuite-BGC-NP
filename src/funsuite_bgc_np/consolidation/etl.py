@@ -223,7 +223,7 @@ class ConsolidationEngine:
                 if reporter:
                     reporter.warning(f"BiG-SCAPE clustering encountered error: {err}")
 
-        # 3. Transform & Merge: comBGC consensus algorithm
+        # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep)
         consolidated = self.merger.merge(
             raw_bgcs=raw_bgcs,
             starships=starships,

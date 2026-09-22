@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Standalone reproducible ETL script for Step 1 BGC Consensus Consolidation.
 
-Executes the comBGC sweeping-window consensus merger across multi-tool outputs
+Executes the FunSuite sweeping-window consensus merger across multi-tool outputs
 (antiSMASH, f-BGM, Starfish, CoreFinder, TOUCAN, FunBGCeX, CASSIS, SMIPS, ICSBGC)
 and generates standardized JSON, GenBank, TSV, and GFF3 outputs for FungiBGC-View.
 """
@@ -46,7 +46,7 @@ def main() -> int:
         "--min-overlap-bp",
         type=int,
         default=1,
-        help="Minimum base-pair overlap for comBGC interval window merging (default: 1)",
+        help="Minimum base-pair overlap for consensus interval window merging (default: 1)",
     )
     parser.add_argument(
         "--starship-cutoff",

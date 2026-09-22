@@ -461,7 +461,7 @@ class TestParsers:
 
 
 class TestConsensusMerger:
-    """Test comBGC-style interval window consensus and agreement scoring."""
+    """Test the FunSuite interval window consensus and agreement scoring."""
 
     def test_merge_agreement_tiers(self):
         merger = ConsensusMerger(min_overlap_bp=1)
@@ -479,6 +479,7 @@ class TestConsensusMerger:
         ]
         merged = merger.merge(raw_bgcs)
         assert len(merged) == 3
+        assert all(m.method == "funsuite-heuristic:consensus-sweep" for m in merged)
 
         tiers = {m.max_start: m.consensus_tier for m in merged}
         assert tiers[1000] == "High"

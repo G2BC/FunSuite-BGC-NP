@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class ConsensusMiningStrategy(MiningStrategy):
-    """Consensus mining strategy coordinating multi-tool mining with comBGC consolidation."""
+    """Consensus mining strategy coordinating multi-tool mining with FunSuite consensus consolidation."""
 
     name: str = "consensus"
 

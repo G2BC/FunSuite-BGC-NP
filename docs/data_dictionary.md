@@ -69,7 +69,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, MIBiG-hit class and FunSuite rule-based class. The ClassyFire/NPClassifier slots are `null` (`not_computed`) until their service adapters exist. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself (the consensus/merge procedure that produced it). |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself: always `funsuite-heuristic:consensus-sweep`, written by the FunSuite Consensus Merger (`consolidation/merger.py`); no upstream consolidation tool runs. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
 ---
@@ -376,7 +376,7 @@ Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every exec
 
 ## 10. Step 1 Consensus Scoring Methodology
 
-### A. comBGC Sweeping Window Clustering
+### A. FunSuite Sweeping Window Clustering (`method: funsuite-heuristic:consensus-sweep`)
 1. **Grouping**: Predictions are partitioned by scaffold.
 2. **Sorting**: Intervals on each scaffold are sorted ascendingly by start position ($O(N \log N)$).
 3. **Linear Sweep**: An active cluster component is maintained with a running maximum end coordinate $curr\_max\_end$.

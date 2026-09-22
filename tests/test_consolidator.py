@@ -1,14 +1,16 @@
-"""Unit and integration tests for Step 1 BGC Consolidator and comBGC Consensus Engine.
+"""Unit and integration tests for the Step 1 FunSuite Consensus Merger.
 
 Tests:
 1. Parser Resilience: Mocked, empty (0-byte), corrupted, and truncated inputs across all 9 tools;
    exact-name parser lookup (`find_parser_for_tool`).
-2. comBGC Sweeping Window Logic: Overlapping, nested, disjoint, adjacent, and identical interval scenarios.
+2. Sweeping Window Logic: Overlapping, nested, disjoint, adjacent, and identical interval scenarios.
 3. Boundary Span Calculation: Verified max_start = min(starts) and max_end = max(ends).
 4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
    including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
 5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold.
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
+7. Merger Provenance: every consolidated record carries ``method = funsuite-heuristic:consensus-sweep``
+   and keeps every raw prediction (Zero Data Loss).
 """
 
 from __future__ import annotations
@@ -20,12 +22,13 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.consolidation.consolidator import (
-    Consolidator,
+    CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     compute_consensus_tier,
     link_starship_elements,
-    sweep_combgc_windows,
+    sweep_consensus_windows,
 )
+from funsuite_bgc_np.consolidation.merger import ConsensusMerger
 from funsuite_bgc_np.consolidation.models import (
     ConsolidatedBGC,
     GeneFeature,
@@ -224,7 +227,7 @@ class TestParserLookup:
 
     @pytest.mark.parametrize(
         "name",
-        ["antismash", "smash", "star", "fish", "starfish2", "BGM", "core", "", "   ", "combgc"],
+        ["antismash", "smash", "star", "fish", "starfish2", "BGM", "core", "", "   ", "consensus"],
     )
     def test_partial_or_unknown_names_raise(self, name):
         with pytest.raises(KeyError, match="Unknown Step 1 tool"):
@@ -239,11 +242,11 @@ class TestParserLookup:
 
 
 # =============================================================================
-# 2. comBGC SWEEPING WINDOW CONSENSUS LOGIC TESTS
+# 2. SWEEPING WINDOW CONSENSUS LOGIC TESTS
 # =============================================================================
 
 
-class TestComBgcSweepingLogic:
+class TestConsensusSweepingLogic:
     """Rigorous tests for interval sweeping window clustering."""
 
     def test_overlapping_clusters_merge(self):
@@ -265,7 +268,7 @@ class TestComBgcSweepingLogic:
             raw_class="PKS",
         )
 
-        components = sweep_combgc_windows([p1, p2], min_overlap_bp=1)
+        components = sweep_consensus_windows([p1, p2], min_overlap_bp=1)
         assert len(components) == 1
         assert len(components[0]) == 2
 
@@ -300,7 +303,7 @@ class TestComBgcSweepingLogic:
             raw_class="NRPS",
         )
 
-        components = sweep_combgc_windows([outer, inner, trailing], min_overlap_bp=1)
+        components = sweep_consensus_windows([outer, inner, trailing], min_overlap_bp=1)
         assert len(components) == 1
         assert len(components[0]) == 3
 
@@ -327,7 +330,7 @@ class TestComBgcSweepingLogic:
             raw_class="PKS",
         )
 
-        components = sweep_combgc_windows([c1, c2], min_overlap_bp=1)
+        components = sweep_consensus_windows([c1, c2], min_overlap_bp=1)
         assert len(components) == 2
         assert len(components[0]) == 1
         assert len(components[1]) == 1
@@ -346,13 +349,13 @@ class TestComBgcSweepingLogic:
         p2 = RawBGC(
             tool_name="toolB", original_id="b", scaffold="chr1", start=5000, end=9000, raw_class="Other"
         )
-        assert sweep_combgc_windows([p1, p2], min_overlap_bp=1) == [[p1, p2]]
+        assert sweep_consensus_windows([p1, p2], min_overlap_bp=1) == [[p1, p2]]
 
         # Separated by 1 bp (end=5000, start=5001)
         p3 = RawBGC(
             tool_name="toolC", original_id="c", scaffold="chr1", start=5001, end=9000, raw_class="Other"
         )
-        comps = sweep_combgc_windows([p1, p3], min_overlap_bp=1)
+        comps = sweep_consensus_windows([p1, p3], min_overlap_bp=1)
         assert len(comps) == 2
 
     def test_identical_coordinates_multiple_tools(self):
@@ -370,7 +373,7 @@ class TestComBgcSweepingLogic:
             for t in tools
         ]
 
-        components = sweep_combgc_windows(preds, min_overlap_bp=1)
+        components = sweep_consensus_windows(preds, min_overlap_bp=1)
         assert len(components) == 1
         assert len(components[0]) == 4
 
@@ -383,7 +386,7 @@ class TestComBgcSweepingLogic:
         p_first = RawBGC(tool_name="T2", original_id="1", scaffold="s1", start=1000, end=10000, raw_class="B")
         p_mid = RawBGC(tool_name="T3", original_id="2", scaffold="s1", start=8000, end=15000, raw_class="B")
 
-        comps = sweep_combgc_windows([p_last, p_first, p_mid], min_overlap_bp=1)
+        comps = sweep_consensus_windows([p_last, p_first, p_mid], min_overlap_bp=1)
         assert len(comps) == 2
         # First component merges p_first and p_mid
         assert len(comps[0]) == 2
@@ -605,7 +608,7 @@ class TestAlgorithmicComplexity:
             )
 
         t0 = time.perf_counter()
-        components = sweep_combgc_windows(intervals, min_overlap_bp=1)
+        components = sweep_consensus_windows(intervals, min_overlap_bp=1)
         elapsed = time.perf_counter() - t0
 
         assert elapsed < 0.1, f"Sweeping 1,000 intervals took {elapsed:.4f}s (expected < 0.1s)"
@@ -618,15 +621,18 @@ class TestAlgorithmicComplexity:
 
 
 # =============================================================================
-# 6. CONSOLIDATOR FACADE & LOSSLESS PROVENANCE
+# 6. CONSENSUS MERGER: PROVENANCE & LOSSLESS EVIDENCE
 # =============================================================================
 
 
-class TestConsolidatorFacade:
-    """Test the complete Consolidator class facade."""
+class TestConsensusMergerProvenance:
+    """The FunSuite Consensus Merger labels its output and keeps every raw prediction."""
 
-    def test_group_by_scaffold_filters_invalid_coords(self):
-        consolidator = Consolidator()
+    def test_method_label_is_the_documented_heuristic(self):
+        assert CONSENSUS_SWEEP_METHOD == "funsuite-heuristic:consensus-sweep"
+
+    def test_invalid_coordinates_are_not_placed(self):
+        merger = ConsensusMerger()
         valid = RawBGC(tool_name="T1", original_id="v1", scaffold="s1", start=1000, end=5000, raw_class="A")
         invalid_negative = RawBGC(
             tool_name="T2", original_id="inv1", scaffold="s1", start=-10, end=5000, raw_class="B"
@@ -635,14 +641,27 @@ class TestConsolidatorFacade:
             tool_name="T3", original_id="inv2", scaffold="s1", start=8000, end=2000, raw_class="C"
         )
 
-        placed, unplaced = consolidator.group_by_scaffold([valid, invalid_negative, invalid_reversed])
-        assert len(placed["s1"]) == 1
-        assert placed["s1"][0].original_id == "v1"
-        assert len(unplaced) == 2
+        merged = merger.merge([valid, invalid_negative, invalid_reversed])
+        assert len(merged) == 1
+        assert [e.original_id for e in merged[0].tool_predictions] == ["v1"]
+
+    def test_every_consolidated_bgc_carries_consensus_method(self):
+        merger = ConsensusMerger()
+        raw = [
+            RawBGC(tool_name="antiSMASH_8", original_id="as_01", scaffold="scaffold_1", start=2000, end=18000, raw_class="NRPS"),
+            RawBGC(tool_name="CoreFinder", original_id="cf_01", scaffold="scaffold_1", start=5000, end=12000, raw_class="NRPS"),
+            RawBGC(tool_name="Starfish", original_id="sf_01", scaffold="scaffold_2", start=100, end=900, raw_class="starship"),
+        ]
+        merged = merger.merge(raw)
+        assert len(merged) == 2
+        assert {b.method for b in merged} == {"funsuite-heuristic:consensus-sweep"}
+        # The label round-trips through the Pydantic contract.
+        for bgc in merged:
+            assert ConsolidatedBGC.model_validate(bgc.model_dump()).method == CONSENSUS_SWEEP_METHOD
 
     def test_lossless_tool_evidence_retention(self):
         """Every raw prediction must be preserved inside ConsolidatedBGC.tool_predictions."""
-        consolidator = Consolidator()
+        merger = ConsensusMerger()
         p1 = RawBGC(
             tool_name="antiSMASH_8",
             original_id="as_01",
@@ -662,11 +681,9 @@ class TestConsolidatorFacade:
             score=0.91,
         )
 
-        bgc = consolidator.synthesize_cluster(
-            cluster_idx=1,
-            scaffold="scaffold_1",
-            predictions=[p1, p2],
-        )
+        merged = merger.merge([p1, p2])
+        assert len(merged) == 1
+        bgc = merged[0]
 
         assert bgc.consolidated_id == "BGC_001_scaffold_1"
         assert bgc.consensus_tier == "Medium"
@@ -680,4 +697,3 @@ class TestConsolidatorFacade:
         assert tools_in_evidence["antiSMASH_8"].score == 0.98
         assert "CoreFinder" in tools_in_evidence
         assert tools_in_evidence["CoreFinder"].score == 0.91
-

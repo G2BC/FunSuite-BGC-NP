@@ -472,7 +472,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       Step 1: BGC Mining Engines
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                      Select mining engines to execute. comBGC merges consensus coordinates across all active tools.
+                      Select mining engines to execute. The FunSuite Consensus Merger merges consensus coordinates across all active tools.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -564,13 +564,13 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   })}
                 </div>
 
-                {/* comBGC Consensus & BiG-SCAPE 2.0 Automatic Stage Notice */}
+                {/* FunSuite Consensus & BiG-SCAPE 2.0 Automatic Stage Notice */}
                 <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-caption">
                   <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="leading-relaxed">
                     <strong className="text-slate-900 dark:text-white font-semibold">Post-Mining Consolidation &amp; Networking:</strong>{' '}
                     <span>
-                      comBGC consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery.
+                      FunSuite consensus merging and BiG-SCAPE 2.0 Gene Cluster Family (GCF) distance networking execute automatically across all candidate clusters post-discovery.
                     </span>
                   </div>
                 </div>

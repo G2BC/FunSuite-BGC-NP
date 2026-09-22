@@ -91,8 +91,8 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'icsbgc/icsbgc_predictions.tsv',
   },
   {
-    id: 'combgc',
-    name: 'comBGC Consensus Merger',
+    id: 'consensus',
+    name: 'FunSuite Consensus Merger',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
@@ -359,7 +359,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS & SMIPS, Starfish, icsBGC, comBGC, BiG-SCAPE 2, CoreFinder (optional)',
+      tools: 'antiSMASH 8, f-BGM, TOUCAN, funbgcex, CASSIS & SMIPS, Starfish, icsBGC, FunSuite Consensus Merger, BiG-SCAPE 2, CoreFinder (optional)',
       color: 'cyan',
     },
     {
