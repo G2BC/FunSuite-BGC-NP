@@ -34,7 +34,7 @@ def run_consolidation_job(
     target_output_dir = output_dir or (sample_dir / "consolidated")
     logger.info(f"Consolidating sample results from: {sample_dir}")
     report = consolidate_sample(
-        sample_results_dir=sample_dir,
+        sample_dir=sample_dir,
         output_dir=target_output_dir,
         assembly_path=assembly,
         gff_path=gff,

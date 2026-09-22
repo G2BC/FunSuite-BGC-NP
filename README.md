@@ -145,7 +145,7 @@ Development with AI coding assistants is configured in the repository:
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
 - Stage execution commands accept `--tools` to select which tools to run in canonical order. Candidate BGCs are automatically queried against MIBiG via DIAMOND KnownClusterBlast and clustered via BiG-SCAPE 2 before consensus consolidation. Post-consolidation CoreFinder is optional (off by default) and can be enabled via `--run-corefinder` or by specifying `corefinder` in `--tools`.
-- In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`envs/*.yaml`).
+- In Snakemake, enabled tools are controlled via `config.yaml` or `--config`, and each rule runs inside its dedicated isolated Conda environment (`workflow/envs/*.yaml`; see [Rule wiring](#rule-wiring-envs-dag-and-adapter-subprocesses)).
 
 ## Results Directory Hierarchy & Idempotent Reuse
 
@@ -852,7 +852,14 @@ snakemake -n --snakefile workflow/Snakefile --configfile config/config.yaml
 snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 --use-conda
 ```
 
-> **Backward Compatibility**: Invocations using `snakemake -n` or `snakemake -s Snakefile` continue to work transparently via the root delegate wrapper.
+> **Backward Compatibility**: Invocations using `snakemake -n` or `snakemake -s Snakefile` continue to work transparently via the root delegate wrapper. Snakemake restores the default target after an `include:`, so the root `Snakefile` declares its own `rule root_all` (`default_target: True`) with the same targets as `rule all` in `workflow/Snakefile`; both entry points therefore list the same jobs.
+
+### Rule wiring: envs, DAG and adapter subprocesses
+
+- **Every rule declares `conda:`.** Mining rules use their tool env (`workflow/envs/<tool>.yaml`), `mibig_blast` uses `workflow/envs/mibig_blast.yaml` (DIAMOND), and `bgc_consolidation`, `step2_structure_prediction` and `step4_bioactivity_and_properties` use `workflow/envs/mamba_env.yaml` (the full FunSuite environment) because they import or call the `funsuite` package. The per-tool env files do not yet install the `funsuite` package itself; that is tracked in `docs/remediation/README.md` (T04).
+- **Step 1 DAG.** `corefinder_annotation`, `mibig_blast` and `bigscape_clustering` consume the active mining directories (`get_primary_mining_dirs` in `workflow/rules/common.smk`). `bgc_consolidation` consumes those plus `results/{sample}/corefinder`, `mibig_blast` and `bigscape` when they are enabled (`get_sample_mining_dirs`), so annotation and GCF clustering always run before consolidation. `bgc_consolidation` honours `consolidation.threads`, `consolidation.mem_mb` and `consolidation.time_min` (defaults 1, 8000, 60).
+- **Adapter subprocesses run in the rule's environment only.** `ToolAdapter._execute_command` (`workflow/scripts/adapters/base.py`) builds the subprocess environment from the activated prefix (`CONDA_PREFIX`, else `sys.prefix`): `PATH` is `<prefix>/bin` followed by the system directories, the launching shell's `PATH` is never merged, and `PYTHONPATH`/`PYTHONHOME` are dropped. A binary missing from that environment aborts with `binary '<name>' is not present in environment '<env>'` instead of being picked up from another environment; nothing is downloaded at run time.
+- **Wiring test.** `tests/test_workflow_patterns.py` checks that every rule's `script:` and `conda:` file exists, that every `tool_name=` / `get_adapter(...)` is registered in `ToolAdapterFactory`, that the annotation rules do not depend on their own output, and that the consolidation runner calls `consolidate_sample` with its real keyword names.
 
 ### Integration Test Suite
 

@@ -2,6 +2,7 @@
 # Step 1: Fungal BGC Identification, Annotation, and Consolidation Rules
 # ==============================================================================
 
+
 rule antismash_mining:
     input:
         get_genome_input,
@@ -164,7 +165,7 @@ rule starfish_mining:
 
 rule corefinder_annotation:
     input:
-        get_sample_mining_dirs,
+        get_primary_mining_dirs,
     output:
         directory("results/{sample}/corefinder"),
     log:
@@ -184,11 +185,13 @@ rule corefinder_annotation:
 
 rule mibig_blast:
     input:
-        get_sample_mining_dirs,
+        get_primary_mining_dirs,
     output:
         directory("results/{sample}/mibig_blast"),
     log:
         "logs/{sample}/mibig_blast.log",
+    conda:
+        "../envs/mibig_blast.yaml"
     threads: config.get("mibig_blast", {}).get("threads", 4)
     resources:
         mem_mb=config.get("mibig_blast", {}).get("mem_mb", 8000),
@@ -201,7 +204,7 @@ rule mibig_blast:
 
 rule bigscape_clustering:
     input:
-        get_sample_mining_dirs,
+        get_primary_mining_dirs,
     output:
         directory("results/{sample}/bigscape"),
     log:
@@ -225,9 +228,17 @@ rule bgc_consolidation:
         "results/{sample}/consolidated/fungi_bgc_consolidated.json",
     log:
         "logs/{sample}/consolidation.log",
+    conda:
+        "../envs/mamba_env.yaml"
+    threads: config.get("consolidation", {}).get("threads", 1)
+    resources:
+        mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
+        time_min=config.get("consolidation", {}).get("time_min", 60),
     params:
         min_overlap_bp=config.get("consolidation", {}).get("min_overlap_bp", 1),
-        min_overlap_fraction=config.get("consolidation", {}).get("min_overlap_fraction", 0.0),
+        min_overlap_fraction=config.get("consolidation", {}).get(
+            "min_overlap_fraction", 0.0
+        ),
         starship_cutoff=config.get("consolidation", {}).get("starship_cutoff", 50000),
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),

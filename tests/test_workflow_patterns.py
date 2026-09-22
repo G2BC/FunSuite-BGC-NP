@@ -1,8 +1,14 @@
 """Unit tests for Snakemake workflow design patterns (Adapter, Strategy, Factory)."""
 
 from pathlib import Path
+import inspect
+import os
+import re
+import tempfile
+import types
 import unittest
 import sys
+from unittest import mock
 
 # Ensure workflow/scripts is on sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -16,7 +22,7 @@ except ImportError:
     yaml = None
 
 from factory import ToolAdapterFactory, StrategyFactory
-from adapters.base import ToolAdapter
+from adapters.base import ToolAdapter, active_env_prefix, build_subprocess_env
 from strategies.base import (
     MiningStrategy,
     StructurePredictionStrategy,
@@ -140,6 +146,201 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIn("test_locus", content)
         self.assertIn("CDS", content)
         self.assertIn("//", content)
+
+
+RULES_DIR = REPO_ROOT / "workflow" / "rules"
+RULE_RE = re.compile(r"^rule (\w+):", re.MULTILINE)
+SCRIPT_RE = re.compile(r'^\s+script:\s*\n\s+"([^"]+)"', re.MULTILINE)
+CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+TOOL_NAME_RE = re.compile(r'tool_name="(\w+)"')
+GET_ADAPTER_RE = re.compile(r'get_adapter\("(\w+)"\)')
+
+
+def _parse_rule_blocks(smk_path: Path) -> dict[str, str]:
+    """Return {rule_name: directive text} for every rule in a .smk file."""
+    text = smk_path.read_text(encoding="utf-8")
+    matches = list(RULE_RE.finditer(text))
+    blocks = {}
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        blocks[match.group(1)] = text[match.end() : end]
+    return blocks
+
+
+def _load_step1_input_functions(config: dict):
+    """Execute the Step 1 producer helpers of common.smk against a given config."""
+    text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+    start = text.index("STEP1_MINING_TOOLS = [")
+    namespace = {"config": config}
+    exec(compile(text[start:], str(RULES_DIR / "common.smk"), "exec"), namespace)
+    return namespace
+
+
+class TestSnakemakeRuleWiring(unittest.TestCase):
+    """Every rule's script, conda env and adapter must exist (T03)."""
+
+    def setUp(self):
+        self.rules = {}
+        for smk in sorted(RULES_DIR.glob("*.smk")):
+            for name, block in _parse_rule_blocks(smk).items():
+                self.rules[name] = (smk, block)
+        self.assertTrue(self.rules, "no rules parsed from workflow/rules/*.smk")
+
+    def test_every_rule_has_existing_script_and_conda_env(self):
+        for name, (smk, block) in self.rules.items():
+            script = SCRIPT_RE.search(block)
+            self.assertIsNotNone(script, f"{smk.name}: rule {name} has no script: directive")
+            script_path = (RULES_DIR / script.group(1)).resolve()
+            self.assertTrue(script_path.is_file(), f"rule {name}: missing script {script_path}")
+
+            conda = CONDA_RE.search(block)
+            self.assertIsNotNone(conda, f"{smk.name}: rule {name} has no conda: directive")
+            env_path = (RULES_DIR / conda.group(1)).resolve()
+            self.assertTrue(env_path.is_file(), f"rule {name}: missing env {env_path}")
+            self.assertEqual(env_path.parent, (REPO_ROOT / "workflow" / "envs").resolve())
+            if yaml is not None:
+                env = yaml.safe_load(env_path.read_text(encoding="utf-8"))
+                self.assertIn("dependencies", env, f"{env_path.name} lists no dependencies")
+
+    def test_rules_named_in_task_are_present(self):
+        for name in (
+            "mibig_blast",
+            "bgc_consolidation",
+            "step2_structure_prediction",
+            "step4_bioactivity_and_properties",
+        ):
+            self.assertIn(name, self.rules)
+
+    def test_rule_adapters_are_registered(self):
+        registered = set(ToolAdapterFactory.list_adapters())
+        for name, (_smk, block) in self.rules.items():
+            for tool in TOOL_NAME_RE.findall(block):
+                self.assertIn(tool, registered, f"rule {name}: adapter '{tool}' not registered")
+            script = SCRIPT_RE.search(block)
+            script_text = (RULES_DIR / script.group(1)).resolve().read_text(encoding="utf-8")
+            for tool in GET_ADAPTER_RE.findall(script_text):
+                self.assertIn(tool, registered, f"rule {name}: adapter '{tool}' not registered")
+
+    def test_step1_annotation_rules_do_not_depend_on_themselves(self):
+        for name in ("corefinder_annotation", "mibig_blast", "bigscape_clustering"):
+            _smk, block = self.rules[name]
+            self.assertIn("get_primary_mining_dirs", block, name)
+            self.assertNotIn("get_sample_mining_dirs", block, name)
+        _smk, block = self.rules["bgc_consolidation"]
+        self.assertIn("get_sample_mining_dirs", block)
+
+    def test_consolidation_inputs_include_annotation_and_clustering_outputs(self):
+        wc = types.SimpleNamespace(sample="s1")
+        ns = _load_step1_input_functions(
+            {"tools": {"step1": ["antismash", "starfish", "corefinder", "mibig_blast", "bigscape", "consolidate"]}}
+        )
+        self.assertEqual(ns["get_primary_mining_dirs"](wc), ["results/s1/antismash", "results/s1/starfish"])
+        self.assertEqual(
+            ns["get_sample_mining_dirs"](wc),
+            [
+                "results/s1/antismash",
+                "results/s1/starfish",
+                "results/s1/corefinder",
+                "results/s1/mibig_blast",
+                "results/s1/bigscape",
+            ],
+        )
+        ns = _load_step1_input_functions({"tools": {"step1": ["consolidate"]}})
+        self.assertEqual(ns["get_primary_mining_dirs"](wc), ["results/s1/antismash"])
+        self.assertEqual(ns["get_sample_mining_dirs"](wc), ["results/s1/antismash"])
+
+    def test_root_snakefile_keeps_a_default_target(self):
+        text = (REPO_ROOT / "Snakefile").read_text(encoding="utf-8")
+        self.assertIn('include: "workflow/Snakefile"', text)
+        self.assertIn("default_target: True", text)
+
+
+class _ProbeAdapter(ToolAdapter):
+    name = "probe"
+
+    def run(self, input_path, output_dir, config=None, threads=1, log_file=None):
+        return output_dir
+
+
+class TestAdapterSubprocessEnvironment(unittest.TestCase):
+    """_execute_command runs binaries from the activated env only (T03)."""
+
+    OUTER_BIN = "/nonexistent/outer-env/bin"
+
+    def test_build_subprocess_env_rebuilds_path_from_prefix(self):
+        with mock.patch.dict(
+            os.environ,
+            {"PATH": self.OUTER_BIN + os.pathsep + "/usr/bin", "PYTHONPATH": "/leaky", "CONDA_PREFIX": "/opt/envs/toolenv"},
+        ):
+            env = build_subprocess_env({"EXTRA_FLAG": "1"})
+        self.assertTrue(env["PATH"].startswith("/opt/envs/toolenv/bin" + os.pathsep))
+        self.assertNotIn(self.OUTER_BIN, env["PATH"])
+        self.assertNotIn("PYTHONPATH", env)
+        self.assertEqual(env["CONDA_PREFIX"], "/opt/envs/toolenv")
+        self.assertEqual(env["EXTRA_FLAG"], "1")
+
+    def test_missing_binary_names_binary_and_environment(self):
+        with mock.patch.dict(os.environ, {"CONDA_PREFIX": "/opt/envs/toolenv", "CONDA_DEFAULT_ENV": "toolenv"}):
+            with self.assertRaises(RuntimeError) as ctx:
+                _ProbeAdapter()._execute_command(["funsuite-missing-binary-xyz", "--help"])
+        message = str(ctx.exception)
+        self.assertIn("funsuite-missing-binary-xyz", message)
+        self.assertIn("not present in environment 'toolenv'", message)
+        self.assertIn("/opt/envs/toolenv", message)
+
+    def test_binary_runs_with_prefix_path_and_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "probe.log"
+            with mock.patch.dict(os.environ, {"PATH": self.OUTER_BIN + os.pathsep + os.environ.get("PATH", "")}):
+                _ProbeAdapter()._execute_command(
+                    [sys.executable, "-c", "import os; print(os.environ['PATH'])"], log_file=log_file
+                )
+                expected_first = str(active_env_prefix() / "bin")
+            logged = log_file.read_text(encoding="utf-8")
+        self.assertIn("[probe] Starting:", logged)
+        path_line = logged.strip().splitlines()[-1]
+        self.assertEqual(path_line.split(os.pathsep)[0], expected_first)
+        self.assertNotIn(self.OUTER_BIN, path_line)
+
+    def test_nonzero_exit_raises_with_return_code(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            _ProbeAdapter()._execute_command([sys.executable, "-c", "raise SystemExit(3)"])
+        self.assertIn("return code 3", str(ctx.exception))
+
+
+class TestConsolidationRunnerWiring(unittest.TestCase):
+    """The rule script calls consolidate_sample with its real keyword names (T03)."""
+
+    def test_consolidate_sample_signature(self):
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        params = inspect.signature(consolidate_sample).parameters
+        for name in ("sample_dir", "min_overlap_bp", "min_overlap_fraction", "starship_distance_cutoff"):
+            self.assertIn(name, params)
+        self.assertNotIn("sample_results_dir", params)
+
+    def test_run_consolidation_job_forwards_engine_kwargs(self):
+        import run_consolidation
+        from funsuite_bgc_np.consolidation import consolidate_sample as real_consolidate_sample
+
+        report = types.SimpleNamespace(total_consolidated_bgcs=0)
+        with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+            result = run_consolidation.run_consolidation_job(
+                sample_dir=Path("/tmp/sample"), starship_cutoff=12345, min_overlap_fraction=0.25
+            )
+        kwargs = fake.call_args.kwargs
+        self.assertEqual(kwargs["sample_dir"], Path("/tmp/sample"))
+        self.assertEqual(kwargs["starship_distance_cutoff"], 12345)
+        self.assertEqual(kwargs["min_overlap_fraction"], 0.25)
+        self.assertNotIn("sample_results_dir", kwargs)
+        # Every keyword the runner passes must be accepted by the real function.
+        inspect.signature(real_consolidate_sample).bind(**kwargs)
+        self.assertEqual(result, Path("/tmp/sample/consolidated/fungi_bgc_consolidated.json"))
+
+    def test_standalone_etl_script_uses_sample_dir_keyword(self):
+        text = (REPO_ROOT / "scripts" / "run_step1_etl.py").read_text(encoding="utf-8")
+        self.assertIn("sample_dir=args.sample_dir", text)
+        self.assertNotIn("sample_results_dir=", text)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,9 @@ from pathlib import Path
 
 # Load centralized config file if not already supplied via --configfile
 if not config:
+
     configfile: "config/config.yaml"
+
 
 # Include modular rules
 include: "rules/common.smk"
@@ -15,6 +17,7 @@ include: "rules/step_01_bgc_mining.smk"
 include: "rules/step_02_structure_prediction.smk"
 include: "rules/step_03_chemical_classification.smk"
 include: "rules/step_04_bioactivity_and_properties.smk"
+
 
 # Enabled tools configuration per step
 ENABLED_TOOLS = config.get("tools", {})
@@ -50,19 +53,35 @@ if GENOMES:
     if "bigscape" in STEP1_TOOLS:
         TARGETS.extend(expand("results/{sample}/bigscape", sample=GENOMES))
     if "consolidate" in STEP1_TOOLS or "consolidation" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/{sample}/consolidated/fungi_bgc_consolidated.json", sample=GENOMES))
+        TARGETS.extend(
+            expand(
+                "results/{sample}/consolidated/fungi_bgc_consolidated.json",
+                sample=GENOMES,
+            )
+        )
 
     # Step 2: Chemical Structure Prediction
     if "structure" in STEP2_TOOLS or "maspr" in STEP2_TOOLS:
-        TARGETS.extend(expand("results/{sample}/structures/step2_predictions.json", sample=GENOMES))
+        TARGETS.extend(
+            expand("results/{sample}/structures/step2_predictions.json", sample=GENOMES)
+        )
 
     # Step 3: Chemical Classification
     if "classify" in STEP3_TOOLS:
-        TARGETS.extend(expand("results/{sample}/classification/step3_classification.json", sample=GENOMES))
+        TARGETS.extend(
+            expand(
+                "results/{sample}/classification/step3_classification.json",
+                sample=GENOMES,
+            )
+        )
 
     # Step 4: Bioactivity and ADMET Properties
     if "bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS:
-        TARGETS.extend(expand("results/{sample}/bioactivity/step4_bioactivity.json", sample=GENOMES))
+        TARGETS.extend(
+            expand(
+                "results/{sample}/bioactivity/step4_bioactivity.json", sample=GENOMES
+            )
+        )
 
 
 rule all:
@@ -93,4 +112,3 @@ onstart:
         },
         auto_download=False,
     )
-

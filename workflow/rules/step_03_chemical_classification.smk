@@ -2,6 +2,7 @@
 # Step 3: Chemical Classification Rule (BGC-MAC / ChemOnt)
 # ==============================================================================
 
+
 rule step3_chemical_classification:
     input:
         structures="results/{sample}/structures/step2_predictions.json",
@@ -17,7 +18,8 @@ rule step3_chemical_classification:
         mem_mb=config.get("step3", {}).get("mem_mb", 8000),
         time_min=config.get("step3", {}).get("time_min", 60),
     params:
-        method=lambda wildcards: config.get("step3_method", config.get("step3", {}).get("method", "bgc_mac")),
+        method=lambda wildcards: config.get(
+            "step3_method", config.get("step3", {}).get("method", "bgc_mac")
+        ),
     script:
         "../scripts/run_chemical_classification.py"
-

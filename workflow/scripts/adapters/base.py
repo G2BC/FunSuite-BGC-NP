@@ -18,6 +18,50 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# Directories present on every POSIX host, appended after the environment prefix so
+# that coreutils resolve. The PATH of the process that launched Snakemake is never used.
+SYSTEM_PATH_DIRS: tuple[str, ...] = ("/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
+
+# Interpreter variables that would let a tool import packages from another environment.
+_LEAKY_VARS: tuple[str, ...] = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP")
+
+
+def active_env_prefix() -> Path:
+    """Prefix of the environment this adapter runs in.
+
+    Snakemake activates a rule's ``conda:`` environment before running its ``script:``,
+    so ``CONDA_PREFIX`` names that environment. Outside conda the interpreter prefix is
+    used, which is the same directory for a conda-installed Python.
+    """
+    return Path(os.environ.get("CONDA_PREFIX") or sys.prefix)
+
+
+def active_env_name(prefix: Path | None = None) -> str:
+    """Human-readable name of the activated environment (for diagnostics)."""
+    prefix = prefix or active_env_prefix()
+    return os.environ.get("CONDA_DEFAULT_ENV") or prefix.name
+
+
+def build_subprocess_env(
+    extra: dict[str, str] | None = None, prefix: Path | None = None
+) -> dict[str, str]:
+    """Environment for a tool subprocess, built from the activated prefix only.
+
+    Variables set by the environment's activation scripts (``PERL5LIB``, ``JAVA_HOME``,
+    the ``FUNSUITE_*`` / ``AUGUSTUS_CONFIG_PATH`` overrides, ...) are inherited, but
+    ``PATH`` is rebuilt as ``<prefix>/bin`` followed by :data:`SYSTEM_PATH_DIRS` and the
+    Python import variables are dropped. A binary missing from the rule's environment
+    therefore fails loudly instead of being picked up from the environment that launched
+    Snakemake. ``extra`` is applied last and wins.
+    """
+    prefix = prefix or active_env_prefix()
+    env = {k: v for k, v in os.environ.items() if k not in _LEAKY_VARS}
+    env["PATH"] = os.pathsep.join([str(prefix / "bin"), *SYSTEM_PATH_DIRS])
+    env["CONDA_PREFIX"] = str(prefix)
+    if extra:
+        env.update(extra)
+    return env
+
 
 class ToolAdapter(ABC):
     """Abstract base class defining the uniform tool adapter interface."""
@@ -58,35 +102,49 @@ class ToolAdapter(ABC):
         env: dict[str, str] | None = None,
         cwd: Path | None = None,
     ) -> None:
-        """Helper to run subprocess commands with consistent logging and error handling."""
-        merged_env = os.environ.copy()
-        if env:
-            merged_env.update(env)
+        """Run a tool binary inside the activated environment with consistent logging.
 
-        cmd_str = " ".join(str(x) for x in cmd)
-        logger.info(f"[{self.name}] Executing: {cmd_str}")
+        The subprocess environment comes from :func:`build_subprocess_env`: the binary
+        must live in the rule's own environment. Raises ``RuntimeError`` when it is not
+        present there or when it exits non-zero; nothing is downloaded or substituted.
+        """
+        prefix = active_env_prefix()
+        run_env = build_subprocess_env(env, prefix=prefix)
+        cmd = [str(x) for x in cmd]
+        cmd_str = " ".join(cmd)
+        logger.info(f"[{self.name}] Executing in {prefix}: {cmd_str}")
 
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                f.write(f"\n--- [{self.name}] Starting: {cmd_str} ---\n")
-                f.flush()
-                proc = subprocess.run(
-                    cmd,
-                    stdout=f,
-                    stderr=subprocess.STDOUT,
-                    env=merged_env,
-                    cwd=cwd,
-                    check=False,
-                )
-        else:
-            proc = subprocess.run(
-                cmd,
-                capture_output=False,
-                env=merged_env,
-                cwd=cwd,
-                check=False,
+        try:
+            if log_file:
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                with open(log_file, "a", encoding="utf-8") as f:
+                    f.write(f"\n--- [{self.name}] Starting: {cmd_str} ---\n")
+                    f.flush()
+                    proc = subprocess.run(
+                        cmd,
+                        stdout=f,
+                        stderr=subprocess.STDOUT,
+                        env=run_env,
+                        cwd=cwd,
+                        check=False,
+                    )
+            else:
+                proc = subprocess.run(cmd, env=run_env, cwd=cwd, check=False)
+        except FileNotFoundError as exc:
+            if cwd is not None and not Path(cwd).is_dir():
+                raise RuntimeError(
+                    f"Tool '{self.name}': working directory '{cwd}' does not exist.\n"
+                    f"Command: {cmd_str}\n"
+                ) from exc
+            err_msg = (
+                f"Tool '{self.name}': binary '{cmd[0]}' is not present in environment "
+                f"'{active_env_name(prefix)}' ({prefix}).\n"
+                "Nothing is downloaded at run time: install it into that environment "
+                "(see 'funsuite setup' and workflow/envs/) and rerun.\n"
+                f"Command: {cmd_str}\n"
             )
+            logger.error(err_msg)
+            raise RuntimeError(err_msg) from exc
 
         if proc.returncode != 0:
             err_msg = (
@@ -97,4 +155,3 @@ class ToolAdapter(ABC):
                 err_msg += f"Inspect log file for details: {log_file}\n"
             logger.error(err_msg)
             raise RuntimeError(err_msg)
-

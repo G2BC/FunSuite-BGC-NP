@@ -2,6 +2,7 @@
 # Step 2: Chemical Structure Prediction Rule
 # ==============================================================================
 
+
 rule step2_structure_prediction:
     input:
         consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
@@ -10,12 +11,15 @@ rule step2_structure_prediction:
         predictions_tsv="results/{sample}/structures/maspr_predictions.tsv",
     log:
         "logs/{sample}/structure_prediction.log",
+    conda:
+        "../envs/mamba_env.yaml"
     threads: config.get("step2", {}).get("threads", 4)
     resources:
         mem_mb=config.get("step2", {}).get("mem_mb", 8000),
         time_min=config.get("step2", {}).get("time_min", 60),
     params:
-        engine=lambda wildcards: config.get("step2_engine", config.get("step2", {}).get("engine", "ensemble")),
+        engine=lambda wildcards: config.get(
+            "step2_engine", config.get("step2", {}).get("engine", "ensemble")
+        ),
     script:
         "../scripts/run_structure_prediction.py"
-
