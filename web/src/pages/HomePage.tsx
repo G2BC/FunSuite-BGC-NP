@@ -53,7 +53,7 @@ const PIPELINE_STEPS = [
     title: 'Structure Prediction',
     icon: Binary,
     color: 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400',
-    desc: 'Tractability gating, MASPR A-domain inference, RiPP precursor cleavage & RAIChU 2D synthesis.',
+    desc: 'Tractability gating, Stachelhaus-NN A-domain code matching, RiPP precursor cleavage & RAIChU 2D synthesis.',
   },
   {
     step: 'Step 3',

@@ -1,8 +1,8 @@
 """Unit and integration test suite for Step 2 Structure Prediction.
 
 Validates the biological routing logic of the Tractability Gate, the Strategy
-Pattern plugin architecture (BaseTierATool), and MASPR A-domain specificity
-extraction and mapping.
+Pattern plugin architecture (BaseTierATool), and A/AT-domain specificity
+extraction and mapping (antiSMASH harvest + Stachelhaus-NN matcher).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import pytest
 
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
+    METHOD_NOT_COMPUTED,
     ADomainFeature,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
@@ -24,13 +25,17 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.step2_structure_predictor import (
+    STACHELHAUS_NN_METHOD,
+    STACHELHAUS_NN_TOOL,
+    STACHELHAUS_REFERENCE_TSV,
     AntiSmashHarvester,
     BaseTierATool,
-    MasprDeepLearningEngine,
-    MasprRunner,
     RaichuRunner,
+    StachelhausNearestNeighbour,
+    StachelhausNnRunner,
     Step2StructurePredictor,
     TractabilityGate,
+    load_stachelhaus_reference,
 )
 
 # ==============================================================================
@@ -305,12 +310,12 @@ class TestTractabilityGate:
         assert TractabilityGate.is_tier_a_eligible(bgc_class) == expected_eligible
 
 
-class TestMasprIntegration:
-    """Tests evaluating MASPR A-domain isolation and substrate mapping."""
+class TestSpecificityRunner:
+    """Tests evaluating A/AT-domain isolation and substrate attribution (Stachelhaus-NN runner)."""
 
     def test_a_domain_isolation(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Assert that A-domains are isolated and extracted with exact coordinates and locus tags."""
-        runner = MasprRunner()
+        runner = StachelhausNnRunner()
         domains = runner.extract_features(mock_nrps_bgc)
 
         assert len(domains) == 2
@@ -327,7 +332,7 @@ class TestMasprIntegration:
     def test_maspr_output_parsing_and_substrate_attachment(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
-        """Test 3: Feed a mock MASPR output file; assert parsed substrates attach to Pydantic models."""
+        """Test 3: Feed an external predictions file; assert parsed substrates attach to Pydantic models."""
         maspr_file = tmp_path / "maspr_results.tsv"
         maspr_content = (
             "domain_id\tpredicted_substrate\tconfidence\talternative_substrates\n"
@@ -336,7 +341,7 @@ class TestMasprIntegration:
         )
         maspr_file.write_text(maspr_content, encoding="utf-8")
 
-        runner = MasprRunner()
+        runner = StachelhausNnRunner()
         parsed = runner.parse_output(maspr_file)
         assert len(parsed) == 2
         assert parsed["NRPS_GENE_1_A1"]["substrate"] == "Val"
@@ -361,7 +366,7 @@ class TestMasprIntegration:
     def test_maspr_json_output_parsing(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
-        """Verify parsing of JSON-formatted MASPR output."""
+        """Verify parsing of a JSON-formatted external predictions file."""
         maspr_json = tmp_path / "maspr_results.json"
         data = {
             "predictions": [
@@ -417,14 +422,14 @@ class TestStrategyPatternExtensibility:
     def test_plugin_registration(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Verify dynamic tool registration and collaborative pipeline execution."""
         predictor = Step2StructurePredictor()
-        assert len(predictor.registered_tools) == 2  # MASPR and RAIChU by default
+        assert len(predictor.registered_tools) == 2  # Stachelhaus-NN and RAIChU by default
 
         mock_tool = self.MockRaichuTailoringRunner()
         predictor.register_tool(mock_tool)
         assert len(predictor.registered_tools) == 3
 
         pred = predictor.predict_bgc(mock_nrps_bgc)
-        assert "MASPR" in pred.metadata["tools_executed"]
+        assert STACHELHAUS_NN_TOOL in pred.metadata["tools_executed"]
         assert "RAIChU" in pred.metadata["tools_executed"]
         assert all(d.metadata.get("raichu_tailored") is True for d in pred.a_domains)
 
@@ -499,7 +504,15 @@ class TestFullSampleProcessing:
             p for p in report.predictions if p.bgc_id == "BGC_003_scaffold_1"
         )
         assert hyb_pred.tractability_tier == "Tier A"
-        assert hyb_pred.predicted_monomer_sequence == ["Malonyl-CoA", "Gly"]
+        # The AT domain has no antiSMASH call and no external row: nothing is invented
+        # (previously a hard-coded Malonyl-CoA at 0.90), so only Gly enters the chain.
+        assert hyb_pred.predicted_monomer_sequence == ["Gly"]
+        at_dom = next(d for d in hyb_pred.a_domains if d.domain_type == "AT")
+        assert at_dom.predicted_substrate is None
+        assert at_dom.confidence is None
+        assert at_dom.method == METHOD_NOT_COMPUTED
+        a_dom = next(d for d in hyb_pred.a_domains if d.domain_type == "A")
+        assert a_dom.tool == "external_predictions"
 
         # 3. Verify output JSON and TSV files were serialized
         assert out_file.is_file()
@@ -507,18 +520,23 @@ class TestFullSampleProcessing:
             saved_data = json.load(f)
         assert saved_data["tier_a_eligible_count"] == 2
         assert saved_data["tier_a_bypassed_count"] == 1
-        assert "maspr_tsv" in saved_data["metadata"]
+        assert "specificity_tsv" in saved_data["metadata"]
+        assert saved_data["specificity_tsv_path"].endswith("stachelhaus_nn_predictions.tsv")
 
-        tsv_file = tmp_path / "maspr_predictions.tsv"
+        tsv_file = tmp_path / "stachelhaus_nn_predictions.tsv"
         assert tsv_file.is_file()
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
+        assert tsv_lines[0].endswith("\ttool\tmethod")
         # Header + 2 domains from NRPS + 2 domains from Hybrid (1 AT + 1 A) = 5 lines
         assert len(tsv_lines) == 5
         assert "Leu" in tsv_lines[1]
         assert "Ile" in tsv_lines[2]
-        assert "Malonyl-CoA" in tsv_lines[3]
+        at_row = tsv_lines[3].split("\t")
+        assert at_row[7] == "N/A" and at_row[8] == "N/A" and at_row[12] == METHOD_NOT_COMPUTED
+        assert "Malonyl-CoA" not in tsv_lines[3]
         assert "Gly" in tsv_lines[4]
+        assert "MASPR" not in tsv_file.read_text(encoding="utf-8")
 
 
 class TestStep2CliIntegration:
@@ -599,7 +617,7 @@ class TestStep2CliIntegration:
                 str(tmp_path / "logs"),
             ],
         )
-        # Pre-flight is host-dependent (ESM-2 / BGC-MAP weights); it has its own tests.
+        # Pre-flight is host-dependent (BGC-MAP weights); it has its own tests.
         monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
         exit_code = main()
         assert exit_code == 0
@@ -612,7 +630,7 @@ class TestStep2CliIntegration:
         assert data["tier_a_eligible_count"] == 1
         assert data["tier_a_bypassed_count"] == 1
 
-        tsv_file = sample_dir / "structures" / "maspr_predictions.tsv"
+        tsv_file = sample_dir / "structures" / "stachelhaus_nn_predictions.tsv"
         assert tsv_file.is_file()
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
@@ -692,20 +710,129 @@ class TestAntiSmashHarvesterAndPksIntegration:
         assert at_dom["tool"] == "antiSMASH_PKSPredictor"
 
 
-class TestMasprDeepLearningEngine:
-    """Tests for the native MASPR deep learning and reference matcher engine."""
+class TestStachelhausNearestNeighbour:
+    """Tests for the FunSuite Stachelhaus-code nearest-neighbour matcher and its reference table."""
 
-    def test_maspr_reference_prediction(self):
-        engine = MasprDeepLearningEngine.get_instance()
-        # Test exact code from reference dataset (e.g. DVFALGAVYK -> Phe)
-        sub, conf, code, alts = engine.predict_a_domain(
-            sequence=None,
-            stachelhaus_code="DVFALGAVYK",
-            consensus="Phe",
+    def test_bundled_reference_table_has_891_validated_records(self):
+        records = load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
+        assert len(records) == 891
+        assert all(len(r) == 21 for r in records)
+        assert StachelhausNearestNeighbour.get_instance().reference_count == 891
+
+    def test_loader_rejects_truncated_or_malformed_rows(self, tmp_path: Path):
+        header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
+        good = "\t".join(["x"] * 19) + "\tPhe\tDGWTGAILSK\n"
+        truncated = tmp_path / "truncated.tsv"
+        truncated.write_text(header + good + "PLSAVPILSESERQQ\n\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="line 3 has 1 fields; expected 21"):
+            load_stachelhaus_reference(truncated)
+
+        wrong_header = tmp_path / "wrong_header.tsv"
+        wrong_header.write_text("substrate\tstachelhaus_code\nPhe\tDGWTGAILSK\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="2 header columns; expected 21"):
+            load_stachelhaus_reference(wrong_header)
+
+        with pytest.raises(ValueError, match="not found"):
+            load_stachelhaus_reference(tmp_path / "missing.tsv")
+
+        assert StachelhausNnRunner().is_available() is True
+
+    def test_exact_code_match_and_no_code(self):
+        matcher = StachelhausNearestNeighbour.get_instance()
+        # DGWTGAILSK -> Phe is a row of the bundled table
+        sub, sim, code, alts = matcher.predict_a_domain("DGWTGAILSK")
+        assert (sub, sim, code) == ("Phe", 1.0, "DGWTGAILSK")
+        assert alts == [{"substrate": "Phe", "confidence": 1.0}]
+
+        for missing in (None, "", "N/A"):
+            assert matcher.predict_a_domain(missing) == (None, None, "N/A", [])
+        # No reference code of this length: nothing is guessed
+        assert matcher.predict_a_domain("DGW") == (None, None, "DGW", [])
+
+    def test_hamming_neighbour_is_a_similarity_not_a_consensus_override(self):
+        matcher = StachelhausNearestNeighbour.get_instance()
+        sub, sim, _, alts = matcher.predict_a_domain("DGWTGAILSA")  # one mismatch vs the Phe code
+        assert sim == 0.9
+        assert sub == alts[0]["substrate"]
+        assert {"substrate": "Phe", "confidence": 0.9} in alts
+        assert len(alts) <= 5
+
+
+class TestSpecificityAttribution:
+    """Each substrate value names exactly one producer; nothing is invented or co-credited."""
+
+    @staticmethod
+    def _domain(**overrides: Any) -> ADomainFeature:
+        base: dict[str, Any] = {
+            "domain_id": "LOCUS_1_A1",
+            "locus_tag": "LOCUS_1",
+            "domain_type": "A",
+            "start": 100,
+            "end": 1500,
+            "strand": 1,
+            "tool": STACHELHAUS_NN_TOOL,
+        }
+        base.update(overrides)
+        return ADomainFeature(**base)
+
+    def test_ensemble_keeps_antismash_call_with_its_own_confidence(self, mock_nrps_bgc):
+        dom = self._domain(
+            predicted_substrate="Leu",
+            confidence=0.85,
+            signature_code="DGWTGAILSK",
+            tool="antiSMASH_NRPSPredictor",
+            metadata={"consensus": "Leu"},
         )
-        assert sub == "Phe"
-        assert conf >= 0.8
-        assert code == "DVFALGAVYK"
+        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], engine="ensemble")
+        assert out.predicted_substrate == "Leu"
+        assert out.confidence == 0.85  # not forced to 1.0
+        assert out.tool == "antiSMASH_NRPSPredictor"  # no "antiSMASH+..." co-credit
+        assert out.method is None
+
+    def test_unassigned_a_domain_falls_back_to_stachelhaus_nn(self, mock_nrps_bgc):
+        dom = self._domain(predicted_substrate="Unassigned", signature_code="DGWTGAILSK")
+        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], engine="ensemble")
+        assert (out.predicted_substrate, out.confidence) == ("Phe", 1.0)
+        assert out.tool == STACHELHAUS_NN_TOOL
+        assert out.method == STACHELHAUS_NN_METHOD == "funsuite-heuristic:stachelhaus-nn"
+
+    def test_engine_maspr_uses_only_the_matcher(self, mock_nrps_bgc):
+        dom = self._domain(
+            predicted_substrate="Leu", confidence=0.85, signature_code="DGWTGAILSK",
+            tool="antiSMASH_NRPSPredictor", metadata={"consensus": "Leu"},
+        )
+        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], engine="maspr")
+        assert out.predicted_substrate == "Phe"
+        assert out.tool == STACHELHAUS_NN_TOOL
+
+    def test_domains_without_any_call_are_null_and_not_computed(self, mock_nrps_bgc):
+        a_dom = self._domain()  # no code, no antiSMASH call
+        at_dom = self._domain(domain_id="LOCUS_2_AT1", locus_tag="LOCUS_2", domain_type="AT")
+        a_out, at_out = StachelhausNnRunner().predict(mock_nrps_bgc, [a_dom, at_dom])
+        for out in (a_out, at_out):
+            assert out.predicted_substrate is None
+            assert out.confidence is None
+            assert out.alternative_substrates == []
+            assert out.method == METHOD_NOT_COMPUTED
+        assert a_out.tool == STACHELHAUS_NN_TOOL
+        assert at_out.tool == STACHELHAUS_NN_TOOL  # extractor name; no antiSMASH credit
+
+    def test_engine_antismash_never_invokes_the_matcher(self, mock_nrps_bgc):
+        dom = self._domain(predicted_substrate="Unassigned", signature_code="DGWTGAILSK")
+        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], engine="antismash")
+        assert out.predicted_substrate is None
+        assert out.method == METHOD_NOT_COMPUTED
+
+    def test_pfam_at_domain_is_not_credited_to_antismash(self, mock_mobilome):
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_PKS", scaffold="s", consensus_class="T1PKS", consensus_tier="High",
+            max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="PKS_1", start=1, end=3000, strand=1, is_core=True,
+                               pfam=["PF00698"], domains=[])],
+        )
+        (dom,) = StachelhausNnRunner().extract_features(bgc)
+        assert dom.domain_type == "AT"
+        assert dom.tool == STACHELHAUS_NN_TOOL
 
     def test_engine_mode_flag_parsing(self):
         parser = build_parser()
@@ -755,6 +882,7 @@ class TestRaichuRunner:
                 start=100,
                 end=500,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="Val",
             ),
             ADomainFeature(
@@ -764,6 +892,7 @@ class TestRaichuRunner:
                 start=600,
                 end=1000,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="Leu",
             ),
         ]
@@ -794,6 +923,7 @@ class TestRaichuRunner:
                 start=100,
                 end=500,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="acetyl",
             ),
             ADomainFeature(
@@ -803,6 +933,7 @@ class TestRaichuRunner:
                 start=600,
                 end=1000,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="malonyl",
             ),
         ]
@@ -823,6 +954,7 @@ class TestRaichuRunner:
                 start=100,
                 end=500,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="alanine",
             ),
             ADomainFeature(
@@ -832,6 +964,7 @@ class TestRaichuRunner:
                 start=600,
                 end=1000,
                 strand=1,
+                tool="test-fixture",
                 predicted_substrate="alanine",
             ),
         ]

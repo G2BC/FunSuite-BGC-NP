@@ -420,7 +420,7 @@ def run_pipeline_worker(
         _preflight(job_manager, job_id, reporter, 2, required_tools_for_step(2))
 
         step2_out = sample_out_dir / "structures" / "step2_predictions.json"
-        step2_tsv = sample_out_dir / "structures" / "maspr_predictions.tsv"
+        step2_tsv = sample_out_dir / "structures" / "stachelhaus_nn_predictions.tsv"
         step2_svg = sample_out_dir / "structures" / "raichu"
         step2_svg.mkdir(parents=True, exist_ok=True)
 
@@ -443,7 +443,7 @@ def run_pipeline_worker(
         )
 
         job_manager.update_tool_status(job_id, "tractability", "completed", f"{report2.tier_a_eligible_count} Tier A eligible")
-        job_manager.update_tool_status(job_id, "maspr", "completed", "A-domain substrate specificity predicted")
+        job_manager.update_tool_status(job_id, "maspr", "completed", "A-domain Stachelhaus codes matched against the reference table")
         job_manager.update_tool_status(job_id, "ripp", "completed", "RiPP precursor cleavage analyzed")
         raichu_count = sum(1 for p in report2.predictions if p.predicted_structure_smiles)
         job_manager.update_tool_status(job_id, "raichu", "completed", f"Synthesized {raichu_count} 2D SMILES & SVGs")

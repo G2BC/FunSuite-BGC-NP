@@ -608,55 +608,38 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
         assert health["ready"] is True
 
 
-def test_check_tool_health_maspr_requires_esm2_checkpoint_pair(tmp_path: Path) -> None:
-    from funsuite_bgc_np.setup_tools import check_tool_health
+def test_check_tool_health_maspr_requires_valid_reference_table(tmp_path: Path) -> None:
+    """The ``maspr`` id is the Stachelhaus-NN matcher: its only asset is the bundled table."""
+    from funsuite_bgc_np.setup_tools import STACHELHAUS_REFERENCE_TSV, check_tool_health
 
-    ckpt = tmp_path / "esm2_t30_150M_UR50D.pt"
-    regression = tmp_path / "esm2_t30_150M_UR50D-contact-regression.pt"
-    ref_tsv = tmp_path / "adomain_reference_data.tsv"
-    ref_tsv.touch()
+    health = check_tool_health("maspr")
+    assert health["ready"] is True
+    assert health["assets"] == {"reference_tsv": True}
+    assert health["packages"] == {}  # no torch / fair-esm / weights are required
 
-    common = (
-        patch(
-            "funsuite_bgc_np.setup_tools.maspr_esm_checkpoint_candidates",
-            return_value=(ckpt,),
-        ),
-        patch("funsuite_bgc_np.setup_tools.MASPR_REFERENCE_TSV", ref_tsv),
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
-        ),
-    )
+    header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
+    row = "\t".join(["x"] * 19) + "\tPhe\tDGWTGAILSK\n"
 
-    # No checkpoint at all
-    with common[0], common[1], common[2]:
+    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", tmp_path / "missing.tsv"):
         health = check_tool_health("maspr")
         assert health["ready"] is False
-        assert health["assets"]["esm2_weights"] is False
-        assert health["assets"]["reference_tsv"] is True
-        assert health["packages"] == {"torch": True, "fair-esm": True}
-        assert any("ESM-2 checkpoint" in err for err in health["errors"])
+        assert health["assets"] == {"reference_tsv": False}
+        assert "reference table" in health["errors"][0]
+        assert "not found" in health["errors"][0]
 
-    # Model weights without the contact-regression head that fair-esm's local loader needs
-    ckpt.touch()
-    with common[0], common[1], common[2]:
-        assert check_tool_health("maspr")["ready"] is False
-
-    regression.touch()
-    with common[0], common[1], common[2]:
-        health = check_tool_health("maspr")
-        assert health["ready"] is True
-        assert health["assets"]["esm2_weights"] is True
-
-    # Packages missing: not ready even with the weights on disk
-    with (
-        common[0],
-        common[1],
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None),
-    ):
+    truncated = tmp_path / "truncated.tsv"
+    truncated.write_text(header + row + "PLSAVPILSESERQQ\n", encoding="utf-8")
+    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated):
         health = check_tool_health("maspr")
         assert health["ready"] is False
-        assert health["packages"] == {"torch": False, "fair-esm": False}
+        assert "line 3 has 1 fields; expected 21" in health["errors"][0]
+
+    valid = tmp_path / "valid.tsv"
+    valid.write_text(header + row, encoding="utf-8")
+    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", valid):
+        assert check_tool_health("maspr")["ready"] is True
+
+    assert STACHELHAUS_REFERENCE_TSV.name == "adomain_reference_data.tsv"
 
 
 def test_check_tool_health_raichu_requires_packages() -> None:
@@ -715,14 +698,14 @@ def test_composite_step_health_fails_when_any_component_fails() -> None:
             "binaries": {},
             "packages": {name: True},
             "assets": {},
-            "errors": [] if ready else ["ESM-2 checkpoint missing"],
+            "errors": [] if ready else ["reference table missing"],
         }
 
     with patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=fake_health):
         health = _composite_health("structure", ["maspr", "raichu", "bgc_mac_map"])
         assert health["ready"] is False
         assert health["components"] == {"maspr": False, "raichu": True, "bgc_mac_map": True}
-        assert health["errors"] == ["[maspr] ESM-2 checkpoint missing"]
+        assert health["errors"] == ["[maspr] reference table missing"]
         assert set(health["packages"]) == {"maspr", "raichu", "bgc_mac_map"}
 
         health = _composite_health("classify", ["bgc_mac_map"])
@@ -769,35 +752,22 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
         bootstrap_tool("no-such-tool")
 
 
-def test_bootstrap_maspr_downloads_checkpoint_pair_from_fair_esm(tmp_path: Path) -> None:
-    from funsuite_bgc_np.setup_tools import bootstrap_maspr
+def test_bootstrap_maspr_validates_bundled_table_and_downloads_nothing(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import STACHELHAUS_REFERENCE_TSV, bootstrap_maspr
 
-    torch = pytest.importorskip("torch")
-    ckpt = tmp_path / "hub" / "esm2_t30_150M_UR50D.pt"
+    reporter = MagicMock()
+    assert bootstrap_maspr(reporter=reporter) == STACHELHAUS_REFERENCE_TSV
+    reporter.initialization.assert_called_once()
+    assert "891 records" in reporter.initialization.call_args.args[0]
 
-    def fake_download(url: str, dst: str, progress: bool = True) -> None:
-        Path(dst).write_bytes(b"weights")
-
+    truncated = tmp_path / "truncated.tsv"
+    header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
+    truncated.write_text(header + "short\n", encoding="utf-8")
     with (
-        patch(
-            "funsuite_bgc_np.setup_tools.maspr_esm_checkpoint_candidates",
-            return_value=(ckpt,),
-        ),
-        patch.object(torch.hub, "download_url_to_file", side_effect=fake_download) as dl,
+        patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated),
+        pytest.raises(ValueError, match="line 2 has 1 fields; expected 21"),
     ):
-        assert bootstrap_maspr() == ckpt
-        urls = [call.args[0] for call in dl.call_args_list]
-        assert urls == [
-            "https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t30_150M_UR50D.pt",
-            "https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t30_150M_UR50D-contact-regression.pt",
-        ]
-        assert ckpt.is_file()
-        assert (tmp_path / "hub" / "esm2_t30_150M_UR50D-contact-regression.pt").is_file()
-
-        # Already present: verification only, no download
-        dl.reset_mock()
-        assert bootstrap_maspr() == ckpt
-        dl.assert_not_called()
+        bootstrap_maspr()
 
 
 def test_register_step1_tools_records_import_failures() -> None:

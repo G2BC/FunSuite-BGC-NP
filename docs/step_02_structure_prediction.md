@@ -25,7 +25,7 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
          ▼                                                 │
 ┌──────────────────────────────────────────┐                   │
 │ Modular Assembly & Synthesis Engine      │                   │
-│ • MASPR (A-Domain Specificity & ESM-2)   │                   │
+│ • Stachelhaus-NN (A-Domain code matcher) │                   │
 │ • AntiSmashHarvester (A & AT Specificity)│                   │
 │ • Fungal RiPP Hunter (smORF + Cleavage)  │                   │
 │ • RAIChU (Enzymatic Assembly & Synthesis)│                   │
@@ -45,7 +45,7 @@ Step 2 of **FunSuite-BGC-NP** consumes the consolidated BGC dataset produced by 
                                       ▼
                          [Step2StructureReport]
                          step2_predictions.json
-                         maspr_predictions.tsv
+                         stachelhaus_nn_predictions.tsv
                          structures/raichu/*.svg
 ```
 
@@ -66,7 +66,7 @@ Algorithmic structure prediction in natural products relies fundamentally on **c
 
 | Input Consensus Class | Tractability Status | Catalytic Domains / Features Targeted | Action |
 | :--- | :--- | :--- | :--- |
-| `NRPS` | **Tier A Eligible** | Adenylation (A) domains (`AMP-binding`) | Route to `MasprRunner` / `AntiSmashHarvester` |
+| `NRPS` | **Tier A Eligible** | Adenylation (A) domains (`AMP-binding`) | Route to `StachelhausNnRunner` / `AntiSmashHarvester` |
 | `T1PKS` / `Type I PKS` / `PKS` | **Tier A Eligible** | Acyltransferase (AT) domains (`PKS_AT`) | Route to `AntiSmashHarvester` (Minowa/ATSignature) |
 | `Hybrid PKS-NRPS` / `NRPS-PKS` | **Tier A Eligible** | Interleaved A and AT domains | Collinear assembly across A & AT domains |
 | `RiPP` / `Amatoxin` / `Phallotoxin` / `Dikaritin` / `Borosin` | **Tier A Eligible** | Precursor smORF & Tailoring Peptidases (POPB, DUF3328, UstH, LanA/M) | Route to `FungalRippPrecursorHunter` + `RaichuRippRunner` |
@@ -128,17 +128,18 @@ For multi-domain NRPS, modular PKS, and Hybrid PKS-NRPS clusters, domains are so
 
 ## 4. Native Engines & antiSMASH Harvester
 
-Step 2 integrates both native deep-learning prediction and antiSMASH heuristic harvesting:
+Step 2 combines antiSMASH harvesting with a FunSuite nearest-neighbour heuristic. No deep-learning specificity predictor runs (see §4.2):
 
 ### 4.1 AntiSmashHarvester (NRPSPredictor & PKS AT Predictor)
 1. Ingests Step 1 antiSMASH outputs (`*.genomic.json` and `*.genomic.gbk`) directly from `results/<sample>/antismash/`.
 2. Extracts consensus A-domain specificities, Stachelhaus active-site signatures, and alternative substrate probability distributions from `nrpspksdomains`.
 3. Extracts Minowa PKS AT-domain specificity predictions (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`) and 24-residue ATSignatures, filtering out non-extender starter domains (`SAT`, `cAT`) and inactive motifs.
 
-### 4.2 Native MASPR Deep-Learning Engine (`MasprDeepLearningEngine`)
-1. Embedded benchmark library: Curated from MASPR's 894 reference A-domains (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`) covering 40 distinct amino acid substrate classes.
-2. Local ESM-2 Model Execution: Uses the locally installed `esm2_t30_150M_UR50D` transformer checkpoint (`~/.cache/torch/hub/checkpoints/esm2_t30_150M_UR50D.pt`) together with its `esm2_t30_150M_UR50D-contact-regression.pt` head, which fair-esm's local loader requires. `funsuite setup` (`bootstrap_maspr`) downloads both from the fair-esm release server during installation; at run time they are only verified (`check_tool_health("maspr")`), never fetched.
-3. Specificity Classification: Computes signature similarity and ESM-2 sequence embeddings to assign high-confidence substrate calls when antiSMASH predictions are unassigned or discordant.
+### 4.2 Stachelhaus-NN Matcher (`StachelhausNearestNeighbour`, FunSuite heuristic)
+1. **What it is**: a nearest-neighbour matcher over Stachelhaus codes, written by FunSuite. It is **not** an upstream tool and carries `method = funsuite-heuristic:stachelhaus-nn` on every value it produces; its `tool` label is `Stachelhaus-NN`.
+2. **Reference table**: `src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, **891 records** with 21 tab-separated columns (`substrate`, `stachelhaus_code`, `signature`, taxonomy and domain-context flags). The loader (`load_stachelhaus_reference`) rejects the table, and `funsuite setup --check-only` / the Step 2 pre-flight report the `maspr` tool id as not ready, if the file is missing or any row does not have exactly 21 fields. Nothing is downloaded: the table ships in the package.
+3. **Scoring**: an A-domain whose 10-residue Stachelhaus code (`aa10`, harvested from antiSMASH or taken from Step 1 domain annotations) matches a reference code exactly receives that substrate with similarity `1.0`; otherwise substrates are ranked by the minimum Hamming distance between codes and the reported `confidence` is `1 - mismatches / 10`. This similarity is not a calibrated probability. A domain without a usable code, or with no same-length reference code, keeps `predicted_substrate = null`, `confidence = null` and `method = not_computed`.
+4. **What it does not do**: no protein-language-model embedding, no neural network and no PKS AT-domain prediction (AT substrates come only from antiSMASH). Placeholder note: the reference table is the one published with the MASPR deep-learning A-domain predictor (Adduri et al. 2025, bioRxiv, [DOI: 10.1101/2025.01.13.632878](https://doi.org/10.1101/2025.01.13.632878)); wiring the real predictor is remediation task T37, and until then no output of this pipeline is produced by it. The tool id `maspr` (`--engine maspr`, `step2.engine: maspr`, `funsuite setup` entry) is kept for the CLI/config contract and selects this matcher; its rename is task T68.
 
 ### 4.3 RAIChU Chemoinformatics & Structure Synthesis Engine (`RaichuRunner`)
 Integrated directly into Step 2 via `RaichuRunner`, **RAIChU** (Reaction Assessment by In Silico Chemical Understanding; *J. Cheminform.* 2024, [DOI: 10.1186/s13321-024-00898-x](https://doi.org/10.1186/s13321-024-00898-x)) translates predicted catalytic monomer sequences and enzymatic architectures into stereochemically resolved 2D chemical structures (SMILES) and vector diagrams:
@@ -151,10 +152,11 @@ Integrated directly into Step 2 via `RaichuRunner`, **RAIChU** (Reaction Assessm
    - `*_raichu_pathway.svg`: Visual schematic of the multi-modular enzymatic assembly line with domain architecture and substrate loadings.
    - `*_raichu_product.svg`: 2D chemical structure diagram of the synthesized natural product scaffold.
 
-### 4.4 Tabular TSV Deliverable (`maspr_predictions.tsv`)
-On every execution of `funsuite structure`, the pipeline automatically exports `maspr_predictions.tsv` directly into `<sample_dir>/structures/`:
+### 4.4 Tabular TSV Deliverable (`stachelhaus_nn_predictions.tsv`)
+On every execution of `funsuite structure`, the pipeline automatically exports `stachelhaus_nn_predictions.tsv` directly into `<sample_dir>/structures/` (previously `maspr_predictions.tsv`):
 - Contains one row per detected A or AT domain across all Tier A eligible clusters.
-- Columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand`, `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`.
+- Columns: `bgc_id`, `locus_tag`, `domain_id`, `gene_name`, `start`, `end`, `strand`, `predicted_substrate`, `confidence`, `stachelhaus_code`, `alternative_substrates`, `tool`, `method`.
+- `tool` names the producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, or the `tool` column of an external predictions file, `external_predictions` when it has none); `method` is `funsuite-heuristic:stachelhaus-nn` for matcher rows and `not_computed` (with `predicted_substrate` / `confidence` = `N/A`) when no producer supplied a value. There is no co-credit label (the former `antiSMASH+<engine>` value is gone): each value is attributed to exactly one producer.
 
 ### 4.5 BGC-MAP Cross-Modal Structure Matching (`BgcMacMapRunner`)
 Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; *J. Chem. Inf. Model.* 2026, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)) computes a cross-modal bidirectional attention score evaluating whether a candidate chemical structure (SMILES) was genuinely biosynthesized by a target BGC:
@@ -183,12 +185,12 @@ Fungal Ribosomally synthesized and Post-translationally modified Peptides (RiPPs
 
 ## 5. Command-Line Execution Reference
 
-**Pre-flight.** Before any work, `funsuite structure` verifies every engine the run will call and aborts with a `funsuite setup` instruction if one is not ready (no downloads at run time): `maspr` (ESM-2 checkpoint pair, `torch`, `fair-esm`) for `--engine ensemble|maspr`, `raichu` (packages) for `--engine ensemble|raichu` unless `--skip-raichu`, and `bgc_mac_map` (BGC-MAP checkpoints, ESM-2 650M weights) unless `--skip-bgc-map`. The web runner applies the same gate with the ensemble defaults; the Snakemake pre-flight checks the composite `structure` entry (all three). The Python packages come from the `ml` (`torch`, `fair-esm`, `hydra-core`, `rotary-embedding-torch`) and `structure` (`pikachu-chem`, `timeout-decorator`) extras of `pyproject.toml`, which `workflow/envs/raichu.yaml` installs (`-e ../..[ml,structure]`); `raichu==1.0.2` itself is installed pinned and hash-checked with `pip install --no-deps --require-hashes` by `workflow/envs/raichu.post-deploy.sh` when that environment is created (Snakemake runs the script; after a manual `conda env create` run it once), because it pins `biopython==1.76`. The root environment (`environment.yml`) deliberately does not carry RAIChU: run `funsuite structure` inside `funsuite-raichu` (the Snakemake `step2_structure_prediction` rule does), or pass `--skip-raichu` / `--engine maspr` in the root environment. Nothing is pip-installed at run time.
+**Pre-flight.** Before any work, `funsuite structure` verifies every engine the run will call and aborts with a `funsuite setup` instruction if one is not ready (no downloads at run time): `maspr` (the bundled Stachelhaus-NN reference table, 21 fields per row; no packages or weights) for `--engine ensemble|maspr`, `raichu` (packages) for `--engine ensemble|raichu` unless `--skip-raichu`, and `bgc_mac_map` (BGC-MAP checkpoints, ESM-2 650M weights) unless `--skip-bgc-map`. The web runner applies the same gate with the ensemble defaults; the Snakemake pre-flight checks the composite `structure` entry (all three). The Python packages come from the `ml` (`torch`, `fair-esm`, `hydra-core`, `rotary-embedding-torch`) and `structure` (`pikachu-chem`, `timeout-decorator`) extras of `pyproject.toml`, which `workflow/envs/raichu.yaml` installs (`-e ../..[ml,structure]`); `raichu==1.0.2` itself is installed pinned and hash-checked with `pip install --no-deps --require-hashes` by `workflow/envs/raichu.post-deploy.sh` when that environment is created (Snakemake runs the script; after a manual `conda env create` run it once), because it pins `biopython==1.76`. The root environment (`environment.yml`) deliberately does not carry RAIChU: run `funsuite structure` inside `funsuite-raichu` (the Snakemake `step2_structure_prediction` rule does), or pass `--skip-raichu` / `--engine maspr` in the root environment. Nothing is pip-installed at run time.
 
 FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
 
 ### 5.1 Standard Execution (Recommended: Ensemble Mode)
-To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A and AT domains), execute MASPR deep learning, and synthesize chemical structures and SVG diagrams via RAIChU:
+To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A and AT domains), match unassigned A-domain Stachelhaus codes with the Stachelhaus-NN heuristic, and synthesize chemical structures and SVG diagrams via RAIChU:
 ```bash
 # Pass the sample directory directly (automatically resolves consolidated JSON, antiSMASH, and outputs)
 funsuite structure results/GCA_014839625.1
@@ -203,13 +205,13 @@ funsuite structure results/GCA_014839625.1/consolidated/fungi_bgc_consolidated.j
 
 ### 5.2 Specificity Engine Selection
 FunSuite-BGC-NP supports four engine modes via `--engine`:
-- `--engine ensemble` (Default): Combines antiSMASH NRPSPredictor / PKSPredictor with native MASPR deep learning, Stachelhaus signature matching, and RAIChU chemical synthesis.
-- `--engine maspr`: Runs pure native MASPR deep-learning classification using local ESM-2 transformer embeddings and the reference benchmark library.
+- `--engine ensemble` (Default): antiSMASH NRPSPredictor / PKSPredictor values when Step 1 harvested them, the Stachelhaus-NN code matcher for A domains antiSMASH left unassigned, and RAIChU chemical synthesis. Each value keeps the `tool` and `method` of its single producer.
+- `--engine maspr`: Stachelhaus-NN code matching only for A domains (antiSMASH A-domain calls are ignored; AT domains still come from antiSMASH). The id is kept for the config contract; see §4.2.
 - `--engine antismash`: Extracts catalytic domain specificities strictly from Step 1 antiSMASH annotation files (`*.genomic.json` and `*.genomic.gbk`).
 - `--engine raichu`: Focuses strictly on RAIChU enzymatic assembly and chemical structure generation.
 
 ```bash
-# Force pure MASPR deep-learning mode
+# Stachelhaus-NN code matching only for A domains
 funsuite structure results/GCA_014839625.1 --engine maspr
 
 # Force antiSMASH-only harvester mode
@@ -266,12 +268,13 @@ funsuite ripp results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk \
 funsuite structure results/GCA_014839625.1 --skip-ripp
 ```
 
-### 5.6 Execution with External MASPR Specificity Output
-To map pre-computed MASPR specificity predictions (TSV, CSV, or JSON) onto the assembly lines:
+### 5.6 Execution with an External Specificity Predictions File
+To map pre-computed A/AT-domain specificity predictions (TSV, CSV, or JSON; columns `domain_id`, `predicted_substrate`/`substrate`, `confidence`, optional `alternative_substrates`, `stachelhaus_code`, `tool`) onto the assembly lines, before the built-in engines:
 ```bash
 funsuite structure results/GCA_014839625.1 \
-    --maspr-output path/to/maspr_predictions.tsv
+    --maspr-output path/to/external_specificity_predictions.tsv
 ```
+Rows from this file are labelled with their `tool` column, or `external_predictions` when it has none.
 
 *Note: Command aliases `funsuite predict-structure` and `funsuite step2` are also supported.*
 

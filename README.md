@@ -104,7 +104,7 @@ FunSuite-BGC-NP/
 │       ├── bigscape.py                # BiG-SCAPE 2 candidate BGC GCF family clustering
 │       ├── mibig_blast.py             # antiSMASH KnownClusterBlast MIBiG similarity scoring
 │       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
-│       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR, RAIChU)
+│       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, Stachelhaus-NN, RAIChU)
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, MIBiG-hit class and rule-based class labels
 │       └── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
 ├── tests/
@@ -139,7 +139,7 @@ Development with AI coding assistants is configured in the repository:
 | Pipeline step | Purpose | Available tools | CLI entry points |
 | --- | --- | --- | --- |
 | **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
-| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
+| **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, match unassigned A-domain Stachelhaus codes (Stachelhaus-NN heuristic), synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **Stachelhaus-NN** (A-domain code matcher, FunSuite heuristic)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
 | **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from Step 1 KnownClusterBlast top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
 | **Step 4 - Bioactivity and Properties** | Compute the molecular weight of each predicted SMILES with PIKAChU. LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` (`not_computed`) until a real predictor is wired (ADMET-AI, T40); the former hand-written approximations and per-class constants were removed (T11). | • **PIKAChU** (average molecular mass from the predicted SMILES, `upstream:pikachu-chem@<version>`) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
@@ -251,10 +251,10 @@ funsuite setup --check-only
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
-| `maspr` | `torch` + `fair-esm` packages, `esm2_t30_150M_UR50D.pt` **with** its `-contact-regression.pt` head, reference TSV |
+| `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages (present only in `funsuite-raichu`, `workflow/envs/raichu.yaml`) |
 | `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
-| `structure` (Step 2) | `maspr` + `raichu` + `bgc_mac_map` (ensemble engine) |
+| `structure` (Step 2) | `maspr` (Stachelhaus-NN matcher) + `raichu` + `bgc_mac_map` (ensemble engine) |
 | `classify` (Step 3) | `bgc_mac_map` |
 | `bioactivity` (Step 4) | `pikachu-chem` package |
 | `consolidate` | `biopython`, `pydantic` packages |
@@ -267,7 +267,7 @@ The base package (`pip install -e .`) is deliberately light: BioPython, NumPy, p
 
 | Extra | Packages | Needed by |
 |---|---|---|
-| `ml` | `torch`, `fair-esm`, `hydra-core`, `omegaconf`, `rotary-embedding-torch` | f-BGM, MASPR (Step 2), BGC-MAC / BGC-MAP (Steps 2–3) |
+| `ml` | `torch`, `fair-esm`, `hydra-core`, `omegaconf`, `rotary-embedding-torch` | f-BGM, BGC-MAC / BGC-MAP (Steps 2–3) |
 | `corefinder` | `torch`, `transformers` | CoreFinder, only in `workflow/envs/corefinder.yaml` (never in the root environment) |
 | `structure` | `pikachu-chem`, `timeout-decorator` | RAIChU drawing (Step 2), PIKAChU properties (Step 4) |
 | `web` | `bokeh`, `plotly` | the upstream f-BGM plotting scripts |
@@ -505,7 +505,7 @@ npm run build   # Production bundle compile
 - **Automated Completion Alert & One-Click ZIP Download**: When execution finishes, an interactive completion alert dialog automatically prompts the user to download a full compressed package (`.zip`) containing all output folders (BGC GenBanks, structures, 2D SVGs, classification tables, ADMET predictions) and detailed execution logs via `/api/results/download`.
 - **Sequential Pipeline Results Tabs**: Upon completion, results are organized in the exact order of pipeline execution. **Dashboard** tabs (Steps 1–4) and **Additional** pages (BGC Explorer, BGC Visualizer, GCF Network) are shown in the navigation only after a completed run is loaded:
   1. **Step 1: BGC Mining** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar.
-  2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
+  2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, A-domain specificity ribbons (antiSMASH / Stachelhaus-NN), RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
   3. **Step 3: Chemotaxonomy** (`#/step3`): BGC-MAC multi-attention 6-class ensemble plus MIBiG-hit and rule-based class labels; the ClassyFire/NPClassifier panels stay empty because those services are not wired.
   4. **Step 4: Bioactivity** (`#/step4`): PIKAChU molecular weight per predicted SMILES; the LogP/TPSA/QED/Lipinski panels and the bioactivity radar have no data (`not_computed`) because no ADMET or bioactivity predictor is wired.
 - **Additional Pages** (run-gated):
@@ -536,7 +536,7 @@ FunSuite-BGC-NP/
 │       │   └── clusters/*.gbk                # Per-BGC standardized GenBank records
 │       ├── structures/                       # Step 2: Chemical Structure Prediction
 │       │   ├── step2_predictions.json        # Tractability report, A-domains, SMILES
-│       │   ├── maspr_predictions.tsv         # MASPR substrate specificity predictions
+│       │   ├── stachelhaus_nn_predictions.tsv # A/AT-domain substrate specificities with producer and method
 │       │   ├── raichu/*.svg                  # Synthesized 2D chemical structure diagrams & pathways
 │       │   └── ripp_precursors.json          # Fungal RiPP smORF precursor cleavage analyses
 │       ├── classification/                   # Step 3: Chemical Classification
@@ -555,20 +555,20 @@ FunSuite-BGC-NP/
 ### Documentation & Specifications
 
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
-- **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), MASPR A-domain substrate specificity integration, and plugin architecture.
+- **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), Stachelhaus-NN A-domain code-matching heuristic (no deep-learning predictor is wired), and plugin architecture.
 - **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: BGC-MAC biosynthetic class ensemble, MIBiG-hit class, the FunSuite rule-based class, and which taxonomy fields are deliberately left `not_computed`.
 - **[Step 4 Bioactivity & Properties](docs/step_04_bioactivity_and_properties.md)**: PIKAChU molecular weight of the predicted SMILES; every other physicochemical/ADMET and bioactivity field is `null` (`not_computed`) until a real predictor is wired.
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 - **[Remediation task board](docs/remediation/README.md)**: outcome of the 2026-09 tool-integration audit. Several tool integrations described in this README are currently under remediation (see the board's status column before relying on a tool's output); each task is a self-contained file under `docs/remediation/tasks/`.
 
-### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, MASPR, RAIChU & BGC-MAP)
+### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, Stachelhaus-NN, RAIChU & BGC-MAP)
 
 ```bash
 # Route consolidated BGCs through the Tractability Gate, predict specificities, synthesize SMILES, score BGC-MAP match, and render SVG diagrams (Ensemble mode)
 funsuite structure results/GCA_014839625.1
 
-# Select specific prediction engine (ensemble, maspr, antismash, raichu):
+# Select specific prediction engine (ensemble, maspr = Stachelhaus-NN code matching only, antismash, raichu):
 funsuite structure results/GCA_014839625.1 --engine ensemble
 funsuite structure results/GCA_014839625.1 --engine maspr
 funsuite structure results/GCA_014839625.1 --engine antismash
@@ -597,8 +597,8 @@ funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000006.1.region001.gbk 
 # Custom SVG directory for RAIChU pathway and product diagrams:
 funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/figures/raichu
 
-# With pre-computed MASPR A-domain specificity output:
-funsuite structure results/GCA_014839625.1 --maspr-output path/to/maspr_predictions.tsv
+# With an external A/AT-domain specificity predictions file (TSV/CSV/JSON):
+funsuite structure results/GCA_014839625.1 --maspr-output path/to/external_specificity_predictions.tsv
 ```
 
 ### Step 3: Chemical Classification (BGC-MAC, MIBiG-hit & rule-based class)
@@ -855,19 +855,19 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 
 ## Step 2 Tools: Chemical Structure Prediction
 
-### Tractability Gate, MASPR, RAIChU Chemoinformatics, RiPP Engine & BGC-MAP
+### Tractability Gate, Stachelhaus-NN, RAIChU Chemoinformatics, RiPP Engine & BGC-MAP
 The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-line pathways (NRPS, Type I PKS, and Hybrid PKS-NRPS) as well as fungal RiPP precursor smORF clusters into deterministic chemical monomer assemblies, 2D stereochemically resolved SMILES, vector diagrams, and cross-modal BGC-to-chemical structure match scoring.
 - **Inputs**: `results/<sample>/consolidated/fungi_bgc_consolidated.json` and regional GenBank files (`antismash/*.region*.gbk` or `consolidated/clusters/*.gbk`).
 - **Engines**:
-  - `MASPR`: Native PyTorch ESM-2 deep learning predicting NRPS A-domain substrate specificities with calibrated confidence scores and curated reference library.
+  - `Stachelhaus-NN` (FunSuite heuristic, `method: funsuite-heuristic:stachelhaus-nn`): nearest-neighbour matching of NRPS A-domain Stachelhaus codes against a bundled 891-record reference table (exact match, else minimum Hamming distance; the similarity is not a calibrated probability). No deep-learning A-domain predictor is wired; see the Step 2 guide §4.2.
   - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
   - `Fungal RiPP Engine`: Native mining of short precursor open reading frames (smORFs, 20–150 aa) combined with motif-guided cleavage (MSDIN amatoxins/phallotoxins, dikaritins/ustiloxins, borosins) and hallmark tailoring enzyme detection (POPB, DUF3328, UstH, Lanthipeptides, RRE, Radical SAM).
   - `RAIChU`: Translates collinear catalytic domain modules and RiPP core precursors into stereochemically resolved chemical structures (SMILES), simulates enzymatic tailoring and macrocyclization (diketopiperazines, cyclic peptides, macrolactones), and renders publication-quality vector diagrams.
   - `BGC-MAP`: Deep cross-modal contrastive ensemble (9 PyTorch models) aligning Meta ESM-2 650M layer 33 protein representations with a 138-token SMILES vocabulary to score $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
-  - `Ensemble`: Collaborative consensus reconciliation across MASPR, antiSMASH, RiPP hunter, RAIChU, and BGC-MAP.
+  - `Ensemble`: antiSMASH values when harvested, Stachelhaus-NN for A domains antiSMASH left unassigned, plus the RiPP hunter, RAIChU and BGC-MAP; every value names its single producer (`tool`) and carries a `method` label.
 - **Outputs**:
   - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, synthesized SMILES, cyclic product SMILES, `bgc_map_match_score`, and SVG paths.
-  - `maspr_predictions.tsv`: Tabular report of all detected catalytic domains (A and AT), predicted substrates, Stachelhaus codes, and confidence scores.
+  - `stachelhaus_nn_predictions.tsv`: Tabular report of all detected catalytic domains (A and AT), predicted substrates, Stachelhaus codes, confidence scores, producer (`tool`) and `method`; `N/A` + `not_computed` where no producer made a call.
   - `structures/raichu/*_raichu_pathway.svg`: Visual schematic of multi-modular enzymatic assembly lines.
   - `structures/raichu/*_raichu_product.svg` / `*_ripp_product.svg`: Publication-ready 2D chemical structure diagrams.
 
@@ -945,7 +945,7 @@ tools:
     - corefinder    # Post-consolidation: annotate all consolidated BGC clusters
     - consolidate   # Step 1 consensus consolidation
   step2:
-    - structure     # Chemical Structure Prediction (Tractability Gate & MASPR)
+    - structure     # Chemical Structure Prediction (Tractability Gate, Stachelhaus-NN, RAIChU, BGC-MAP)
   step3:
     - classify      # Chemical Classification (BGC-MAC, MIBiG-hit and rule-based class)
   step4:

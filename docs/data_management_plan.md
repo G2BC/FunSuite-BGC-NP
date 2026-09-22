@@ -30,7 +30,7 @@ FunSuite-BGC-NP/
 │       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with comBGC annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
 │       │   └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
-│       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, maspr_predictions.tsv, raichu/*.svg)
+│       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)
 │       ├── classification/   # Step 3 Chemical classifications (step3_chemical_classifications.json, chemical_classification.tsv)
 │       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity_properties.json, step4_bioactivity.tsv)
 ├── logs/                     # Structured execution logs and telemetry

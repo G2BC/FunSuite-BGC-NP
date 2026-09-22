@@ -118,40 +118,9 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
     }
 )
 
-#: fair-esm model name of the ESM-2 checkpoint MASPR embeds A-domains with.
-MASPR_ESM_MODEL = "esm2_t30_150M_UR50D"
-#: Download roots used by fair-esm 2.0.0 (``esm.pretrained._download_model_and_regression_data``
-#: and ``esm.pretrained.load_regression_hub``).
-_ESM_MODELS_URL = "https://dl.fbaipublicfiles.com/fair-esm/models"
-_ESM_REGRESSION_URL = "https://dl.fbaipublicfiles.com/fair-esm/regression"
-MASPR_REFERENCE_TSV = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
-
-
-def maspr_esm_checkpoint_candidates() -> tuple[Path, ...]:
-    """Locations MASPR accepts for its ESM-2 checkpoint, in lookup order.
-
-    Must stay in sync with ``MasprDeepLearningEngine._resolve_checkpoint`` in
-    ``step2_structure_predictor.py``. ``bootstrap_maspr`` downloads to the first entry.
-    """
-    hub_checkpoints = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
-    return (
-        hub_checkpoints / f"{MASPR_ESM_MODEL}.pt",
-        hub_checkpoints / "esm2_t33_650M_UR50D.pt",
-        Path.home() / ".funsuite" / "maspr" / f"{MASPR_ESM_MODEL}.pt",
-    )
-
-
-def esm_contact_regression_path(checkpoint: Path) -> Path:
-    """Co-located ``<model>-contact-regression.pt`` that ``esm.pretrained.load_model_and_alphabet_local`` requires."""
-    return checkpoint.with_name(f"{checkpoint.stem}-contact-regression.pt")
-
-
-def find_maspr_esm_checkpoint() -> Path | None:
-    """First candidate checkpoint whose model and contact-regression files both exist."""
-    for candidate in maspr_esm_checkpoint_candidates():
-        if candidate.is_file() and esm_contact_regression_path(candidate).is_file():
-            return candidate
-    return None
+#: Bundled A-domain reference table of the Stachelhaus-NN matcher (Step 2). It is the only
+#: asset behind the ``maspr`` tool id (see docs/step_02_structure_prediction.md §4.2).
+STACHELHAUS_REFERENCE_TSV = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
 
 
 def required_tools_for_step(
@@ -486,22 +455,19 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "maspr":
-        _check_packages(status, {"torch": "torch", "esm": "fair-esm"})
-        checkpoint = find_maspr_esm_checkpoint()
-        status["assets"]["reference_tsv"] = MASPR_REFERENCE_TSV.is_file()
-        status["assets"]["esm2_weights"] = checkpoint is not None
-        if not MASPR_REFERENCE_TSV.is_file():
+        # Tool id kept for the CLI/config contract; the engine behind it is the FunSuite
+        # Stachelhaus-NN matcher, whose only asset is the bundled reference table
+        # (no packages, no weights). Every row must have 21 fields.
+        from .step2_structure_predictor import load_stachelhaus_reference
+
+        try:
+            load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
+        except ValueError as exc:
+            status["assets"]["reference_tsv"] = False
             status["ready"] = False
-            status["errors"].append(
-                f"MASPR A-domain reference dataset missing at {MASPR_REFERENCE_TSV}"
-            )
-        if checkpoint is None:
-            looked_in = ", ".join(str(p) for p in maspr_esm_checkpoint_candidates())
-            status["ready"] = False
-            status["errors"].append(
-                f"ESM-2 checkpoint ({MASPR_ESM_MODEL}.pt with its -contact-regression.pt) "
-                f"not found in: {looked_in}. Run 'funsuite setup' during installation."
-            )
+            status["errors"].append(f"Stachelhaus-NN A-domain reference table unusable: {exc}")
+        else:
+            status["assets"]["reference_tsv"] = True
 
     elif name == "raichu":
         _check_packages(
@@ -514,7 +480,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         )
 
     elif name == "structure":
-        # Step 2 (ensemble engine): MASPR + RAIChU + BGC-MAP.
+        # Step 2 (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP.
         return _composite_health(name, required_tools_for_step(2))
 
     elif name == "classify":
@@ -651,43 +617,27 @@ def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
 
 
 def bootstrap_maspr(reporter: PipelineReporter | None = None) -> Path:
-    """Download MASPR's ESM-2 checkpoint and its contact-regression head. Installation only.
+    """Nothing to download: the Stachelhaus-NN matcher ships its reference table in the package.
 
-    Uses the same download roots as fair-esm 2.0.0 (``esm.pretrained``) so the files land
-    where ``MasprDeepLearningEngine`` and ``esm.pretrained.load_model_and_alphabet_local``
-    look for them. Never called at runtime: ``check_tool_health("maspr")`` only verifies.
+    Validates the bundled table (21 fields per row) so a corrupt checkout fails at
+    installation rather than at run time; ``check_tool_health("maspr")`` repeats the check.
     """
-    existing = find_maspr_esm_checkpoint()
-    if existing is not None:
-        msg = f"MASPR ESM-2 checkpoint already present: {existing}"
-        if reporter:
-            reporter.initialization(msg)
-        else:
-            print(f"  ➜ {msg}")
-        return existing
-
-    import torch  # fair-esm depends on torch; if absent, check_tool_health("maspr") reports it
-
-    checkpoint = maspr_esm_checkpoint_candidates()[0]
-    checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    downloads = (
-        (f"{_ESM_MODELS_URL}/{MASPR_ESM_MODEL}.pt", checkpoint),
-        (
-            f"{_ESM_REGRESSION_URL}/{MASPR_ESM_MODEL}-contact-regression.pt",
-            esm_contact_regression_path(checkpoint),
-        ),
+    records = _load_stachelhaus_reference_for_setup()
+    msg = (
+        f"Stachelhaus-NN reference table present: {STACHELHAUS_REFERENCE_TSV} "
+        f"({len(records)} records)"
     )
-    for url, destination in downloads:
-        if destination.is_file():
-            continue
-        msg = f"Downloading {url} -> {destination}"
-        if reporter:
-            reporter.initialization(msg)
-        else:
-            print(f"  ➜ {msg}")
-        torch.hub.download_url_to_file(url, str(destination), progress=reporter is None)
-    return checkpoint
+    if reporter:
+        reporter.initialization(msg)
+    else:
+        print(f"  ➜ {msg}")
+    return STACHELHAUS_REFERENCE_TSV
 
+
+def _load_stachelhaus_reference_for_setup() -> list[dict[str, str]]:
+    from .step2_structure_predictor import load_stachelhaus_reference
+
+    return load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
 
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     """Verify BiG-SCAPE dependencies, Pfam-A.hmm, and set up MIBiG references."""

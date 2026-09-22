@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ml: PyTorch stack — MASPR / f-BGM ESM-2 embeddings (fair-esm), BGC-MAC / BGC-MAP
+# ml: PyTorch stack — f-BGM ESM-2 embeddings (fair-esm), BGC-MAC / BGC-MAP
 #     (hydra-core, omegaconf, rotary-embedding-torch).
 ml = [
   "torch>=2.0",

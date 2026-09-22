@@ -23,7 +23,7 @@ ALL_PIPELINE_TOOLS = [
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # Step 2
     {"id": "tractability", "name": "Tractability Gate", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "maspr", "name": "MASPR (ESM-2 A-Domains)", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "maspr", "name": "Stachelhaus-NN (A-domain code matcher)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "ripp", "name": "Fungal RiPP Hunter", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},

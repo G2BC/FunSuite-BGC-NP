@@ -886,19 +886,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-tsv",
         dest="output_tsv",
         default=None,
-        help="Custom output path for maspr_predictions.tsv (defaults to <structures_dir>/maspr_predictions.tsv).",
+        help="Custom output path for stachelhaus_nn_predictions.tsv (defaults to <structures_dir>/stachelhaus_nn_predictions.tsv).",
     )
     structure_parser.add_argument(
         "--maspr-output",
         dest="maspr_output",
         default=None,
-        help="Path to external MASPR specificity predictions file (TSV/CSV/JSON).",
+        help="Path to an external A/AT-domain specificity predictions file (TSV/CSV/JSON), applied before the built-in engines.",
     )
     structure_parser.add_argument(
         "--engine",
         choices=["ensemble", "maspr", "antismash", "raichu"],
         default="ensemble",
-        help="Prediction engine: 'ensemble' (MASPR + antiSMASH + RAIChU [default]), 'maspr' (MASPR neural/signature inference), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
+        help="Prediction engine: 'ensemble' (antiSMASH values, else Stachelhaus-NN code matching, plus RAIChU [default]), 'maspr' (Stachelhaus-NN code matching only; id kept for the config contract), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
     )
     structure_parser.add_argument(
         "--antismash-dir",
@@ -933,7 +933,7 @@ def build_parser() -> argparse.ArgumentParser:
     structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
-        help="Comma-separated Tier A engines to execute (default: 'maspr,raichu').",
+        help="Comma-separated Tier A engines to execute (default: 'maspr,raichu'; 'maspr' is the Stachelhaus-NN specificity runner).",
     )
     structure_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1709,7 +1709,7 @@ def main(argv: list[str] | None = None) -> int:
         tsv_p = (
             Path(args.output_tsv).expanduser().resolve()
             if getattr(args, "output_tsv", None)
-            else out_p.parent / "maspr_predictions.tsv"
+            else out_p.parent / "stachelhaus_nn_predictions.tsv"
         )
         maspr_p = (
             Path(args.maspr_output).expanduser().resolve()
@@ -1728,7 +1728,7 @@ def main(argv: list[str] | None = None) -> int:
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A: MASPR & RAIChU)")
+        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)")
         reporter.progress(
             f"Evaluating Tractability Gate & predicting structures for {consolidated_json.name}...",
             log_file=log,
@@ -1775,7 +1775,7 @@ def main(argv: list[str] | None = None) -> int:
             2,
             1,
             1,
-            "Structure Prediction (Tier A: MASPR & RAIChU)",
+            "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)",
             details=f"{out_p.name}, {tsv_p.name}",
         )
         reporter.complete_step(2)

@@ -8,7 +8,7 @@ rule step2_structure_prediction:
         consolidated_json="results/{sample}/consolidated/fungi_bgc_consolidated.json",
     output:
         predictions_json="results/{sample}/structures/step2_predictions.json",
-        predictions_tsv="results/{sample}/structures/maspr_predictions.tsv",
+        predictions_tsv="results/{sample}/structures/stachelhaus_nn_predictions.tsv",
     log:
         "logs/{sample}/structure_prediction.log",
     conda:

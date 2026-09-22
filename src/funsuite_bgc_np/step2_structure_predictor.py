@@ -1,4 +1,4 @@
-"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester & MASPR Deep Learning.
+"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester & Stachelhaus-NN matcher.
 
 This module initiates Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated
 biosynthetic gene cluster (BGC) predictions into candidate chemical structures.
@@ -27,18 +27,21 @@ Prediction Engines:
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
    Harvests high-confidence consensus substrates, Stachelhaus 10-residue codes (aa10),
    34-residue signatures (aa34), and PKS Minowa/ATSignature predictions directly from Step 1.
-2. MASPR Deep-Learning Engine (ESM-2 Neural Representations):
-   Performs live deep-learning inference using local ESM-2 transformer embeddings
-   (esm2_t30_150M_UR50D) and curated chemical fingerprint/substrate representations,
-   enabling zero-shot and nearest-substrate predictions for A-domains without runtime downloads.
+2. Stachelhaus-NN matcher (FunSuite heuristic, ``method`` = ``funsuite-heuristic:stachelhaus-nn``):
+   Nearest-neighbour matching of an A-domain's 10-residue Stachelhaus code against the
+   891-record A-domain reference table bundled as ``data/maspr/adomain_reference_data.tsv``
+   (exact match, else minimum Hamming distance). No sequence embedding or neural network
+   runs; the upstream deep-learning predictor is not wired (see
+   ``docs/step_02_structure_prediction.md`` §4.2, remediation task T37).
 3. Ensemble Engine (Default):
-   Synergizes MASPR deep learning and antiSMASH consensus for A-domains while integrating
-   antiSMASH AT-domain specificities to deliver full collinear assembly for NRPS, PKS, and Hybrids.
+   Uses the antiSMASH NRPSPredictor call for an A-domain when Step 1 harvested one and the
+   Stachelhaus-NN matcher otherwise; AT-domain specificities come only from antiSMASH.
+   Every value carries the ``tool`` that produced it and a ``method`` label; a domain no
+   producer could call keeps ``null`` values with ``method`` = ``not_computed``.
 """
 
 from __future__ import annotations
 
-import argparse
 import csv
 import json
 import logging
@@ -50,12 +53,14 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from .consolidation.models import (
+    METHOD_NOT_COMPUTED,
     ADomainFeature,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneFeature,
     Step2StructureReport,
     TierAStructurePrediction,
+    heuristic_method,
 )
 
 try:
@@ -413,197 +418,123 @@ class AntiSmashHarvester:
 
 
 # ==============================================================================
-# 3. MASPR DEEP-LEARNING ENGINE (ESM-2 Representations & Fingerprint Matching)
+# 3. STACHELHAUS NEAREST-NEIGHBOUR MATCHER (FunSuite heuristic)
 # ==============================================================================
 
+STACHELHAUS_NN_TOOL = "Stachelhaus-NN"
+STACHELHAUS_NN_METHOD = heuristic_method("stachelhaus-nn")
+#: Bundled A-domain reference table (891 records, 21 tab-separated columns).
+STACHELHAUS_REFERENCE_TSV = (
+    Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
+)
+STACHELHAUS_REFERENCE_COLUMNS = 21
 
-class MasprDeepLearningEngine:
-    """Deep-learning representation and similarity engine for MASPR A-domain specificity.
 
-    Uses protein language model representations (ESM-2 transformer) alongside a
-    curated dataset of 894 experimentally characterized A-domains to perform zero-shot
-    and representation-based substrate specificity predictions without runtime downloads.
+def load_stachelhaus_reference(
+    path: Path | str = STACHELHAUS_REFERENCE_TSV,
+) -> list[dict[str, str]]:
+    """Load the A-domain reference table, validating every row.
+
+    The table is tab-separated with a 21-column header. A missing file, a header with
+    another column count, or a data row whose field count differs from the header raises
+    ``ValueError`` naming the offending line, so a truncated or re-vendored table is a
+    loud pre-flight failure instead of a silently smaller search space. Blank lines are
+    ignored.
+    """
+    p = Path(path).expanduser().resolve()
+    if not p.is_file():
+        raise ValueError(f"A-domain reference table not found: {p}")
+    with open(p, "r", encoding="utf-8", newline="") as f:
+        reader = csv.reader(f, delimiter="\t")
+        header = next(reader, None)
+        if header is None:
+            raise ValueError(f"A-domain reference table is empty: {p}")
+        if len(header) != STACHELHAUS_REFERENCE_COLUMNS or not {
+            "stachelhaus_code",
+            "substrate",
+        } <= set(header):
+            raise ValueError(
+                f"A-domain reference table {p} has {len(header)} header columns; expected "
+                f"{STACHELHAUS_REFERENCE_COLUMNS} including 'stachelhaus_code' and 'substrate'"
+            )
+        records: list[dict[str, str]] = []
+        for line_no, row in enumerate(reader, start=2):
+            if not any(cell.strip() for cell in row):
+                continue
+            if len(row) != len(header):
+                raise ValueError(
+                    f"A-domain reference table {p} line {line_no} has {len(row)} fields; "
+                    f"expected {len(header)}"
+                )
+            records.append(dict(zip(header, row)))
+    return records
+
+
+class StachelhausNearestNeighbour:
+    """Nearest-neighbour Stachelhaus-code matcher for NRPS A-domain specificity.
+
+    A FunSuite heuristic (``method`` = ``funsuite-heuristic:stachelhaus-nn``), not an
+    upstream tool. The query's 10-residue Stachelhaus code is compared with the 891
+    reference A-domains in ``data/maspr/adomain_reference_data.tsv``: an exact code match
+    returns that substrate with similarity 1.0, otherwise substrates are ranked by the
+    minimum Hamming distance between codes and the similarity is
+    ``1 - mismatches / len(code)``. That similarity is not a calibrated probability.
     """
 
-    _instance: ClassVar[MasprDeepLearningEngine | None] = None
+    _instance: ClassVar[StachelhausNearestNeighbour | None] = None
 
-    def __init__(
-        self,
-        ref_tsv_path: Path | str | None = None,
-        model_checkpoint: Path | str | None = None,
-    ) -> None:
-        """Initialize MASPR deep-learning predictor engine."""
-        self._ref_data = self._load_reference_data(ref_tsv_path)
-        self._esm_model: Any = None
-        self._esm_alphabet: Any = None
-        self._esm_converter: Any = None
-        self._checkpoint_path = self._resolve_checkpoint(model_checkpoint)
-        self._init_esm()
+    def __init__(self, ref_tsv_path: Path | str | None = None) -> None:
+        self.reference_path = (
+            Path(ref_tsv_path).expanduser().resolve()
+            if ref_tsv_path
+            else STACHELHAUS_REFERENCE_TSV
+        )
+        self._ref_data = load_stachelhaus_reference(self.reference_path)
 
     @classmethod
-    def get_instance(cls) -> MasprDeepLearningEngine:
-        """Singleton accessor for the MASPR deep-learning engine."""
+    def get_instance(cls) -> StachelhausNearestNeighbour:
+        """Singleton accessor (the reference table is parsed once per process)."""
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance
 
-    def _resolve_checkpoint(self, path: Path | str | None) -> Path | None:
-        """Locate the pre-downloaded ESM-2 model checkpoint."""
-        if path:
-            p = Path(path).expanduser().resolve()
-            if p.is_file():
-                return p
-
-        # Check standard PyTorch Hub checkpoints cache
-        default_ckpts = [
-            Path.home()
-            / ".cache"
-            / "torch"
-            / "hub"
-            / "checkpoints"
-            / "esm2_t30_150M_UR50D.pt",
-            Path.home()
-            / ".cache"
-            / "torch"
-            / "hub"
-            / "checkpoints"
-            / "esm2_t33_650M_UR50D.pt",
-            Path.home()
-            / ".funsuite"
-            / "maspr"
-            / "esm2_t30_150M_UR50D.pt",
-        ]
-        for c in default_ckpts:
-            if c.is_file():
-                return c
-        return None
-
-    def _load_reference_data(
-        self, ref_path: Path | str | None
-    ) -> list[dict[str, str]]:
-        """Load curated A-domain benchmark reference dataset."""
-        if ref_path:
-            p = Path(ref_path).expanduser().resolve()
-        else:
-            p = (
-                Path(__file__).parent
-                / "data"
-                / "maspr"
-                / "adomain_reference_data.tsv"
-            )
-
-        if not p.is_file():
-            logger.debug("MASPR reference dataset not found at %s", p)
-            return []
-
-        records = []
-        try:
-            with open(p, "r", encoding="utf-8") as f:
-                reader = csv.DictReader(f, delimiter="\t")
-                for row in reader:
-                    records.append(row)
-        except Exception as e:
-            logger.debug("Error reading MASPR reference dataset %s: %e", p, e)
-        return records
-
-    def _init_esm(self) -> None:
-        """Initialize the ESM-2 transformer model if checkpoint is locally present."""
-        if not self._checkpoint_path or not self._checkpoint_path.is_file():
-            logger.debug(
-                "Local ESM-2 checkpoint not detected; using reference signature matching."
-            )
-            return
-
-        try:
-            import esm
-            import torch
-
-            # Allow safe unpickling of Namespace in PyTorch 2.6+
-            try:
-                torch.serialization.add_safe_globals([argparse.Namespace])
-            except Exception:
-                pass
-
-            model, alphabet = esm.pretrained.load_model_and_alphabet_local(
-                str(self._checkpoint_path)
-            )
-            model.eval()
-            self._esm_model = model
-            self._esm_alphabet = alphabet
-            self._esm_converter = alphabet.get_batch_converter()
-            logger.info("Loaded local ESM-2 model from %s", self._checkpoint_path.name)
-        except Exception as exc:
-            logger.debug("Could not load local ESM-2 checkpoint: %s", exc)
+    @property
+    def reference_count(self) -> int:
+        """Number of validated reference records."""
+        return len(self._ref_data)
 
     def predict_a_domain(
-        self,
-        sequence: str | None,
-        stachelhaus_code: str | None,
-        consensus: str | None = None,
-    ) -> tuple[str, float, str, list[dict[str, Any]]]:
-        """Predict activated amino acid substrate specificity for an A-domain.
+        self, stachelhaus_code: str | None
+    ) -> tuple[str | None, float | None, str, list[dict[str, Any]]]:
+        """Return ``(substrate, similarity, code, ranked_alternatives)`` for a Stachelhaus code.
 
-        Args:
-            sequence: Translated amino acid sequence of the A-domain.
-            stachelhaus_code: 10-residue Stachelhaus active-site code if known.
-            consensus: Optional consensus prediction from antiSMASH.
-
-        Returns:
-            Tuple of (predicted_substrate, confidence, stachelhaus_code, alternative_substrates).
+        ``substrate`` and ``similarity`` are ``None`` when no code is available or no
+        reference code has the same length; callers then record ``not_computed``.
         """
-        code = stachelhaus_code or "N/A"
+        code = (stachelhaus_code or "").strip()
+        if not code or code == "N/A":
+            return None, None, "N/A", []
 
-        # 1. Evaluate against the curated MASPR reference database
-        if code and code != "N/A" and self._ref_data:
-            # Exact match
-            exact_matches = [
-                r for r in self._ref_data if r.get("stachelhaus_code") == code
-            ]
-            if exact_matches:
-                sub = exact_matches[0].get("substrate", "Unassigned")
-                alts = [{"substrate": sub, "confidence": 1.0}]
-                return sub, 1.0, code, alts
+        for row in self._ref_data:
+            if row.get("stachelhaus_code") == code and row.get("substrate"):
+                sub = row["substrate"]
+                return sub, 1.0, code, [{"substrate": sub, "confidence": 1.0}]
 
-            # Minimum Hamming distance match across 10-residue codes
-            candidates = []
-            for row in self._ref_data:
-                rcode = str(row.get("stachelhaus_code") or "")
-                if rcode and len(rcode) == len(code):
-                    diffs = sum(c1 != c2 for c1, c2 in zip(code, rcode))
-                    sim = max(0.1, 1.0 - (diffs / float(len(code))))
-                    sub_name = row.get("substrate", "")
-                    if sub_name:
-                        candidates.append((sim, sub_name, rcode))
-
-            candidates.sort(key=lambda x: x[0], reverse=True)
-
-            sub_scores: dict[str, float] = {}
-            for sim, s, _ in candidates:
-                if s not in sub_scores:
-                    sub_scores[s] = sim
-
-            ranked_alts = [
-                {"substrate": s, "confidence": round(float(sc), 2)}
-                for s, sc in list(sub_scores.items())[:5]
-            ]
-
-            if consensus and consensus != "X":
-                top_sub = consensus
-                top_conf = 1.0
-            elif ranked_alts:
-                top_sub = ranked_alts[0]["substrate"]
-                top_conf = ranked_alts[0]["confidence"]
-            else:
-                top_sub = "Unassigned"
-                top_conf = 0.5
-
-            return top_sub, top_conf, code, ranked_alts
-
-        # Fallback if no reference data or code
-        if consensus and consensus != "X":
-            return consensus, 1.0, code, [{"substrate": consensus, "confidence": 1.0}]
-
-        return "Unassigned", 0.5, code, []
+        best: dict[str, float] = {}
+        for row in self._ref_data:
+            rcode = row.get("stachelhaus_code") or ""
+            sub = row.get("substrate") or ""
+            if not sub or len(rcode) != len(code):
+                continue
+            mismatches = sum(a != b for a, b in zip(code, rcode))
+            sim = 1.0 - mismatches / len(code)
+            if sim > best.get(sub, -1.0):
+                best[sub] = sim
+        if not best:
+            return None, None, code, []
+        ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        alts = [{"substrate": s, "confidence": round(sim, 2)} for s, sim in ranked]
+        return alts[0]["substrate"], alts[0]["confidence"], code, alts
 
 
 # ==============================================================================
@@ -615,7 +546,7 @@ class BaseTierATool(ABC):
     """Abstract Base Class for Tier A structure prediction tools.
 
     Implements the Strategy Pattern, allowing modular integration of diverse
-    downstream engines (e.g., MASPR for A-domain specificity, RAIChU for enzymatic
+    downstream engines (e.g., the Stachelhaus-NN specificity runner, RAIChU for enzymatic
     tailoring assembly, RODEO, PRISM) without altering core routing logic.
     """
 
@@ -654,16 +585,20 @@ class BaseTierATool(ABC):
 
 
 # ==============================================================================
-# 5. MASPR INTEGRATION (A-Domain & AT-Domain Specificity Prediction)
+# 5. A/AT-DOMAIN SPECIFICITY RUNNER (antiSMASH harvest + Stachelhaus-NN)
 # ==============================================================================
 
 
-class MasprRunner(BaseTierATool):
-    """MASPR Runner supporting native ESM-2 deep learning & PKS/Hybrid integration.
+class StachelhausNnRunner(BaseTierATool):
+    """Catalytic-domain specificity runner: antiSMASH harvest plus the Stachelhaus-NN matcher.
 
-    Identifies and isolates Adenylation (A) and Acyltransferase (AT) domains in
-    eligible NRPS, PKS, and Hybrid clusters, predicts their activated substrates,
-    and maps predictions back to the structured Pydantic schema.
+    Isolates Adenylation (A) and Acyltransferase (AT) domains in eligible NRPS, PKS and
+    Hybrid clusters and attaches a substrate to each one from, in order of preference,
+    an external predictions file (``precomputed_file``), the antiSMASH NRPSPredictor /
+    PKSPredictor values harvested in Step 1, or (A domains only) the
+    :class:`StachelhausNearestNeighbour` heuristic. A domain no producer could call keeps
+    ``predicted_substrate`` / ``confidence`` = ``None`` with ``method`` = ``not_computed``;
+    no default substrate or confidence is invented.
     """
 
     A_DOMAIN_SIGNATURES: tuple[str, ...] = (
@@ -680,24 +615,30 @@ class MasprRunner(BaseTierATool):
         "PF00698",
     )
 
-    def __init__(self, executable_path: str | Path | None = None) -> None:
-        """Initialize MasprRunner."""
-        self._executable = Path(executable_path) if executable_path else None
-        self._dl_engine = MasprDeepLearningEngine.get_instance()
-
     @property
     def name(self) -> str:
         """Tool name identifier."""
-        return "MASPR"
+        return STACHELHAUS_NN_TOOL
 
     @property
     def version(self) -> str:
-        """Tool version identifier."""
-        return "v1.0.0"
+        """FunSuite package version: the matcher is FunSuite code, not an upstream release."""
+        from . import __version__
+
+        return __version__
+
+    @property
+    def matcher(self) -> StachelhausNearestNeighbour:
+        """The shared Stachelhaus-NN matcher (parses the reference table on first use)."""
+        return StachelhausNearestNeighbour.get_instance()
 
     def is_available(self) -> bool:
-        """Check if MASPR execution dependencies or local models are ready."""
-        return True
+        """True when the bundled reference table is present and every row has 21 fields."""
+        try:
+            return self.matcher.reference_count > 0
+        except ValueError as exc:
+            logger.error("Stachelhaus-NN reference table unusable: %s", exc)
+            return False
 
     def extract_features(
         self,
@@ -850,7 +791,7 @@ class MasprRunner(BaseTierATool):
                             end=gene.end,
                             strand=gene.strand,
                             sequence=seq,
-                            tool="antiSMASH_PKSPredictor",
+                            tool=self.name,
                             metadata={"source": "Pfam_PF00698"},
                         )
                     )
@@ -893,10 +834,10 @@ class MasprRunner(BaseTierATool):
         return full_seq
 
     def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
-        """Parse precomputed MASPR tabular or JSON output files."""
+        """Parse an external specificity predictions file (TSV, CSV or JSON)."""
         p = Path(output_path).expanduser().resolve()
         if not p.is_file():
-            raise FileNotFoundError(f"MASPR output file not found: {p}")
+            raise FileNotFoundError(f"External specificity predictions file not found: {p}")
 
         results: dict[str, dict[str, Any]] = {}
 
@@ -948,7 +889,7 @@ class MasprRunner(BaseTierATool):
                     or row.get("substrate")
                     or row.get("amino_acid")
                     or row.get("prediction")
-                    or "Unknown"
+                    or None
                 )
 
                 conf_raw = row.get("confidence") or row.get("score") or row.get("prob")
@@ -984,10 +925,11 @@ class MasprRunner(BaseTierATool):
                             )
 
                 results[key.strip()] = {
-                    "substrate": substrate.strip(),
+                    "substrate": substrate.strip() if substrate else None,
                     "confidence": conf,
                     "stachelhaus_code": row.get("stachelhaus_code"),
                     "alternative_substrates": alternatives,
+                    "tool": row.get("tool"),
                 }
 
         logger.debug("Parsed %d prediction records from %s", len(results), p.name)
@@ -1001,17 +943,20 @@ class MasprRunner(BaseTierATool):
         engine: str = "ensemble",
         **kwargs: Any,
     ) -> list[ADomainFeature]:
-        """Execute specificity predictions for catalytic A and AT domains.
+        """Attach a substrate, its producer (``tool``) and a ``method`` label to each domain.
 
         Args:
             bgc: The target ConsolidatedBGC.
             domains: Extracted catalytic domains (A and AT).
-            precomputed_file: Optional path to external prediction file.
-            engine: Prediction engine mode ('ensemble', 'maspr', or 'antismash').
+            precomputed_file: Optional external predictions file (TSV/CSV/JSON), used first.
+            engine: ``'ensemble'`` (antiSMASH value when harvested, else Stachelhaus-NN),
+                ``'maspr'`` (Stachelhaus-NN only; the id is kept for the CLI/config contract)
+                or ``'antismash'`` (antiSMASH values only).
             **kwargs: Extra parameters.
 
         Returns:
-            List of ADomainFeature instances populated with predicted substrates.
+            List of ADomainFeature instances. ``predicted_substrate`` and ``confidence``
+            are ``None`` with ``method`` = ``not_computed`` when no producer supplied a value.
         """
         if not domains:
             return []
@@ -1024,77 +969,63 @@ class MasprRunner(BaseTierATool):
 
         for dom in domains:
             pred_data = predictions.get(dom.domain_id) or predictions.get(dom.locus_tag)
+            stach_in = dom.signature_code or dom.metadata.get("stachelhaus_code") or "N/A"
+            method: str | None = None
 
             if pred_data:
-                substrate = pred_data.get("substrate", "Unknown")
+                substrate = pred_data.get("substrate")
                 conf = pred_data.get("confidence")
                 alts = pred_data.get("alternative_substrates", [])
-                stach = pred_data.get("stachelhaus_code") or dom.signature_code or "N/A"
-                tool_label = self.name
-            elif dom.domain_type == "AT":
-                # Acyltransferase domains: antiSMASH Minowa & ATSignature predictions
-                substrate = dom.predicted_substrate or "Malonyl-CoA"
-                conf = dom.confidence if dom.confidence is not None else 0.90
-                alts = dom.alternative_substrates
-                stach = dom.signature_code or dom.metadata.get("stachelhaus_code") or "N/A"
-                tool_label = "antiSMASH_PKSPredictor"
+                stach = pred_data.get("stachelhaus_code") or stach_in
+                tool_label = str(pred_data.get("tool") or "external_predictions")
+                method = None if substrate else METHOD_NOT_COMPUTED
+            elif dom.domain_type == "AT" or engine == "antismash":
+                # antiSMASH PKSPredictor (AT) / NRPSPredictor (A) values harvested in Step 1,
+                # or nothing at all: no substrate or confidence is invented here.
+                substrate = self._harvested_substrate(dom)
+                conf = dom.confidence if substrate else None
+                alts = dom.alternative_substrates if substrate else []
+                stach = stach_in
+                tool_label = dom.tool
+                method = None if substrate else METHOD_NOT_COMPUTED
             else:
-                # Adenylation (A) domains: MASPR deep learning & antiSMASH ensemble
-                stach_in = dom.signature_code or dom.metadata.get("stachelhaus_code")
-                as_cons = dom.metadata.get("consensus")
-
-                if engine == "antismash":
-                    substrate = dom.predicted_substrate or "Unassigned"
+                harvested = None if engine == "maspr" else self._harvested_substrate(dom)
+                if harvested:
+                    substrate = harvested
                     conf = dom.confidence
                     alts = dom.alternative_substrates
-                    stach = stach_in or "N/A"
-                    tool_label = "antiSMASH_NRPSPredictor"
+                    stach = stach_in
+                    tool_label = dom.tool
                 else:
-                    # Execute MASPR deep-learning predictor
-                    maspr_sub, maspr_conf, stach, maspr_alts = (
-                        self._dl_engine.predict_a_domain(
-                            sequence=dom.sequence,
-                            stachelhaus_code=stach_in,
-                            consensus=as_cons,
-                        )
-                    )
+                    substrate, conf, stach, alts = self.matcher.predict_a_domain(stach_in)
+                    tool_label = STACHELHAUS_NN_TOOL
+                    method = STACHELHAUS_NN_METHOD if substrate else METHOD_NOT_COMPUTED
 
-                    if engine == "maspr":
-                        substrate = maspr_sub
-                        conf = maspr_conf
-                        alts = maspr_alts
-                        tool_label = "MASPR"
-                    else:  # ensemble (default)
-                        if as_cons and as_cons != "X":
-                            substrate = as_cons
-                            conf = 1.0
-                            tool_label = "antiSMASH+MASPR"
-                        elif dom.predicted_substrate and dom.predicted_substrate != "Unassigned":
-                            substrate = dom.predicted_substrate
-                            conf = dom.confidence or maspr_conf
-                            tool_label = "antiSMASH+MASPR"
-                        else:
-                            substrate = maspr_sub
-                            conf = maspr_conf
-                            tool_label = "MASPR"
-                        alts = dom.alternative_substrates or maspr_alts
-
-            updated_dom = dom.model_copy(
-                update={
-                    "predicted_substrate": substrate,
-                    "confidence": conf,
-                    "signature_code": stach,
-                    "alternative_substrates": alts,
-                    "tool": tool_label,
-                    "metadata": {
-                        **dom.metadata,
-                        "stachelhaus_code": stach,
-                    },
-                }
+            updated_domains.append(
+                dom.model_copy(
+                    update={
+                        "predicted_substrate": substrate,
+                        "confidence": conf,
+                        "signature_code": stach,
+                        "alternative_substrates": alts,
+                        "tool": tool_label,
+                        "method": method,
+                        "metadata": {**dom.metadata, "stachelhaus_code": stach},
+                    }
+                )
             )
-            updated_domains.append(updated_dom)
 
         return updated_domains
+
+    @staticmethod
+    def _harvested_substrate(dom: ADomainFeature) -> str | None:
+        """The antiSMASH-harvested substrate of ``dom``, or ``None`` when antiSMASH made no call."""
+        consensus = dom.metadata.get("consensus")
+        if consensus and consensus != "X":
+            return str(consensus)
+        if dom.predicted_substrate and dom.predicted_substrate not in {"Unassigned", "Unknown", "X"}:
+            return dom.predicted_substrate
+        return None
 
 
 # ==============================================================================
@@ -1493,7 +1424,7 @@ class Step2StructurePredictor:
     def __init__(self, tools: Sequence[BaseTierATool] | None = None) -> None:
         """Initialize Step 2 Structure Predictor."""
         self._tools: list[BaseTierATool] = (
-            list(tools) if tools else [MasprRunner(), RaichuRunner()]
+            list(tools) if tools else [StachelhausNnRunner(), RaichuRunner()]
         )
 
     def register_tool(self, tool: BaseTierATool) -> None:
@@ -1559,7 +1490,7 @@ class Step2StructurePredictor:
 
         Args:
             bgc: The ConsolidatedBGC instance to evaluate.
-            maspr_file: Optional pre-generated MASPR prediction output file.
+            maspr_file: Optional external specificity predictions file (TSV/CSV/JSON).
             engine: Prediction engine ('ensemble', 'maspr', 'antismash', 'raichu').
             antismash_data: Harvested antiSMASH catalytic domains.
             antismash_dir: Optional antiSMASH directory for region GBK extraction.
@@ -1694,7 +1625,7 @@ class Step2StructurePredictor:
 
         all_catalytic_domains: list[ADomainFeature] = []
         for tool in self._tools:
-            if isinstance(tool, MasprRunner):
+            if isinstance(tool, StachelhausNnRunner):
                 tool_domains = tool.extract_features(bgc, antismash_data=antismash_data)
             else:
                 tool_domains = tool.extract_features(bgc)
@@ -1702,14 +1633,14 @@ class Step2StructurePredictor:
                 all_catalytic_domains.extend(tool_domains)
 
         if not all_catalytic_domains:
-            default_runner = MasprRunner()
+            default_runner = StachelhausNnRunner()
             all_catalytic_domains = default_runner.extract_features(
                 bgc, antismash_data=antismash_data
             )
 
         # Execute prediction / transformation pipeline across all registered tools
         for tool in self._tools:
-            if isinstance(tool, MasprRunner):
+            if isinstance(tool, StachelhausNnRunner):
                 all_catalytic_domains = tool.predict(
                     bgc=bgc,
                     domains=all_catalytic_domains,
@@ -1814,11 +1745,11 @@ class Step2StructurePredictor:
         return prediction
 
     @staticmethod
-    def export_maspr_tsv(
+    def export_specificity_tsv(
         predictions: Sequence[TierAStructurePrediction],
         output_tsv_path: Path | str,
     ) -> Path:
-        """Export all isolated catalytic domains and their predictions to a TSV file."""
+        """Export every isolated catalytic domain with its producer (``tool``) and ``method``."""
         tsv_p = Path(output_tsv_path).expanduser().resolve()
         tsv_p.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1835,6 +1766,7 @@ class Step2StructurePredictor:
             "stachelhaus_code",
             "alternative_substrates",
             "tool",
+            "method",
         ]
 
         with open(tsv_p, "w", encoding="utf-8", newline="") as f:
@@ -1882,11 +1814,12 @@ class Step2StructurePredictor:
                             dom.start,
                             dom.end,
                             strand_str,
-                            dom.predicted_substrate or "Unassigned",
+                            dom.predicted_substrate or "N/A",
                             conf_str,
                             stachelhaus,
                             alt_str,
-                            dom.tool or "MASPR",
+                            dom.tool,
+                            dom.method or "N/A",
                         ]
                     )
 
@@ -1912,8 +1845,8 @@ class Step2StructurePredictor:
         Args:
             input_path: Path to fungi_bgc_consolidated.json.
             output_path: Optional destination path for output JSON report.
-            maspr_file: Optional path to pre-generated MASPR output file.
-            output_tsv_path: Optional destination path for maspr_predictions.tsv.
+            maspr_file: Optional external specificity predictions file (TSV/CSV/JSON).
+            output_tsv_path: Optional destination path for stachelhaus_nn_predictions.tsv.
             engine: Prediction engine mode ('ensemble', 'maspr', 'antismash', 'raichu').
             antismash_dir: Optional path to antiSMASH directory. Auto-detected if omitted.
             output_svg_dir: Optional destination directory for RAIChU SVG diagrams.
@@ -1986,18 +1919,18 @@ class Step2StructurePredictor:
             else:
                 bypassed_count += 1
 
-        # Automatically resolve and export maspr_predictions.tsv
+        # Automatically resolve and export stachelhaus_nn_predictions.tsv
         tsv_target: Path | None = None
         if output_tsv_path:
             tsv_target = Path(output_tsv_path).expanduser().resolve()
         elif output_path:
             tsv_target = (
                 Path(output_path).expanduser().resolve().parent
-                / "maspr_predictions.tsv"
+                / "stachelhaus_nn_predictions.tsv"
             )
 
         if tsv_target:
-            self.export_maspr_tsv(predictions, tsv_target)
+            self.export_specificity_tsv(predictions, tsv_target)
 
         raichu_smiles_count = sum(
             1 for p in predictions if p.predicted_structure_smiles
@@ -2010,13 +1943,13 @@ class Step2StructurePredictor:
             tier_a_eligible_count=eligible_count,
             tier_a_bypassed_count=bypassed_count,
             predictions=predictions,
-            maspr_tsv_path=str(tsv_target) if tsv_target else None,
+            specificity_tsv_path=str(tsv_target) if tsv_target else None,
             metadata={
                 "source_file": str(in_p),
                 "engine": engine,
                 "antismash_dir": str(antismash_dir) if antismash_dir else None,
                 "tools": [f"{t.name} ({t.version})" for t in self._tools],
-                "maspr_tsv": str(tsv_target) if tsv_target else None,
+                "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
             },

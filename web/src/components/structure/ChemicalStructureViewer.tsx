@@ -240,7 +240,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">Synthesis Engine</div>
           <div className="text-slate-800 dark:text-slate-100 font-bold text-sm mt-0.5">
-            RAIChU + MASPR
+            RAIChU + Stachelhaus-NN
           </div>
         </div>
       </div>

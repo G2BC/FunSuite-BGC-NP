@@ -183,8 +183,8 @@ Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyl
 | `confidence` | `float \| null` | No | Prediction confidence or score ($0.0 \le score$). |
 | `signature_code` | `string \| null` | No | 10-residue Stachelhaus code for A domains or 24-residue ATSignature for AT domains. |
 | `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities. |
-| `tool` | `string` | Yes | Prediction tool name (e.g., `antiSMASH+MASPR`, `antiSMASH_PKSPredictor`, `MASPR`). |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the substrate prediction; complements the free-text `tool` name with a version or heuristic name. |
+| `tool` | `string` | Yes | Single producer of the substrate values: `antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN` (FunSuite heuristic), the `tool` column of an external predictions file (`external_predictions` when absent), or the extractor's name when no producer made a call. Never a co-credit. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:stachelhaus-nn` when `tool` is `Stachelhaus-NN`; `not_computed` when `predicted_substrate` / `confidence` are `null` because no producer made a call; `null` for antiSMASH-harvested values (version not recorded yet). |
 | `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. |
 
 ### B. Sub-Entity: `TierAStructurePrediction`
@@ -220,12 +220,12 @@ The sample-level container for Step 2 structure predictions (`step2_predictions.
 | `tier_a_eligible_count` | `integer` | Yes | Count of BGCs successfully routed to Tier A. |
 | `tier_a_bypassed_count` | `integer` | Yes | Count of non-collinear BGCs bypassed. |
 | `predictions` | `list[TierAStructurePrediction]` | Yes | Array of cluster-level structure prediction objects. |
-| `maspr_tsv_path` | `string \| null` | No | Absolute or relative path to the exported `maspr_predictions.tsv` file. |
+| `specificity_tsv_path` | `string \| null` | No | Absolute or relative path to the exported `stachelhaus_nn_predictions.tsv` file (was `maspr_tsv_path` / `maspr_predictions.tsv`; older reports load with the field dropped). |
 | `metadata` | `dict[string, any]` | No | Pipeline parameters, tool versions, and runtime logs. |
 
-### D. Tabular Deliverable: `maspr_predictions.tsv`
+### D. Tabular Deliverable: `stachelhaus_nn_predictions.tsv`
 
-Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution of `funsuite structure`. Contains one row per isolated catalytic domain (A or AT) across all Tier A eligible BGCs.
+Exported to `<sample_dir>/structures/stachelhaus_nn_predictions.tsv` on every execution of `funsuite structure`. Contains one row per isolated catalytic domain (A or AT) across all Tier A eligible BGCs.
 
 | Column | Type | Description |
 | :--- | :--- | :--- |
@@ -236,11 +236,12 @@ Exported to `<sample_dir>/structures/maspr_predictions.tsv` on every execution o
 | `start` | `integer` | 1-based start coordinate. |
 | `end` | `integer` | 1-based end coordinate. |
 | `strand` | `string` | Transcription orientation (`+` or `-`). |
-| `predicted_substrate` | `string` | Predicted substrate: amino acid (e.g. `Leu`, `Phe`) or acyl extender (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`). |
+| `predicted_substrate` | `string` | Predicted substrate: amino acid (e.g. `Leu`, `Phe`) or acyl extender (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`); `N/A` when no producer made a call. |
 | `confidence` | `float \| string` | Prediction confidence formatted to 4 decimals (e.g., `1.0000` or `N/A`). |
 | `stachelhaus_code` | `string` | 10-residue Stachelhaus specificity pocket code, ATSignature, or `N/A`. |
 | `alternative_substrates` | `string` | Formatted alternative candidates (e.g., `Phe:1.0;MalAc:1.0` or `N/A`). |
-| `tool` | `string` | Originating prediction engine (`antiSMASH+MASPR`, `antiSMASH_PKSPredictor`, `MASPR`). |
+| `tool` | `string` | Single producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `external_predictions` or the external file's `tool` column). |
+| `method` | `string` | Provenance label: `funsuite-heuristic:stachelhaus-nn`, `not_computed`, or `N/A` when the producer declared none. |
 
 ---
 
