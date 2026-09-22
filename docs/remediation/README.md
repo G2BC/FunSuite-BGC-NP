@@ -34,7 +34,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | ID | Task | Phase | Effort | Depends on | Spec | Status | File |
 |---|---|---|---|---|---|---|---|
 | T00 | Materialize task files | 0 | S | — | D0 | done (this commit) | [T00-materialize-task-files.md](tasks/T00-materialize-task-files.md) |
-| T01 | Provenance/`method` field in the data contract | 1 | S | — | C0.1 | todo | [T01-provenance-method-field-in-the-data-contract.md](tasks/T01-provenance-method-field-in-the-data-contract.md) |
+| T01 | Provenance/`method` field in the data contract | 1 | S | — | C0.1 | done (this commit) | [T01-provenance-method-field-in-the-data-contract.md](tasks/T01-provenance-method-field-in-the-data-contract.md) |
 | T02 | Preflight gates on real binaries/weights | 1 | M | — | C0.2 | todo | [T02-preflight-gates-on-real-binaries-weights.md](tasks/T02-preflight-gates-on-real-binaries-weights.md) |
 | T03 | Snakemake path executes (kwarg bug, DAG, `conda:`, adapter env) | 1 | M | — | C0.3 | todo | [T03-snakemake-path-executes.md](tasks/T03-snakemake-path-executes.md) |
 | T04 | `funsuite` importable inside per-tool envs (optional extras) | 1 | M | — | C0.3/C0.4 | todo | [T04-funsuite-importable-inside-per-tool-envs.md](tasks/T04-funsuite-importable-inside-per-tool-envs.md) |

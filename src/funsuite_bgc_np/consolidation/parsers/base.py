@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import ToolEvidence
+from ..models import MethodLabel, ToolEvidence
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
@@ -55,6 +55,7 @@ class RawBGC(BaseModel):
     raw_class: str
     standardized_class: str = ""
     score: float | None = None
+    method: MethodLabel | None = None
     core_genes: list[str] = Field(default_factory=list)
     all_genes: list[str] = Field(default_factory=list)
     domains: list[dict[str, Any]] = Field(default_factory=list)
@@ -81,6 +82,7 @@ class RawBGC(BaseModel):
             start=self.start,
             end=self.end,
             score=self.score,
+            method=self.method,
             metadata=meta,
         )
 

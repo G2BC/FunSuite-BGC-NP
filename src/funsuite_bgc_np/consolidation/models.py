@@ -2,9 +2,51 @@
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+# ---------------------------------------------------------------------------
+# Provenance (`method`) vocabulary
+#
+# Every record that can carry a value not produced by an upstream tool exposes an
+# optional ``method`` label so consumers can tell real tool output from FunSuite
+# heuristics and from fields that were never computed. Allowed forms:
+#
+#   upstream:<tool>@<version>   value produced by the named upstream tool/version
+#   funsuite-heuristic:<name>   value produced by a FunSuite-internal heuristic
+#   not_computed                the producer ran but did not compute this value
+#
+# ``None`` (the default) means the producer did not declare provenance, which is
+# how outputs written before this field existed load unchanged.
+# ---------------------------------------------------------------------------
+
+METHOD_NOT_COMPUTED = "not_computed"
+METHOD_LABEL_PATTERN = re.compile(r"^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$")
+
+
+def upstream_method(tool: str, version: str) -> str:
+    """Build an ``upstream:<tool>@<version>`` provenance label."""
+    return validate_method_label(f"upstream:{tool}@{version}")
+
+
+def heuristic_method(name: str) -> str:
+    """Build a ``funsuite-heuristic:<name>`` provenance label."""
+    return validate_method_label(f"funsuite-heuristic:{name}")
+
+
+def validate_method_label(value: str) -> str:
+    """Return ``value`` if it follows the ``method`` vocabulary, else raise ``ValueError``."""
+    if not METHOD_LABEL_PATTERN.match(value):
+        raise ValueError(
+            f"invalid method label {value!r}: expected 'upstream:<tool>@<version>', "
+            "'funsuite-heuristic:<name>' or 'not_computed'"
+        )
+    return value
+
+
+MethodLabel = Annotated[str, AfterValidator(validate_method_label)]
 
 
 class ToolEvidence(BaseModel):
@@ -18,6 +60,7 @@ class ToolEvidence(BaseModel):
     start: int
     end: int
     score: float | None = None
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -83,6 +126,7 @@ class ADomainFeature(BaseModel):
     signature_code: str | None = None  # Stachelhaus 10-residue code for A, ATSignature for AT
     alternative_substrates: list[dict[str, Any]] = Field(default_factory=list)
     tool: str = "MASPR"
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -105,6 +149,7 @@ class TierAStructurePrediction(BaseModel):
     raichu_product_svg: str | None = None
     raichu_details: dict[str, Any] = Field(default_factory=dict)
     bgc_map_match_score: float | None = None  # Cross-attention matching probability P(SMILES | BGC)
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -126,11 +171,21 @@ class ConsolidatedBGC(BaseModel):
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
     gcf_id: str | None = None
+    # Free-form ``MibigHit`` record (see docs/data_dictionary.md §5); its optional
+    # ``method`` key follows the same vocabulary as ``MethodLabel``.
     mibig_top_hit: dict[str, Any] | None = None
     structure_prediction: TierAStructurePrediction | None = None
     chemical_classification: ChemicalClassification | None = None
     bioactivity_properties: BioactivityProperties | None = None
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("mibig_top_hit")
+    @classmethod
+    def _validate_mibig_hit_method(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is not None and value.get("method") is not None:
+            validate_method_label(value["method"])
+        return value
 
 
 class ConsolidatedSampleReport(BaseModel):
@@ -188,6 +243,7 @@ class ChemicalClassification(BaseModel):
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
     confidence: float | None = None
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -227,6 +283,7 @@ class BioactivityProperties(BaseModel):
     antiviral_score: float | None = None
     immunosuppressive_score: float | None = None
     predicted_targets: list[str] = Field(default_factory=list)
+    method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

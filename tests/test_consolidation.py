@@ -13,7 +13,10 @@ from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.consolidation import (
+    METHOD_NOT_COMPUTED,
     AntiSMASHParser,
+    BioactivityProperties,
+    ChemicalClassification,
     ConsensusMerger,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
@@ -25,6 +28,7 @@ from funsuite_bgc_np.consolidation import (
     RawBGC,
     RawStarship,
     StarfishParser,
+    TierAStructurePrediction,
     ToolEvidence,
     calculate_interval_overlap,
     consolidate_sample,
@@ -33,10 +37,12 @@ from funsuite_bgc_np.consolidation import (
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
     extract_taxonomic_metadata,
+    heuristic_method,
     resolve_sample_genome_sources,
     standardize_product_class,
     standardize_scaffold_name,
     synthesize_consensus_class,
+    upstream_method,
 )
 
 
@@ -58,6 +64,81 @@ class TestModels:
         assert ev.end == 25000
         data = ev.model_dump()
         assert data["original_id"] == "region01"
+        # Provenance is optional: records written before the field existed load with None.
+        assert ev.method is None
+        assert data["method"] is None
+
+    @pytest.mark.parametrize(
+        "label",
+        [
+            "upstream:antiSMASH@8.0.1",
+            "upstream:BiG-SCAPE@2.0.0-beta.1",
+            "funsuite-heuristic:consensus-sweep",
+            "not_computed",
+        ],
+    )
+    def test_method_label_vocabulary_accepted(self, label):
+        base = {"tool_name": "t", "original_id": "x", "raw_class": "NRPS", "start": 1, "end": 10}
+        assert ToolEvidence(**base, method=label).method == label
+        assert RawBGC(**base, scaffold="s1", method=label).to_evidence().method == label
+        assert TierAStructurePrediction(bgc_id="b", consensus_class="NRPS", status="ok", method=label).method == label
+        assert ChemicalClassification(bgc_id="b", method=label).method == label
+        assert BioactivityProperties(bgc_id="b", method=label).method == label
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_001_s1",
+            scaffold="s1",
+            consensus_class="NRPS",
+            consensus_tier="Low",
+            max_start=1,
+            max_end=10,
+            mobilome=MobilomeContext(is_starship_linked=False),
+            method=label,
+            mibig_top_hit={"accession": "BGC0000001", "method": label},
+        )
+        assert bgc.method == label
+        assert bgc.mibig_top_hit["method"] == label
+
+    @pytest.mark.parametrize(
+        "label",
+        ["", "antiSMASH", "upstream:antiSMASH", "upstream:@8.0", "heuristic:x", "not computed", "upstream:a b@1"],
+    )
+    def test_method_label_vocabulary_rejected(self, label):
+        base = {"tool_name": "t", "original_id": "x", "raw_class": "NRPS", "start": 1, "end": 10}
+        with pytest.raises(ValueError, match="invalid method label"):
+            ToolEvidence(**base, method=label)
+        with pytest.raises(ValueError, match="invalid method label"):
+            ConsolidatedBGC(
+                consolidated_id="BGC_001_s1",
+                scaffold="s1",
+                consensus_class="NRPS",
+                consensus_tier="Low",
+                max_start=1,
+                max_end=10,
+                mobilome=MobilomeContext(is_starship_linked=False),
+                mibig_top_hit={"accession": "BGC0000001", "method": label},
+            )
+
+    def test_method_label_helpers(self):
+        assert upstream_method("antiSMASH", "8.0.1") == "upstream:antiSMASH@8.0.1"
+        assert heuristic_method("consensus-sweep") == "funsuite-heuristic:consensus-sweep"
+        assert METHOD_NOT_COMPUTED == "not_computed"
+        with pytest.raises(ValueError, match="invalid method label"):
+            upstream_method("antiSMASH", "")
+        with pytest.raises(ValueError, match="invalid method label"):
+            heuristic_method("has space")
+
+    def test_raw_bgc_to_evidence_copies_method(self):
+        raw = RawBGC(
+            tool_name="antismash",
+            original_id="r1",
+            scaffold="s1",
+            start=1,
+            end=10,
+            raw_class="NRPS",
+            method="upstream:antiSMASH@8.0.1",
+        )
+        assert raw.to_evidence().method == "upstream:antiSMASH@8.0.1"
+        assert RawBGC(tool_name="t", original_id="r", scaffold="s", start=1, end=2, raw_class="A").to_evidence().method is None
 
     def test_gene_feature(self):
         gene = GeneFeature(

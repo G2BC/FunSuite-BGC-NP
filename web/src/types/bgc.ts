@@ -13,6 +13,20 @@ export type JsonValue =
 
 export type JsonObject = Record<string, JsonValue | unknown>;
 
+/**
+ * Provenance label carried by records whose values may not come from an upstream tool.
+ * Vocabulary (mirrors `MethodLabel` in the Pydantic models):
+ *   - `upstream:<tool>@<version>` value produced by the named upstream tool/version
+ *   - `funsuite-heuristic:<name>` value produced by a FunSuite-internal heuristic
+ *   - `not_computed`             the producer ran but did not compute this value
+ * `null`/absent means the producer did not declare provenance (outputs written before
+ * this field existed).
+ */
+export type MethodLabel =
+  | `upstream:${string}@${string}`
+  | `funsuite-heuristic:${string}`
+  | 'not_computed';
+
 export interface ToolEvidence {
   tool_name: string;
   original_id: string;
@@ -20,6 +34,7 @@ export interface ToolEvidence {
   start: number;
   end: number;
   score?: number | null;
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 
@@ -90,6 +105,7 @@ export interface MibigHit {
     target_locus: string;
     identity: number; // 0 - 100
   }>;
+  method?: MethodLabel | null;
 }
 
 export interface AlternativeSubstrate {
@@ -112,6 +128,7 @@ export interface ADomainFeature {
   signature_code?: string | null;
   alternative_substrates?: AlternativeSubstrate[];
   tool: string;
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 
@@ -142,6 +159,7 @@ export interface TierAStructurePrediction {
     [key: string]: unknown;
   };
   bgc_map_match_score?: number | null;
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 
@@ -160,6 +178,7 @@ export interface ChemicalClassification {
   confidence?: number | null;
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 
@@ -180,6 +199,7 @@ export interface BioactivityProperties {
   antiviral_score?: number | null;
   immunosuppressive_score?: number | null;
   predicted_targets?: string[];
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 
@@ -201,6 +221,7 @@ export interface ConsolidatedBGC {
   structure_prediction?: TierAStructurePrediction | null;
   chemical_classification?: ChemicalClassification | null;
   bioactivity_properties?: BioactivityProperties | null;
+  method?: MethodLabel | null;
   metadata?: JsonObject;
 }
 

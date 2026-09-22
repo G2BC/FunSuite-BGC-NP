@@ -10,6 +10,17 @@ const __dirname = path.dirname(__filename);
 const webDir = path.resolve(__dirname, '..', '..');
 const repoRoot = path.resolve(webDir, '..');
 
+// Provenance vocabulary of the optional `method` field. Must stay identical to
+// METHOD_LABEL_PATTERN in src/funsuite_bgc_np/consolidation/models.py, the
+// MethodLabel type in web/src/types/bgc.ts and docs/data_dictionary.md §0.
+const METHOD_LABEL_PATTERN = /^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$/;
+
+function assertMethodLabel(value, where) {
+  if (value === null || value === undefined) return;
+  assert.strictEqual(typeof value, 'string', `${where}.method must be a string when present`);
+  assert.match(value, METHOD_LABEL_PATTERN, `${where}.method has an invalid provenance label: ${value}`);
+}
+
 describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
   const candidatePaths = [
     path.resolve(webDir, 'public/data/GCA_014839625.1.json'),
@@ -160,6 +171,55 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
       if (bp.antibacterial_score !== null && bp.antibacterial_score !== undefined) {
         assert.ok(bp.antibacterial_score >= 0 && bp.antibacterial_score <= 1.0);
+      }
+    }
+  });
+
+  it('should accept only the documented provenance vocabulary for `method`', () => {
+    // Synthetic labels: verification-only, never rendered by the app.
+    const valid = [
+      'upstream:antiSMASH@8.0.1',
+      'upstream:BiG-SCAPE@2.0.0-beta.1',
+      'upstream:RAIChU@git:abc123',
+      'funsuite-heuristic:consensus-sweep',
+      'not_computed',
+    ];
+    const invalid = ['', 'antiSMASH', 'upstream:antiSMASH', 'upstream:@8.0', 'heuristic:x', 'not computed', 'upstream:a b@1'];
+    for (const label of valid) {
+      assert.match(label, METHOD_LABEL_PATTERN, `expected valid: ${label}`);
+    }
+    for (const label of invalid) {
+      assert.doesNotMatch(label, METHOD_LABEL_PATTERN, `expected invalid: ${label}`);
+    }
+  });
+
+  it('should carry a valid `method` label (or none) on every provenance-bearing record', () => {
+    const rawContent = fs.readFileSync(samplePath, 'utf-8');
+    const data = JSON.parse(rawContent);
+
+    for (const bgc of data.bgcs) {
+      const id = bgc.consolidated_id;
+      assertMethodLabel(bgc.method, id);
+      for (const ev of bgc.tool_predictions) {
+        assertMethodLabel(ev.method, `${id}.tool_predictions[${ev.tool_name}]`);
+      }
+      for (const gene of bgc.genes) {
+        for (const origin of gene.origins ?? []) {
+          assertMethodLabel(origin.method, `${id}.genes[${gene.locus_tag}].origins`);
+        }
+      }
+      if (bgc.mibig_top_hit) assertMethodLabel(bgc.mibig_top_hit.method, `${id}.mibig_top_hit`);
+      if (bgc.structure_prediction) {
+        assertMethodLabel(bgc.structure_prediction.method, `${id}.structure_prediction`);
+        for (const dom of bgc.structure_prediction.a_domains ?? []) {
+          assertMethodLabel(dom.method, `${id}.structure_prediction.a_domains[${dom.domain_id}]`);
+        }
+      }
+      if (bgc.chemical_classification) {
+        assertMethodLabel(bgc.chemical_classification.method, `${id}.chemical_classification`);
+      }
+      if (bgc.bioactivity_properties) {
+        assertMethodLabel(bgc.bioactivity_properties.method, `${id}.bioactivity_properties`);
       }
     }
   });

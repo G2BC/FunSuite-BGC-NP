@@ -2,6 +2,25 @@
 
 This document provides a formal specification of the consolidated data schema output by Step 1 (`fungi_bgc_consolidated.json`), detailing all entities, fields, data types, constraints, and consensus scoring metrics.
 
+The schema is hand-synchronised across three places, which must change together: `src/funsuite_bgc_np/consolidation/models.py` (Pydantic v2, source of truth) → `web/src/types/bgc.ts` → this document (and the ingestion test `web/src/tests/dataIngestion.test.mjs`).
+
+---
+
+## 0. Provenance: the `method` field
+
+Several records carry an optional `method` label (`string | null`) that states where the record's values come from. It exists so that a consumer can tell genuine upstream tool output apart from FunSuite-internal heuristics and from values that were never computed. The vocabulary is enforced by the Pydantic models (`MethodLabel` in `consolidation/models.py`) and mirrored by the `MethodLabel` type in `web/src/types/bgc.ts`:
+
+| Value | Meaning |
+| :--- | :--- |
+| `upstream:<tool>@<version>` | The record was produced by the named upstream tool at the named version (e.g., `upstream:antiSMASH@8.0.1`, `upstream:RAIChU@1.0.4`). |
+| `funsuite-heuristic:<name>` | The record was produced by a FunSuite-internal heuristic, not by the upstream tool it may resemble (e.g., `funsuite-heuristic:consensus-sweep`). |
+| `not_computed` | The producer ran but did not compute this record's values; numeric fields are expected to be `null`. |
+| `null` / absent | The producer did not declare provenance. Outputs written before this field existed load unchanged. |
+
+Regular expression (identical in the Python model, the TypeScript type and the ingestion test): `^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$`.
+
+Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `ADomainFeature`, `TierAStructurePrediction`, `ChemicalClassification`, `BioactivityProperties`. The tabular deliverables (`*.tsv`) do not carry `method`; consult the JSON record.
+
 ---
 
 ## 1. Top-Level Entity: `ConsolidatedSampleReport`
@@ -50,6 +69,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 chemical taxonomy classification (ClassyFire, NPClassifier, scaffold family). |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 bioactivity propensity scores and physicochemical/ADMET properties. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself (the consensus/merge procedure that produced it). |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
 ---
@@ -120,6 +140,7 @@ Detailed KnownClusterBlast homolog match against the MIBiG database, including b
 | `synteny_genes` | `list[object]` | No | Detailed list of matched query-reference gene pairs containing `source_locus`, `target_locus`, and pairwise `identity` percentage. |
 | `bitscore` | `float` | Yes | Sum of BLAST bitscores across all matched genes. |
 | `evalue` | `float` | Yes | Lowest (most significant) BLAST E-value among matched pairs. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the homology search and similarity metrics. |
 
 ---
 
@@ -135,6 +156,7 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 | `start` | `integer` | Yes | 1-based start coordinate predicted by this tool. |
 | `end` | `integer` | Yes | 1-based end coordinate predicted by this tool. |
 | `score` | `float \| null` | No | Machine-learning or alignment confidence score ($0.0 \le score \le 1.0$). |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). |
 | `metadata` | `dict[string, any]` | No | Tool-specific metadata, core gene lists, and blast hits. |
 
 ---
@@ -162,6 +184,7 @@ Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyl
 | `signature_code` | `string \| null` | No | 10-residue Stachelhaus code for A domains or 24-residue ATSignature for AT domains. |
 | `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities. |
 | `tool` | `string` | Yes | Prediction tool name (e.g., `antiSMASH+MASPR`, `antiSMASH_PKSPredictor`, `MASPR`). |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the substrate prediction; complements the free-text `tool` name with a version or heuristic name. |
 | `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. |
 
 ### B. Sub-Entity: `TierAStructurePrediction`
@@ -182,6 +205,7 @@ Represents the overall chemical structure prediction outcome for a single BGC.
 | `raichu_product_svg` | `string \| null` | No | Absolute or relative path to the rendered RAIChU 2D chemical product SVG diagram. |
 | `raichu_details` | `dict[string, any]` | No | Chemoinformatics metadata: source mode (`"antismash_gbk"`, `"synthetic_cluster"`, `"fungal_ripp_hunter"`), cyclisation type, and RiPP specifics (`ripp_family`, `cleavage_type`, `core_peptide`, `full_precursor`, `machinery`). |
 | `bgc_map_match_score` | `float \| null` | No | Cross-modal attention matching probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ computed by BGC-MAP ensemble. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the structure prediction (e.g., the RAIChU version that produced the SMILES). |
 | `metadata` | `dict[string, any]` | No | Provenance, tools executed, and gate diagnostics. |
 
 ### C. Top-Level Entity: `Step2StructureReport`
@@ -242,6 +266,7 @@ Step 3 classifies predicted structures and natural product scaffolds into hierar
 | `confidence` | `float \| null` | No | Taxonomy assignment confidence ($0.0 \le score \le 1.0$). |
 | `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`). |
 | `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Probability distribution across all 6 biosynthetic classes from BGC-MAC ensemble. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the taxonomy assignment; `not_computed` when the classification services were not run. |
 | `metadata` | `dict[string, any]` | No | Taxonomic provenance and monomer count. |
 
 ### B. Top-Level Entity: `Step3ClassificationReport`
@@ -304,6 +329,7 @@ Step 4 models bioactivity propensities across therapeutic target classes and pro
 | `antiviral_score` | `float \| null` | No | Antiviral propensity score ($0.0 \le score \le 1.0$). |
 | `immunosuppressive_score` | `float \| null` | No | Immunosuppressive propensity score ($0.0 \le score \le 1.0$). |
 | `predicted_targets` | `list[string]` | No | Predicted cellular mechanisms and macromolecular targets. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the property and propensity values; `not_computed` when the predictor was not run. |
 | `metadata` | `dict[string, any]` | No | Prediction provenance, chemoinformatics engine, and parameters. |
 
 ### B. Top-Level Entity: `Step4BioactivityReport`
