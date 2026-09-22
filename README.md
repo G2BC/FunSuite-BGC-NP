@@ -106,7 +106,7 @@ FunSuite-BGC-NP/
 │       ├── corefinder.py              # CoreFinder/BGC-Finder orchestration
 │       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, MASPR, RAIChU)
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, MIBiG-hit class and rule-based class labels
-│       └── step4_bioactivity_properties.py # Step 4: Bioactivity & Properties (ADMET, QED, Propensities)
+│       └── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
 ├── tests/
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
@@ -141,7 +141,7 @@ Development with AI coding assistants is configured in the repository:
 | **Step 1 - BGC Mining (Identification and Annotation)** | Detect candidate BGC regions, calculate MIBiG homology, cluster into BiG-SCAPE GCFs, and annotate gene/cluster functions. | • **antiSMASH** (Profile HMMs & ClusterBlast)<br>• **f-BGM** (Deep learning, f-DLC & f-ESM2)<br>• **TOUCAN** (Supervised sliding-window ML: Random Forest, MLP, Logit on Pfam profiles)<br>• **FunBGCeX** (Curated FunBGCs database & HMMs)<br>• **SMIPS** (Secondary metabolite anchor enzyme & domain predictor)<br>• **CASSIS** (Promoter-motif & island-gap border delimiter)<br>• **icsbgc** (Promoter-motif & syntenic pipeline for isocyanide synthases - PF05141)<br>• **Starfish** (Giant mobile element / Starship & cargo BGC mining with YR profile HMMs and repeat heuristics)<br>• **MIBiG KnownClusterBlast** (antiSMASH-style DIAMOND BLAST against MIBiG across all candidate BGCs before consolidation)<br>• **BiG-SCAPE 2** (Gene Cluster Family GCF clustering across all candidate BGCs before consolidation)<br>• **CoreFinder** (Optional ESM-2 + RoBERTa transformer token classifier for core/tailoring annotation run post-consolidation across all consensus BGCs; off by default) | `funsuite mine`<br>`funsuite consolidate`<br>`funsuite antismash`<br>`funsuite corefinder`<br>`funsuite fbgm`<br>`funsuite toucan`<br>`funsuite funbgcex`<br>`funsuite smips`<br>`funsuite cassis`<br>`funsuite icsbgc`<br>`funsuite starfish`<br>`funsuite bigscape`<br>`funsuite mibig-blast` |
 | **Step 2 - Chemical Structure Prediction** | Evaluate Tractability Gate (NRPS, T1PKS, Hybrids, RiPPs), harvest A/AT domain specificities & signatures, mine fungal RiPP precursor smORFs & cleavage sites, run native MASPR ESM-2 deep learning, synthesize stereochemically resolved chemical structures (SMILES), score cross-modal BGC-structure match with BGC-MAP, and render publication-quality SVG diagrams with RAIChU. | • **MASPR** (A-domain ESM-2 deep learning)<br>• **RAIChU** (Modular & RiPP assembly, cyclization, chemical synthesis, SVG diagrams)<br>• **Fungal RiPP Engine** (smORF discovery, motif cleavage: MSDIN, dikaritin, borosin)<br>• **BGC-MAP** (Cross-modal BGC-to-SMILES match scoring ensemble)<br>• **AntiSmashHarvester** (A & AT specificities & signatures)<br>• **Tractability Gate** (NRPS, PKS, Hybrid collinear assembly & RiPP precursor routing) | `funsuite structure`<br>`funsuite predict-structure`<br>`funsuite step2`<br>`funsuite bgc-map`<br>`funsuite ripp` |
 | **Step 3 - Chemical Classification** | Predict biosynthetic classes with the BGC-MAC deep learning attention ensemble, copy the chemical class of the Step 1 MIBiG top hit, and attach a FunSuite rule-based class derived from the consensus class. No ClassyFire/NPClassifier service is called: those fields are `null` (`not_computed`) until real adapters exist. | • **BGC-MAC** (6-class multi-attention ensemble: NRP, Polyketide, Terpene, RiPP, Saccharide, Other)<br>• **MIBiG hit class** (copied from Step 1 KnownClusterBlast top hit)<br>• **FunSuite rule-based class** (`funsuite-heuristic:class-rule`: NRP, Polyketide, Polyketide+NRP, Terpene, Alkaloid) | `funsuite classify`<br>`funsuite classify-chemical`<br>`funsuite step3`<br>`funsuite bgc-mac` |
-| **Step 4 - Bioactivity and Properties** | Compute drug-likeness / physicochemical / ADMET properties (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity scores. | • **Physicochemical Profiler** (MW, LogP, TPSA, HBD, HBA, Rotatable Bonds, QED, Lipinski)<br>• **Bioactivity Estimator** (Antibacterial, Antifungal, Cytotoxic, Immunosuppressive, Antiviral propensities) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
+| **Step 4 - Bioactivity and Properties** | Compute the molecular weight of each predicted SMILES with PIKAChU. LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` (`not_computed`) until a real predictor is wired (ADMET-AI, T40); the former hand-written approximations and per-class constants were removed (T11). | • **PIKAChU** (average molecular mass from the predicted SMILES, `upstream:pikachu-chem@<version>`) | `funsuite bioactivity`<br>`funsuite predict-bioactivity`<br>`funsuite step4`<br>`funsuite predict` |
 
 Each tool is **optional and isolated**:
 - Any tool can be run on its own via its dedicated CLI subcommand (e.g. `funsuite antismash`, `funsuite corefinder`, `funsuite fbgm`, `funsuite toucan`, `funsuite funbgcex`, `funsuite smips`, `funsuite cassis`, `funsuite icsbgc`, `funsuite starfish`, `funsuite bigscape`, `funsuite mibig-blast`).
@@ -507,7 +507,7 @@ npm run build   # Production bundle compile
   1. **Step 1: BGC Mining** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, Starship mobilome radar.
   2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, MASPR A-domain specificity ribbons, RiPP precursor smORF hunter, RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
   3. **Step 3: Chemotaxonomy** (`#/step3`): BGC-MAC multi-attention 6-class ensemble plus MIBiG-hit and rule-based class labels; the ClassyFire/NPClassifier panels stay empty because those services are not wired.
-  4. **Step 4: Bioactivity** (`#/step4`): Physicochemical metrics (MW, LogP, TPSA, QED, Lipinski Rule of 5), Deep-PK organ cytotoxicity & clearance, and Riedling fungal bioactivity radar.
+  4. **Step 4: Bioactivity** (`#/step4`): PIKAChU molecular weight per predicted SMILES; the LogP/TPSA/QED/Lipinski panels and the bioactivity radar have no data (`not_computed`) because no ADMET or bioactivity predictor is wired.
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
   - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG KnownClusterBlast Synteny).
@@ -542,9 +542,9 @@ FunSuite-BGC-NP/
 │       ├── classification/                   # Step 3: Chemical Classification
 │       │   ├── step3_chemical_classifications.json  # Structured taxonomy report
 │       │   └── chemical_classification.tsv   # BGC-MAC scores, MIBiG-hit and rule-based class, provenance
-│       └── bioactivity/                      # Step 4: Bioactivity & ADMET Properties
-│           ├── step4_bioactivity_properties.json    # Structured bioactivity report
-│           └── step4_bioactivity.tsv         # Physicochemical metrics, Deep-PK, Riedling radar
+│       └── bioactivity/                      # Step 4: Bioactivity & Properties
+│           ├── step4_bioactivity_properties.json    # PIKAChU molecular weight + per-field provenance
+│           └── step4_bioactivity.tsv         # 16 columns; only molecular_weight is filled, rest N/A
 └── logs/                                     # Structured execution logs (--log-dir logs)
     └── run-<timestamp>-<pid>/                # Tool-specific stdout/stderr and stage benchmarks
 ```
@@ -557,7 +557,7 @@ FunSuite-BGC-NP/
 - **[Step 1 Mining Architecture & Guide](docs/step_01_bgc_mining.md)**: Exhaustive architectural documentation of Step 1 BGC mining, 8 initial mining engines, pre-consolidation MIBiG homology & BiG-SCAPE GCF clustering, post-consolidation CoreFinder, comBGC interval consensus mathematics, and FASTA+GFF3 input processing.
 - **[Step 2 Structure Prediction & Guide](docs/step_02_structure_prediction.md)**: Biological foundation of the Tractability Gate, Tier A assembly-line routing (NRPS, T1PKS, Hybrid PKS-NRPS), MASPR A-domain substrate specificity integration, and plugin architecture.
 - **[Step 3 Chemical Classification & Taxonomy](docs/step_03_chemical_classification.md)**: BGC-MAC biosynthetic class ensemble, MIBiG-hit class, the FunSuite rule-based class, and which taxonomy fields are deliberately left `not_computed`.
-- **[Step 4 Bioactivity & Properties Profiling](docs/step_04_bioactivity_and_properties.md)**: Physicochemical/ADMET property profiling (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity estimation across five therapeutic classes.
+- **[Step 4 Bioactivity & Properties](docs/step_04_bioactivity_and_properties.md)**: PIKAChU molecular weight of the predicted SMILES; every other physicochemical/ADMET and bioactivity field is `null` (`not_computed`) until a real predictor is wired.
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
 - **[Remediation task board](docs/remediation/README.md)**: outcome of the 2026-09 tool-integration audit. Several tool integrations described in this README are currently under remediation (see the board's status column before relying on a tool's output); each task is a self-contained file under `docs/remediation/tasks/`.
@@ -621,7 +621,7 @@ funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk
 ### Step 4: Bioactivity and Properties
 
 ```bash
-# Predict bioactivity propensity scores and compute ADMET/physicochemical properties
+# Compute PIKAChU molecular weights for the predicted SMILES (other Step 4 fields stay null / not_computed)
 funsuite bioactivity results/GCA_014839625.1
 
 # Outputs:
@@ -885,13 +885,12 @@ Step 3 attaches three class labels per BGC. It does **not** call ClassyFire or N
 
 ## Step 4 Tools: Bioactivity and Properties
 
-### Physicochemical Profiler & Bioactivity Estimator
-Step 4 calculates molecular properties and estimates bioactivity propensities for predicted compounds:
-- **Physicochemical / ADMET Metrics**: Molecular Weight (MW), LogP, Topological Polar Surface Area (TPSA), Hydrogen Bond Donors/Acceptors (HBD/HBA), Rotatable Bonds, Quantitative Estimate of Drug-likeness (QED), and Lipinski Rule of 5 compliance.
-- **Bioactivity Propensities**: Scoring across five therapeutic activity axes: Antibacterial, Antifungal, Cytotoxic / Antitumor, Immunosuppressive, and Antiviral.
+### PIKAChU molecular weight (the only Step 4 computation)
+Step 4 parses each predicted SMILES with PIKAChU (`pikachu-chem`) and reports its average molecular mass (sum of PIKAChU's `element_to_amu` table over the explicit-hydrogen graph), labelled `upstream:pikachu-chem@<version>`.
+- **Not computed (T11)**: LogP, TPSA, HBD/HBA, rotatable bonds, QED, Lipinski violations, the five bioactivity propensity scores and predicted targets are `null` and declared `not_computed` in `metadata.provenance`. The former ad-hoc formulas (presented as Wildman-Crippen logP, Ertl TPSA and QED), the monomer/class fallbacks and the per-class constant scores were removed because no upstream tool produced them. ADMET-AI (Swanson et al. 2024, doi:10.1093/bioinformatics/btae416) is the planned source (T40); no Deep-PK or Riedling et al. model is wired.
 - **Outputs**:
-  - `step4_bioactivity.json`: Complete bioactivity and property profile schema.
-  - `bioactivity_predictions.tsv`: Tabular prioritization report with activity classifications and drug-likeness tiers.
+  - `step4_bioactivity.json`: one record per BGC with per-field provenance.
+  - `bioactivity_predictions.tsv`: 16 columns; only `molecular_weight` can hold a value, the rest are `N/A`.
 
 ## Snakemake Workflow (Best-Practice Architecture)
 
@@ -950,7 +949,7 @@ tools:
   step3:
     - classify      # Chemical Classification (BGC-MAC, MIBiG-hit and rule-based class)
   step4:
-    - bioactivity   # Bioactivity and Properties (ADMET, QED, Propensities)
+    - bioactivity   # Bioactivity and Properties (PIKAChU molecular weight only)
 
 step2:
   engine: "ensemble" # Options: ensemble, raichu, maspr

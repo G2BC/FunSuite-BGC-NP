@@ -39,7 +39,6 @@ from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .mining import discover_bgcs, prepare_antismash
-from .prediction import predict_bioactivity
 from .reporting import PipelineReporter
 from .server import run_server
 from .setup_tools import (
@@ -986,13 +985,17 @@ def build_parser() -> argparse.ArgumentParser:
     bioactivity_parser = subparsers.add_parser(
         "bioactivity",
         aliases=["predict", "predict-bioactivity", "step4"],
-        help="Step 4: Bioactivity and Properties — Predict functional bioactivity propensity and physicochemical/ADMET properties.",
+        help=(
+            "Step 4: Bioactivity and Properties — compute the molecular weight of each predicted "
+            "SMILES with PIKAChU. LogP/TPSA/QED/Lipinski and the bioactivity scores are null "
+            "(not_computed) until a real predictor is wired."
+        ),
     )
     bioactivity_parser.add_argument(
         "sample_dir_or_input",
         nargs="?",
         default=None,
-        help="Path to sample results directory, step2_predictions.json, or feature file.",
+        help="Path to a sample results directory or to a step1/step2/step3 JSON report.",
     )
     bioactivity_parser.add_argument(
         "-i",
@@ -1837,46 +1840,50 @@ def main(argv: list[str] | None = None) -> int:
         if not in_p.exists():
             parser.error(f"Input path does not exist: {in_p}")
 
+        if not (in_p.is_dir() or in_p.suffix == ".json"):
+            # Step 4 has no feature-file mode: it only reads the JSON reports of Steps 1-3.
+            parser.error(
+                f"Step 4 expects a sample results directory or a step1/step2/step3 JSON report, got: {in_p}"
+            )
+
         reporter = PipelineReporter(args.log_dir)
         # Pre-flight: the chemoinformatics stack is verified before any work starts.
         for tool in required_tools_for_step(4):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(4, 1, 1, "Bioactivity and Properties Prediction")
+        log = reporter.start_tool(4, 1, 1, "Bioactivity and Properties (PIKAChU molecular weight)")
         reporter.progress(
-            f"Predicting bioactivity profiles and physicochemical properties for {in_p.name}...",
+            f"Computing PIKAChU molecular weights for the predicted SMILES in {in_p.name} "
+            "(logP/TPSA/QED/Lipinski and bioactivity scores are not computed)...",
             log_file=log,
         )
 
-        if in_p.is_dir() or in_p.suffix == ".json":
-            predictor = Step4BioactivityPropertiesPredictor()
-            out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
-            tsv_p = (
-                Path(args.output_tsv).expanduser().resolve()
-                if getattr(args, "output_tsv", None)
-                else (Path(args.output).expanduser().resolve() if getattr(args, "output", None) else None)
-            )
-            report = predictor.process_sample(
-                input_path=in_p,
-                output_path=out_p,
-                output_tsv=tsv_p,
-                log_file=log,
-            )
-            raichu_profiled = sum(1 for p in report.predictions if p.predicted_structure_smiles)
-            step4_msg = f"Step 4 Complete: {report.total_evaluated_bgcs} natural product(s) evaluated for bioactivity & properties."
-            if raichu_profiled > 0:
-                step4_msg += f" ({raichu_profiled} exact RAIChU SMILES profiled via chemoinformatics)"
-            reporter.progress(
-                step4_msg,
-                log_file=log,
-            )
-        else:
-            out_target = Path(getattr(args, "output", None) or getattr(args, "output_tsv", None) or "results/predictions/predictions.tsv")
-            predict_bioactivity(in_p, output_path=out_target)
-            reporter.progress(f"Predictions written to {out_target}", log_file=log)
+        predictor = Step4BioactivityPropertiesPredictor()
+        out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
+        tsv_p = (
+            Path(args.output_tsv).expanduser().resolve()
+            if getattr(args, "output_tsv", None)
+            else (Path(args.output).expanduser().resolve() if getattr(args, "output", None) else None)
+        )
+        report = predictor.process_sample(
+            input_path=in_p,
+            output_path=out_p,
+            output_tsv=tsv_p,
+            log_file=log,
+        )
+        mw_computed = sum(1 for p in report.predictions if p.molecular_weight is not None)
+        step4_msg = (
+            f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
+            f"{mw_computed} PIKAChU molecular weight(s) from predicted SMILES. "
+            "LogP/TPSA/QED/Lipinski and bioactivity scores are not computed (null)."
+        )
+        reporter.progress(
+            step4_msg,
+            log_file=log,
+        )
 
         reporter.complete_tool(
-            4, 1, 1, "Bioactivity and Properties Prediction", details=str(in_p)
+            4, 1, 1, "Bioactivity and Properties (PIKAChU molecular weight)", details=str(in_p)
         )
         reporter.complete_step(4)
         reporter.close()

@@ -68,7 +68,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog from local MIBiG BLAST+ with bidirectional synteny analysis. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, MIBiG-hit class and FunSuite rule-based class. The ClassyFire/NPClassifier slots are `null` (`not_computed`) until their service adapters exist. |
-| `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 bioactivity propensity scores and physicochemical/ADMET properties. |
+| `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself (the consensus/merge procedure that produced it). |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
 
@@ -310,7 +310,7 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 
 ## 9. Step 4 Bioactivity and Properties Entities
 
-Step 4 models bioactivity propensities across therapeutic target classes and profiles physicochemical and ADMET drug-likeness properties.
+Step 4 computes one value per BGC: the PIKAChU average molecular mass of the predicted SMILES (`method` = `upstream:pikachu-chem@<version>`). Every other physicochemical field, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` since T11; the keys stay in the schema so older outputs load and the frontend contract is stable. ADMET-AI (T40) is the planned upstream source for the physicochemical/ADMET columns.
 
 ### A. Sub-Entity: `BioactivityProperties`
 
@@ -318,22 +318,22 @@ Step 4 models bioactivity propensities across therapeutic target classes and pro
 | :--- | :--- | :--- | :--- |
 | `bgc_id` | `string` | Yes | Canonical BGC identifier. |
 | `predicted_structure_smiles` | `string \| null` | No | Chemical structure SMILES representation. |
-| `molecular_weight` | `float \| null` | No | Exact molecular weight calculated via elemental isotopic AMU summation. |
-| `logp` | `float \| null` | No | Calculated octanol-water partition coefficient. |
-| `tpsa` | `float \| null` | No | Topological polar surface area in $\text{Å}^2$. |
-| `hbd` | `integer \| null` | No | Hydrogen bond donors count. |
-| `hba` | `integer \| null` | No | Hydrogen bond acceptors count. |
-| `rotatable_bonds` | `integer \| null` | No | Number of free rotatable single non-ring bonds. |
-| `qed` | `float \| null` | No | Quantitative Estimate of Drug-likeness ($0.0 \le \text{QED} \le 1.0$). |
-| `lipinski_violations` | `integer` | Yes | Number of Lipinski Rule-of-Five violations ($0 \le N \le 4$). |
-| `antibacterial_score` | `float \| null` | No | Antibacterial propensity score ($0.0 \le score \le 1.0$). |
-| `antifungal_score` | `float \| null` | No | Antifungal propensity score ($0.0 \le score \le 1.0$). |
-| `cytotoxic_anticancer_score` | `float \| null` | No | Antiproliferative / cytotoxic score ($0.0 \le score \le 1.0$). |
-| `antiviral_score` | `float \| null` | No | Antiviral propensity score ($0.0 \le score \le 1.0$). |
-| `immunosuppressive_score` | `float \| null` | No | Immunosuppressive propensity score ($0.0 \le score \le 1.0$). |
-| `predicted_targets` | `list[string]` | No | Predicted cellular mechanisms and macromolecular targets. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the property and propensity values; `not_computed` when the predictor was not run. |
-| `metadata` | `dict[string, any]` | No | Prediction provenance, chemoinformatics engine, and parameters. |
+| `molecular_weight` | `float \| null` | No | Average molecular mass (g/mol, 2 decimals): PIKAChU parses the predicted SMILES with explicit hydrogens and the mass is the sum of its `element_to_amu` table. `null` when there is no SMILES or PIKAChU cannot parse it (reason in `metadata.molecular_weight_error`). |
+| `logp` | `float \| null` | No | Always `null` (`not_computed`) since T11: no logP implementation is wired. |
+| `tpsa` | `float \| null` | No | Always `null` (`not_computed`) since T11. |
+| `hbd` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
+| `hba` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
+| `rotatable_bonds` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
+| `qed` | `float \| null` | No | Always `null` (`not_computed`) since T11: no QED implementation is wired. |
+| `lipinski_violations` | `integer \| null` | No | Always `null` (`not_computed`) since T11 (was a non-null `integer` defaulting to `0`). |
+| `antibacterial_score` | `float \| null` | No | Always `null` since T11: no bioactivity predictor is wired (`metadata.provenance.bioactivity_scores` = `not_computed`). |
+| `antifungal_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
+| `cytotoxic_anticancer_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
+| `antiviral_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
+| `immunosuppressive_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
+| `predicted_targets` | `list[string]` | No | Always `[]` (`not_computed`) since T11. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:pikachu-chem@<version>` when `molecular_weight` was computed (the only value Step 4 fills), else `not_computed`. |
+| `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `consensus_class`, `monomer_count`, `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `bioactivity_scores`, `predicted_targets`) and, on parse failure, `molecular_weight_error`. |
 
 ### B. Top-Level Entity: `Step4BioactivityReport`
 
@@ -346,7 +346,7 @@ Container for Step 4 results (`step4_bioactivity.json`):
 | `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
 | `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
 | `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
-| `metadata` | `dict[string, any]` | No | Runtime metadata, source paths, and count of profiled RAIChU structures. |
+| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `raichu_structures_profiled` (records with a SMILES), `molecular_weights_computed`, and `not_computed` (the field names Step 4 never fills). |
 
 ### C. Tabular Deliverable: `bioactivity_predictions.tsv`
 
@@ -356,20 +356,20 @@ Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every exec
 | :--- | :--- | :--- |
 | `bgc_id` | `string` | Consensus cluster identifier. |
 | `predicted_structure_smiles` | `string` | Complete chemical structure SMILES or `N/A`. |
-| `molecular_weight` | `float \| string` | Exact molecular weight (g/mol) to 2 decimals or `N/A`. |
-| `logp` | `float \| string` | Octanol-water partition coefficient to 2 decimals or `N/A`. |
-| `tpsa` | `float \| string` | Topological polar surface area ($\text{Å}^2$) to 1 decimal or `N/A`. |
-| `hbd` | `integer \| string` | Hydrogen bond donor count or `N/A`. |
-| `hba` | `integer \| string` | Hydrogen bond acceptor count or `N/A`. |
-| `rotatable_bonds` | `integer \| string` | Rotatable single non-ring bonds count or `N/A`. |
-| `qed` | `float \| string` | Quantitative estimate of drug-likeness to 2 decimals or `N/A`. |
-| `lipinski_violations` | `integer` | Count of Lipinski Rule of 5 violations ($0-4$). |
-| `antibacterial_score` | `float \| string` | Antibacterial propensity score to 2 decimals or `N/A`. |
-| `antifungal_score` | `float \| string` | Antifungal propensity score to 2 decimals or `N/A`. |
-| `cytotoxic_anticancer_score` | `float \| string` | Cytotoxic / anticancer propensity score to 2 decimals or `N/A`. |
-| `antiviral_score` | `float \| string` | Antiviral propensity score to 2 decimals or `N/A`. |
-| `immunosuppressive_score` | `float \| string` | Immunosuppressive propensity score to 2 decimals or `N/A`. |
-| `predicted_targets` | `string` | Semicolon-delimited putative cellular targets or `N/A`. |
+| `molecular_weight` | `float \| string` | PIKAChU average molecular mass (g/mol) to 2 decimals or `N/A`. |
+| `logp` | `string` | Always `N/A` since T11 (not computed). |
+| `tpsa` | `string` | Always `N/A` since T11 (not computed). |
+| `hbd` | `string` | Always `N/A` since T11 (not computed). |
+| `hba` | `string` | Always `N/A` since T11 (not computed). |
+| `rotatable_bonds` | `string` | Always `N/A` since T11 (not computed). |
+| `qed` | `string` | Always `N/A` since T11 (not computed). |
+| `lipinski_violations` | `string` | Always `N/A` since T11 (not computed). |
+| `antibacterial_score` | `string` | Always `N/A` since T11 (no bioactivity predictor is wired). |
+| `antifungal_score` | `string` | Always `N/A` since T11. |
+| `cytotoxic_anticancer_score` | `string` | Always `N/A` since T11. |
+| `antiviral_score` | `string` | Always `N/A` since T11. |
+| `immunosuppressive_score` | `string` | Always `N/A` since T11. |
+| `predicted_targets` | `string` | Always `N/A` since T11. |
 
 ---
 

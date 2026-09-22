@@ -64,8 +64,8 @@ class JobPipelineReporter(PipelineReporter):
             return "raichu"
         if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
             return "bgcmac"
-        if "bioactivity" in n or "admet" in n:
-            return "admet"
+        if "bioactivity" in n or "pikachu" in n:
+            return "pikachu"
         return None
 
     def initialization(self, message: str, complete: bool = False) -> None:
@@ -493,7 +493,7 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         job_manager.set_current_step(job_id, 4, 88)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & ADMET PREDICTION")
+        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & PROPERTIES (PIKAChU MOLECULAR WEIGHT)")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
         _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4))
@@ -501,9 +501,7 @@ def run_pipeline_worker(
         step4_out = sample_out_dir / "bioactivity" / "step4_bioactivity_properties.json"
         step4_tsv = sample_out_dir / "bioactivity" / "step4_bioactivity.tsv"
 
-        job_manager.update_tool_status(job_id, "admet", "running")
-        job_manager.update_tool_status(job_id, "deeppk", "running")
-        job_manager.update_tool_status(job_id, "riedling", "running")
+        job_manager.update_tool_status(job_id, "pikachu", "running")
 
         predictor4 = Step4BioactivityPropertiesPredictor()
         report4 = predictor4.process_sample(
@@ -512,9 +510,13 @@ def run_pipeline_worker(
             output_tsv=step4_tsv,
         )
 
-        job_manager.update_tool_status(job_id, "admet", "completed", "Physicochemical & Lipinski metrics computed")
-        job_manager.update_tool_status(job_id, "deeppk", "completed", "Deep-PK clearance and cytotoxicity analyzed")
-        job_manager.update_tool_status(job_id, "riedling", "completed", "Fungal bioactivity radar predicted")
+        mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
+        job_manager.update_tool_status(
+            job_id,
+            "pikachu",
+            "completed",
+            f"{mw_count} molecular weight(s) from predicted SMILES; logP/TPSA/QED/Lipinski and bioactivity scores not computed",
+        )
 
         reporter.complete_step(4)
 

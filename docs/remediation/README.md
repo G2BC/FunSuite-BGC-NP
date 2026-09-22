@@ -27,7 +27,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Recommended order
 
-T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T31 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
+T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T67 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T31 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
 
 ## Tasks
 
@@ -42,7 +42,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T06 | Container support (`container:` + Apptainer defs) | 1 | M | — | C0.5 | todo | [T06-container-support.md](tasks/T06-container-support.md) |
 | T07 | Retract shipped fabricated outputs; remove data fallbacks | 1 | S | — | C0.6 | done (t07-retract-shipped-outputs) | [T07-retract-shipped-fabricated-outputs-remove-data-f.md](tasks/T07-retract-shipped-fabricated-outputs-remove-data-f.md) |
 | T10 | Step 3: remove fake ClassyFire/NPClassifier taxonomy | 2 | M | T01 | C1.7/C1.8 | done (t10-step3-remove-fake-taxonomy) | [T10-step-3-remove-fake-classyfire-npclassifier-taxon.md](tasks/T10-step-3-remove-fake-classyfire-npclassifier-taxon.md) |
-| T11 | Step 4: remove fake ADMET/QED/bioactivity values | 2 | M | T01 | C1.9 | todo | [T11-step-4-remove-fake-admet-qed-bioactivity-values.md](tasks/T11-step-4-remove-fake-admet-qed-bioactivity-values.md) |
+| T11 | Step 4: remove fake ADMET/QED/bioactivity values | 2 | M | T01 | C1.9 | done (t11-step4-remove-fake-admet) | [T11-step-4-remove-fake-admet-qed-bioactivity-values.md](tasks/T11-step-4-remove-fake-admet-qed-bioactivity-values.md) |
 | T12 | Delete method aliases (chemont/npclassifier/chemprop) | 2 | S | — | C1.9 | todo | [T12-delete-method-aliases.md](tasks/T12-delete-method-aliases.md) |
 | T13 | MASPR: relabel Stachelhaus matcher, fix constants | 2 | M | T01 | C1.6 | todo | [T13-maspr-relabel-stachelhaus-matcher-fix-constants.md](tasks/T13-maspr-relabel-stachelhaus-matcher-fix-constants.md) |
 | T14 | Consolidation: relabel comBGC → FunSuite consensus | 2 | M | T01 | C1.10(1) | todo | [T14-consolidation-relabel-combgc-funsuite-consensus.md](tasks/T14-consolidation-relabel-combgc-funsuite-consensus.md) |
@@ -86,3 +86,4 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T64 | Web: real GCF distances, novelty threshold, dead fields | 4 | S | T07 | C4.4 | todo | [T64-web-real-gcf-distances-novelty-threshold-dead-fi.md](tasks/T64-web-real-gcf-distances-novelty-threshold-dead-fi.md) |
 | T65 | Licensing: LICENSE/NOTICE, data attribution | 4 | S | — | C4.5 | todo | [T65-licensing-license-notice-data-attribution.md](tasks/T65-licensing-license-notice-data-attribution.md) |
 | T66 | `bigscape.py`: derive staged CDS translations correctly; keep exon structure | 2 | S | T15 | C1.10(2) | todo | [T66-bigscape-staging-derive-translations-correctly.md](tasks/T66-bigscape-staging-derive-translations-correctly.md) |
+| T67 | Web: Step 4 consumers render empty states for not_computed values (split from T11) | 2 | S | T11 | C1.9 | todo | [T67-web-step-4-empty-states-for-not-computed-values.md](tasks/T67-web-step-4-empty-states-for-not-computed-values.md) |
