@@ -121,8 +121,9 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   {
     id: 'cassis',
     name: 'CASSIS & SMIPS',
-    badge: 'Boundary Delimiter',
-    desc: 'Shared promoter regulatory motifs and precise cluster boundary delimitation.',
+    badge: 'Boundary Delimiter (Disabled)',
+    desc: 'Upstream cassis.pl / smips.pl promoter-motif border and anchor-gene tools. Their CLIs are not yet wrapped into FunSuite, so the tool cannot be selected.',
+    disabled: true,
   },
   {
     id: 'corefinder',
@@ -506,7 +507,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           icsbgc: true,
                           fbgm: true,
                           toucan: true,
-                          cassis: true,
+                          cassis: false,
                           corefinder: true,
                         })
                       }

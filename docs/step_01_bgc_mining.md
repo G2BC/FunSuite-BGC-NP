@@ -18,8 +18,8 @@ Step 1 integrates two complementary pillars:
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • TOUCAN (Pfam ML)
    • FunBGCeX (Curated DB)
-   • SMIPS (Anchor Enzymes)
-   • CASSIS (Promoter Motifs)
+   • SMIPS (Anchor Enzymes) — disabled until wrapped
+   • CASSIS (Promoter Motifs) — disabled until wrapped
    • icsbgc (Isocyanide Synthases)
    • Starfish (Mobilome/Starships) — disabled until wrapped
          │
@@ -57,8 +57,8 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **f-BGM** | Deep learning (f-DLC CNN & f-ESM2 transformer embeddings) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **TOUCAN** | Supervised machine learning (Random Forest, MLP, Logit) | Pfam domain frequency sliding-window models |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
-| **SMIPS** | Secondary metabolite anchor enzyme prediction | Upstream/downstream domain-informed anchor genes |
-| **CASSIS** | Promoter motif enrichment & island-gap borders | Syntenic co-regulated promoter binding site clusters |
+| **SMIPS** | Upstream `smips.pl` (anchor genes from InterProScan domain annotations) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T35`); the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes |
+| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T32`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | Syntenic motif pipeline for isocyanide synthases | PF05141 isocyanide synthase gene clusters |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
@@ -119,7 +119,7 @@ Candidate BGC predictions from heterogeneous tools have varying boundaries and n
 ### 4.1 Reciprocal Overlap & Clustering
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
 - The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
-- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`.
+- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`. Currently always `null`: CASSIS is disabled until its wrapper (T32) and parser (T33) land.
 
 ### 4.2 Agreement Tiers
 Each consensus cluster is assigned an agreement tier based on multi-tool consensus:
@@ -201,8 +201,9 @@ funsuite view results/GCA_014839625.1 --port 9000
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
-# `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), so it fails after pre-flight.
-funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,smips,cassis,icsbgc
+# `--tools all` includes `smips`, `cassis` and `starfish`, which are disabled until their wrappers land
+# (T35, T32, T30), so it fails after pre-flight.
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,icsbgc
 
 # Enable optional CoreFinder post-consolidation analysis
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --run-corefinder
@@ -210,7 +211,7 @@ funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --r
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,corefinder
 
 # Run specific mining tools
-funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,cassis
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan
 
 # Re-run consolidation on existing mining tool outputs (CoreFinder off by default)
 funsuite consolidate results/GCA_014839625.1 \
@@ -246,7 +247,8 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | Tool / step name | Ready only when |
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
-| `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
+| `cassis`, `smips` | `meme` and `fimo` binaries (MEME Suite) + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`; both tools are **disabled** and still fail after this gate (T32, T35) |
+| `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |

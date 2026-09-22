@@ -204,6 +204,77 @@ class TestParserResilience:
         assert parser.parse(empty_dir, "sample1") == []
         assert parser.parse(corrupted_dir, "sample1") == []
 
+    def test_cassis_legacy_outputs_not_recognised(self, tmp_path: Path):
+        # The removed heuristic engine's summary files must never enter consolidation (T18).
+        tool_dir = tmp_path / "cassis_legacy"
+        tool_dir.mkdir()
+        (tool_dir / "sample_cassis_summary.tsv").write_text(
+            "sample\tcluster_id\tcontig\tstart\tend\tanchor_gene\tanchor_type\tgenes\tmotif_consensus\tmethod\tscore\n"
+            "sample\tsample_cassis_cluster_001\tscaffold_1\t100\t9000\tG1\tPKS\tG1,G2\tTTCGAA\tconsensus_kmer\t0.9\n",
+            encoding="utf-8",
+        )
+        (tool_dir / "sample_cassis_summary.json").write_text(
+            json.dumps([{"cluster_id": "sample_cassis_cluster_001", "contig": "scaffold_1", "start": 100, "end": 9000}]),
+            encoding="utf-8",
+        )
+        (tool_dir / "sample_cassis_cluster_001.gbk").write_text("LOCUS stale\n//\n", encoding="utf-8")
+
+        parser = CASSISParser()
+        assert parser.can_parse(tool_dir) is False
+        assert parser.parse(tool_dir, "sample") == []
+
+    def test_cassis_real_outputs_not_yet_parsed(self, tmp_path: Path):
+        # Real cassis.pl output (<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv) is
+        # recognised but must fail loudly until its columns are pinned (T33).
+        tool_dir = tmp_path / "cassis_real"
+        cluster_dir = tool_dir / "PKS_G1" / "CLUSTER"
+        cluster_dir.mkdir(parents=True)
+        (cluster_dir / "G1_all_predictions.csv").write_text(
+            "# motif,motif score,first promoter,last promoter,first gene,last gene,length\n"
+            "+00_01,3.2e-05,2,9,G0,G8,8\n",
+            encoding="utf-8",
+        )
+
+        parser = CASSISParser()
+        assert parser.can_parse(tool_dir) is True
+        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T33"):
+            parser.parse(tool_dir, "sample")
+
+    def test_smips_legacy_outputs_not_recognised(self, tmp_path: Path):
+        # The removed PyHMMER/Pfam substitute's summary must never enter consolidation (T18).
+        tool_dir = tmp_path / "smips_legacy"
+        tool_dir.mkdir()
+        (tool_dir / "sample_smips_summary.tsv").write_text(
+            "sample\tgene_id\tcontig\tstart\tend\tbackbone_type\tdomains\tarchitecture\n"
+            "sample\tG1\tscaffold_1\t100\t9000\tPKS\tAT,KS,PP\tAT-KS-PP\n",
+            encoding="utf-8",
+        )
+        (tool_dir / "sample_smips_summary.json").write_text("[]", encoding="utf-8")
+
+        parser = SMIPSParser()
+        assert parser.can_parse(tool_dir) is False
+        assert parser.parse(tool_dir, "sample") == []
+
+    def test_smips_real_outputs_not_yet_parsed(self, tmp_path: Path):
+        # Real smips.pl output (<input>.anchor_genes.csv / .anchor_gene_domains.csv) is
+        # recognised but must fail loudly until its layout is pinned (T35).
+        tool_dir = tmp_path / "smips_real"
+        tool_dir.mkdir()
+        (tool_dir / "proteins.faa.tsv.anchor_gene_domains.csv").write_text(
+            "# ID\tDomain\tStart\tStop\tIPR\tType\tAnnotation\n"
+            "G1\tKS\t10\t400\tIPR014030\tPfam\tPF00109\n",
+            encoding="utf-8",
+        )
+        (tool_dir / "proteins.faa.tsv.anchor_genes.csv").write_text(
+            "## NRPS, PKS, and DMATS genes:\n# PKS 1\n#\nG1\tPKS\tKS-AT-PP\n",
+            encoding="utf-8",
+        )
+
+        parser = SMIPSParser()
+        assert parser.can_parse(tool_dir) is True
+        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T35"):
+            parser.parse(tool_dir, "sample")
+
     def test_icsbgc_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
         parser = ICSBGCParser()
         assert parser.parse(empty_dir, "sample1") == []

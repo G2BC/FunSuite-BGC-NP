@@ -1,65 +1,155 @@
-"""Tests for CASSIS promoter-motif BGC prediction and SMIPS anchor gene discovery."""
+"""CASSIS / SMIPS: both tools are disabled until the upstream Perl CLIs are wrapped (T18).
+
+Only the installation and pre-flight shell remains in ``funsuite_bgc_np.cassis``. These tests
+pin that ``run_cassis`` / ``run_smips`` fail after the pre-flight, that stale outputs of the
+removed heuristic engine are never reused, that the engine itself is gone, and that the kept
+reference code (``classify_smips_anchor``, the InterPro table) matches the upstream sources.
+"""
+
+from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
-from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cassis import (
-    CASSISCluster,
-    CDSAnnotation,
-    GenomeData,
-    SMIPSAnchor,
-    SMIPSDomainHit,
+    CASSIS_NOT_WRAPPED_MESSAGE,
+    SMIPS_NOT_WRAPPED_MESSAGE,
+    CASSISTool,
+    SMIPSTool,
+    bootstrap_cassis,
+    cassis_assets_dir,
     check_cassis_assets,
     classify_smips_anchor,
-    export_cassis_artifacts,
-    extract_contig_promoters,
     get_packaged_cassis_dir,
-    get_smips_domains_path,
-    get_smips_hmm_path,
-    parse_genome_inputs,
-    predict_island_borders,
     prepare_cassis,
+    run_cassis,
+    run_smips,
+    upstream_cassis_script,
+    upstream_smips_script,
     verify_cassis_dependencies,
 )
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.reporting import PipelineReporter
+from funsuite_bgc_np.setup_tools import check_tool_health
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM_SMIPS = REPO_ROOT / "third_party" / "smips" / "smips.pl"
 
 
-def test_packaged_assets_present() -> None:
-    """Verify that bundled SMIPS Pfam HMM and domain definitions are packaged."""
+def _with_upstream_sources(tmp_path: Path):
+    """Patch the two upstream script locators to existing files under ``tmp_path``."""
+    cassis_pl = tmp_path / "cassis.pl"
+    smips_pl = tmp_path / "smips.pl"
+    cassis_pl.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    smips_pl.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    return (
+        patch("funsuite_bgc_np.cassis.upstream_cassis_script", return_value=cassis_pl),
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips_pl),
+    )
+
+
+# ------------------------------------------------------------------------------
+# Assets, pre-flight and bootstrap (kept: installation-time plumbing)
+# ------------------------------------------------------------------------------
+
+
+def test_cassis_assets_dir_environment_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    custom_dir = tmp_path / "custom_cassis"
+    monkeypatch.setenv("FUNSUITE_CASSIS_DIR", str(custom_dir))
+    assert cassis_assets_dir() == custom_dir.resolve()
+
+
+def test_packaged_data_holds_only_the_upstream_ipr_table() -> None:
+    pkg_dir = get_packaged_cassis_dir()
+    assert pkg_dir is not None and pkg_dir.is_dir()
+    # The Pfam substitute for InterProScan is gone.
+    assert not (pkg_dir / "smips_pfam.hmm").exists()
+    assert not list(pkg_dir.glob("*.hmm"))
+    # Attribution note for the kept table.
+    assert (pkg_dir / "README.md").is_file()
+
+    data = json.loads((pkg_dir / "smips_domains.json").read_text(encoding="utf-8"))
+    assert set(data) == {"source", "provenance", "ipr_to_domain"}
+    assert "domains" not in data
+    assert len(data["ipr_to_domain"]) == 44
+    assert data["ipr_to_domain"]["IPR014030"] == "KS"
+    assert data["ipr_to_domain"]["IPR017795"] == "Prenyltransferase"
+
+
+def test_ipr_table_matches_upstream_smips_pl() -> None:
+    if not UPSTREAM_SMIPS.is_file():
+        pytest.skip("third_party/smips clone not present (run `funsuite bootstrap-cassis`)")
+    source = UPSTREAM_SMIPS.read_text(encoding="utf-8", errors="replace")
+    start = source.index("my %iprs = (")
+    end = source.index(");", start)
+    upstream = {}
+    for line in source[start:end].splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            continue  # commented-out entries (e.g. IPR011141) are not part of the table
+        match = re.match(r'(IPR\d{6})\s*=>\s*"([^"]+)"', stripped)
+        if match:
+            upstream[match.group(1)] = match.group(2)
     pkg_dir = get_packaged_cassis_dir()
     assert pkg_dir is not None
-    assert pkg_dir.is_dir()
-
-    dom_path = get_smips_domains_path()
-    assert dom_path is not None
-    assert dom_path.is_file()
-    assert dom_path.stat().st_size > 0
-
-    hmm_path = get_smips_hmm_path()
-    assert hmm_path is not None
-    assert hmm_path.is_file()
-    assert hmm_path.stat().st_size > 0
-
-    assert check_cassis_assets() is True
+    data = json.loads((pkg_dir / "smips_domains.json").read_text(encoding="utf-8"))
+    assert data["ipr_to_domain"] == upstream
 
 
-def test_verify_cassis_dependencies() -> None:
-    """Verify dependencies check passes in current environment."""
-    missing = verify_cassis_dependencies()
-    assert missing == [], f"Unexpected missing dependencies: {missing}"
+def test_check_cassis_assets_requires_both_upstream_scripts(tmp_path: Path) -> None:
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with patch_cassis, patch_smips:
+        assert check_cassis_assets() is True
+    with patch_cassis, patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None):
+        assert check_cassis_assets() is False
+    with patch("funsuite_bgc_np.cassis.upstream_cassis_script", return_value=None), patch_smips:
+        assert check_cassis_assets() is False
+
+
+def test_check_cassis_assets_on_this_host() -> None:
+    # Reflects the real clones: True when both are present, False otherwise.
+    expected = (upstream_cassis_script() is not None) and (upstream_smips_script() is not None)
+    assert check_cassis_assets() is expected
+
+
+def test_verify_cassis_dependencies_reports_missing_clone(tmp_path: Path) -> None:
+    patch_cassis, _ = _with_upstream_sources(tmp_path)
+    with patch_cassis, patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None):
+        missing = verify_cassis_dependencies()
+    assert len(missing) == 1
+    assert "Upstream SMIPS clone missing" in missing[0]
+    assert "funsuite bootstrap-cassis" in missing[0]
+
+
+def test_verify_cassis_dependencies_reports_missing_package(tmp_path: Path) -> None:
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with patch_cassis, patch_smips, patch("importlib.util.find_spec", return_value=None):
+        missing = verify_cassis_dependencies()
+    assert missing == [
+        (
+            "Missing Python package 'biopython' (installed when the environment is created "
+            "from environment.yml or workflow/envs/cassis.yaml; nothing is installed at run time)"
+        )
+    ]
+
+
+def test_verify_cassis_dependencies_clean(tmp_path: Path) -> None:
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with patch_cassis, patch_smips:
+        assert verify_cassis_dependencies() == []
 
 
 def test_prepare_cassis_zero_download_enforcement() -> None:
-    """Verify pre-flight failure when assets or packages are missing (strict zero-download rule)."""
     with (
-        patch("funsuite_bgc_np.cassis.check_cassis_assets", return_value=False),
+        patch("funsuite_bgc_np.cassis.upstream_cassis_script", return_value=None),
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
         pytest.raises(
             RuntimeError,
             match="All downloads and configurations must occur during installation",
@@ -68,435 +158,333 @@ def test_prepare_cassis_zero_download_enforcement() -> None:
         prepare_cassis()
 
 
-def test_smips_anchor_classification() -> None:
-    """Test classification rules for PKS, NRPS, DMATS, and hybrid enzymes."""
-    # 1. Typical PKS: KS + AT + PP
-    assert classify_smips_anchor({"KS", "AT", "PP"}) == "PKS"
-
-    # 2. Typical NRPS: A + C + PP
-    assert classify_smips_anchor({"A", "C", "PP"}) == "NRPS"
-
-    # 3. Hybrid PKS-NRPS
-    assert classify_smips_anchor({"KS", "AT", "PP", "A", "C"}) == "NRPS-PKS hybrid"
-
-    # 4. Prenyltransferase / DMATS
-    assert classify_smips_anchor({"Prenyltransferase"}) == "DMATS"
-    assert (
-        classify_smips_anchor({"Prenyltransferase", "KS", "AT"}) == "DMATS-PKS hybrid"
-    )
-
-    # 5. Non-anchor (empty or irrelevant)
-    assert classify_smips_anchor(set()) is None
-    assert classify_smips_anchor({"adh_short"}) is None
+def test_prepare_cassis_reports_disabled_status(tmp_path: Path) -> None:
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    reporter = PipelineReporter(tmp_path / "logs")
+    with patch_cassis, patch_smips:
+        prepare_cassis(reporter=reporter)
+    reporter.close()
+    init_log = reporter.initialization_log.read_text(encoding="utf-8")
+    assert "CASSIS/SMIPS pre-flight verified" in init_log
+    assert "T32, T35" in init_log
 
 
-def test_parse_genome_inputs_genbank(tmp_path: Path) -> None:
-    """Test GenBank parsing and CDS feature extraction."""
-    from Bio import SeqIO
-
-    seq = Seq("ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG" * 20)
-    rec = SeqRecord(seq, id="contig1", name="contig1", description="Test Contig")
-    rec.annotations["molecule_type"] = "DNA"
-
-    # Add CDS 1 (forward)
-    feat1 = SeqFeature(
-        FeatureLocation(0, 30, strand=1),
-        type="CDS",
-        qualifiers={
-            "locus_tag": ["GENE_001"],
-            "protein_id": ["PROT_001"],
-            "product": ["polyketide synthase"],
-            "translation": ["MAIVMGR*"],
-        },
-    )
-    # Add CDS 2 (reverse)
-    feat2 = SeqFeature(
-        FeatureLocation(50, 90, strand=-1),
-        type="CDS",
-        qualifiers={
-            "locus_tag": ["GENE_002"],
-            "protein_id": ["PROT_002"],
-            "product": ["cytochrome P450"],
-            "translation": ["MYYYYLLLK*"],
-        },
-    )
-    rec.features.extend([feat1, feat2])
-
-    gbk_file = tmp_path / "sample.gbk"
-    with open(gbk_file, "w", encoding="utf-8") as fh:
-        SeqIO.write(rec, fh, "genbank")
-
-    genome = parse_genome_inputs(tmp_path)
-    assert genome.sample_name == tmp_path.name
-    assert "contig1" in genome.records
-    assert len(genome.all_cds) == 2
-    assert genome.all_cds[0].locus_tag == "GENE_001"
-    assert genome.all_cds[0].strand == 1
-    assert genome.all_cds[1].locus_tag == "GENE_002"
-    assert genome.all_cds[1].strand == -1
+def test_bootstrap_cassis_clones_both_upstream_repositories(tmp_path: Path) -> None:
+    third_party = tmp_path / "third_party"
+    assets = tmp_path / "managed"
+    with (
+        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
+        patch("funsuite_bgc_np.cassis.subprocess.run") as mock_run,
+    ):
+        out = bootstrap_cassis(assets_dir=assets)
+    assert out == assets.resolve()
+    assert assets.is_dir()
+    # Nothing is copied into the managed directory any more (no HMM, no JSON).
+    assert list(assets.iterdir()) == []
+    cloned = [call.args[0] for call in mock_run.call_args_list]
+    assert cloned == [
+        ["git", "clone", "--depth", "1", "https://github.com/lu-p-us/cassis.git", str(third_party / "cassis")],
+        ["git", "clone", "--depth", "1", "https://github.com/lu-p-us/smips.git", str(third_party / "smips")],
+    ]
 
 
-def test_extract_contig_promoters() -> None:
-    """Test promoter extraction with strand orientation and intergenic boundaries."""
-    seq = Seq("A" * 3000)
-    rec = SeqRecord(seq, id="chr1")
-
-    cds1 = CDSAnnotation(
-        contig_id="chr1",
-        locus_tag="G1",
-        protein_id="P1",
-        gene_name="G1",
-        product="test1",
-        start=500,
-        end=1000,
-        strand=1,
-        protein_seq="M...",
-    )
-    cds2 = CDSAnnotation(
-        contig_id="chr1",
-        locus_tag="G2",
-        protein_id="P2",
-        gene_name="G2",
-        product="test2",
-        start=1200,
-        end=2000,
-        strand=-1,
-        protein_seq="M...",
-    )
-
-    promoters = extract_contig_promoters([cds1, cds2], rec)
-    assert len(promoters) == 2
-    p1 = promoters[0]
-    assert p1.gene_id == "G1"
-    assert p1.start == 0
-    assert p1.end == 550
-    assert p1.strand == 1
-
-    p2 = promoters[1]
-    assert p2.gene_id == "G2"
-    assert p2.start == 1950
-    assert p2.end == 3000
-    assert p2.strand == -1
+def test_bootstrap_cassis_skips_existing_clones(tmp_path: Path) -> None:
+    third_party = tmp_path / "third_party"
+    (third_party / "cassis").mkdir(parents=True)
+    (third_party / "smips").mkdir(parents=True)
+    with (
+        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
+        patch("funsuite_bgc_np.cassis.subprocess.run") as mock_run,
+    ):
+        bootstrap_cassis(assets_dir=tmp_path / "managed")
+    mock_run.assert_not_called()
 
 
-def test_predict_island_borders() -> None:
-    """Test CASSIS island gap border expansion algorithm."""
-    # 7 genes: G0, G1, G2 (anchor), G3, G4, G5, G6
-    # Motif matches in: G1, G2 (anchor), G3, G4
-    # Non-matches: G0 (left: gap=1), G5, G6 (right: gap=2)
-    bs_counts = [0, 1, 1, 1, 1, 0, 0]
-
-    left_idx, right_idx = predict_island_borders(
-        anchor_idx=2,
-        bs_per_promoter=bs_counts,
-        max_gap_length=1,
-    )
-    assert left_idx == 1
-    assert right_idx == 4
+# ------------------------------------------------------------------------------
+# Registry, health gate and CLI surface (kept)
+# ------------------------------------------------------------------------------
 
 
-def test_export_cassis_artifacts(tmp_path: Path) -> None:
-    """Test exporting BiG-SCAPE-compatible GenBank, GFF, FNA, TSV, and JSON."""
-    seq = Seq("ATGCGATCGATCGATCGATCGATCGATCGA" * 50)
-    rec = SeqRecord(seq, id="chr1")
-
-    cds1 = CDSAnnotation(
-        contig_id="chr1",
-        locus_tag="G1",
-        protein_id="P1",
-        gene_name="G1",
-        product="polyketide synthase",
-        start=50,
-        end=500,
-        strand=1,
-        protein_seq="MAIV*",
-    )
-    cds2 = CDSAnnotation(
-        contig_id="chr1",
-        locus_tag="G2",
-        protein_id="P2",
-        gene_name="G2",
-        product="tailoring oxidoreductase",
-        start=600,
-        end=900,
-        strand=-1,
-        protein_seq="MYYY*",
-    )
-
-    genome = GenomeData(sample_name="sample_test")
-    genome.records["chr1"] = rec
-    genome.cds_by_contig["chr1"] = [cds1, cds2]
-    genome.all_cds = [cds1, cds2]
-
-    hit1 = SMIPSDomainHit("G1", "PKS_KS", "KS", "PF00109", 10, 200, 100.0, 1e-40)
-    hit2 = SMIPSDomainHit("G1", "PKS_AT", "AT", "PF00698", 250, 450, 90.0, 1e-30)
-    hit3 = SMIPSDomainHit("G1", "PP-binding", "PP", "PF00550", 460, 490, 40.0, 1e-15)
-
-    anchor = SMIPSAnchor(
-        cds=cds1,
-        backbone_type="PKS",
-        domains=["AT", "KS", "PP"],
-        domain_hits=[hit1, hit2, hit3],
-        architecture="AT-KS-PP",
-    )
-
-    cluster = CASSISCluster(
-        cluster_id="sample_test_cassis_cluster_001",
-        sample="sample_test",
-        contig="chr1",
-        anchor_gene="G1",
-        anchor_type="PKS",
-        start=50,
-        end=900,
-        start_gene="G1",
-        end_gene="G2",
-        score=1.0,
-        motif_consensus="TTCGAA",
-        method="CASSIS_kmer",
-        cds_features=[cds1, cds2],
-    )
-
-    out_dir = tmp_path / "cassis_out"
-    export_cassis_artifacts([cluster], [anchor], genome, out_dir)
-
-    tsv_file = out_dir / "sample_test_cassis_summary.tsv"
-    json_file = out_dir / "sample_test_cassis_summary.json"
-    smips_tsv = out_dir / "sample_test_smips_summary.tsv"
-    gbk_file = out_dir / "sample_test_cassis_cluster_001.gbk"
-    fna_file = out_dir / "sample_test_cassis_cluster_001.fna"
-    gff_file = out_dir / "sample_test_cassis_cluster_001.gff"
-
-    assert tsv_file.is_file()
-    assert json_file.is_file()
-    assert smips_tsv.is_file()
-    assert gbk_file.is_file()
-    assert fna_file.is_file()
-    assert gff_file.is_file()
-
-    # Check BiG-SCAPE compatibility in GenBank
-    gbk_content = gbk_file.read_text(encoding="utf-8")
-    assert "/gene_kind=" in gbk_content
-    assert "biosynthetic" in gbk_content
-    assert "/gene_functions=" in gbk_content
-
-    # Check JSON structure
-    with open(json_file, encoding="utf-8") as fh:
-        data = json.load(fh)
-    assert len(data) == 1
-    assert data[0]["cluster_id"] == "sample_test_cassis_cluster_001"
-    assert data[0]["anchor_gene"] == "G1"
-    assert data[0]["anchor_type"] == "PKS"
-
-
-def test_tool_registry_registration() -> None:
-    """Verify CASSIS and SMIPS tools are registered in the global ToolRegistry."""
+def test_tool_registry_registration(tmp_path: Path) -> None:
     cassis_tool = registry.get("cassis")
     smips_tool = registry.get("smips")
+    assert isinstance(cassis_tool, CASSISTool)
+    assert isinstance(smips_tool, SMIPSTool)
+    assert (cassis_tool.step, cassis_tool.step_name) == (1, "BGC Identification")
+    assert (smips_tool.step, smips_tool.step_name) == (1, "BGC Identification")
+    assert "disabled" in cassis_tool.description and "T32" in cassis_tool.description
+    assert "disabled" in smips_tool.description and "T35" in smips_tool.description
 
-    assert cassis_tool.name == "cassis"
-    assert cassis_tool.step == 1
-    assert smips_tool.name == "smips"
-    assert smips_tool.step == 1
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with patch_cassis, patch_smips:
+        assert cassis_tool.check_dependencies() is True
+        assert smips_tool.check_dependencies() is True
+    with (
+        patch("funsuite_bgc_np.cassis.upstream_cassis_script", return_value=None),
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
+        pytest.raises(RuntimeError, match="upstream sources are missing"),
+    ):
+        cassis_tool.check_dependencies()
+
+
+def test_check_tool_health_cassis_and_smips() -> None:
+    # Ready only with MEME/FIMO on PATH, biopython, and both upstream clones.
+    for tool in ("cassis", "smips"):
+        with (
+            patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"),
+            patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+        ):
+            health = check_tool_health(tool)
+        assert health["ready"] is True
+        assert health["packages"] == {"biopython": True}
+        assert health["binaries"] == {"meme": True, "fimo": True}
+
+        with (
+            patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"),
+            patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=False),
+        ):
+            health = check_tool_health(tool)
+        assert health["ready"] is False
+        assert any("third_party/smips/smips.pl" in err for err in health["errors"])
+        assert any("funsuite bootstrap-cassis" in err for err in health["errors"])
 
 
 def test_cli_cassis_and_smips_parser() -> None:
-    """Verify CLI parser parses cassis, smips, and bootstrap-cassis subcommands."""
     parser = build_parser()
 
-    # cassis command
-    args_cassis = parser.parse_args(
-        ["cassis", "data/genomes/test", "--gap-length", "3"]
-    )
+    args_cassis = parser.parse_args(["cassis", "data/genomes/test", "--gap-length", "3"])
     assert args_cassis.command == "cassis"
     assert args_cassis.genome_folder == "data/genomes/test"
     assert args_cassis.gap_length == 3
 
-    # smips command
     args_smips = parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
     assert args_smips.command == "smips"
     assert args_smips.genome_folder == "data/genomes/test"
     assert args_smips.evalue == 1e-5
 
-    # bootstrap-cassis command
     args_boot = parser.parse_args(["bootstrap-cassis", "--assets-dir", "/tmp/cassis"])
     assert args_boot.command == "bootstrap-cassis"
     assert args_boot.assets_dir == "/tmp/cassis"
 
-
-def test_is_cassis_complete(tmp_path: Path) -> None:
-    """Verify is_cassis_complete checks for TSV and JSON summary outputs."""
-    from funsuite_bgc_np.cassis import is_cassis_complete
-
-    sample_dir = tmp_path / "sample_test"
-    assert is_cassis_complete(sample_dir) is False
-
-    sample_dir.mkdir(parents=True)
-    assert is_cassis_complete(sample_dir) is False
-
-    (sample_dir / "sample_test_cassis_summary.tsv").write_text("test", encoding="utf-8")
-    assert is_cassis_complete(sample_dir) is False
-
-    (sample_dir / "sample_test_cassis_summary.json").write_text("[]", encoding="utf-8")
-    assert is_cassis_complete(sample_dir) is True
-
-
-def test_cassis_tool_wrapper() -> None:
-    """Verify CASSISTool wrapper check_dependencies and run delegation."""
-    tool = registry.get("cassis")
-    assert tool.name == "cassis"
-    assert tool.step == 1
-    assert tool.check_dependencies() is True
-
-    with patch(
-        "funsuite_bgc_np.cassis.run_cassis", return_value=Path("/tmp/out")
-    ) as mock_run:
-        res = tool.run(input_path="/dummy/in", output_dir="/dummy/out")
-        assert res == Path("/tmp/out")
-        mock_run.assert_called_once()
-
-
-def test_smips_tool_wrapper() -> None:
-    """Verify SMIPSTool wrapper check_dependencies and run delegation."""
-    tool = registry.get("smips")
-    assert tool.name == "smips"
-    assert tool.step == 1
-    assert tool.check_dependencies() is True
-
-    with patch(
-        "funsuite_bgc_np.cassis.run_smips", return_value=Path("/tmp/out")
-    ) as mock_run:
-        res = tool.run(input_path="/dummy/in", output_dir="/dummy/out")
-        assert res == Path("/tmp/out")
-        mock_run.assert_called_once()
-
-
-def test_run_cassis_integration_real_genome(tmp_path: Path) -> None:
-    """End-to-end integration test of CASSIS on chromosome NC_007194.1."""
-    import csv
-
-    from Bio import SeqIO
-
-    from funsuite_bgc_np.cassis import run_cassis
-
-    test_genome = Path("data/genomes/NC_007194.1")
-    if not test_genome.is_dir() or not check_cassis_assets():
-        pytest.skip("Test genome or CASSIS assets not available for integration test.")
-
-    out_dir = tmp_path / "cassis_real_out"
-    res = run_cassis(test_genome, output_dir=out_dir)
-    assert res.is_dir()
-
-    tsv_file = res / "NC_007194.1_cassis_summary.tsv"
-    assert tsv_file.is_file()
-
-    with open(tsv_file, encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        rows = list(reader)
-        assert len(rows) >= 1
-        for row in rows:
-            gbk = res / row["gbk_file"]
-            assert gbk.is_file()
-            rec = SeqIO.read(gbk, "genbank")
-            assert len(rec.features) > 1
-
-
-def test_cassis_and_smips_compatibility_properties() -> None:
-    from funsuite_bgc_np.cassis import (
-        CASSISCluster,
-        CDSAnnotation,
-        SMIPSAnchor,
-        SMIPSDomainHit,
+    args_mine = parser.parse_args(
+        ["mine", "data/genomes/test", "--tools", "antismash,smips,cassis", "--cassis-gap-length", "1"]
     )
+    assert "cassis" in args_mine.tools
+    assert args_mine.cassis_gap_length == 1
 
-    cds = CDSAnnotation(
-        contig_id="chr1",
-        locus_tag="L1",
-        protein_id="P1",
-        gene_name="g1",
-        product="core",
-        start=100,
-        end=2000,
-        strand=1,
-        protein_seq="M" * 50,
+
+# ------------------------------------------------------------------------------
+# Disabled tools: pre-flight first, then a loud failure; nothing is emitted (T18)
+# ------------------------------------------------------------------------------
+
+
+def test_run_cassis_fails_after_preflight(tmp_path: Path) -> None:
+    genome_dir = tmp_path / "sample"
+    genome_dir.mkdir()
+    out_dir = tmp_path / "results"
+    assert CASSIS_NOT_WRAPPED_MESSAGE.startswith(
+        "CASSIS wrapper not yet implemented; see docs/remediation/tasks/T32"
     )
-    domain_hit = SMIPSDomainHit("L1", "PKS_KS", "KS", "PF00109", 50, 150, 120.0, 1e-15)
-    anchor = SMIPSAnchor(
-        cds=cds,
-        backbone_type="PKS_Type_I",
-        domains=["PF00109"],
-        domain_hits=[domain_hit],
-        architecture="PKS_KS",
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with (
+        patch_cassis,
+        patch_smips,
+        pytest.raises(
+            RuntimeError,
+            match=r"CASSIS wrapper not yet implemented; see docs/remediation/tasks/T32",
+        ),
+    ):
+        run_cassis(
+            genome_dir,
+            output_dir=out_dir,
+            gap_length=2,
+            max_frequency=0.01,
+            evalue_threshold=1e-4,
+        )
+    assert not out_dir.exists()
+
+
+def test_run_smips_fails_after_preflight(tmp_path: Path) -> None:
+    genome_dir = tmp_path / "sample"
+    genome_dir.mkdir()
+    out_dir = tmp_path / "results"
+    assert SMIPS_NOT_WRAPPED_MESSAGE.startswith(
+        "SMIPS wrapper not yet implemented; see docs/remediation/tasks/T35"
     )
-    assert anchor.evalue == 1e-15
-
-    cluster = CASSISCluster(
-        cluster_id="cid_01",
-        sample="s1",
-        contig="chr1",
-        anchor_gene="L1",
-        anchor_type="PKS_Type_I",
-        start=100,
-        end=5000,
-        start_gene="L1",
-        end_gene="L1",
-        score=0.88,
-        motif_consensus="TGACGTCA",
-        method="cassis_island",
-        cds_features=[cds],
-    )
-    assert cluster.genes == [cds]
-    assert len(cluster.genes) == 1
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
+    with (
+        patch_cassis,
+        patch_smips,
+        pytest.raises(
+            RuntimeError,
+            match=r"SMIPS wrapper not yet implemented; see docs/remediation/tasks/T35",
+        ),
+    ):
+        run_smips(genome_dir, output_dir=out_dir, evalue_threshold=1e-4)
+    assert not out_dir.exists()
 
 
-def test_smips_and_cassis_reuse_completed_output(tmp_path: Path) -> None:
-    from funsuite_bgc_np.cassis import (
-        is_cassis_complete,
-        is_smips_complete,
-        run_cassis,
-        run_smips,
-    )
-    from funsuite_bgc_np.reporting import PipelineReporter
+@pytest.mark.parametrize("runner", [run_cassis, run_smips])
+def test_run_preflight_failure_comes_first(runner, tmp_path: Path) -> None:
+    with (
+        patch("funsuite_bgc_np.cassis.upstream_cassis_script", return_value=None),
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        runner(tmp_path, output_dir=tmp_path / "results")
+    message = str(excinfo.value)
+    assert "Rule: All downloads and configurations must occur during installation" in message
+    assert "not yet implemented" not in message
+    assert not (tmp_path / "results").exists()
 
-    # 1. Test SMIPS reuse
-    smips_dir = tmp_path / "results" / "sample" / "smips"
-    smips_dir.mkdir(parents=True)
-    (smips_dir / "sample_smips_summary.tsv").write_text("sample\n", encoding="utf-8")
-    assert is_smips_complete(smips_dir, "sample") is True
 
+def test_tools_run_raise_and_never_reuse_stale_output(tmp_path: Path) -> None:
+    cassis_tool = registry.get("cassis")
+    smips_tool = registry.get("smips")
+
+    # Output of the removed heuristic engine must never count as a completed run.
+    stale_cassis = tmp_path / "results" / "sample" / "cassis"
+    stale_cassis.mkdir(parents=True)
+    (stale_cassis / "sample_cassis_summary.tsv").write_text("sample\tcluster_id\n", encoding="utf-8")
+    (stale_cassis / "sample_cassis_summary.json").write_text("[]", encoding="utf-8")
+    (stale_cassis / "sample_cassis_cluster_001.gbk").write_text("LOCUS stale\n//\n", encoding="utf-8")
+    stale_smips = tmp_path / "results" / "sample" / "smips"
+    stale_smips.mkdir(parents=True)
+    (stale_smips / "sample_smips_summary.tsv").write_text("sample\tgene_id\n", encoding="utf-8")
+    assert cassis_tool.is_complete(stale_cassis) is False
+    assert smips_tool.is_complete(stale_smips) is False
+
+    patch_cassis, patch_smips = _with_upstream_sources(tmp_path)
     reporter = PipelineReporter(tmp_path / "logs")
-    log_smips = reporter.start_tool(1, 1, 2, "SMIPS (sample)")
-
-    with patch("funsuite_bgc_np.cassis.find_smips_anchors") as mock_anchors:
-        res = run_smips(
-            tmp_path / "sample",
-            output_dir=smips_dir,
-            reporter=reporter,
-            log_file=log_smips,
-        )
-        assert res == smips_dir
-        mock_anchors.assert_not_called()
-
-    reporter.complete_tool(1, 1, 2, "SMIPS (sample)")
-    assert "Reused completed SMIPS output:" in log_smips.read_text(encoding="utf-8")
-
-    # 2. Test CASSIS reuse
-    cassis_dir = tmp_path / "results" / "sample" / "cassis"
-    cassis_dir.mkdir(parents=True)
-    (cassis_dir / "sample_cassis_summary.tsv").write_text("sample\n", encoding="utf-8")
-    (cassis_dir / "sample_cassis_summary.json").write_text("[]", encoding="utf-8")
-    assert is_cassis_complete(cassis_dir) is True
-
-    log_cassis = reporter.start_tool(1, 2, 2, "CASSIS (sample)")
-    with patch("funsuite_bgc_np.cassis.find_smips_anchors") as mock_anchors2:
-        res_cassis = run_cassis(
-            tmp_path / "sample",
-            output_dir=cassis_dir,
-            reporter=reporter,
-            log_file=log_cassis,
-        )
-        assert res_cassis == cassis_dir
-        mock_anchors2.assert_not_called()
-
-    reporter.complete_tool(1, 2, 2, "CASSIS (sample)")
+    with patch_cassis, patch_smips:
+        with pytest.raises(RuntimeError, match="CASSIS wrapper not yet implemented"):
+            cassis_tool.run(
+                tmp_path / "results" / "sample",
+                output_dir=tmp_path / "results",
+                reporter=reporter,
+                cassis_gap_length=2,
+                cassis_max_frequency=0.01,
+                cassis_evalue=1e-4,
+            )
+        with pytest.raises(RuntimeError, match="SMIPS wrapper not yet implemented"):
+            smips_tool.run(
+                tmp_path / "results" / "sample",
+                output_dir=tmp_path / "results",
+                reporter=reporter,
+                evalue=1e-4,
+            )
     reporter.close()
-    assert "Reused completed CASSIS output:" in log_cassis.read_text(encoding="utf-8")
+    assert sorted(p.name for p in stale_cassis.iterdir()) == [
+        "sample_cassis_cluster_001.gbk",
+        "sample_cassis_summary.json",
+        "sample_cassis_summary.tsv",
+    ]
+    assert sorted(p.name for p in stale_smips.iterdir()) == ["sample_smips_summary.tsv"]
+
+
+def test_heuristic_engine_removed() -> None:
+    import funsuite_bgc_np.cassis as cassis_module
+
+    removed = (
+        # SMIPS substitute (PyHMMER scan of a Pfam subset instead of InterProScan)
+        "run_smips_pfam_scan",
+        "find_smips_anchors",
+        "load_smips_domains",
+        "get_smips_domains_path",
+        "get_smips_hmm_path",
+        "check_smips_assets",
+        # CASSIS substitute (k-mer motif, substring counting, island/syntenic heuristics)
+        "extract_contig_promoters",
+        "count_motif_hits",
+        "run_meme_motif_discovery",
+        "run_fimo_motif_scan",
+        "discover_consensus_kmer_motif",
+        "predict_island_borders",
+        "predict_cassis_cluster",
+        "export_cassis_artifacts",
+        "parse_genome_inputs",
+        "is_cassis_complete",
+        "is_smips_complete",
+        "get_third_party_cassis_dir",
+        "get_third_party_smips_dir",
+        "smips_assets_dir",
+        # Data structures of the deleted engine
+        "CDSAnnotation",
+        "GenomeData",
+        "SMIPSDomainHit",
+        "SMIPSAnchor",
+        "PromoterInfo",
+        "CASSISCluster",
+        # Heuristic defaults
+        "DEFAULT_PROMOTER_UPSTREAM",
+        "DEFAULT_GAP_LENGTH",
+        "DEFAULT_MAX_FREQUENCY",
+        "DEFAULT_EVALUE_THRESHOLD",
+    )
+    for name in removed:
+        assert not hasattr(cassis_module, name), name
+        assert name not in cassis_module.__all__, name
+
+    # The shell performs no HMM search, sequence handling or motif scanning of its own.
+    source = Path(cassis_module.__file__).read_text(encoding="utf-8")
+    assert "import pyhmmer" not in source
+    assert "from Bio" not in source
+    assert 'shutil.which("meme")' not in source
+    assert 'shutil.which("fimo")' not in source
+
+
+# ------------------------------------------------------------------------------
+# Reference transliteration of smips.pl:544-712 (kept, upstream branch order)
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("domains", "expected"),
+    [
+        # (1) pure PKS / NRPS-PKS hybrid
+        ({"KS", "AT", "PP"}, "PKS"),
+        ({"KS", "AT", "PP", "KR", "DH"}, "PKS"),
+        ({"KS", "AT", "PP", "A"}, "NRPS-PKS hybrid"),
+        ({"KS", "AT", "PP", "C"}, "NRPS-PKS hybrid"),
+        # (2) pure NRPS / NRPS-PKS hybrid
+        ({"A", "C", "PP"}, "NRPS"),
+        ({"A", "C", "PP", "TE", "MT"}, "NRPS"),
+        ({"A", "C", "PP", "KR"}, "NRPS-PKS hybrid"),
+        # (3) KS present
+        ({"KS"}, "KS-only"),
+        ({"KS", "KR"}, "PKS-like"),
+        ({"KS", "A"}, "NRPS-PKS hybrid-like"),
+        ({"KS", "AT"}, "PKS-like"),
+        # (4) C present
+        ({"C"}, "C-only"),
+        ({"C", "A"}, "NRPS-like"),
+        ({"C", "AT"}, "NRPS-PKS hybrid-like"),
+        # (5) SMURF-like classes (>= 2 domains, no KS/C)
+        ({"AT", "A"}, "NRPS-PKS hybrid-like*"),
+        ({"AT", "KR"}, "PKS-like*"),
+        ({"A", "PP"}, "NRPS-like*"),
+        ({"MT", "TE"}, None),
+        # (6) trans-AT
+        ({"AT"}, "trans-AT"),
+        # (7) DMATS: only reachable with Prenyltransferase as the sole domain
+        ({"Prenyltransferase"}, "DMATS"),
+        # non-anchors
+        (set(), None),
+        ({"adh_short"}, None),
+        ({"PP"}, None),
+        ({"A"}, None),
+    ],
+)
+def test_classify_smips_anchor_upstream_branch_order(domains: set[str], expected: str | None) -> None:
+    assert classify_smips_anchor(domains) == expected
+
+
+def test_classify_smips_anchor_reproduces_upstream_quirks() -> None:
+    # A KS gene is settled by branch (3) before the DMATS branch is reached (smips.pl:587-608).
+    assert classify_smips_anchor({"Prenyltransferase", "KS", "AT"}) == "PKS-like"
+    # Any two-domain gene without KS/C reaches the SMURF-like branch (5) before branch (7),
+    # so Prenyltransferase + one other domain has no anchor type upstream.
+    assert classify_smips_anchor({"Prenyltransferase", "AT"}) is None
+    assert classify_smips_anchor({"Prenyltransferase", "A"}) is None
+    # The previous transliteration returned "DMATS-PKS hybrid" here; upstream never does.
+    assert classify_smips_anchor({"Prenyltransferase", "AT", "KR"}) == "PKS-like*"
