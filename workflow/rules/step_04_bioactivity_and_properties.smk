@@ -13,7 +13,7 @@ rule step4_bioactivity_and_properties:
     log:
         "logs/{sample}/bioactivity_prediction.log",
     conda:
-        "../envs/mamba_env.yaml"
+        "funsuite-bgc-np"
     threads: config.get("step4", {}).get("threads", 4)
     resources:
         mem_mb=config.get("step4", {}).get("mem_mb", 8000),

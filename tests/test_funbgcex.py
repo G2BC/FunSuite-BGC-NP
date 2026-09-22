@@ -172,8 +172,8 @@ def test_bootstrap_funbgcex_clones_source(tmp_path: Path):
         patch("subprocess.run") as mock_run,
         patch("importlib.util.find_spec", return_value=MagicMock()),
     ):
-        bootstrap_funbgcex(assets_dir=target, clone_repo=True, install_package=False)
-        assert mock_run.called
+        bootstrap_funbgcex(assets_dir=target, clone_repo=True)
+        assert mock_run.call_count == 1  # the clone only: the package is never pip-installed (T05)
         clone_cmd = mock_run.call_args[0][0]
         assert clone_cmd[0] == "git"
         assert clone_cmd[1] == "clone"

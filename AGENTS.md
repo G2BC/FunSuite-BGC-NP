@@ -10,7 +10,7 @@ Always review all dependencies and guarantee that everything is set before start
 1. **Installation Phase (`funsuite setup` & installation specs)**:
    - All external source code clones, pre-trained model weights, databases (antiSMASH databases, CoreFinder models, f-BGM Figshare models & Pfam files), and dependencies must be downloaded and fully configured during the installation phase.
    - Running `funsuite setup` must download, install, and configure all required source code, models, and databases across all tools (`antismash`, `f-BGM`, `CoreFinder`, etc.) in a single automated step.
-   - Installation specifications (`envs/mamba_env.yaml`, `envs/*.yaml`, `pyproject.toml`) must encompass all tools across all steps.
+   - Installation specifications (`environment.yml`, `workflow/envs/*.yaml`, `pyproject.toml`) must encompass all tools across all steps.
 
 2. **Initialization & Pipeline Execution Phase (Pre-flight Verification Only - NO Downloads)**:
    - Before executing any pipeline step (via CLI or Snakemake), the suite must verify that all required binaries, Python packages, model weights, and databases for the active tools are present and valid.

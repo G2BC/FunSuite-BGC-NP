@@ -146,13 +146,12 @@ def verify_fbgm_dependencies() -> None:
     ]
     if missing:
         packages_list = ", ".join(missing)
-        pip_install = " ".join(missing)
         raise RuntimeError(
             f"f-BGM Python dependencies are missing: {packages_list}.\n"
-            f"To install them into your current environment, run:\n"
-            f"    pip install {pip_install}\n"
-            f"Or use the isolated f-BGM Conda environment:\n"
-            f"    mamba env create -f envs/fbgm.yaml\n"
+            "They are installed when the environment is created (extras ml,web of "
+            "pyproject.toml): environment.yml, or the isolated f-BGM environment:\n"
+            "    mamba env create -f workflow/envs/fbgm.yaml\n"
+            "Nothing is installed at run time."
         )
 
 

@@ -99,3 +99,6 @@ Thumbs.db
 *.log
 *.tmp
 .licenses/
+
+# Web: never bundle result datasets into the built frontend (T07); results come from /api/results?sample=<id>
+web/public/data/

@@ -229,7 +229,7 @@ rule bgc_consolidation:
     log:
         "logs/{sample}/consolidation.log",
     conda:
-        "../envs/mamba_env.yaml"
+        "funsuite-bgc-np"
     threads: config.get("consolidation", {}).get("threads", 1)
     resources:
         mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
@@ -243,5 +243,6 @@ rule bgc_consolidation:
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),
         skip_corefinder=config.get("consolidation", {}).get("skip_corefinder", False),
+        sample_metadata=get_sample_metadata,
     script:
         "../scripts/run_consolidation.py"

@@ -1,9 +1,11 @@
 # Environment of the `funbgcex_mining` rule: `funsuite funbgcex` shells out to the
 # FunBGCeX CLI, so only the base funsuite package is needed (no extras).
-# `funbgcex` itself is installed by funbgcex.post-deploy.sh with `pip install --no-deps`
-# (as `funsuite setup` does): funbgcex 1.0.1 pins biopython>=1.85, which pip cannot
-# resolve together with the funsuite pin (<1.82, shared with antiSMASH). After a manual
-# `conda env create -f workflow/envs/funbgcex.yaml`, run that script yourself.
+# `funbgcex` itself is installed by funbgcex.post-deploy.sh with
+# `pip install --no-deps --require-hashes` (pinned to 1.0.1): funbgcex pins biopython>=1.85,
+# which pip cannot resolve together with the funsuite pin (<1.82, shared with antiSMASH).
+# After a manual `conda env create -f workflow/envs/funbgcex.yaml`, run that script yourself.
+# This is the only environment that carries FunBGCeX and TensorFlow (T05): `funsuite setup`
+# never pip-installs them, and the root environment.yml does not include them.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -22,4 +24,4 @@ dependencies:
   - pip
   - pip:
       - "-e ../.."
-      - tensorflow
+      - tensorflow==2.21.0

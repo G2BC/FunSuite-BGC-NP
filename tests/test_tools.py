@@ -281,21 +281,49 @@ def test_check_tool_health_antismash() -> None:
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
         ),
+        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is True
         assert health["binaries"]["antismash"] is True
         assert health["assets"]["databases"] is True
+        assert health["packages"]["nrpys"] is True
 
     with (
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=False
         ),
+        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is False
         assert len(health["errors"]) >= 2
+
+
+def test_check_tool_health_antismash_reports_broken_nrpys_without_installing() -> None:
+    """A broken nrpys build is a pre-flight failure, never repaired with pip (T05)."""
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_nrpys_import",
+            return_value="nrpys (antiSMASH NRPS/PKS predictor) cannot be imported: dlopen",
+        ),
+        patch("subprocess.run") as run,
+    ):
+        health = check_tool_health("antismash")
+
+    assert health["ready"] is False
+    assert health["packages"]["nrpys"] is False
+    assert any("nrpys" in err for err in health["errors"])
+    run.assert_not_called()
 
 
 def test_check_tool_health_corefinder(tmp_path: Path) -> None:
@@ -884,10 +912,99 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
         ),
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as mock_boot,
     ):
-        setup_all_tools(check_only=False, auto_install_deps=False)
+        setup_all_tools(check_only=False)
         assert (
             mock_boot.call_count == 13
         )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map
+
+
+def _health(name: str, **overrides: object) -> dict:
+    status = {
+        "name": name,
+        "ready": True,
+        "binaries": {},
+        "packages": {},
+        "assets": {},
+        "errors": [],
+    }
+    status.update(overrides)
+    return status
+
+
+def test_setup_all_tools_never_pip_installs_and_defers_dedicated_env_packages(capsys) -> None:
+    """T05: packages missing from the root env for a dedicated-env tool are reported with
+    the env that provides them; nothing is installed and setup does not abort."""
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    def health(name: str) -> dict:
+        if name == "raichu":
+            return _health(
+                name,
+                ready=False,
+                packages={"raichu": False},
+                errors=["Missing Python package: raichu"],
+            )
+        return _health(name)
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool"),
+        patch("subprocess.run") as run,
+    ):
+        setup_all_tools(check_only=False)
+
+    run.assert_not_called()
+    out = capsys.readouterr().out
+    assert "workflow/envs/raichu.yaml" in out
+    assert "conda run -n funsuite-raichu funsuite setup --check-only" in out
+    assert "except: raichu" in out
+
+
+def test_setup_all_tools_still_aborts_on_missing_assets_of_dedicated_env_tools() -> None:
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    def health(name: str) -> dict:
+        if name == "corefinder":
+            return _health(
+                name,
+                ready=False,
+                packages={"transformers": False},
+                assets={"model": False},
+                errors=["CoreFinder model weights missing"],
+            )
+        return _health(name)
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool"),
+        pytest.raises(RuntimeError, match="corefinder"),
+    ):
+        setup_all_tools(check_only=False)
+
+
+def test_missing_package_errors_name_the_environment_that_provides_them() -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    with patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None):
+        raichu = check_tool_health("raichu")
+        bioactivity = check_tool_health("bioactivity")
+
+    assert raichu["ready"] is False
+    assert any("workflow/envs/raichu.yaml" in err for err in raichu["errors"])
+    assert bioactivity["ready"] is False
+    assert any("environment.yml" in err for err in bioactivity["errors"])
+
+
+def test_no_pip_install_code_path_remains() -> None:
+    """T05: no module pip-installs anything (setup or run time) or tells the user to."""
+    import funsuite_bgc_np
+
+    package_dir = Path(funsuite_bgc_np.__file__).parent
+    for source_file in sorted(package_dir.rglob("*.py")):
+        source = source_file.read_text(encoding="utf-8")
+        assert '"-m", "pip"' not in source, source_file.name  # subprocess argv form
+        assert '"pip", "install"' not in source, source_file.name
+        assert "pip install" not in source, source_file.name  # user-facing hints
 
 
 def test_preflight_check_tools_verifies_enabled() -> None:

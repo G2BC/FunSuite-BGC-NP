@@ -138,7 +138,7 @@ Standardized 16-column tab-delimited file:
 
 ## 5. Command-Line Execution Reference
 
-**Pre-flight.** `funsuite bioactivity` verifies the chemoinformatics stack (`pikachu-chem`) before any work and aborts with a `funsuite setup` instruction if it is missing. The web runner and the Snakemake `bioactivity` pre-flight apply the same gate. `pikachu-chem` ships in the `structure` extra of `pyproject.toml` (`pip install -e ".[structure]"`), which `workflow/envs/mamba_env.yaml` installs.
+**Pre-flight.** `funsuite bioactivity` verifies the chemoinformatics stack (`pikachu-chem`) before any work and aborts with a `funsuite setup` instruction if it is missing. The web runner and the Snakemake `bioactivity` pre-flight apply the same gate. `pikachu-chem` ships in the `structure` extra of `pyproject.toml` (`pip install -e ".[structure]"`), which the root `environment.yml` installs (`-e .[ml,structure,web,dev]`); the Snakemake `step4_bioactivity_and_properties` rule runs in that environment by name (`conda: "funsuite-bgc-np"`).
 
 Step 4 is executed via the unified `funsuite` CLI entry point:
 

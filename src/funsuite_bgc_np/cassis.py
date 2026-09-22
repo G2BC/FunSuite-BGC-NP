@@ -331,7 +331,8 @@ def verify_cassis_dependencies() -> list[str]:
     for mod, pkg in required_modules.items():
         if importlib.util.find_spec(mod) is None:
             missing.append(
-                f"Missing Python package '{pkg}' (install via: pip install {pkg} or conda)"
+                f"Missing Python package '{pkg}' (installed when the environment is created "
+                "from environment.yml or workflow/envs/cassis.yaml; nothing is installed at run time)"
             )
 
     if not check_cassis_assets():

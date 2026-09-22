@@ -187,12 +187,12 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "bgc_mac_map.yaml": {"ml"},
     "bigscape.yaml": set(),
     "cassis.yaml": set(),
-    "corefinder.yaml": {"ml"},
+    "corefinder.yaml": {"corefinder"},
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
-    "mamba_env.yaml": {"ml", "structure", "web"},
     "mibig_blast.yaml": set(),
+    "raichu.yaml": {"ml", "structure"},
     "starfish.yaml": set(),
     "toucan.yaml": set(),
 }
@@ -206,6 +206,15 @@ HEAVY_PACKAGES = {
     "pikachu-chem",
     "bokeh",
 }
+#: Root environment spec (T05): the only root-level env file. Rules that import the funsuite
+#: package directly reference the environment it creates by name (`conda: "funsuite-bgc-np"`).
+ROOT_ENV_FILE = REPO_ROOT / "environment.yml"
+ROOT_ENV_NAME = "funsuite-bgc-np"
+ROOT_ENV_EXTRAS = {"ml", "structure", "web", "dev"}
+PIP_ROOT_EDITABLE_RE = re.compile(r"^-e \.(?:\[([a-z,]+)\])?$")
+#: Never in the root environment: pins mutually exclusive with antiSMASH's biopython==1.81
+#: (raichu, funbgcex + tensorflow) or stacks that live only in a per-tool env.
+ROOT_ENV_EXCLUDED = {"raichu", "funbgcex", "tensorflow", "transformers", "admet-ai"}
 
 
 def _load_pyproject() -> dict:
@@ -254,6 +263,7 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         declared = set(pyproject["project"]["optional-dependencies"])
         for name, extras in EXPECTED_ENV_EXTRAS.items():
             self.assertTrue(extras <= declared, f"{name}: extras {extras - declared} not declared in pyproject.toml")
+        self.assertTrue(ROOT_ENV_EXTRAS <= declared, f"environment.yml: extras {ROOT_ENV_EXTRAS - declared} not declared")
 
     def test_heavy_packages_are_extras_not_base_dependencies(self):
         pyproject = _load_pyproject()
@@ -262,27 +272,51 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         base = {_requirement_name(s) for s in pyproject["project"]["dependencies"]}
         self.assertFalse(HEAVY_PACKAGES & base, f"heavy packages must not be base dependencies: {HEAVY_PACKAGES & base}")
         optional = pyproject["project"]["optional-dependencies"]
-        in_extras = {_requirement_name(s) for key in ("ml", "structure", "web") for s in optional[key]}
-        self.assertTrue(HEAVY_PACKAGES <= in_extras, f"missing from ml/structure/web extras: {HEAVY_PACKAGES - in_extras}")
+        in_extras = {_requirement_name(s) for key in ("ml", "corefinder", "structure", "web") for s in optional[key]}
+        self.assertTrue(HEAVY_PACKAGES <= in_extras, f"missing from ml/corefinder/structure/web extras: {HEAVY_PACKAGES - in_extras}")
+        self.assertEqual({_requirement_name(s) for s in optional["corefinder"]}, {"torch", "transformers"})
+        self.assertNotIn("transformers", {_requirement_name(s) for s in optional["ml"]}, "transformers is CoreFinder-only (T05)")
         self.assertEqual(optional["all"], ["funsuite-bgc-np[ml,structure,web]"])
 
-    def test_conflicting_tool_packages_are_installed_without_deps(self):
+    def test_conflicting_tool_packages_are_installed_pinned_without_deps(self):
         """funbgcex (biopython>=1.85) and raichu (biopython==1.76) cannot resolve with the
-        funsuite pin, so they come from a post-deploy script with --no-deps, never the pip
-        section."""
-        for env_name, packages in (("funbgcex.yaml", {"funbgcex"}), ("mamba_env.yaml", {"funbgcex", "raichu"})):
+        funsuite pin, so each comes from its own env's post-deploy script: pinned,
+        hash-checked, --no-deps, never from the pip section and never at run time (T05)."""
+        for env_name, package, version in (("funbgcex.yaml", "funbgcex", "1.0.1"), ("raichu.yaml", "raichu", "1.0.2")):
             pip_names = {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / env_name)}
-            self.assertFalse(packages & pip_names, f"{env_name}: {packages & pip_names} must not be in the pip section")
+            self.assertNotIn(package, pip_names, f"{env_name}: {package} must not be in the pip section")
             script = ENVS_DIR / env_name.replace(".yaml", ".post-deploy.sh")
             self.assertTrue(script.is_file(), f"missing {script.name}")
             text = script.read_text(encoding="utf-8")
             self.assertIn("--no-deps", text)
-            for package in packages:
-                self.assertIn(package, text, f"{script.name} does not install {package}")
+            self.assertIn("--require-hashes", text)
+            self.assertIn(f"{package}=={version}", text, f"{script.name} does not pin {package}")
+            self.assertIn("--hash=sha256:", text)
+
+    def test_root_environment_is_the_only_root_spec_and_excludes_conflicting_tools(self):
+        self.assertTrue(ROOT_ENV_FILE.is_file())
+        self.assertFalse((ENVS_DIR / "mamba_env.yaml").exists(), "mamba_env.yaml was replaced by environment.yml (T05)")
+        self.assertFalse((REPO_ROOT / "envs").exists(), "root envs/ was a stale copy of workflow/envs/ (T05)")
+        self.assertFalse((REPO_ROOT / "rules").exists(), "root rules/ was a stale copy of workflow/rules/ (T05)")
+        env = yaml.safe_load(ROOT_ENV_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(env["name"], ROOT_ENV_NAME)
+        deps = env["dependencies"]
+        conda_specs = [d for d in deps if isinstance(d, str)]
+        for required in ("python>=3.11", "antismash=8.0.4", "biopython=1.81", "pyhmmer>=0.12", "bigscape=2.0.3"):
+            self.assertIn(required, conda_specs)
+        pip_lines = [str(line) for d in deps if isinstance(d, dict) for line in d.get("pip", [])]
+        editable = [line for line in pip_lines if line.startswith("-e ")]
+        self.assertEqual(len(editable), 1, f"expected one '-e .[...]' line, got {editable}")
+        match = PIP_ROOT_EDITABLE_RE.match(editable[0])
+        self.assertIsNotNone(match, f"{editable[0]!r} must be '-e .' or '-e .[extra,...]'")
+        self.assertEqual(set(match.group(1).split(",")), ROOT_ENV_EXTRAS)
+        names = {_requirement_name(s) for s in conda_specs}
+        names |= {_requirement_name(line) for line in pip_lines if not line.startswith("-e ")}
+        self.assertFalse(ROOT_ENV_EXCLUDED & names, f"environment.yml must not carry {ROOT_ENV_EXCLUDED & names}")
 
     def test_rules_use_envs_with_the_extras_their_step_needs(self):
         needs = {
-            "corefinder_annotation": {"ml"},
+            "corefinder_annotation": {"corefinder"},
             "fbgm_mining": {"ml", "web"},
             "step2_structure_prediction": {"ml", "structure"},
             "step3_chemical_classification": {"ml"},
@@ -294,8 +328,9 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         for rule, required in needs.items():
             conda = CONDA_RE.search(rules[rule])
             self.assertIsNotNone(conda, f"rule {rule} has no conda: directive")
-            env_name = Path(conda.group(1)).name
-            available = EXPECTED_ENV_EXTRAS[env_name]
+            spec = conda.group(1)
+            env_name = spec if spec == ROOT_ENV_NAME else Path(spec).name
+            available = ROOT_ENV_EXTRAS if spec == ROOT_ENV_NAME else EXPECTED_ENV_EXTRAS[env_name]
             self.assertTrue(required <= available, f"rule {rule} uses {env_name}, which lacks extras {required - available}")
 
 
@@ -318,12 +353,28 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
 
             conda = CONDA_RE.search(block)
             self.assertIsNotNone(conda, f"{smk.name}: rule {name} has no conda: directive")
-            env_path = (RULES_DIR / conda.group(1)).resolve()
+            spec = conda.group(1)
+            if not spec.endswith((".yaml", ".yml")):
+                # Rules that import the funsuite package run in the root environment and
+                # reference it by name; environment.yml is the spec that creates it (T05).
+                self.assertEqual(spec, ROOT_ENV_NAME, f"rule {name}: unknown named env {spec!r}")
+                if yaml is not None:
+                    env = yaml.safe_load(ROOT_ENV_FILE.read_text(encoding="utf-8"))
+                    self.assertEqual(env["name"], ROOT_ENV_NAME)
+                continue
+            env_path = (RULES_DIR / spec).resolve()
             self.assertTrue(env_path.is_file(), f"rule {name}: missing env {env_path}")
             self.assertEqual(env_path.parent, (REPO_ROOT / "workflow" / "envs").resolve())
             if yaml is not None:
                 env = yaml.safe_load(env_path.read_text(encoding="utf-8"))
                 self.assertIn("dependencies", env, f"{env_path.name} lists no dependencies")
+
+    def test_package_level_rules_use_the_root_environment_by_name(self):
+        for name in ("bgc_consolidation", "step4_bioactivity_and_properties"):
+            _smk, block = self.rules[name]
+            self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, name)
+        _smk, block = self.rules["step2_structure_prediction"]
+        self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "raichu.yaml")
 
     def test_rules_named_in_task_are_present(self):
         for name in (
@@ -459,6 +510,25 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         # Every keyword the runner passes must be accepted by the real function.
         inspect.signature(real_consolidate_sample).bind(**kwargs)
         self.assertEqual(result, Path("/tmp/sample/consolidated/fungi_bgc_consolidated.json"))
+
+    def test_run_consolidation_job_forwards_sample_metadata(self):
+        import run_consolidation
+
+        from funsuite_bgc_np.consolidation import (
+            consolidate_sample as real_consolidate_sample,
+        )
+
+        report = types.SimpleNamespace(total_consolidated_bgcs=0)
+        with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+            run_consolidation.run_consolidation_job(
+                sample_dir=Path("/tmp/sample"),
+                sample_metadata={"organism": "Aspergillus niger TEST", "strain": "TEST-01"},
+            )
+            run_consolidation.run_consolidation_job(sample_dir=Path("/tmp/sample"), sample_metadata={})
+        first, second = (call.kwargs for call in fake.call_args_list)
+        self.assertEqual(first["sample_metadata"], {"organism": "Aspergillus niger TEST", "strain": "TEST-01"})
+        self.assertIsNone(second["sample_metadata"])  # an empty sample-sheet row means "not provided"
+        inspect.signature(real_consolidate_sample).bind(**first)
 
     def test_standalone_etl_script_uses_sample_dir_keyword(self):
         text = (REPO_ROOT / "scripts" / "run_step1_etl.py").read_text(encoding="utf-8")

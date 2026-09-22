@@ -31,10 +31,10 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | :--- | :--- | :--- | :--- |
 | `sample_id` | `string` | Yes | Unique identifier of the fungal sample / genome assembly (e.g., `GCF_000002655.1`). |
 | `assembly_id` | `string \| null` | No | Accession or FASTA header of the source genome assembly. |
-| `organism` | `string \| null` | No | Full scientific organism name (e.g., `Penicillium ucsense`, `Aspergillus fumigatus`). Extracted from GenBank headers, FASTA descriptors (`[organism=...]`), GFF3 metadata, or NCBI assembly reports. |
-| `strain` | `string \| null` | No | Strain or isolate code (e.g., `S1M29`, `Af293`). Extracted from `/strain=` qualifiers or metadata. |
-| `taxonomy` | `list[string]` | No | Full phylogenetic lineage breakdown (e.g., `["Eukaryota", "Fungi", "Dikarya", "Ascomycota", "Pezizomycotina", "Eurotiomycetes", "Eurotiales", "Aspergillaceae", "Penicillium"]`). |
-| `tax_id` | `string \| null` | No | NCBI Taxonomy ID or cross-reference (e.g., `taxon:2787834`). |
+| `organism` | `string \| null` | No | Full scientific organism name (e.g., `Penicillium ucsense`, `Aspergillus fumigatus`). Resolved in this order: the sample sheet's `organism` column or `--organism` flag; the GenBank `ORGANISM` header or `source` feature `/organism`; otherwise `null`. FASTA headers, GFF3 pragmas and assembly reports are never parsed. |
+| `strain` | `string \| null` | No | Strain or isolate code (e.g., `S1M29`, `Af293`). Sample sheet `strain` / `--strain`, then the GenBank `source` feature `/strain`, otherwise `null`. |
+| `taxonomy` | `list[string]` | No | Phylogenetic lineage (e.g., `["Eukaryota", "Fungi", "Dikarya", "Ascomycota", "Pezizomycotina", "Eurotiomycetes", "Eurotiales", "Aspergillaceae", "Penicillium"]`). Sample sheet `taxonomy` (`;`-separated) / `--taxonomy`, then the GenBank `ORGANISM` lineage, otherwise `[]`. |
+| `tax_id` | `string \| null` | No | NCBI Taxonomy cross-reference, normalised to `taxon:NNN` (e.g., `taxon:2787834`). Sample sheet `tax_id` / `--tax-id` (bare integer accepted), then the GenBank `source` feature `/db_xref="taxon:…"`, otherwise `null`. |
 | `created_at` | `string` (ISO 8601) | Yes | UTC timestamp of ETL consolidation execution. |
 | `tools_detected` | `list[string]` | Yes | List of Step 1 mining tools contributing predictions to this report. |
 | `total_consolidated_bgcs` | `integer` | Yes | Total count of consolidated non-redundant super-BGCs ($N \ge 0$). |
@@ -388,3 +388,14 @@ Confidence tiers reflect agreement across independent computational methodologie
 - **Medium Tier ($2 - 3$ tools)**: Supported by 2 or 3 distinct mining tools.
 - **Low Tier ($1$ tool)**: Novel or specialized cluster detected by a single standalone tool (e.g. Starfish-only mobilome cargo, CASSIS-only co-regulated island). Preserved under Zero Data Loss.
 
+---
+
+## 11. GenBank Exports: `fungi_bgc_consolidated.gbk` and `clusters/*.gbk`
+
+Both files are written by `consolidation/genome_io.py`. Coordinates follow the INSDC convention on disk (1-based inclusive, `complement(join(...))` for multi-exon minus-strand CDS); the JSON/TSV/GFF3 contract above is unchanged.
+
+**`/translation` provenance.** A CDS carries a `/translation` only when (a) the assembly annotation declared one (kept verbatim), or (b) it was derived from the scaffold sequence exactly as `Bio.SeqFeature.translate` does: exons in transcript order, `/codon_start` applied (GFF3 phase + 1; FASTA+GFF3 synthesis writes it on every CDS) and `/transl_table` honoured. Translations are never invented. When no protein can be derived (undefined or all-`N` sequence, fewer than one codon after the phase offset, an internal stop codon, or a strand-less interval) the CDS keeps its coordinates but gets `/pseudo` and `/note="translation unavailable: <reason>"` instead.
+
+**`clusters/<consolidated_id>.gbk`** is the CoreFinder input (and the BiG-SCAPE staging follows the same rule): every CDS in it has a `/translation`. CDS without one are removed from the file and listed in the record's `COMMENT` block (`CDS excluded from CoreFinder/BiG-SCAPE input (no derivable translation): <locus_tag>: <reason>; …`). When the sliced window carries no CDS annotation, single-interval CDS are rebuilt from the consolidated gene coordinates with `/codon_start=1` and a `/note` saying that exon structure and phase are unknown; they are kept only if that frame translates cleanly.
+
+**`clusters_excluded/<consolidated_id>.gbk`** holds BGCs that cannot feed the tools: the scaffold is absent from the loaded assembly or has no nucleotide sequence (an all-`N` record whose `source` feature says `/note="synthetic placeholder: <reason>; excluded from CoreFinder and BiG-SCAPE input"`, every CDS `/pseudo`), or no CDS has a derivable translation. The consolidation log names each excluded BGC and each dropped CDS.

@@ -32,52 +32,35 @@ def resolve_binary(binary_name: str) -> str | None:
     return None
 
 
-def ensure_nrpys_ready(reporter: PipelineReporter | None = None) -> None:
-    """Ensure nrpys is cleanly loadable on current architecture.
+def check_nrpys_import() -> str | None:
+    """Return an actionable error when ``nrpys`` (antiSMASH's NRPS/PKS predictor) is unusable.
 
-    Bioconda packages nrpys 0.1.1 as a noarch package with pre-compiled Linux x86_64
-    binaries. On macOS (Apple Silicon / ARM64), this causes a dlopen slice error.
-    Additionally, an empty local directory named 'nrpys' on sys.path can cause Python to
-    import an empty namespace module instead of the real package.
-
-    If nrpys fails to load or is an empty namespace package, this function compiles
-    and installs a native version from local sources if available, or falls back to
-    installing native nrpys via pip.
+    Verification only, nothing is installed (AGENTS.md Mandatory Rule). Two known
+    installation problems are reported: bioconda's noarch ``nrpys`` build ships a Linux
+    x86_64 binary, so on macOS arm64 the import fails with a dlopen error; and an empty
+    ``nrpys/`` directory on ``sys.path`` shadows the package with an empty namespace
+    module. Both are fixed while creating the environment (a native ``nrpys`` build for
+    the platform, or removing the stray directory), never at run time.
     """
     try:
         import nrpys
-        if getattr(nrpys, "__file__", None) is not None and hasattr(nrpys, "run"):
-            return
-    except (ImportError, OSError, AttributeError):
-        pass
-
-    candidates = [
-        Path(__file__).resolve().parent.parent.parent / "nrpys",
-        Path.cwd() / "nrpys",
-    ]
-    for nrpys_dir in candidates:
-        if nrpys_dir.is_dir() and (nrpys_dir / "pyproject.toml").is_file():
-            if reporter:
-                reporter.initialization("Building native nrpys extension for local architecture...")
-            subprocess.run(
-                [sys.executable, "-m", "pip", "install", "-e", str(nrpys_dir)],
-                check=True,
-                capture_output=True,
-            )
-            return
-
-    if reporter:
-        reporter.initialization("Installing native nrpys via pip...")
-    subprocess.run(
-        [sys.executable, "-m", "pip", "install", "--force-reinstall", "nrpys"],
-        check=True,
-        capture_output=True,
-    )
+    except (ImportError, OSError) as exc:
+        return (
+            f"nrpys (antiSMASH NRPS/PKS predictor) cannot be imported: {exc}. Reinstall a "
+            "native nrpys build for this platform while creating the environment "
+            "(environment.yml or workflow/envs/antismash.yaml); nothing is installed at run time."
+        )
+    if getattr(nrpys, "__file__", None) is None or not hasattr(nrpys, "run"):
+        return (
+            "nrpys resolved to an empty namespace package: an empty 'nrpys/' directory on "
+            "sys.path shadows the real module. Remove that directory or reinstall nrpys in "
+            "the environment; nothing is installed at run time."
+        )
+    return None
 
 
 def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
     """Check if antiSMASH databases are configured and present on disk."""
-    ensure_nrpys_ready()
     try:
         import antismash
 
@@ -104,12 +87,12 @@ def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bo
 
 def setup_antismash(reporter: PipelineReporter | None = None) -> None:
     """Download and configure antiSMASH databases during the installation phase."""
-    ensure_nrpys_ready(reporter=reporter)
     antismash_path = resolve_binary("antismash")
     downloader_path = resolve_binary("download-antismash-databases")
     if not antismash_path or not downloader_path:
         raise RuntimeError(
-            "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
+            "antiSMASH is not fully installed. Create the environment from environment.yml "
+            "or workflow/envs/antismash.yaml."
         )
     command = [downloader_path]
     env = os.environ.copy()
@@ -132,12 +115,12 @@ def prepare_antismash(
     All downloads and configurations must occur during installation and not during initialization.
     During initialization, this function only verifies that antiSMASH and its databases exist.
     """
-    ensure_nrpys_ready(reporter=reporter)
     antismash_path = resolve_binary("antismash")
     downloader_path = resolve_binary("download-antismash-databases")
     if not antismash_path or not downloader_path:
         raise RuntimeError(
-            "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
+            "antiSMASH is not fully installed. Create the environment from environment.yml "
+            "or workflow/envs/antismash.yaml."
         )
 
     if download_databases:
@@ -390,7 +373,8 @@ class AntiSMASHTool(BaseTool):
         downloader_path = shutil.which("download-antismash-databases")
         if not antismash_path or not downloader_path:
             raise RuntimeError(
-                "antiSMASH is not fully installed. Create the project environment from envs/mamba_env.yaml or envs/antismash.yaml."
+                "antiSMASH is not fully installed. Create the environment from "
+                "environment.yml or workflow/envs/antismash.yaml."
             )
         if not check_antismash_databases():
             raise RuntimeError(

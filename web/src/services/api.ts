@@ -178,7 +178,7 @@ export async function stopPipeline(jobId?: string): Promise<boolean> {
 }
 
 /**
- * List all available samples (processed and bundled benchmarks)
+ * List the processed samples found under the server's results root (no bundled datasets)
  */
 export async function fetchSamplesList(): Promise<SampleItem[]> {
   const res = await fetch(`${BASE_URL}/api/samples`);
@@ -188,13 +188,17 @@ export async function fetchSamplesList(): Promise<SampleItem[]> {
 }
 
 /**
- * Fetch consolidated dataset results for a sample
+ * Fetch the consolidated dataset for one sample. The server matches `sample` against the exact
+ * results directory name and answers 404 otherwise; there is no "active/latest run" fallback.
  */
-export async function fetchSampleResults(sampleId?: string): Promise<ConsolidatedSampleReport> {
-  const query = sampleId ? `?sample=${encodeURIComponent(sampleId)}` : '';
-  const res = await fetch(`${BASE_URL}/api/results${query}`);
+export async function fetchSampleResults(sampleId: string): Promise<ConsolidatedSampleReport> {
+  const id = (sampleId || '').trim();
+  if (!id) {
+    throw new Error('fetchSampleResults requires an explicit sample id');
+  }
+  const res = await fetch(`${BASE_URL}/api/results?sample=${encodeURIComponent(id)}`);
   if (!res.ok) {
-    throw new Error(`Failed to fetch results for sample ${sampleId || 'active'}`);
+    throw new Error(`Failed to fetch results for sample ${id} (HTTP ${res.status})`);
   }
   return (await res.json()) as ConsolidatedSampleReport;
 }

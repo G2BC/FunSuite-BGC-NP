@@ -163,10 +163,21 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/results":
-            sample_id = query.get("sample", [None])[0]
+            sample_id = (query.get("sample", [""])[0] or "").strip()
+            if not sample_id:
+                self.send_error_json(
+                    "Missing 'sample' query parameter: results are served only for an explicitly named "
+                    "sample directory under the results root (there is no most-recent-run fallback)",
+                    status=404,
+                )
+                return
             result_json = self._load_sample_results(sample_id)
             if result_json is None:
-                self.send_error_json(f"No consolidated results found for sample '{sample_id}'", status=404)
+                self.send_error_json(
+                    f"No consolidated results found for sample '{sample_id}': expected "
+                    f"<results>/{sample_id}/consolidated/fungi_bgc_consolidated.json",
+                    status=404,
+                )
                 return
             self.send_json_response(result_json)
             return
@@ -454,79 +465,43 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         return samples
 
     def _load_sample_results(self, sample_id: str | None) -> dict[str, Any] | None:
-        """Locate, dynamically enrich, and return the consolidated JSON payload for a sample."""
-        cand: Path | None = None
-        target_sample: str | None = sample_id.strip() if (sample_id and sample_id.strip()) else None
+        """Return the consolidated JSON for ``<results_dir>/<sample_id>``, matched by exact directory name.
 
-        if target_sample:
-            candidates: list[Path] = [
-                self.results_dir / target_sample / "consolidated" / "fungi_bgc_consolidated.json",
-                self.results_dir / target_sample / "fungi_bgc_consolidated.json",
-            ]
-            ext_name = extract_sample_name(target_sample)
-            if ext_name != target_sample:
-                candidates.extend([
-                    self.results_dir / ext_name / "consolidated" / "fungi_bgc_consolidated.json",
-                    self.results_dir / ext_name / "fungi_bgc_consolidated.json",
-                ])
-            stem = target_sample
-            for suffix in ("_genomic", "_sequence", "_assembly", "_contigs", "_scaffolds"):
-                if stem.lower().endswith(suffix):
-                    stem = stem[: -len(suffix)]
-                    candidates.extend([
-                        self.results_dir / stem / "consolidated" / "fungi_bgc_consolidated.json",
-                        self.results_dir / stem / "fungi_bgc_consolidated.json",
-                    ])
-                    break
-            # Prefix or substring directory match in results_dir
-            if self.results_dir.is_dir():
-                for d in self.results_dir.iterdir():
-                    if d.is_dir() and (d.name == target_sample or d.name.startswith(stem) or stem.startswith(d.name)):
-                        candidates.extend([
-                            d / "consolidated" / "fungi_bgc_consolidated.json",
-                            d / "fungi_bgc_consolidated.json",
-                        ])
-            for c in candidates:
-                if c.is_file():
-                    cand = c
-                    target_sample = c.parent.parent.name if c.parent.name == "consolidated" else c.parent.name
-                    break
+        There is deliberately no prefix/suffix matching, no lookup through the active job and no
+        "most recently modified run" fallback: the request must name a directory that sits directly
+        under ``results_dir`` and contains ``consolidated/fungi_bgc_consolidated.json`` (or the
+        legacy flat ``fungi_bgc_consolidated.json``). Anything else returns ``None`` and the caller
+        answers 404, so the UI can only ever show results that exist for the sample it asked for.
+        """
+        target = (sample_id or "").strip()
+        if not target or target in (".", "..") or target != os.path.basename(target):
+            return None
 
-        if not cand or not cand.is_file():
-            # Check active job
-            active = self.job_manager.get_active_job()
-            if active and active.results_path and os.path.isfile(active.results_path):
-                cand = Path(active.results_path)
-                target_sample = active.sample_name
-            elif not target_sample:
-                # If no specific sample was requested, fallback to the most recently modified consolidated dataset in results_dir
-                if self.results_dir.is_dir():
-                    all_consolidated = list(self.results_dir.glob("*/consolidated/fungi_bgc_consolidated.json")) + \
-                                       list(self.results_dir.glob("*/fungi_bgc_consolidated.json"))
-                    if all_consolidated:
-                        all_consolidated.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-                        cand = all_consolidated[0]
-                        target_sample = cand.parent.parent.name if cand.parent.name == "consolidated" else cand.parent.name
-                    else:
-                        return None
-                else:
-                    return None
-            else:
+        # Byte-wise match against the directory listing (not Path.is_dir()), so a case-insensitive
+        # filesystem such as the macOS APFS default cannot resolve "gca_x" to "GCA_x".
+        if not self.results_dir.is_dir():
+            return None
+        with os.scandir(self.results_dir) as entries:
+            if not any(entry.name == target and entry.is_dir() for entry in entries):
                 return None
+        sample_dir = self.results_dir / target
 
-        if cand and cand.is_file():
-            try:
-                enrich_consolidated_json(cand)
-            except Exception as err:
-                logger.warning(f"Error enriching consolidated JSON for sample '{target_sample}': {err}")
+        cand = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        if not cand.is_file():
+            cand = sample_dir / "fungi_bgc_consolidated.json"
+        if not cand.is_file():
+            return None
 
-            try:
-                return json.loads(cand.read_text(encoding="utf-8"))
-            except Exception as err:
-                logger.error(f"Error reading consolidated JSON for sample '{target_sample}': {err}")
-                return None
+        try:
+            enrich_consolidated_json(cand)
+        except Exception as err:
+            logger.warning(f"Error enriching consolidated JSON for sample '{target}': {err}")
 
-        return None
+        try:
+            return json.loads(cand.read_text(encoding="utf-8"))
+        except Exception as err:
+            logger.error(f"Error reading consolidated JSON for sample '{target}': {err}")
+            return None
 
     def _handle_download(self, query: dict[str, list[str]]) -> None:
         """Stream a complete ZIP archive containing all results and execution logs."""

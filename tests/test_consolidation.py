@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import inspect
 import json
+import random
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -14,6 +17,8 @@ from Bio.SeqRecord import SeqRecord
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.consolidation import (
     METHOD_NOT_COMPUTED,
+    SYNTHETIC_PLACEHOLDER_NOTE,
+    TRANSLATION_UNAVAILABLE_NOTE,
     AntiSMASHParser,
     BioactivityProperties,
     ChemicalClassification,
@@ -33,10 +38,12 @@ from funsuite_bgc_np.consolidation import (
     calculate_interval_overlap,
     consolidate_sample,
     create_records_from_fasta_gff,
+    derive_cds_translation,
     export_cluster_genbanks,
     export_consolidated_genbank,
     extract_comprehensive_gene_annotations,
     extract_taxonomic_metadata,
+    genome_io,
     heuristic_method,
     resolve_sample_genome_sources,
     standardize_product_class,
@@ -44,6 +51,40 @@ from funsuite_bgc_np.consolidation import (
     synthesize_consensus_class,
     upstream_method,
 )
+
+
+def _random_dna(length: int, seed: int) -> str:
+    rng = random.Random(seed)
+    return "".join(rng.choice("ACGT") for _ in range(length))
+
+
+def _genbank_text(locus: str, seq: str, features: str) -> str:
+    """GenBank record text: Biopython writes header and ORIGIN, the feature table is spliced in verbatim.
+
+    Keeping the feature table as text lets the tests feed INSDC location strings such as
+    ``complement(join(...))`` to Biopython's own parser.
+    """
+    rec = SeqRecord(Seq(seq), id=locus, name=locus, description=".", annotations={"molecule_type": "DNA"})
+    out = StringIO()
+    SeqIO.write([rec], out, "genbank")
+    marker = "FEATURES             Location/Qualifiers\n"
+    return out.getvalue().replace(marker, marker + features.rstrip("\n") + "\n")
+
+
+def _region_gbk_text(locus: str = "scaffold_1", length: int = 1000) -> str:
+    """antiSMASH-like region record whose CDS carry upstream translations."""
+    features = (
+        "     source          1..1000\n"
+        "     region          1..1000\n"
+        '                     /product="terpene"\n'
+        "     CDS             100..400\n"
+        '                     /locus_tag="GENE_A"\n'
+        '                     /translation="MAAAAAAAA"\n'
+        "     CDS             500..800\n"
+        '                     /locus_tag="GENE_B"\n'
+        '                     /translation="MEEEEEEEE"'
+    )
+    return _genbank_text(locus, "a" * length, features)
 
 
 class TestModels:
@@ -646,6 +687,37 @@ class TestAnnotationExtraction:
         assert meta["tax_id"] == "taxon:2839758"
         assert "Penicillium" in meta["taxonomy"]
 
+    def test_sample_metadata_overrides_genbank_fields_and_is_normalised(self):
+        rec = SeqRecord(Seq("ATGCATGC"), id="s1", annotations={"organism": "Penicillium ucsense"})
+        rec.features.append(
+            SeqFeature(FeatureLocation(0, 8), type="source", qualifiers={"strain": ["S1M29"]})
+        )
+        meta = extract_taxonomic_metadata(
+            {"s1": rec},
+            sample_metadata={
+                "organism": " Aspergillus fumigatus ",
+                "taxonomy": "Eukaryota; Fungi;Dikarya",
+                "tax_id": 746128,
+                "strain": float("nan"),  # blank sample-sheet cell (pandas NaN)
+            },
+        )
+        assert meta["organism"] == "Aspergillus fumigatus"
+        assert meta["taxonomy"] == ["Eukaryota", "Fungi", "Dikarya"]
+        assert meta["tax_id"] == "taxon:746128"
+        # blank explicit cell falls back to the GenBank source feature
+        assert meta["strain"] == "S1M29"
+
+    def test_taxonomy_is_never_scraped_from_free_text(self, tmp_path):
+        rec = SeqRecord(
+            Seq("ATGCATGC"),
+            id="s1",
+            description="s1 [organism=Penicillium ucsense] [strain=S1M29] taxon:2839758",
+        )
+        meta = extract_taxonomic_metadata({"s1": rec})
+        assert meta == {"organism": None, "taxonomy": [], "strain": None, "tax_id": None}
+        # the old GFF-pragma / assembly-report scraping entry points are gone
+        assert "gff_path" not in inspect.signature(extract_taxonomic_metadata).parameters
+
 
 class TestFastaGffSynthesis:
     """Test GenBank record synthesis from FASTA + GFF3 files."""
@@ -678,6 +750,93 @@ class TestFastaGffSynthesis:
         assert cds.qualifiers["EC_number"] == ["1.2.3.4"]
         assert "IPR00001" in str(cds.qualifiers.get("db_xref", []))
         assert "PF00001" in str(cds.qualifiers.get("db_xref", []))
+        assert cds.qualifiers["codon_start"] == ["1"]
+        assert cds.qualifiers["translation"] == [str(Seq(seq).translate()).rstrip("*")]
+
+    @staticmethod
+    def _synthesize(tmp_path, seq: str, gff_body: str):
+        (tmp_path / "g.fasta").write_text(f">scaf\n{seq}\n", encoding="utf-8")
+        (tmp_path / "g.gff3").write_text("##gff-version 3\n" + gff_body, encoding="utf-8")
+        records = create_records_from_fasta_gff(tmp_path / "g.fasta", tmp_path / "g.gff3")
+        return records["scaf"]
+
+    def test_minus_strand_two_exon_cds_matches_biopython(self, tmp_path):
+        """Exon order on the minus strand: descending parts, identical to a parsed complement(join())."""
+        genome = list(_random_dna(600, seed=7))
+        # Transcript: exon 2 (genomic 401..460) is read first, then exon 1 (genomic 101..190).
+        coding = "ATG" + "AAA" * 19 + "TGG" * 27 + "GGT" * 3 + "TAA"  # 150 nt, 49 codons + stop
+        # Place the blocks so that reverse-complementing the genomic strand yields `coding`:
+        # genomic 401..460 holds rc(coding[0:60]) and genomic 101..190 holds rc(coding[60:150]).
+        genome[400:460] = list(str(Seq(coding[0:60]).reverse_complement()))
+        genome[100:190] = list(str(Seq(coding[60:150]).reverse_complement()))
+        seq = "".join(genome)
+        gff = (
+            "scaf\ttest\tgene\t101\t460\t.\t-\t.\tID=g1;Name=minusA\n"
+            "scaf\ttest\tmRNA\t101\t460\t.\t-\t.\tID=t1;Parent=g1;product=two-exon enzyme\n"
+            "scaf\ttest\tCDS\t101\t190\t.\t-\t0\tID=c1;Parent=t1\n"
+            "scaf\ttest\tCDS\t401\t460\t.\t-\t0\tID=c2;Parent=t1\n"
+        )
+        rec = self._synthesize(tmp_path, seq, gff)
+        cds_feat = next(f for f in rec.features if f.type == "CDS")
+        expected = str(Seq(coding).translate()).rstrip("*")
+        assert cds_feat.qualifiers["translation"] == [expected]
+        assert "pseudo" not in cds_feat.qualifiers
+        # parts stored in transcript order (descending coordinates on the minus strand)
+        assert [(int(p.start), int(p.end)) for p in cds_feat.location.parts] == [(400, 460), (100, 190)]
+        # Biopython's own reference: parse the INSDC notation and translate the feature
+        ref_text = _genbank_text(
+            "scaf", seq, "     CDS             complement(join(101..190,401..460))\n                     /codon_start=1"
+        )
+        ref_rec = SeqIO.read(StringIO(ref_text), "genbank")
+        ref_feat = ref_rec.features[0]
+        assert str(ref_feat.translate(ref_rec.seq, cds=False)).rstrip("*") == expected
+        assert ref_feat.location == cds_feat.location
+        # written GenBank uses the standard complement(join(low..high,low..high)) form
+        out = StringIO()
+        SeqIO.write([rec], out, "genbank")
+        assert "complement(join(101..190,401..460))" in out.getvalue()
+
+    def test_phase_one_cds_applies_codon_start(self, tmp_path):
+        coding = "ATG" + "GCC" * 10 + "TAA"
+        seq = "GG" + coding + _random_dna(40, seed=3)  # two leading bases: GFF3 phase 2
+        gff = f"scaf\ttest\tCDS\t1\t{2 + len(coding)}\t.\t+\t2\tID=c1\n"
+        rec = self._synthesize(tmp_path, seq, gff)
+        cds_feat = next(f for f in rec.features if f.type == "CDS")
+        assert cds_feat.qualifiers["codon_start"] == ["3"]
+        expected = str(Seq(coding).translate()).rstrip("*")
+        assert cds_feat.qualifiers["translation"] == [expected]
+        assert str(cds_feat.translate(rec.seq, cds=False)).rstrip("*") == expected
+
+    def test_untranslatable_cds_is_flagged_pseudo_not_fabricated(self, tmp_path):
+        internal_stop = "ATG" + "GCC" * 5 + "TAA" + "GCC" * 5 + "TAA"
+        seq = internal_stop + "N" * 60
+        gff = (
+            f"scaf\ttest\tCDS\t1\t{len(internal_stop)}\t.\t+\t0\tID=stop;Name=stopA\n"
+            f"scaf\ttest\tCDS\t{len(internal_stop) + 1}\t{len(seq)}\t.\t+\t0\tID=nnn;Name=ambiguousA\n"
+        )
+        rec = self._synthesize(tmp_path, seq, gff)
+        by_tag = {f.qualifiers["locus_tag"][0]: f for f in rec.features if f.type == "CDS"}
+        for tag, reason in (("stop", "internal stop codon"), ("nnn", "entirely ambiguous")):
+            feat = by_tag[tag]
+            assert "translation" not in feat.qualifiers
+            assert feat.qualifiers["pseudo"] == [None]
+            assert any(n.startswith(TRANSLATION_UNAVAILABLE_NOTE) and reason in n for n in feat.qualifiers["note"])
+        # the flag survives a GenBank round trip as a bare /pseudo qualifier
+        out = StringIO()
+        SeqIO.write([rec], out, "genbank")
+        assert "/pseudo\n" in out.getvalue()
+
+    def test_derive_cds_translation_undefined_sequence(self):
+        feat = SeqFeature(FeatureLocation(0, 9, strand=1), type="CDS")
+        protein, reason = derive_cds_translation(feat, Seq(None, length=9))
+        assert protein is None and "no nucleotide sequence" in reason
+        protein, reason = derive_cds_translation(feat, Seq("ATGAAATAA"))
+        assert (protein, reason) == ("MK", None)
+
+    def test_module_never_fabricates_poly_alanine(self):
+        source = inspect.getsource(genome_io)
+        assert '"M" + "A"' not in source
+        assert '"A" *' not in source
 
 
 class TestGenbankExport:
@@ -871,7 +1030,9 @@ class TestPostConsolidationCoreFinder:
             mobilome=MobilomeContext(is_starship_linked=False),
         )
 
-        cluster_files = export_cluster_genbanks(records_dict, [bgc], tmp_path)
+        export = export_cluster_genbanks(records_dict, [bgc], tmp_path)
+        assert export.excluded == {} and export.dropped_cds == {}
+        cluster_files = export.usable
         assert len(cluster_files) == 1
         cluster_file = cluster_files[0]
         assert cluster_file.is_file()
@@ -885,7 +1046,75 @@ class TestPostConsolidationCoreFinder:
         for f in cds_feats:
             assert "locus_tag" in f.qualifiers
             assert "translation" in f.qualifiers
-            assert len(f.qualifiers["translation"][0]) > 0
+            assert "pseudo" not in f.qualifiers
+            # derived exactly as Biopython would translate the feature (minus-strand included)
+            assert f.qualifiers["translation"] == [str(f.translate(parsed.seq, cds=False)).rstrip("*")]
+
+    @staticmethod
+    def _bgc(scaffold: str = "scaffold_1", genes: list[GeneFeature] | None = None) -> ConsolidatedBGC:
+        return ConsolidatedBGC(
+            consolidated_id="TEST_SAMPLE_BGC001",
+            scaffold=scaffold,
+            consensus_class="PKS",
+            consensus_tier="High",
+            max_start=1,
+            max_end=800,
+            genes=genes or [GeneFeature(locus_tag="gene_01", start=1, end=300, strand=1)],
+            tool_predictions=[ToolEvidence(tool_name="antiSMASH", original_id="r1", raw_class="T1PKS", start=1, end=800)],
+            mobilome=MobilomeContext(is_starship_linked=False),
+        )
+
+    def test_missing_scaffold_yields_excluded_placeholder(self, tmp_path):
+        export = export_cluster_genbanks({}, [self._bgc(scaffold="absent")], tmp_path)
+        assert export.usable == []
+        assert list((tmp_path / "clusters").glob("*.gbk")) == []
+        (placeholder, reason), = export.excluded.items()
+        assert placeholder.parent == tmp_path / "clusters_excluded" and "absent" in reason
+        rec = SeqIO.read(str(placeholder), "genbank")
+        assert set(str(rec.seq)) == {"N"}
+        source = next(f for f in rec.features if f.type == "source")
+        assert source.qualifiers["note"][0].startswith(SYNTHETIC_PLACEHOLDER_NOTE)
+        cds = next(f for f in rec.features if f.type == "CDS")
+        assert "translation" not in cds.qualifiers and "pseudo" in cds.qualifiers
+
+    def test_sequence_less_genbank_record_is_excluded(self, tmp_path):
+        rec = SeqRecord(Seq(None, length=1000), id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.features = [SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["gene_01"]})]
+        export = export_cluster_genbanks({"scaffold_1": rec}, [self._bgc()], tmp_path)
+        assert export.usable == []
+        (_, reason), = export.excluded.items()
+        assert "no nucleotide sequence" in reason
+
+    def test_cds_without_derivable_translation_is_dropped_and_listed(self, tmp_path):
+        clean = "ATG" + "GCC" * 98 + "TAA"  # 300 nt, translates cleanly
+        broken = "ATG" + "GCC" * 40 + "TAA" + "GCC" * 57 + "TAA"  # internal stop
+        seq = clean + _random_dna(100, seed=1) + broken + _random_dna(100, seed=2)
+        rec = SeqRecord(Seq(seq), id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.features = [
+            SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["good"]}),
+            SeqFeature(FeatureLocation(400, 700, strand=1), type="CDS", qualifiers={"locus_tag": ["bad"]}),
+            SeqFeature(FeatureLocation(700, 760, strand=1), type="CDS", qualifiers={"locus_tag": ["kept"], "translation": ["UPSTREAMPROTEIN"]}),
+        ]
+        export = export_cluster_genbanks({"scaffold_1": rec}, [self._bgc()], tmp_path)
+        assert len(export.usable) == 1 and export.excluded == {}
+        assert export.dropped_cds == {"TEST_SAMPLE_BGC001": ["bad: internal stop codon"]}
+        parsed = SeqIO.read(str(export.usable[0]), "genbank")
+        tags = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
+        assert set(tags) == {"good", "kept"}
+        assert tags["good"].qualifiers["translation"] == [str(Seq(clean).translate()).rstrip("*")]
+        assert tags["kept"].qualifiers["translation"] == ["UPSTREAMPROTEIN"]  # upstream value untouched
+        assert "bad: internal stop codon" in parsed.annotations["comment"]
+
+    def test_cluster_with_no_translatable_cds_is_excluded(self, tmp_path):
+        seq = "ATG" + "GCC" * 40 + "TAA" + "GCC" * 57 + "TAA" + _random_dna(500, seed=4)
+        rec = SeqRecord(Seq(seq), id="scaffold_1", name="scaffold_1")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.features = [SeqFeature(FeatureLocation(0, 300, strand=1), type="CDS", qualifiers={"locus_tag": ["bad"]})]
+        export = export_cluster_genbanks({"scaffold_1": rec}, [self._bgc()], tmp_path)
+        assert export.usable == [] and list(export.excluded.values()) == ["no CDS feature with a derivable translation"]
+        assert export.dropped_cds == {"TEST_SAMPLE_BGC001": ["bad: internal stop codon"]}
 
     def test_integrate_corefinder_results(self):
         engine = ConsolidationEngine()
@@ -965,23 +1194,8 @@ class TestPostConsolidationCoreFinder:
         as_dir = sample_dir / "antismash"
         as_dir.mkdir()
 
-        # Dummy antiSMASH region
-        gbk_text = (
-            "LOCUS       scaffold_1        1000 bp    DNA     linear   BCT 01-JAN-2026\n"
-            "FEATURES             Location/Qualifiers\n"
-            "     source          1..1000\n"
-            "     region          1..1000\n"
-            "                     /product=\"terpene\"\n"
-            "     CDS             100..400\n"
-            "                     /locus_tag=\"GENE_A\"\n"
-            "                     /translation=\"MAAAAAAAA\"\n"
-            "     CDS             500..800\n"
-            "                     /locus_tag=\"GENE_B\"\n"
-            "                     /translation=\"MEEEEEEEE\"\n"
-            "ORIGIN\n"
-            "        1 aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n"
-            "//\n"
-        )
+        # Dummy antiSMASH region (full-length sequence so the cluster slice is real)
+        gbk_text = _region_gbk_text()
         (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
         (sample_dir / "genome.gbk").write_text(gbk_text)
 
@@ -1030,6 +1244,9 @@ class TestPostConsolidationCoreFinder:
 
         assert report.total_consolidated_bgcs == 1
         assert "CoreFinder" in report.tools_detected
+        # the CoreFinder input kept the two upstream translations verbatim
+        cluster_rec = SeqIO.read(str(next((sample_dir / "consolidated" / "clusters").glob("*.gbk"))), "genbank")
+        assert sorted(f.qualifiers["translation"][0] for f in cluster_rec.features if f.type == "CDS") == ["MAAAAAAAA", "MEEEEEEEE"]
         bgc = report.bgcs[0]
         cf_preds = [p for p in bgc.tool_predictions if p.tool_name == "CoreFinder"]
         assert len(cf_preds) == 1
@@ -1047,19 +1264,7 @@ class TestPostConsolidationCoreFinder:
         as_dir = sample_dir / "antismash"
         as_dir.mkdir()
 
-        gbk_text = (
-            "LOCUS       scaffold_1        1000 bp    DNA     linear   BCT 01-JAN-2026\n"
-            "FEATURES             Location/Qualifiers\n"
-            "     source          1..1000\n"
-            "     region          1..1000\n"
-            "                     /product=\"terpene\"\n"
-            "     CDS             100..400\n"
-            "                     /locus_tag=\"GENE_A\"\n"
-            "                     /translation=\"MAAAAAAAA\"\n"
-            "ORIGIN\n"
-            "        1 aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n"
-            "//\n"
-        )
+        gbk_text = _region_gbk_text()
         (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
         (sample_dir / "genome.gbk").write_text(gbk_text)
 
@@ -1067,11 +1272,15 @@ class TestPostConsolidationCoreFinder:
         report = consolidate_sample(
             sample_dir=sample_dir,
             assembly_path=sample_dir / "genome.gbk",
+            sample_metadata={"organism": "Aspergillus niger", "strain": "TEST-01", "tax_id": "5061"},
         )
 
         assert report.total_consolidated_bgcs == 1
         assert "CoreFinder" not in report.tools_detected
         assert not (sample_dir / "corefinder").exists()
+        # explicit sample metadata reaches the report (the fixture GenBank declares no organism)
+        assert (report.organism, report.strain, report.tax_id) == ("Aspergillus niger", "TEST-01", "taxon:5061")
+        assert report.bgcs[0].organism == "Aspergillus niger"
 
     def test_consolidation_with_bigscape_and_mibig(self, tmp_path: Path, monkeypatch):
         """Verify that pre-consolidation BiG-SCAPE and MIBiG hits enrich ConsolidatedBGC and exports."""

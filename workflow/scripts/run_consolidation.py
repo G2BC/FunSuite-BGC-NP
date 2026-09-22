@@ -29,8 +29,14 @@ def run_consolidation_job(
     skip_bigscape: bool = False,
     skip_corefinder: bool = False,
     skip_mibig_blast: bool = False,
+    sample_metadata: dict[str, str] | None = None,
 ) -> Path:
-    """Execute comBGC consolidation and return the output JSON path."""
+    """Execute comBGC consolidation and return the output JSON path.
+
+    ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
+    ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank
+    ORGANISM/source fields in the consolidated report.
+    """
     target_output_dir = output_dir or (sample_dir / "consolidated")
     logger.info(f"Consolidating sample results from: {sample_dir}")
     report = consolidate_sample(
@@ -44,6 +50,7 @@ def run_consolidation_job(
         skip_bigscape=skip_bigscape,
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
+        sample_metadata=sample_metadata or None,
     )
     logger.info(
         f"✓ Successfully consolidated {report.total_consolidated_bgcs} BGCs for {sample_dir.name}."
@@ -69,6 +76,7 @@ def main_snakemake(smk: object) -> None:
     skip_bigscape = bool(_get_param("skip_bigscape", False))
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
+    sample_metadata = dict(_get_param("sample_metadata", None) or {})
 
     run_consolidation_job(
         sample_dir=sample_dir,
@@ -79,6 +87,7 @@ def main_snakemake(smk: object) -> None:
         skip_bigscape=skip_bigscape,
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
+        sample_metadata=sample_metadata,
     )
 
 
@@ -94,6 +103,10 @@ def main_cli() -> int:
     parser.add_argument("--skip-bigscape", action="store_true", help="Skip BiG-SCAPE")
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
     parser.add_argument("--skip-mibig-blast", action="store_true", help="Skip MIBiG BLAST")
+    parser.add_argument("--organism", default=None, help="Scientific organism name")
+    parser.add_argument("--strain", default=None, help="Strain or isolate code")
+    parser.add_argument("--taxonomy", default=None, help="Semicolon-separated lineage")
+    parser.add_argument("--tax-id", dest="tax_id", default=None, help="NCBI Taxonomy ID")
 
     args = parser.parse_args()
     if not args.sample_dir.is_dir():
@@ -111,6 +124,16 @@ def main_cli() -> int:
         skip_bigscape=args.skip_bigscape,
         skip_corefinder=args.skip_corefinder,
         skip_mibig_blast=args.skip_mibig_blast,
+        sample_metadata={
+            key: value
+            for key, value in (
+                ("organism", args.organism),
+                ("strain", args.strain),
+                ("taxonomy", args.taxonomy),
+                ("tax_id", args.tax_id),
+            )
+            if value
+        },
     )
     return 0
 

@@ -1,5 +1,8 @@
-# Environment of the `corefinder_annotation` rule (BGC-Finder / CoreFinder): the `ml`
-# extra covers torch and transformers; setuptools<81 keeps `pkg_resources` importable.
+# Environment of the `corefinder_annotation` rule (BGC-Finder / CoreFinder): the
+# `corefinder` extra covers torch and transformers; setuptools<81 keeps `pkg_resources`
+# importable. This is the only environment that carries CoreFinder's runtime (T05): the
+# root environment.yml downloads its source and weights via `funsuite setup` but does not
+# install transformers, so run `funsuite corefinder` inside this env.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -18,4 +21,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - "-e ../..[ml]"
+      - "-e ../..[corefinder]"

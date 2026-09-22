@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from http.server import ThreadingHTTPServer
@@ -211,11 +212,69 @@ class TestServerEndpoints:
             data = json.loads(resp.read().decode("utf-8"))
             assert any(s["id"] == "sample_real" for s in data["samples"])
 
+    @staticmethod
+    def _write_consolidated(results_dir: Path, sample: str) -> Path:
+        sample_path = results_dir / sample / "consolidated"
+        sample_path.mkdir(parents=True)
+        out = sample_path / "fungi_bgc_consolidated.json"
+        out.write_text(json.dumps({"sample_id": sample, "bgcs": []}), encoding="utf-8")
+        return out
+
     def test_results_without_sample_returns_404(self, server):
-        base_url, _, _, _ = server
+        """A missing 'sample' parameter is never resolved to the most recent run: 404 even when runs exist."""
+        base_url, _, _, results_dir = server
+        self._write_consolidated(results_dir, "sample_latest")
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(f"{base_url}/api/results")
         assert exc_info.value.code == 404
+
+    def test_results_resolve_sample_by_exact_directory_name_only(self, server):
+        """Only the exact results/<sample> directory is served; prefixes, suffixes and traversal are 404."""
+        base_url, _, _, results_dir = server
+        self._write_consolidated(results_dir, "GCA_000001.1")
+
+        with urllib.request.urlopen(f"{base_url}/api/results?sample=GCA_000001.1") as resp:
+            assert resp.status == 200
+            assert json.loads(resp.read().decode("utf-8"))["sample_id"] == "GCA_000001.1"
+
+        for name in (
+            "GCA_000001",  # prefix of an existing directory
+            "GCA_000001.1_genomic",  # existing directory plus an upload suffix
+            "GCA",  # substring
+            "gca_000001.1",  # case differs
+            "..",
+            "../GCA_000001.1",
+            "GCA_000001.1/consolidated",
+        ):
+            url = f"{base_url}/api/results?sample={urllib.parse.quote(name, safe='')}"
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                urllib.request.urlopen(url)
+            assert exc_info.value.code == 404, name
+
+    def test_results_ignore_active_job_when_sample_directory_is_missing(self, server):
+        """A completed job whose sample directory no longer exists is not served through the job record."""
+        base_url, _, jm, results_dir = server
+        cons = self._write_consolidated(results_dir, "job_sample")
+        job = jm.create_job(
+            job_id="job-results-fallback",
+            sample_name="job_sample",
+            input_path="/tmp/inputs",
+            output_dir=str(results_dir / "job_sample"),
+        )
+        jm.complete_job(job.id, results_path=str(cons))
+
+        # Explicit name resolves via the directory, not the job record.
+        with urllib.request.urlopen(f"{base_url}/api/results?sample=job_sample") as resp:
+            assert resp.status == 200
+
+        # Once the directory is gone, neither the bare endpoint nor a wrong name is rescued by the job.
+        import shutil
+
+        shutil.rmtree(results_dir / "job_sample")
+        for query in ("", "?sample=job_sample", "?sample=job"):
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                urllib.request.urlopen(f"{base_url}/api/results{query}")
+            assert exc_info.value.code == 404, query
 
     def test_download_results_zip(self, server):
         base_url, _, jm, results_dir = server

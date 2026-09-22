@@ -12,7 +12,7 @@ rule step2_structure_prediction:
     log:
         "logs/{sample}/structure_prediction.log",
     conda:
-        "../envs/mamba_env.yaml"
+        "../envs/raichu.yaml"
     threads: config.get("step2", {}).get("threads", 4)
     resources:
         mem_mb=config.get("step2", {}).get("mem_mb", 8000),
