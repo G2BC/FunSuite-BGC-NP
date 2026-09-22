@@ -899,9 +899,54 @@ snakemake -n --snakefile workflow/Snakefile --configfile config/config.yaml
 
 # Execution with 4 parallel cores and per-rule isolated Conda environments
 snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 --use-conda
+
+# Execution with the linux-only tools inside Apptainer images (Linux/HPC host only)
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 \
+  --use-conda --use-apptainer --config use_container=true
 ```
 
 > **Backward Compatibility**: Invocations using `snakemake -n` or `snakemake -s Snakefile` continue to work transparently via the root delegate wrapper. Snakemake restores the default target after an `include:`, so the root `Snakefile` declares its own `rule root_all` (`default_target: True`) with the same targets as `rule all` in `workflow/Snakefile`; both entry points therefore list the same jobs.
+
+### Containers for the linux-only tools (`use_container`)
+
+Three of the Step 1 tools have no macOS build, so the `starfish_mining`, `cassis_mining`, `smips_mining` and (from T36 on) `icsbgc_mining` rules **run only in a Linux/HPC environment**, natively or inside a container:
+
+| Rule | Tool | Why linux-only | Image definition |
+| --- | --- | --- | --- |
+| `starfish_mining` | starfish | `egluckthaler::starfish` is published for `linux-64` only (1.0.0–1.1.0, all py3.8) | `workflow/containers/starfish.def` (adapted from the upstream `third_party/starfish/apptainer/starfish.def`, pinned to 1.1.0) |
+| `cassis_mining` | CASSIS (`cassis.pl` + MEME/FIMO) | `gnick18/cassis2` is published for `linux/amd64` only | `workflow/containers/cassis2.def` (wraps the published image, pinned by digest) |
+| `smips_mining` | SMIPS (`smips.pl` on InterProScan output) | InterProScan is distributed for linux-64 only | `workflow/containers/interproscan.def` (wraps `interpro/interproscan:5.78-109.0`) |
+| `icsbgc_mining` | CASSIS, for boundary calling only (T36) | as above; the PF05141 anchor scan itself is pure pyhmmer and runs anywhere | `workflow/containers/cassis2.def` (the `containers.icsbgc` entry stays empty until T36 lands) |
+
+Switching containers on is a config toggle, off by default:
+
+```yaml
+use_container: true            # attaches the images below to the four rules above
+containers:
+  starfish: "containers/starfish.sif"
+  cassis: "containers/cassis2.sif"
+  smips: "containers/interproscan.sif"
+  icsbgc: ""                   # empty = this rule keeps its conda env
+```
+
+Build the images **during installation**, never during a run (AGENTS.md mandatory rule — Snakemake would otherwise pull a `docker://` URI on the first job):
+
+```bash
+apptainer build containers/starfish.sif      workflow/containers/starfish.def
+apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
+apptainer build containers/interproscan.sif  workflow/containers/interproscan.def
+```
+
+`containers/` is git-ignored; the definitions in `workflow/containers/` are tracked. InterProScan additionally needs its database, downloaded at installation time and bind-mounted into the image (`--apptainer-args "-B $PWD/interproscan-5.78-109.0/data:/opt/interproscan/data"`, see the header of `interproscan.def`). An active tool whose `containers:` entry is missing aborts the run with a diagnostic instead of silently falling back to the host binary; an empty entry is an explicit "no container for this rule".
+
+Run with `--use-apptainer` (add `--use-conda` so the rule's conda env — and with it the `funsuite` package — is created inside the image; that requires conda in the image, which `starfish.def` provides):
+
+```bash
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 \
+  --use-conda --use-apptainer --config use_container=true
+```
+
+> **Host limitation.** This development host is macOS/arm64 and has neither Apptainer nor Singularity, so `snakemake --use-apptainer` aborts here as soon as a rule carries a `container:` directive ("The apptainer or singularity command has to be available…"). The wiring (config toggle, `container:` directives, DAG) was verified on this host with containers off and, for the DAG, with a stub `apptainer` on `PATH`. **None of the three images has been built or executed**: the builds, the arm64 availability of `gnick18/cassis2` (amd64-only manifest), the InterProScan database size and runtime, and whether the `cassis2` / `interproscan` images carry conda are all **unverified pending a Linux/HPC host**. The four rules stay disabled in the default `tools.step1` list until their wrappers land (T30, T32, T35, T36).
 
 ### Rule wiring: envs, DAG and adapter subprocesses
 

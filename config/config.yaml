@@ -12,6 +12,44 @@ dirs:
   logs: "logs"
   tmp: "tmp"
 
+# ------------------------------------------------------------------------------
+# Containers for the linux-only tools (Apptainer / Singularity, T06)
+# ------------------------------------------------------------------------------
+# starfish (conda channel `egluckthaler`, linux-64 only), CASSIS (`gnick18/cassis2`,
+# linux/amd64 only) and InterProScan, which SMIPS consumes, have no macOS build: the
+# `starfish_mining`, `cassis_mining`, `smips_mining` and `icsbgc_mining` (boundary
+# calling, T36) rules therefore run only in a Linux/HPC environment, natively or in a
+# container.
+#
+# `use_container: true` attaches the images below to those four rules; run Snakemake
+# with `--use-apptainer` (add `--use-conda` to also build the rule's conda env inside
+# the image). The default `false` leaves every rule on its conda env alone.
+#
+# The entries below are local `.sif` paths because images are built or pulled during
+# installation and never during a run (AGENTS.md mandatory rule); a missing image aborts
+# the job with `apptainer` reporting it. A `docker://` URI is accepted too, but Snakemake
+# then pulls it on the first run, which that rule forbids. An empty entry means "this
+# rule needs no container" and keeps it on its conda env; a *missing* entry for an active
+# tool aborts the run instead of silently falling back to the host.
+#
+#   apptainer build containers/starfish.sif      workflow/containers/starfish.def
+#   apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
+#   apptainer build containers/interproscan.sif  workflow/containers/interproscan.def
+use_container: false
+
+containers:
+  # Built from workflow/containers/starfish.def; no image is published upstream.
+  starfish: "containers/starfish.sif"
+  # workflow/containers/cassis2.def wraps docker.io/gnick18/cassis2, pinned by digest
+  # (tag `latest`, pushed 2021-05-19, linux/amd64 only).
+  cassis: "containers/cassis2.sif"
+  # SMIPS consumes InterProScan output (interpro/interproscan:5.78-109.0); its data
+  # directory is bind-mounted separately, see workflow/containers/interproscan.def.
+  smips: "containers/interproscan.sif"
+  # icsbgc needs CASSIS only for boundary calling (T36); the PF05141 anchor scan itself
+  # is pure pyhmmer and runs anywhere, so this stays empty until T36 lands.
+  icsbgc: ""
+
 # Active tools configuration across the 4 stages
 tools:
   step1:

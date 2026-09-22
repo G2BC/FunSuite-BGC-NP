@@ -1,0 +1,60 @@
+# Apptainer definition for the starfish toolkit (rule `starfish_mining`, T06).
+#
+# Adapted from the upstream recipe shipped with the starfish clone
+# (`third_party/starfish/apptainer/starfish.def`, Gluck-Thaler & Vogan 2024,
+# Nucleic Acids Research 52(10):5496-5513, DOI 10.1093/nar/gkae327, AGPL-3.0).
+# Only two things differ from upstream: the conda package is pinned to 1.1.0 and this
+# header documents the build. The algorithm is never reimplemented; this image exists
+# only so the upstream CLI can run (T30 wraps it).
+#
+# Why a container: `egluckthaler::starfish` is published for linux-64 only (versions
+# 1.0.0-1.1.0, all py3.8; verified on anaconda.org 2026-09-22), so the tool cannot be
+# installed on the macOS development host and is deliberately absent from
+# `workflow/envs/starfish.yaml`.
+#
+# Build (Linux host with Apptainer, during installation - never during a pipeline run):
+#   apptainer build containers/starfish.sif workflow/containers/starfish.def
+# then point `containers.starfish` in the config file at that `.sif`.
+#
+# UNVERIFIED: this image has not been built or executed here (macOS, no Apptainer).
+# The Miniconda installer is fetched as "latest" by the upstream recipe and is therefore
+# not pinned. Both must be confirmed on a Linux/HPC host before the image is trusted.
+
+Bootstrap: docker
+From: quay.io/centos/centos:stream9
+
+%post
+    yum -y update
+    yum -y install wget which bzip2 ca-certificates libxcrypt-compat
+
+    # Miniconda: the image ships conda so that Snakemake can also create the rule's
+    # conda env inside the container (`--use-conda --use-apptainer`).
+    wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
+    bash Miniconda3-latest-Linux-x86_64.sh -b -p /opt/conda
+    rm Miniconda3-latest-Linux-x86_64.sh
+    export PATH="/opt/conda/bin:$PATH"
+
+    conda config --add channels bioconda
+    conda config --add channels conda-forge
+    conda config --add channels egluckthaler
+    conda config --set channel_priority strict
+
+    conda create -n starfish python=3.8
+    source activate starfish
+    conda install -c egluckthaler starfish=1.1.0 || { echo "starfish 1.1.0 not found in the egluckthaler channel"; exit 1; }
+
+%environment
+    export PATH="/opt/conda/envs/starfish/bin:/opt/conda/bin:$PATH"
+    source activate starfish
+
+%labels
+    Upstream_Author Emile Gluck-Thaler
+    Upstream_Recipe third_party/starfish/apptainer/starfish.def
+    Tool starfish
+    Tool_Version 1.1.0
+    FunSuite_Task T06
+
+%help
+    starfish (giant mobile element / Starship mining) for the `starfish_mining` rule.
+    Provides the `starfish` and `cnef` executables plus conda at /opt/conda.
+    Upstream: https://github.com/egluckthaler/starfish

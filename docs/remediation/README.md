@@ -19,7 +19,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 ## Decisions (answer before Phase 2/3 tasks that cite them)
 
 1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required. **Applied in T20** (relabel; the `toucan` identifiers are renamed in T69; T49 stays optional).
-2. **Linux-only tools on macOS (T06, T30, T34, T35):** recommendation: containers; wrappers stay "unverified" until run on Linux/HPC.
+2. **Linux-only tools on macOS (T06, T30, T34, T35):** recommendation: containers; wrappers stay "unverified" until run on Linux/HPC. **Applied in T06** (`use_container` toggle, `container:` on the starfish/cassis/smips/icsbgc rules, `workflow/containers/*.def`; the images themselves are unbuilt and unverified on this host).
 3. **comBGC (T14):** recommendation: relabel; do not vendor comBGC.
 4. **Step 3/4 (T10/T11 now; T38–T40 later):** recommendation: ship nulls immediately, wire the real services afterwards.
 5. **Demo data (T07):** recommendation: delete from git now.
@@ -39,7 +39,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T03 | Snakemake path executes (kwarg bug, DAG, `conda:`, adapter env) | 1 | M | — | C0.3 | done (t03-snakemake-path-executes) | [T03-snakemake-path-executes.md](tasks/T03-snakemake-path-executes.md) |
 | T04 | `funsuite` importable inside per-tool envs (optional extras) | 1 | M | — | C0.3/C0.4 | done (t04-funsuite-importable-in-envs) | [T04-funsuite-importable-inside-per-tool-envs.md](tasks/T04-funsuite-importable-inside-per-tool-envs.md) |
 | T05 | One env spec; no runtime pip; delete root `envs/`,`rules/` | 1 | M | T04 | C0.4 | done (t05-single-env-spec-no-runtime-pip) | [T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md](tasks/T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md) |
-| T06 | Container support (`container:` + Apptainer defs) | 1 | M | — | C0.5 | todo | [T06-container-support.md](tasks/T06-container-support.md) |
+| T06 | Container support (`container:` + Apptainer defs) | 1 | M | — | C0.5 | done (t06-container-support) | [T06-container-support.md](tasks/T06-container-support.md) |
 | T07 | Retract shipped fabricated outputs; remove data fallbacks | 1 | S | — | C0.6 | done (t07-retract-shipped-outputs) | [T07-retract-shipped-fabricated-outputs-remove-data-f.md](tasks/T07-retract-shipped-fabricated-outputs-remove-data-f.md) |
 | T10 | Step 3: remove fake ClassyFire/NPClassifier taxonomy | 2 | M | T01 | C1.7/C1.8 | done (t10-step3-remove-fake-taxonomy) | [T10-step-3-remove-fake-classyfire-npclassifier-taxon.md](tasks/T10-step-3-remove-fake-classyfire-npclassifier-taxon.md) |
 | T11 | Step 4: remove fake ADMET/QED/bioactivity values | 2 | M | T01 | C1.9 | done (t11-step4-remove-fake-admet) | [T11-step-4-remove-fake-admet-qed-bioactivity-values.md](tasks/T11-step-4-remove-fake-admet-qed-bioactivity-values.md) |

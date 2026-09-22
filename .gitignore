@@ -86,6 +86,9 @@ data/predictions/
 # container / caches
 .singularity/
 .sif
+*.sif
+# Built Apptainer images (workflow/containers/*.def holds the definitions, which are tracked)
+/containers/
 .docker/
 
 # Managed third-party source and model downloads

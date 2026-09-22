@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import pandas as pd
+from snakemake.exceptions import WorkflowError
 
 # Load sample sheet if present, with graceful fallback to auto-discovery
 samples_file = config.get("samples", "config/samples.tsv")
@@ -56,6 +57,47 @@ def get_sample_metadata(wildcards):
             if pd.notna(value) and str(value).strip():
                 meta[column] = str(value).strip()
     return meta
+
+
+# ------------------------------------------------------------------------------
+# Containers for the linux-only tools (T06)
+# ------------------------------------------------------------------------------
+# starfish (conda channel `egluckthaler`, linux-64 only), CASSIS (`gnick18/cassis2`,
+# linux/amd64 only) and InterProScan, which `smips` needs, have no macOS build, so the
+# rules below can only run in a Linux/HPC environment or inside a container.
+#
+# `use_container: true` in the config attaches the image configured under `containers:`
+# to those rules; the default (false) leaves every rule on its conda env alone and the
+# workflow behaves exactly as before. Images are built or pulled during installation
+# (`workflow/containers/*.def`, see README) and never downloaded during a run, per the
+# AGENTS.md mandatory rule: `snakemake --use-apptainer` then finds them in the Apptainer
+# cache or at the local `.sif` path given here.
+USE_CONTAINER = bool(config.get("use_container", False))
+CONTAINER_IMAGES = config.get("containers", {}) or {}
+
+#: Rules that accept a `container:` directive, keyed by their `tools.step1` name.
+CONTAINERIZED_TOOLS = ("starfish", "cassis", "smips", "icsbgc")
+
+
+def get_container(tool):
+    """Container image of a rule, or None when containers are off.
+
+    Returns the URI (`docker://...`) or the local `.sif` path configured under
+    `containers: <tool>`. An empty entry is an explicit "this rule needs no container"
+    (it keeps its conda env); a *missing* entry for an active tool is a configuration
+    error, so a forgotten image never silently falls back to the host.
+    """
+    if not USE_CONTAINER:
+        return None
+    if tool not in CONTAINER_IMAGES and tool in _active_step1_tools():
+        raise WorkflowError(
+            f"use_container is enabled but config['containers'] has no entry for the "
+            f"active tool '{tool}'. Add containers.{tool} (the definitions in "
+            f"workflow/containers/ and config/README.md list the images), set it to an "
+            f"empty string to run '{tool}' outside a container, or drop it from "
+            f"tools.step1."
+        )
+    return str(CONTAINER_IMAGES.get(tool) or "").strip() or None
 
 
 # Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
