@@ -10,6 +10,17 @@ dirs:
   logs: ".tests/integration/logs"
   tmp: ".tests/integration/tmp"
 
+# Containers for the linux-only tools (T06). Mirrors config/config.yaml so the
+# integration dry run can be repeated with `--config use_container=true` on a Linux
+# host; images are built or pulled during installation, never by a run.
+use_container: false
+
+containers:
+  starfish: "containers/starfish.sif"
+  cassis: "containers/cassis2.sif"
+  smips: "containers/interproscan.sif"
+  icsbgc: ""
+
 tools:
   step1:
     - "antismash"

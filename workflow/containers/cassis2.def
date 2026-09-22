@@ -1,0 +1,38 @@
+# Apptainer definition for CASSIS (rules `cassis_mining` and, once T36 lands, the
+# boundary calling of `icsbgc_mining`).
+#
+# Wraps the published `gnick18/cassis2` image used by Fungal_ICSBGCs (Nickles et al.
+# 2023, Nucleic Acids Research 51(14):7220-7235, DOI 10.1093/nar/gkad573). CASSIS itself
+# is Wolf et al. 2016, Bioinformatics 32(8):1138-1143, DOI 10.1093/bioinformatics/btv713
+# (GPL-3.0). Nothing is reimplemented here: the image only carries the upstream
+# `cassis.pl` / MEME / FIMO stack so T32 and T36 can shell out to it.
+#
+# Why a container: the image is published for linux/amd64 only (tag `latest`, pushed
+# 2021-05-19, digest below; verified on Docker Hub 2026-09-22), and MEME has no usable
+# macOS arm64 build either, so `cassis`/`smips` cannot run on the development host.
+#
+# Build (Linux host with Apptainer, during installation - never during a pipeline run):
+#   apptainer build containers/cassis2.sif workflow/containers/cassis2.def
+# or pull the image straight into the Apptainer cache:
+#   apptainer pull containers/cassis2.sif docker://gnick18/cassis2@sha256:bd7e95e197477c4198b526fc4a7ca99fd8dce6620f7e867304c6c5c588f4898c
+#
+# UNVERIFIED: the image has not been pulled or executed here (macOS/arm64, no Apptainer).
+# No arm64 manifest exists, so an arm64 host needs emulation. The paths of `cassis.pl`
+# and of the MEME binaries inside the image, and whether it carries conda (needed to
+# combine `--use-conda` with `--use-apptainer`), must be confirmed on a Linux host.
+
+Bootstrap: docker
+From: gnick18/cassis2@sha256:bd7e95e197477c4198b526fc4a7ca99fd8dce6620f7e867304c6c5c588f4898c
+
+%labels
+    Upstream_Image docker.io/gnick18/cassis2:latest
+    Upstream_Digest sha256:bd7e95e197477c4198b526fc4a7ca99fd8dce6620f7e867304c6c5c588f4898c
+    Tool CASSIS
+    FunSuite_Task T06
+
+%help
+    CASSIS (Cluster Assignment by Islands of Sites) for the `cassis_mining` rule and for
+    the per-anchor boundary calling of `icsbgc_mining` (T36).
+    Upstream image: https://hub.docker.com/r/gnick18/cassis2 ("Docker container based
+    that can be used to run the CASSIS program for gene cluster identification").
+    CASSIS sources: https://sbi.hki-jena.de/cassis, https://github.com/lu-p-us/cassis

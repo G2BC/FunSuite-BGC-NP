@@ -72,6 +72,8 @@ rule icsbgc_mining:
         "logs/{sample}/icsbgc.log",
     conda:
         "../envs/icsbgc.yaml"
+    container:
+        get_container("icsbgc")
     threads: config.get("icsbgc", {}).get("threads", 2)
     resources:
         mem_mb=config.get("icsbgc", {}).get("mem_mb", 8000),
@@ -112,6 +114,8 @@ rule cassis_mining:
         "logs/{sample}/cassis.log",
     conda:
         "../envs/cassis.yaml"
+    container:
+        get_container("cassis")
     threads: config.get("cassis", {}).get("threads", 2)
     resources:
         mem_mb=config.get("cassis", {}).get("mem_mb", 8000),
@@ -132,6 +136,8 @@ rule smips_mining:
         "logs/{sample}/smips.log",
     conda:
         "../envs/cassis.yaml"
+    container:
+        get_container("smips")
     threads: config.get("smips", {}).get("threads", 2)
     resources:
         mem_mb=config.get("smips", {}).get("mem_mb", 4000),
@@ -152,6 +158,8 @@ rule starfish_mining:
         "logs/{sample}/starfish.log",
     conda:
         "../envs/starfish.yaml"
+    container:
+        get_container("starfish")
     threads: config.get("starfish", {}).get("threads", 4)
     resources:
         mem_mb=config.get("starfish", {}).get("mem_mb", 8000),

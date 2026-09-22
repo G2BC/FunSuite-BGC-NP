@@ -161,7 +161,21 @@ RULES_DIR = REPO_ROOT / "workflow" / "rules"
 RULE_RE = re.compile(r"^rule (\w+):", re.MULTILINE)
 SCRIPT_RE = re.compile(r'^\s+script:\s*\n\s+"([^"]+)"', re.MULTILINE)
 CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+CONTAINER_RE = re.compile(r'^\s+container:\s*\n\s+get_container\("(\w+)"\)', re.MULTILINE)
 TOOL_NAME_RE = re.compile(r'tool_name="(\w+)"')
+
+
+#: Rule name -> `containers:` key of every rule that may run inside a container (T06).
+CONTAINERIZED_RULES = {
+    "starfish_mining": "starfish",
+    "cassis_mining": "cassis",
+    "smips_mining": "smips",
+    "icsbgc_mining": "icsbgc",
+}
+
+
+class _FakeWorkflowError(Exception):
+    """Stands in for snakemake.exceptions.WorkflowError when exec'ing common.smk."""
 GET_ADAPTER_RE = re.compile(r'get_adapter\("(\w+)"\)')
 
 
@@ -543,6 +557,73 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         text = (REPO_ROOT / "scripts" / "run_step1_etl.py").read_text(encoding="utf-8")
         self.assertIn("sample_dir=args.sample_dir", text)
         self.assertNotIn("sample_results_dir=", text)
+
+
+class TestContainerSupport(unittest.TestCase):
+    """The linux-only rules carry a config-driven `container:` directive (T06)."""
+
+    def _container_namespace(self, config: dict):
+        """Execute the container helpers of common.smk against a given config."""
+        text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        start = text.index("USE_CONTAINER = ")
+        namespace = {"config": config, "WorkflowError": _FakeWorkflowError}
+        exec(compile(text[start:], str(RULES_DIR / "common.smk"), "exec"), namespace)
+        return namespace
+
+    def test_only_the_linux_only_rules_declare_a_container(self):
+        found = {}
+        for smk in sorted(RULES_DIR.glob("*.smk")):
+            for name, block in _parse_rule_blocks(smk).items():
+                match = CONTAINER_RE.search(block)
+                if match:
+                    found[name] = match.group(1)
+        self.assertEqual(found, CONTAINERIZED_RULES)
+
+    def test_configs_define_an_image_for_every_containerized_rule(self):
+        if yaml is None:
+            self.skipTest("pyyaml is not installed")
+        for config_path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+            self.assertIs(data.get("use_container"), False, f"{config_path}: containers must be off by default")
+            images = data.get("containers")
+            self.assertIsInstance(images, dict, f"{config_path}: missing containers section")
+            self.assertEqual(set(images), set(CONTAINERIZED_RULES.values()), str(config_path))
+
+    def test_container_definitions_exist_for_the_configured_images(self):
+        definitions = {p.name for p in (REPO_ROOT / "workflow" / "containers").glob("*.def")}
+        self.assertEqual(definitions, {"starfish.def", "cassis2.def", "interproscan.def"})
+
+    def test_containers_are_off_unless_use_container_is_set(self):
+        namespace = self._container_namespace({"containers": {"starfish": "containers/starfish.sif"}})
+        self.assertIsNone(namespace["get_container"]("starfish"))
+
+    def test_configured_image_is_returned_when_enabled(self):
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {"starfish": "containers/starfish.sif"}}
+        )
+        self.assertEqual(namespace["get_container"]("starfish"), "containers/starfish.sif")
+
+    def test_empty_entry_keeps_the_rule_out_of_a_container(self):
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {"icsbgc": ""}, "tools": {"step1": ["icsbgc"]}}
+        )
+        self.assertIsNone(namespace["get_container"]("icsbgc"))
+
+    def test_missing_entry_for_an_active_tool_aborts(self):
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {}, "tools": {"step1": ["starfish"]}}
+        )
+        with self.assertRaises(_FakeWorkflowError):
+            namespace["get_container"]("starfish")
+
+    def test_missing_entry_for_an_inactive_tool_is_ignored(self):
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {}, "tools": {"step1": ["antismash"]}}
+        )
+        self.assertIsNone(namespace["get_container"]("starfish"))
 
 
 if __name__ == "__main__":

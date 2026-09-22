@@ -23,6 +23,29 @@ Every name in these lists is verified by the Snakemake `onstart` pre-flight (`pr
 
 Each name maps to a **wrapped** upstream tool, a **FunSuite heuristic** that stands in for one (its values carry `method: funsuite-heuristic:<name>`) or a tool that is **not integrated** yet (its fields stay `null`). The per-tool status and the reference paper of every tool are listed in the root `README.md` under "Tool integration status & references".
 
+### `use_container` and `containers`
+
+Off by default (`use_container: false`). Set it to `true` to run the linux-only Step 1 tools inside Apptainer images: starfish (`egluckthaler::starfish` is `linux-64` only), CASSIS (`gnick18/cassis2` is `linux/amd64` only) and InterProScan, which SMIPS consumes (linux-64 only). The affected rules are `starfish_mining`, `cassis_mining`, `smips_mining` and — once real CASSIS does its boundary calling (`T36`) — `icsbgc_mining`; every other rule keeps its conda env.
+
+`containers:` maps each of those four tool names to an image. The shipped values are local `.sif` paths, because the images are built during installation and never downloaded during a run (AGENTS.md mandatory rule):
+
+```bash
+apptainer build containers/starfish.sif      workflow/containers/starfish.def
+apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
+apptainer build containers/interproscan.sif  workflow/containers/interproscan.def
+```
+
+A `docker://` URI is accepted as well, but Snakemake then pulls it on the first job, which that rule forbids. An **empty** entry means "this rule needs no container" and keeps it on its conda env (that is how `icsbgc` is shipped: its PF05141 anchor scan is pure pyhmmer). A **missing** entry for a tool listed in `tools.step1` aborts the run with a diagnostic rather than silently falling back to the host binary.
+
+Run the workflow with `--use-apptainer`, adding `--use-conda` so the rule's environment (and the `funsuite` package it installs) is created inside the image:
+
+```bash
+snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores 4 \
+  --use-conda --use-apptainer --config use_container=true
+```
+
+The images are **unverified**: none has been built or executed on the macOS development host, which has no Apptainer. See the header of each `workflow/containers/*.def` and the README section "Containers for the linux-only tools" for what still has to be confirmed on a Linux/HPC host.
+
 ### Environments
 
 Python packages are installed only when an environment is created, never by `funsuite setup` and never at run time. The root spec is `environment.yml` (conda env `funsuite-bgc-np`: antiSMASH 8.0.4, biopython 1.81, pyhmmer ≥ 0.12, BiG-SCAPE 2.0.3, Python ≥ 3.11); it is the environment Snakemake itself runs in, and the `bgc_consolidation` and `step4_bioactivity_and_properties` rules reference it by name. Every other rule runs in its own `workflow/envs/<tool>.yaml`, created by `snakemake --use-conda`. Three tools exist only in their own environment because their pins conflict with antiSMASH's biopython: `structure` (Step 2) runs in `workflow/envs/raichu.yaml` (`raichu==1.0.2` via `raichu.post-deploy.sh`), `funbgcex` in `workflow/envs/funbgcex.yaml` (`funbgcex==1.0.1` + TensorFlow via `funbgcex.post-deploy.sh`) and `corefinder` in `workflow/envs/corefinder.yaml` (transformers). The `onstart` pre-flight runs in the root environment, so it verifies those three tools' assets there while their packages are verified inside their own env (`conda run -n funsuite-<tool> funsuite setup --check-only`).

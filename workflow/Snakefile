@@ -112,3 +112,10 @@ onstart:
         },
         auto_download=False,
     )
+    # Record which rules are containerized (T06). Images are built or pulled by
+    # `funsuite setup` / `apptainer build`, never here; run with --use-apptainer.
+    if USE_CONTAINER:
+        for tool in CONTAINERIZED_TOOLS:
+            image = get_container(tool)
+            if image and tool in STEP1_TOOLS:
+                logger.info(f"container: {tool}_mining runs in {image}")
