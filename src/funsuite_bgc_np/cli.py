@@ -534,14 +534,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     toucan_parser = subparsers.add_parser(
         "toucan",
-        help="Step 1: identify fungal BGCs with TOUCAN (supervised learning framework).",
+        help="Step 1: Pfam-window BGC classifier (FunSuite heuristic 'funsuite-pfamwin', method funsuite-heuristic:pfamwin; models trained at setup).",
     )
     toucan_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
     )
     toucan_parser.add_argument(
-        "--output-dir", default="results", help="Directory for TOUCAN output."
+        "--output-dir", default="results", help="Results root; writes results/<sample>/toucan/."
     )
     toucan_parser.add_argument(
         "--classifier",
@@ -585,15 +585,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     bootstrap_toucan_parser = subparsers.add_parser(
         "bootstrap-toucan",
-        help="Download benchmark datasets, train models, and configure Pfam HMM assets for TOUCAN.",
+        help="Installation step for the Pfam-window classifier: download the pinned pos50neg50 benchmark corpus, extract its Pfam profiles, train the classifiers and record their held-out metrics.",
     )
     bootstrap_toucan_parser.add_argument(
-        "--assets-dir", help="Directory for TOUCAN managed assets."
+        "--assets-dir", help="Directory for the managed assets (default: ~/.funsuite/toucan or FUNSUITE_TOUCAN_DIR)."
     )
     bootstrap_toucan_parser.add_argument(
         "--force-retrain",
         action="store_true",
-        help="Force retrain models from benchmark dataset.",
+        help="Rebuild the models, the model card and the Pfam subset even if they are complete.",
     )
     bootstrap_toucan_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."

@@ -33,11 +33,11 @@ from .parsers import (
     FBGMParser,
     FunBGCeXParser,
     ICSBGCParser,
+    PfamWindowParser,
     RawBGC,
     RawStarship,
     SMIPSParser,
     StarfishParser,
-    TOUCANParser,
 )
 
 
@@ -59,7 +59,7 @@ class ConsolidationEngine:
             AntiSMASHParser(),
             CoreFinderParser(),
             FBGMParser(),
-            TOUCANParser(),
+            PfamWindowParser(),
             FunBGCeXParser(),
             SMIPSParser(),
             CASSISParser(),
@@ -160,12 +160,14 @@ class ConsolidationEngine:
                     pass
 
         for parser in self.parsers:
-            # Check candidate directories
-            matching_dirs = [d for d in candidate_dirs if parser.tool_name.lower() in d.name.lower() or d.name.lower() in parser.tool_name.lower()]
+            # Check candidate directories by the parser's tool name and by any legacy result
+            # directory name it declares (``BaseParser.output_dir_names``).
+            names = [parser.tool_name.lower(), *(n.lower() for n in parser.output_dir_names)]
+            matching_dirs = [d for d in candidate_dirs if any(n in d.name.lower() or d.name.lower() in n for n in names)]
             if not matching_dirs:
                 # Also check direct folder name mapping
-                p_slug = parser.tool_name.lower().replace("-", "").replace("_", "")
-                matching_dirs = [d for d in candidate_dirs if p_slug in d.name.lower().replace("-", "").replace("_", "")]
+                slugs = [n.replace("-", "").replace("_", "") for n in names]
+                matching_dirs = [d for d in candidate_dirs if any(s in d.name.lower().replace("-", "").replace("_", "") for s in slugs)]
 
             # Filter to directories that actually contain valid, parsable outputs
             valid_dirs = [d for d in matching_dirs if parser.can_parse(d)]

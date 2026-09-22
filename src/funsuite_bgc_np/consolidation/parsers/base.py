@@ -110,6 +110,9 @@ class BaseParser(ABC):
     """Abstract base parser for tool output directories."""
 
     tool_name: str
+    #: Result-directory names this parser also owns when they differ from ``tool_name`` (the
+    #: ETL matches directories by name before calling :meth:`can_parse`).
+    output_dir_names: tuple[str, ...] = ()
 
     @abstractmethod
     def can_parse(self, tool_dir: Path) -> bool:

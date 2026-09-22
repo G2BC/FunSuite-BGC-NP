@@ -1,4 +1,4 @@
-"""Adapter for TOUCAN ML-based fungal BGC identification tool."""
+"""Adapter for the FunSuite Pfam-window BGC classifier (``funsuite toucan``; heuristic ``funsuite-pfamwin``)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from .base import ToolAdapter
 
 
 class ToucanAdapter(ToolAdapter):
-    """Adapter wrapping TOUCAN random forest cluster prediction invocation."""
+    """Shells out to ``funsuite toucan`` (legacy identifier of the Pfam-window classifier, see docs/remediation/tasks/T69)."""
 
     name: str = "toucan"
 

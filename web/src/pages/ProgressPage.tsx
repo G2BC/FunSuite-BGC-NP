@@ -52,11 +52,11 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'toucan',
-    name: 'TOUCAN (Supervised ML)',
+    name: 'Pfam-window classifier (FunSuite heuristic)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
-    outputArtifact: 'toucan/toucan_candidates.bed',
+    outputArtifact: 'toucan/<sample>_pfamwin_summary.json',
   },
   {
     id: 'funbgcex',

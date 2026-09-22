@@ -54,7 +54,7 @@ from funsuite_bgc_np.consolidation.parsers import (
     RawStarship,
     SMIPSParser,
     StarfishParser,
-    TOUCANParser,
+    PfamWindowParser,
     find_parser_for_tool,
 )
 
@@ -84,7 +84,7 @@ class TestParserResilience:
         (p / "allBGCs.csv").touch()
         (p / "starfish_elements.tsv").touch()
         (p / "test_corefinder_summary.tsv").touch()
-        (p / "test_toucan_summary.json").write_text("not a json", encoding="utf-8")
+        (p / "test_pfamwin_summary.json").write_text("not a json", encoding="utf-8")
         (p / "test_cassis_summary.tsv").touch()
         (p / "test_smips_summary.tsv").touch()
         (p / "test_ics_summary.tsv").touch()
@@ -185,7 +185,7 @@ class TestParserResilience:
         assert parser.parse(corrupted_dir, "sample1") == []
 
     def test_toucan_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
-        parser = TOUCANParser()
+        parser = PfamWindowParser()
         assert parser.parse(empty_dir, "sample1") == []
         assert parser.parse(corrupted_dir, "sample1") == []
 
@@ -373,7 +373,7 @@ class TestConsensusSweepingLogic:
             raw_class="NRPS",
         )
         trailing = RawBGC(
-            tool_name="TOUCAN",
+            tool_name="funsuite-pfamwin",
             original_id="trailing",
             scaffold="scaffold_1",
             start=45000,

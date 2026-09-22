@@ -1,4 +1,5 @@
-# Environment of the `toucan_mining` rule: scikit-learn and joblib are base dependencies
+# Environment of the `toucan_mining` rule (FunSuite Pfam-window classifier `funsuite-pfamwin`, a
+# heuristic trained at setup; no upstream tool): scikit-learn and joblib are base dependencies
 # of the funsuite package, so no extra is needed.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file

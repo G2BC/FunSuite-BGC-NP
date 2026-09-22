@@ -16,7 +16,7 @@ Step 1 integrates two complementary pillars:
    [Identification: 8 Mining Tools]  [Pre-Consolidation Homology & Clustering]
    • antiSMASH 8                     • MIBiG KnownClusterBlast (DIAMOND)
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
-   • TOUCAN (Pfam ML)
+   • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
    • SMIPS (Anchor Enzymes) — disabled until wrapped
    • CASSIS (Promoter Motifs) — disabled until wrapped
@@ -55,7 +55,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | --- | --- | --- |
 | **antiSMASH 8** | Profile HMMs, rule-based heuristics & ClusterBlast | PKS, NRPS, Terpene, RiPP, Hybrid clusters |
 | **f-BGM** | Deep learning (f-DLC CNN & f-ESM2 transformer embeddings) | Novel / atypical fungal BGCs beyond standard HMMs |
-| **TOUCAN** | Supervised machine learning (Random Forest, MLP, Logit) | Pfam domain frequency sliding-window models |
+| **Pfam-window classifier** (`toucan` key; evidence `funsuite-pfamwin`) | FunSuite heuristic (`method: funsuite-heuristic:pfamwin`): Random Forest / MLP / Logit on sliding-window Pfam counts, trained by `funsuite setup` on the pos50neg50 corpus with held-out metrics in `pfamwin_model_card.json`; no upstream tool | BGC-like Pfam domain co-occurrence windows (no product class) |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` (anchor genes from InterProScan domain annotations) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T35`); the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T32`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
