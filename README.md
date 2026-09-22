@@ -321,7 +321,7 @@ funsuite consolidate results/NC_007194.1
 ```
 
 Consolidated outputs are written to `results/<sample>/consolidated/`:
-- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG KnownClusterBlast hit (`mibig_top_hit`), raw tool evidence provenance, gene features, and mobilome context.
+- `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG KnownClusterBlast hit (`mibig_top_hit`), raw tool evidence provenance, gene features, and mobilome context. Provenance-bearing records carry an optional `method` label (`upstream:<tool>@<version>`, `funsuite-heuristic:<name>` or `not_computed`; see [docs/data_dictionary.md §0](docs/data_dictionary.md#0-provenance-the-method-field)).
 - `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), top MIBiG compound and similarity %, tools present, core genes, and Starship links.
 - `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track containing `gcf_id` and MIBiG attributes.
 - `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations including `/gcf_id` and `/mibig_hit` qualifiers.

@@ -21,18 +21,23 @@ from .genome_io import (
 )
 from .merger import ConsensusMerger
 from .models import (
+    METHOD_NOT_COMPUTED,
     ADomainFeature,
     BioactivityProperties,
     ChemicalClassification,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     GeneFeature,
+    MethodLabel,
     MobilomeContext,
     Step2StructureReport,
     Step3ClassificationReport,
     Step4BioactivityReport,
     TierAStructurePrediction,
     ToolEvidence,
+    heuristic_method,
+    upstream_method,
+    validate_method_label,
 )
 from .ontology import (
     calculate_interval_overlap,
@@ -58,6 +63,7 @@ from .parsers import (
 )
 
 __all__ = [
+    "METHOD_NOT_COMPUTED",
     "ADomainFeature",
     "AntiSMASHParser",
     "BaseParser",
@@ -75,6 +81,7 @@ __all__ = [
     "GeneFeature",
     "GenomeSources",
     "ICSBGCParser",
+    "MethodLabel",
     "MobilomeContext",
     "RawBGC",
     "RawStarship",
@@ -83,18 +90,20 @@ __all__ = [
     "Step2StructureReport",
     "Step3ClassificationReport",
     "Step4BioactivityReport",
-    "TierAStructurePrediction",
     "TOUCANParser",
+    "TierAStructurePrediction",
     "ToolEvidence",
     "calculate_boundary_span",
     "calculate_interval_overlap",
     "compute_consensus_tier",
     "consolidate_sample",
     "create_records_from_fasta_gff",
+    "export_cluster_genbanks",
     "export_consolidated_genbank",
     "extract_comprehensive_gene_annotations",
     "extract_taxonomic_metadata",
     "find_parser_for_tool",
+    "heuristic_method",
     "link_starship_elements",
     "load_all_parsers",
     "load_or_synthesize_genome_records",
@@ -104,5 +113,7 @@ __all__ = [
     "stream_tabular_rows",
     "sweep_combgc_windows",
     "synthesize_consensus_class",
+    "upstream_method",
+    "validate_method_label",
 ]
 
