@@ -151,8 +151,11 @@ export interface TierAStructurePrediction {
     cyclisation_type?: string;
     modules_count?: number;
     cyclic_products_count?: number;
-    ripp_family?: string;
-    cleavage_type?: string;
+    /** FunSuite regex hypothesis, not a tool call (method: funsuite-heuristic:ripp-hunter). */
+    ripp_family_hypothesis?: string;
+    /** FunSuite regex hypothesis for the leader/core boundary, not a tool call. */
+    cleavage_hypothesis?: string;
+    ripp_hunter_method?: MethodLabel;
     core_peptide?: string;
     full_precursor?: string;
     machinery?: string[];

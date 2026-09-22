@@ -1,11 +1,25 @@
-"""Fungal RiPP (Ribosomally synthesized and Post-translationally modified Peptide) Engine.
+"""Fungal RiPP precursor heuristic (FunSuite) plus RAIChU linear peptide assembly.
 
-Provides:
-1. FungalRippPrecursorHunter: Identifies fungal RiPP tailoring machinery (POPB, DUF3328,
-   ustH, LanB/C, RRE, methyltransferases) and extracts candidate smORFs and core peptides.
-2. RaichuRippRunner: Chemoinformatics synthesis of stereochemically resolved 2D SMILES,
-   macrocycles, and publication-quality SVG diagrams using raichu.ripp and PIKACHU.
-3. predict_ripp_from_genbank: Standalone facade for end-to-end RiPP structure prediction.
+Three components:
+
+1. :class:`FungalRippPrecursorHunter` — a **FunSuite heuristic, not a published
+   tool**. It scans regional GenBank annotation text for hallmark RiPP tailoring
+   enzyme keywords and Pfam accessions, then applies hand-written regular
+   expressions to guess where a precursor peptide is cleaved. Nothing here is
+   benchmarked against a curated precursor set, and no upstream predictor is
+   consulted, so every family and boundary it emits is a *hypothesis*: the fields
+   are named ``ripp_family_hypothesis`` and ``cleavage_hypothesis`` and every
+   record carries ``method = funsuite-heuristic:ripp-hunter (unbenchmarked)``
+   (:data:`RIPP_HUNTER_METHOD`). It is not a substitute for FunBGCeX ``-m ripps``
+   or for a curated MSDIN / dikaritin precursor database.
+2. :class:`RaichuRippRunner` — a thin wrapper over RAIChU
+   (``raichu.ripp.RiPPCluster``) that assembles the **linear** peptide from a core
+   sequence and renders its 2D diagram. No macrocyclisation is applied: RAIChU
+   closes rings only from explicit ``MacrocyclizationRepresentation`` atom pairs,
+   and nothing in this pipeline determines them, so the product is always reported
+   as linear (``is_cyclic`` is always ``False``). A missing RAIChU install is a
+   loud :class:`RaichuUnavailableError`, never a silent fallback.
+3. :func:`predict_ripp_from_genbank` — standalone facade over the two above.
 """
 
 from __future__ import annotations
@@ -29,27 +43,51 @@ from Bio.Seq import Seq
 
 logger = logging.getLogger(__name__)
 
+#: Provenance label for every value the precursor hunter emits. The hunter is a
+#: FunSuite regular-expression heuristic with no held-out evaluation, hence the
+#: explicit ``(unbenchmarked)`` suffix.
+RIPP_HUNTER_METHOD = "funsuite-heuristic:ripp-hunter (unbenchmarked)"
+
 # Canonical standard amino acids supported by RAIChU
 STANDARD_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
 
-# Hallmark fungal RiPP tailoring enzyme signatures
+
+class RaichuUnavailableError(RuntimeError):
+    """RAIChU (or PIKAChU) is not importable; raised instead of degrading silently."""
+
+
+# Keyword / Pfam signatures of fungal RiPP tailoring enzymes. Accessions were
+# checked against the InterPro Pfam API (https://www.ebi.ac.uk/interpro/api/entry/pfam/):
+#   PF00326 Peptidase_S9   — prolyl oligopeptidase family (POPB macrocyclase)
+#   PF11807 UstYa          — mycotoxin biosynthesis protein UstYa, the DUF3328 family
+#   PF04738 Lant_dehydr_N  — lantibiotic dehydratase, N terminus (LanB)
+#   PF05147 LANC_like      — lanthionine synthetase C-like (LanC)
+#   PF13575 DUF4135        — lanthipeptide synthetase domain, found with PF05147 (LanM)
+#   PF05402 PqqD           — the PqqD-like fold of the RiPP Recognition Element (RRE)
+#   PF04055 Radical_SAM    — radical SAM superfamily
+# Matching a signature only says the keyword is present in the annotation text; it
+# is not an HMM hit and carries no e-value.
 RIPP_ENZYME_PATTERNS = {
     "POPB": re.compile(r"\b(pop[b]?|peptidase[_ ]s9|prolyl[_ ]oligopeptidase|prolyl[_ ]endopeptidase|macrocyclase|pf00326)\b", re.I),
-    "DUF3328": re.compile(r"\b(duf3328|ustq|pf11796|copper[_ ]amine[_ ]oxidase|dikaritin)\b", re.I),
+    "DUF3328": re.compile(r"\b(duf3328|ustya|ustyb|ustq|pf11807|dikaritin)\b", re.I),
     "USTH": re.compile(r"\b(usth|peptidase[_ ]t|gamma[_ ]glutamyltranspeptidase|subtilase)\b", re.I),
     "LANTHIPEPTIDE": re.compile(r"\b(lanb|lanc|lanm|lanthionine|pf04738|pf05147|pf13575)\b", re.I),
-    "RRE": re.compile(r"\b(rre|rrefam|pqqd|pf00583|pf17417)\b", re.I),
+    "RRE": re.compile(r"\b(rre|rrefam|pqqd|pf05402)\b", re.I),
     "METHYLTRANSFERASE": re.compile(r"\b(opha|borosin|methyltransferase|sam_mt)\b", re.I),
     "RADICAL_SAM": re.compile(r"\b(radical[_ ]sam|spasm|twitch|pf04055)\b", re.I),
 }
 
 
 class FungalRippPrecursorHunter:
-    """Mines fungal RiPP tailoring machinery, precursor peptides, and cleavage boundaries."""
+    """FunSuite heuristic: keyword machinery scan plus regex precursor cleavage guesses.
+
+    Unbenchmarked. Every family and cleavage value it returns is a hypothesis
+    labelled :data:`RIPP_HUNTER_METHOD`; none of them is an upstream tool result.
+    """
 
     @classmethod
     def detect_machinery(cls, gbk_path: Path | str) -> list[str]:
-        """Detect hallmark RiPP biosynthetic enzymes in a GenBank file."""
+        """Report which tailoring-enzyme keywords occur in a GenBank file's annotation text."""
         detected = set()
         p = Path(gbk_path)
         if not p.is_file():
@@ -139,11 +177,16 @@ class FungalRippPrecursorHunter:
         cls,
         precursor_seq: str,
         machinery: list[str] | None = None,
-    ) -> tuple[str, str, str]:
-        """Predict leader vs core peptide cleavage boundaries.
+    ) -> tuple[str | None, str | None, str | None]:
+        """Guess a leader/core boundary from sequence motifs and detected machinery keywords.
+
+        This is a regex hypothesis, not a cleavage-site prediction from any
+        published model. When no motif matches, the method returns no core rather
+        than inventing one from an arbitrary C-terminal window.
 
         Returns:
-            Tuple of (core_peptide, cleavage_type, ripp_family)
+            ``(core_peptide, cleavage_hypothesis, ripp_family_hypothesis)``, or
+            ``(None, None, None)`` when no motif supports a boundary.
         """
         seq = precursor_seq.upper().strip()
         machinery = machinery or []
@@ -190,18 +233,25 @@ class FungalRippPrecursorHunter:
                 fam = "Lanthipeptide" if "LANTHIPEPTIDE" in m_set else "Ribosomal Peptide"
                 return c_cand, "terminal_cleavage", fam
 
-        # 5. Default Fallback
-        # If peptide is short, return itself; if longer, return C-terminal 8-mer
+        # 5. No motif matched. A short smORF is hypothesised to be its own core;
+        # anything longer gets no core at all (the former ``seq[-10:]`` window was
+        # an invented boundary and has been removed).
         if len(seq) <= 15:
             return seq, "whole_peptide", "Unclassified RiPP"
-        return seq[-10:], "c_terminal_default", "Unclassified RiPP"
+        return None, None, None
 
     @classmethod
     def hunt(
         cls,
         gbk_path: Path | str,
     ) -> dict[str, Any]:
-        """Execute complete fungal RiPP precursor hunting on a regional GenBank record."""
+        """Run the precursor heuristic over a regional GenBank record.
+
+        ``heuristic_rank_score`` is an arbitrary ordering weight used only to sort
+        candidates within this function. It is not a probability, an e-value or a
+        calibrated confidence, and it is comparable only against other candidates
+        from the same record.
+        """
         machinery = cls.detect_machinery(gbk_path)
         candidates = cls.extract_candidate_smorfs(gbk_path)
 
@@ -230,40 +280,54 @@ class FungalRippPrecursorHunter:
             if cys_count >= 1:
                 score += min(cys_count * 0.5, 2.0)
 
-            core, cleav_type, fam = cls.predict_core_peptide(seq, machinery)
+            core, cleav_hypothesis, fam_hypothesis = cls.predict_core_peptide(seq, machinery)
 
             scored_candidates.append({
                 **cand,
-                "score": score,
+                "heuristic_rank_score": score,
                 "core_peptide": core,
-                "cleavage_type": cleav_type,
-                "family": fam,
+                "cleavage_hypothesis": cleav_hypothesis,
+                "ripp_family_hypothesis": fam_hypothesis,
+                "method": RIPP_HUNTER_METHOD,
             })
 
-        scored_candidates.sort(key=lambda x: x["score"], reverse=True)
+        scored_candidates.sort(key=lambda x: x["heuristic_rank_score"], reverse=True)
 
-        top_candidate = scored_candidates[0] if scored_candidates else None
+        # Only a candidate with a motif-supported core can be carried forward.
+        top_candidate = next(
+            (c for c in scored_candidates if c.get("core_peptide")),
+            None,
+        )
 
         return {
             "machinery": machinery,
             "candidates_count": len(scored_candidates),
             "top_candidate": top_candidate,
             "candidates": scored_candidates[:10],
+            "method": RIPP_HUNTER_METHOD,
         }
 
 
 class RaichuRippRunner:
-    """Synthesizes 2D chemical structures, macrocycles, and SVGs from RiPP core peptides."""
+    """Assembles the linear core peptide with RAIChU and renders its 2D diagram."""
 
     @staticmethod
     def synthesize_structure(
         core_peptide: str,
         full_peptide: str | None = None,
         gene_name: str = "ripp_precursor",
-        is_cyclic: bool = True,
         output_svg_path: Path | str | None = None,
     ) -> dict[str, Any]:
-        """Synthesize chemical structures (SMILES) and render publication SVGs via raichu.ripp."""
+        """Build the linear peptide SMILES (and optional SVG) for a core peptide via RAIChU.
+
+        The product is linear. RAIChU macrocyclises only from explicit
+        ``MacrocyclizationRepresentation`` atom pairs, and no tool in this pipeline
+        determines the ring-closure atoms of a fungal RiPP, so ``is_cyclic`` is
+        always ``False`` and ``cyclic_smiles`` is always empty.
+
+        Raises:
+            RaichuUnavailableError: RAIChU / PIKAChU are not installed.
+        """
         result: dict[str, Any] = {
             "smiles": None,
             "linear_smiles": None,
@@ -284,13 +348,24 @@ class RaichuRippRunner:
         result["core_peptide"] = sanitized_core
         full_pep = full_peptide.upper() if full_peptide else sanitized_core
 
+        # A missing RAIChU is an installation failure, not a reason to degrade.
         try:
             from pikachu.general import structure_to_smiles
             from raichu.drawing.drawer import RaichuDrawer
-            from raichu.ripp import RiPPCluster, cyclisation
+            from raichu.ripp import RiPPCluster
+        except ImportError as exc:
+            raise RaichuUnavailableError(
+                "RAIChU/PIKAChU are not importable, so no RiPP structure can be "
+                f"assembled ({exc}). Nothing is installed at run time: create and use the "
+                "'funsuite-raichu' environment (workflow/envs/raichu.yaml) or run "
+                "'funsuite setup', then retry. Pass --skip-raichu to run Step 2 without "
+                "structure synthesis."
+            ) from exc
 
-            # 1. Instantiate RiPP cluster and generate linear chain
-            cluster = RiPPCluster(gene_name, full_pep, sanitized_core)
+        try:
+            # RAIChU assembles the linear chain; macrocyclisations=None because no
+            # upstream tool supplies the ring-closure atoms.
+            cluster = RiPPCluster(gene_name, full_pep, sanitized_core, macrocyclisations=None)
             cluster.make_peptide()
             linear_struct = cluster.chain_intermediate
 
@@ -298,55 +373,27 @@ class RaichuRippRunner:
             result["linear_smiles"] = linear_smiles
             result["smiles"] = linear_smiles
 
-            # 2. Perform macrocyclisation if requested
-            cyclic_smiles_list: list[str] = []
-            final_struct = linear_struct
-
-            if is_cyclic and linear_struct and len(sanitized_core) >= 2:
-                try:
-                    # Find N-terminal amine nitrogen and C-terminal carboxylic oxygen
-                    n_terms = [
-                        a for a in linear_struct.graph
-                        if a.type == "N" and len([nbr for nbr in a.neighbours if nbr.type == "H"]) >= 2
-                    ]
-                    c_term_os = [
-                        a for a in linear_struct.graph
-                        if a.type == "O" and any(nbr.type == "H" for nbr in a.neighbours)
-                    ]
-
-                    if n_terms and c_term_os:
-                        cyclic_mol = cyclisation(linear_struct, n_terms[0], c_term_os[0])
-                        c_smiles = structure_to_smiles(cyclic_mol)
-                        if c_smiles:
-                            cyclic_smiles_list.append(c_smiles)
-                            result["cyclic_smiles"] = cyclic_smiles_list
-                            result["smiles"] = c_smiles
-                            result["is_cyclic"] = True
-                            final_struct = cyclic_mol
-                except Exception as cyc_err:
-                    logger.debug("Macrocyclisation failed for %s (%s): %s", gene_name, sanitized_core, cyc_err)
-
-            # 3. Render publication-ready vector SVG diagram
-            if output_svg_path and final_struct:
+            # Render publication-ready vector SVG diagram of the linear product
+            if output_svg_path and linear_struct:
                 svg_p = Path(output_svg_path).expanduser().resolve()
                 svg_p.parent.mkdir(parents=True, exist_ok=True)
                 try:
                     drawer = RaichuDrawer(
-                        final_struct,
+                        linear_struct,
                         dont_show=True,
                         ripp=True,
-                        make_linear=(not result["is_cyclic"]),
+                        make_linear=True,
                     )
                     drawer.draw_structure()
                     drawer.write_svg(str(svg_p))
                     if svg_p.is_file() and svg_p.stat().st_size > 0:
                         result["svg_path"] = str(svg_p)
                 except Exception as svg_err:
-                    logger.debug("Rendering SVG failed for %s: %s", gene_name, svg_err)
+                    logger.warning("Rendering SVG failed for %s: %s", gene_name, svg_err)
 
         except Exception as exc:
             result["error"] = str(exc)
-            logger.debug("RAIChU RiPP synthesis error for %s: %s", gene_name, exc)
+            logger.warning("RAIChU RiPP assembly failed for %s: %s", gene_name, exc)
 
         return result
 
@@ -355,7 +402,7 @@ def predict_ripp_from_genbank(
     gbk_path: Path | str,
     output_svg_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    """End-to-end standalone RiPP prediction from a regional GenBank file."""
+    """End-to-end standalone RiPP precursor hypothesis + linear structure assembly."""
     p = Path(gbk_path)
     hunt_res = FungalRippPrecursorHunter.hunt(p)
 
@@ -365,6 +412,7 @@ def predict_ripp_from_genbank(
             "status": "No candidate RiPP precursor found",
             "machinery": hunt_res.get("machinery", []),
             "smiles": None,
+            "method": RIPP_HUNTER_METHOD,
         }
 
     core_pep = top_cand["core_peptide"]
@@ -375,13 +423,10 @@ def predict_ripp_from_genbank(
     if output_svg_dir:
         svg_file = Path(output_svg_dir) / f"{p.stem}_ripp_product.svg"
 
-    # Fungal RiPPs (amatoxins, dikaritins, borosins) are predominantly macrocyclic
-    is_cyclic = True
     struct_res = RaichuRippRunner.synthesize_structure(
         core_peptide=core_pep,
         full_peptide=full_pep,
         gene_name=gene_name,
-        is_cyclic=is_cyclic,
         output_svg_path=svg_file,
     )
 
@@ -389,8 +434,9 @@ def predict_ripp_from_genbank(
         "status": "Success",
         "bgc_id": p.stem,
         "machinery": hunt_res.get("machinery", []),
-        "ripp_family": top_cand.get("family", "Ribosomal Peptide"),
-        "cleavage_type": top_cand.get("cleavage_type"),
+        "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
+        "cleavage_hypothesis": top_cand.get("cleavage_hypothesis"),
+        "method": RIPP_HUNTER_METHOD,
         "full_precursor": full_pep,
         "core_peptide": core_pep,
         "smiles": struct_res.get("smiles"),

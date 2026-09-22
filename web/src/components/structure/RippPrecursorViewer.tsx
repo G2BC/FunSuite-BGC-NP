@@ -9,7 +9,7 @@ interface RippPrecursorViewerProps {
 export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ prediction }) => {
   const details = prediction.raichu_details || {};
   const isRipp =
-    details.ripp_family ||
+    details.ripp_family_hypothesis ||
     prediction.status?.includes('RiPP') ||
     prediction.consensus_class?.toLowerCase().includes('ripp');
 
@@ -18,8 +18,17 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   const fullPrecursor = String(details.full_precursor || '');
   const corePeptide = String(details.core_peptide || '');
   const machinery = Array.isArray(details.machinery) ? details.machinery : [];
-  const rippFamily = String(details.ripp_family || 'Ribosomal Peptide (RiPP)');
-  const cleavageType = String(details.cleavage_type || 'Enzymatic Proteolysis');
+  // T22: family and cleavage are unbenchmarked FunSuite regex hypotheses. When the
+  // hunter produced none, say so instead of substituting a generic label.
+  const rippFamily = details.ripp_family_hypothesis
+    ? String(details.ripp_family_hypothesis)
+    : null;
+  const cleavageHypothesis = details.cleavage_hypothesis
+    ? String(details.cleavage_hypothesis)
+    : null;
+  const hunterMethod = details.ripp_hunter_method
+    ? String(details.ripp_hunter_method)
+    : null;
 
   // Highlight core peptide within the full precursor sequence
   const coreIdx = fullPrecursor && corePeptide ? fullPrecursor.indexOf(corePeptide) : -1;
@@ -33,16 +42,23 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
         <div className="flex items-center gap-2">
           <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Fungal RiPP Precursor & Cleavage Architecture
+            Fungal RiPP Precursor & Cleavage Hypothesis
           </h4>
-          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700">
-            {rippFamily}
+          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+            {rippFamily ? `${rippFamily} (hypothesis)` : 'Family not determined'}
           </span>
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-          Cleavage: {cleavageType}
+        <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
+          Cleavage hypothesis: {cleavageHypothesis ?? 'not determined'}
         </span>
       </div>
+
+      <p className="text-caption text-slate-600 dark:text-slate-400">
+        Family and leader/core boundary come from FunSuite regular-expression rules over the
+        cluster annotation, not from a published RiPP predictor, and are unbenchmarked
+        hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}. The rendered product is the
+        linear core peptide: no macrocyclisation is inferred.
+      </p>
 
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (
@@ -75,10 +91,18 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
         </div>
       ) : (
         <div className="mt-2 p-3 rounded-xl bg-white dark:bg-dark-950 border border-slate-200 dark:border-slate-800 text-xs">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Predicted Core: </span>
-          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-            {corePeptide || 'Identified via tailoring machinery'}
+          <span className="font-semibold text-slate-700 dark:text-slate-300">
+            Hypothesised core:{' '}
           </span>
+          {corePeptide ? (
+            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+              {corePeptide}
+            </span>
+          ) : (
+            <span className="text-slate-600 dark:text-slate-400">
+              No motif supported a leader/core boundary for this cluster.
+            </span>
+          )}
         </div>
       )}
 
@@ -86,7 +110,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
       {machinery.length > 0 && (
         <div className="mt-3 flex items-center gap-2 flex-wrap text-xs">
           <span className="font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
-            <Cpu className="w-3.5 h-3.5" /> Tailoring Machinery:
+            <Cpu className="w-3.5 h-3.5" /> Tailoring machinery keywords:
           </span>
           {machinery.map((m, idx) => (
             <span
