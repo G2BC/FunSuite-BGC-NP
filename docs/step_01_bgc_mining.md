@@ -246,16 +246,16 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis`, `smips`, `icsbgc` | `meme` and `fimo` binaries (MEME Suite) + bundled assets + packages |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
-| `maspr` | `torch` + `fair-esm` packages, `esm2_t30_150M_UR50D.pt` **with** its `-contact-regression.pt` head, reference TSV |
+| `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
 | `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
-| `structure` (Step 2) | `maspr` + `raichu` + `bgc_mac_map` (ensemble engine) |
+| `structure` (Step 2) | `maspr` (Stachelhaus-NN matcher) + `raichu` + `bgc_mac_map` (ensemble engine) |
 | `classify` (Step 3) | `bgc_mac_map` |
 | `bioactivity` (Step 4) | `pikachu-chem` package |
 | `consolidate` | `biopython`, `pydantic` packages |
 
 - Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
-- Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (CoreFinder, f-BGM, MASPR, BGC-MAC/MAP), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
+- Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (CoreFinder, f-BGM, BGC-MAC/MAP), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
 - A Step 1 tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite mine --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.
 
 ```bash

@@ -126,11 +126,11 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'maspr',
-    name: 'MASPR (ESM-2 A-Domains)',
+    name: 'Stachelhaus-NN (A-domain code matcher)',
     step: 2,
     stageName: 'Step 2: Structure Prediction',
     status: 'pending',
-    outputArtifact: 'structures/maspr_predictions.tsv',
+    outputArtifact: 'structures/stachelhaus_nn_predictions.tsv',
   },
   {
     id: 'ripp',
@@ -366,7 +366,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 2,
       title: 'Chemical Structure Prediction',
       badge: 'Step 2',
-      tools: 'Tractability Gate, MASPR (ESM-2), RiPP Hunter, RAIChU Enzymatic Synthesis, BGC-MAP',
+      tools: 'Tractability Gate, Stachelhaus-NN code matcher, RiPP Hunter, RAIChU Enzymatic Synthesis, BGC-MAP',
       color: 'emerald',
     },
     {

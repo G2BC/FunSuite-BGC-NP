@@ -23,7 +23,7 @@ class RaichuAdapter(ToolAdapter):
     ) -> Path:
         cfg = config or {}
         output_json = output_dir if output_dir.suffix == ".json" else output_dir / "step2_predictions.json"
-        output_tsv = output_json.with_name("maspr_predictions.tsv")
+        output_tsv = output_json.with_name("stachelhaus_nn_predictions.tsv")
         engine = cfg.get("engine", "raichu")
 
         output_json.parent.mkdir(parents=True, exist_ok=True)

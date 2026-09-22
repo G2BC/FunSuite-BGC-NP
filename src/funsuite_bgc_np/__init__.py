@@ -19,8 +19,8 @@ if _bin_dir not in os.environ.get("PATH", "").split(os.pathsep):
 
 from .step2_structure_predictor import (
     BaseTierATool,
-    MasprRunner,
     RaichuRunner,
+    StachelhausNnRunner,
     Step2StructurePredictor,
     TractabilityGate,
 )
@@ -28,8 +28,8 @@ from .step2_structure_predictor import (
 __all__ = [
     "__version__",
     "BaseTierATool",
-    "MasprRunner",
     "RaichuRunner",
+    "StachelhausNnRunner",
     "Step2StructurePredictor",
     "TractabilityGate",
 ]

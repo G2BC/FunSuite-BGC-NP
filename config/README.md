@@ -19,7 +19,7 @@ Defines active tools to run across the four pipeline stages:
 - **`step3`**: Chemotaxonomy classification (`classify`).
 - **`step4`**: Bioactivity and ADMET scoring (`bioactivity`).
 
-Every name in these lists is verified by the Snakemake `onstart` pre-flight (`preflight_check_tools`) before any job runs. Step names expand to the real tools they call (`structure` → MASPR + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem`, `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded or pip-installed at this stage: run `funsuite setup` first, and create the environments below.
+Every name in these lists is verified by the Snakemake `onstart` pre-flight (`preflight_check_tools`) before any job runs. Step names expand to the real tools they call (`structure` → Stachelhaus-NN matcher + RAIChU + BGC-MAP, `classify` → BGC-MAC, `bioactivity` → `pikachu-chem`, `consolidate` → `biopython` + `pydantic`); a tool is ready only with its binaries, packages and weights present, and an unknown name aborts the run. Nothing is downloaded or pip-installed at this stage: run `funsuite setup` first, and create the environments below.
 
 ### Environments
 
@@ -30,9 +30,9 @@ Parameters of the `bgc_consolidation` rule (`funsuite consolidate` in the CLI): 
 
 ### `step2.engine`
 Chemical structure prediction strategy:
-- `ensemble`: Combines MASPR, RAIChU enzymatic assembly, and rule-based prediction.
+- `ensemble`: antiSMASH A/AT-domain specificities (Stachelhaus-NN code matching for A domains antiSMASH left unassigned), RAIChU enzymatic assembly and BGC-MAP scoring.
 - `raichu`: Enzymatic peptide/RiPP assembly.
-- `maspr`: Deep-learning BGC-to-SMILES prediction.
+- `maspr`: Stachelhaus-NN code matching only for A domains (a FunSuite heuristic; no deep-learning predictor is wired, see `docs/step_02_structure_prediction.md` §4.2). The id is kept until task T68 renames it.
 
 ### `step3.method`
 Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble plus the MIBiG-hit and FunSuite rule-based class labels; no ClassyFire or NPClassifier service is called). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices.

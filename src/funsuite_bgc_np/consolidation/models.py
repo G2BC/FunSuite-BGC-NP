@@ -125,7 +125,7 @@ class ADomainFeature(BaseModel):
     confidence: float | None = None
     signature_code: str | None = None  # Stachelhaus 10-residue code for A, ATSignature for AT
     alternative_substrates: list[dict[str, Any]] = Field(default_factory=list)
-    tool: str = "MASPR"
+    tool: str  # producer of the values (e.g. antiSMASH_NRPSPredictor, antiSMASH_PKSPredictor, Stachelhaus-NN)
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -220,7 +220,7 @@ class Step2StructureReport(BaseModel):
     tier_a_eligible_count: int = 0
     tier_a_bypassed_count: int = 0
     predictions: list[TierAStructurePrediction] = Field(default_factory=list)
-    maspr_tsv_path: str | None = None
+    specificity_tsv_path: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

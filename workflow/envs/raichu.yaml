@@ -1,5 +1,5 @@
 # Environment of RAIChU and of the `step2_structure_prediction` rule (T05). RAIChU is
-# imported in-process by `funsuite structure`, together with MASPR and BGC-MAP (extras
+# imported in-process by `funsuite structure`, together with the Stachelhaus-NN matcher and BGC-MAP (extras
 # `ml` and `structure`), so Step 2 runs here rather than in the root environment.
 # raichu 1.0.2 pins biopython==1.76 (its newer 1.0.4 requires python <3.10), which cannot
 # resolve with the funsuite pin (>=1.78,<1.82, shared with antiSMASH). raichu.post-deploy.sh
