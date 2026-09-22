@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import random
+import shutil
 from io import StringIO
 from pathlib import Path
 
@@ -51,6 +52,8 @@ from funsuite_bgc_np.consolidation import (
     synthesize_consensus_class,
     upstream_method,
 )
+
+ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
 
 
 def _random_dna(length: int, seed: int) -> str:
@@ -322,43 +325,115 @@ class TestOntologyAndUtils:
 class TestParsers:
     """Test parser behavior with synthetic mocks."""
 
-    def test_antismash_parser(self, tmp_path):
+    def test_antismash_parser_reads_real_json_report(self):
+        """The JSON path against a real antiSMASH 8.0.4 report (see fixtures README)."""
+        parser = AntiSMASHParser()
+        assert parser.can_parse(ANTISMASH_FIXTURES) is True
+        results = parser.parse(ANTISMASH_FIXTURES, "AF293")
+
+        assert len(results) == 1
+        bgc = results[0]
+        assert bgc.tool_name == "antiSMASH_8"
+        assert bgc.original_id == "region001"
+        assert bgc.scaffold == "NC_007199.1"
+        # antiSMASH reports the area as 0-based [9537, 110042); FunSuite stores 1-based
+        # inclusive coordinates, so it is 9538..110042 -- exactly the 100505 bp the region
+        # GenBank file holds.
+        assert (bgc.start, bgc.end) == (9538, 110042)
+        assert bgc.end - bgc.start + 1 == 100505
+        assert bgc.raw_class == "NRPS, terpene"
+        assert bgc.metadata["protoclusters_count"] == 2
+        assert bgc.metadata["products"] == ["NRPS", "terpene"]
+
+        # Core genes are not in the JSON at all; they come from the region GenBank.
+        assert bgc.gbk_path == ANTISMASH_FIXTURES / "NC_007199.1.region001.gbk"
+        assert bgc.core_genes == ["AFUA_6G09610", "AFUA_6G09660", "AFUA_6G09770"]
+        assert len(bgc.all_genes) == 32
+        assert set(bgc.core_genes) <= set(bgc.all_genes)
+        assert bgc.gene_annotations["AFUA_6G09660"] == {
+            "is_core": True,
+            "is_tailoring": False,
+            "function": "biosynthetic",
+        }
+        assert bgc.gene_annotations["AFUA_6G09590"]["is_tailoring"] is True
+
+        # sec_met_domain hits, carried through verbatim and attributed to antiSMASH.
+        assert bgc.domains
+        assert {d["source"] for d in bgc.domains} == {"antiSMASH"}
+        assert any(
+            d["locus_tag"] == "AFUA_6G09660" and d["domain"].startswith("Condensation ")
+            for d in bgc.domains
+        )
+
+        # KnownClusterBlast top hit, labelled with the version antiSMASH stamped itself.
+        assert bgc.mibig_top_hit == {
+            "accession": "BGC0002162.3",
+            "description": (
+                "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8"
+            ),
+            "cluster_type": "terpene",
+            "similarity": 100.0,
+            "method": "upstream:antiSMASH@8.0.4",
+        }
+
+    def test_antismash_json_protoclusters_hold_no_core_genes(self):
+        """antiSMASH 8 never serialises gene membership into the JSON areas.
+
+        `gather_record_areas` (antismash/common/serialiser.py) writes protoclusters as
+        category/start/end/core_start/core_end/product/tool. Reading `core_genes` from
+        there always yielded an empty list, which is why the parser uses the region GenBank.
+        """
+        data = json.loads(
+            (ANTISMASH_FIXTURES / "NC_007199.1_gliotoxin_slice.json").read_text(encoding="utf-8")
+        )
+        protoclusters = data["records"][0]["areas"][0]["protoclusters"]
+        assert isinstance(protoclusters, dict)
+        assert set(protoclusters) == {"0", "1"}
+        for proto in protoclusters.values():
+            assert "core_genes" not in proto
+            assert set(proto) == {
+                "category",
+                "start",
+                "end",
+                "core_start",
+                "core_end",
+                "product",
+                "tool",
+            }
+
+    def test_antismash_parser_region_gbk_without_json(self, tmp_path):
+        """The GenBank-only fallback reads Orig. start/end from the structured comment.
+
+        Biopython parses the `##antiSMASH-Data##` block into
+        `annotations['structured_comment']`, never into `annotations['comment']`.
+        """
         as_dir = tmp_path / "antismash"
         as_dir.mkdir()
-        json_data = {
-            "records": [
-                {
-                    "id": "NC_007194.1",
-                    "areas": [
-                        {
-                            "start": 100,
-                            "end": 20000,
-                            "products": ["NRPS"],
-                            "protoclusters": [{"core_genes": ["gene_01"]}],
-                        }
-                    ],
-                    "features": [
-                        {
-                            "type": "CDS",
-                            "location": "[100:500](+)",
-                            "qualifiers": {
-                                "locus_tag": ["gene_01"],
-                                "gene_functions": ["biosynthetic (rule-based-clusters) NRPS"],
-                            },
-                        }
-                    ],
-                }
-            ]
-        }
-        (as_dir / "sample.json").write_text(json.dumps(json_data), encoding="utf-8")
-        parser = AntiSMASHParser()
-        assert parser.can_parse(as_dir) is True
-        results = parser.parse(as_dir, "sample")
+        region_gbk = ANTISMASH_FIXTURES / "NC_007199.1.region001.gbk"
+        shutil.copy(region_gbk, as_dir / region_gbk.name)
+
+        rec = next(SeqIO.parse(str(region_gbk), "genbank"))
+        assert "Orig. start" not in rec.annotations.get("comment", "")
+        assert rec.annotations["structured_comment"]["antiSMASH-Data"]["Orig. start"] == "9537"
+
+        results = AntiSMASHParser().parse(as_dir, "AF293")
         assert len(results) == 1
-        assert results[0].tool_name == "antiSMASH_8"
-        assert results[0].start == 100
-        assert results[0].end == 20000
-        assert "gene_01" in results[0].core_genes
+        bgc = results[0]
+        assert bgc.original_id == "NC_007199.1.region001"
+        assert (bgc.start, bgc.end) == (9538, 110042)
+        assert bgc.raw_class == "NRPS"
+        assert bgc.core_genes == ["AFUA_6G09610", "AFUA_6G09660", "AFUA_6G09770"]
+        assert bgc.gbk_path == as_dir / region_gbk.name
+
+    def test_antismash_parser_region_gbk_without_antismash_comment(self, tmp_path):
+        """A region record with no antiSMASH comment spans the whole record, 1-based."""
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        (as_dir / "scaffold_1.region001.gbk").write_text(_region_gbk_text())
+
+        results = AntiSMASHParser().parse(as_dir, "sample")
+        assert len(results) == 1
+        assert (results[0].start, results[0].end) == (1, 1000)
 
     def test_corefinder_parser(self, tmp_path):
         cf_dir = tmp_path / "corefinder"

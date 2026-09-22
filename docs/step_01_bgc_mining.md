@@ -62,6 +62,33 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1). Cluster boundaries are **not computed** (`boundary_method = not_computed`) until the real CASSIS wrapper lands (`docs/remediation/tasks/T36`); the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase anchor loci (single gene each) |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
+#### Reading antiSMASH 8 output (`consolidation/parsers/antismash.py`)
+
+antiSMASH writes two files per run that FunSuite reads, and they use Biopython coordinate
+conventions throughout — **0-based inclusive start, exclusive end**:
+
+| antiSMASH field | Where | FunSuite 1-based inclusive value |
+| --- | --- | --- |
+| `records[].areas[].start` / `.end` | run JSON | `start + 1` .. `end` |
+| `Orig. start` / `Orig. end` | region GenBank `##antiSMASH-Data##` structured comment | `Orig. start + 1` .. `Orig. end` |
+
+Two consequences of how antiSMASH 8 actually serialises its results:
+
+- **Gene membership is not in the JSON.** `gather_record_areas`
+  (`antismash/common/serialiser.py`) emits each protocluster as
+  `category/start/end/core_start/core_end/product/tool` only. Core genes, cluster genes and
+  `sec_met_domain` hits come from the per-region GenBank file
+  (`<record id>.region<NNN>.gbk`), where each CDS carries `gene_kind` and `sec_met_domain`
+  qualifiers. `gene_kind="biosynthetic"` is the core (rule-defining) gene marker.
+- **`Orig. start` / `Orig. end` live in the structured comment.** Biopython parses the
+  `##antiSMASH-Data-START##` block into `annotations['structured_comment']['antiSMASH-Data']`,
+  never into `annotations['comment']`. A region record with no such block is a whole record
+  and spans `1..len(record)`.
+
+`tests/fixtures/antismash/` holds a real, trimmed antiSMASH 8.0.4 run (the *Aspergillus
+fumigatus* Af293 gliotoxin locus) that pins both conventions; see its `README.md` for the
+exact command and what was trimmed.
+
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
 1. **MIBiG DIAMOND search (FunSuite synteny scoring)**:
@@ -221,6 +248,12 @@ funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,corefinder
 
 # Run specific mining tools
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan
+
+# Run antiSMASH on its own. This single-tool command runs the tool only: it does not
+# consolidate, and therefore does not run MIBiG BLAST or BiG-SCAPE either. Use
+# `funsuite mine` or `funsuite consolidate` for the consensus merge.
+funsuite antismash data/genomes/GCA_014839625.1 \
+  --output-dir results --cpus 8 --annotation-profile comprehensive
 
 # Re-run consolidation on existing mining tool outputs (CoreFinder off by default)
 funsuite consolidate results/GCA_014839625.1 \

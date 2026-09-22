@@ -70,7 +70,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T42 | CoreFinder: transformers pin, loud failures, prefetch | 3 | M | T02,T15 | C3.1 | todo | [T42-corefinder-transformers-pin-loud-failures-prefet.md](tasks/T42-corefinder-transformers-pin-loud-failures-prefet.md) |
 | T43 | BGC-MAC/MAP: upstream featurisation, strict load, adapter | 3 | M | T02 | C3.3 | todo | [T43-bgc-mac-map-upstream-featurisation-strict-load-a.md](tasks/T43-bgc-mac-map-upstream-featurisation-strict-load-a.md) |
 | T44 | RAIChU: honest inputs, version pin | 3 | M | T01 | C3.4 | todo | [T44-raichu-honest-inputs-version-pin.md](tasks/T44-raichu-honest-inputs-version-pin.md) |
-| T45 | antiSMASH parser: coordinates, core genes, real fixture | 3 | S | — | C3.6 | todo | [T45-antismash-parser-coordinates-core-genes-real-fix.md](tasks/T45-antismash-parser-coordinates-core-genes-real-fix.md) |
+| T45 | antiSMASH parser: coordinates, core genes, real fixture | 3 | S | — | C3.6 | in-progress (t45-antismash-parser-fixes) | [T45-antismash-parser-coordinates-core-genes-real-fix.md](tasks/T45-antismash-parser-coordinates-core-genes-real-fix.md) |
 | T46 | f-BGM hardening | 3 | S | T04 | C3.7 | todo | [T46-f-bgm-hardening.md](tasks/T46-f-bgm-hardening.md) |
 | T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | todo | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
 | T48 | BiG-SCAPE hardening | 3 | M | T04 | C3.7 | todo | [T48-big-scape-hardening.md](tasks/T48-big-scape-hardening.md) |

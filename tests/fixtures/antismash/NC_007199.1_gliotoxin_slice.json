@@ -1,0 +1,395 @@
+{
+ "version": "8.0.4",
+ "input_file": "NC_007199.1_gliotoxin_slice.gbk",
+ "taxon": "fungi",
+ "schema": 4,
+ "records": [
+  {
+   "id": "NC_007199.1",
+   "name": "NC_007199",
+   "description": "Aspergillus fumigatus Af293 chromosome 6, gliotoxin locus slice",
+   "areas": [
+    {
+     "start": 9537,
+     "end": 110042,
+     "products": [
+      "NRPS",
+      "terpene"
+     ],
+     "protoclusters": {
+      "0": {
+       "category": "NRPS",
+       "start": 9537,
+       "end": 89124,
+       "core_start": 39537,
+       "core_end": 59124,
+       "product": "NRPS",
+       "tool": "rule-based-clusters"
+      },
+      "1": {
+       "category": "terpene",
+       "start": 77564,
+       "end": 110042,
+       "core_start": 92564,
+       "core_end": 95042,
+       "product": "terpene",
+       "tool": "rule-based-clusters"
+      }
+     },
+     "candidates": [
+      {
+       "start": 9537,
+       "end": 110042,
+       "kind": "neighbouring",
+       "protoclusters": [
+        0,
+        1
+       ]
+      },
+      {
+       "start": 9537,
+       "end": 89124,
+       "kind": "single",
+       "protoclusters": [
+        0
+       ]
+      },
+      {
+       "start": 77564,
+       "end": 110042,
+       "kind": "single",
+       "protoclusters": [
+        1
+       ]
+      }
+     ],
+     "subregions": []
+    }
+   ],
+   "gc_content": 0.495075,
+   "modules": {
+    "antismash.modules.clusterblast": {
+     "schema_version": 2,
+     "record_id": "NC_007199.1",
+     "knowncluster": {
+      "record_id": "NC_007199.1",
+      "schema_version": 5,
+      "search_type": "knownclusterblast",
+      "data_version": "4.0",
+      "results": [
+       {
+        "region_number": 1,
+        "total_hits": 10,
+        "prefix": "knownclusterblast",
+        "ranking": [
+         [
+          {
+           "accession": "BGC0002162.3",
+           "cluster_label": "c1",
+           "proteins": [
+            "EAW16200.1",
+            "EAW16201.1"
+           ],
+           "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+           "cluster_type": "terpene",
+           "tags": [
+            "NFIA_055490",
+            "NFIA_055500"
+           ],
+           "start": 0,
+           "end": 0
+          },
+          {
+           "hits": 2,
+           "core_gene_hits": 1,
+           "blast_score": 2059.0,
+           "synteny_score": 2,
+           "core_bonus": 3,
+           "similarity": 100,
+           "pairings": [
+            [
+             "input|c1|89600-91226|-|AFUA_6G09760|cytochrome",
+             12,
+             {
+              "name": "NFIA_055490",
+              "genecluster": "BGC0002162.3_c1",
+              "start": 1,
+              "end": 1829,
+              "strand": "-",
+              "annotation": "benzoate_4-monooxygenase_cytochrome_P450",
+              "perc_ident": 76,
+              "blastscore": 682,
+              "perc_coverage": 98.77800407331976,
+              "evalue": 9.9e-246,
+              "locus_tag": "EAW16200.1",
+              "full_name": "BGC0002162.3_NFIA_055490"
+             }
+            ],
+            [
+             "input|c1|92564-95042|+|AFUA_6G09770|polyprenyl",
+             13,
+             {
+              "name": "NFIA_055500",
+              "genecluster": "BGC0002162.3_c1",
+              "start": 2989,
+              "end": 5465,
+              "strand": "+",
+              "annotation": "geranylgeranyl_pyrophosphate_synthase",
+              "perc_ident": 87,
+              "blastscore": 1377,
+              "perc_coverage": 100.0,
+              "evalue": 0.0,
+              "locus_tag": "EAW16201.1",
+              "full_name": "BGC0002162.3_NFIA_055500"
+             }
+            ]
+           ]
+          }
+         ],
+         [
+          {
+           "accession": "BGC0002272.2",
+           "cluster_label": "c1",
+           "proteins": [
+            "EAU29299.1",
+            "EAU29300.1",
+            "EAU29301.1",
+            "EAU29302.1",
+            "EAU29303.1",
+            "EAU29304.1"
+           ],
+           "description": "asterrelenin/epi-aszonalenin A",
+           "cluster_type": "NRPS:Type I",
+           "tags": [
+            "ATEG_10302",
+            "ATEG_10303",
+            "ATEG_10304",
+            "ATEG_10305",
+            "ATEG_10306",
+            "ATEG_10307"
+           ],
+           "start": 0,
+           "end": 0
+          },
+          {
+           "hits": 2,
+           "core_gene_hits": 1,
+           "blast_score": 1803.0,
+           "synteny_score": 2,
+           "core_bonus": 3,
+           "similarity": 33,
+           "pairings": [
+            [
+             "input|c1|39537-43356|-|AFUA_6G09610|putative",
+             0,
+             {
+              "name": "ATEG_10305",
+              "genecluster": "BGC0002272.2_c1",
+              "start": 8188,
+              "end": 15255,
+              "strand": "-",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 63,
+              "blastscore": 1549,
+              "perc_coverage": 113.65638766519824,
+              "evalue": 0.0,
+              "locus_tag": "EAU29302.1",
+              "full_name": "BGC0002272.2_ATEG_10305"
+             }
+            ],
+            [
+             "input|c1|43396-44096|+|AFUA_6G09620|uncharacterized",
+             1,
+             {
+              "name": "ATEG_10304",
+              "genecluster": "BGC0002272.2_c1",
+              "start": 5797,
+              "end": 7323,
+              "strand": "+",
+              "annotation": "predicted_protein",
+              "perc_ident": 83,
+              "blastscore": 254,
+              "perc_coverage": 70.44334975369459,
+              "evalue": 1.85e-82,
+              "locus_tag": "EAU29301.1",
+              "full_name": "BGC0002272.2_ATEG_10304"
+             }
+            ]
+           ]
+          }
+         ],
+         [
+          {
+           "accession": "BGC0001609.4",
+           "cluster_label": "c1",
+           "proteins": [
+            "EHK21998.1",
+            "EHK21999.1",
+            "EHK22000.1",
+            "EHK22001.1",
+            "EHK22002.1",
+            "EHK22003.1",
+            "EHK22004.1",
+            "EHK22005.1"
+           ],
+           "description": "gliovirin",
+           "cluster_type": "NRPS:Type I",
+           "tags": [
+            "TRIVIDRAFT_216154",
+            "TRIVIDRAFT_91346",
+            "TRIVIDRAFT_216157",
+            "TRIVIDRAFT_53497",
+            "TRIVIDRAFT_151379",
+            "TRIVIDRAFT_91355",
+            "TRIVIDRAFT_216161",
+            "TRIVIDRAFT_78708"
+           ],
+           "start": 0,
+           "end": 0
+          },
+          {
+           "hits": 7,
+           "core_gene_hits": 0,
+           "blast_score": 2807.0,
+           "synteny_score": 0,
+           "core_bonus": 0,
+           "similarity": 87,
+           "pairings": [
+            [
+             "input|c1|49174-50602|-|AFUA_6G09640|aminotransferase",
+             2,
+             {
+              "name": "TRIVIDRAFT_53497",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 8720,
+              "end": 10228,
+              "strand": "+",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 52,
+              "blastscore": 425,
+              "perc_coverage": 97.24137931034483,
+              "evalue": 1.46e-146,
+              "locus_tag": "EHK22001.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_53497"
+             }
+            ],
+            [
+             "input|c1|59726-61379|+|AFUA_6G09670|cytochrome",
+             4,
+             {
+              "name": "TRIVIDRAFT_216161",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 18245,
+              "end": 20187,
+              "strand": "-",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 48,
+              "blastscore": 429,
+              "perc_coverage": 98.48812095032397,
+              "evalue": 1.25e-146,
+              "locus_tag": "EHK22004.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_216161"
+             }
+            ],
+            [
+             "input|c1|61662-63014|-|AFUA_6G09680|O-methyltransferase",
+             5,
+             {
+              "name": "TRIVIDRAFT_216154",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 2100,
+              "end": 3461,
+              "strand": "-",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 56,
+              "blastscore": 467,
+              "perc_coverage": 96.98375870069606,
+              "evalue": 1.29e-163,
+              "locus_tag": "EHK21998.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_216154"
+             }
+            ],
+            [
+             "input|c1|63389-64218|-|AFUA_6G09690|glutathione",
+             6,
+             {
+              "name": "TRIVIDRAFT_216157",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 7360,
+              "end": 8283,
+              "strand": "-",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 68,
+              "blastscore": 307,
+              "perc_coverage": 95.41666666666667,
+              "evalue": 1.51e-106,
+              "locus_tag": "EHK22000.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_216157"
+             }
+            ],
+            [
+             "input|c1|64469-65341|+|AFUA_6G09700|gamma-glutamyl",
+             7,
+             {
+              "name": "TRIVIDRAFT_151379",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 10861,
+              "end": 11666,
+              "strand": "+",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 47,
+              "blastscore": 239,
+              "perc_coverage": 89.74358974358975,
+              "evalue": 8.27e-79,
+              "locus_tag": "EHK22002.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_151379"
+             }
+            ],
+            [
+             "input|c1|67947-68912|-|AFUA_6G09720|N-methyltransferase",
+             9,
+             {
+              "name": "TRIVIDRAFT_91355",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 14373,
+              "end": 15421,
+              "strand": "-",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 58,
+              "blastscore": 342,
+              "perc_coverage": 98.58156028368793,
+              "evalue": 9.39e-119,
+              "locus_tag": "EHK22003.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_91355"
+             }
+            ],
+            [
+             "input|c1|69365-70937|-|AFUA_6G09730|cytochrome",
+             10,
+             {
+              "name": "TRIVIDRAFT_91346",
+              "genecluster": "BGC0001609.4_c1",
+              "start": 3940,
+              "end": 5507,
+              "strand": "+",
+              "annotation": "hypothetical_protein",
+              "perc_ident": 65,
+              "blastscore": 598,
+              "perc_coverage": 93.25396825396825,
+              "evalue": 9.46e-213,
+              "locus_tag": "EHK21999.1",
+              "full_name": "BGC0001609.4_TRIVIDRAFT_91346"
+             }
+            ]
+           ]
+          }
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

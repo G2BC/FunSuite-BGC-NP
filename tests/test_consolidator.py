@@ -96,9 +96,18 @@ class TestParserResilience:
         assert parser.parse(corrupted_dir, "sample1") == []
 
     def test_antismash_valid_mock(self, tmp_path: Path):
+        """A JSON report with no region GenBank beside it.
+
+        The area keys follow antiSMASH 8's own serialisation (0-based inclusive start,
+        exclusive end; protoclusters keyed by index with no gene membership). Without the
+        per-region GenBank there is no core-gene information to report, so the parser
+        reports none rather than inventing any. `tests/fixtures/antismash/` holds the real
+        report this shape was taken from.
+        """
         tool_dir = tmp_path / "antismash_valid"
         tool_dir.mkdir()
         data = {
+            "version": "8.0.4",
             "records": [
                 {
                     "id": "scaffold_1",
@@ -107,12 +116,24 @@ class TestParserResilience:
                             "start": 1000,
                             "end": 25000,
                             "products": ["NRPS"],
-                            "protoclusters": [{"core_genes": ["GENE_01", "GENE_02"]}],
+                            "protoclusters": {
+                                "0": {
+                                    "category": "NRPS",
+                                    "start": 1000,
+                                    "end": 25000,
+                                    "core_start": 8000,
+                                    "core_end": 15000,
+                                    "product": "NRPS",
+                                    "tool": "rule-based-clusters",
+                                }
+                            },
+                            "candidates": [],
+                            "subregions": [],
                         }
                     ],
                     "modules": {},
                 }
-            ]
+            ],
         }
         (tool_dir / "sample_sequence.json").write_text(json.dumps(data), encoding="utf-8")
 
@@ -120,10 +141,11 @@ class TestParserResilience:
         assert parser.can_parse(tool_dir) is True
         results = parser.parse(tool_dir, "sample")
         assert len(results) == 1
-        assert results[0].start == 1000
+        assert results[0].start == 1001
         assert results[0].end == 25000
         assert results[0].raw_class == "NRPS"
-        assert results[0].core_genes == ["GENE_01", "GENE_02"]
+        assert results[0].core_genes == []
+        assert results[0].gbk_path is None
 
     def test_fbgm_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
         parser = FBGMParser()
