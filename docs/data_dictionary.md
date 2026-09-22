@@ -168,6 +168,12 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). |
 | `metadata` | `dict[string, any]` | No | Tool-specific metadata, core gene lists, and blast hits. |
 
+`start` / `end` are always 1-based inclusive, whatever the tool's own convention. antiSMASH
+is the notable conversion: its JSON `areas[].start` and its region GenBank `Orig. start` are
+0-based inclusive and the matching ends are exclusive, so
+`consolidation/parsers/antismash.py` stores `start + 1 .. end`
+(see [`docs/step_01_bgc_mining.md` §2.1](step_01_bgc_mining.md#21-initial-bgc-mining-tools-candidate-cluster-detection)).
+
 ---
 
 ## 7. Step 2 Structure Prediction Entities

@@ -1342,12 +1342,16 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("antismash", reporter=reporter, auto_download=False)
         prepare_antismash(reporter=reporter)
         reporter.complete_initialization()
+        # Single-tool command: run antiSMASH only. Consensus merging across tools is
+        # what `funsuite step1` / `funsuite consolidate` are for, and running it here
+        # would silently pull in MIBiG BLAST and BiG-SCAPE as well.
         discover_bgcs(
             [args.genome_folder],
             output_dir=Path(args.output_dir),
             cpus=args.cpus,
             tools=["antismash"],
             reporter=reporter,
+            consolidate=False,
             annotation_profile=args.annotation_profile,
             fullhmmer=args.fullhmmer,
             clusterblast=args.clusterblast,

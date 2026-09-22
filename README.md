@@ -382,7 +382,7 @@ funsuite mine data/genomes/NC_007194.1 --tools antismash,toucan --output-dir res
 # Skip automatic consensus consolidation
 funsuite mine data/genomes/NC_007194.1 --tools all --no-consolidate
 
-# Or run tools individually (each writes to results/<sample>/<tool>/)
+# Or run tools individually (each writes to results/<sample>/<tool>/ and does not consolidate)
 funsuite antismash data/genomes/NC_007194.1 --output-dir results
 funsuite corefinder results/NC_007194.1 --output-dir results
 funsuite fbgm data/genomes/NC_007194.1 --output-dir results
@@ -712,7 +712,9 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
   - `minimal`: Bare cluster detection only without automated annotation flags.
 - **CLI Options**:
   ```bash
-  # Run antiSMASH with default comprehensive annotation
+  # Run antiSMASH with default comprehensive annotation. This single-tool command runs
+  # antiSMASH only: no consensus merge, and therefore no MIBiG BLAST or BiG-SCAPE either.
+  # Use `funsuite mine` or `funsuite consolidate` for those.
   funsuite antismash data/genomes/NC_007194.1 --output-dir results --cpus 8
 
   # Run with standard profile (faster, full gene/domain/MIBiG annotations, skips general blast)
