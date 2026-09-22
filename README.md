@@ -483,6 +483,7 @@ FunSuite-BGC-NP/
 - **[Step 4 Bioactivity & Properties Profiling](docs/step_04_bioactivity_and_properties.md)**: Physicochemical/ADMET property profiling (MW, LogP, TPSA, QED, Lipinski Rule of 5) and bioactivity propensity estimation across five therapeutic classes.
 - **[Data Dictionary](docs/data_dictionary.md)**: Formal specification of every entity, attribute, data type, and validation constraint in `fungi_bgc_consolidated.json`, Step 2 structure predictions, Step 3 chemical classifications, and Step 4 bioactivity predictions.
 - **[Data Management Plan (DMP)](docs/data_management_plan.md)**: FAIR data stewardship guidelines, directory standards (`data/raw/`, `data/processed/`, `results/`), and data governance policies.
+- **[Remediation task board](docs/remediation/README.md)**: outcome of the 2026-09 tool-integration audit. Several tool integrations described in this README are currently under remediation (see the board's status column before relying on a tool's output); each task is a self-contained file under `docs/remediation/tasks/`.
 
 ### Step 2: Chemical Structure Prediction (Tier A Tractability Gate, MASPR, RAIChU & BGC-MAP)
 

@@ -1,0 +1,87 @@
+# Remediation task board
+
+Source: the tool-integration audit of 2026-09-21/22 (HEAD `1e68edb`). Each task is a self-contained file under `tasks/`; run one task per fresh session and per branch. Update the **Status** column here when a task starts, finishes or blocks (`todo` / `in-progress (branch)` / `done (commit)` / `blocked (why)`).
+
+## Protocol
+
+1. Start a fresh session. Load **only**: `AGENTS.md`/`CLAUDE.md` (auto), the task file under `tasks/`, and the files the card lists. Do **not** read the audit report, its journals, or other task files. If the card says "spec: C1.3", the task file already embeds that paragraph.
+2. Budget: one task = one branch = one commit. A card lists at most ~10 files; if the work grows beyond that, stop, split the remainder into a new card in `docs/remediation/tasks/`, and commit what is done and green.
+3. Rules that apply to every card: never reimplement a wrapped tool's algorithm; a missing binary/package/weight is a loud preflight failure; any value not produced by upstream carries `method: funsuite-heuristic:<name>` (T01) or is `null`; anything marked *unverified* in the card is verified against the named upstream source (fetch it) before it is coded, never guessed; a wrapper that cannot run on this host is marked unverified in its docstring and README.
+4. Every task ends with: its `Verify` commands run and their output reported honestly; docs touched in the card updated; the Conventional-Commits message printed (commit only when asked); the task's checkbox ticked in `docs/remediation/README.md`.
+5. Statuses in `docs/remediation/README.md`: `todo` / `in-progress (branch)` / `done (commit)` / `blocked (why)`.
+
+Dependencies are minimal by design: Phase 1 cards unblock everything; Phase 2 cards (relabel/delete) need only T01; Phase 3 wrappers need T01–T04 and, where noted, T06/T34.
+
+## Standing rules
+
+never reimplement a wrapped tool's core algorithm; a missing binary/package/weight is a loud preflight failure, never a silent fallback; any value not produced by the upstream tool says so in its `method`/provenance field; a wrapper that cannot be exercised on this host is marked **unverified pending an environment where the real tool is present**. Efforts: S < 1 day, M 1–3 days, L 3–7 days, XL > 1 week.
+
+## Decisions (answer before Phase 2/3 tasks that cite them)
+
+1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required.
+2. **Linux-only tools on macOS (T06, T30, T34, T35):** recommendation: containers; wrappers stay "unverified" until run on Linux/HPC.
+3. **comBGC (T14):** recommendation: relabel; do not vendor comBGC.
+4. **Step 3/4 (T10/T11 now; T38–T40 later):** recommendation: ship nulls immediately, wire the real services afterwards.
+5. **Demo data (T07):** recommendation: delete from git now.
+6. **T04 approach:** recommendation: optional extras + `pip: -e .` per env (keeps the `funsuite <tool>` contract intact) rather than rewriting all 12 adapters.
+
+## Recommended order
+
+T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T31 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
+
+## Tasks
+
+| ID | Task | Phase | Effort | Depends on | Spec | Status | File |
+|---|---|---|---|---|---|---|---|
+| T00 | Materialize task files | 0 | S | — | D0 | done (this commit) | [T00-materialize-task-files.md](tasks/T00-materialize-task-files.md) |
+| T01 | Provenance/`method` field in the data contract | 1 | S | — | C0.1 | todo | [T01-provenance-method-field-in-the-data-contract.md](tasks/T01-provenance-method-field-in-the-data-contract.md) |
+| T02 | Preflight gates on real binaries/weights | 1 | M | — | C0.2 | todo | [T02-preflight-gates-on-real-binaries-weights.md](tasks/T02-preflight-gates-on-real-binaries-weights.md) |
+| T03 | Snakemake path executes (kwarg bug, DAG, `conda:`, adapter env) | 1 | M | — | C0.3 | todo | [T03-snakemake-path-executes.md](tasks/T03-snakemake-path-executes.md) |
+| T04 | `funsuite` importable inside per-tool envs (optional extras) | 1 | M | — | C0.3/C0.4 | todo | [T04-funsuite-importable-inside-per-tool-envs.md](tasks/T04-funsuite-importable-inside-per-tool-envs.md) |
+| T05 | One env spec; no runtime pip; delete root `envs/`,`rules/` | 1 | M | T04 | C0.4 | todo | [T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md](tasks/T05-one-env-spec-no-runtime-pip-delete-root-envs-rul.md) |
+| T06 | Container support (`container:` + Apptainer defs) | 1 | M | — | C0.5 | todo | [T06-container-support.md](tasks/T06-container-support.md) |
+| T07 | Retract shipped fabricated outputs; remove data fallbacks | 1 | S | — | C0.6 | todo | [T07-retract-shipped-fabricated-outputs-remove-data-f.md](tasks/T07-retract-shipped-fabricated-outputs-remove-data-f.md) |
+| T10 | Step 3: remove fake ClassyFire/NPClassifier taxonomy | 2 | M | T01 | C1.7/C1.8 | todo | [T10-step-3-remove-fake-classyfire-npclassifier-taxon.md](tasks/T10-step-3-remove-fake-classyfire-npclassifier-taxon.md) |
+| T11 | Step 4: remove fake ADMET/QED/bioactivity values | 2 | M | T01 | C1.9 | todo | [T11-step-4-remove-fake-admet-qed-bioactivity-values.md](tasks/T11-step-4-remove-fake-admet-qed-bioactivity-values.md) |
+| T12 | Delete method aliases (chemont/npclassifier/chemprop) | 2 | S | — | C1.9 | todo | [T12-delete-method-aliases.md](tasks/T12-delete-method-aliases.md) |
+| T13 | MASPR: relabel Stachelhaus matcher, fix constants | 2 | M | T01 | C1.6 | todo | [T13-maspr-relabel-stachelhaus-matcher-fix-constants.md](tasks/T13-maspr-relabel-stachelhaus-matcher-fix-constants.md) |
+| T14 | Consolidation: relabel comBGC → FunSuite consensus | 2 | M | T01 | C1.10(1) | todo | [T14-consolidation-relabel-combgc-funsuite-consensus.md](tasks/T14-consolidation-relabel-combgc-funsuite-consensus.md) |
+| T15 | `genome_io.py`: no fabricated translations; strand/phase bugs | 2 | M | — | C1.10(2) | todo | [T15-genome-io-py-no-fabricated-translations-strand-p.md](tasks/T15-genome-io-py-no-fabricated-translations-strand-p.md) |
+| T16 | `CLASS_MAP` DMATS fix; exact parser lookup | 2 | S | — | C1.10(2) | todo | [T16-class-map-dmats-fix-exact-parser-lookup.md](tasks/T16-class-map-dmats-fix-exact-parser-lookup.md) |
+| T17 | starfish: delete heuristic engine; disable tool until wrapped | 2 | M | T01,T02 | C1.1 | todo | [T17-starfish-delete-heuristic-engine-disable-tool-un.md](tasks/T17-starfish-delete-heuristic-engine-disable-tool-un.md) |
+| T18 | CASSIS+SMIPS: delete heuristics; disable until wrapped | 2 | M | T01,T02 | C1.3/C1.4 | todo | [T18-cassis-smips-delete-heuristics-disable-until-wra.md](tasks/T18-cassis-smips-delete-heuristics-disable-until-wra.md) |
+| T19 | ICSBGC: delete syntenic heuristic; disable boundaries until wrapped | 2 | M | T01,T02 | C1.5 | todo | [T19-icsbgc-delete-syntenic-heuristic-disable-boundar.md](tasks/T19-icsbgc-delete-syntenic-heuristic-disable-boundar.md) |
+| T20 | TOUCAN: delete local models; relabel or disable (decision 1) | 2 | M | T01,T02 | C1.2 | todo | [T20-toucan-delete-local-models-relabel-or-disable.md](tasks/T20-toucan-delete-local-models-relabel-or-disable.md) |
+| T21 | Citations and claims (DOIs, README/About/Help/Discovery, docs) | 2 | M | — | C4.2 | todo | [T21-citations-and-claims.md](tasks/T21-citations-and-claims.md) |
+| T22 | RiPP engine: relabel as hypothesis; fix Pfam IDs/cyclisation | 2 | M | T01 | C3.5 | todo | [T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md](tasks/T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md) |
+| T23 | KnownClusterBlast: relabel invented metrics; wire CLI args | 2 | S | T01 | C3.2 | todo | [T23-knownclusterblast-relabel-invented-metrics-wire.md](tasks/T23-knownclusterblast-relabel-invented-metrics-wire.md) |
+| T30 | starfish wrapper (env/container, preflight, subcommand chain) | 3 | L | T02,T04,T06,T17 | C1.1 | todo | [T30-starfish-wrapper.md](tasks/T30-starfish-wrapper.md) |
+| T31 | starfish parser + real fixture + tests | 3 | M | T30 | C1.1 | todo | [T31-starfish-parser-real-fixture-tests.md](tasks/T31-starfish-parser-real-fixture-tests.md) |
+| T32 | CASSIS env + wrapper (`cassis.pl` per anchor) | 3 | L | T02,T04,T18 | C1.3 | todo | [T32-cassis-env-wrapper.md](tasks/T32-cassis-env-wrapper.md) |
+| T33 | CASSIS parser + real fixture + tests | 3 | M | T32 | C1.3 | todo | [T33-cassis-parser-real-fixture-tests.md](tasks/T33-cassis-parser-real-fixture-tests.md) |
+| T34 | InterProScan integration (container, config key, preflight) | 3 | M | T02,T06 | C2.3 | todo | [T34-interproscan-integration.md](tasks/T34-interproscan-integration.md) |
+| T35 | SMIPS wrapper + parser (`smips.pl` on InterProScan TSV) | 3 | L | T34,T18 | C1.4 | todo | [T35-smips-wrapper-parser.md](tasks/T35-smips-wrapper-parser.md) |
+| T36 | ICSBGC: real CASSIS per anchor + parser | 3 | M | T32,T19 | C1.5 | todo | [T36-icsbgc-real-cassis-per-anchor-parser.md](tasks/T36-icsbgc-real-cassis-per-anchor-parser.md) |
+| T37 | MASPR wrapper (clone, env, FastAPI adapter) + parser | 3 | L | T02,T04,T13 | C1.6 | todo | [T37-maspr-wrapper-parser.md](tasks/T37-maspr-wrapper-parser.md) |
+| T38 | NPClassifier REST adapter | 3 | M | T01,T10 | C1.7 | todo | [T38-npclassifier-rest-adapter.md](tasks/T38-npclassifier-rest-adapter.md) |
+| T39 | ClassyFire REST adapter (+RDKit InChIKey) | 3 | M | T01,T10,T52 | C1.8 | todo | [T39-classyfire-rest-adapter.md](tasks/T39-classyfire-rest-adapter.md) |
+| T40 | ADMET-AI env + adapter + parser | 3 | M | T02,T04,T11 | C1.9 | todo | [T40-admet-ai-env-adapter-parser.md](tasks/T40-admet-ai-env-adapter-parser.md) |
+| T41 | KnownClusterBlast: antiSMASH scoring algorithm + env | 3 | L | T23 | C3.2 | todo | [T41-knownclusterblast-antismash-scoring-algorithm-en.md](tasks/T41-knownclusterblast-antismash-scoring-algorithm-en.md) |
+| T42 | CoreFinder: transformers pin, loud failures, prefetch | 3 | M | T02,T15 | C3.1 | todo | [T42-corefinder-transformers-pin-loud-failures-prefet.md](tasks/T42-corefinder-transformers-pin-loud-failures-prefet.md) |
+| T43 | BGC-MAC/MAP: upstream featurisation, strict load, adapter | 3 | M | T02 | C3.3 | todo | [T43-bgc-mac-map-upstream-featurisation-strict-load-a.md](tasks/T43-bgc-mac-map-upstream-featurisation-strict-load-a.md) |
+| T44 | RAIChU: honest inputs, version pin | 3 | M | T01 | C3.4 | todo | [T44-raichu-honest-inputs-version-pin.md](tasks/T44-raichu-honest-inputs-version-pin.md) |
+| T45 | antiSMASH parser: coordinates, core genes, real fixture | 3 | S | — | C3.6 | todo | [T45-antismash-parser-coordinates-core-genes-real-fix.md](tasks/T45-antismash-parser-coordinates-core-genes-real-fix.md) |
+| T46 | f-BGM hardening | 3 | S | T04 | C3.7 | todo | [T46-f-bgm-hardening.md](tasks/T46-f-bgm-hardening.md) |
+| T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | todo | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
+| T48 | BiG-SCAPE hardening | 3 | M | T04 | C3.7 | todo | [T48-big-scape-hardening.md](tasks/T48-big-scape-hardening.md) |
+| T49 | TOUCAN real wrapper (only if decision 1 = wrap) | 3 | XL | T06,T20 | C1.2 | todo | [T49-toucan-real-wrapper.md](tasks/T49-toucan-real-wrapper.md) |
+| T50 | BiG-SLiCE integration | 3 | M | T02,T04 | C2.1 | todo | [T50-big-slice-integration.md](tasks/T50-big-slice-integration.md) |
+| T51 | CHAMOIS integration | 3 | M | T02,T04 | C2.2 | todo | [T51-chamois-integration.md](tasks/T51-chamois-integration.md) |
+| T52 | RDKit as a declared dependency | 3 | S | — | C2.4 | todo | [T52-rdkit-as-a-declared-dependency.md](tasks/T52-rdkit-as-a-declared-dependency.md) |
+| T53 | Chemprop / Riedling / Deep-PK (optional; else delete names) | 3 | M | T11 | C2.5 | todo | [T53-chemprop-riedling-deep-pk.md](tasks/T53-chemprop-riedling-deep-pk.md) |
+| T60 | Test infrastructure: conftest, markers, samples.tsv, CI | 4 | M | — | C4.1 | todo | [T60-test-infrastructure-conftest-markers-samples-tsv.md](tasks/T60-test-infrastructure-conftest-markers-samples-tsv.md) |
+| T61 | Web server security | 4 | S | — | C4.3 | todo | [T61-web-server-security.md](tasks/T61-web-server-security.md) |
+| T62 | Config single-source, asset-root helper, threads, timeouts | 4 | M | — | C4.4 | todo | [T62-config-single-source-asset-root-helper-threads-t.md](tasks/T62-config-single-source-asset-root-helper-threads-t.md) |
+| T63 | ruff cleanup + dead code deletion | 4 | S | T05 | C4.4 | todo | [T63-ruff-cleanup-dead-code-deletion.md](tasks/T63-ruff-cleanup-dead-code-deletion.md) |
+| T64 | Web: real GCF distances, novelty threshold, dead fields | 4 | S | T07 | C4.4 | todo | [T64-web-real-gcf-distances-novelty-threshold-dead-fi.md](tasks/T64-web-real-gcf-distances-novelty-threshold-dead-fi.md) |
+| T65 | Licensing: LICENSE/NOTICE, data attribution | 4 | S | — | C4.5 | todo | [T65-licensing-license-notice-data-attribution.md](tasks/T65-licensing-license-notice-data-attribution.md) |
