@@ -1,10 +1,12 @@
 """Unit and integration tests for Step 1 BGC Consolidator and comBGC Consensus Engine.
 
 Tests:
-1. Parser Resilience: Mocked, empty (0-byte), corrupted, and truncated inputs across all 9 tools.
+1. Parser Resilience: Mocked, empty (0-byte), corrupted, and truncated inputs across all 9 tools;
+   exact-name parser lookup (`find_parser_for_tool`).
 2. comBGC Sweeping Window Logic: Overlapping, nested, disjoint, adjacent, and identical interval scenarios.
 3. Boundary Span Calculation: Verified max_start = min(starts) and max_end = max(ends).
-4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification.
+4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
+   including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
 5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold.
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
 """
@@ -31,10 +33,14 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.consolidation.ontology import (
+    CANONICAL_CLASSES,
+    CLASS_MAP,
     calculate_interval_overlap,
+    standardize_product_class,
     synthesize_consensus_class,
 )
 from funsuite_bgc_np.consolidation.parsers import (
+    ALL_PARSERS,
     AntiSMASHParser,
     CASSISParser,
     CoreFinderParser,
@@ -46,6 +52,7 @@ from funsuite_bgc_np.consolidation.parsers import (
     SMIPSParser,
     StarfishParser,
     TOUCANParser,
+    find_parser_for_tool,
 )
 
 
@@ -191,6 +198,44 @@ class TestParserResilience:
         parser = ICSBGCParser()
         assert parser.parse(empty_dir, "sample1") == []
         assert parser.parse(corrupted_dir, "sample1") == []
+
+
+class TestParserLookup:
+    """`find_parser_for_tool` resolves registered names exactly and never by substring."""
+
+    @pytest.mark.parametrize("parser_cls", ALL_PARSERS, ids=lambda c: c.tool_name)
+    def test_registered_name_resolves_to_its_own_parser(self, parser_cls):
+        assert type(find_parser_for_tool(parser_cls.tool_name)) is parser_cls
+
+    @pytest.mark.parametrize(
+        "alias,expected",
+        [
+            ("antismash8", AntiSMASHParser),
+            ("ANTISMASH-8", AntiSMASHParser),
+            ("f-BGM", FBGMParser),
+            ("F_BGM", FBGMParser),
+            ("fbgm", FBGMParser),
+            (" Starfish ", StarfishParser),
+            ("core_finder", CoreFinderParser),
+        ],
+    )
+    def test_lookup_ignores_case_separators_and_whitespace(self, alias, expected):
+        assert type(find_parser_for_tool(alias)) is expected
+
+    @pytest.mark.parametrize(
+        "name",
+        ["antismash", "smash", "star", "fish", "starfish2", "BGM", "core", "", "   ", "combgc"],
+    )
+    def test_partial_or_unknown_names_raise(self, name):
+        with pytest.raises(KeyError, match="Unknown Step 1 tool"):
+            find_parser_for_tool(name)
+
+    def test_unknown_name_error_lists_registered_tools(self):
+        with pytest.raises(KeyError) as excinfo:
+            find_parser_for_tool("no-such-tool")
+        message = str(excinfo.value)
+        for parser_cls in ALL_PARSERS:
+            assert parser_cls.tool_name in message
 
 
 # =============================================================================
@@ -374,6 +419,44 @@ class TestConsensusTierAndClass:
         assert synthesize_consensus_class(["Terpene", "terpene"]) == "Terpene"
         assert synthesize_consensus_class(["Isocyanide", "ICS"]) == "Isocyanide"
         assert synthesize_consensus_class([]) == "Other"
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            # DMATS-type prenyltransferases are indole-alkaloid core enzymes, not terpene ones
+            ("DMATS", "Alkaloid"),
+            ("dmats", "Alkaloid"),
+            ("Prenyltransferase", "Alkaloid"),
+            ("prenyltransferase", "Alkaloid"),
+            ("indole", "Alkaloid"),
+            ("DMATS-like", "Alkaloid"),  # substring fallback
+            # terpene-side prenyl enzymes stay Terpene
+            ("ppps", "Terpene"),
+            ("tc (ubia)", "Terpene"),
+            ("TC (Tri5)", "Terpene"),
+            ("polyprenyl synthase", "Terpene"),  # substring fallback
+            # Starfish element labels are mobilome, not a biosynthetic class
+            ("starship", "Other"),
+            ("Starship cargo", "Other"),
+            ("starship-cargo", "Other"),
+            ("starship_cargo", "Other"),
+            ("starship-unclassified", "Other"),
+            ("Starship Unclassified", "Other"),
+            (None, "Other"),
+            ("", "Other"),
+        ],
+    )
+    def test_class_map_vocabulary(self, raw, expected):
+        assert standardize_product_class(raw) == expected
+
+    def test_class_map_values_are_canonical(self):
+        assert set(CLASS_MAP.values()) <= set(CANONICAL_CLASSES)
+        assert CLASS_MAP["dmats"] == CLASS_MAP["prenyltransferase"] == "Alkaloid"
+        assert all(v == "Other" for k, v in CLASS_MAP.items() if k.startswith("starship"))
+
+    def test_class_synthesis_dmats_is_alkaloid(self):
+        assert synthesize_consensus_class(["DMATS", "indole"]) == "Alkaloid"
+        assert synthesize_consensus_class(["DMATS", "Terpene", "Terpene"]) == "Terpene"
 
 
 # =============================================================================

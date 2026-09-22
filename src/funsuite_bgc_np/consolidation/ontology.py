@@ -17,7 +17,10 @@ CANONICAL_CLASSES = (
     "Other",
 )
 
-# Rule-based ontology translation mapping
+# Rule-based ontology translation mapping.
+# Keys are raw tool labels after `standardize_product_class` normalisation (lower-case,
+# runs of whitespace/underscores collapsed to one space). Every value is one of
+# CANONICAL_CLASSES. The vocabulary is documented in docs/data_dictionary.md §10.C.
 CLASS_MAP = {
     # PKS variants
     "pks": "PKS",
@@ -51,8 +54,6 @@ CLASS_MAP = {
     "tc (ubia)": "Terpene",
     "tc (tri5)": "Terpene",
     "ppps": "Terpene",
-    "dmats": "Terpene",
-    "prenyltransferase": "Terpene",
     "diterpene": "Terpene",
     "sesquiterpene": "Terpene",
     "monoterpene": "Terpene",
@@ -80,14 +81,23 @@ CLASS_MAP = {
     "saccharide": "Saccharide",
     "oligosaccharide": "Saccharide",
     "aminoglycoside": "Saccharide",
-    # Alkaloid
+    # Alkaloid. DMATS-type (dimethylallyltryptophan synthase) aromatic prenyltransferases
+    # are the core enzymes of fungal indole alkaloid clusters (SMIPS/CASSIS "DMATS",
+    # antiSMASH fungal "indole"); they are not terpene enzymes. Terpene-side prenyl
+    # enzymes keep their own keys above ("ppps", "tc (ubia)").
     "alkaloid": "Alkaloid",
     "indole": "Alkaloid",
+    "dmats": "Alkaloid",
+    "prenyltransferase": "Alkaloid",
     # Other
     "other": "Other",
     "unclassified": "Other",
     "biosynthetic-tailoring": "Other",
     "putative": "Other",
+    # Starship labels come from Starfish and describe a mobile genetic element (or its
+    # cargo), not a biosynthetic pathway. They are listed explicitly so they resolve
+    # deterministically to "Other" instead of falling through the substring rules;
+    # the mobilome relationship is carried by MobilomeContext, not by the class.
     "starship": "Other",
     "starship-unclassified": "Other",
     "starship unclassified": "Other",
@@ -117,7 +127,7 @@ def standardize_product_class(raw_class: str | None) -> str:
         return "PKS"
     if has_nrps:
         return "NRPS"
-    if any(t in cleaned for t in ("terpene", "dmats", "prenyl", "ubia", "tri5")):
+    if any(t in cleaned for t in ("terpene", "ubia", "tri5", "polyprenyl")):
         return "Terpene"
     if "ripp" in cleaned or "peptide" in cleaned:
         return "RiPP"
@@ -125,7 +135,7 @@ def standardize_product_class(raw_class: str | None) -> str:
         return "Isocyanide"
     if "saccharide" in cleaned or "sugar" in cleaned:
         return "Saccharide"
-    if "alkaloid" in cleaned or "indole" in cleaned:
+    if any(t in cleaned for t in ("alkaloid", "indole", "dmats", "prenyl")):
         return "Alkaloid"
 
     return "Other"

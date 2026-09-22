@@ -54,7 +54,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | :--- | :--- | :--- | :--- |
 | `consolidated_id` | `string` | Yes | Canonical cluster ID formatted as `BGC_{idx:03d}_{scaffold}`. |
 | `scaffold` | `string` | Yes | Contig, scaffold, or chromosome identifier where the BGC is located. |
-| `consensus_class` | `string` | Yes | Resolved secondary metabolite product class (e.g., `PKS`, `NRPS`, `Hybrid PKS-NRPS`, `Terpene`). |
+| `consensus_class` | `string` | Yes | Resolved secondary metabolite product class. Always one of the nine canonical classes (`PKS`, `NRPS`, `Hybrid PKS-NRPS`, `Terpene`, `RiPP`, `Isocyanide`, `Saccharide`, `Alkaloid`, `Other`); raw tool labels are mapped as described in §10.C. |
 | `consensus_tier` | `string` | Yes | Confidence tier assigned based on tool ensemble agreement (`High`, `Medium`, `Low`). |
 | `max_start` | `integer` | Yes | Earliest 1-based genomic start coordinate across all agreeing tools ($\min_{t} start_t$). |
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
@@ -387,6 +387,27 @@ Confidence tiers reflect agreement across independent computational methodologie
 - **High Tier ($\ge 4$ tools)**: Supported by 4 or more distinct mining tools. High confidence for wet-lab validation.
 - **Medium Tier ($2 - 3$ tools)**: Supported by 2 or 3 distinct mining tools.
 - **Low Tier ($1$ tool)**: Novel or specialized cluster detected by a single standalone tool (e.g. Starfish-only mobilome cargo, CASSIS-only co-regulated island). Preserved under Zero Data Loss.
+
+### C. Product Class Vocabulary (`consensus_class`, `ToolEvidence.standardized_class`)
+Every class field in the contract holds one of nine canonical classes. Raw tool labels are lower-cased, runs of whitespace/underscores are collapsed to one space, and the result is looked up in `CLASS_MAP` (`src/funsuite_bgc_np/consolidation/ontology.py`, `standardize_product_class`). Labels absent from the map fall through to substring rules; anything still unresolved, empty or `null` is `Other`.
+
+| Canonical class | Raw labels in `CLASS_MAP` (case-insensitive) | Substring fallback |
+| :--- | :--- | :--- |
+| `PKS` | `pks`, `t1pks`, `t2pks`, `t3pks`, `hr-pks`, `nr-pks`, `pr-pks`, `pks-like`, `polyketide`, `transat-pks`, `otherks`, `iterative-pks`, `mod_ks`, `ene_ks` | contains `pks` or `polyketide` and no NRPS token |
+| `NRPS` | `nrps`, `nrps-like`, `nrp` | contains `nrps` or `nrp` and no PKS token |
+| `Hybrid PKS-NRPS` | `t1pks,nrps`, `t1pks-nrps`, `pks-nrps`, `nrps-pks`, `hybrid`, `pks/nrps` | contains both a PKS and an NRPS token |
+| `Terpene` | `terpene`, `tc`, `tc (ubia)`, `tc (tri5)`, `ppps`, `diterpene`, `sesquiterpene`, `monoterpene`, `triterpene` | contains `terpene`, `ubia`, `tri5` or `polyprenyl` |
+| `RiPP` | `ripp`, `ripps`, `fungal-ripp`, `fungal-ripp-like`, `dikaritin`, `borosin`, `amatoxin`, `phallotoxin`, `ustiloxin`, `lanthipeptide`, `thiopeptide`, `lassopeptide`, `proteusin`, `cyanobactin` | contains `ripp` or `peptide` |
+| `Isocyanide` | `isocyanide`, `pf05141`, `dit1_pvca` | contains `isocyanide` or `pf05141` |
+| `Saccharide` | `saccharide`, `oligosaccharide`, `aminoglycoside` | contains `saccharide` or `sugar` |
+| `Alkaloid` | `alkaloid`, `indole`, `dmats`, `prenyltransferase` | contains `alkaloid`, `indole`, `dmats` or `prenyl` |
+| `Other` | `other`, `unclassified`, `biosynthetic-tailoring`, `putative`, `starship`, `starship-unclassified`, `starship unclassified`, `starship-cargo`, `starship cargo` | everything else, empty string, `null` |
+
+The substring rules are evaluated in this order: Hybrid PKS-NRPS, PKS, NRPS, Terpene, RiPP, Isocyanide, Saccharide, Alkaloid. Compound labels that are not in the table therefore resolve by their strongest token, e.g. CASSIS `DMATS-PKS hybrid` → `PKS` and `DMATS-NRPS-PKS hybrid` → `Hybrid PKS-NRPS`.
+
+Notes on two deliberate choices:
+- **`dmats` / `prenyltransferase` → `Alkaloid`.** DMATS-type (dimethylallyltryptophan synthase) aromatic prenyltransferases are the signature core enzymes of fungal indole alkaloid clusters (ergot alkaloids, prenylated indole diketopiperazines); SMIPS and CASSIS emit them as the `DMATS` anchor class and antiSMASH's fungal `indole` rule is triggered by the same DMAT / indole-prenyltransferase profiles. Earlier releases mapped both labels to `Terpene`, which was wrong. The terpene-side prenyl enzymes, polyprenyl pyrophosphate synthases (`ppps`) and UbiA-type cyclases (`tc (ubia)`), stay under `Terpene`.
+- **`starship*` → `Other`.** Starship labels come from Starfish and describe a giant mobile genetic element or its cargo, not a biosynthetic pathway. They are listed explicitly so that they resolve deterministically instead of drifting through the substring rules; the mobilome relationship itself is carried by `MobilomeContext` (§4), never by the class.
 
 ---
 
