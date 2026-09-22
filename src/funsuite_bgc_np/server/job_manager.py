@@ -29,10 +29,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
     # Step 3
     {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "step": 3, "stageName": "Step 3: Chemical Classification"},
-    # Step 4
-    {"id": "admet", "name": "ADMET-AI Suite", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
-    {"id": "deeppk", "name": "Deep-PK GNN", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
-    {"id": "riedling", "name": "Riedling et al. Fungal Model", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
+    # Step 4: the only tool that runs is PIKAChU (molecular weight from the predicted SMILES).
+    # No ADMET-AI / Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
+    {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
 ]
 
 

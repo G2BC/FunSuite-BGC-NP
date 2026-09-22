@@ -186,14 +186,26 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       }
     }
 
-    // Step 4 bioactivity & ADMET validation
+    // Step 4 bioactivity & properties validation
     const bgcsWithBio = data.bgcs.filter((b) => b.bioactivity_properties);
     assert.ok(bgcsWithBio.length > 0, 'Must have clusters with Step 4 bioactivity_properties');
 
+    const STEP4_PHYSCHEM_FIELDS = ['logp', 'tpsa', 'hbd', 'hba', 'rotatable_bonds', 'qed', 'lipinski_violations'];
+    const STEP4_SCORE_FIELDS = [
+      'antibacterial_score',
+      'antifungal_score',
+      'cytotoxic_anticancer_score',
+      'antiviral_score',
+      'immunosuppressive_score',
+    ];
+
     for (const b of bgcsWithBio) {
       const bp = b.bioactivity_properties;
-      assert.strictEqual(typeof bp.lipinski_violations, 'number');
-      assert.ok(bp.lipinski_violations >= 0 && bp.lipinski_violations <= 4);
+      // lipinski_violations is nullable since T11 (null = not computed).
+      if (bp.lipinski_violations !== null && bp.lipinski_violations !== undefined) {
+        assert.strictEqual(typeof bp.lipinski_violations, 'number');
+        assert.ok(bp.lipinski_violations >= 0 && bp.lipinski_violations <= 4);
+      }
 
       if (bp.molecular_weight !== null && bp.molecular_weight !== undefined) {
         assert.ok(bp.molecular_weight > 0, 'Molecular weight must be > 0');
@@ -205,6 +217,25 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
       if (bp.antibacterial_score !== null && bp.antibacterial_score !== undefined) {
         assert.ok(bp.antibacterial_score >= 0 && bp.antibacterial_score <= 1.0);
+      }
+
+      // A value declared not_computed must be null (no fabricated physchem/ADMET/bioactivity output).
+      const provenance = bp.metadata && bp.metadata.provenance ? bp.metadata.provenance : {};
+      for (const key of STEP4_PHYSCHEM_FIELDS) {
+        if (provenance[key] === 'not_computed') {
+          assert.ok(bp[key] === null || bp[key] === undefined, `${bp.bgc_id}.${key} must be null when not_computed`);
+        }
+      }
+      if (provenance.molecular_weight === 'not_computed') {
+        assert.ok(bp.molecular_weight === null || bp.molecular_weight === undefined, `${bp.bgc_id}.molecular_weight must be null when not_computed`);
+      }
+      if (provenance.bioactivity_scores === 'not_computed') {
+        for (const key of STEP4_SCORE_FIELDS) {
+          assert.ok(bp[key] === null || bp[key] === undefined, `${bp.bgc_id}.${key} must be null when bioactivity_scores is not_computed`);
+        }
+      }
+      if (provenance.predicted_targets === 'not_computed') {
+        assert.ok(!bp.predicted_targets || bp.predicted_targets.length === 0, `${bp.bgc_id}.predicted_targets must be empty when not_computed`);
       }
     }
   });

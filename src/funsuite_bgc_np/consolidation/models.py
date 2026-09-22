@@ -267,7 +267,15 @@ class Step3ClassificationReport(BaseModel):
 
 
 class BioactivityProperties(BaseModel):
-    """Step 4: Bioactivity propensity and physicochemical/ADMET properties."""
+    """Step 4 record for one BGC.
+
+    Since T11 the only value Step 4 fills is ``molecular_weight`` (PIKAChU, average
+    mass from the predicted SMILES, ``method`` = ``upstream:pikachu-chem@<version>``).
+    Every other physicochemical field, the five bioactivity scores and
+    ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
+    ``metadata["provenance"]`` until a real predictor (ADMET-AI, T40) is wired. The
+    keys are kept so older outputs still load and the frontend contract is stable.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -281,7 +289,7 @@ class BioactivityProperties(BaseModel):
     hba: int | None = None
     rotatable_bonds: int | None = None
     qed: float | None = None
-    lipinski_violations: int = 0
+    lipinski_violations: int | None = None
     # Bioactivity propensity scores
     antibacterial_score: float | None = None
     antifungal_score: float | None = None

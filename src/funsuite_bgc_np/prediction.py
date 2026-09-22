@@ -1,4 +1,10 @@
-"""Step 4: Chemical Bioactivity & Properties prediction utilities."""
+"""Step 4: Bioactivity & Properties prediction entry point for library users.
+
+Thin wrapper around :class:`Step4BioactivityPropertiesPredictor`. Step 4 only reads
+the JSON reports of Steps 1-3 (or a sample results directory containing them); there
+is no "feature file" mode, so any other input raises instead of writing a placeholder
+table (T11).
+"""
 
 from __future__ import annotations
 
@@ -11,22 +17,21 @@ def predict_bioactivity(
     input_file: str | Path,
     output_path: str | Path = "results/predictions/predictions.tsv",
 ) -> Path:
-    """Step 4: Generate bioactivity & property predictions for a BGC sample or feature file."""
-    source = Path(input_file)
-    target = Path(output_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Run Step 4 on a sample directory or step JSON report and return the TSV path.
 
+    Raises ``FileNotFoundError`` when ``input_file`` does not exist and ``ValueError``
+    when it is neither a directory nor a ``.json`` report.
+    """
+    source = Path(input_file)
     if not source.exists():
         raise FileNotFoundError(f"Input file not found: {source}")
+    if not (source.is_dir() or source.suffix == ".json"):
+        raise ValueError(
+            "Step 4 expects a sample results directory or a step1/step2/step3 JSON report "
+            f"(no feature-file mode exists), got: {source}"
+        )
 
-    predictor = Step4BioactivityPropertiesPredictor()
-    if source.is_dir() or source.suffix == ".json":
-        report = predictor.process_sample(input_path=source, output_tsv=target)
-        return target
-
-    # Fallback for single feature file
-    target.write_text(
-        f"cluster_id\tactivity_score\tpriority\n{source.stem}\t0.00\tlow\n",
-        encoding="utf-8",
-    )
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    Step4BioactivityPropertiesPredictor().process_sample(input_path=source, output_tsv=target)
     return target

@@ -183,6 +183,11 @@ export interface ChemicalClassification {
   metadata?: JsonObject;
 }
 
+// Step 4 record. Since T11 the only value the pipeline fills is `molecular_weight`
+// (PIKAChU average mass of the predicted SMILES, `method` = `upstream:pikachu-chem@<version>`).
+// Every other physicochemical field, the five `*_score` fields and `predicted_targets` are
+// null / empty and declared `not_computed` in `metadata.provenance` until a real predictor
+// (ADMET-AI, T40) is wired. Consumers must render an empty state for them, never a 0.
 export interface BioactivityProperties {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
@@ -193,7 +198,7 @@ export interface BioactivityProperties {
   hba?: number | null;
   rotatable_bonds?: number | null;
   qed?: number | null;
-  lipinski_violations: number;
+  lipinski_violations?: number | null;
   antibacterial_score?: number | null;
   antifungal_score?: number | null;
   cytotoxic_anticancer_score?: number | null;

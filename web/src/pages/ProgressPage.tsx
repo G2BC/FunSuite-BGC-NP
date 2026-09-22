@@ -167,30 +167,15 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'classification/chemical_classification.tsv',
   },
 
-  // STEP 4
+  // STEP 4: only PIKAChU runs (molecular weight from the predicted SMILES). No ADMET-AI,
+  // Deep-PK or Riedling predictor is wired, so no card may claim they ran (T11).
   {
-    id: 'admet',
-    name: 'ADMET-AI Suite',
+    id: 'pikachu',
+    name: 'PIKAChU (molecular weight from SMILES)',
     step: 4,
     stageName: 'Step 4: Bioactivity & Properties',
     status: 'pending',
-    outputArtifact: 'bioactivity/admet_properties.json',
-  },
-  {
-    id: 'deeppk',
-    name: 'Deep-PK GNN',
-    step: 4,
-    stageName: 'Step 4: Bioactivity & Properties',
-    status: 'pending',
-    outputArtifact: 'bioactivity/deeppk_predictions.tsv',
-  },
-  {
-    id: 'riedling',
-    name: 'Riedling et al. Fungal Model',
-    step: 4,
-    stageName: 'Step 4: Bioactivity & Properties',
-    status: 'pending',
-    outputArtifact: 'bioactivity/step4_bioactivity.json',
+    outputArtifact: 'bioactivity/step4_bioactivity.tsv',
   },
 ];
 
@@ -393,9 +378,9 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     },
     {
       step: 4,
-      title: 'Bioactivity & ADMET',
+      title: 'Bioactivity & Properties',
       badge: 'Step 4',
-      tools: 'ADMET-AI Suite, Deep-PK Clearance & Cytotoxicity, Riedling Fungal Bioactivity Radar',
+      tools: 'PIKAChU molecular weight from predicted SMILES (no ADMET or bioactivity predictor is wired)',
       color: 'amber',
     },
   ];
@@ -441,7 +426,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             {/* Content Box */}
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300">
               <p className="leading-relaxed">
-                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and ADMET pharmacokinetic profiles scored.
+                All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
               </p>
               <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -572,7 +557,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 All 4 Pipeline Steps Completed Successfully!
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">
-                Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and ADMET bioactivity radars.
+                Consolidated dataset generated with 2D RAIChU chemical structures, BGC-MAC biosynthetic class predictions, and PIKAChU molecular weights.
               </p>
             </div>
           </div>

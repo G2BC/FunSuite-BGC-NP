@@ -1,10 +1,31 @@
-"""Step 4: Bioactivity and Properties — Functional Bioactivity Scoring & Physicochemical Profiling.
+"""Step 4: Bioactivity and Properties.
 
-This module implements Step 4 of the FunSuite-BGC-NP pipeline.
-It ingests predicted natural product structures and classifications from Step 2 and Step 3,
-calculates key physicochemical/ADMET properties (MW, LogP, TPSA, QED, Lipinski violations),
-and predicts bioactivity propensity scores across therapeutic classes (antibacterial,
-antifungal, cytotoxic/anticancer, antiviral, immunosuppressive).
+What this step computes today
+-----------------------------
+* ``molecular_weight`` for every BGC that carries a predicted SMILES (RAIChU, Step 2).
+  The SMILES is parsed with PIKAChU (``pikachu.general.read_smiles``, explicit
+  hydrogens) and the average molecular mass is the sum of PIKAChU's
+  ``element_to_amu`` table over the parsed atoms. PIKAChU 1.x has no dedicated
+  mass function, so this summation is the only PIKAChU-derived descriptor and it is
+  labelled ``upstream:pikachu-chem@<version>``. It is an average mass, not a
+  monoisotopic ("exact") mass.
+
+What this step does NOT compute (``null``, provenance ``not_computed``)
+--------------------------------------------------------------------
+* ``logp``, ``tpsa``, ``hbd``, ``hba``, ``rotatable_bonds``, ``qed`` and
+  ``lipinski_violations``: no library implementing these descriptors (RDKit,
+  ADMET-AI) is wired. The hand-written approximations that used to fill them,
+  together with the ``MonomerFallback`` and ``ClassFallback`` guesses, were removed
+  (T11) because they were not produced by any upstream tool.
+* The five bioactivity propensity scores and ``predicted_targets``: no bioactivity
+  predictor is wired. The former per-class constants were removed (T11).
+
+ADMET-AI (Swanson et al. 2024, Bioinformatics, doi:10.1093/bioinformatics/btae416)
+is the planned upstream source for the physicochemical and ADMET columns (T40).
+
+A missing ``pikachu-chem`` package is a loud failure (``PikachuUnavailableError``),
+never a silent empty result; ``funsuite setup`` installs it and the Step 4 pre-flight
+verifies it before any work starts.
 """
 
 from __future__ import annotations
@@ -13,149 +34,98 @@ import csv
 import json
 import logging
 from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any
 
 from .consolidation.models import (
+    METHOD_NOT_COMPUTED,
     BioactivityProperties,
     Step4BioactivityReport,
+    upstream_method,
 )
 
 logger = logging.getLogger("funsuite.step4")
 
-# Standard amino acid molecular weights (minus water 18.015 for condensation)
-AMINO_ACID_MW = {
-    "Ala": 71.08, "Arg": 156.20, "Asn": 114.11, "Asp": 115.09, "Cys": 103.14,
-    "Gln": 128.14, "Glu": 129.12, "Gly": 57.05, "His": 137.15, "Ile": 113.17,
-    "Leu": 113.17, "Lys": 128.18, "Met": 131.21, "Phe": 147.18, "Pro": 97.12,
-    "Ser": 87.08, "Thr": 101.11, "Trp": 186.22, "Tyr": 163.18, "Val": 99.14,
-    "Orn": 114.15, "nDodec": 183.31, "3-ohLeu": 129.17, "4clBza": 154.57,
-}
-
-# Polyketide extender unit weights (minus condensation loss)
-PKS_EXTENDER_MW = {
-    "Malonyl-CoA": 42.02,         # -CH2-CO- unit (ketide unit)
-    "Methylmalonyl-CoA": 56.06,   # -CH(CH3)-CO- unit
-    "Methoxymalonyl-CoA": 72.06,  # -CH(OCH3)-CO- unit
-    "Ethylmalonyl-CoA": 70.09,    # -CH(C2H5)-CO- unit
-}
-
+PIKACHU_TOOL = "pikachu-chem"
 
 try:
-    from pikachu.general import read_smiles
-    import pikachu.chem.atom_properties as ap
-    PIKACHU_AVAILABLE = True
-except Exception:
-    PIKACHU_AVAILABLE = False
+    from pikachu.chem.atom_properties import ATOM_PROPERTIES as _PIKACHU_ATOM_PROPERTIES
+    from pikachu.general import read_smiles as _pikachu_read_smiles
+
+    _PIKACHU_IMPORT_ERROR: ImportError | None = None
+except ImportError as exc:  # pragma: no cover - exercised through monkeypatching in tests
+    _PIKACHU_ATOM_PROPERTIES = None
+    _pikachu_read_smiles = None
+    _PIKACHU_IMPORT_ERROR = exc
+
+# Physicochemical fields of ``BioactivityProperties`` that Step 4 never fills (T11).
+NOT_COMPUTED_PHYSCHEM_FIELDS: tuple[str, ...] = (
+    "logp",
+    "tpsa",
+    "hbd",
+    "hba",
+    "rotatable_bonds",
+    "qed",
+    "lipinski_violations",
+)
+
+# Bioactivity propensity fields of ``BioactivityProperties`` that Step 4 never fills (T11).
+BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
+    "antibacterial_score",
+    "antifungal_score",
+    "cytotoxic_anticancer_score",
+    "antiviral_score",
+    "immunosuppressive_score",
+)
 
 
-def calculate_chemoinformatics_properties(smiles: str | None) -> dict[str, Any]:
-    """Calculate exact physicochemical and ADMET properties from a SMILES structure using PIKACHU."""
-    if not smiles or not PIKACHU_AVAILABLE:
-        return {}
+class PikachuUnavailableError(RuntimeError):
+    """Raised when a SMILES must be parsed but ``pikachu-chem`` is not importable."""
 
+
+def pikachu_version() -> str:
+    """Installed ``pikachu-chem`` distribution version, or ``unknown`` when not installed."""
     try:
-        mol = read_smiles(smiles)
-        # 1. Exact Molecular Weight
-        elem_amu = ap.ATOM_PROPERTIES.element_to_amu
-        mw = sum(elem_amu.get(a.type, 12.0) for a in mol.atoms.values())
+        return importlib_metadata.version(PIKACHU_TOOL)
+    except importlib_metadata.PackageNotFoundError:
+        return "unknown"
 
-        # 2. Heavy atom counts
-        heavy_atoms = sum(1 for a in mol.atoms.values() if a.type != "H")
-        n_c = sum(1 for a in mol.atoms.values() if a.type == "C")
-        n_o = sum(1 for a in mol.atoms.values() if a.type == "O")
-        n_n = sum(1 for a in mol.atoms.values() if a.type == "N")
-        n_s = sum(1 for a in mol.atoms.values() if a.type == "S")
-        n_hal = sum(1 for a in mol.atoms.values() if a.type in ("F", "Cl", "Br", "I"))
-        n_arom = sum(1 for a in mol.atoms.values() if getattr(a, "aromatic", False))
 
-        # 3. Hydrogen Bond Donors (HBD) & Acceptors (HBA)
-        hbd = sum(
-            1 for a in mol.atoms.values()
-            if a.type in ("O", "N") and any(n.type == "H" for n in a.neighbours)
+def pikachu_method_label() -> str:
+    """Provenance label for values derived from PIKAChU: ``upstream:pikachu-chem@<version>``."""
+    return upstream_method(PIKACHU_TOOL, pikachu_version())
+
+
+def molecular_weight_from_smiles(smiles: str) -> tuple[float | None, str | None]:
+    """Average molecular mass of ``smiles`` from PIKAChU, as ``(mass, error)``.
+
+    ``mass`` is rounded to two decimals; ``error`` is a human-readable reason when the
+    SMILES could not be parsed or contains an element PIKAChU has no mass for, in
+    which case ``mass`` is ``None``. A missing ``pikachu-chem`` package raises
+    :class:`PikachuUnavailableError` instead of returning an empty result.
+    """
+    if _PIKACHU_IMPORT_ERROR is not None or _pikachu_read_smiles is None or _PIKACHU_ATOM_PROPERTIES is None:
+        raise PikachuUnavailableError(
+            "Step 4 needs the 'pikachu-chem' package to parse predicted SMILES "
+            f"(import failed: {_PIKACHU_IMPORT_ERROR}). Run 'funsuite setup' during installation."
         )
-        hba = sum(1 for a in mol.atoms.values() if a.type in ("O", "N"))
+    try:
+        structure = _pikachu_read_smiles(smiles)
+    except Exception as exc:  # noqa: BLE001 - PIKAChU raises assorted types (KeyError, its own errors)
+        return None, f"PIKAChU could not parse the SMILES: {exc}"
+    if structure is None or not structure.atoms:
+        # PIKAChU is lenient: e.g. "1" parses to a structure without atoms, whose mass would be 0.0.
+        return None, "PIKAChU returned no atoms for the SMILES"
 
-        # 4. Rotatable Bonds (single non-ring bonds between non-H heavy atoms with degree > 1)
-        rotatable_bonds = 0
-        for b in mol.bonds.values():
-            if b.type == "single" and b.atom_1.type != "H" and b.atom_2.type != "H":
-                in_ring = False
-                if hasattr(mol, "cycles") and hasattr(mol.cycles, "all_cycles"):
-                    in_ring = any(
-                        b.atom_1 in c and b.atom_2 in c for c in mol.cycles.all_cycles
-                    )
-                if not in_ring:
-                    deg1 = sum(1 for n in b.atom_1.neighbours if n.type != "H")
-                    deg2 = sum(1 for n in b.atom_2.neighbours if n.type != "H")
-                    if deg1 > 1 and deg2 > 1:
-                        rotatable_bonds += 1
-
-        # 5. Topological Polar Surface Area (TPSA) - Ertl atom-based contributions
-        tpsa = 0.0
-        for a in mol.atoms.values():
-            if a.type == "O":
-                h_count = sum(1 for n in a.neighbours if n.type == "H")
-                has_double = any(b.type == "double" for b in a.bonds)
-                if has_double:
-                    tpsa += 17.07
-                elif h_count > 0:
-                    tpsa += 20.23
-                else:
-                    tpsa += 9.23
-            elif a.type == "N":
-                h_count = sum(1 for n in a.neighbours if n.type == "H")
-                if h_count >= 2:
-                    tpsa += 26.02
-                elif h_count == 1:
-                    tpsa += 29.10
-                else:
-                    tpsa += 12.89
-            elif a.type == "S":
-                h_count = sum(1 for n in a.neighbours if n.type == "H")
-                if h_count > 0:
-                    tpsa += 38.80
-                else:
-                    tpsa += 25.30
-
-        # 6. LogP estimation
-        logp = -0.4 + 0.22 * n_c + 0.08 * n_arom - 0.45 * n_o - 0.35 * n_n + 0.50 * n_hal + 0.25 * n_s
-
-        # 7. Lipinski Rule of 5 violations
-        lipinski_violations = 0
-        if mw > 500.0:
-            lipinski_violations += 1
-        if logp > 5.0:
-            lipinski_violations += 1
-        if hbd > 5:
-            lipinski_violations += 1
-        if hba > 10:
-            lipinski_violations += 1
-
-        # 8. QED heuristic score (0.0 to 1.0)
-        qed_penalty = (
-            max(0.0, (mw - 500.0) / 300.0) * 0.15
-            + max(0.0, (logp - 5.0) / 3.0) * 0.15
-            + max(0.0, (tpsa - 140.0) / 100.0) * 0.15
-            + max(0.0, (rotatable_bonds - 10) / 10.0) * 0.10
-            + lipinski_violations * 0.10
-        )
-        qed = max(0.12, min(0.92, round(0.85 - qed_penalty, 2)))
-
-        return {
-            "molecular_weight": round(mw, 2),
-            "logp": round(logp, 2),
-            "tpsa": round(tpsa, 1),
-            "hbd": hbd,
-            "hba": hba,
-            "rotatable_bonds": rotatable_bonds,
-            "qed": qed,
-            "lipinski_violations": lipinski_violations,
-            "heavy_atoms": heavy_atoms,
-        }
-    except Exception as exc:
-        logger.debug("Failed computing exact chemoinformatics properties for SMILES %s: %s", smiles, exc)
-        return {}
+    element_to_amu = _PIKACHU_ATOM_PROPERTIES.element_to_amu
+    total = 0.0
+    for atom in structure.atoms.values():
+        mass = element_to_amu.get(atom.type)
+        if mass is None:
+            return None, f"element {atom.type!r} has no mass in PIKAChU's element_to_amu table"
+        total += mass
+    return round(total, 2), None
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
@@ -177,7 +147,11 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
 
 
 class Step4BioactivityPropertiesPredictor:
-    """Step 4 orchestrator for functional bioactivity scoring and physicochemical profiling."""
+    """Step 4 orchestrator: PIKAChU molecular weight per predicted SMILES, nothing else.
+
+    Every other ``BioactivityProperties`` field stays ``None`` and is declared
+    ``not_computed`` in ``metadata["provenance"]`` (see the module docstring).
+    """
 
     def __init__(self, logger_instance: logging.Logger | None = None) -> None:
         self.logger = logger_instance or logger
@@ -189,158 +163,43 @@ class Step4BioactivityPropertiesPredictor:
         monomers: list[str] | None = None,
         smiles: str | None = None,
     ) -> BioactivityProperties:
-        """Calculate physicochemical properties and bioactivity propensities for a single BGC."""
-        monomers = monomers or []
-        c_class = consensus_class.upper().strip()
+        """Build the Step 4 record for one BGC.
 
-        # 1. Physicochemical property calculation (exact SMILES via PIKACHU if available)
-        exact_props = calculate_chemoinformatics_properties(smiles) if smiles else {}
+        Only ``molecular_weight`` is ever filled, and only when ``smiles`` is given and
+        PIKAChU parses it. ``consensus_class`` and ``monomers`` are recorded in
+        ``metadata`` for traceability; they no longer drive any value.
+        """
+        monomers = list(monomers or [])
 
-        if exact_props:
-            mw = exact_props["molecular_weight"]
-            logp = exact_props["logp"]
-            tpsa = exact_props["tpsa"]
-            hbd = exact_props["hbd"]
-            hba = exact_props["hba"]
-            rotatable_bonds = exact_props["rotatable_bonds"]
-            qed = exact_props["qed"]
-            lipinski_violations = exact_props["lipinski_violations"]
-            source_engine = "PIKACHU_SMILES"
-        elif monomers:
-            mw = 18.015  # Terminal water/H-OH
-            hbd = 2
-            hba = 2
-            rotatable_bonds = len(monomers) * 2
-            for m in monomers:
-                if m in AMINO_ACID_MW:
-                    mw += AMINO_ACID_MW[m]
-                    hbd += 1
-                    hba += 2
-                elif m in PKS_EXTENDER_MW:
-                    mw += PKS_EXTENDER_MW[m]
-                    hba += 1
-                    hbd += 0
-                else:
-                    mw += 100.0
-                    hbd += 1
-                    hba += 1
-            logp = round(-0.5 + 0.35 * len(monomers), 2)
-            tpsa = round(20.0 + 29.0 * len(monomers), 1)
+        mw: float | None = None
+        mw_error: str | None = None
+        if smiles:
+            mw, mw_error = molecular_weight_from_smiles(smiles)
+            if mw_error:
+                self.logger.warning("%s: molecular weight not computed: %s", bgc_id, mw_error)
 
-            # Drug-likeness: Lipinski violations
-            lipinski_violations = 0
-            if mw > 500.0:
-                lipinski_violations += 1
-            if logp > 5.0:
-                lipinski_violations += 1
-            if hbd > 5:
-                lipinski_violations += 1
-            if hba > 10:
-                lipinski_violations += 1
+        mw_method = pikachu_method_label() if mw is not None else METHOD_NOT_COMPUTED
+        provenance: dict[str, str] = {"molecular_weight": mw_method}
+        provenance.update({field: METHOD_NOT_COMPUTED for field in NOT_COMPUTED_PHYSCHEM_FIELDS})
+        provenance["bioactivity_scores"] = METHOD_NOT_COMPUTED
+        provenance["predicted_targets"] = METHOD_NOT_COMPUTED
 
-            # QED heuristic score (0.0 to 1.0)
-            qed = max(0.10, min(0.95, round(0.85 - 0.15 * lipinski_violations, 2)))
-            source_engine = "MonomerFallback"
-        else:
-            # Fallbacks by class
-            if "TERPENE" in c_class:
-                mw = 350.0
-                logp = 4.2
-                tpsa = 35.0
-                hbd = 1
-                hba = 2
-                rotatable_bonds = 4
-            elif "INDOLE" in c_class:
-                mw = 420.0
-                logp = 3.1
-                tpsa = 65.0
-                hbd = 2
-                hba = 4
-                rotatable_bonds = 3
-            elif "PKS" in c_class:
-                mw = 380.0
-                logp = 2.8
-                tpsa = 85.0
-                hbd = 2
-                hba = 5
-                rotatable_bonds = 6
-            else:
-                mw = 320.0
-                logp = 1.5
-                tpsa = 70.0
-                hbd = 2
-                hba = 4
-                rotatable_bonds = 4
-
-            lipinski_violations = 0
-            if mw > 500.0:
-                lipinski_violations += 1
-            if logp > 5.0:
-                lipinski_violations += 1
-            if hbd > 5:
-                lipinski_violations += 1
-            if hba > 10:
-                lipinski_violations += 1
-
-            qed = max(0.10, min(0.95, round(0.85 - 0.15 * lipinski_violations, 2)))
-            source_engine = "ClassFallback"
-
-        # 2. Bioactivity Propensity Scoring by Natural Product Class
-        antibacterial = 0.30
-        antifungal = 0.30
-        cytotoxic = 0.30
-        antiviral = 0.20
-        immunosuppressive = 0.15
-        targets: list[str] = []
-
-        if "HYBRID" in c_class or ("PKS" in c_class and "NRPS" in c_class):
-            antibacterial = 0.80
-            cytotoxic = 0.85
-            antifungal = 0.75
-            targets.extend(["Bacterial ribosome", "Eukaryotic translation elongation", "Proteasome"])
-        elif "NRPS" in c_class or "PEPTIDE" in c_class or "DIKETOPIPERAZINE" in c_class:
-            antibacterial = 0.85
-            antifungal = 0.70
-            immunosuppressive = 0.65
-            targets.extend(["Bacterial cell wall synthesis", "Cell membrane integrity", "Calcineurin / Cyclophilin"])
-        elif "PKS" in c_class or "POLYKETIDE" in c_class or "MACROLIDE" in c_class:
-            cytotoxic = 0.80
-            antifungal = 0.75
-            antibacterial = 0.60
-            targets.extend(["Polyketide fatty acid synthase", "Fungal membrane", "Mitochondrial respiration"])
-        elif "TERPENE" in c_class or "TERPENOID" in c_class:
-            cytotoxic = 0.75
-            antiviral = 0.65
-            antifungal = 0.55
-            targets.extend(["Membrane fluidic perturbation", "Viral envelope glycoprotein"])
-        elif "INDOLE" in c_class or "ALKALOID" in c_class:
-            cytotoxic = 0.88
-            antifungal = 0.60
-            targets.extend(["Microtubule tubulin polymerization", "Topoisomerase II"])
+        metadata: dict[str, Any] = {
+            "source": "Step4BioactivityPropertiesPredictor",
+            "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}" if mw is not None else None,
+            "consensus_class": consensus_class,
+            "monomer_count": len(monomers),
+            "provenance": provenance,
+        }
+        if mw_error:
+            metadata["molecular_weight_error"] = mw_error
 
         return BioactivityProperties(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
-            molecular_weight=round(mw, 2),
-            logp=logp,
-            tpsa=tpsa,
-            hbd=hbd,
-            hba=hba,
-            rotatable_bonds=rotatable_bonds,
-            qed=qed,
-            lipinski_violations=lipinski_violations,
-            antibacterial_score=antibacterial,
-            antifungal_score=antifungal,
-            cytotoxic_anticancer_score=cytotoxic,
-            antiviral_score=antiviral,
-            immunosuppressive_score=immunosuppressive,
-            predicted_targets=targets,
-            metadata={
-                "source": "Step4BioactivityPropertiesPredictor",
-                "chemoinformatics_engine": source_engine,
-                "consensus_class": consensus_class,
-                "monomer_count": len(monomers),
-            },
+            molecular_weight=mw,
+            method=mw_method,
+            metadata=metadata,
         )
 
     def process_sample(
@@ -452,7 +311,8 @@ class Step4BioactivityPropertiesPredictor:
         else:
             raise ValueError(f"Unrecognized JSON structure in {source_json}")
 
-        raichu_profiled = sum(1 for p in predictions if p.predicted_structure_smiles)
+        with_smiles = sum(1 for p in predictions if p.predicted_structure_smiles)
+        with_mw = sum(1 for p in predictions if p.molecular_weight is not None)
         report = Step4BioactivityReport(
             sample_id=sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
@@ -461,7 +321,12 @@ class Step4BioactivityPropertiesPredictor:
             bioactivity_tsv_path=str(out_tsv),
             metadata={
                 "source_file": str(source_json),
-                "raichu_structures_profiled": raichu_profiled,
+                "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}",
+                "raichu_structures_profiled": with_smiles,
+                "molecular_weights_computed": with_mw,
+                "not_computed": list(NOT_COMPUTED_PHYSCHEM_FIELDS)
+                + list(BIOACTIVITY_SCORE_FIELDS)
+                + ["predicted_targets"],
             },
         )
 
@@ -478,7 +343,7 @@ class Step4BioactivityPropertiesPredictor:
 
     @staticmethod
     def export_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:
-        """Export bioactivity and property predictions into a standardized TSV table."""
+        """Export the Step 4 records as the 16-column TSV; every value Step 4 does not compute is ``N/A``."""
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
             "bgc_id",
@@ -512,7 +377,7 @@ class Step4BioactivityPropertiesPredictor:
                     p.hba if p.hba is not None else "N/A",
                     p.rotatable_bonds if p.rotatable_bonds is not None else "N/A",
                     f"{p.qed:.2f}" if p.qed is not None else "N/A",
-                    p.lipinski_violations,
+                    p.lipinski_violations if p.lipinski_violations is not None else "N/A",
                     f"{p.antibacterial_score:.2f}" if p.antibacterial_score is not None else "N/A",
                     f"{p.antifungal_score:.2f}" if p.antifungal_score is not None else "N/A",
                     f"{p.cytotoxic_anticancer_score:.2f}" if p.cytotoxic_anticancer_score is not None else "N/A",

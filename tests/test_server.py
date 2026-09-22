@@ -77,12 +77,17 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 19
+        assert len(job.tools) == 17
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
         # No ClassyFire / NPClassifier service is wired, so no card may claim they ran.
         assert "classyfire" not in job.tools
         assert "npclassifier" not in job.tools
+        # Step 4 runs PIKAChU only; no ADMET-AI / Deep-PK / Riedling predictor is wired (T11).
+        assert "pikachu" in job.tools
+        assert "admet" not in job.tools
+        assert "deeppk" not in job.tools
+        assert "riedling" not in job.tools
 
         # Start job
         jm.start_job("test-job-01")
