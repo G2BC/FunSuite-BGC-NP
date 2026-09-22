@@ -46,7 +46,7 @@ class JobPipelineReporter(PipelineReporter):
             return "fbgm"
         if "corefinder" in n:
             return "corefinder"
-        if "toucan" in n:
+        if "toucan" in n or "pfamwin" in n:
             return "toucan"
         if "funbgcex" in n:
             return "funbgcex"

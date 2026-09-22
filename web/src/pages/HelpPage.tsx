@@ -64,7 +64,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Starship Mobilome Radar:</strong> Visualizes candidate clusters mobilized by giant mobile elements (Starships) with transposase/tyrosine recombinase Captain genes.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, TOUCAN, funbgcex, and other discovery engines.
+              <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, the Pfam-window classifier (funsuite-pfamwin), funbgcex, and other discovery engines.
             </li>
           </ul>
         </div>
@@ -182,7 +182,7 @@ export const HelpPage: React.FC = () => {
       term: 'FunSuite Consensus Tiers',
       badge: 'High / Medium / Low',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, TOUCAN).',
+      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, the Pfam-window classifier).',
     },
     {
       term: 'Starship Mobile Element',

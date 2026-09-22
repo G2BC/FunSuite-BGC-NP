@@ -53,8 +53,11 @@ fbgm:
   mem_mb: 8000
   time_min: 120
 
+# Pfam-window classifier (FunSuite heuristic `funsuite-pfamwin`; legacy key `toucan`, see
+# docs/remediation/tasks/T69). `funsuite setup` trains the models and records their held-out
+# metrics in ~/.funsuite/toucan/pfamwin_model_card.json.
 toucan:
-  classifier: "randomforest"
+  classifier: "randomforest"  # randomforest | mlp | logit
   threshold: 0.50
   window_length: 7000
   overlap: 0.50

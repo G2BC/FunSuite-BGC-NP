@@ -20,7 +20,7 @@ FunSuite-BGC-NP/
 │       ├── fbgm/             # Raw f-BGM deep learning predictions (putative_BGC.csv)
 │       ├── starfish/         # Raw Starfish mobile element predictions & cargo
 │       ├── corefinder/       # Raw CoreFinder enzyme annotations
-│       ├── toucan/           # Raw TOUCAN ML predictions
+│       ├── toucan/           # Pfam-window classifier loci (funsuite-pfamwin)
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions

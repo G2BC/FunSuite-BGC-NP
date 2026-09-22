@@ -355,7 +355,6 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "joblib": "joblib",
             "pyhmmer": "pyhmmer",
             "Bio": "biopython",
-            "pandas": "pandas",
             "numpy": "numpy",
         }
         _check_packages(status, toucan_modules)
@@ -366,8 +365,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         if not assets_ready:
             status["ready"] = False
             status["errors"].append(
-                f"TOUCAN assets (models/vocab/Pfam HMM) missing in {assets} or package data. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-toucan'."
+                f"Pfam-window classifier (funsuite-pfamwin) assets missing or incomplete in {assets}: "
+                "the models, the model card with held-out metrics and the Pfam subset are built by "
+                "'funsuite setup' or 'funsuite bootstrap-toucan'."
             )
 
     elif name in ("cassis", "smips"):

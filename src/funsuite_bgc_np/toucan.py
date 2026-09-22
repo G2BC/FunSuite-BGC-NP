@@ -1,10 +1,43 @@
-"""Supervised machine learning framework for fungal BGC discovery (TOUCAN).
+"""Pfam-window BGC classifier (``funsuite-pfamwin``): a FunSuite heuristic, not an upstream tool.
 
-Based on TOUCAN (Almeida et al., NAR Genomics and Bioinformatics, 2020, DOI: 10.1093/nargab/lqaa098).
-TOUCAN predicts fungal Biosynthetic Gene Clusters using sliding amino acid windows,
-heterogeneous biological features (Pfam protein domains, k-mers), and supervised classifiers
-(Random Forest, Multilayer Perceptron, Logistic Regression) coupled with successive merge and
-majority vote post-processing heuristics.
+What this module does
+---------------------
+* Scans every CDS translation against the Pfam-A profiles of the model vocabulary with
+  pyhmmer (``hmmsearch``, E-value <= :data:`DEFAULT_EVALUE_THRESHOLD`).
+* Slides overlapping windows (default :data:`DEFAULT_WINDOW_LENGTH` aa, 50 % overlap) over
+  the ordered CDS list of each contig, counts the Pfam accessions found in each window and
+  scores the window with a scikit-learn classifier (random forest, multilayer perceptron or
+  logistic regression).
+* Propagates a positive call to the next ``successive`` windows, averages the window scores
+  per gene ("majority vote") and reports each run of at least ``min_genes`` consecutive
+  positive genes as one locus.
+* Labels every locus, GFF3 line, GenBank ``/tool`` qualifier and summary row with
+  ``method = funsuite-heuristic:pfamwin`` (:data:`PFAMWIN_METHOD`). The consolidation parser
+  (:mod:`funsuite_bgc_np.consolidation.parsers.toucan`) carries the same label into
+  ``fungi_bgc_consolidated.json``.
+
+Where the classifiers come from
+-------------------------------
+No model ships with the package. ``funsuite setup`` / ``funsuite bootstrap-toucan``
+(:func:`bootstrap_toucan`) download the public fungal BGC benchmark corpus ``pos50neg50``
+(:data:`CORPUS_URL`, pinned to commit :data:`CORPUS_COMMIT` and verified against
+:data:`CORPUS_SHA256`; :data:`CORPUS_LICENSE`; :data:`CORPUS_CITATION`), extract the Pfam
+profiles of its accessions from a full ``Pfam-A.hmm`` into ``pfamwin_pfam.hmm``, train the
+three classifiers on the ``train/`` split with fixed seeds (:func:`train_pfamwin_models`) and
+evaluate them on the held-out ``validation/`` split. The vocabulary, the corpus and Pfam
+provenance and the held-out precision / recall / F1 of each classifier are written to
+``pfamwin_model_card.json`` (:data:`MODEL_CARD_NAME`) next to the models. The pre-flight
+(:func:`prepare_toucan`) refuses to run when any of these is missing or incomplete; nothing
+is downloaded or trained at run time.
+
+What this module is not
+-----------------------
+The sliding-window / majority-vote design follows the upstream supervised framework TOUCAN,
+which is **not** wrapped: this engine uses its own features, training and thresholds, so
+nothing it emits is upstream output and it must not be cited as such. Wrapping the upstream
+code is tracked in ``docs/remediation/tasks/T49``. The module, CLI subcommand, config key,
+managed-assets directory and results directory still use the legacy identifier ``toucan``;
+renaming them is ``docs/remediation/tasks/T69``.
 
 Mandatory Rule:
 All downloads and configurations must occur during installation and NOT during initialization.
@@ -14,13 +47,18 @@ At runtime/initialization, only pre-flight verification is performed; zero downl
 from __future__ import annotations
 
 import csv
+import datetime as _dt
 import gzip
+import hashlib
 import importlib.util
 import json
 import os
+import platform
 import shutil
 import urllib.request
+import zipfile
 from collections import Counter
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,20 +68,89 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .consolidation.parsers.toucan import PFAMWIN_METHOD, PFAMWIN_TOOL_NAME
 from .reporting import PipelineReporter
 
-# Default parameters matching Almeida et al. (2020)
-DEFAULT_WINDOW_LENGTH = 7000  # amino acids
-DEFAULT_WINDOW_OVERLAP = 0.50  # 50% overlap
-DEFAULT_THRESHOLD = 0.50  # positive prediction confidence cutoff
-DEFAULT_SUCCESSIVE = 1  # successive positive propagation distance
+# --------------------------------------------------------------------------------------
+# Run-time defaults (FunSuite choices; nothing here is inherited from an upstream tool)
+# --------------------------------------------------------------------------------------
+DEFAULT_WINDOW_LENGTH = 7000  # amino acids per sliding window
+DEFAULT_WINDOW_OVERLAP = 0.50  # fraction of the window shared with the next one
+DEFAULT_THRESHOLD = 0.50  # positive-window probability cutoff
+DEFAULT_SUCCESSIVE = 1  # number of following windows a positive call is propagated to
 DEFAULT_CLASSIFIER = "randomforest"
 DEFAULT_EVALUE_THRESHOLD = 1e-4
 DEFAULT_MIN_GENES_PER_CLUSTER = 2
+RANDOM_SEED = 42
 
-BENCHMARK_DATASET_URL = (
-    "https://raw.githubusercontent.com/bioinfoUQAM/fungalbgcdata/master/pos50neg50.zip"
+# --------------------------------------------------------------------------------------
+# Training corpus (downloaded and verified at installation only)
+# --------------------------------------------------------------------------------------
+CORPUS_COMMIT = "314a69e80dd6dd822a33d06d46def80f32f858be"
+CORPUS_URL = (
+    "https://raw.githubusercontent.com/bioinfoUQAM/fungalbgcdata/"
+    f"{CORPUS_COMMIT}/pos50neg50.zip"
 )
+CORPUS_SHA256 = "f2bc1f57d59fa50c74cadc8d6af84b25ccdf984882522b53af027e60a0e93b38"
+CORPUS_ARCHIVE_NAME = "pos50neg50.zip"
+CORPUS_LICENSE = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+CORPUS_CITATION = (
+    "Almeida H, Tsang A, Diallo AB (2019). Supporting supervised learning in fungal "
+    "Biosynthetic Gene Cluster discovery: new benchmark datasets. MABM 2019 workshop, "
+    "IEEE BIBM. arXiv:2001.03260. Data: https://github.com/bioinfoUQAM/fungalbgcdata"
+)
+#: ``train/`` holds 80 % of the corpus (160 BGCs + 160 non-BGC regions) and is the only
+#: split the classifiers and the vocabulary are fitted on.
+CORPUS_TRAIN_PREFIX = "pos50neg50/train/"
+#: ``validation/`` holds the remaining 20 % (40 + 40) and is never seen during fitting: the
+#: metrics recorded in the model card are computed on it.
+CORPUS_HELD_OUT_PREFIX = "pos50neg50/validation/"
+#: Negative instances are named ``ortho_<start>_<end>.negative.domains``; positives are MIBiG
+#: accessions (``BGC0000003.domains``).
+NEGATIVE_MARKER = ".negative."
+#: Fraction of the corpus accessions that a Pfam source must provide for the bootstrap to
+#: accept it (guards against pointing ``FUNSUITE_PFAM_HMM`` at a partial database).
+MIN_PFAM_COVERAGE = 0.90
+
+PFAM_A_URL = "https://ftp.ebi.ac.uk/pub/databases/Pfam/current_release/Pfam-A.hmm.gz"
+
+# --------------------------------------------------------------------------------------
+# Managed assets
+# --------------------------------------------------------------------------------------
+MODEL_CARD_NAME = "pfamwin_model_card.json"
+MODEL_CARD_SCHEMA_VERSION = 1
+PFAM_SUBSET_NAME = "pfamwin_pfam.hmm"
+MODEL_FILES: dict[str, str] = {
+    "randomforest": "pfamwin_rf.joblib",
+    "mlp": "pfamwin_mlp.joblib",
+    "logit": "pfamwin_logit.joblib",
+}
+CLASSIFIER_ALIASES: dict[str, str] = {
+    "randomforest": "randomforest",
+    "random_forest": "randomforest",
+    "rf": "randomforest",
+    "mlp": "mlp",
+    "logit": "logit",
+    "logistic": "logit",
+    "logistic_regression": "logit",
+    "logisticregression": "logit",
+}
+SUMMARY_FIELDNAMES: list[str] = [
+    "sample",
+    "cluster_id",
+    "contig",
+    "start",
+    "end",
+    "length_bp",
+    "score",
+    "classifier",
+    "method",
+    "tool",
+    "gene_count",
+    "genes",
+    "pfam_domains",
+    "gbk_file",
+]
 
 
 @dataclass(frozen=True)
@@ -103,8 +210,8 @@ class WindowPrediction:
 
 
 @dataclass
-class TOUCANCluster:
-    """Predicted Biosynthetic Gene Cluster."""
+class PfamWindowCluster:
+    """A locus called by the Pfam-window classifier (``method = funsuite-heuristic:pfamwin``)."""
 
     cluster_id: str
     sample: str
@@ -114,7 +221,7 @@ class TOUCANCluster:
     score: float
     cds_features: list[CDSFeature]
     pfam_domains: list[str]
-    prediction_method: str
+    classifier: str = DEFAULT_CLASSIFIER
 
     @property
     def genes(self) -> list[CDSFeature]:
@@ -122,112 +229,203 @@ class TOUCANCluster:
         return self.cds_features
 
 
+@dataclass(frozen=True)
+class CorpusInstance:
+    """One ``.domains`` file of the benchmark corpus: its Pfam accession counts and label."""
+
+    name: str
+    label: int  # 1 = BGC, 0 = non-BGC region
+    counts: Counter[str]
+
+
+# --------------------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------------------
+def _say(reporter: PipelineReporter | None, message: str) -> None:
+    if reporter is not None:
+        reporter.initialization(message)
+    else:
+        print(f"  ➜ {message}")
+
+
+def _utc_now() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _non_empty(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
+
+
+def normalize_classifier(name: str) -> str:
+    """Map a user-facing classifier name to a :data:`MODEL_FILES` key; unknown names fail."""
+    key = CLASSIFIER_ALIASES.get(str(name).strip().lower().replace("-", "_"))
+    if key is None:
+        raise ValueError(
+            f"unknown classifier {name!r}; choose one of {', '.join(MODEL_FILES)}"
+        )
+    return key
+
+
+def sha256_of(path: str | Path) -> str:
+    """Hex SHA-256 of a file, read in chunks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# --------------------------------------------------------------------------------------
+# Asset locations
+# --------------------------------------------------------------------------------------
 def toucan_assets_dir() -> Path:
-    """Directory where managed TOUCAN assets (models, vocabs, HMMs) are stored."""
+    """Directory of the managed assets (models, model card, Pfam subset, corpus archive)."""
     override = os.environ.get("FUNSUITE_TOUCAN_DIR")
     if override:
         return Path(override).expanduser().resolve()
     return Path.home() / ".funsuite" / "toucan"
 
 
-def get_packaged_toucan_dir() -> Path | None:
-    """Directory containing bundled pre-trained models and vocabs."""
-    pkg_dir = Path(__file__).parent / "data" / "toucan"
-    if pkg_dir.is_dir() and (pkg_dir / "toucan_vocab.json").is_file():
-        return pkg_dir
-    return None
+def get_toucan_model_path(
+    classifier: str = DEFAULT_CLASSIFIER, assets_dir: Path | None = None
+) -> Path | None:
+    """Locate the serialized model (.joblib) of ``classifier`` in the managed assets."""
+    path = (assets_dir or toucan_assets_dir()) / MODEL_FILES[normalize_classifier(classifier)]
+    return path if _non_empty(path) else None
 
 
-def get_toucan_model_path(classifier: str = DEFAULT_CLASSIFIER) -> Path | None:
-    """Locate the serialized model file (.joblib) for the specified classifier."""
-    clf = classifier.lower().strip()
-    if "mlp" in clf:
-        model_name = "toucan_mlp.joblib"
-    elif "logit" in clf or "logistic" in clf:
-        model_name = "toucan_logit.joblib"
-    else:
-        model_name = "toucan_rf.joblib"
-
-    # 1. Managed assets directory
-    managed_path = toucan_assets_dir() / model_name
-    if managed_path.is_file() and managed_path.stat().st_size > 0:
-        return managed_path
-
-    # 2. Packaged data directory
-    pkg_dir = get_packaged_toucan_dir()
-    if pkg_dir:
-        pkg_path = pkg_dir / model_name
-        if pkg_path.is_file() and pkg_path.stat().st_size > 0:
-            return pkg_path
-
-    return None
+def get_model_card_path(assets_dir: Path | None = None) -> Path | None:
+    """Locate ``pfamwin_model_card.json`` in the managed assets."""
+    path = (assets_dir or toucan_assets_dir()) / MODEL_CARD_NAME
+    return path if _non_empty(path) else None
 
 
-def get_toucan_vocab_path() -> Path | None:
-    """Locate the feature vocabulary file (toucan_vocab.json)."""
-    # 1. Managed assets directory
-    managed_path = toucan_assets_dir() / "toucan_vocab.json"
-    if managed_path.is_file() and managed_path.stat().st_size > 0:
-        return managed_path
+def load_model_card(path: str | Path) -> dict[str, Any]:
+    """Read a model card and check its structure; raise ``ValueError`` when it is unusable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            card = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read model card {path}: {exc}") from exc
+    if not isinstance(card, dict) or card.get("schema_version") != MODEL_CARD_SCHEMA_VERSION:
+        raise ValueError(
+            f"model card {path} does not declare schema_version {MODEL_CARD_SCHEMA_VERSION}"
+        )
+    vocabulary = card.get("vocabulary")
+    if (
+        not isinstance(vocabulary, list)
+        or not vocabulary
+        or not all(isinstance(acc, str) for acc in vocabulary)
+    ):
+        raise ValueError(f"model card {path} has no Pfam vocabulary")
+    classifiers = card.get("classifiers")
+    if not isinstance(classifiers, dict) or not classifiers:
+        raise ValueError(f"model card {path} lists no classifiers")
+    for key, meta in classifiers.items():
+        held_out = meta.get("held_out") if isinstance(meta, dict) else None
+        if not isinstance(held_out, dict) or not all(
+            isinstance(held_out.get(name), (int, float))
+            for name in ("precision", "recall", "f1", "accuracy", "n")
+        ):
+            raise ValueError(
+                f"model card {path} has no held-out metrics for classifier {key!r}"
+            )
+    return card
 
-    # 2. Packaged data directory
-    pkg_dir = get_packaged_toucan_dir()
-    if pkg_dir:
-        pkg_path = pkg_dir / "toucan_vocab.json"
-        if pkg_path.is_file() and pkg_path.stat().st_size > 0:
-            return pkg_path
 
-    return None
+def write_model_card(card: dict[str, Any], path: str | Path) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(card, fh, indent=2)
+        fh.write("\n")
 
 
-def get_pfam_hmm_path() -> Path | None:
-    """Locate a valid Pfam HMM database file on the local system."""
-    # 1. Environment variable override
+def _pfam_candidates(assets_dir: Path, include_subset: bool) -> Iterator[Path]:
+    """Yield the Pfam HMM locations FunSuite knows about, most specific first."""
     env_hmm = os.environ.get("FUNSUITE_PFAM_HMM")
-    if env_hmm and Path(env_hmm).is_file() and Path(env_hmm).stat().st_size > 0:
-        return Path(env_hmm).resolve()
-
-    # 2. TOUCAN managed assets directory
-    assets = toucan_assets_dir()
-    for candidate in [assets / "toucan_pfam.hmm", assets / "Pfam-A.hmm"]:
-        if candidate.is_file() and candidate.stat().st_size > 0:
-            return candidate
-
-    # 3. f-BGM assets directory
-    fbgm_pfam = Path.home() / ".funsuite" / "fbgm" / "external_file" / "Pfam-A.hmm"
-    if fbgm_pfam.is_file() and fbgm_pfam.stat().st_size > 0:
-        return fbgm_pfam
-
-    # 4. antiSMASH databases directory
+    if env_hmm:
+        yield Path(env_hmm).expanduser().resolve()
+    if include_subset:
+        yield assets_dir / PFAM_SUBSET_NAME
+    yield assets_dir / "Pfam-A.hmm"
+    yield Path.home() / ".funsuite" / "fbgm" / "external_file" / "Pfam-A.hmm"
     try:
         import antismash
 
         db_dir = Path(antismash.__file__).parent / "databases"
         if db_dir.is_dir():
-            for hmm_candidate in db_dir.glob("**/Pfam-A.hmm"):
-                if hmm_candidate.is_file() and hmm_candidate.stat().st_size > 0:
-                    return hmm_candidate
+            yield from sorted(db_dir.glob("**/Pfam-A.hmm"))
     except (ImportError, OSError, AttributeError, RuntimeError):
-        pass
+        return
 
+
+def get_pfam_hmm_path(assets_dir: Path | None = None) -> Path | None:
+    """Locate the Pfam HMM file to scan with, preferring the extracted vocabulary subset."""
+    for candidate in _pfam_candidates(assets_dir or toucan_assets_dir(), include_subset=True):
+        if _non_empty(candidate):
+            return candidate
     return None
 
 
-def check_toucan_assets(classifier: str = DEFAULT_CLASSIFIER) -> bool:
-    """Verify that model weights, vocabulary, and Pfam database exist locally."""
-    model_path = get_toucan_model_path(classifier)
-    vocab_path = get_toucan_vocab_path()
-    pfam_path = get_pfam_hmm_path()
+def _locate_full_pfam(assets_dir: Path) -> Path | None:
+    """Like :func:`get_pfam_hmm_path` but never returns the vocabulary subset itself."""
+    for candidate in _pfam_candidates(assets_dir, include_subset=False):
+        if _non_empty(candidate):
+            return candidate
+    return None
 
-    has_model = model_path is not None and model_path.is_file()
-    has_vocab = vocab_path is not None and vocab_path.is_file()
-    has_pfam = pfam_path is not None and pfam_path.is_file()
 
-    return has_model and has_vocab and has_pfam
+def describe_missing_assets(
+    classifier: str = DEFAULT_CLASSIFIER, assets_dir: Path | None = None
+) -> list[str]:
+    """List what keeps the classifier from running (empty when everything is in place)."""
+    key = normalize_classifier(classifier)
+    assets = assets_dir or toucan_assets_dir()
+    problems: list[str] = []
+
+    model_path = assets / MODEL_FILES[key]
+    if not _non_empty(model_path):
+        problems.append(f"classifier model {model_path} is missing")
+
+    card_path = assets / MODEL_CARD_NAME
+    card: dict[str, Any] | None = None
+    if not _non_empty(card_path):
+        problems.append(f"model card {card_path} is missing")
+    else:
+        try:
+            card = load_model_card(card_path)
+        except ValueError as exc:
+            problems.append(str(exc))
+
+    if card is not None:
+        if key not in card["classifiers"]:
+            problems.append(
+                f"model card records no held-out metrics for classifier {key!r}"
+            )
+        expected = len(card["vocabulary"])
+        pfam_meta = card.get("pfam") or {}
+        if pfam_meta.get("profiles_found") != expected:
+            problems.append(
+                f"model card records {pfam_meta.get('profiles_found')} extracted Pfam "
+                f"profiles for a vocabulary of {expected}"
+            )
+
+    if get_pfam_hmm_path(assets) is None:
+        problems.append(
+            "no Pfam HMM database found (FUNSUITE_PFAM_HMM, "
+            f"{assets / PFAM_SUBSET_NAME}, {assets / 'Pfam-A.hmm'}, f-BGM or antiSMASH)"
+        )
+    return problems
+
+
+def check_toucan_assets(
+    classifier: str = DEFAULT_CLASSIFIER, assets_dir: Path | None = None
+) -> bool:
+    """True when the model, the model card with held-out metrics and the Pfam HMMs exist."""
+    return not describe_missing_assets(classifier, assets_dir)
 
 
 def verify_toucan_dependencies(classifier: str = DEFAULT_CLASSIFIER) -> list[str]:
-    """Inspect environment for required Python modules and asset files.
+    """Inspect the environment for the required Python modules and managed assets.
 
     Returns a list of error strings; empty if fully satisfied.
     """
@@ -237,7 +435,6 @@ def verify_toucan_dependencies(classifier: str = DEFAULT_CLASSIFIER) -> list[str
         "joblib": "joblib",
         "pyhmmer": "pyhmmer",
         "Bio": "biopython",
-        "pandas": "pandas",
         "numpy": "numpy",
     }
     for mod, pkg in required_modules.items():
@@ -247,19 +444,13 @@ def verify_toucan_dependencies(classifier: str = DEFAULT_CLASSIFIER) -> list[str
                 "from environment.yml or workflow/envs/toucan.yaml; nothing is installed at run time)"
             )
 
-    if not check_toucan_assets(classifier):
-        assets = toucan_assets_dir()
-        model_p = get_toucan_model_path(classifier)
-        vocab_p = get_toucan_vocab_path()
-        pfam_p = get_pfam_hmm_path()
+    problems = describe_missing_assets(classifier)
+    if problems:
         missing.append(
-            f"TOUCAN assets missing in {assets} or package data:\n"
-            f"  - Model ({classifier}): {'Found (' + str(model_p) + ')' if model_p else 'MISSING'}\n"
-            f"  - Vocabulary: {'Found (' + str(vocab_p) + ')' if vocab_p else 'MISSING'}\n"
-            f"  - Pfam HMM: {'Found (' + str(pfam_p) + ')' if pfam_p else 'MISSING'}\n"
-            "Run 'funsuite setup' or 'funsuite bootstrap-toucan' during installation."
+            f"{PFAMWIN_TOOL_NAME} assets are not ready in {toucan_assets_dir()}:\n  - "
+            + "\n  - ".join(problems)
+            + "\nRun 'funsuite setup' or 'funsuite bootstrap-toucan' during installation."
         )
-
     return missing
 
 
@@ -267,26 +458,308 @@ def prepare_toucan(
     reporter: PipelineReporter | None = None,
     classifier: str = DEFAULT_CLASSIFIER,
 ) -> None:
-    """Pre-flight verification enforcing the Zero-Download rule before analysis.
+    """Pre-flight verification enforcing the zero-download rule before analysis.
 
-    All downloads and configurations must occur during installation and NOT during initialization.
     If any dependency or asset is missing, halts immediately with an actionable error message.
     """
     missing = verify_toucan_dependencies(classifier)
     if missing:
         errors_str = "\n  - ".join(missing)
         raise RuntimeError(
-            f"TOUCAN failed pre-flight verification:\n  - {errors_str}\n\n"
+            f"{PFAMWIN_TOOL_NAME} failed pre-flight verification:\n  - {errors_str}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup' or 'funsuite bootstrap-toucan' during installation."
         )
 
     if reporter:
-        model_path = get_toucan_model_path(classifier)
-        pfam_path = get_pfam_hmm_path()
+        key = normalize_classifier(classifier)
+        card = load_model_card(toucan_assets_dir() / MODEL_CARD_NAME)
+        held_out = card["classifiers"][key]["held_out"]
         reporter.initialization(
-            f"TOUCAN: classifier={classifier}, model={model_path}, pfam={pfam_path}"
+            f"{PFAMWIN_TOOL_NAME}: classifier={key}, model={get_toucan_model_path(key)}, "
+            f"pfam={get_pfam_hmm_path()}, held-out F1={held_out['f1']:.3f} "
+            f"(n={held_out['n']}), method={PFAMWIN_METHOD}"
         )
+
+
+# --------------------------------------------------------------------------------------
+# Installation: corpus, Pfam subset, training, model card
+# --------------------------------------------------------------------------------------
+def ensure_corpus_archive(
+    archive_path: str | Path, reporter: PipelineReporter | None = None
+) -> Path:
+    """Return the pinned corpus archive, downloading it if absent; refuse any other content."""
+    archive = Path(archive_path)
+    if _non_empty(archive):
+        digest = sha256_of(archive)
+        if digest == CORPUS_SHA256:
+            return archive
+        _say(reporter, f"Discarding {archive}: SHA-256 {digest} != pinned {CORPUS_SHA256}")
+        archive.unlink()
+
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    _say(reporter, f"Downloading the pos50neg50 benchmark corpus from {CORPUS_URL}...")
+    partial = archive.with_name(archive.name + ".part")
+    urllib.request.urlretrieve(CORPUS_URL, partial)
+    digest = sha256_of(partial)
+    if digest != CORPUS_SHA256:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"corpus archive downloaded from {CORPUS_URL} has SHA-256 {digest}, expected "
+            f"{CORPUS_SHA256}; refusing to train on an unverified corpus"
+        )
+    partial.replace(archive)
+    return archive
+
+
+def parse_domains_text(text: str) -> Counter[str]:
+    """Count Pfam accessions in one ``.domains`` file.
+
+    Format (verified on the pinned archive): a ``>`` header line followed by one
+    ``PF00109.26|ketoacyl-synt`` line per domain hit. The version suffix is stripped.
+    """
+    counts: Counter[str] = Counter()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(">"):
+            continue
+        acc = line.split("|", 1)[0].split(".", 1)[0].strip()
+        if acc:
+            counts[acc] += 1
+    return counts
+
+
+def load_corpus_split(archive_path: str | Path, prefix: str) -> list[CorpusInstance]:
+    """Read every ``.domains`` file below ``prefix`` in the corpus archive."""
+    instances: list[CorpusInstance] = []
+    with zipfile.ZipFile(archive_path) as zf:
+        for name in sorted(zf.namelist()):
+            if not name.startswith(prefix) or not name.endswith(".domains"):
+                continue
+            label = 0 if NEGATIVE_MARKER in Path(name).name else 1
+            text = zf.read(name).decode("utf-8", errors="replace")
+            instances.append(
+                CorpusInstance(name=name, label=label, counts=parse_domains_text(text))
+            )
+    if not instances:
+        raise RuntimeError(f"no .domains files under {prefix!r} in {archive_path}")
+    if {inst.label for inst in instances} != {0, 1}:
+        raise RuntimeError(
+            f"split {prefix!r} of {archive_path} does not contain both classes"
+        )
+    return instances
+
+
+def corpus_accessions(instances: Iterable[CorpusInstance]) -> set[str]:
+    """All Pfam accessions that occur in ``instances``."""
+    return {acc for inst in instances for acc in inst.counts}
+
+
+def vectorize(instances: Sequence[CorpusInstance], vocabulary: Sequence[str]) -> tuple[Any, Any]:
+    """Count matrix (instances x vocabulary) and label vector."""
+    import numpy as np
+
+    index = {acc: i for i, acc in enumerate(vocabulary)}
+    X = np.zeros((len(instances), len(vocabulary)), dtype=np.float32)
+    y = np.array([inst.label for inst in instances], dtype=np.int32)
+    for row, inst in enumerate(instances):
+        for acc, n in inst.counts.items():
+            col = index.get(acc)
+            if col is not None:
+                X[row, col] = n
+    return X, y
+
+
+def _binary_metrics(y_true: Any, y_pred: Any) -> dict[str, float | int]:
+    tp = int(((y_true == 1) & (y_pred == 1)).sum())
+    fp = int(((y_true == 0) & (y_pred == 1)).sum())
+    fn = int(((y_true == 1) & (y_pred == 0)).sum())
+    tn = int(((y_true == 0) & (y_pred == 0)).sum())
+    n = tp + fp + fn + tn
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+    accuracy = (tp + tn) / n if n else 0.0
+    return {
+        "n": n,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": tn,
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
+        "f1": round(f1, 4),
+        "accuracy": round(accuracy, 4),
+    }
+
+
+def _split_summary(instances: Sequence[CorpusInstance]) -> dict[str, int]:
+    positives = sum(1 for inst in instances if inst.label == 1)
+    return {
+        "instances": len(instances),
+        "positives": positives,
+        "negatives": len(instances) - positives,
+    }
+
+
+def build_classifier(key: str) -> tuple[Any, dict[str, Any]]:
+    """Instantiate the estimator for a :data:`MODEL_FILES` key with its recorded parameters."""
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.neural_network import MLPClassifier
+
+    if key == "randomforest":
+        params: dict[str, Any] = {"n_estimators": 100, "random_state": RANDOM_SEED}
+        return RandomForestClassifier(**params), params
+    if key == "mlp":
+        params = {"hidden_layer_sizes": (64, 32), "max_iter": 500, "random_state": RANDOM_SEED}
+        return MLPClassifier(**params), params
+    if key == "logit":
+        params = {"max_iter": 500, "random_state": RANDOM_SEED}
+        return LogisticRegression(**params), params
+    raise ValueError(f"no estimator registered for classifier {key!r}")
+
+
+def train_pfamwin_models(
+    corpus_archive: str | Path,
+    target_dir: str | Path,
+    allowed_accessions: Iterable[str] | None = None,
+    reporter: PipelineReporter | None = None,
+) -> dict[str, Any]:
+    """Fit the classifiers on ``train/``, evaluate them on the held-out ``validation/`` split.
+
+    ``allowed_accessions`` restricts the vocabulary to accessions whose Pfam profile is
+    available (the bootstrap passes the profiles it extracted); corpus accessions outside it
+    are listed under ``corpus.dropped_accessions`` and never used as features. Writes the
+    model files and the model card (``pfam`` left ``None``) into ``target_dir`` and returns
+    the card.
+    """
+    import joblib
+    import numpy as np
+    import sklearn
+
+    archive = Path(corpus_archive)
+    target = Path(target_dir)
+    target.mkdir(parents=True, exist_ok=True)
+
+    train = load_corpus_split(archive, CORPUS_TRAIN_PREFIX)
+    held_out = load_corpus_split(archive, CORPUS_HELD_OUT_PREFIX)
+    train_accessions = corpus_accessions(train)
+    if allowed_accessions is None:
+        vocabulary = sorted(train_accessions)
+        dropped: list[str] = []
+    else:
+        allowed = set(allowed_accessions)
+        vocabulary = sorted(train_accessions & allowed)
+        dropped = sorted(train_accessions - allowed)
+    if not vocabulary:
+        raise RuntimeError(
+            "no training feature is left after restricting the vocabulary to the available "
+            "Pfam profiles"
+        )
+
+    X_train, y_train = vectorize(train, vocabulary)
+    X_held, y_held = vectorize(held_out, vocabulary)
+    _say(
+        reporter,
+        f"Training {len(MODEL_FILES)} classifiers on {len(train)} instances x "
+        f"{len(vocabulary)} Pfam features (seed {RANDOM_SEED}); held-out split: "
+        f"{len(held_out)} instances",
+    )
+
+    classifiers: dict[str, Any] = {}
+    for key, filename in MODEL_FILES.items():
+        model, params = build_classifier(key)
+        model.fit(X_train, y_train)
+        joblib.dump(model, target / filename, compress=3)
+        metrics = _binary_metrics(y_held, np.asarray(model.predict(X_held)))
+        classifiers[key] = {
+            "file": filename,
+            "estimator": type(model).__name__,
+            "params": params,
+            "held_out": metrics,
+        }
+        _say(
+            reporter,
+            f"  {key}: held-out precision={metrics['precision']:.3f} "
+            f"recall={metrics['recall']:.3f} F1={metrics['f1']:.3f} (n={metrics['n']})",
+        )
+
+    card: dict[str, Any] = {
+        "schema_version": MODEL_CARD_SCHEMA_VERSION,
+        "tool": PFAMWIN_TOOL_NAME,
+        "method": PFAMWIN_METHOD,
+        "feature_type": "counts of Pfam-A accessions per instance (version suffix stripped)",
+        "vocabulary": vocabulary,
+        "corpus": {
+            "archive": archive.name,
+            "sha256": sha256_of(archive),
+            "url": CORPUS_URL,
+            "commit": CORPUS_COMMIT,
+            "license": CORPUS_LICENSE,
+            "citation": CORPUS_CITATION,
+            "train": {"prefix": CORPUS_TRAIN_PREFIX, **_split_summary(train)},
+            "held_out": {"prefix": CORPUS_HELD_OUT_PREFIX, **_split_summary(held_out)},
+            "dropped_accessions": dropped,
+        },
+        "training": {
+            "random_seed": RANDOM_SEED,
+            "python": platform.python_version(),
+            "scikit_learn": sklearn.__version__,
+            "numpy": np.__version__,
+            "trained_at": _utc_now(),
+        },
+        "classifiers": classifiers,
+        "pfam": None,
+    }
+    write_model_card(card, target / MODEL_CARD_NAME)
+    return card
+
+
+def _hmm_accession(hmm: Any) -> str:
+    raw = hmm.accession or hmm.name
+    text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+    return text.split(".", 1)[0].strip()
+
+
+def extract_pfam_subset(
+    source: str | Path,
+    accessions: Iterable[str],
+    dest: str | Path,
+    reporter: PipelineReporter | None = None,
+) -> set[str]:
+    """Copy the profiles of ``accessions`` from ``source`` into ``dest``; return those found."""
+    import pyhmmer
+
+    wanted = set(accessions)
+    found: set[str] = set()
+    dest_path = Path(dest)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    _say(reporter, f"Extracting {len(wanted)} Pfam profiles from {source} into {dest_path}...")
+    partial = dest_path.with_name(dest_path.name + ".part")
+    with (
+        pyhmmer.plan7.HMMFile(str(source)) as hmm_file,
+        open(partial, "wb") as out,
+    ):
+        for hmm in hmm_file:
+            acc = _hmm_accession(hmm)
+            if acc in wanted and acc not in found:
+                hmm.write(out)
+                found.add(acc)
+    partial.replace(dest_path)
+    return found
+
+
+def _download_pfam_a(target_dir: Path, reporter: PipelineReporter | None) -> Path:
+    """Download and decompress ``Pfam-A.hmm`` into the managed assets (installation step)."""
+    gz_path = target_dir / "Pfam-A.hmm.gz"
+    dest = target_dir / "Pfam-A.hmm"
+    _say(reporter, f"Downloading Pfam-A.hmm from {PFAM_A_URL}...")
+    urllib.request.urlretrieve(PFAM_A_URL, gz_path)
+    with gzip.open(gz_path, "rb") as gz_in, open(dest, "wb") as f_out:
+        shutil.copyfileobj(gz_in, f_out)
+    gz_path.unlink(missing_ok=True)
+    return dest
 
 
 def bootstrap_toucan(
@@ -294,180 +767,69 @@ def bootstrap_toucan(
     assets_dir: str | Path | None = None,
     force_retrain: bool = False,
 ) -> Path:
-    """Download, train, and configure TOUCAN models and database assets during installation.
+    """Build the managed assets during installation: corpus, Pfam subset, models, model card.
 
-    This function represents the INSTALLATION step. It guarantees that after completion,
-    the pipeline will run completely offline without requiring downloads at initialization.
+    After this returns, :func:`prepare_toucan` passes without any network access.
     """
-    import joblib
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.neural_network import MLPClassifier
+    target = Path(assets_dir).expanduser().resolve() if assets_dir else toucan_assets_dir()
+    target.mkdir(parents=True, exist_ok=True)
+    _say(reporter, f"Bootstrapping {PFAMWIN_TOOL_NAME} assets into {target}")
 
-    target_dir = (
-        Path(assets_dir).expanduser().resolve() if assets_dir else toucan_assets_dir()
-    )
-    target_dir.mkdir(parents=True, exist_ok=True)
+    if not force_retrain and all(
+        not describe_missing_assets(key, target) for key in MODEL_FILES
+    ):
+        _say(
+            reporter,
+            f"{PFAMWIN_TOOL_NAME} assets are complete in {target}; nothing to do "
+            "(use --force-retrain to rebuild them)",
+        )
+        return target
 
-    if reporter:
-        reporter.initialization(f"Bootstrapping TOUCAN assets into {target_dir}")
+    archive = ensure_corpus_archive(target / CORPUS_ARCHIVE_NAME, reporter)
+    train_accessions = corpus_accessions(load_corpus_split(archive, CORPUS_TRAIN_PREFIX))
 
-    # 1. Copy bundled models and vocabulary if available and not forcing retrain
-    pkg_dir = get_packaged_toucan_dir()
-    if pkg_dir and not force_retrain:
-        for fname in [
-            "toucan_rf.joblib",
-            "toucan_mlp.joblib",
-            "toucan_logit.joblib",
-            "toucan_vocab.json",
-        ]:
-            src = pkg_dir / fname
-            dst = target_dir / fname
-            if src.is_file() and not dst.is_file():
-                shutil.copy2(src, dst)
-        if reporter:
-            reporter.initialization(
-                f"Copied bundled TOUCAN model assets to {target_dir}"
-            )
+    source = _locate_full_pfam(target)
+    if source is None:
+        source = _download_pfam_a(target, reporter)
+    subset = target / PFAM_SUBSET_NAME
+    found = extract_pfam_subset(source, train_accessions, subset, reporter)
+    missing = sorted(train_accessions - found)
+    if len(found) < MIN_PFAM_COVERAGE * len(train_accessions):
+        subset.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"{source} provides only {len(found)} of the {len(train_accessions)} Pfam "
+            "accessions of the training corpus; it is not a complete Pfam-A.hmm. Point "
+            "FUNSUITE_PFAM_HMM at a full Pfam-A.hmm and rerun 'funsuite bootstrap-toucan'."
+        )
+    if missing:
+        _say(
+            reporter,
+            f"{len(missing)} corpus Pfam accession(s) are absent from {source} and are "
+            f"dropped from the vocabulary: {', '.join(missing[:10])}"
+            f"{', ...' if len(missing) > 10 else ''}",
+        )
 
-    # 2. If models or vocabulary are missing (or force_retrain requested), train from benchmark corpus
-    vocab_file = target_dir / "toucan_vocab.json"
-    rf_file = target_dir / "toucan_rf.joblib"
-    if force_retrain or not vocab_file.is_file() or not rf_file.is_file():
-        import zipfile
-
-        zip_dest = target_dir / "pos50neg50.zip"
-        if not zip_dest.is_file():
-            msg = f"Downloading TOUCAN benchmark training dataset from {BENCHMARK_DATASET_URL}..."
-            if reporter:
-                reporter.initialization(msg)
-            else:
-                print(f"  ➜ {msg}")
-            urllib.request.urlretrieve(BENCHMARK_DATASET_URL, zip_dest)
-
-        if reporter:
-            reporter.initialization(
-                "Training TOUCAN classifiers on benchmark dataset..."
-            )
-
-        train_instances: list[tuple[str, int, Counter[str]]] = []
-        with zipfile.ZipFile(zip_dest, "r") as z:
-            for name in z.namelist():
-                if name.startswith(
-                    ("pos50neg50/train/", "pos50neg50/validation/")
-                ) and name.endswith(".domains"):
-                    label = 0 if "negative" in name else 1
-                    lines = z.read(name).decode("utf-8").strip().split("\n")
-                    inst_domains: Counter[str] = Counter()
-                    for line in lines:
-                        if line.startswith(">"):
-                            continue
-                        dom = line.split(".")[0].strip()
-                        if dom:
-                            inst_domains[dom] += 1
-                    train_instances.append((name, label, inst_domains))
-
-        all_domains = sorted({d for _, _, counts in train_instances for d in counts})
-        import numpy as np
-
-        X = np.zeros((len(train_instances), len(all_domains)), dtype=np.float32)
-        y = np.array([label for _, label, _ in train_instances], dtype=np.int32)
-        for i, (_, _, counts) in enumerate(train_instances):
-            for j, dom in enumerate(all_domains):
-                if dom in counts:
-                    X[i, j] = counts[dom]
-
-        # Train Random Forest
-        rf = RandomForestClassifier(n_estimators=100, random_state=42)
-        rf.fit(X, y)
-        joblib.dump(rf, target_dir / "toucan_rf.joblib", compress=3)
-
-        # Train MLP
-        mlp = MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=500, random_state=42)
-        mlp.fit(X, y)
-        joblib.dump(mlp, target_dir / "toucan_mlp.joblib", compress=3)
-
-        # Train Logit
-        logit = LogisticRegression(max_iter=500, random_state=42)
-        logit.fit(X, y)
-        joblib.dump(logit, target_dir / "toucan_logit.joblib", compress=3)
-
-        vocab_meta = {
-            "feature_type": "domains",
-            "domain_count": len(all_domains),
-            "domains": all_domains,
-            "source": "bioinfoUQAM/fungalbgcdata pos50neg50",
-            "trained_instances": len(train_instances),
-        }
-        with open(vocab_file, "w", encoding="utf-8") as f:
-            json.dump(vocab_meta, f, indent=2)
-
-    # 3. Configure Pfam HMM database
-    existing_pfam = get_pfam_hmm_path()
-    target_hmm = target_dir / "toucan_pfam.hmm"
-    if not target_hmm.is_file() and not (target_dir / "Pfam-A.hmm").is_file():
-        if existing_pfam and existing_pfam.is_file():
-            # Extract subset of TOUCAN Pfams from existing Pfam-A.hmm for fast scanning
-            try:
-                import pyhmmer
-
-                with open(target_dir / "toucan_vocab.json", encoding="utf-8") as vf:
-                    vocab_set = set(json.load(vf)["domains"])
-
-                if reporter:
-                    reporter.initialization(
-                        f"Extracting {len(vocab_set)} TOUCAN Pfam profiles from {existing_pfam}..."
-                    )
-
-                with (
-                    pyhmmer.plan7.HMMFile(existing_pfam) as hmm_file,
-                    open(target_hmm, "wb") as out_f,
-                ):
-                    for hmm in hmm_file:
-                        raw_acc = hmm.accession
-                        acc_str = (
-                            raw_acc.decode("utf-8")
-                            if isinstance(raw_acc, bytes)
-                            else str(raw_acc)
-                        )
-                        acc = acc_str.split(".")[0]
-                        if acc in vocab_set:
-                            hmm.write(out_f)
-            except (OSError, ValueError, RuntimeError) as e:
-                if reporter:
-                    reporter.initialization(
-                        f"Symlinking Pfam database {existing_pfam} as fallback: {e}"
-                    )
-                try:
-                    os.symlink(existing_pfam, target_dir / "Pfam-A.hmm")
-                except OSError:
-                    shutil.copy2(existing_pfam, target_dir / "Pfam-A.hmm")
-        else:
-            # Download Pfam-A.hmm during setup if not present
-            pfam_url = (
-                "https://ftp.ebi.ac.uk/pub/databases/Pfam/current_release/Pfam-A.hmm.gz"
-            )
-            gz_path = target_dir / "Pfam-A.hmm.gz"
-            msg = f"Downloading Pfam-A.hmm database from {pfam_url}..."
-            if reporter:
-                reporter.initialization(msg)
-            else:
-                print(f"  ➜ {msg}")
-            urllib.request.urlretrieve(pfam_url, gz_path)
-            with (
-                gzip.open(gz_path, "rb") as gz_in,
-                open(target_dir / "Pfam-A.hmm", "wb") as f_out,
-            ):
-                shutil.copyfileobj(gz_in, f_out)
-            if gz_path.is_file():
-                gz_path.unlink()
-
-    if reporter:
-        reporter.initialization(f"TOUCAN bootstrap complete in {target_dir}")
-
-    return target_dir
+    card = train_pfamwin_models(archive, target, allowed_accessions=found, reporter=reporter)
+    if len(card["vocabulary"]) != len(found):
+        raise RuntimeError(
+            f"vocabulary ({len(card['vocabulary'])}) and extracted Pfam profiles "
+            f"({len(found)}) disagree; the managed assets in {target} are inconsistent"
+        )
+    card["pfam"] = {
+        "source": str(source),
+        "subset": str(subset),
+        "profiles_expected": len(card["vocabulary"]),
+        "profiles_found": len(found),
+        "extracted_at": _utc_now(),
+    }
+    write_model_card(card, target / MODEL_CARD_NAME)
+    _say(reporter, f"{PFAMWIN_TOOL_NAME} bootstrap complete in {target}")
+    return target
 
 
+# --------------------------------------------------------------------------------------
+# Genome input
+# --------------------------------------------------------------------------------------
 def parse_genome_inputs(input_path: str | Path) -> GenomeData:
     """Parse genome contigs and CDS features from GenBank, or FASTA + GFF3."""
     path = Path(input_path).expanduser().resolve()
@@ -637,12 +999,21 @@ def _parse_fasta_gff(fna_path: Path, gff_path: Path, sample_name: str) -> Genome
     return genome
 
 
+# --------------------------------------------------------------------------------------
+# Scan, window, score, merge
+# --------------------------------------------------------------------------------------
 def run_pfam_annotation(
     proteins: list[tuple[str, str]],
     hmm_path: Path,
     evalue_threshold: float = DEFAULT_EVALUE_THRESHOLD,
+    vocabulary: Iterable[str] | None = None,
+    cpus: int = 4,
 ) -> dict[str, list[str]]:
-    """Scan protein sequences against Pfam HMMs using PyHMMER."""
+    """Scan protein sequences against Pfam HMMs with pyhmmer.
+
+    When ``vocabulary`` is given only those accessions are searched (the model cannot use
+    any other feature). Returns, per protein id, the list of accession hits.
+    """
     import pyhmmer
 
     protein_domains: dict[str, list[str]] = {pid: [] for pid, _ in proteins}
@@ -669,30 +1040,16 @@ def run_pfam_annotation(
     if not easel_seqs:
         return protein_domains
 
-    vocab_set: set[str] | None = None
-    vocab_p = get_toucan_vocab_path()
-    if vocab_p and vocab_p.is_file():
-        try:
-            with open(vocab_p, encoding="utf-8") as vf:
-                vocab_set = set(json.load(vf).get("domains", []))
-        except (OSError, ValueError, json.JSONDecodeError, KeyError):
-            vocab_set = None
+    vocab_set = set(vocabulary) if vocabulary is not None else None
 
     def _iter_hmms(hmm_f: Any):
         for hmm in hmm_f:
-            if vocab_set:
-                raw_acc = hmm.accession or hmm.name
-                acc_str = (
-                    raw_acc.decode("utf-8")
-                    if isinstance(raw_acc, bytes)
-                    else str(raw_acc)
-                )
-                if acc_str.split(".")[0] not in vocab_set:
-                    continue
+            if vocab_set is not None and _hmm_accession(hmm) not in vocab_set:
+                continue
             yield hmm
 
     with pyhmmer.plan7.HMMFile(str(hmm_path)) as hmm_file:
-        for top_hits in pyhmmer.hmmsearch(_iter_hmms(hmm_file), easel_seqs, cpus=4):
+        for top_hits in pyhmmer.hmmsearch(_iter_hmms(hmm_file), easel_seqs, cpus=cpus):
             query = getattr(top_hits, "query", None)
             raw_acc = None
             if query is not None:
@@ -787,22 +1144,18 @@ def predict_sliding_windows(
     windows: list[SlidingWindow],
     protein_domains: dict[str, list[str]],
     model_path: Path,
-    vocab_path: Path,
+    vocabulary: Sequence[str],
     threshold: float = DEFAULT_THRESHOLD,
 ) -> list[WindowPrediction]:
-    """Score each sliding window using the loaded TOUCAN model."""
+    """Score each sliding window with the trained classifier (feature order = ``vocabulary``)."""
     import joblib
     import numpy as np
 
-    with open(vocab_path, encoding="utf-8") as f:
-        vocab_meta = json.load(f)
-    vocab_domains = vocab_meta["domains"]
-    dom_to_idx = {dom: i for i, dom in enumerate(vocab_domains)}
-
+    dom_to_idx = {dom: i for i, dom in enumerate(vocabulary)}
     model = joblib.load(model_path)
 
     # Build feature matrix
-    X = np.zeros((len(windows), len(vocab_domains)), dtype=np.float32)
+    X = np.zeros((len(windows), len(vocabulary)), dtype=np.float32)
     window_domains_list: list[list[str]] = []
 
     for i, win in enumerate(windows):
@@ -847,7 +1200,7 @@ def apply_successive_merge(
     threshold: float = DEFAULT_THRESHOLD,
     successive: int = DEFAULT_SUCCESSIVE,
 ) -> list[WindowPrediction]:
-    """Propagate positive confidence to successive windows per Almeida et al. (2020)."""
+    """Propagate a positive call (and its score) to the next ``successive`` windows."""
     if successive <= 0 or not predictions:
         return predictions
 
@@ -881,9 +1234,10 @@ def apply_majority_vote(
     threshold: float = DEFAULT_THRESHOLD,
     min_genes: int = DEFAULT_MIN_GENES_PER_CLUSTER,
     sample_name: str = "sample",
-) -> list[TOUCANCluster]:
-    """Compute per-gene majority score across overlapping windows and identify BGC clusters."""
-    clusters: list[TOUCANCluster] = []
+    classifier: str = DEFAULT_CLASSIFIER,
+) -> list[PfamWindowCluster]:
+    """Average the window scores per gene and group consecutive positive genes into loci."""
+    clusters: list[PfamWindowCluster] = []
     if not predictions or not contig_cds:
         return clusters
 
@@ -902,12 +1256,29 @@ def apply_majority_vote(
     for gid, scores in gene_scores.items():
         gene_avg[gid] = sum(scores) / len(scores) if scores else 0.0
 
-    # Group consecutive positive genes
+    contig_id = contig_cds[0].contig
     curr_cluster_cds: list[CDSFeature] = []
     curr_scores: list[float] = []
 
-    cluster_idx = 1
-    contig_id = contig_cds[0].contig
+    def _flush() -> None:
+        if len(curr_cluster_cds) < min_genes:
+            return
+        all_doms = sorted(
+            {d for c in curr_cluster_cds for d in gene_domains.get(c.id, set())}
+        )
+        clusters.append(
+            PfamWindowCluster(
+                cluster_id=f"{sample_name}_pfamwin_cluster_{len(clusters) + 1:03d}",
+                sample=sample_name,
+                contig=contig_id,
+                start=min(c.start for c in curr_cluster_cds),
+                end=max(c.end for c in curr_cluster_cds),
+                score=sum(curr_scores) / len(curr_scores),
+                cds_features=list(curr_cluster_cds),
+                pfam_domains=all_doms,
+                classifier=classifier,
+            )
+        )
 
     for cds in contig_cds:
         score = gene_avg.get(cds.id, 0.0)
@@ -915,68 +1286,30 @@ def apply_majority_vote(
             curr_cluster_cds.append(cds)
             curr_scores.append(score)
         else:
-            if len(curr_cluster_cds) >= min_genes:
-                c_start = min(c.start for c in curr_cluster_cds)
-                c_end = max(c.end for c in curr_cluster_cds)
-                c_score = sum(curr_scores) / len(curr_scores)
-                all_doms = sorted(
-                    {d for c in curr_cluster_cds for d in gene_domains.get(c.id, set())}
-                )
-
-                cid = f"{sample_name}_toucan_cluster_{cluster_idx:03d}"
-                clusters.append(
-                    TOUCANCluster(
-                        cluster_id=cid,
-                        sample=sample_name,
-                        contig=contig_id,
-                        start=c_start,
-                        end=c_end,
-                        score=c_score,
-                        cds_features=list(curr_cluster_cds),
-                        pfam_domains=all_doms,
-                        prediction_method="majority_vote",
-                    )
-                )
-                cluster_idx += 1
-
+            _flush()
             curr_cluster_cds = []
             curr_scores = []
-
-    # Final trailing cluster
-    if len(curr_cluster_cds) >= min_genes:
-        c_start = min(c.start for c in curr_cluster_cds)
-        c_end = max(c.end for c in curr_cluster_cds)
-        c_score = sum(curr_scores) / len(curr_scores)
-        all_doms = sorted(
-            {d for c in curr_cluster_cds for d in gene_domains.get(c.id, set())}
-        )
-
-        cid = f"{sample_name}_toucan_cluster_{cluster_idx:03d}"
-        clusters.append(
-            TOUCANCluster(
-                cluster_id=cid,
-                sample=sample_name,
-                contig=contig_id,
-                start=c_start,
-                end=c_end,
-                score=c_score,
-                cds_features=list(curr_cluster_cds),
-                pfam_domains=all_doms,
-                prediction_method="majority_vote",
-            )
-        )
+    _flush()
 
     return clusters
 
 
+# --------------------------------------------------------------------------------------
+# Export
+# --------------------------------------------------------------------------------------
 def export_toucan_clusters(
-    clusters: list[TOUCANCluster],
+    clusters: list[PfamWindowCluster],
     genome_data: GenomeData,
     output_dir: Path,
 ) -> None:
-    """Export standardized cluster GenBank (.gbk), FASTA (.fna), GFF3 (.gff), and summaries."""
+    """Export cluster GenBank (.gbk), FASTA (.fna), GFF3 (.gff) and the summary TSV/JSON.
+
+    Every artefact names :data:`PFAMWIN_TOOL_NAME` as its producer and carries
+    :data:`PFAMWIN_METHOD`; coordinates in the files are 1-based inclusive.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     sample_name = genome_data.sample_name
+    today = _dt.datetime.now(_dt.timezone.utc).strftime("%d-%b-%Y").upper()
 
     summary_rows = []
 
@@ -995,7 +1328,8 @@ def export_toucan_clusters(
         fna_path = output_dir / f"{cid}.fna"
         with open(fna_path, "w", encoding="utf-8") as fh:
             fh.write(
-                f">{cid} {cluster.contig}:{c_start + 1}-{c_end} length={length_bp} score={cluster.score:.4f}\n"
+                f">{cid} {cluster.contig}:{c_start + 1}-{c_end} length={length_bp} "
+                f"score={cluster.score:.4f} method={PFAMWIN_METHOD}\n"
             )
             fh.writelines(
                 cluster_seq[i : i + 80] + "\n" for i in range(0, len(cluster_seq), 80)
@@ -1006,10 +1340,13 @@ def export_toucan_clusters(
             from_string_to_seq(cluster_seq),
             id=cid,
             name=cid[:16],
-            description=f"TOUCAN predicted BGC {cid} on {cluster.contig}:{c_start + 1}-{c_end}",
+            description=(
+                f"{PFAMWIN_TOOL_NAME} predicted BGC {cid} on "
+                f"{cluster.contig}:{c_start + 1}-{c_end}"
+            ),
         )
         rec.annotations["molecule_type"] = "DNA"
-        rec.annotations["date"] = "01-JAN-2026"
+        rec.annotations["date"] = today
         rec.annotations["topology"] = "linear"
 
         # Add region feature
@@ -1017,7 +1354,9 @@ def export_toucan_clusters(
             FeatureLocation(0, length_bp, strand=1),
             type="region",
             qualifiers={
-                "tool": ["TOUCAN"],
+                "tool": [PFAMWIN_TOOL_NAME],
+                "method": [PFAMWIN_METHOD],
+                "classifier": [cluster.classifier],
                 "score": [f"{cluster.score:.4f}"],
                 "product": ["biosynthetic gene cluster"],
             },
@@ -1041,7 +1380,10 @@ def export_toucan_clusters(
                     "translation": [cds.translation],
                     "gene_kind": ["biosynthetic"],
                     "gene_functions": [
-                        f"biosynthetic (rule-based-clusters) TOUCAN: score={cluster.score:.4f}"
+                        (
+                            f"biosynthetic ({PFAMWIN_METHOD}) {PFAMWIN_TOOL_NAME}: "
+                            f"score={cluster.score:.4f}"
+                        )
                     ],
                 },
             )
@@ -1056,12 +1398,15 @@ def export_toucan_clusters(
         with open(gff_path, "w", encoding="utf-8") as fh:
             fh.write("##gff-version 3\n")
             fh.write(
-                f"{cluster.contig}\tTOUCAN\tregion\t{c_start + 1}\t{c_end}\t{cluster.score:.4f}\t.\t.\tID={cid};Name={cid}\n"
+                f"{cluster.contig}\t{PFAMWIN_TOOL_NAME}\tregion\t{c_start + 1}\t{c_end}\t"
+                f"{cluster.score:.4f}\t.\t.\tID={cid};Name={cid};method={PFAMWIN_METHOD};"
+                f"classifier={cluster.classifier}\n"
             )
             for cds in cluster.cds_features:
                 strand_char = "+" if cds.strand == 1 else "-"
                 fh.write(
-                    f"{cluster.contig}\tTOUCAN\tCDS\t{cds.start + 1}\t{cds.end}\t.\t{strand_char}\t0\tID={cds.id};Parent={cid};locus_tag={cds.locus_tag}\n"
+                    f"{cluster.contig}\t{PFAMWIN_TOOL_NAME}\tCDS\t{cds.start + 1}\t{cds.end}\t.\t"
+                    f"{strand_char}\t0\tID={cds.id};Parent={cid};locus_tag={cds.locus_tag}\n"
                 )
 
         gene_ids = ",".join(c.id for c in cluster.cds_features)
@@ -1076,6 +1421,9 @@ def export_toucan_clusters(
                 "end": c_end,
                 "length_bp": length_bp,
                 "score": f"{cluster.score:.4f}",
+                "classifier": cluster.classifier,
+                "method": PFAMWIN_METHOD,
+                "tool": PFAMWIN_TOOL_NAME,
                 "gene_count": len(cluster.cds_features),
                 "genes": gene_ids,
                 "pfam_domains": doms_str,
@@ -1084,28 +1432,15 @@ def export_toucan_clusters(
         )
 
     # 4. Summary TSV
-    tsv_out = output_dir / f"{sample_name}_toucan_summary.tsv"
-    fieldnames = [
-        "sample",
-        "cluster_id",
-        "contig",
-        "start",
-        "end",
-        "length_bp",
-        "score",
-        "gene_count",
-        "genes",
-        "pfam_domains",
-        "gbk_file",
-    ]
+    tsv_out = output_dir / f"{sample_name}_pfamwin_summary.tsv"
     with open(tsv_out, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+        writer = csv.DictWriter(fh, fieldnames=SUMMARY_FIELDNAMES, delimiter="\t")
         writer.writeheader()
         for row in summary_rows:
             writer.writerow(row)
 
     # 5. Summary JSON
-    json_out = output_dir / f"{sample_name}_toucan_summary.json"
+    json_out = output_dir / f"{sample_name}_pfamwin_summary.json"
     with open(json_out, "w", encoding="utf-8") as fh:
         json.dump(summary_rows, fh, indent=2)
 
@@ -1118,15 +1453,18 @@ def from_string_to_seq(seq_str: str) -> Any:
 
 
 def is_toucan_complete(result_dir: Path) -> bool:
-    """Check whether TOUCAN execution finished and produced summary outputs."""
+    """Check whether a run finished and produced the summary outputs."""
     res = Path(result_dir)
     if not res.is_dir():
         return False
-    tsv_files = list(res.glob("*_toucan_summary.tsv"))
-    json_files = list(res.glob("*_toucan_summary.json"))
+    tsv_files = list(res.glob("*_pfamwin_summary.tsv"))
+    json_files = list(res.glob("*_pfamwin_summary.json"))
     return len(tsv_files) > 0 and len(json_files) > 0
 
 
+# --------------------------------------------------------------------------------------
+# Entry point
+# --------------------------------------------------------------------------------------
 def run_toucan(
     input_path: str | Path,
     output_dir: str | Path = "results/toucan",
@@ -1142,7 +1480,7 @@ def run_toucan(
     total_tools: int = 1,
     **kwargs: Any,
 ) -> Path:
-    """Execute TOUCAN supervised BGC discovery on a genome directory.
+    """Run the Pfam-window classifier on a genome directory.
 
     Pre-flight verification ensures models and databases exist; zero downloads occur.
     """
@@ -1151,7 +1489,7 @@ def run_toucan(
         input_p, output_dir, "toucan", sample_name=kwargs.get("sample_name")
     )
     sample_name = sample_out.parent.name
-    display_name = f"TOUCAN ({sample_name})"
+    display_name = f"{PFAMWIN_TOOL_NAME} ({sample_name})"
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
@@ -1161,7 +1499,7 @@ def run_toucan(
     if is_toucan_complete(sample_out):
         if reporter and log_file:
             reporter.progress(
-                f"Reused completed TOUCAN output: {sample_out}",
+                f"Reused completed {PFAMWIN_TOOL_NAME} output: {sample_out}",
                 log_file=log_file,
             )
             if own_tool_lifecycle:
@@ -1174,15 +1512,16 @@ def run_toucan(
                 )
         return sample_out
 
-    # Pre-flight check (Strictly zero downloads during runtime, verify silently)
-    prepare_toucan(reporter=None, classifier=classifier)
+    # Pre-flight check (strictly zero downloads during runtime)
+    key = normalize_classifier(classifier)
+    prepare_toucan(reporter=None, classifier=key)
 
-    model_path = get_toucan_model_path(classifier)
-    vocab_path = get_toucan_vocab_path()
+    model_path = get_toucan_model_path(key)
+    card_path = get_model_card_path()
     pfam_path = get_pfam_hmm_path()
-
-    if not model_path or not vocab_path or not pfam_path:
-        raise RuntimeError("TOUCAN assets missing after prepare_toucan check.")
+    if not model_path or not card_path or not pfam_path:
+        raise RuntimeError(f"{PFAMWIN_TOOL_NAME} assets missing after pre-flight check.")
+    vocabulary: list[str] = load_model_card(card_path)["vocabulary"]
 
     genome_data = parse_genome_inputs(input_p)
 
@@ -1199,7 +1538,8 @@ def run_toucan(
             log_file=log_file,
         )
         reporter.progress(
-            f"Pfam profiling with PyHMMER against {pfam_path.name}...",
+            f"Pfam profiling with pyhmmer against {pfam_path.name} "
+            f"({len(vocabulary)} vocabulary profiles)...",
             log_file=log_file,
         )
 
@@ -1207,6 +1547,8 @@ def run_toucan(
         proteins=all_proteins,
         hmm_path=pfam_path,
         evalue_threshold=kwargs.get("evalue_threshold", DEFAULT_EVALUE_THRESHOLD),
+        vocabulary=vocabulary,
+        cpus=int(kwargs.get("threads", 4) or 4),
     )
 
     if reporter and log_file:
@@ -1216,7 +1558,7 @@ def run_toucan(
         )
 
     # Process each contig with sliding windows and scoring
-    all_clusters: list[TOUCANCluster] = []
+    all_clusters: list[PfamWindowCluster] = []
 
     for cdata in genome_data.contigs.values():
         if not cdata.cds_list:
@@ -1234,7 +1576,7 @@ def run_toucan(
             windows=windows,
             protein_domains=protein_domains,
             model_path=model_path,
-            vocab_path=vocab_path,
+            vocabulary=vocabulary,
             threshold=threshold,
         )
 
@@ -1253,22 +1595,24 @@ def run_toucan(
             threshold=threshold,
             min_genes=min_genes,
             sample_name=sample_name,
+            classifier=key,
         )
         all_clusters.extend(contig_clusters)
 
     # Renumber cluster IDs sequentially across contigs
     for i, cluster in enumerate(all_clusters, start=1):
-        cluster.cluster_id = f"{sample_name}_toucan_cluster_{i:03d}"
+        cluster.cluster_id = f"{sample_name}_pfamwin_cluster_{i:03d}"
 
     if reporter and log_file:
         for c in all_clusters:
             reporter.record(
                 log_file,
-                f"TOUCAN cluster: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
-                f"genes={len(c.cds_features)}, score={c.score:.3f}",
+                f"{PFAMWIN_TOOL_NAME} locus: id={c.cluster_id}, contig={c.contig}, "
+                f"span={c.start + 1}-{c.end}, genes={len(c.cds_features)}, score={c.score:.3f}",
             )
         reporter.progress(
-            f"TOUCAN: detected {len(all_clusters)} BGC cluster(s) ({classifier})",
+            f"{PFAMWIN_TOOL_NAME}: {len(all_clusters)} locus/loci called "
+            f"(classifier={key}, method={PFAMWIN_METHOD})",
             log_file=log_file,
         )
         reporter.progress(
@@ -1293,19 +1637,22 @@ def run_toucan(
     return sample_out
 
 
-class TOUCANTool(BaseTool):
-    """Step 1 tool wrapper for TOUCAN supervised fungal BGC discovery."""
+class PfamWindowTool(BaseTool):
+    """Step 1 tool wrapper for the Pfam-window classifier (legacy registry key ``toucan``)."""
 
     name = "toucan"
     step = 1
     step_name = "BGC Identification"
-    description = "Supervised machine learning framework for fungal BGC discovery (Almeida et al., 2020)"
+    description = (
+        f"Pfam-window BGC classifier ({PFAMWIN_METHOD}): FunSuite heuristic trained at "
+        "setup on the pos50neg50 benchmark corpus; not an upstream tool"
+    )
 
     def check_dependencies(self) -> bool:
         missing = verify_toucan_dependencies()
         if missing:
             raise RuntimeError(
-                "TOUCAN tool dependencies or assets are missing:\n  - "
+                f"{PFAMWIN_TOOL_NAME} dependencies or assets are missing:\n  - "
                 + "\n  - ".join(missing)
             )
         return True
@@ -1326,13 +1673,13 @@ class TOUCANTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        toucan_kwargs = dict(kwargs)
-        classifier = toucan_kwargs.pop("classifier", DEFAULT_CLASSIFIER)
-        threshold = toucan_kwargs.pop("threshold", DEFAULT_THRESHOLD)
-        window_length = toucan_kwargs.pop("window_length", DEFAULT_WINDOW_LENGTH)
-        overlap = toucan_kwargs.pop("overlap", DEFAULT_WINDOW_OVERLAP)
-        successive = toucan_kwargs.pop("successive", DEFAULT_SUCCESSIVE)
-        min_genes = toucan_kwargs.pop("min_genes", DEFAULT_MIN_GENES_PER_CLUSTER)
+        tool_kwargs = dict(kwargs)
+        classifier = tool_kwargs.pop("classifier", DEFAULT_CLASSIFIER)
+        threshold = tool_kwargs.pop("threshold", DEFAULT_THRESHOLD)
+        window_length = tool_kwargs.pop("window_length", DEFAULT_WINDOW_LENGTH)
+        overlap = tool_kwargs.pop("overlap", DEFAULT_WINDOW_OVERLAP)
+        successive = tool_kwargs.pop("successive", DEFAULT_SUCCESSIVE)
+        min_genes = tool_kwargs.pop("min_genes", DEFAULT_MIN_GENES_PER_CLUSTER)
         return run_toucan(
             input_path=input_path,
             output_dir=output_dir,
@@ -1346,11 +1693,11 @@ class TOUCANTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **toucan_kwargs,
+            **tool_kwargs,
         )
 
     def is_complete(self, result_dir: str | Path) -> bool:
         return is_toucan_complete(Path(result_dir))
 
 
-registry.register(TOUCANTool())
+registry.register(PfamWindowTool())

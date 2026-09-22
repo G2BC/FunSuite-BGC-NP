@@ -1,27 +1,40 @@
-"""Parser for TOUCAN supervised ML predictions."""
+"""Parser for the FunSuite Pfam-window classifier (``funsuite-pfamwin``) summaries.
+
+The producer is :mod:`funsuite_bgc_np.toucan` (a legacy module name kept until
+``docs/remediation/tasks/T69`` renames the identifiers; its results still live in
+``results/<sample>/toucan/``, hence :attr:`PfamWindowParser.output_dir_names`). Every locus is
+a FunSuite heuristic: the parser stamps ``method = funsuite-heuristic:pfamwin`` so the
+consolidated dataset never presents these loci as upstream tool output.
+"""
 
 from __future__ import annotations
 
-import csv
-import json
 from pathlib import Path
 from typing import Any
 
+from ..models import heuristic_method
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
 
+#: Evidence ``tool_name`` of the Pfam-window classifier; also its GFF3 source column and
+#: GenBank ``/tool`` qualifier.
+PFAMWIN_TOOL_NAME = "funsuite-pfamwin"
+#: Provenance label stamped on every locus the classifier emits.
+PFAMWIN_METHOD = heuristic_method("pfamwin")
 
-class TOUCANParser(BaseParser):
-    """Parses TOUCAN summary TSV/JSON reports."""
 
-    tool_name = "TOUCAN"
+class PfamWindowParser(BaseParser):
+    """Parses ``<sample>_pfamwin_summary.json`` / ``.tsv`` written by ``run_toucan``."""
+
+    tool_name = PFAMWIN_TOOL_NAME
+    output_dir_names = ("toucan",)
 
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
             return False
         return (
-            any(tool_dir.glob("*_toucan_summary.tsv"))
-            or any(tool_dir.glob("*_toucan_summary.json"))
+            any(tool_dir.glob("*_pfamwin_summary.tsv"))
+            or any(tool_dir.glob("*_pfamwin_summary.json"))
         )
 
     def parse(
@@ -30,8 +43,8 @@ class TOUCANParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
-        json_files = list(tool_dir.glob("*_toucan_summary.json"))
-        tsv_files = list(tool_dir.glob("*_toucan_summary.tsv"))
+        json_files = list(tool_dir.glob("*_pfamwin_summary.json"))
+        tsv_files = list(tool_dir.glob("*_pfamwin_summary.tsv"))
 
         if json_files:
             records = safe_read_json(json_files[0])
@@ -54,7 +67,7 @@ class TOUCANParser(BaseParser):
         raw_bgcs: list[RawBGC] = []
 
         for rec in records:
-            cluster_id = rec.get("cluster_id", "toucan_cluster")
+            cluster_id = rec.get("cluster_id") or "pfamwin_cluster"
             contig = rec.get("contig", sample_name)
             scaffold = standardize_scaffold_name(str(contig), known_scaffolds)
 
@@ -87,22 +100,25 @@ class TOUCANParser(BaseParser):
             else:
                 pfam_list = []
 
-            domains = [{"domain": p, "source": "TOUCAN"} for p in pfam_list]
+            domains = [{"domain": p, "source": PFAMWIN_TOOL_NAME} for p in pfam_list]
 
             raw_bgcs.append(
                 RawBGC(
                     tool_name=self.tool_name,
-                    original_id=cluster_id,
+                    original_id=str(cluster_id),
                     scaffold=scaffold,
                     start=start,
                     end=end,
-                    raw_class="TOUCAN-ML",
+                    # The classifier scores windows as BGC / non-BGC; it has no product class.
+                    raw_class="Other",
                     score=score,
+                    method=PFAMWIN_METHOD,
                     all_genes=all_genes,
                     domains=domains,
                     metadata={
                         "gene_count": len(all_genes),
                         "pfam_count": len(pfam_list),
+                        "classifier": rec.get("classifier"),
                     },
                 )
             )

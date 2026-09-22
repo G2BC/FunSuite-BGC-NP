@@ -114,9 +114,9 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   },
   {
     id: 'toucan',
-    name: 'TOUCAN',
-    badge: 'Supervised ML',
-    desc: 'Multi-layer perceptron scanning Pfam domain co-occurrence windows.',
+    name: 'Pfam-window classifier',
+    badge: 'FunSuite heuristic',
+    desc: 'Sliding-window Pfam-domain classifier trained at setup on the pos50neg50 benchmark corpus; loci carry method funsuite-heuristic:pfamwin.',
   },
   {
     id: 'cassis',

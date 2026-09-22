@@ -18,7 +18,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Decisions (answer before Phase 2/3 tasks that cite them)
 
-1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required.
+1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required. **Applied in T20** (relabel; the `toucan` identifiers are renamed in T69; T49 stays optional).
 2. **Linux-only tools on macOS (T06, T30, T34, T35):** recommendation: containers; wrappers stay "unverified" until run on Linux/HPC.
 3. **comBGC (T14):** recommendation: relabel; do not vendor comBGC.
 4. **Step 3/4 (T10/T11 now; T38–T40 later):** recommendation: ship nulls immediately, wire the real services afterwards.
@@ -51,7 +51,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T17 | starfish: delete heuristic engine; disable tool until wrapped | 2 | M | T01,T02 | C1.1 | done (t17-starfish-disable) | [T17-starfish-delete-heuristic-engine-disable-tool-un.md](tasks/T17-starfish-delete-heuristic-engine-disable-tool-un.md) |
 | T18 | CASSIS+SMIPS: delete heuristics; disable until wrapped | 2 | M | T01,T02 | C1.3/C1.4 | done (t18-cassis-smips-disable) | [T18-cassis-smips-delete-heuristics-disable-until-wra.md](tasks/T18-cassis-smips-delete-heuristics-disable-until-wra.md) |
 | T19 | ICSBGC: delete syntenic heuristic; disable boundaries until wrapped | 2 | M | T01,T02 | C1.5 | done (t19-icsbgc-anchor-only) | [T19-icsbgc-delete-syntenic-heuristic-disable-boundar.md](tasks/T19-icsbgc-delete-syntenic-heuristic-disable-boundar.md) |
-| T20 | TOUCAN: delete local models; relabel or disable (decision 1) | 2 | M | T01,T02 | C1.2 | todo | [T20-toucan-delete-local-models-relabel-or-disable.md](tasks/T20-toucan-delete-local-models-relabel-or-disable.md) |
+| T20 | TOUCAN: delete local models; relabel or disable (decision 1) | 2 | M | T01,T02 | C1.2 | done (t20-pfamwin-relabel) | [T20-toucan-delete-local-models-relabel-or-disable.md](tasks/T20-toucan-delete-local-models-relabel-or-disable.md) |
 | T21 | Citations and claims (DOIs, README/About/Help/Discovery, docs) | 2 | M | — | C4.2 | todo | [T21-citations-and-claims.md](tasks/T21-citations-and-claims.md) |
 | T22 | RiPP engine: relabel as hypothesis; fix Pfam IDs/cyclisation | 2 | M | T01 | C3.5 | todo | [T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md](tasks/T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md) |
 | T23 | KnownClusterBlast: relabel invented metrics; wire CLI args | 2 | S | T01 | C3.2 | todo | [T23-knownclusterblast-relabel-invented-metrics-wire.md](tasks/T23-knownclusterblast-relabel-invented-metrics-wire.md) |
@@ -88,3 +88,4 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T66 | `bigscape.py`: derive staged CDS translations correctly; keep exon structure | 2 | S | T15 | C1.10(2) | todo | [T66-bigscape-staging-derive-translations-correctly.md](tasks/T66-bigscape-staging-derive-translations-correctly.md) |
 | T67 | Web: Step 4 consumers render empty states for not_computed values (split from T11) | 2 | S | T11 | C1.9 | todo | [T67-web-step-4-empty-states-for-not-computed-values.md](tasks/T67-web-step-4-empty-states-for-not-computed-values.md) |
 | T68 | Rename the `maspr` identifiers to `stachelhaus_nn`; relabel the remaining web pages (split from T13) | 2 | S | T13 | C1.6 | todo | [T68-rename-maspr-identifiers-and-web-labels.md](tasks/T68-rename-maspr-identifiers-and-web-labels.md) |
+| T69 | Rename the `toucan` identifiers to `pfamwin`; relabel the About page (split from T20) | 2 | S | T20 | C1.2 | todo | [T69-rename-toucan-identifiers-and-web-labels.md](tasks/T69-rename-toucan-identifiers-and-web-labels.md) |

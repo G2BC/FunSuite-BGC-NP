@@ -83,7 +83,7 @@ export const TOOL_COLORS: Record<string, string> = {
   corefinder: '#8b5cf6',
   'f-BGM': '#06b6d4',
   fbgm: '#06b6d4',
-  TOUCAN: '#10b981',
+  'funsuite-pfamwin': '#10b981',
   toucan: '#10b981',
   FunBGCeX: '#f59e0b',
   funbgcex: '#f59e0b',
@@ -102,7 +102,7 @@ export function formatToolDisplayName(tool: string): string {
   if (lower.startsWith('antismash')) return 'antiSMASH';
   if (lower === 'corefinder') return 'CoreFinder';
   if (lower === 'fbgm' || lower === 'f-bgm') return 'f-BGM';
-  if (lower === 'toucan') return 'TOUCAN';
+  if (lower === 'toucan' || lower === 'funsuite-pfamwin') return 'funsuite-pfamwin';
   if (lower === 'funbgcex') return 'FunBGCeX';
   if (lower === 'smips') return 'SMIPS';
   if (lower === 'cassis') return 'CASSIS';
