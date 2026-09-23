@@ -52,11 +52,15 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, ClassVar
 
 from .consolidation.models import (
@@ -68,30 +72,9 @@ from .consolidation.models import (
     Step2StructureReport,
     TierAStructurePrediction,
     heuristic_method,
+    upstream_method,
 )
-
-try:
-    import os
-    os.environ["MPLBACKEND"] = "Agg"
-    try:
-        import matplotlib
-        matplotlib.use("Agg", force=True)
-    except Exception:
-        pass
-
-    import raichu
-    from pikachu.general import structure_to_smiles
-    from raichu.antismash import load_antismash_gbk
-    from raichu.representations import (
-        ClusterRepresentation,
-        DomainRepresentation,
-        ModuleRepresentation,
-    )
-    from raichu.run_raichu import build_cluster
-
-    RAICHU_AVAILABLE = True
-except ImportError:
-    RAICHU_AVAILABLE = False
+from .ripp import RaichuUnavailableError
 
 logger = logging.getLogger("funsuite.step2")
 if not logger.handlers:
@@ -233,7 +216,9 @@ class AntiSmashHarvester:
                                 if not did:
                                     continue
                                 gbk_domains[did] = {
-                                    "start": int(feat.location.start),
+                                    # 1-based inclusive (FunSuite contract); Biopython
+                                    # is 0-based half-open
+                                    "start": int(feat.location.start) + 1,
                                     "end": int(feat.location.end),
                                     "strand": int(feat.location.strand),
                                     "translation": feat.qualifiers.get(
@@ -347,7 +332,10 @@ class AntiSmashHarvester:
                             sig_dict = dpred.get("signature", {}).get(
                                 "predictions", {}
                             )
-                            cons = consensus_map.get(did, "mal")
+                            # antiSMASH's own consensus, or nothing: a missing entry is
+                            # not a malonyl-CoA call (it used to default to "mal" at a
+                            # made-up 0.90 confidence).
+                            cons = consensus_map.get(did, "")
 
                             alts = []
                             for m in minowa:
@@ -361,15 +349,13 @@ class AntiSmashHarvester:
                             if minowa:
                                 top_sub = minowa[0][0]
                                 conf = minowa[0][1] / 100.0
-                            elif cons == "mal":
-                                top_sub = "Malonyl-CoA"
-                                conf = 0.90
-                            elif cons == "mmal":
-                                top_sub = "Methylmalonyl-CoA"
-                                conf = 0.90
-                            else:
+                            elif cons:
+                                # The consensus carries no score of its own.
                                 top_sub = cons
-                                conf = 0.80
+                                conf = None
+                            else:
+                                top_sub = "Unassigned"
+                                conf = None
 
                             top_sig = ""
                             for _, v in sig_dict.items():
@@ -386,7 +372,7 @@ class AntiSmashHarvester:
                                 "strand": info.get("strand", 1),
                                 "sequence": info.get("translation"),
                                 "predicted_substrate": top_sub,
-                                "confidence": round(float(conf), 2),
+                                "confidence": round(float(conf), 2) if conf is not None else None,
                                 "stachelhaus_code": top_sig or "N/A",
                                 "signature_code": top_sig or "N/A",
                                 "alternative_substrates": alts,
@@ -398,9 +384,9 @@ class AntiSmashHarvester:
             except Exception as json_err:
                 logger.debug("Error parsing antiSMASH JSON file %s: %s", jf, json_err)
 
-        # Sort domains per locus collinearly by start coordinate
+        # Order domains per locus as the protein reads them (strand-aware)
         for locus in domains_by_locus:
-            domains_by_locus[locus].sort(key=lambda d: d.get("start", 0))
+            domains_by_locus[locus] = order_domain_dicts(domains_by_locus[locus])
 
         total_a = sum(
             1
@@ -805,8 +791,8 @@ class StachelhausNnRunner(BaseTierATool):
 
             catalytic_domains.extend(gene_domains)
 
-        # Sort all extracted domains strictly by chromosomal start coordinate
-        catalytic_domains.sort(key=lambda d: d.start)
+        # Genes in genomic order, domains within a gene in protein order
+        catalytic_domains = order_domain_features(catalytic_domains)
         logger.debug(
             "Isolated %d catalytic domain(s) from BGC %s (%s)",
             len(catalytic_domains),
@@ -1036,19 +1022,293 @@ class StachelhausNnRunner(BaseTierATool):
 
 
 # ==============================================================================
-# 6. RAICHU INTEGRATION (Reaction Analysis through Imaging of Chemical Units)
+# 6. RAICHU INTEGRATION (Reaction Analysis through Illustrating Chemical Units)
 # ==============================================================================
 
+#: RAIChU's own "no call" sentinels. ``raichu.antismash.make_raichu_cluster`` (raichu
+#: 1.0.2) writes ``**Unknown**`` for an NRPS module (and for a PKS starter loaded by a
+#: CAL domain) and ``WILDCARD`` for a PKS module whose substrate antiSMASH left
+#: unassigned; RAIChU then draws a wildcard atom (``[*]``). FunSuite keeps both
+#: sentinels: an unassigned module is never filled with a monomer no predictor called.
+RAICHU_NRPS_UNKNOWN = "**Unknown**"
+RAICHU_PKS_WILDCARD = "WILDCARD"
+RAICHU_SENTINELS = frozenset({RAICHU_NRPS_UNKNOWN, RAICHU_PKS_WILDCARD})
 
-class RaichuRunner(BaseTierATool):
-    """RAIChU runner for modular enzymatic assembly, tailoring, and structure prediction.
+#: The RAIChU release this integration is written against; ``pyproject.toml`` documents
+#: it and ``workflow/envs/raichu.post-deploy.sh`` installs exactly this version
+#: (1.0.3/1.0.4 require Python < 3.10 and cannot be used here).
+RAICHU_PINNED_VERSION = "1.0.2"
 
-    Translates collinear catalytic domain modules and predicted specificities into
-    stereochemically resolved chemical structures (SMILES), cyclic products, and
-    vector SVG pathway and product diagrams.
-    Reference: Terlouw et al., J. Cheminform. 2024, DOI: 10.1186/s13321-024-00898-x
+#: ``substrate_source`` values recorded for each module in ``raichu_details["modules"]``.
+#: Every module carries one, so every SMILES states where each of its substrates came from.
+SUBSTRATE_SOURCE_REGION_GBK = "antismash-region-gbk"  # RAIChU's own parse of the region file
+SUBSTRATE_SOURCE_DOMAIN_CALL = "step2-domain-call"  # a Step 2 domain call; see substrate_tool
+SUBSTRATE_SOURCE_UNMAPPED = "unmapped-domain-call"  # a call RAIChU has no substrate for
+SUBSTRATE_SOURCE_NONE = METHOD_NOT_COMPUTED  # sentinel kept: nothing predicted a substrate
+
+_REGION_ID_RE = re.compile(r"region0*(\d+)$", re.IGNORECASE)
+
+
+def collinear_order(
+    items: Sequence[Any],
+    *,
+    locus: Callable[[Any], Any],
+    start: Callable[[Any], int],
+    strand: Callable[[Any], int | None],
+) -> list[Any]:
+    """Order domains as the assembly line reads them.
+
+    Genes keep their genomic order; within a gene, domains follow protein position:
+    ascending start on the plus strand, descending on the minus strand, where the
+    N-terminal module carries the highest coordinate. Sorting everything by genomic
+    start (the previous behaviour) reversed every minus-strand multi-module gene.
+    """
+    groups: dict[str, list[Any]] = {}
+    for item in items:
+        groups.setdefault(str(locus(item) or ""), []).append(item)
+    ordered: list[Any] = []
+    for group in sorted(groups.values(), key=lambda g: min(int(start(i)) for i in g)):
+        minus = any(int(strand(i) or 1) < 0 for i in group)
+        ordered.extend(sorted(group, key=lambda i: int(start(i)), reverse=minus))
+    return ordered
+
+
+def order_domain_features(domains: Sequence[ADomainFeature]) -> list[ADomainFeature]:
+    """:func:`collinear_order` for :class:`ADomainFeature` records."""
+    return collinear_order(
+        domains,
+        locus=lambda d: d.locus_tag,
+        start=lambda d: d.start,
+        strand=lambda d: d.strand,
+    )
+
+
+def order_domain_dicts(domains: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """:func:`collinear_order` for the harvester's domain dictionaries."""
+    return collinear_order(
+        domains,
+        locus=lambda d: d.get("locus_tag"),
+        start=lambda d: d.get("start", 0),
+        strand=lambda d: d.get("strand", 1),
+    )
+
+
+def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
+    """The ``Orig. start`` / ``Orig. end`` antiSMASH wrote into the region GenBank.
+
+    antiSMASH records them in the ``##antiSMASH-Data-START##`` structured comment
+    (``antismash/common/secmet/record.py``). ``None`` when the file has no such comment.
+    """
+    try:
+        from Bio import SeqIO
+
+        record = next(SeqIO.parse(str(region_gbk), "genbank"))
+    except (OSError, ValueError, StopIteration) as exc:  # unreadable, malformed or empty
+        logger.debug("Could not read %s: %s", region_gbk, exc)
+        return None
+    comment = record.annotations.get("structured_comment", {}).get("antiSMASH-Data", {})
+    try:
+        return int(comment["Orig. start"]), int(comment["Orig. end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def locate_antismash_region(
+    bgc: ConsolidatedBGC, antismash_dir: Path | str | None
+) -> Path | None:
+    """Find the antiSMASH region GenBank that contains ``bgc``, or ``None``.
+
+    1. The antiSMASH evidence on the BGC names its region (``original_id`` =
+       ``regionNNN``, set by the antiSMASH parser); the file antiSMASH wrote for it is
+       ``<record.id>.region<NNN>.gbk``. When its ``Orig.`` span is readable it must
+       overlap the BGC.
+    2. Without such evidence, the candidates for the scaffold are read and the one whose
+       ``Orig.`` span overlaps the BGC the most is chosen.
+
+    A first-match glob is never used: on a scaffold with several regions it handed every
+    BGC ``region001`` (82 of 99 BGCs on a real *A. fumigatus* run).
+    """
+    if not antismash_dir:
+        return None
+    as_path = Path(antismash_dir).expanduser().resolve()
+    if not as_path.is_dir():
+        return None
+
+    scaffold = bgc.scaffold
+    base_scaffold = scaffold.split(".")[0]
+    # A directory listing, not Path.is_file(): a case-insensitive filesystem must not
+    # pass off a differently-cased record id as this scaffold.
+    region_files = sorted(
+        p
+        for p in as_path.iterdir()
+        if p.is_file() and ".region" in p.name and p.suffix == ".gbk"
+    )
+    for_scaffold = [p for p in region_files if scaffold in p.name] or [
+        p for p in region_files if base_scaffold in p.name
+    ]
+    if not for_scaffold:
+        return None
+
+    def overlap(span: tuple[int, int]) -> int:
+        return min(span[1], bgc.max_end) - max(span[0], bgc.max_start) + 1
+
+    # 1. The region antiSMASH itself assigned to this BGC. A consolidated BGC that
+    #    merges several antiSMASH regions carries one evidence per region; the region
+    #    overlapping the BGC the most is drawn (RAIChU reads one region file).
+    named_regions: list[tuple[int, Path]] = []
+    for evidence in bgc.tool_predictions:
+        if not evidence.tool_name.lower().startswith("antismash"):
+            continue
+        match = _REGION_ID_RE.search(str(evidence.original_id))
+        if not match:
+            continue
+        suffix = f".region{int(match.group(1)):03d}.gbk"
+        named = [p for p in for_scaffold if p.name.endswith(suffix)]
+        if len(named) != 1:
+            continue
+        span = antismash_region_span(named[0])
+        if span is None:
+            named_regions.append((0, named[0]))
+        elif overlap(span) > 0:
+            named_regions.append((overlap(span), named[0]))
+        else:
+            logger.debug(
+                "antiSMASH evidence %s of %s names %s, whose span %s does not overlap "
+                "%d-%d; ignoring it",
+                evidence.original_id,
+                bgc.consolidated_id,
+                named[0].name,
+                span,
+                bgc.max_start,
+                bgc.max_end,
+            )
+    if named_regions:
+        return max(named_regions, key=lambda item: item[0])[1]
+
+    # 2. Coordinate overlap with the region files of this scaffold.
+    best: tuple[int, Path] | None = None
+    unreadable: list[Path] = []
+    for candidate in for_scaffold:
+        span = antismash_region_span(candidate)
+        if span is None:
+            unreadable.append(candidate)
+            continue
+        shared = overlap(span)
+        if shared > 0 and (best is None or shared > best[0]):
+            best = (shared, candidate)
+    if best:
+        return best[1]
+    # A lone region file without an antiSMASH span (e.g. a sliced GenBank) is not
+    # ambiguous; several are, and none of them is guessed.
+    if len(for_scaffold) == 1 and unreadable:
+        return unreadable[0]
+    return None
+
+
+def _require_raichu() -> SimpleNamespace:
+    """Return the RAIChU/PIKAChU entry points, or raise :class:`RaichuUnavailableError`.
+
+    RAIChU is never optional at the point of use: ``funsuite structure`` pre-flights the
+    ``raichu`` entry before any work starts (``ensure_tool_ready``), and ``--skip-raichu``
+    or ``--engine maspr`` are the supported ways to run Step 2 without it. A missing
+    install is therefore an installation failure, not a reason to return empty results.
+    """
+    try:
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        try:
+            import matplotlib
+
+            matplotlib.use("Agg", force=True)
+        except ImportError:  # drawing is optional; SMILES synthesis is not
+            pass
+
+        from pikachu.general import structure_to_smiles
+        from raichu.antismash import load_antismash_gbk
+        from raichu.domain.domain_types import KRDomainSubtype
+        from raichu.representations import (
+            ClusterRepresentation,
+            DomainRepresentation,
+            ModuleRepresentation,
+        )
+        from raichu.run_raichu import build_cluster
+    except ImportError as exc:
+        raise RaichuUnavailableError(
+            "RAIChU/PIKAChU are not importable, so no chemical structure can be "
+            f"assembled ({exc}). Nothing is installed at run time: create and use the "
+            "'funsuite-raichu' environment (workflow/envs/raichu.yaml) or run "
+            "'funsuite setup', then retry. Pass --skip-raichu or --engine maspr to run "
+            "Step 2 without structure synthesis."
+        ) from exc
+
+    return SimpleNamespace(
+        build_cluster=build_cluster,
+        load_antismash_gbk=load_antismash_gbk,
+        structure_to_smiles=structure_to_smiles,
+        ClusterRepresentation=ClusterRepresentation,
+        DomainRepresentation=DomainRepresentation,
+        ModuleRepresentation=ModuleRepresentation,
+        KRDomainSubtype=KRDomainSubtype,
+    )
+
+
+@dataclass
+class _ClusterBuild:
+    """A RAIChU ``ClusterRepresentation`` plus the provenance of every module substrate."""
+
+    representation: Any
+    source_mode: str
+    module_sources: list[dict[str, Any]]
+
+
+class RaichuRunner:
+    """RAIChU driver: turns a collinear module architecture into SMILES and SVG diagrams.
+
+    RAIChU (*Reaction Analysis through Illustrating Chemical Units*) depicts the
+    biosynthetic transformations of PKS, NRPS and hybrid PKS/NRPS systems from a module
+    architecture and its domain substrate specificities. It is not a specificity
+    predictor and not a tailoring predictor: it only performs the reactions the caller
+    declares. FunSuite declares no ``TailoringRepresentation`` and no
+    ``MacrocyclizationRepresentation``, because no tool in this pipeline localises
+    tailoring or ring-closure atoms, so the structures below come from the collinear
+    assembly line alone. Modules whose substrate no predictor called keep RAIChU's
+    ``**Unknown**`` / ``WILDCARD`` sentinel and are drawn with a wildcard atom.
+
+    This class is deliberately not a :class:`BaseTierATool`: it contributes no domain
+    features and no substrate calls, so it implements none of that interface.
+
+    Reference: Terlouw et al., "RAIChU: automating the visualisation of natural product
+    biosynthesis", *J. Cheminform.* 2024, DOI: 10.1186/s13321-024-00898-x.
     """
 
+    #: Domain types that open a new module in the collinear assembly line.
+    MODULE_DEFINING: ClassVar[set[str]] = {"A", "AT"}
+
+    #: Ketoreduction / dehydration / enoylreduction domains, harvested from antiSMASH's
+    #: ``aSDomain`` features and placed in the module they follow.
+    REDUCTION_DOMAINS: ClassVar[set[str]] = {"KR", "DH", "ER"}
+
+    #: Release domains, harvested the same way and appended to the module they follow.
+    TERMINATION_DOMAINS: ClassVar[set[str]] = {"TE", "TD"}
+
+    #: antiSMASH ``/aSDomain`` names to RAIChU domain types, per RAIChU's own
+    #: ``antiSMASH_DOMAIN_TO_RAICHU_DOMAIN`` table (raichu 1.0.2, ``raichu/antismash.py``).
+    ANTISMASH_MODULE_DOMAINS: ClassVar[dict[str, str]] = {
+        "PKS_KR": "KR",
+        "PKS_DH": "DH",
+        "PKS_DH2": "DH",
+        "PKS_DHt": "DH",
+        "PKS_ER": "ER",
+        "Thioesterase": "TE",
+        "TD": "TD",
+    }
+
+    #: Drawing order of the reductive loop inside a cis-AT PKS module (KS-AT-DH-ER-KR-ACP).
+    REDUCTION_DOMAIN_ORDER: ClassVar[tuple[str, ...]] = ("DH", "ER", "KR")
+
+    #: Amino-acid substrate names accepted by RAIChU (``raichu/data/metadata.txt``),
+    #: keyed by the spellings antiSMASH and the Stachelhaus-NN matcher emit. Exact
+    #: lookups only: a substring match would silently strip modifications such as the
+    #: hydroxyl of ``3-hydroxyleucine``.
     SUBSTRATE_MAP: ClassVar[dict[str, str]] = {
         "ala": "alanine",
         "alanine": "alanine",
@@ -1106,138 +1366,405 @@ class RaichuRunner(BaseTierATool):
         "d-leucine": "D-leucine",
     }
 
+    #: PKS starter units, keyed by the spellings antiSMASH's Minowa/ATSignature output
+    #: uses. Values are ``raichu.substrate.PksStarterSubstrate`` members.
+    PKS_STARTER_MAP: ClassVar[dict[str, str]] = {
+        "ac": "ACETYL_COA",
+        "acetyl": "ACETYL_COA",
+        "acetyl-coa": "ACETYL_COA",
+        "prop": "PROPIONYL_COA",
+        "propionyl": "PROPIONYL_COA",
+        "propionyl-coa": "PROPIONYL_COA",
+        "benz": "BENZOYL_COA",
+        "benzoyl": "BENZOYL_COA",
+        "benzoyl-coa": "BENZOYL_COA",
+        "isobut": "ISOBUTYRYL_COA",
+        "isobutyryl": "ISOBUTYRYL_COA",
+        "isobutyryl-coa": "ISOBUTYRYL_COA",
+        "phenylacetyl-coa": "PHENYLACETYLCOA",
+        "lactyl-coa": "LACTYL_COA",
+        "cyclohexanecarbonyl-coa": "CYCLOHEXANE_CARBOXYL_COA",
+    }
+
+    #: PKS extender units. ``mal``/``mmal``/``mxmal``/``emal`` are antiSMASH's consensus
+    #: codes and match RAIChU's own ``AS_TO_PKS`` table; the long spellings are what
+    #: antiSMASH's Minowa predictions report.
+    PKS_EXTENDER_MAP: ClassVar[dict[str, str]] = {
+        "mal": "MALONYL_COA",
+        "malonyl": "MALONYL_COA",
+        "malonyl-coa": "MALONYL_COA",
+        "mmal": "METHYLMALONYL_COA",
+        "methylmalonyl": "METHYLMALONYL_COA",
+        "methylmalonyl-coa": "METHYLMALONYL_COA",
+        "mxmal": "METHOXYMALONYL_COA",
+        "methoxymalonyl": "METHOXYMALONYL_COA",
+        "methoxymalonyl-coa": "METHOXYMALONYL_COA",
+        "emal": "ETHYLMALONYL_COA",
+        "ethylmalonyl": "ETHYLMALONYL_COA",
+        "ethylmalonyl-coa": "ETHYLMALONYL_COA",
+    }
+
     @property
     def name(self) -> str:
         return "RAIChU"
 
     @property
     def version(self) -> str:
-        return "1.0.2"
-
-    def extract_features(self, bgc: ConsolidatedBGC) -> list[ADomainFeature]:
-        return []
-
-    def predict(
-        self,
-        bgc: ConsolidatedBGC,
-        domains: list[ADomainFeature],
-        precomputed_file: Path | str | None = None,
-        **kwargs: Any,
-    ) -> list[ADomainFeature]:
-        return domains
-
-    def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
-        return {}
+        """The installed RAIChU version, or the pinned expectation when it is absent."""
+        try:
+            return importlib_metadata.version("raichu")
+        except importlib_metadata.PackageNotFoundError:
+            return RAICHU_PINNED_VERSION
 
     @classmethod
     def map_substrate(
         cls, substrate: str | None, is_pks: bool = False, is_starter: bool = False
-    ) -> str:
-        """Map substrate name to RAIChU-compatible substrate name."""
+    ) -> str | None:
+        """Translate a predicted substrate into a RAIChU substrate name.
+
+        Returns ``None`` when the value is missing or has no RAIChU equivalent: the
+        caller then keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel. No monomer
+        is ever substituted for an absent or unrecognised prediction.
+        """
         if not substrate:
-            if is_pks:
-                return "ACETYL_COA" if is_starter else "MALONYL_COA"
-            return "alanine"
+            return None
 
         cleaned = str(substrate).strip().lower()
-        if is_pks:
-            if is_starter:
-                if "prop" in cleaned:
-                    return "PROPIONYL_COA"
-                if "isobut" in cleaned:
-                    return "ISOBUTYRYL_COA"
-                if "benz" in cleaned:
-                    return "BENZOYL_COA"
-                return "ACETYL_COA"
-            else:
-                if "methyl" in cleaned and "methoxy" not in cleaned:
-                    return "METHYLMALONYL_COA"
-                elif "methoxy" in cleaned:
-                    return "METHOXYMALONYL_COA"
-                elif "ethyl" in cleaned:
-                    return "ETHYLMALONYL_COA"
-                return "MALONYL_COA"
+        if not cleaned or cleaned in {"x", "unknown", "unassigned", "none"}:
+            return None
 
-        if cleaned in cls.SUBSTRATE_MAP:
-            return cls.SUBSTRATE_MAP[cleaned]
-        for k, v in cls.SUBSTRATE_MAP.items():
-            if k in cleaned:
-                return v
-        return "alanine"
+        if is_pks:
+            table = cls.PKS_STARTER_MAP if is_starter else cls.PKS_EXTENDER_MAP
+            return table.get(cleaned)
+
+        return cls.SUBSTRATE_MAP.get(cleaned)
+
+    @classmethod
+    def resolve_substrate(
+        cls, domain: ADomainFeature | None, is_pks: bool, is_starter: bool = False
+    ) -> tuple[str, dict[str, Any]]:
+        """Return ``(raichu_substrate, provenance)`` for one assembly-line module.
+
+        ``provenance`` always names a ``substrate_source``:
+
+        - ``step2-domain-call``: a Step 2 producer called a substrate RAIChU knows;
+          ``substrate_tool`` / ``substrate_method`` name that producer.
+        - ``unmapped-domain-call``: a producer called something RAIChU has no substrate
+          for (antiSMASH's generic ``pk``, ``hydrophobic-aliphatic``, ...). The call and
+          its producer are kept; the module is drawn with the sentinel.
+        - ``not_computed``: no producer called anything; the sentinel is kept.
+        """
+        sentinel = RAICHU_PKS_WILDCARD if is_pks else RAICHU_NRPS_UNKNOWN
+        predicted = domain.predicted_substrate if domain else None
+        mapped = cls.map_substrate(predicted, is_pks=is_pks, is_starter=is_starter)
+        called = bool(predicted) and str(predicted).strip().lower() not in {
+            "x",
+            "unknown",
+            "unassigned",
+            "none",
+        }
+
+        provenance: dict[str, Any] = {
+            "predicted_substrate": predicted,
+            "raichu_substrate": mapped or sentinel,
+            "domain_id": domain.domain_id if domain else None,
+        }
+        if mapped is not None:
+            provenance["substrate_source"] = SUBSTRATE_SOURCE_DOMAIN_CALL
+            provenance["substrate_tool"] = domain.tool if domain else None
+            provenance["substrate_method"] = domain.method if domain else None
+            return mapped, provenance
+
+        if called and domain is not None:
+            provenance["substrate_source"] = SUBSTRATE_SOURCE_UNMAPPED
+            provenance["substrate_tool"] = domain.tool
+            provenance["substrate_method"] = domain.method
+            return sentinel, provenance
+
+        provenance["substrate_source"] = SUBSTRATE_SOURCE_NONE
+        provenance["substrate_tool"] = None
+        provenance["substrate_method"] = METHOD_NOT_COMPUTED
+        return sentinel, provenance
 
     @classmethod
     def find_antismash_region_file(
         cls, bgc: ConsolidatedBGC, antismash_dir: Path | str | None
     ) -> Path | None:
-        """Locate corresponding antiSMASH region GenBank file for a consolidated BGC."""
-        if not antismash_dir:
-            return None
-        as_path = Path(antismash_dir).expanduser().resolve()
-        if not as_path.is_dir():
-            return None
+        """The antiSMASH region GenBank containing ``bgc``; see :func:`locate_antismash_region`."""
+        return locate_antismash_region(bgc, antismash_dir)
 
-        scaffold = bgc.scaffold
-        candidates = list(as_path.glob(f"*{scaffold}*.region*.gbk"))
-        if not candidates:
-            base_scaffold = scaffold.split(".")[0]
-            candidates = list(as_path.glob(f"*{base_scaffold}*.region*.gbk"))
+    @classmethod
+    def harvest_module_domains(
+        cls, region_gbk: Path | str | None
+    ) -> list[dict[str, Any]]:
+        """Read KR/DH/ER and TE/TD domains from an antiSMASH region GenBank.
 
-        if not candidates:
-            return None
+        Reads antiSMASH's own ``aSDomain`` features (``/aSDomain="PKS_KR"``,
+        ``"Thioesterase"`` and friends); nothing is inferred. KR stereochemistry subtypes
+        are deliberately not read: no verified mapping from antiSMASH's output to
+        RAIChU's ``KRDomainSubtype`` is wired here, so RAIChU applies its own default
+        rather than a guessed subtype. Coordinates are 1-based inclusive and each record
+        carries its ``strand`` so it can be placed in protein order.
+        """
+        if not region_gbk:
+            return []
+        gbk_path = Path(region_gbk)
+        if not gbk_path.is_file():
+            return []
 
-        if len(candidates) == 1:
-            return candidates[0]
+        try:
+            from Bio import SeqIO
+        except ImportError:  # pragma: no cover - biopython is a hard dependency
+            logger.debug("BioPython unavailable; cannot harvest module domains.")
+            return []
 
-        return candidates[0]
+        harvested: list[dict[str, Any]] = []
+        try:
+            for rec in SeqIO.parse(str(gbk_path), "genbank"):
+                for feat in rec.features:
+                    if feat.type != "aSDomain":
+                        continue
+                    as_name = feat.qualifiers.get("aSDomain", [""])[0]
+                    raichu_type = cls.ANTISMASH_MODULE_DOMAINS.get(as_name)
+                    if not raichu_type:
+                        continue
+                    harvested.append(
+                        {
+                            "domain_id": feat.qualifiers.get("domain_id", [""])[0],
+                            "locus_tag": feat.qualifiers.get("locus_tag", [""])[0],
+                            "domain_type": raichu_type,
+                            "antismash_domain": as_name,
+                            # 1-based inclusive, matching the FunSuite coordinate contract
+                            "start": int(feat.location.start) + 1,
+                            "end": int(feat.location.end),
+                            "strand": int(feat.location.strand or 1),
+                        }
+                    )
+        except Exception as exc:
+            logger.debug("Could not read aSDomain features from %s: %s", gbk_path, exc)
+            return []
+
+        return order_domain_dicts(harvested)
 
     def build_synthetic_cluster(
-        self, bgc: ConsolidatedBGC, domains: list[ADomainFeature]
-    ) -> ClusterRepresentation | None:
-        """Build synthetic ClusterRepresentation directly from ordered catalytic domains."""
-        if not domains or not RAICHU_AVAILABLE:
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        module_domains: Sequence[dict[str, Any]] | None = None,
+    ) -> _ClusterBuild | None:
+        """Build a ``ClusterRepresentation`` from collinearly ordered catalytic domains.
+
+        Each A or AT domain opens a module; the KR/DH/ER and TE/TD domains harvested from
+        antiSMASH (``module_domains``) fall into the module they follow, in protein
+        order. No termination domain is invented: a TE/TD appears only when antiSMASH
+        annotated one. Modules whose substrate no predictor called keep RAIChU's sentinel.
+        """
+        if not domains:
             return None
+        api = _require_raichu()
 
-        modules: list[ModuleRepresentation] = []
-        for i, dom in enumerate(domains):
-            is_first = i == 0
-            is_last = i == len(domains) - 1
-            gene = dom.gene_name or dom.locus_tag or f"gene_{i+1}"
-            dtype = dom.domain_type.upper()
+        entries: list[dict[str, Any]] = [
+            {
+                "locus_tag": dom.locus_tag,
+                "start": dom.start,
+                "strand": dom.strand,
+                "domain_type": dom.domain_type.upper(),
+                "feature": dom,
+            }
+            for dom in domains
+        ]
+        entries += [
+            {
+                "locus_tag": red.get("locus_tag"),
+                "start": int(red.get("start", 0)),
+                "strand": red.get("strand", 1),
+                "domain_type": str(red.get("domain_type", "")).upper(),
+                "feature": None,
+            }
+            for red in (module_domains or [])
+        ]
 
-            if dtype == "A":
-                sub = self.map_substrate(dom.predicted_substrate, is_pks=False)
-                dom_reps: list[DomainRepresentation] = []
-                if not is_first:
-                    dom_reps.append(DomainRepresentation(gene, "C"))
-                dom_reps.append(DomainRepresentation(gene, "A"))
-                dom_reps.append(DomainRepresentation(gene, "PCP"))
-                if is_last:
-                    dom_reps.append(DomainRepresentation(gene, "TE"))
-                modules.append(ModuleRepresentation("NRPS", None, sub, dom_reps))
+        modules: list[Any] = []
+        module_sources: list[dict[str, Any]] = []
+        pending_reductions: list[list[str]] = []
+        pending_terminations: list[list[str]] = []
 
-            elif dtype == "AT":
-                dom_reps = []
-                if is_first:
-                    sub = self.map_substrate(
-                        dom.predicted_substrate, is_pks=True, is_starter=True
+        for entry in order_domain_dicts(entries):
+            dtype = entry["domain_type"]
+            if dtype in self.MODULE_DEFINING:
+                dom = entry["feature"]
+                gene = dom.gene_name or dom.locus_tag or f"gene_{len(modules) + 1}"
+                is_first = not modules
+                if dtype == "A":
+                    substrate, provenance = self.resolve_substrate(dom, is_pks=False)
+                    reps = [] if is_first else [api.DomainRepresentation(gene, "C")]
+                    reps += [
+                        api.DomainRepresentation(gene, "A"),
+                        api.DomainRepresentation(gene, "PCP"),
+                    ]
+                    modules.append(
+                        api.ModuleRepresentation("NRPS", None, substrate, reps)
                     )
-                    dom_reps.append(DomainRepresentation(gene, "AT"))
-                    dom_reps.append(DomainRepresentation(gene, "ACP"))
                 else:
-                    sub = self.map_substrate(
-                        dom.predicted_substrate, is_pks=True, is_starter=False
+                    substrate, provenance = self.resolve_substrate(
+                        dom, is_pks=True, is_starter=is_first
                     )
-                    dom_reps.append(DomainRepresentation(gene, "KS"))
-                    dom_reps.append(DomainRepresentation(gene, "AT"))
-                    dom_reps.append(DomainRepresentation(gene, "ACP"))
-                if is_last:
-                    dom_reps.append(DomainRepresentation(gene, "TE"))
-                modules.append(ModuleRepresentation("PKS", "PKS_CIS", sub, dom_reps))
+                    reps = [] if is_first else [api.DomainRepresentation(gene, "KS")]
+                    reps += [
+                        api.DomainRepresentation(gene, "AT"),
+                        api.DomainRepresentation(gene, "ACP"),
+                    ]
+                    modules.append(
+                        api.ModuleRepresentation("PKS", "PKS_CIS", substrate, reps)
+                    )
+                provenance.update(
+                    {
+                        "module_index": len(modules) - 1,
+                        "module_type": modules[-1].type,
+                        "gene": gene,
+                    }
+                )
+                module_sources.append(provenance)
+                pending_reductions.append([])
+                pending_terminations.append([])
+            elif dtype in self.REDUCTION_DOMAINS and modules:
+                pending_reductions[-1].append(dtype)
+            elif dtype in self.TERMINATION_DOMAINS and modules:
+                pending_terminations[-1].append(dtype)
 
         if not modules:
             return None
 
-        return ClusterRepresentation(modules=modules)
+        # The reductive loop goes before the carrier protein that closes the module (its
+        # drawing order); a release domain goes after it.
+        for module, reductions, terminations, source in zip(
+            modules, pending_reductions, pending_terminations, module_sources, strict=True
+        ):
+            present = [d for d in self.REDUCTION_DOMAIN_ORDER if d in set(reductions)]
+            source["reduction_domains"] = present or None
+            source["termination_domains"] = sorted(set(terminations)) or None
+            gene = module.domains[-1].gene_name
+            if present:
+                carrier = module.domains.pop()
+                module.domains.extend(
+                    api.DomainRepresentation(gene, dtype) for dtype in present
+                )
+                module.domains.append(carrier)
+            module.domains.extend(
+                api.DomainRepresentation(gene, dtype) for dtype in sorted(set(terminations))
+            )
+
+        return _ClusterBuild(
+            representation=api.ClusterRepresentation(modules=modules),
+            source_mode="synthetic",
+            module_sources=module_sources,
+        )
+
+    def build_cluster_from_region(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        region_gbk: Path,
+    ) -> _ClusterBuild | None:
+        """Let RAIChU parse the antiSMASH region file, filling only the gaps it left.
+
+        RAIChU's ``load_antismash_gbk`` already reads antiSMASH's module architecture,
+        domain order and substrate calls. Its ``**Unknown**`` / ``WILDCARD`` sentinels
+        mark the modules antiSMASH left unassigned, and only those are offered a Step 2
+        domain call (the Stachelhaus-NN matcher, or an external predictions file). A
+        substrate RAIChU already resolved is never overwritten, and no termination
+        domain is injected.
+
+        A Step 2 domain is matched to a RAIChU module by gene (RAIChU names every domain
+        with its locus tag) and by position within that gene in protein order, which is
+        how RAIChU orders modules on either strand. A gene RAIChU has that Step 2 did not
+        harvest gets no call and keeps its sentinel.
+        """
+        api = _require_raichu()
+        c_repr = api.load_antismash_gbk(str(region_gbk))
+        functional_mods = [
+            m
+            for m in c_repr.modules
+            if any(
+                d.type in ("A", "AT", "KS", "C", "PCP", "ACP", "TE", "TD")
+                for d in m.domains
+            )
+        ]
+        if not functional_mods:
+            return None
+
+        # Step 2 domains per (gene, type) in protein order.
+        by_gene: dict[tuple[str, str], list[ADomainFeature]] = {}
+        for dom in order_domain_features(domains):
+            dtype = dom.domain_type.upper()
+            if dtype in self.MODULE_DEFINING:
+                by_gene.setdefault((dom.locus_tag, dtype), []).append(dom)
+        seen: dict[tuple[str, str], int] = {}
+        module_sources: list[dict[str, Any]] = []
+
+        for index, module in enumerate(functional_mods):
+            is_pks = module.type == "PKS"
+            wanted = "AT" if is_pks else "A"
+            loading = next((d for d in module.domains if d.type == wanted), None)
+            dom: ADomainFeature | None = None
+            if loading is not None and loading.gene_name:
+                key = (str(loading.gene_name), wanted)
+                position = seen.get(key, 0)
+                seen[key] = position + 1
+                candidates = by_gene.get(key, [])
+                dom = candidates[position] if position < len(candidates) else None
+
+            reduction_domains = [
+                d.type for d in module.domains if d.type in self.REDUCTION_DOMAINS
+            ] or None
+            termination_domains = [
+                d.type for d in module.domains if d.type in self.TERMINATION_DOMAINS
+            ] or None
+
+            if module.substrate not in RAICHU_SENTINELS:
+                module_sources.append(
+                    {
+                        "module_index": index,
+                        "module_type": module.type,
+                        "gene": loading.gene_name if loading else None,
+                        "raichu_substrate": module.substrate,
+                        "predicted_substrate": module.substrate,
+                        "substrate_source": SUBSTRATE_SOURCE_REGION_GBK,
+                        "substrate_tool": "antiSMASH",
+                        "substrate_method": None,
+                        "domain_id": dom.domain_id if dom else None,
+                        "reduction_domains": reduction_domains,
+                        "termination_domains": termination_domains,
+                    }
+                )
+                continue
+
+            substrate, provenance = self.resolve_substrate(
+                dom, is_pks=is_pks, is_starter=index == 0
+            )
+            if provenance["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL:
+                module.substrate = substrate
+            else:
+                # Nothing to fill it with: keep RAIChU's own sentinel (``**Unknown**``
+                # for a CAL-loaded PKS starter), never substitute FunSuite's.
+                provenance["raichu_substrate"] = module.substrate
+            provenance.update(
+                {
+                    "module_index": index,
+                    "module_type": module.type,
+                    "gene": loading.gene_name if loading else None,
+                    "reduction_domains": reduction_domains,
+                    "termination_domains": termination_domains,
+                }
+            )
+            module_sources.append(provenance)
+
+        c_repr.modules = functional_mods
+        return _ClusterBuild(
+            representation=c_repr,
+            source_mode="antismash_region",
+            module_sources=module_sources,
+        )
 
     def predict_structure(
         self,
@@ -1246,7 +1773,13 @@ class RaichuRunner(BaseTierATool):
         antismash_dir: Path | str | None = None,
         output_svg_dir: Path | str | None = None,
     ) -> dict[str, Any]:
-        """Synthesize chemical structure (SMILES) and render SVG diagrams using RAIChU."""
+        """Assemble the collinear product with RAIChU and render its SVG diagrams.
+
+        Raises:
+            RaichuUnavailableError: RAIChU / PIKAChU are not installed.
+        """
+        api = _require_raichu()
+
         result: dict[str, Any] = {
             "smiles": None,
             "linear_smiles": None,
@@ -1256,126 +1789,91 @@ class RaichuRunner(BaseTierATool):
             "details": {},
         }
 
-        if not RAICHU_AVAILABLE:
-            logger.debug(
-                "RAIChU package is not installed; skipping chemical structure synthesis."
-            )
-            return result
-
-        cluster_repr: ClusterRepresentation | None = None
-        source_mode = "synthetic"
-
-        # 1. Try antiSMASH region GenBank if available
+        build: _ClusterBuild | None = None
+        region_parse_error: str | None = None
         as_region = self.find_antismash_region_file(bgc, antismash_dir)
+
         if as_region and as_region.is_file():
             try:
-                c_repr = load_antismash_gbk(str(as_region))
-                functional_mods = [
-                    m
-                    for m in c_repr.modules
-                    if any(
-                        d.type in ("A", "AT", "KS", "C", "PCP", "ACP", "TE", "TD")
-                        for d in m.domains
-                    )
-                ]
-                if functional_mods:
-                    a_doms = [d for d in domains if d.domain_type.upper() == "A"]
-                    at_doms = [d for d in domains if d.domain_type.upper() == "AT"]
-                    a_idx = 0
-                    at_idx = 0
-
-                    for i, m in enumerate(functional_mods):
-                        if m.type == "NRPS":
-                            if a_idx < len(a_doms):
-                                m.substrate = self.map_substrate(
-                                    a_doms[a_idx].predicted_substrate, is_pks=False
-                                )
-                                a_idx += 1
-                            else:
-                                m.substrate = "alanine"
-                        elif m.type == "PKS":
-                            is_starter = i == 0
-                            if at_idx < len(at_doms):
-                                m.substrate = self.map_substrate(
-                                    at_doms[at_idx].predicted_substrate,
-                                    is_pks=True,
-                                    is_starter=is_starter,
-                                )
-                                at_idx += 1
-                            else:
-                                m.substrate = (
-                                    "ACETYL_COA" if is_starter else "MALONYL_COA"
-                                )
-
-                    if not any(
-                        any(d.type in ("TE", "TD") for d in m.domains)
-                        for m in functional_mods
-                    ):
-                        last_gene = (
-                            functional_mods[-1].domains[0].gene_name or "term"
-                        )
-                        functional_mods[-1].domains.append(
-                            DomainRepresentation(last_gene, "TE")
-                        )
-
-                    c_repr.modules = functional_mods
-                    cluster_repr = c_repr
-                    source_mode = "antismash_region"
+                build = self.build_cluster_from_region(bgc, domains, as_region)
             except Exception as exc:
+                region_parse_error = f"{type(exc).__name__}: {exc}"
                 logger.debug(
-                    "antiSMASH region parsing in RAIChU failed for %s (%s): %s; falling back to synthetic cluster",
-                    bgc.consolidated_id,
+                    "RAIChU could not parse antiSMASH region %s for %s: %s; "
+                    "assembling from the harvested catalytic domains instead",
                     as_region.name,
+                    bgc.consolidated_id,
                     exc,
                 )
-                cluster_repr = None
+                build = None
 
-        # 2. Fallback to synthetic cluster builder from ordered domains
-        if cluster_repr is None:
-            cluster_repr = self.build_synthetic_cluster(bgc, domains)
-            source_mode = "synthetic"
+        if build is None:
+            build = self.build_synthetic_cluster(
+                bgc, domains, module_domains=self.harvest_module_domains(as_region)
+            )
 
-        if cluster_repr is None or not cluster_repr.modules:
+        if build is None or not build.representation.modules:
+            result["details"] = {
+                "source_mode": "none",
+                "region_file": as_region.name if as_region else None,
+                "region_parse_error": region_parse_error,
+                "modules": [],
+                "error": "no collinear module could be assembled from the available domains",
+            }
             return result
 
-        # 3. Build RAIChU cluster, compute intermediates, tailoring, and cyclic products
-        try:
-            cluster = build_cluster(cluster_repr, strict=False)
-            cluster.compute_structures(compute_cyclic_products=True)
-            cluster.do_tailoring()
+        details: dict[str, Any] = {
+            "source_mode": build.source_mode,
+            "region_file": as_region.name if as_region else None,
+            "region_parse_error": region_parse_error,
+            "modules": build.module_sources,
+            "modules_count": len(build.module_sources),
+            "substrates_called": sum(
+                1
+                for m in build.module_sources
+                if m.get("substrate_source")
+                in (SUBSTRATE_SOURCE_REGION_GBK, SUBSTRATE_SOURCE_DOMAIN_CALL)
+            ),
+            "termination_domain_present": any(
+                d.type in self.TERMINATION_DOMAINS
+                for module in build.representation.modules
+                for d in module.domains
+            ),
+            "raichu_version": self.version,
+            # RAIChU only performs the tailoring and macrocyclisation the caller
+            # declares, and FunSuite declares none (no tool localises those atoms).
+            "tailoring_reactions_declared": 0,
+            "macrocyclisations_declared": 0,
+        }
+        result["details"] = details
 
-            linear_mol = (
-                cluster.linear_product
-                if cluster.linear_product
-                else cluster.chain_intermediate
-            )
-            linear_smiles = (
-                structure_to_smiles(linear_mol) if linear_mol else None
-            )
+        try:
+            cluster = api.build_cluster(build.representation, strict=False)
+            cluster.compute_structures(compute_cyclic_products=True)
+
+            linear_mol = cluster.linear_product or cluster.chain_intermediate
+            linear_smiles = api.structure_to_smiles(linear_mol) if linear_mol else None
 
             cyclic_smiles: list[str] = []
-            if cluster.cyclic_products:
-                for cyclic_prod in cluster.cyclic_products:
-                    try:
-                        s = structure_to_smiles(cyclic_prod)
-                        if s and s not in cyclic_smiles:
-                            cyclic_smiles.append(s)
-                    except Exception:
-                        pass
+            for cyclic_prod in cluster.cyclic_products or []:
+                try:
+                    s = api.structure_to_smiles(cyclic_prod)
+                except Exception as draw_exc:
+                    logger.debug(
+                        "RAIChU could not serialise a cyclic product of %s: %s",
+                        bgc.consolidated_id,
+                        draw_exc,
+                    )
+                    continue
+                if s and s not in cyclic_smiles:
+                    cyclic_smiles.append(s)
 
-            primary_smiles = cyclic_smiles[0] if cyclic_smiles else linear_smiles
-
-            result["smiles"] = primary_smiles
+            result["smiles"] = cyclic_smiles[0] if cyclic_smiles else linear_smiles
             result["linear_smiles"] = linear_smiles
             result["cyclic_smiles"] = cyclic_smiles
-            result["details"] = {
-                "source_mode": source_mode,
-                "cyclisation_type": getattr(cluster, "cyclisation_type", None),
-                "modules_count": len(cluster.modules),
-                "cyclic_products_count": len(cluster.cyclic_products),
-            }
+            details["cyclisation_type"] = getattr(cluster, "cyclisation_type", None)
+            details["cyclic_products_count"] = len(cyclic_smiles)
 
-            # 4. Generate SVG visualizations if output directory provided
             if output_svg_dir:
                 svg_dir = Path(output_svg_dir).expanduser().resolve()
                 svg_dir.mkdir(parents=True, exist_ok=True)
@@ -1406,11 +1904,11 @@ class RaichuRunner(BaseTierATool):
 
         except Exception as exc:
             logger.debug(
-                "RAIChU enzymatic structure computation failed for %s: %s",
+                "RAIChU structure computation failed for %s: %s",
                 bgc.consolidated_id,
                 exc,
             )
-            result["details"]["error"] = str(exc)
+            details["error"] = str(exc)
 
         return result
 
@@ -1429,10 +1927,16 @@ class Step2StructurePredictor:
     """
 
     def __init__(self, tools: Sequence[BaseTierATool] | None = None) -> None:
-        """Initialize Step 2 Structure Predictor."""
+        """Initialize Step 2 Structure Predictor.
+
+        ``tools`` holds the specificity runners (the Strategy plug-in point). RAIChU is
+        not one of them: it calls no substrate and extracts no domain feature, it only
+        assembles what the runners decided, so it is held separately.
+        """
         self._tools: list[BaseTierATool] = (
-            list(tools) if tools else [StachelhausNnRunner(), RaichuRunner()]
+            list(tools) if tools else [StachelhausNnRunner()]
         )
+        self._raichu = RaichuRunner()
 
     def register_tool(self, tool: BaseTierATool) -> None:
         """Register a new Tier A structure prediction tool plugin."""
@@ -1461,18 +1965,16 @@ class Step2StructurePredictor:
                 return matches[0]
 
         if antismash_dir:
+            region = locate_antismash_region(bgc, antismash_dir)
+            if region is not None:
+                return region
             as_path = Path(antismash_dir).expanduser().resolve()
-            scaffold = bgc.scaffold
-            matches = list(as_path.glob(f"*{scaffold}*.region*.gbk"))
-            if not matches:
-                base_scaffold = scaffold.split(".")[0]
-                matches = list(as_path.glob(f"*{base_scaffold}*.region*.gbk"))
-            if not matches:
-                matches = list(as_path.glob(f"*{scaffold}*.gbk"))
-            if not matches:
-                matches = list(as_path.glob(f"*{bgc.consolidated_id}*.gbk"))
-            if matches:
-                return matches[0]
+            if as_path.is_dir():
+                # A file named after this BGC is unambiguous; a scaffold-wide glob is
+                # not (it handed every BGC the scaffold's first region) and is gone.
+                named = sorted(as_path.glob(f"*{bgc.consolidated_id}*.gbk"))
+                if len(named) == 1:
+                    return named[0]
 
         if bgc.metadata and "gbk_path" in bgc.metadata:
             meta_gbk = Path(bgc.metadata["gbk_path"])
@@ -1587,6 +2089,12 @@ class Step2StructurePredictor:
                             "ripp_hunter_method": RIPP_HUNTER_METHOD,
                             "machinery": hunt_res.get("machinery", []),
                             "is_cyclic": synth_res.get("is_cyclic", False),
+                            # The residues RAIChU assembled are the hunter's hypothesis,
+                            # not a call by any published predictor.
+                            "substrate_source": RIPP_HUNTER_METHOD,
+                            "raichu_version": self._raichu.version,
+                            "tailoring_reactions_declared": 0,
+                            "macrocyclisations_declared": 0,
                         }
                 except RaichuUnavailableError:
                     # Missing RAIChU is an installation failure; never degrade silently.
@@ -1621,6 +2129,13 @@ class Step2StructurePredictor:
                 raichu_product_svg=product_svg_path,
                 raichu_details=raichu_details,
                 bgc_map_match_score=bgc_map_score,
+                # RAIChU assembled the peptide; raichu_details names where the peptide
+                # itself came from (the unbenchmarked FunSuite hunter).
+                method=(
+                    upstream_method("raichu", self._raichu.version)
+                    if predicted_smiles
+                    else None
+                ),
                 metadata={
                     "engine": "ripp_hunter_raichu",
                     "ripp_hunter_method": RIPP_HUNTER_METHOD,
@@ -1664,7 +2179,7 @@ class Step2StructurePredictor:
                     engine=engine,
                     **kwargs,
                 )
-            elif not isinstance(tool, RaichuRunner):
+            else:
                 all_catalytic_domains = tool.predict(
                     bgc=bgc,
                     domains=all_catalytic_domains,
@@ -1672,8 +2187,8 @@ class Step2StructurePredictor:
                     **kwargs,
                 )
 
-        # Ensure all domains remain collinearly sorted by genomic start position
-        all_catalytic_domains.sort(key=lambda d: d.start)
+        # Genes in genomic order, domains within a gene in protein order
+        all_catalytic_domains = order_domain_features(all_catalytic_domains)
 
         # 3. Assemble collinear predicted monomer sequence across NRPS, PKS, and Hybrids
         monomers = [
@@ -1690,12 +2205,10 @@ class Step2StructurePredictor:
         product_svg_path: str | None = None
         raichu_details: dict[str, Any] = {}
 
-        if not skip_raichu and engine in ("ensemble", "raichu"):
-            raichu_runner = next(
-                (t for t in self._tools if isinstance(t, RaichuRunner)),
-                RaichuRunner(),
-            )
-            raichu_res = raichu_runner.predict_structure(
+        structure_method: str | None = None
+        raichu_used = not skip_raichu and engine in ("ensemble", "raichu")
+        if raichu_used:
+            raichu_res = self._raichu.predict_structure(
                 bgc=bgc,
                 domains=all_catalytic_domains,
                 antismash_dir=antismash_dir,
@@ -1706,6 +2219,8 @@ class Step2StructurePredictor:
             pathway_svg_path = raichu_res.get("pathway_svg")
             product_svg_path = raichu_res.get("product_svg")
             raichu_details = raichu_res.get("details", {})
+            if predicted_smiles:
+                structure_method = upstream_method("raichu", self._raichu.version)
 
         # 5. Cross-modal structure matching with BGC-MAP
         bgc_map_score: float | None = None
@@ -1748,8 +2263,10 @@ class Step2StructurePredictor:
             raichu_product_svg=product_svg_path,
             raichu_details=raichu_details,
             bgc_map_match_score=bgc_map_score,
+            method=structure_method,
             metadata={
-                "tools_executed": [t.name for t in self._tools],
+                "tools_executed": [t.name for t in self._tools]
+                + ([self._raichu.name] if raichu_used else []),
                 "engine": engine,
                 "total_domains_detected": len(all_catalytic_domains),
                 "total_monomers_predicted": len(monomers),
@@ -1964,7 +2481,12 @@ class Step2StructurePredictor:
                 "source_file": str(in_p),
                 "engine": engine,
                 "antismash_dir": str(antismash_dir) if antismash_dir else None,
-                "tools": [f"{t.name} ({t.version})" for t in self._tools],
+                "tools": [f"{t.name} ({t.version})" for t in self._tools]
+                + (
+                    [f"{self._raichu.name} ({self._raichu.version})"]
+                    if not skip_raichu and engine in ("ensemble", "raichu")
+                    else []
+                ),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
                 "raichu_svg_dir": str(svg_target) if svg_target else None,

@@ -46,10 +46,11 @@ corefinder = [
   "transformers>=4.40",
 ]
 # structure: chemoinformatics for Step 2 (RAIChU drawing) and Step 4 (PIKAChU properties).
-# `raichu` itself is not listed: raichu 1.0.2 pins biopython==1.76, which conflicts with
-# the base pin, so workflow/envs/raichu.post-deploy.sh installs it with
-# `pip install --no-deps --require-hashes` when that environment is created (never at
-# run time, never into the root environment).
+# `raichu` itself is not listed: the pin is exactly `raichu==1.0.2` (1.0.3 and 1.0.4
+# require python <3.10 and cannot be used here), and that release pins biopython==1.76,
+# which conflicts with the base pin. workflow/envs/raichu.post-deploy.sh therefore
+# installs it with `pip install --no-deps --require-hashes` when that environment is
+# created (never at run time, never into the root environment).
 structure = [
   "pikachu-chem>=1.1.1",
   "timeout-decorator>=0.5.0",

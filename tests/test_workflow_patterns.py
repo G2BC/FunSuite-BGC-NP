@@ -46,7 +46,6 @@ class TestWorkflowPatterns(unittest.TestCase):
             "funbgcex",
             "icsbgc",
             "mibig_blast",
-            "raichu",
             "starfish",
             "toucan",
         ]
@@ -56,6 +55,13 @@ class TestWorkflowPatterns(unittest.TestCase):
             adapter = ToolAdapterFactory.get_adapter(tool)
             self.assertIsInstance(adapter, ToolAdapter)
             self.assertEqual(adapter.name, tool)
+
+    def test_no_adapter_duplicates_a_pipeline_stage_strategy(self):
+        """Step 2 is a Strategy, not a tool adapter: no 'raichu' adapter may reappear."""
+        self.assertNotIn("raichu", ToolAdapterFactory.list_adapters())
+        self.assertEqual(
+            StrategyFactory.get_structure_strategy("raichu").name, "raichu"
+        )
 
     def test_tool_adapter_factory_invalid_tool(self):
         """Verify requesting unknown tool raises ValueError with clear message."""

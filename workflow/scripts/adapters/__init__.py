@@ -11,7 +11,6 @@ from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
 from .mibig_blast import MibigBlastAdapter
-from .raichu import RaichuAdapter
 from .starfish import StarfishAdapter
 from .toucan import ToucanAdapter
 
@@ -26,7 +25,6 @@ __all__ = [
     "FunBgcExAdapter",
     "IcsBgcAdapter",
     "MibigBlastAdapter",
-    "RaichuAdapter",
     "StarfishAdapter",
     "ToucanAdapter",
 ]

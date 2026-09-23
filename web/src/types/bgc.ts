@@ -147,6 +147,33 @@ export interface ADomainFeature {
   metadata?: JsonObject;
 }
 
+/** Provenance of one assembly-line module's substrate (`raichu_details.modules`). */
+export interface RaichuModuleProvenance {
+  module_index?: number;
+  /** "NRPS" or "PKS". */
+  module_type?: string;
+  gene?: string | null;
+  domain_id?: string | null;
+  /** The substrate as the producing predictor spelled it, or null when none called it. */
+  predicted_substrate?: string | null;
+  /** The RAIChU substrate name, or RAIChU's own "**Unknown**" / "WILDCARD" sentinel. */
+  raichu_substrate?: string;
+  /**
+   * "antismash-region-gbk" (RAIChU's own parse of the region file),
+   * "step2-domain-call" (a Step 2 producer called a substrate RAIChU knows),
+   * "unmapped-domain-call" (a producer called something RAIChU has no substrate for;
+   * the call and its producer are kept, the module is drawn with the sentinel) or
+   * "not_computed" (nothing called it).
+   */
+  substrate_source?: string;
+  substrate_tool?: string | null;
+  substrate_method?: MethodLabel | null;
+  /** Reduction domains antiSMASH annotated in this module, or null when it has none. */
+  reduction_domains?: string[] | null;
+  /** Release domains (TE/TD) antiSMASH annotated in this module, or null; none is injected. */
+  termination_domains?: string[] | null;
+}
+
 export interface TierAStructurePrediction {
   bgc_id: string;
   consensus_class: string;
@@ -162,10 +189,27 @@ export interface TierAStructurePrediction {
   raichu_product_svg_content?: string | null;
   raichu_svg?: string | null;
   raichu_details?: {
+    /** "antismash_region" | "synthetic" | "fungal_ripp_hunter" | "none". */
     source_mode?: string;
+    /** The antiSMASH region GenBank selected for this BGC (by antiSMASH evidence or coordinate overlap), or null. */
+    region_file?: string | null;
+    /** Why RAIChU could not parse that region file, when it fell back to the synthetic path. */
+    region_parse_error?: string | null;
     cyclisation_type?: string;
     modules_count?: number;
     cyclic_products_count?: number;
+    /** Installed RAIChU version that produced the structure. */
+    raichu_version?: string;
+    /** Modules whose substrate a predictor actually called. */
+    substrates_called?: number;
+    /** Always 0: FunSuite declares no tailoring reaction to RAIChU. */
+    tailoring_reactions_declared?: number;
+    /** Always 0: FunSuite declares no macrocyclisation to RAIChU. */
+    macrocyclisations_declared?: number;
+    /** Whether the assembly line carries an antiSMASH-annotated TE/TD; none is injected. */
+    termination_domain_present?: boolean;
+    /** Per-module substrate provenance; one entry per assembly-line module. */
+    modules?: RaichuModuleProvenance[];
     /** FunSuite regex hypothesis, not a tool call (method: funsuite-heuristic:ripp-hunter). */
     ripp_family_hypothesis?: string;
     /** FunSuite regex hypothesis for the leader/core boundary, not a tool call. */
