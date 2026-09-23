@@ -15,9 +15,10 @@ ALL_PIPELINE_TOOLS = [
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "toucan", "name": "Pfam-window classifier (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # cassis (upstream cassis.pl, T32) needs anchor genes the launcher cannot supply and its output
-    # parser (T33); smips is disabled until smips.pl is wrapped (T35). Neither is selectable here.
-    {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — web launcher disabled: anchors and T33 parser pending)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # cassis (upstream cassis.pl, T32; its clusters are read by consolidation since T33) needs
+    # anchor genes the launcher cannot supply; smips is disabled until smips.pl is wrapped (T35).
+    # Neither is selectable here.
+    {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — web launcher disabled: anchor genes required, run funsuite cassis from the CLI)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # starfish is disabled until the upstream CLI is wrapped (T30): it is never selected by
     # default and any run that requests it fails after pre-flight.
     {"id": "starfish", "name": "Starfish (Mobilome/HGT — disabled: wrapper pending)", "step": 1, "stageName": "Step 1: BGC Mining"},

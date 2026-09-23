@@ -58,7 +58,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T30 | starfish wrapper (env/container, preflight, subcommand chain) | 3 | L | T02,T04,T06,T17 | C1.1 | todo | [T30-starfish-wrapper.md](tasks/T30-starfish-wrapper.md) |
 | T31 | starfish parser + real fixture + tests | 3 | M | T30 | C1.1 | todo | [T31-starfish-parser-real-fixture-tests.md](tasks/T31-starfish-parser-real-fixture-tests.md) |
 | T32 | CASSIS env + wrapper (`cassis.pl` per anchor) | 3 | L | T02,T04,T18 | C1.3 | done (t32-cassis-env-wrapper) | [T32-cassis-env-wrapper.md](tasks/T32-cassis-env-wrapper.md) |
-| T33 | CASSIS parser + real fixture + tests | 3 | M | T32 | C1.3 | todo | [T33-cassis-parser-real-fixture-tests.md](tasks/T33-cassis-parser-real-fixture-tests.md) |
+| T33 | CASSIS parser + real fixture + tests | 3 | M | T32 | C1.3 | done (t33-cassis-parser) | [T33-cassis-parser-real-fixture-tests.md](tasks/T33-cassis-parser-real-fixture-tests.md) |
 | T34 | InterProScan integration (container, config key, preflight) | 3 | M | T02,T06 | C2.3 | todo | [T34-interproscan-integration.md](tasks/T34-interproscan-integration.md) |
 | T35 | SMIPS wrapper + parser (`smips.pl` on InterProScan TSV) | 3 | L | T34,T18 | C1.4 | todo | [T35-smips-wrapper-parser.md](tasks/T35-smips-wrapper-parser.md) |
 | T36 | ICSBGC: real CASSIS per anchor + parser | 3 | M | T32,T19 | C1.5 | todo | [T36-icsbgc-real-cassis-per-anchor-parser.md](tasks/T36-icsbgc-real-cassis-per-anchor-parser.md) |

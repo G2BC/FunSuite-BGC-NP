@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import inspect
+import itertools
 import json
+import logging
 import random
 import shutil
 from io import StringIO
@@ -22,6 +24,7 @@ from funsuite_bgc_np.consolidation import (
     TRANSLATION_UNAVAILABLE_NOTE,
     AntiSMASHParser,
     BioactivityProperties,
+    CASSISParser,
     ChemicalClassification,
     ConsensusMerger,
     ConsolidatedBGC,
@@ -52,8 +55,15 @@ from funsuite_bgc_np.consolidation import (
     synthesize_consensus_class,
     upstream_method,
 )
+from funsuite_bgc_np.consolidation.parsers.cassis import (
+    read_cassis_annotation,
+    read_cassis_binding_sites,
+    read_cassis_predictions,
+    read_cassis_promoter_positions,
+)
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
+CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
 
 
 def _random_dna(length: int, seed: int) -> str:
@@ -1508,3 +1518,374 @@ class TestPostConsolidationCoreFinder:
 
 
 
+
+
+# ------------------------------------------------------------------------------
+# CASSIS: outputs of the upstream cassis.pl driver (T33)
+# ------------------------------------------------------------------------------
+
+# Header lines exactly as cassis.pl (clone aacb854) writes them: Text::CSV quotes the
+# prediction header fields that contain a space (line 1722); the other tables are plain TAB.
+CASSIS_PREDICTIONS_HEADER_LINE = (
+    '"# motif"\t"motif score"\t"first promoter"\t"last promoter"\t"first gene"\t"last gene"\tlength\n'
+)
+CASSIS_PROMOTER_HEADER_LINE = "#\tpromoter\tstart\tend\tlength\tcontig\n"  # line 623
+CASSIS_FIMO_HEADER_LINE = "#\tpromoter\tbinding sites\tlowest p-value\tcontig\n"  # line 1643
+CASSIS_SITAR_HEADER_LINE = "#\tpromoter\tbinding sites\thighest score\tcontig\n"  # line 1644
+
+
+def _tsv(*rows: tuple) -> str:
+    return "".join("\t".join(str(cell) for cell in row) + "\n" for row in rows)
+
+
+def _cassis_tool_dir(
+    tmp_path: Path,
+    *,
+    annotation: str,
+    promoters: str,
+    predictions: str,
+    anchor: str = "G3",
+    result_dirs: dict[str, dict[str, str | None]] | None = None,
+    manifest: dict | None = None,
+) -> Path:
+    """Write a cassis.pl-shaped tool directory: annotation, PROMOTERS/, <anchor>/CLUSTER/."""
+    tool_dir = tmp_path / "cassis"
+    (tool_dir / "PROMOTERS").mkdir(parents=True)
+    (tool_dir / "annotation.tsv").write_text("# gene\tcontig\tstart\tstop\tstrand\n" + annotation)
+    (tool_dir / "PROMOTERS" / "all_promoter_positions.csv").write_text(
+        CASSIS_PROMOTER_HEADER_LINE + promoters
+    )
+    cluster = tool_dir / anchor / "CLUSTER"
+    cluster.mkdir(parents=True)
+    (cluster / f"{anchor}_all_predictions.csv").write_text(
+        CASSIS_PREDICTIONS_HEADER_LINE + predictions
+    )
+    for name, motif_dirs in (result_dirs or {}).items():
+        for motif_dir, binding_sites in motif_dirs.items():
+            target = cluster / name / motif_dir
+            target.mkdir(parents=True)
+            if binding_sites is not None:
+                (target / "bs_per_promoter_fimo.csv").write_text(binding_sites)
+    if manifest is not None:
+        (tool_dir / "sample_cassis_runs.json").write_text(json.dumps(manifest))
+    return tool_dir
+
+
+# Seven genes on two contigs; G2 (minus) and G3 (plus) share one promoter (upstream's
+# "special case 9"), so the promoter table has six rows for seven genes.
+SYNTHETIC_ANNOTATION = _tsv(
+    ("G1", "ctg1", 1001, 2000, "+"),
+    ("G2", "ctg1", 3001, 4000, "-"),
+    ("G3", "ctg1", 4501, 5500, "+"),
+    ("G4", "ctg1", 7001, 8000, "+"),
+    ("G5", "ctg1", 9001, 9800, "-"),
+    ("G6", "ctg2", 501, 1500, "+"),
+    ("G7", "ctg2", 2001, 3000, "+"),
+)
+SYNTHETIC_PROMOTERS = _tsv(
+    (1, "G1", 1, 1051, 1051, "ctg1"),
+    (2, "G2+G3", 4001, 4500, 500, "ctg1"),
+    (3, "G4", 6001, 7051, 1051, "ctg1"),
+    (4, "G5", 9751, 10800, 1050, "ctg1"),
+    (5, "G6", 1, 551, 551, "ctg2"),
+    (6, "G7", 1501, 2051, 551, "ctg2"),
+)
+GLIOTOXIN_CLUSTER_GENES = [
+    "AFUA_6G09630",
+    "AFUA_6G09640",
+    "AFUA_6G09650",
+    "AFUA_6G09660",
+    "AFUA_6G09670",
+    "AFUA_6G09680",
+    "AFUA_6G09690",
+    "AFUA_6G09700",
+    "AFUA_6G09710",
+    "AFUA_6G09720",
+    "AFUA_6G09730",
+    "AFUA_6G09740",
+    "AFUA_6G09745",
+    "AFUA_6G09760",
+    "AFUA_6G09770",
+    "AFUA_6G09780",
+    "AFUA_6G09785",
+]
+
+
+class TestCASSISParser:
+    """The cassis.pl output parser, first against the real run in fixtures/cassis (README there)."""
+
+    def test_reads_the_real_gliotoxin_run(self):
+        parser = CASSISParser()
+        assert parser.can_parse(CASSIS_FIXTURES) is True
+        # The per-anchor directory holds a CLUSTER/ tree too but is not the tool directory.
+        assert parser.can_parse(CASSIS_FIXTURES / "AFUA_6G09660") is False
+
+        results = parser.parse(CASSIS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert len(results) == 1
+        bgc = results[0]
+        assert bgc.tool_name == "CASSIS"
+        assert bgc.original_id == "AFUA_6G09660:AFUA_6G09630_to_AFUA_6G09785"
+        assert bgc.scaffold == "NC_007199.1"
+        # annotation.tsv: AFUA_6G09630 2346513-2348455 (+), AFUA_6G09785 2405447-2406212 (+).
+        assert (bgc.start, bgc.end) == (2346513, 2406212)
+        assert bgc.end - bgc.start + 1 == 59700
+        assert bgc.method == "upstream:cassis@aacb854"
+        # CASSIS assigns no product class and its motif score is an E-value, not a confidence.
+        assert (bgc.raw_class, bgc.standardized_class, bgc.score) == ("", "Other", None)
+        assert bgc.core_genes == ["AFUA_6G09660"]
+        assert bgc.all_genes == GLIOTOXIN_CLUSTER_GENES
+
+        meta = bgc.metadata
+        assert (meta["anchor"], meta["cluster"]) == ("AFUA_6G09660", "AFUA_6G09660")
+        assert meta["result_dir"] == "AFUA_6G09630_to_AFUA_6G09785"
+        assert (meta["first_gene"], meta["last_gene"]) == ("AFUA_6G09630", "AFUA_6G09785")
+        assert (meta["first_promoter"], meta["last_promoter"], meta["promoter_count"]) == (
+            588,
+            599,
+            12,
+        )
+        assert (meta["upstream_border_motif"], meta["downstream_border_motif"]) == (
+            "+4_-0",
+            "+10_-1",
+        )
+        assert meta["motif_scores"] == {"+10_-1": 7.7e-4, "+4_-0": 8.5e-2}
+        assert meta["predictions_total"] == 79 and len(meta["predictions"]) == 79
+        assert meta["predictions"][0] == {
+            "motif": "+10_-1",
+            "motif_score": 7.7e-4,
+            "first_promoter": 589,
+            "last_promoter": 599,
+            "first_gene": "AFUA_6G09640+AFUA_6G09650",
+            "last_gene": "AFUA_6G09785",
+            "length": 11,
+        }
+        sites = meta["binding_sites_per_promoter"]
+        assert set(sites) == {"+4_-0", "+10_-1"}
+        assert [site["promoter"] for site in sites["+4_-0"]] == list(range(588, 600))
+        assert sites["+4_-0"][0] == {
+            "promoter": 588,
+            "promoter_id": "AFUA_6G09630",
+            "binding_sites": 1,
+            "lowest_p_value": 5.08e-05,
+        }
+        assert sites["+4_-0"][1] == {
+            "promoter": 589,
+            "promoter_id": "AFUA_6G09640+AFUA_6G09650",
+            "binding_sites": 0,
+            "lowest_p_value": None,
+        }
+        assert meta["parameters"] == {
+            "gap_length": 2,
+            "frequency": 14,
+            "meme_evalue": "1.0e+005",
+            "fimo_pvalue": "0.00006",
+            "num_cpus": 8,
+        }
+        assert meta["tool_version"]["meme"] == "4.12.0"
+        assert meta["tool_version"]["cassis_commit"].startswith("aacb854")
+        assert "10.1093/bioinformatics/btv713" in meta["citation"]
+
+    def test_matches_the_results_table_cassis_pl_printed(self):
+        """The parsed cluster is the one line of the driver's own results table (step 8)."""
+        log = (CASSIS_FIXTURES / "AFUA_6G09660" / "cassis.log").read_text(encoding="utf-8")
+        lines = log.splitlines()
+        header = "gene names   promoter numbers   length   motif scores*   abundances**"
+        table = lines[lines.index(header) + 2 :]  # skip the header and its dashed underline
+        rows = list(itertools.takewhile(lambda line: line.strip(), table))  # ends at the blank line
+        assert len(rows) == 1
+        genes, promoters, length, scores, abundances = rows[0].split("   ")
+        first_gene, last_gene = genes.split(" - ")
+        first_promoter, last_promoter = (int(n) for n in promoters.split(" - "))
+        left_score, right_score = (float(s) for s in scores.split("/"))
+        left_abundance, right_abundance, _, total = abundances.replace("/", " ").split()
+
+        [bgc] = CASSISParser().parse(CASSIS_FIXTURES, "NC_007199.1")
+        meta = bgc.metadata
+        assert (meta["first_gene"], meta["last_gene"]) == (first_gene, last_gene)
+        assert (meta["first_promoter"], meta["last_promoter"]) == (first_promoter, last_promoter)
+        assert meta["promoter_count"] == int(length)
+        assert meta["motif_scores"][meta["upstream_border_motif"]] == left_score
+        assert meta["motif_scores"][meta["downstream_border_motif"]] == right_score
+
+        # "abundances": how many of the 79 motifs agree on each border; the border motif the
+        # driver copied is the best-scoring one among them (cassis.pl 1978-1990).
+        predictions = meta["predictions"]
+        assert len(predictions) == int(total)
+        firsts = [p for p in predictions if p["first_gene"].split("+")[0] == first_gene]
+        lasts = [p for p in predictions if p["last_gene"].split("+")[-1] == last_gene]
+        assert (len(firsts), len(lasts)) == (int(left_abundance), int(right_abundance))
+        assert min(p["motif_score"] for p in firsts) == left_score
+        assert min(p["motif_score"] for p in lasts) == right_score
+
+    def test_merger_records_cassis_boundaries_from_the_evidence(self):
+        [bgc] = CASSISParser().parse(CASSIS_FIXTURES, "NC_007199.1")
+        [merged] = ConsensusMerger().merge([bgc])
+        assert merged.cassis_boundaries == (2346513, 2406212)
+        assert (merged.max_start, merged.max_end) == (2346513, 2406212)
+        assert merged.consensus_class == "Other"
+        [evidence] = merged.tool_predictions
+        assert (evidence.tool_name, evidence.method) == ("CASSIS", "upstream:cassis@aacb854")
+        assert evidence.score is None
+        assert evidence.metadata["core_genes"] == ["AFUA_6G09660"]
+        assert evidence.metadata["all_genes"] == GLIOTOXIN_CLUSTER_GENES
+        ConsolidatedBGC.model_validate_json(merged.model_dump_json())
+
+    def test_readers_pin_the_upstream_headers(self, tmp_path):
+        table = tmp_path / "A_all_predictions.csv"
+        table.write_text(CASSIS_PREDICTIONS_HEADER_LINE)
+        assert read_cassis_predictions(table) == []
+        # Quoted (Text::CSV) and bare headers both read; "-" is SiTaR's "no motif score".
+        table.write_text(
+            CASSIS_PREDICTIONS_HEADER_LINE.replace('"', "")
+            + _tsv(("+1_-2", "3.4e-002", 5, 9, "A+B", "C", 5), ("m1", "-", 5, 8, "A+B", "C+D", 4))
+        )
+        rows = read_cassis_predictions(table)
+        assert [
+            (r.motif, r.motif_score, r.first_promoter, r.last_promoter, r.first_gene_name, r.last_gene_name, r.length)
+            for r in rows
+        ] == [("+1_-2", 0.034, 5, 9, "A", "C", 5), ("m1", None, 5, 8, "A", "D", 4)]
+        table.write_text("motif\tscore\n+1_-2\t1\n")
+        with pytest.raises(ValueError, match="Unrecognised CASSIS header"):
+            read_cassis_predictions(table)
+
+        # Binding sites per promoter: the header says FIMO or SiTaR; anything else is refused.
+        sites_file = tmp_path / "bs_per_promoter_fimo.csv"
+        sites_file.write_text(
+            CASSIS_FIMO_HEADER_LINE + _tsv((1, "A+B", 2, "5.83e-06", "ctg1"), (2, "C", 0, "-", "ctg1"))
+        )
+        kind, sites = read_cassis_binding_sites(sites_file)
+        assert kind == "fimo"
+        assert [(s.number, s.promoter_id, s.binding_sites, s.score, s.contig) for s in sites] == [
+            (1, "A+B", 2, 5.83e-06, "ctg1"),
+            (2, "C", 0, None, "ctg1"),
+        ]
+        sites_file.write_text(CASSIS_SITAR_HEADER_LINE + _tsv((1, "A", 1, "12.5", "ctg1")))
+        assert read_cassis_binding_sites(sites_file)[0] == "sitar"
+        sites_file.write_text("#pattern name\tsequence name\tstart\tstop\n")
+        with pytest.raises(ValueError, match="Unrecognised CASSIS header"):
+            read_cassis_binding_sites(sites_file)
+
+        # Promoter table: row n is promoter n; shared promoters list both genes.
+        promoters = tmp_path / "all_promoter_positions.csv"
+        promoters.write_text(
+            CASSIS_PROMOTER_HEADER_LINE + _tsv((1, "A", 1, 100, 100, "ctg1"), (3, "B", 200, 300, 101, "ctg1"))
+        )
+        with pytest.raises(ValueError, match="numbering gap"):
+            read_cassis_promoter_positions(promoters)
+        promoters.write_text(CASSIS_PROMOTER_HEADER_LINE + _tsv((1, "A+B", 1, 100, 100, "ctg1")))
+        assert read_cassis_promoter_positions(promoters)[0].genes == ("A", "B")
+
+        # Annotation: '#' / '!' comments skipped and start > stop swapped, as cassis.pl does.
+        annotation = tmp_path / "annotation.tsv"
+        annotation.write_text("# gene\tcontig\tstart\tstop\tstrand\n! note\nA\tctg1\t900\t100\t-\n")
+        row = read_cassis_annotation(annotation)["A"]
+        assert (row.contig, row.start, row.end, row.strand) == ("ctg1", 100, 900, "-")
+
+    def test_shared_promoters_and_two_border_motifs(self, tmp_path):
+        predictions = _tsv(
+            ("+1_-1", "2.0e-003", 2, 3, "G2+G3", "G4", 2),
+            ("+2_-0", "5.0e-002", 2, 4, "G2+G3", "G5", 3),
+            ("+0_-1", "9.0e-002", 1, 3, "G1", "G4", 3),
+        )
+        fimo = CASSIS_FIMO_HEADER_LINE + _tsv(
+            (1, "G1", 0, "-", "ctg1"),
+            (2, "G2+G3", 3, "1.0e-05", "ctg1"),
+            (3, "G4", 1, "4.0e-05", "ctg1"),
+            (4, "G5", 0, "-", "ctg1"),
+            (5, "G6", 0, "-", "ctg2"),
+            (6, "G7", 0, "-", "ctg2"),
+        )
+        tool_dir = _cassis_tool_dir(
+            tmp_path,
+            annotation=SYNTHETIC_ANNOTATION,
+            promoters=SYNTHETIC_PROMOTERS,
+            predictions=predictions,
+            result_dirs={"G2_to_G4": {"upstream_border_+1_-1": fimo, "downstream_border_+0_-1": fimo}},
+            manifest={
+                "tool_version": {"cassis_commit": "0123456789abcdef"},
+                "annotation_file": "annotation.tsv",
+                "parameters": {"frequency": 14},
+            },
+        )
+        [bgc] = CASSISParser().parse(tool_dir, "sample", known_scaffolds={"ctg1", "ctg2"})
+        # First border "G2+G3" is cut to its outer gene G2 (3001-4000, minus strand); last is G4.
+        assert (bgc.scaffold, bgc.start, bgc.end) == ("ctg1", 3001, 8000)
+        assert (bgc.all_genes, bgc.core_genes) == (["G2", "G3", "G4"], ["G3"])
+        assert bgc.method == "upstream:cassis@0123456"
+        assert bgc.original_id == "G3:G2_to_G4"
+        meta = bgc.metadata
+        assert (meta["first_promoter"], meta["last_promoter"], meta["promoter_count"]) == (2, 3, 2)
+        assert (meta["upstream_border_motif"], meta["downstream_border_motif"]) == ("+1_-1", "+0_-1")
+        assert meta["motif_scores"] == {"+0_-1": 0.09, "+1_-1": 0.002}
+        assert meta["binding_sites_per_promoter"]["+1_-1"] == [
+            {"promoter": 2, "promoter_id": "G2+G3", "binding_sites": 3, "lowest_p_value": 1e-05},
+            {"promoter": 3, "promoter_id": "G4", "binding_sites": 1, "lowest_p_value": 4e-05},
+        ]
+        assert meta["parameters"] == {"frequency": 14}
+
+    def test_same_motif_result_dir_and_no_manifest(self, tmp_path):
+        tool_dir = _cassis_tool_dir(
+            tmp_path,
+            annotation=SYNTHETIC_ANNOTATION,
+            promoters=SYNTHETIC_PROMOTERS,
+            predictions=_tsv(("+0_-1", "9.0e-002", 1, 3, "G1", "G4", 3)),
+            result_dirs={"G1_to_G4": {"+0_-1": None}},
+        )
+        [bgc] = CASSISParser().parse(tool_dir, "sample")
+        assert (bgc.start, bgc.end, bgc.all_genes) == (1001, 8000, ["G1", "G2", "G3", "G4"])
+        assert bgc.method == "upstream:cassis@unknown"
+        meta = bgc.metadata
+        assert (meta["upstream_border_motif"], meta["downstream_border_motif"]) == ("+0_-1", "+0_-1")
+        assert meta["binding_sites_per_promoter"] == {}
+
+    def test_header_only_table_means_no_cluster(self, tmp_path):
+        tool_dir = _cassis_tool_dir(
+            tmp_path, annotation=SYNTHETIC_ANNOTATION, promoters=SYNTHETIC_PROMOTERS, predictions=""
+        )
+        assert CASSISParser().can_parse(tool_dir) is True
+        assert CASSISParser().parse(tool_dir, "sample") == []
+
+    def test_cluster_spanning_contigs_is_skipped(self, tmp_path, caplog):
+        tool_dir = _cassis_tool_dir(
+            tmp_path,
+            annotation=SYNTHETIC_ANNOTATION,
+            promoters=SYNTHETIC_PROMOTERS,
+            predictions=_tsv(("+1_-1", "1.0e-003", 4, 5, "G5", "G6", 2)),
+            result_dirs={"G5_to_G6": {"+1_-1": None}},
+        )
+        with caplog.at_level(logging.WARNING):
+            assert CASSISParser().parse(tool_dir, "sample") == []
+        assert "spans contigs ctg1, ctg2" in caplog.text
+
+    @pytest.mark.parametrize(
+        ("mutate", "message"),
+        [
+            (lambda d: None, "no CLUSTER/<first>_to_<last>/ result directory"),
+            (lambda d: (d / "G3" / "CLUSTER" / "G9_to_G4").mkdir(), "does not match any border"),
+            (
+                lambda d: ((d / "G3" / "CLUSTER" / "G1_to_G4").mkdir(), (d / "annotation.tsv").unlink()),
+                "annotation missing",
+            ),
+            (
+                lambda d: (
+                    (d / "G3" / "CLUSTER" / "G1_to_G4").mkdir(),
+                    (d / "PROMOTERS" / "all_promoter_positions.csv").write_text(
+                        CASSIS_PROMOTER_HEADER_LINE
+                        + _tsv((1, "X", 1, 10, 10, "ctg1"), (2, "Y", 11, 20, 10, "ctg1"), (3, "Z", 21, 30, 10, "ctg1"))
+                    ),
+                ),
+                "promoter table does not match",
+            ),
+        ],
+        ids=["no-result-dir", "unknown-result-dir", "no-annotation", "foreign-promoter-table"],
+    )
+    def test_inconsistent_runs_fail_loudly(self, tmp_path, mutate, message):
+        tool_dir = _cassis_tool_dir(
+            tmp_path,
+            annotation=SYNTHETIC_ANNOTATION,
+            promoters=SYNTHETIC_PROMOTERS,
+            predictions=_tsv(("+0_-1", "9.0e-002", 1, 3, "G1", "G4", 3)),
+        )
+        mutate(tool_dir)
+        with pytest.raises(ValueError, match=message):
+            CASSISParser().parse(tool_dir, "sample")
