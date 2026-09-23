@@ -1030,6 +1030,25 @@ class TestGenomeSourcesResolution:
         assert sources.gff_path == gff_file
 
 
+def _fake_corefinder_assets(root: Path, monkeypatch) -> Path:
+    """Managed CoreFinder asset layout (source, classifier, ESM-2 snapshot) under ``root``."""
+    from funsuite_bgc_np.corefinder import ESM_FILES, esm_snapshot_dir
+
+    monkeypatch.setattr("funsuite_bgc_np.corefinder.verify_corefinder_dependencies", lambda: None)
+    monkeypatch.setattr("funsuite_bgc_np.corefinder.corefinder_assets_dir", lambda: root)
+    (root / "source").mkdir(parents=True, exist_ok=True)
+    (root / "source" / "main.py").touch()
+    classifier = root / "model" / "corefinder_model"
+    classifier.mkdir(parents=True, exist_ok=True)
+    (classifier / "config.json").touch()
+    (classifier / "pytorch_model.bin").touch()
+    snapshot = esm_snapshot_dir(root)
+    snapshot.mkdir(parents=True, exist_ok=True)
+    for name in ESM_FILES:
+        (snapshot / name).touch()
+    return root
+
+
 class TestPostConsolidationCoreFinder:
     """Test slicing cluster GenBanks and integrating CoreFinder post-consolidation."""
 
@@ -1279,14 +1298,7 @@ class TestPostConsolidationCoreFinder:
             summary_json.write_text(json.dumps(data))
             return out_p / "manifest.tsv"
 
-        monkeypatch.setattr("funsuite_bgc_np.corefinder.verify_corefinder_dependencies", lambda: None)
-        monkeypatch.setattr("funsuite_bgc_np.corefinder.corefinder_assets_dir", lambda: tmp_path)
-        source_dir = tmp_path / "source"
-        source_dir.mkdir(parents=True, exist_ok=True)
-        (source_dir / "main.py").touch()
-        model_dir = tmp_path / "model" / "corefinder_model"
-        model_dir.mkdir(parents=True, exist_ok=True)
-        (model_dir / "config.json").touch()
+        _fake_corefinder_assets(tmp_path, monkeypatch)
 
         monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", mock_annotate)
 
@@ -1298,6 +1310,8 @@ class TestPostConsolidationCoreFinder:
 
         assert report.total_consolidated_bgcs == 1
         assert "CoreFinder" in report.tools_detected
+        assert report.metadata["corefinder"]["status"] == "completed"
+        assert report.metadata["corefinder"]["bgcs_enriched"] == 1
         # the CoreFinder input kept the two upstream translations verbatim
         cluster_rec = SeqIO.read(str(next((sample_dir / "consolidated" / "clusters").glob("*.gbk"))), "genbank")
         assert sorted(f.qualifiers["translation"][0] for f in cluster_rec.features if f.type == "CDS") == ["MAAAAAAAA", "MEEEEEEEE"]
@@ -1310,6 +1324,62 @@ class TestPostConsolidationCoreFinder:
         clusters_dir = sample_dir / "consolidated" / "clusters"
         assert clusters_dir.is_dir()
         assert len(list(clusters_dir.glob("*.gbk"))) == 1
+
+    def test_consolidate_sample_records_corefinder_failure(self, tmp_path, monkeypatch):
+        """A failing upstream run is recorded as metadata.corefinder.status == failed, never hidden."""
+        sample_dir = tmp_path / "SAMPLE_F"
+        sample_dir.mkdir()
+        as_dir = sample_dir / "antismash"
+        as_dir.mkdir()
+        gbk_text = _region_gbk_text()
+        (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
+        (sample_dir / "genome.gbk").write_text(gbk_text)
+        _fake_corefinder_assets(tmp_path, monkeypatch)
+
+        def failing_annotate(input_dir, output_dir, **kwargs):
+            raise RuntimeError("CoreFinder output x.pkl does not match the upstream contract")
+
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", failing_annotate)
+
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=sample_dir / "genome.gbk",
+            run_corefinder=True,
+        )
+
+        assert report.total_consolidated_bgcs == 1
+        assert report.metadata["corefinder"]["status"] == "failed"
+        assert "upstream contract" in report.metadata["corefinder"]["error"]
+        assert "CoreFinder" not in report.tools_detected
+        assert all(
+            p.tool_name != "CoreFinder" for bgc in report.bgcs for p in bgc.tool_predictions
+        )
+
+    def test_consolidate_sample_fails_upfront_when_corefinder_assets_are_missing(
+        self, tmp_path, monkeypatch
+    ):
+        """Missing assets are a pre-flight failure (no download, no swallowed exception)."""
+        sample_dir = tmp_path / "SAMPLE_M"
+        sample_dir.mkdir()
+        as_dir = sample_dir / "antismash"
+        as_dir.mkdir()
+        gbk_text = _region_gbk_text()
+        (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
+        (sample_dir / "genome.gbk").write_text(gbk_text)
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.verify_corefinder_dependencies", lambda: None)
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.corefinder_assets_dir", lambda: tmp_path / "no-assets")
+        calls: list[int] = []
+        monkeypatch.setattr(
+            "funsuite_bgc_np.corefinder.annotate_with_corefinder", lambda *a, **k: calls.append(1)
+        )
+
+        with pytest.raises(RuntimeError, match="funsuite setup"):
+            consolidate_sample(
+                sample_dir=sample_dir,
+                assembly_path=sample_dir / "genome.gbk",
+                run_corefinder=True,
+            )
+        assert calls == []
 
     def test_consolidate_sample_skips_corefinder_by_default(self, tmp_path, monkeypatch):
         """Verify that CoreFinder is an optional tool and is NOT executed by default."""

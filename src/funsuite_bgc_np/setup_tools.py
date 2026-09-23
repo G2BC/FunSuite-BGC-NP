@@ -13,7 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from .cassis import bootstrap_cassis, check_cassis_assets
-from .corefinder import bootstrap_corefinder, corefinder_assets_dir
+from .corefinder import (
+    bootstrap_corefinder,
+    corefinder_assets_dir,
+    missing_esm_files,
+    missing_model_files,
+    transformers_pin_error,
+)
 from .fbgm import bootstrap_fbgm, fbgm_assets_dir
 from .funbgcex import (
     FUNBGCEX_RUNTIME_BINARIES,
@@ -251,19 +257,37 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             "huggingface_hub": "huggingface_hub",
             "tqdm": "tqdm",
             "Bio": "biopython",
+            "pandas": "pandas",
+            "pkg_resources": "setuptools<81",
         }
         _check_packages(status, cf_modules)
+        # The pin is a package requirement: in the root environment (transformers 5) it is
+        # deferred to the funsuite-corefinder env like any other missing package.
+        if status["packages"]["transformers"]:
+            pin_error = transformers_pin_error()
+            status["packages"]["transformers<5"] = pin_error is None
+            if pin_error:
+                status["ready"] = False
+                status["errors"].append(pin_error)
 
         assets = corefinder_assets_dir()
         source_ready = (assets / "source" / "main.py").is_file()
-        model_dir = assets / "model" / "corefinder_model"
-        model_ready = model_dir.is_dir() and any(model_dir.iterdir())
+        model_missing = missing_model_files(assets / "model")
+        esm_missing = missing_esm_files(assets)
         status["assets"]["source"] = source_ready
-        status["assets"]["model"] = model_ready
-        if not source_ready or not model_ready:
+        status["assets"]["model"] = not model_missing
+        status["assets"]["esm2"] = not esm_missing
+        if not source_ready or model_missing:
             status["ready"] = False
             status["errors"].append(
                 f"CoreFinder source code or model weights missing in {assets}. Run 'funsuite setup' during installation."
+            )
+        if esm_missing:
+            status["ready"] = False
+            status["errors"].append(
+                f"ESM-2 embedder snapshot missing in {assets / 'huggingface'} "
+                f"({', '.join(esm_missing)}). Run 'funsuite setup' during installation; "
+                "CoreFinder runs offline and never downloads it."
             )
 
     elif name == "fbgm":

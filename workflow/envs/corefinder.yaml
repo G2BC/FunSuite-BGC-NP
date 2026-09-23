@@ -1,8 +1,17 @@
-# Environment of the `corefinder_annotation` rule (BGC-Finder / CoreFinder): the
-# `corefinder` extra covers torch and transformers; setuptools<81 keeps `pkg_resources`
-# importable. This is the only environment that carries CoreFinder's runtime (T05): the
-# root environment.yml downloads its source and weights via `funsuite setup` but does not
-# install transformers, so run `funsuite corefinder` inside this env.
+# Environment of the `corefinder_annotation` rule (BGC-Finder / CoreFinder). This is the
+# only environment that carries CoreFinder's runtime (T05): the root environment.yml
+# downloads its source and weights via `funsuite setup` but does not install transformers,
+# so run `funsuite corefinder` inside this env.
+#
+# Pins follow the upstream freeze (BGC-Finder requirements.txt, T42): transformers==4.41.2
+# (a transformers 5 build renames checkpoint keys and would silently re-initialise weights;
+# the driver aborts on any such mismatch), tokenizers 0.19 and huggingface_hub<1 as that
+# release requires, numpy<2 (that transformers predates numpy 2), pandas (imported by the
+# upstream model_utils.py). biopython is 1.81 rather than upstream's 1.83: the funsuite base
+# package pins >=1.78,<1.82 (shared with antiSMASH), pip would downgrade a 1.83 install, and
+# the only Biopython calls in the annotate path (SeqIO.parse of GenBank, CDS qualifiers) are
+# identical in both releases. setuptools<81 keeps `pkg_resources` importable (upstream
+# model_utils.py imports it). The `corefinder` extra mirrors these pins for pip.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -12,11 +21,15 @@ channels:
   - pytorch
   - defaults
 dependencies:
-  - python>=3.10
-  - pytorch>=2.0
-  - transformers>=4.40
-  - huggingface_hub>=0.24
-  - biopython>=1.78,<1.82
+  - python>=3.10,<3.13
+  - pytorch>=2.3,<3
+  - transformers=4.41.2
+  - tokenizers>=0.19,<0.20
+  - huggingface_hub>=0.24,<1.0
+  - safetensors>=0.4.1
+  - numpy>=1.26,<2
+  - pandas>=2.0
+  - biopython=1.81
   - setuptools<81
   - tqdm>=4.66
   - pip

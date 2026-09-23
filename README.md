@@ -248,14 +248,17 @@ mamba env create -f workflow/envs/raichu.yaml          # RAIChU: runs Step 2 (`f
 conda run -n funsuite-raichu sh workflow/envs/raichu.post-deploy.sh
 mamba env create -f workflow/envs/funbgcex.yaml        # FunBGCeX + TensorFlow
 conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
-mamba env create -f workflow/envs/corefinder.yaml      # CoreFinder (torch, transformers)
+mamba env create -f workflow/envs/corefinder.yaml      # CoreFinder (torch, transformers 4.41.2 pinned)
 conda run -n funsuite-raichu funsuite setup --check-only        # repeat inside each env
+# CoreFinder: prove the published checkpoints load with no missing / unexpected weight
+HF_HOME=$PWD/third_party/corefinder/huggingface HF_HUB_OFFLINE=1 conda run -n funsuite-corefinder \
+  python -m funsuite_bgc_np.corefinder_driver --verify-checkpoints third_party/corefinder/model
 ```
 
 `funsuite setup` automatically:
 - Verifies all Python packages and system binaries. It never pip-installs anything: packages come from `environment.yml` or, for RAIChU, FunBGCeX and CoreFinder, from their own `workflow/envs/<tool>.yaml`. There the `*.post-deploy.sh` scripts install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked with `pip install --no-deps --require-hashes`, because their biopython pins (`==1.76` and `>=1.85`) cannot be resolved together with antiSMASH's `==1.81`. For those three tools `funsuite setup` downloads the assets and reports which environment provides the packages instead of failing; `funsuite setup --check-only` inside that environment completes the verification.
 - Configures antiSMASH databases via `download-antismash-databases`.
-- Clones and configures CoreFinder and downloads its Hugging Face model weights into `third_party/corefinder/`.
+- Clones CoreFinder (BGC-Finder), downloads its classifier checkpoint (`KangHuggingface/BGC-Finder`, pinned commit) and prefetches the ESM-2 embedder it hard-codes (`facebook/esm2_t33_650M_UR50D`, pinned commit) into `third_party/corefinder/` (`source/`, `model/`, `huggingface/`); runs are offline.
 - Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
 - Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
@@ -298,7 +301,7 @@ The base package (`pip install -e .`) is deliberately light: BioPython, NumPy, p
 | Extra | Packages | Needed by |
 |---|---|---|
 | `ml` | `torch`, `fair-esm`, `hydra-core`, `omegaconf`, `rotary-embedding-torch` | f-BGM, BGC-MAC / BGC-MAP (Steps 2–3) |
-| `corefinder` | `torch`, `transformers` | CoreFinder, only in `workflow/envs/corefinder.yaml` (never in the root environment) |
+| `corefinder` | `torch`, `transformers>=4.41.2,<5`, `tokenizers`, `huggingface-hub<1`, `safetensors`, `numpy<2`, `pandas` | CoreFinder, only in `workflow/envs/corefinder.yaml` (never in the root environment); the pins follow the upstream BGC-Finder freeze (transformers 4.41.2) |
 | `structure` | `pikachu-chem`, `timeout-decorator` | RAIChU drawing (Step 2), PIKAChU properties (Step 4) |
 | `web` | `bokeh`, `plotly` | the upstream f-BGM plotting scripts |
 | `all` | `ml` + `structure` + `web` | the root environment (`environment.yml`, which also adds `dev`) |
@@ -559,7 +562,7 @@ FunSuite-BGC-NP/
 │       ├── antismash/                        # Step 1: antiSMASH regional GenBanks, JSON, HTML
 │       ├── cassis/                           # Step 1: CASSIS (disabled until the cassis.pl wrapper lands, T32)
 │       ├── starfish/                         # Step 1: Starfish giant Starship mobile transposons
-│       ├── corefinder/                       # Step 1: CoreFinder enzyme classification tokens
+│       ├── corefinder/                       # Step 1: CoreFinder gene roles (upstream pickles + <sample>_corefinder_summary.{tsv,json})
 │       ├── bigscape/                         # Step 1: BiG-SCAPE 2.0 Gene Cluster Family networks
 │       ├── consolidated/                     # Step 1 Consolidated Consensus Dataset
 │       │   ├── fungi_bgc_consolidated.json   # ★ Master dataset (enriched in-place by Steps 2–4 & SVGs)
@@ -668,7 +671,7 @@ FunSuite can automatically fetch external code repositories and pre-trained weig
 # Pre-download BGC-MAC & BGC-MAP models and ESM-2 650M weights
 funsuite bootstrap-bgc-annotation
 
-# Pre-download CoreFinder (BGC-Finder) source & Hugging Face model
+# Pre-download CoreFinder (BGC-Finder) source, classifier checkpoint and ESM-2 embedder
 funsuite bootstrap-corefinder
 
 # Pre-download f-BGM source & Figshare model/external files
@@ -728,7 +731,9 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 [BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Kang et al., *bioRxiv* 2025, DOI: [10.1101/2025.04.29.651206](https://doi.org/10.1101/2025.04.29.651206)) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder is an **optional tool (not executed by default)** that runs post-consolidation (after BiG-SCAPE 2 GCF networking) across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`). When enabled via `--run-corefinder`, it performs deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, the Pfam-window classifier, FunBGCeX, antiSMASH, etc.).
 
 - **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). When run on a sample directory, CoreFinder automatically evaluates consolidated clusters, falling back to antiSMASH regions or whole-genome GenBanks if needed.
-- **Source & Pretrained Models**: Cloned into `third_party/corefinder/source/` and model weights downloaded from Hugging Face (`KangHuggingface/BGC-Finder`) into `third_party/corefinder/model/corefinder_model/`. Configured automatically via `funsuite setup`.
+- **Source, checkpoint & embedder** (installed by `funsuite setup`, never at run time): the upstream source is cloned into `third_party/corefinder/source/` and left untouched; the classifier checkpoint `KangHuggingface/BGC-Finder` (commit `3fd913a`) goes to `third_party/corefinder/model/corefinder_model/`; the ESM-2 embedder `facebook/esm2_t33_650M_UR50D` (commit `08e4846`) that upstream `annotate.py` hard-codes is prefetched into the Hugging Face cache `third_party/corefinder/huggingface/`. Runs set `HF_HOME` to that cache and `HF_HUB_OFFLINE=1`; a missing file is a pre-flight failure (`funsuite setup --check-only` reports `source`, `model` and `esm2`).
+- **Pinned runtime, strict loading**: `workflow/envs/corefinder.yaml` pins `transformers==4.41.2`, the upstream freeze (a transformers 5 build renames checkpoint keys and would silently re-initialise weights); `funsuite corefinder` refuses to run with transformers ≥ 5. The wrapper runs upstream `main.py` through `python -m funsuite_bgc_np.corefinder_driver`, which loads both checkpoints with `output_loading_info=True` and aborts on any missing, mismatched or unexpected weight (only ESM-2's masked-LM head `lm_head.*`, which `EsmModel` never executes, is tolerated), builds the embedder without its absent pooler (`add_pooling_layer=False`) and resolves ESM-2 at the pinned revision. These are run-time kwargs: the checkout is no longer patched. Verify with the `--verify-checkpoints` command in the installation section.
+- **Input cap**: the published classifier has `max_position_embeddings = 128` with relative (`relative_key_query`) position embeddings, so a cluster is scored as at most 128 positions (one CLS row plus one per CDS). Inputs with more than 127 CDS, or with a CDS lacking `/locus_tag` or `/translation`, are rejected before the run with an explicit message; nothing is truncated or split.
 - **Gene Role Annotations**:
   - `Core`: Primary megasynthase or catalytic enzyme driving the pathway.
   - `Tailoring`: Auxiliary enzymes (oxidoreductases, methyltransferases, halogenases, glycosyltransferases, etc.) modifying the scaffold.
@@ -736,9 +741,9 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
   - `Transport`: Efflux pumps and ABC/MFS transporters.
   - `Other`: Structural, housekeeping, or uncharacterized flanking genes.
 - **Outputs**:
-  - `manifest.tsv`: Inventory of processed cluster/region GenBank files and sequence identifiers.
-  - `<sample>_corefinder_summary.tsv`: Tabular report of every CDS feature, predicted role, confidence score, and cluster product type.
-  - `<sample>_corefinder_summary.json`: JSON summary integrated into `fungi_bgc_consolidated.json`.
+  - `manifest.tsv`: input GenBank → upstream `<input>_annotations.pkl` (what BGC-Finder writes: `product`, `gene_function`, `gene_name`). A pickle that is unreadable, uses labels outside the upstream vocabulary or has a different number of labels than CDS aborts the run; nothing is padded or defaulted.
+  - `<sample>_corefinder_summary.tsv`: one row per CDS with the upstream role (`biosynthetic`, `biosynthetic-additional`, `regulatory`, `transport`, `other`) and the cluster product type. Upstream emits labels only, so there is no confidence score.
+  - `<sample>_corefinder_summary.json`: the same per-region data plus provenance: `method: upstream:bgc-finder@<source commit>`, `model_revision`, `esm_revision`, `max_cds_per_input`. Consolidation copies the label into the CoreFinder `ToolEvidence.method` of `fungi_bgc_consolidated.json` and records `metadata.corefinder` (`status`: `completed` / `skipped` / `failed`, with the error message when the upstream run fails).
 - **CLI Options**:
   ```bash
   # Run CoreFinder on a consolidated sample folder (evaluates all consolidated clusters)

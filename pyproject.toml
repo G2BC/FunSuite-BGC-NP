@@ -41,9 +41,17 @@ ml = [
 ]
 # corefinder: the CoreFinder token classifier (torch, transformers). Installed only by
 # workflow/envs/corefinder.yaml; the root environment.yml deliberately leaves it out.
+# Pinned to the upstream BGC-Finder freeze (transformers 4.41.2; T42): transformers 5 renames
+# checkpoint keys and the driver refuses any weight that is not consumed by the published
+# network. pandas is imported by the upstream model_utils.py.
 corefinder = [
-  "torch>=2.0",
-  "transformers>=4.40",
+  "torch>=2.3",
+  "transformers>=4.41.2,<5",
+  "tokenizers>=0.19,<0.20",
+  "huggingface-hub>=0.24,<1.0",
+  "safetensors>=0.4.1",
+  "numpy>=1.26,<2",
+  "pandas>=2.0",
 ]
 # structure: chemoinformatics for Step 2 (RAIChU drawing) and Step 4 (PIKAChU properties).
 # `raichu` itself is not listed: the pin is exactly `raichu==1.0.2` (1.0.3 and 1.0.4

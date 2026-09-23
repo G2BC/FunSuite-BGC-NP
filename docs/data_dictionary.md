@@ -42,7 +42,7 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
 | `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. Always empty today: Starfish is disabled until its upstream wrapper lands (T30). |
-| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. |
+| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "output_dir", "bgcs_enriched"}`, `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. |
 
 ---
 
@@ -164,8 +164,8 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 | `raw_class` | `string` | Yes | Unmodified product classification assigned by the tool. |
 | `start` | `integer` | Yes | 1-based start coordinate predicted by this tool. |
 | `end` | `integer` | Yes | 1-based end coordinate predicted by this tool. |
-| `score` | `float \| null` | No | Machine-learning or alignment confidence score ($0.0 \le score \le 1.0$). |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). |
+| `score` | `float \| null` | No | Machine-learning or alignment confidence score ($0.0 \le score \le 1.0$). `null` for CoreFinder, which emits labels only. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). CoreFinder evidence carries `upstream:bgc-finder@<commit of the BGC-Finder checkout>` copied from `<sample>_corefinder_summary.json` (whose `model_revision` / `esm_revision` pin the checkpoint and embedder). |
 | `metadata` | `dict[string, any]` | No | Tool-specific metadata, core gene lists, and blast hits. |
 
 `start` / `end` are always 1-based inclusive, whatever the tool's own convention. antiSMASH

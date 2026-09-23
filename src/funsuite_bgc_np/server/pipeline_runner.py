@@ -392,17 +392,37 @@ def run_pipeline_worker(
                 str(bigscape_tsv) if bigscape_tsv.is_file() else "",
             )
 
-        corefinder_tsv = sample_out_dir / "corefinder" / "corefinder_tokens.tsv"
         if skip_corefinder:
             job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
         else:
-            job_manager.update_tool_status(
-                job_id,
-                "corefinder",
-                "completed",
-                "Tagged core biosynthetic enzymes across consolidated BGCs",
-                str(corefinder_tsv) if corefinder_tsv.is_file() else "",
-            )
+            # Consolidation records the real outcome in metadata.corefinder (T42); the
+            # summary TSV is <sample>_corefinder_summary.tsv, never a "tokens" file.
+            cf_dir = sample_out_dir / "corefinder"
+            try:
+                cf_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {}).get("corefinder", {})
+            except (OSError, ValueError):
+                cf_meta = {}
+            cf_status = cf_meta.get("status")
+            cf_summary = next(iter(sorted(cf_dir.glob("*_corefinder_summary.tsv"))), None)
+            if cf_status == "completed":
+                job_manager.update_tool_status(
+                    job_id,
+                    "corefinder",
+                    "completed",
+                    f"Classified genes across {cf_meta.get('bgcs_enriched', 0)} consolidated BGC(s)",
+                    str(cf_summary) if cf_summary else "",
+                )
+            elif cf_status == "skipped":
+                job_manager.update_tool_status(
+                    job_id, "corefinder", "bypassed", f"CoreFinder skipped: {cf_meta.get('reason', 'no input')}"
+                )
+            else:
+                job_manager.update_tool_status(
+                    job_id,
+                    "corefinder",
+                    "failed",
+                    cf_meta.get("error") or "CoreFinder produced no result; see the Step 1 log",
+                )
 
         job_manager.update_tool_status(
             job_id, "consensus", "completed", "Merged candidate clusters into consensus dataset", str(consolidated_json)

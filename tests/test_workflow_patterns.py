@@ -303,7 +303,13 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         optional = pyproject["project"]["optional-dependencies"]
         in_extras = {_requirement_name(s) for key in ("ml", "corefinder", "structure", "web") for s in optional[key]}
         self.assertTrue(HEAVY_PACKAGES <= in_extras, f"missing from ml/corefinder/structure/web extras: {HEAVY_PACKAGES - in_extras}")
-        self.assertEqual({_requirement_name(s) for s in optional["corefinder"]}, {"torch", "transformers"})
+        # T42: the corefinder extra mirrors the upstream BGC-Finder freeze (transformers 4.41.2)
+        corefinder_specs = {_requirement_name(s): s for s in optional["corefinder"]}
+        self.assertEqual(
+            set(corefinder_specs),
+            {"torch", "transformers", "tokenizers", "huggingface-hub", "safetensors", "numpy", "pandas"},
+        )
+        self.assertIn("<5", corefinder_specs["transformers"], "transformers is pinned below 5 (BGC-Finder freeze, T42)")
         self.assertNotIn("transformers", {_requirement_name(s) for s in optional["ml"]}, "transformers is CoreFinder-only (T05)")
         self.assertEqual(optional["all"], ["funsuite-bgc-np[ml,structure,web]"])
 
