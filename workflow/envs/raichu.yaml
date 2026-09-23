@@ -1,7 +1,8 @@
 # Environment of RAIChU and of the `step2_structure_prediction` rule (T05). RAIChU is
 # imported in-process by `funsuite structure`, together with the Stachelhaus-NN matcher and BGC-MAP (extras
 # `ml` and `structure`), so Step 2 runs here rather than in the root environment.
-# raichu 1.0.2 pins biopython==1.76 (its newer 1.0.4 requires python <3.10), which cannot
+# raichu is pinned to exactly 1.0.2 (1.0.3 and 1.0.4 require python <3.10, so neither can
+# be used here). 1.0.2 pins biopython==1.76, which cannot
 # resolve with the funsuite pin (>=1.78,<1.82, shared with antiSMASH). raichu.post-deploy.sh
 # therefore installs it with `pip install --no-deps --require-hashes` when the environment
 # is created: Snakemake runs the script itself; after a manual

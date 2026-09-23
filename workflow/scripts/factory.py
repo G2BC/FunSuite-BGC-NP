@@ -21,7 +21,6 @@ try:
         FunBgcExAdapter,
         IcsBgcAdapter,
         MibigBlastAdapter,
-        RaichuAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -49,7 +48,6 @@ except (ImportError, ValueError):
         FunBgcExAdapter,
         IcsBgcAdapter,
         MibigBlastAdapter,
-        RaichuAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -84,7 +82,10 @@ class ToolAdapterFactory:
         "funbgcex": FunBgcExAdapter,
         "icsbgc": IcsBgcAdapter,
         "mibig_blast": MibigBlastAdapter,
-        "raichu": RaichuAdapter,
+        # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
+        # it is a Strategy (``_structure_strategies`` below) that shells out to
+        # ``funsuite structure``. A second, never-instantiated adapter duplicating it
+        # was deleted in T44.
         "starfish": StarfishAdapter,
         "toucan": ToucanAdapter,
     }

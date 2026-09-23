@@ -25,9 +25,16 @@ from funsuite_bgc_np.consolidation.models import (
     ToolEvidence,
 )
 from funsuite_bgc_np.step2_structure_predictor import (
+    RAICHU_NRPS_UNKNOWN,
+    RAICHU_PINNED_VERSION,
+    RAICHU_PKS_WILDCARD,
     STACHELHAUS_NN_METHOD,
     STACHELHAUS_NN_TOOL,
     STACHELHAUS_REFERENCE_TSV,
+    SUBSTRATE_SOURCE_DOMAIN_CALL,
+    SUBSTRATE_SOURCE_NONE,
+    SUBSTRATE_SOURCE_REGION_GBK,
+    SUBSTRATE_SOURCE_UNMAPPED,
     AntiSmashHarvester,
     BaseTierATool,
     RaichuRunner,
@@ -36,7 +43,11 @@ from funsuite_bgc_np.step2_structure_predictor import (
     Step2StructurePredictor,
     TractabilityGate,
     load_stachelhaus_reference,
+    locate_antismash_region,
+    order_domain_features,
 )
+
+ANTISMASH_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "antismash"
 
 # ==============================================================================
 # FIXTURES: MOCK BGC CONSTRUCTORS
@@ -422,11 +433,12 @@ class TestStrategyPatternExtensibility:
     def test_plugin_registration(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Verify dynamic tool registration and collaborative pipeline execution."""
         predictor = Step2StructurePredictor()
-        assert len(predictor.registered_tools) == 2  # Stachelhaus-NN and RAIChU by default
+        # Only the specificity runners are plug-ins; RAIChU calls no substrate.
+        assert len(predictor.registered_tools) == 1
 
         mock_tool = self.MockRaichuTailoringRunner()
         predictor.register_tool(mock_tool)
-        assert len(predictor.registered_tools) == 3
+        assert len(predictor.registered_tools) == 2
 
         pred = predictor.predict_bgc(mock_nrps_bgc)
         assert STACHELHAUS_NN_TOOL in pred.metadata["tools_executed"]
@@ -849,7 +861,7 @@ class TestSpecificityAttribution:
 
 
 class TestRaichuRunner:
-    """Tests for RAIChU enzymatic synthesis and chemical structure prediction."""
+    """Tests for the RAIChU assembly-line driver and the provenance of its substrates."""
 
     def test_substrate_mapping_amino_acids(self):
         runner = RaichuRunner()
@@ -859,20 +871,106 @@ class TestRaichuRunner:
         assert runner.map_substrate("3-ohleu") == "3-hydroxyleucine"
         assert runner.map_substrate("orn") == "ornithine"
         assert runner.map_substrate("pipecolic acid") == "pipecolic acid"
-        assert runner.map_substrate("unknown_foo") == "alanine"
 
-    def test_substrate_mapping_pks_extenders(self):
+    def test_unmappable_substrate_is_not_defaulted_to_alanine(self):
+        """An unknown, absent or unassigned substrate maps to nothing, never to alanine."""
+        runner = RaichuRunner()
+        assert runner.map_substrate("unknown_foo") is None
+        assert runner.map_substrate(None) is None
+        assert runner.map_substrate("") is None
+        assert runner.map_substrate("X") is None
+        assert runner.map_substrate("Unassigned") is None
+        # Substring matching would silently drop the modification of a non-proteinogenic
+        # residue, so only exact spellings are accepted.
+        assert runner.map_substrate("4-hydroxy-valine") is None
+
+    def test_substrate_mapping_pks_units(self):
         runner = RaichuRunner()
         # Starters
         assert runner.map_substrate("acetyl", is_pks=True, is_starter=True) == "ACETYL_COA"
         assert runner.map_substrate("propionyl", is_pks=True, is_starter=True) == "PROPIONYL_COA"
         assert runner.map_substrate("isobutyryl", is_pks=True, is_starter=True) == "ISOBUTYRYL_COA"
-        # Extenders
-        assert runner.map_substrate("malonyl-coa", is_pks=True, is_starter=False) == "MALONYL_COA"
-        assert runner.map_substrate("methylmalonyl-coa", is_pks=True, is_starter=False) == "METHYLMALONYL_COA"
-        assert runner.map_substrate("ethylmalonyl-coa", is_pks=True, is_starter=False) == "ETHYLMALONYL_COA"
+        # Extenders, including antiSMASH's own consensus codes
+        assert runner.map_substrate("malonyl-coa", is_pks=True) == "MALONYL_COA"
+        assert runner.map_substrate("mal", is_pks=True) == "MALONYL_COA"
+        assert runner.map_substrate("mmal", is_pks=True) == "METHYLMALONYL_COA"
+        assert runner.map_substrate("mxmal", is_pks=True) == "METHOXYMALONYL_COA"
+        assert runner.map_substrate("emal", is_pks=True) == "ETHYLMALONYL_COA"
+
+    def test_no_pks_unit_is_defaulted(self):
+        runner = RaichuRunner()
+        assert runner.map_substrate(None, is_pks=True, is_starter=True) is None
+        assert runner.map_substrate(None, is_pks=True) is None
+        assert runner.map_substrate("something else", is_pks=True) is None
+
+    def test_every_mapped_name_is_a_real_raichu_substrate(self):
+        """The mapping tables only ever name substrates RAIChU actually knows."""
+        pytest.importorskip("raichu")
+        import csv as _csv
+        import os as _os
+
+        import raichu
+        from raichu.substrate import PksElongationSubstrate, PksStarterSubstrate
+
+        metadata = Path(_os.path.dirname(raichu.__file__)) / "data" / "metadata.txt"
+        with open(metadata, "r", encoding="utf-8") as handle:
+            known = {row["substrate"] for row in _csv.DictReader(handle, delimiter="\t")}
+
+        assert set(RaichuRunner.SUBSTRATE_MAP.values()) <= known
+        assert set(RaichuRunner.PKS_STARTER_MAP.values()) <= {
+            v.name for v in PksStarterSubstrate
+        }
+        assert set(RaichuRunner.PKS_EXTENDER_MAP.values()) <= {
+            v.name for v in PksElongationSubstrate
+        }
+
+    def test_version_reports_the_installed_release(self):
+        pytest.importorskip("raichu")
+        from importlib import metadata
+
+        assert RaichuRunner().version == metadata.version("raichu")
+        assert RAICHU_PINNED_VERSION == "1.0.2"
+
+    def test_resolve_substrate_records_provenance(self):
+        dom = ADomainFeature(
+            locus_tag="GENE_1",
+            domain_id="d1",
+            domain_type="A",
+            start=100,
+            end=500,
+            strand=1,
+            tool="antiSMASH_NRPSPredictor",
+            method=None,
+            predicted_substrate="Val",
+        )
+        substrate, provenance = RaichuRunner.resolve_substrate(dom, is_pks=False)
+        assert substrate == "valine"
+        assert provenance["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL
+        assert provenance["substrate_tool"] == "antiSMASH_NRPSPredictor"
+        assert provenance["predicted_substrate"] == "Val"
+
+    def test_resolve_substrate_keeps_the_raichu_sentinels(self):
+        dom = ADomainFeature(
+            locus_tag="GENE_1",
+            domain_id="d1",
+            domain_type="A",
+            start=100,
+            end=500,
+            strand=1,
+            tool=STACHELHAUS_NN_TOOL,
+            method=METHOD_NOT_COMPUTED,
+        )
+        substrate, provenance = RaichuRunner.resolve_substrate(dom, is_pks=False)
+        assert substrate == RAICHU_NRPS_UNKNOWN
+        assert provenance["substrate_source"] == SUBSTRATE_SOURCE_NONE
+        assert provenance["substrate_method"] == METHOD_NOT_COMPUTED
+
+        pks_sub, pks_prov = RaichuRunner.resolve_substrate(None, is_pks=True)
+        assert pks_sub == RAICHU_PKS_WILDCARD
+        assert pks_prov["substrate_source"] == SUBSTRATE_SOURCE_NONE
 
     def test_build_synthetic_cluster_nrps(self, mock_nrps_bgc: ConsolidatedBGC):
+        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -896,24 +994,66 @@ class TestRaichuRunner:
                 predicted_substrate="Leu",
             ),
         ]
-        cluster = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
-        assert cluster is not None
+        build = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
+        assert build is not None
+        cluster = build.representation
         assert len(cluster.modules) == 2
-        # First module has A and PCP
         mod1_types = [d.type for d in cluster.modules[0].domains]
-        assert "A" in mod1_types
-        assert "PCP" in mod1_types
+        assert mod1_types == ["A", "PCP"]
         assert cluster.modules[0].substrate == "valine"
 
-        # Second module has C, A, PCP, TE
         mod2_types = [d.type for d in cluster.modules[1].domains]
-        assert "C" in mod2_types
-        assert "A" in mod2_types
-        assert "PCP" in mod2_types
-        assert "TE" in mod2_types
+        assert mod2_types == ["C", "A", "PCP"]
         assert cluster.modules[1].substrate == "leucine"
 
-    def test_build_synthetic_cluster_pks(self, mock_nrps_bgc: ConsolidatedBGC):
+        # No thioesterase is invented for the last module.
+        assert not any(
+            d.type in ("TE", "TD") for m in cluster.modules for d in m.domains
+        )
+        assert [s["substrate_source"] for s in build.module_sources] == [
+            SUBSTRATE_SOURCE_DOMAIN_CALL,
+            SUBSTRATE_SOURCE_DOMAIN_CALL,
+        ]
+
+    def test_build_synthetic_cluster_keeps_sentinels_for_uncalled_modules(
+        self, mock_nrps_bgc: ConsolidatedBGC
+    ):
+        pytest.importorskip("raichu")
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="PKS_1",
+                domain_id="at1",
+                domain_type="AT",
+                start=100,
+                end=500,
+                strand=1,
+                tool="test-fixture",
+            ),
+            ADomainFeature(
+                locus_tag="PKS_1",
+                domain_id="at2",
+                domain_type="AT",
+                start=600,
+                end=1000,
+                strand=1,
+                tool="test-fixture",
+                predicted_substrate="mal",
+            ),
+        ]
+        build = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
+        assert build is not None
+        cluster = build.representation
+        # The uncalled starter keeps RAIChU's wildcard; no ACETYL_COA is invented.
+        assert cluster.modules[0].substrate == RAICHU_PKS_WILDCARD
+        assert cluster.modules[1].substrate == "MALONYL_COA"
+        assert build.module_sources[0]["substrate_source"] == SUBSTRATE_SOURCE_NONE
+        assert build.module_sources[1]["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL
+
+    def test_synthetic_cluster_places_harvested_reduction_domains(
+        self, mock_nrps_bgc: ConsolidatedBGC
+    ):
+        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -934,17 +1074,42 @@ class TestRaichuRunner:
                 end=1000,
                 strand=1,
                 tool="test-fixture",
-                predicted_substrate="malonyl",
+                predicted_substrate="mmal",
             ),
         ]
-        cluster = runner.build_synthetic_cluster(mock_nrps_bgc, domains)
-        assert cluster is not None
-        assert len(cluster.modules) == 2
-        assert cluster.modules[0].substrate == "ACETYL_COA"
-        assert cluster.modules[1].substrate == "MALONYL_COA"
-        assert any(d.type == "TE" for d in cluster.modules[1].domains)
+        reductions = [
+            {"domain_type": "KR", "start": 1100, "locus_tag": "PKS_1", "domain_id": "kr1"},
+            {"domain_type": "DH", "start": 1200, "locus_tag": "PKS_1", "domain_id": "dh1"},
+        ]
+        build = runner.build_synthetic_cluster(
+            mock_nrps_bgc, domains, module_domains=reductions
+        )
+        assert build is not None
+        second = [d.type for d in build.representation.modules[1].domains]
+        assert second == ["KS", "AT", "DH", "KR", "ACP"]
+        assert build.module_sources[0]["reduction_domains"] is None
+        assert build.module_sources[1]["reduction_domains"] == ["DH", "KR"]
+
+    def test_harvest_module_domains_reads_real_antismash_asdomains(self):
+        """KR/DH/ER come from antiSMASH's own aSDomain features, nothing is inferred."""
+        region = ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk"
+        assert region.is_file()
+        harvested = RaichuRunner.harvest_module_domains(region)
+        # The fixture annotates one PKS_ER and no Thioesterase/TD.
+        assert [d["antismash_domain"] for d in harvested] == ["PKS_ER"]
+        er = harvested[0]
+        assert er["domain_type"] == "ER"
+        assert er["locus_tag"] == "AFUA_6G09590"
+        assert er["strand"] == 1
+        # 1-based inclusive, per the FunSuite coordinate contract
+        assert (er["start"], er["end"]) == (26941, 27474)
+
+    def test_harvest_module_domains_without_a_file(self):
+        assert RaichuRunner.harvest_module_domains(None) == []
+        assert RaichuRunner.harvest_module_domains("does/not/exist.gbk") == []
 
     def test_nrps_structure_and_svg_prediction(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -976,6 +1141,18 @@ class TestRaichuRunner:
         assert isinstance(res["smiles"], str)
         assert len(res["smiles"]) > 0
 
+        # Every module states where its substrate came from
+        details = res["details"]
+        assert details["source_mode"] == "synthetic"
+        assert details["modules_count"] == 2
+        assert details["substrates_called"] == 2
+        assert all("substrate_source" in m for m in details["modules"])
+        assert details["raichu_version"] == runner.version
+        # FunSuite declares no tailoring and no macrocyclisation to RAIChU
+        assert details["tailoring_reactions_declared"] == 0
+        assert details["macrocyclisations_declared"] == 0
+        assert details["termination_domain_present"] is False
+
         # Assert SVG output
         assert res["pathway_svg"] is not None
         assert Path(res["pathway_svg"]).is_file()
@@ -987,7 +1164,51 @@ class TestRaichuRunner:
         product_content = Path(res["product_svg"]).read_text(encoding="utf-8")
         assert "<svg" in product_content
 
+    def test_uncalled_substrates_yield_a_wildcard_smiles(
+        self, mock_nrps_bgc: ConsolidatedBGC
+    ):
+        """A module nothing called is drawn with RAIChU's wildcard atom, not with alanine."""
+        pytest.importorskip("raichu")
+        runner = RaichuRunner()
+        domains = [
+            ADomainFeature(
+                locus_tag="GENE_1",
+                domain_id="d1",
+                domain_type="A",
+                start=100,
+                end=500,
+                strand=1,
+                tool=STACHELHAUS_NN_TOOL,
+                method=METHOD_NOT_COMPUTED,
+            ),
+        ]
+        res = runner.predict_structure(mock_nrps_bgc, domains)
+        assert res["smiles"] is not None
+        assert "*" in res["smiles"]
+        assert res["details"]["substrates_called"] == 0
+        assert res["details"]["modules"][0]["raichu_substrate"] == RAICHU_NRPS_UNKNOWN
+
+    def test_missing_raichu_raises_instead_of_returning_empty(
+        self, mock_nrps_bgc: ConsolidatedBGC, monkeypatch: pytest.MonkeyPatch
+    ):
+        import builtins
+
+        from funsuite_bgc_np.ripp import RaichuUnavailableError
+        from funsuite_bgc_np.step2_structure_predictor import _require_raichu
+
+        real_import = builtins.__import__
+
+        def fail_on_raichu(name: str, *args: Any, **kwargs: Any) -> Any:
+            if name.startswith(("raichu", "pikachu")):
+                raise ImportError(f"No module named {name!r}")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", fail_on_raichu)
+        with pytest.raises(RaichuUnavailableError, match="funsuite setup"):
+            _require_raichu()
+
     def test_step2_ensemble_orchestrator_with_raichu(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        pytest.importorskip("raichu")
         predictor = Step2StructurePredictor()
         svg_dir = tmp_path / "svgs"
         pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir)
@@ -996,6 +1217,9 @@ class TestRaichuRunner:
         assert pred.predicted_structure_smiles is not None
         assert pred.raichu_pathway_svg is not None
         assert Path(pred.raichu_pathway_svg).is_file()
+        # The SMILES names its producer and that producer's version.
+        assert pred.method == f"upstream:raichu@{RaichuRunner().version}"
+        assert "RAIChU" in pred.metadata["tools_executed"]
 
     def test_skip_raichu_flag(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
         predictor = Step2StructurePredictor()
@@ -1005,6 +1229,8 @@ class TestRaichuRunner:
         assert pred.tractability_tier == "Tier A"
         assert pred.predicted_structure_smiles is None
         assert pred.raichu_pathway_svg is None
+        assert pred.method is None
+        assert "RAIChU" not in pred.metadata["tools_executed"]
         assert not svg_dir.exists()
 
     def test_cli_flags_raichu(self):
@@ -1021,4 +1247,318 @@ class TestRaichuRunner:
         assert args.engine == "raichu"
         assert args.skip_raichu is True
         assert args.svg_dir == "custom/svg/dir"
+
+
+def _a_domain(locus: str, suffix: int, start: int, strand: int, substrate: str | None, tool: str = "antiSMASH_NRPSPredictor") -> ADomainFeature:
+    return ADomainFeature(
+        locus_tag=locus,
+        domain_id=f"nrpspksdomains_{locus}_AMP-binding.{suffix}",
+        domain_type="A",
+        start=start,
+        end=start + 400,
+        strand=strand,
+        tool=tool,
+        predicted_substrate=substrate,
+    )
+
+
+def _region_bgc(consolidated_id: str, scaffold: str, start: int, end: int, region_id: str | None) -> ConsolidatedBGC:
+    evidence = (
+        [ToolEvidence(tool_name="antiSMASH_8", original_id=region_id, raw_class="NRPS", start=start, end=end)]
+        if region_id
+        else []
+    )
+    return ConsolidatedBGC(
+        consolidated_id=consolidated_id,
+        scaffold=scaffold,
+        consensus_class="NRPS",
+        consensus_tier="High",
+        max_start=start,
+        max_end=end,
+        tools_present=["antismash"],
+        genes=[],
+        tool_predictions=evidence,
+        mobilome=MobilomeContext(is_starship_linked=False),
+    )
+
+
+class TestCollinearOrder:
+    """Domains within a gene follow protein order, not genomic start (T44 review, finding 2)."""
+
+    def test_minus_strand_gene_is_read_from_its_highest_coordinate(self):
+        # On the minus strand the N-terminal module (.1) has the highest coordinate.
+        a2 = _a_domain("GENE_M", 2, start=1000, strand=-1, substrate="Ser")
+        a1 = _a_domain("GENE_M", 1, start=2000, strand=-1, substrate="Phe")
+        assert [d.domain_id for d in order_domain_features([a2, a1])] == [a1.domain_id, a2.domain_id]
+
+    def test_plus_strand_gene_keeps_ascending_order_and_genes_keep_genomic_order(self):
+        p1 = _a_domain("GENE_P", 1, start=100, strand=1, substrate="Val")
+        p2 = _a_domain("GENE_P", 2, start=600, strand=1, substrate="Leu")
+        m1 = _a_domain("GENE_M", 1, start=9000, strand=-1, substrate="Phe")
+        m2 = _a_domain("GENE_M", 2, start=8000, strand=-1, substrate="Ser")
+        ordered = [d.domain_id for d in order_domain_features([m2, p2, m1, p1])]
+        assert ordered == [p1.domain_id, p2.domain_id, m1.domain_id, m2.domain_id]
+
+    def test_harvester_orders_a_minus_strand_gene_in_protein_order(self, tmp_path: Path):
+        """A real-shaped antiSMASH output: two A domains on a complement CDS."""
+        pytest.importorskip("Bio")
+        from Bio import SeqIO
+        from Bio.Seq import Seq
+        from Bio.SeqFeature import FeatureLocation, SeqFeature
+        from Bio.SeqRecord import SeqRecord
+
+        rec = SeqRecord(Seq("A" * 5000), id="ctgM", name="ctgM", description="")
+        rec.annotations["molecule_type"] = "DNA"
+        for n, (s, e) in ((1, (3000, 3900)), (2, (1000, 1900))):
+            rec.features.append(
+                SeqFeature(
+                    FeatureLocation(s, e, strand=-1),
+                    type="aSDomain",
+                    qualifiers={
+                        "domain_id": [f"nrpspksdomains_LOCUS_M_AMP-binding.{n}"],
+                        "aSDomain": ["AMP-binding"],
+                        "locus_tag": ["LOCUS_M"],
+                        "translation": ["M" * 10],
+                    },
+                )
+            )
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        SeqIO.write(rec, as_dir / "ctgM.genomic.gbk", "genbank")
+        (as_dir / "ctgM.genomic.json").write_text(
+            json.dumps(
+                {
+                    "records": [
+                        {
+                            "id": "ctgM",
+                            "modules": {
+                                "antismash.modules.nrps_pks": {
+                                    "consensus": {
+                                        "nrpspksdomains_LOCUS_M_AMP-binding.1": "Phe",
+                                        "nrpspksdomains_LOCUS_M_AMP-binding.2": "Ser",
+                                    },
+                                    "domain_predictions": {
+                                        "nrpspksdomains_LOCUS_M_AMP-binding.2": {"nrpys": {"aa10": "N/A"}},
+                                        "nrpspksdomains_LOCUS_M_AMP-binding.1": {"nrpys": {"aa10": "N/A"}},
+                                    },
+                                }
+                            },
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        harvested = AntiSmashHarvester.harvest_domains(as_dir)["LOCUS_M"]
+        assert [d["predicted_substrate"] for d in harvested] == ["Phe", "Ser"]
+        # 1-based inclusive starts read from the GenBank (Biopython is 0-based)
+        assert [d["start"] for d in harvested] == [3001, 1001]
+
+
+class TestRegionSelection:
+    """The region file handed to RAIChU/RiPP/BGC-MAP must contain the BGC (T44 review, finding 1)."""
+
+    FIXTURE = ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk"
+
+    @staticmethod
+    def _stage(tmp_path: Path) -> Path:
+        """Two regions of the same scaffold: the real fixture (9537-110042) and a copy moved to 500000-600000."""
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        text = TestRegionSelection.FIXTURE.read_text(encoding="utf-8")
+        (as_dir / "NC_007199.1.region001.gbk").write_text(text, encoding="utf-8")
+        moved = text.replace("Orig. start :: 9537", "Orig. start :: 500000").replace(
+            "Orig. end   :: 110042", "Orig. end   :: 600000"
+        )
+        assert moved != text
+        (as_dir / "NC_007199.1.region002.gbk").write_text(moved, encoding="utf-8")
+        return as_dir
+
+    def test_antismash_evidence_names_the_region(self, tmp_path: Path):
+        as_dir = self._stage(tmp_path)
+        second = _region_bgc("BGC_002", "NC_007199.1", 510000, 520000, "region002")
+        assert locate_antismash_region(second, as_dir).name == "NC_007199.1.region002.gbk"
+        first = _region_bgc("BGC_001", "NC_007199.1", 20000, 30000, "region001")
+        assert locate_antismash_region(first, as_dir).name == "NC_007199.1.region001.gbk"
+
+    def test_without_evidence_the_overlapping_region_is_chosen_never_the_first(self, tmp_path: Path):
+        as_dir = self._stage(tmp_path)
+        second = _region_bgc("BGC_002", "NC_007199.1", 510000, 520000, None)
+        assert locate_antismash_region(second, as_dir).name == "NC_007199.1.region002.gbk"
+        assert RaichuRunner.find_antismash_region_file(second, as_dir).name == "NC_007199.1.region002.gbk"
+        assert Step2StructurePredictor._find_bgc_genbank(second, antismash_dir=as_dir).name == "NC_007199.1.region002.gbk"
+        elsewhere = _region_bgc("BGC_009", "NC_007199.1", 900000, 910000, None)
+        assert locate_antismash_region(elsewhere, as_dir) is None
+        assert Step2StructurePredictor._find_bgc_genbank(elsewhere, antismash_dir=as_dir) is None
+
+    def test_a_bgc_merging_two_regions_is_drawn_from_the_one_it_overlaps_most(self, tmp_path: Path):
+        as_dir = self._stage(tmp_path)
+        bgc = _region_bgc("BGC_MERGED", "NC_007199.1", 100000, 520000, "region001")
+        bgc.tool_predictions.append(
+            ToolEvidence(tool_name="antiSMASH_8", original_id="region002", raw_class="NRPS", start=500000, end=600000)
+        )
+        # region001 contributes 100000-110042 (~10 kb), region002 500000-520000 (~20 kb)
+        assert locate_antismash_region(bgc, as_dir).name == "NC_007199.1.region002.gbk"
+
+    def test_evidence_that_contradicts_the_coordinates_is_not_trusted(self, tmp_path: Path):
+        as_dir = self._stage(tmp_path)
+        # Evidence says region001 but the BGC sits inside region002's span.
+        bgc = _region_bgc("BGC_X", "NC_007199.1", 510000, 520000, "region001")
+        assert locate_antismash_region(bgc, as_dir).name == "NC_007199.1.region002.gbk"
+
+    def test_a_lone_unannotated_region_file_is_accepted_but_several_are_not(self, tmp_path: Path):
+        pytest.importorskip("Bio")
+        from Bio import SeqIO
+        from Bio.Seq import Seq
+        from Bio.SeqRecord import SeqRecord
+
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        rec = SeqRecord(Seq("ACGT" * 100), id="ctgX", name="ctgX", description="")
+        rec.annotations["molecule_type"] = "DNA"
+        SeqIO.write(rec, as_dir / "ctgX.region001.gbk", "genbank")
+        bgc = _region_bgc("BGC_L", "ctgX", 10, 200, None)
+        assert locate_antismash_region(bgc, as_dir).name == "ctgX.region001.gbk"
+        SeqIO.write(rec, as_dir / "ctgX.region002.gbk", "genbank")
+        assert locate_antismash_region(bgc, as_dir) is None
+
+
+class TestRegionPairing:
+    """Step 2 calls fill RAIChU's sentinels by gene and protein position (T44 review, findings 2-3)."""
+
+    def test_sentinel_modules_are_filled_by_gene_and_protein_order(self):
+        pytest.importorskip("raichu")
+        runner = RaichuRunner()
+        bgc = _region_bgc("BGC_GLI", "NC_007199.1", 9537, 110042, "region001")
+        # Given in the order the old genomic sort produced for a minus-strand gene
+        # (.2 before .1): pairing must still put .1 on the first gliP module.
+        domains = [
+            _a_domain("AFUA_6G09660", 2, start=41800, strand=-1, substrate="Ser"),
+            _a_domain("AFUA_6G09660", 1, start=42300, strand=-1, substrate="Phe"),
+            _a_domain("AFUA_6G09610", 1, start=31950, strand=-1, substrate="Trp"),
+        ]
+        build = runner.build_cluster_from_region(bgc, domains, ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk")
+        assert build is not None
+        mods = build.module_sources
+        # RAIChU's ER-only PKS module and the UNKNOWN-only module carry no assembly-line
+        # domain and are filtered out; the three NRPS modules remain, in protein order:
+        # gliP .1, gliP .2, then the AFUA_6G09610 module.
+        assert [m["module_type"] for m in mods] == ["NRPS", "NRPS", "NRPS"]
+        assert (mods[0]["gene"], mods[0]["raichu_substrate"], mods[0]["domain_id"]) == (
+            "AFUA_6G09660", "phenylalanine", "nrpspksdomains_AFUA_6G09660_AMP-binding.1")
+        assert (mods[1]["gene"], mods[1]["raichu_substrate"], mods[1]["domain_id"]) == (
+            "AFUA_6G09660", "serine", "nrpspksdomains_AFUA_6G09660_AMP-binding.2")
+        assert (mods[2]["gene"], mods[2]["raichu_substrate"]) == ("AFUA_6G09610", "tryptophan")
+        assert all(m["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL for m in mods)
+        assert [m.substrate for m in build.representation.modules] == ["phenylalanine", "serine", "tryptophan"]
+
+    def test_a_gene_step2_did_not_harvest_keeps_its_sentinel(self):
+        pytest.importorskip("raichu")
+        runner = RaichuRunner()
+        bgc = _region_bgc("BGC_GLI", "NC_007199.1", 9537, 110042, "region001")
+        domains = [_a_domain("SOME_OTHER_GENE", 1, start=100, strand=1, substrate="Val")]
+        build = runner.build_cluster_from_region(bgc, domains, ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk")
+        assert build is not None
+        nrps = [m for m in build.module_sources if m["module_type"] == "NRPS"]
+        assert nrps and all(m["substrate_source"] == SUBSTRATE_SOURCE_NONE for m in nrps)
+        assert all(m["raichu_substrate"] == RAICHU_NRPS_UNKNOWN for m in nrps)
+
+    def test_a_pks_unknown_sentinel_is_not_reported_as_an_antismash_call(self, monkeypatch: pytest.MonkeyPatch):
+        """RAIChU writes **Unknown** for a CAL-loaded PKS starter; it must not become 'antismash-region-gbk'."""
+        pytest.importorskip("raichu")
+        import funsuite_bgc_np.step2_structure_predictor as step2
+
+        real = step2._require_raichu()
+        crafted = real.ClusterRepresentation(
+            modules=[
+                real.ModuleRepresentation("PKS", "PKS_CIS", RAICHU_NRPS_UNKNOWN, [
+                    real.DomainRepresentation("g1", "CAL"), real.DomainRepresentation("g1", "ACP")]),
+                real.ModuleRepresentation("PKS", "PKS_CIS", "MALONYL_COA", [
+                    real.DomainRepresentation("g1", "KS"), real.DomainRepresentation("g1", "AT"),
+                    real.DomainRepresentation("g1", "ACP"), real.DomainRepresentation("g1", "TE")]),
+            ]
+        )
+        from types import SimpleNamespace
+
+        entry_points = dict(vars(real))
+        entry_points["load_antismash_gbk"] = lambda path: crafted
+        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**entry_points))
+        bgc = _region_bgc("BGC_CAL", "ctg", 1, 100, None)
+        build = RaichuRunner().build_cluster_from_region(bgc, [], Path("irrelevant.gbk"))
+        assert build is not None
+        first, second = build.module_sources
+        assert first["substrate_source"] == SUBSTRATE_SOURCE_NONE
+        assert first["raichu_substrate"] == RAICHU_NRPS_UNKNOWN
+        assert second["substrate_source"] == SUBSTRATE_SOURCE_REGION_GBK
+        assert second["termination_domains"] == ["TE"]
+
+
+class TestReviewFollowUps:
+    """Smaller findings of the T44 review."""
+
+    def test_unmapped_call_keeps_its_producer(self):
+        dom = ADomainFeature(
+            locus_tag="PKS_1", domain_id="at1", domain_type="AT", start=1, end=2, strand=1,
+            tool="antiSMASH_PKSPredictor", predicted_substrate="pk",
+        )
+        substrate, prov = RaichuRunner.resolve_substrate(dom, is_pks=True)
+        assert substrate == RAICHU_PKS_WILDCARD
+        assert prov["substrate_source"] == SUBSTRATE_SOURCE_UNMAPPED
+        assert prov["substrate_tool"] == "antiSMASH_PKSPredictor"
+        assert prov["predicted_substrate"] == "pk"
+
+    def test_synthetic_cluster_appends_an_annotated_release_domain(self, mock_nrps_bgc: ConsolidatedBGC):
+        pytest.importorskip("raichu")
+        domains = [
+            _a_domain("GENE_1", 1, start=100, strand=1, substrate="Val"),
+            _a_domain("GENE_2", 1, start=1000, strand=1, substrate="Leu"),
+        ]
+        module_domains = [{"domain_type": "TE", "start": 1500, "strand": 1, "locus_tag": "GENE_2", "domain_id": "te1"}]
+        build = RaichuRunner().build_synthetic_cluster(mock_nrps_bgc, domains, module_domains=module_domains)
+        assert build is not None
+        assert [d.type for d in build.representation.modules[1].domains] == ["C", "A", "PCP", "TE"]
+        assert build.module_sources[1]["termination_domains"] == ["TE"]
+        assert build.module_sources[0]["termination_domains"] is None
+
+    def test_region_parse_failure_is_recorded_not_hidden(
+        self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        pytest.importorskip("raichu")
+        import funsuite_bgc_np.step2_structure_predictor as step2
+
+        real = step2._require_raichu()
+        from types import SimpleNamespace
+
+        def boom(path: str) -> Any:
+            raise ValueError("cannot parse region")
+
+        entry_points = dict(vars(real))
+        entry_points["load_antismash_gbk"] = boom
+        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**entry_points))
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        text = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        (as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk").write_text(text, encoding="utf-8")
+        domains = [_a_domain("GENE_1", 1, start=100, strand=1, substrate="Val")]
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, domains, antismash_dir=as_dir)
+        details = res["details"]
+        assert details["source_mode"] == "synthetic"
+        assert details["region_file"] == f"{mock_nrps_bgc.scaffold}.region001.gbk"
+        assert details["region_parse_error"] == "ValueError: cannot parse region"
+        assert details["termination_domain_present"] is False
+
+    def test_report_tools_list_names_raichu_only_when_it_ran(self, tmp_path: Path):
+        pytest.importorskip("raichu")
+        sample = tmp_path / "sample"
+        (sample / "consolidated").mkdir(parents=True)
+        # An empty sample report is enough: only the metadata is inspected.
+        empty = ConsolidatedSampleReport(sample_id="s", created_at="2026-09-22T00:00:00Z", bgcs=[])
+        (sample / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            empty.model_dump_json(), encoding="utf-8"
+        )
+        predictor = Step2StructurePredictor()
+        with_raichu = predictor.process_sample(sample / "consolidated" / "fungi_bgc_consolidated.json", output_path=tmp_path / "a.json", engine="ensemble")
+        without = predictor.process_sample(sample / "consolidated" / "fungi_bgc_consolidated.json", output_path=tmp_path / "b.json", engine="maspr")
+        assert any(t.startswith("RAIChU") for t in with_raichu.metadata["tools"])
+        assert not any(t.startswith("RAIChU") for t in without.metadata["tools"])
 

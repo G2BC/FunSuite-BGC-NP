@@ -69,7 +69,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T41 | KnownClusterBlast: antiSMASH scoring algorithm + env | 3 | L | T23 | C3.2 | todo | [T41-knownclusterblast-antismash-scoring-algorithm-en.md](tasks/T41-knownclusterblast-antismash-scoring-algorithm-en.md) |
 | T42 | CoreFinder: transformers pin, loud failures, prefetch | 3 | M | T02,T15 | C3.1 | todo | [T42-corefinder-transformers-pin-loud-failures-prefet.md](tasks/T42-corefinder-transformers-pin-loud-failures-prefet.md) |
 | T43 | BGC-MAC/MAP: upstream featurisation, strict load, adapter | 3 | M | T02 | C3.3 | todo | [T43-bgc-mac-map-upstream-featurisation-strict-load-a.md](tasks/T43-bgc-mac-map-upstream-featurisation-strict-load-a.md) |
-| T44 | RAIChU: honest inputs, version pin | 3 | M | T01 | C3.4 | todo | [T44-raichu-honest-inputs-version-pin.md](tasks/T44-raichu-honest-inputs-version-pin.md) |
+| T44 | RAIChU: honest inputs, version pin | 3 | M | T01 | C3.4 | in-progress (t44-raichu-honest-inputs) | [T44-raichu-honest-inputs-version-pin.md](tasks/T44-raichu-honest-inputs-version-pin.md) |
 | T45 | antiSMASH parser: coordinates, core genes, real fixture | 3 | S | — | C3.6 | in-progress (t45-antismash-parser-fixes) | [T45-antismash-parser-coordinates-core-genes-real-fix.md](tasks/T45-antismash-parser-coordinates-core-genes-real-fix.md) |
 | T46 | f-BGM hardening | 3 | S | T04 | C3.7 | todo | [T46-f-bgm-hardening.md](tasks/T46-f-bgm-hardening.md) |
 | T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | todo | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
