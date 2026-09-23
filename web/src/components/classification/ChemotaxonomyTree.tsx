@@ -19,7 +19,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           No Chemical Classification Available
         </h4>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          This BGC scaffold has not yet been classified into ClassyFire or NPClassifier hierarchies.
+          Step 3 has not run for this BGC, so no NPClassifier answer is available (ClassyFire is not integrated).
         </p>
       </div>
     );
@@ -51,7 +51,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
               Hierarchical Natural Product Chemotaxonomy
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Dual-taxonomy ontological mapping via ClassyFire & NPClassifier
+              NPClassifier ontology of the predicted SMILES (GNPS2 REST); ClassyFire is not integrated
             </p>
           </div>
         </div>

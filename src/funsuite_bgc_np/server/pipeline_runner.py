@@ -251,6 +251,34 @@ def enrich_consolidated_json(
     consolidated_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
+    """Tool card of the NPClassifier REST call from the Step 3 report metadata (T38).
+
+    ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
+    SMILES failed, otherwise ``completed`` with the number of failures shown.
+    """
+    unique = int(meta.get("npclassifier_unique_smiles", 0) or 0)
+    classified = int(meta.get("npclassifier_classified", 0) or 0)
+    failed = len(meta.get("npclassifier_warnings", []) or [])
+    if meta.get("npclassifier_skipped"):
+        job_manager.update_tool_status(job_id, "npclassifier", "bypassed", "NPClassifier skipped")
+    elif unique == 0:
+        job_manager.update_tool_status(
+            job_id, "npclassifier", "bypassed", "No predicted SMILES to classify"
+        )
+    elif classified == 0 and failed:
+        job_manager.update_tool_status(
+            job_id, "npclassifier", "failed", f"All {failed} SMILES failed at {meta.get('npclassifier_endpoint')}"
+        )
+    else:
+        job_manager.update_tool_status(
+            job_id,
+            "npclassifier",
+            "completed",
+            f"{classified} BGC(s) classified, {failed} SMILES failed, {meta.get('npclassifier_cache_hits', 0)} cache hit(s)",
+        )
+
+
 def _preflight(
     job_manager: JobManager,
     job_id: str,
@@ -490,7 +518,10 @@ def run_pipeline_worker(
         step3_tsv = sample_out_dir / "classification" / "chemical_classification.tsv"
 
         job_manager.update_tool_status(job_id, "bgcmac", "running")
+        job_manager.update_tool_status(job_id, "npclassifier", "running")
 
+        # NPClassifier runs on the public GNPS2 endpoint with the package defaults
+        # (NPClassifierConfig); the web runner exposes no endpoint/cache options yet.
         classifier3 = Step3ChemicalClassifier()
         report3 = classifier3.process_sample(
             input_path=consolidated_json,
@@ -500,6 +531,7 @@ def run_pipeline_worker(
 
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
         job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
+        _report_npclassifier_status(job_manager, job_id, report3.metadata)
 
         reporter.complete_step(3)
 

@@ -189,6 +189,25 @@ step3:
   mem_mb: 4000
   time_min: 30
 
+# NPClassifier REST service (Step 3, T38; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399).
+# `funsuite classify` sends one GET {endpoint}/classify?smiles= per unique Step 2 SMILES and
+# fills npclassifier_pathway/superclass/class from the answer (method
+# upstream:npclassifier@<retrieval date>: the API exposes no version). Nothing is installed
+# locally; every answer is cached under `cache_dir`, so a SMILES is sent once across samples
+# and runs, and a failed call (bounded `max_retries`) leaves the fields null with the reason
+# in the report's metadata.npclassifier_warnings; an unreachable endpoint stops the run's
+# remaining requests (cached answers still count). GNPS publishes no rate limit (checked
+# 2026-09-23): `requests_per_second` is FunSuite's own spacing (0 = none). On an air-gapped
+# cluster point `endpoint` at a self-hosted mwang87/NP-Classifier (its docker-compose.yml)
+# or set `enabled: false`, which passes --skip-npclassifier and makes no request at all.
+npclassifier:
+  enabled: true
+  endpoint: "https://npclassifier.gnps2.org"
+  timeout_s: 30
+  max_retries: 3
+  requests_per_second: 1.0
+  cache_dir: "~/.funsuite/npclassifier/cache"
+
 # ------------------------------------------------------------------------------
 # Step 4: Bioactivity & ADMET Properties
 # ------------------------------------------------------------------------------

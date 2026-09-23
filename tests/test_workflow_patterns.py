@@ -47,6 +47,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             "funbgcex",
             "icsbgc",
             "mibig_blast",
+            "npclassifier",
             "starfish",
             "toucan",
         ]
@@ -93,6 +94,49 @@ class TestWorkflowPatterns(unittest.TestCase):
             StrategyFactory.get_structure_strategy("invalid_engine")
         self.assertIn("step2.engine", str(ctx.exception))
         self.assertIn("maspr", str(ctx.exception))
+
+    def test_classification_strategy_forwards_npclassifier_config(self):
+        """The `npclassifier:` config section becomes --npclassifier-* flags; enabled=false skips."""
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        calls = []
+        with mock.patch("strategies.classification_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+            strat.classify(
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
+                config={"npclassifier": {"endpoint": "http://np.local:5000", "timeout_s": 5, "cache_dir": "/tmp/npc"}},
+            )
+            strat.classify(
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
+                config={"npclassifier": {"enabled": False, "endpoint": "http://np.local:5000"}},
+            )
+            strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
+        self.assertEqual(calls[0][:3], ["funsuite", "classify", "s.json"])
+        self.assertIn("--npclassifier-endpoint", calls[0])
+        self.assertEqual(calls[0][calls[0].index("--npclassifier-endpoint") + 1], "http://np.local:5000")
+        self.assertIn("--npclassifier-timeout", calls[0])
+        self.assertIn("--npclassifier-cache-dir", calls[0])
+        self.assertNotIn("--skip-npclassifier", calls[0])
+        self.assertIn("--skip-npclassifier", calls[1])
+        self.assertNotIn("--npclassifier-endpoint", calls[1])
+        self.assertNotIn("--skip-npclassifier", calls[2])
+        self.assertNotIn("--npclassifier-endpoint", calls[2])
+
+    def test_npclassifier_adapter_command(self):
+        """The standalone adapter shells out to `funsuite npclassifier --input ... --output ...`."""
+        adapter = ToolAdapterFactory.get_adapter("npclassifier")
+        captured = {}
+        with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
+            out = adapter.run(
+                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/npclassifier"),
+                config={"endpoint": "http://np.local:5000", "max_retries": 2, "requests_per_second": 0},
+            )
+        self.assertEqual(out, Path("results/s1/npclassifier/npclassifier_results.json"))
+        cmd = captured["cmd"]
+        self.assertEqual(cmd[:2], ["funsuite", "npclassifier"])
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--endpoint") + 1], "http://np.local:5000")
+        self.assertEqual(cmd[cmd.index("--retries") + 1], "2")
+        self.assertEqual(cmd[cmd.index("--rate") + 1], "0")
 
     def test_strategy_factory_classification(self):
         """Verify Step 3 chemical classification strategies."""

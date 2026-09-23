@@ -67,7 +67,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Ranked by the FunSuite synteny heuristic when FunSuite ran the DIAMOND search, or taken verbatim from antiSMASH / FunBGCeX when the hit came with the tool's own output (see §5). |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
-| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, MIBiG-hit class and FunSuite rule-based class. The ClassyFire/NPClassifier slots are `null` (`not_computed`) until their service adapters exist. |
+| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class of the predicted SMILES (REST service), MIBiG-hit class and FunSuite rule-based class. The ClassyFire slots are `null` (`not_computed`) until that service adapter exists. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself: always `funsuite-heuristic:consensus-sweep`, written by the FunSuite Consensus Merger (`consolidation/merger.py`); no upstream consolidation tool runs. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
@@ -262,7 +262,7 @@ Exported to `<sample_dir>/structures/stachelhaus_nn_predictions.tsv` on every ex
 
 ## 8. Step 3 Chemical Classification Entities
 
-Step 3 attaches three class labels to each BGC: the BGC-MAC ensemble prediction, the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. No ClassyFire or NPClassifier service is called; those slots stay `null` and are declared `not_computed` in `metadata.provenance` (see [Step 3 guide](step_03_chemical_classification.md)).
+Step 3 attaches four kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the NPClassifier natural-product taxonomy of the predicted SMILES (one REST call per unique SMILES to `https://npclassifier.gnps2.org`, cached on disk), the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. No ClassyFire service is called; those slots stay `null` and are declared `not_computed` in `metadata.provenance` (see [Step 3 guide](step_03_chemical_classification.md)).
 
 ### A. Sub-Entity: `ChemicalClassification`
 
@@ -274,9 +274,9 @@ Step 3 attaches three class labels to each BGC: the BGC-MAC ensemble prediction,
 | `classyfire_superclass` | `string \| null` | No | ClassyFire Superclass. Always `null` (see `classyfire_kingdom`). |
 | `classyfire_class` | `string \| null` | No | ClassyFire Class. Always `null` (see `classyfire_kingdom`). |
 | `classyfire_subclass` | `string \| null` | No | ClassyFire Subclass. Always `null` (see `classyfire_kingdom`). |
-| `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway. Always `null`: no NPClassifier call is made (`metadata.provenance.npclassifier = not_computed`). |
-| `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass. Always `null` (see `npclassifier_pathway`). |
-| `npclassifier_class` | `string \| null` | No | NPClassifier Class. Always `null` (see `npclassifier_pathway`). |
+| `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway of `predicted_structure_smiles`, as returned by the REST service (Kim et al. 2021): the `pathway_results` list joined with `"; "` (a hybrid compound can have two). `metadata.provenance.npclassifier = upstream:npclassifier@<YYYY-MM-DD>` (the date the service answered; the API exposes no version) and the verbatim answer is in `metadata.npclassifier`. `null` with provenance `not_computed` when the BGC has no SMILES, with `--skip-npclassifier`, when the service failed after bounded retries (reason in the report's `metadata.npclassifier_warnings`), or when the returned list is empty. Never derived from the consensus class. |
+| `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass (`superclass_results` joined with `"; "`); same provenance and `null` rules as `npclassifier_pathway`. |
+| `npclassifier_class` | `string \| null` | No | NPClassifier Class (`class_results` joined with `"; "`); same provenance and `null` rules as `npclassifier_pathway`. |
 | `mibig_chemical_class` | `string \| null` | No | Chemical class copied verbatim from the Step 1 `mibig_top_hit.product_class`; `null` when the BGC has no MIBiG hit. Never inferred from the consensus class. |
 | `funsuite_rule_based_class` | `string \| null` | No | FunSuite string rule over the consensus class: `NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene` or `Alkaloid`; `null` for any other class. Provenance `funsuite-heuristic:class-rule`. |
 | `scaffold_family` | `string \| null` | No | Scaffold family. Always `null` (`metadata.provenance.scaffold_family = not_computed`). |
@@ -284,7 +284,7 @@ Step 3 attaches three class labels to each BGC: the BGC-MAC ensemble prediction,
 | `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by the upstream BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`); `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`. `null` with provenance `not_computed` whenever upstream produced no value (skipped, no region GenBank, assets missing, upstream error, no CDS translation); the reason is one entry of the Step 3 report's `metadata.bgc_mac_warnings` (`{stage: "bgc-mac", bgc_id, message}`). Never a placeholder `Other`. |
 | `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Ensemble-mean sigmoid probability per class from the upstream BGC-MAC ensemble, four decimals (upstream's own CSV rounds to two). `null` together with `bgc_mac_prediction`. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:class-rule` when `funsuite_rule_based_class` is set, otherwise `not_computed`. |
-| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, and `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`) using the §0 vocabulary. |
+| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`, `bgc_mac`) using the §0 vocabulary, and, when the service answered, `npclassifier`: the verbatim answer `{smiles, pathway_results, superclass_results, class_results, isglycoside, endpoint, retrieved_at, from_cache, method}`. |
 
 ### B. Top-Level Entity: `Step3ClassificationReport`
 
@@ -297,7 +297,7 @@ Container for Step 3 results (`step3_classification.json`):
 | `total_classified_bgcs` | `integer` | Yes | Count of classified BGC natural products. |
 | `classifications` | `list[ChemicalClassification]` | Yes | Array of cluster chemical classification records. |
 | `classification_tsv_path` | `string \| null` | No | Path to exported `chemical_classification.tsv`. |
-| `metadata` | `dict[string, any]` | No | Runtime metadata and source paths. |
+| `metadata` | `dict[string, any]` | No | Runtime metadata: `source_file`, `raichu_structures_classified`, `bgc_mac_method`, `bgc_mac_classified`, `bgc_mac_skipped`, `bgc_mac_warnings`, and the NPClassifier run summary `npclassifier_endpoint` (`null` when no request was made), `npclassifier_skipped`, `npclassifier_unique_smiles`, `npclassifier_classified` (records that received an answer), `npclassifier_requests_sent`, `npclassifier_cache_hits`, `npclassifier_warnings` (`[{stage: "npclassifier", smiles, message, attempts, http_status}]`, one per SMILES the service could not classify). |
 
 ### C. Tabular Deliverable: `chemical_classification.tsv`
 
@@ -311,9 +311,9 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 | `classyfire_superclass` | `string` | Always `N/A`. |
 | `classyfire_class` | `string` | Always `N/A`. |
 | `classyfire_subclass` | `string` | Always `N/A`. |
-| `npclassifier_pathway` | `string` | Always `N/A` (NPClassifier not called). |
-| `npclassifier_superclass` | `string` | Always `N/A`. |
-| `npclassifier_class` | `string` | Always `N/A`. |
+| `npclassifier_pathway` | `string` | NPClassifier pathway(s) of the predicted SMILES, `"; "`-joined, or `N/A` (no SMILES, skipped, service failure). |
+| `npclassifier_superclass` | `string` | NPClassifier superclass(es), `"; "`-joined, or `N/A`. |
+| `npclassifier_class` | `string` | NPClassifier class(es), `"; "`-joined, or `N/A`. |
 | `mibig_chemical_class` | `string` | Chemical class of the Step 1 MIBiG top hit, or `N/A`. |
 | `funsuite_rule_based_class` | `string` | Rule-based class (`NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene`, `Alkaloid`) or `N/A`. |
 | `scaffold_family` | `string` | Always `N/A`. |
