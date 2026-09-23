@@ -14,9 +14,17 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   class into the MIBiG-style vocabulary (``NRP``, ``Polyketide``, ``Polyketide+NRP``,
   ``Terpene``, ``Alkaloid``). It is labelled ``method: funsuite-heuristic:class-rule`` and is
   not a chemical classification of a structure.
-* ``classyfire_*``, ``npclassifier_*``, ``scaffold_family`` and ``confidence``: always ``None``
-  and declared ``not_computed`` in ``metadata.provenance``. No external classification
-  service is called by this module; those fields stay empty until real REST adapters exist.
+* ``npclassifier_pathway`` / ``_superclass`` / ``_class``: the answer of the NPClassifier REST
+  service (Kim et al. 2021; ``NPClassifierClient`` in ``npclassifier.py``) for the Step 2
+  ``predicted_structure_smiles``, one request per unique SMILES, cached on disk. Provenance
+  ``method: upstream:npclassifier@<retrieval date>`` in ``metadata.provenance.npclassifier``
+  and the verbatim lists plus ``isglycoside`` in ``metadata.npclassifier``. ``None`` and
+  ``not_computed`` when the BGC has no SMILES, with ``--skip-npclassifier``, or when the
+  service failed (bounded retries); every failure is one entry of the report's
+  ``metadata.npclassifier_warnings`` and is logged at WARNING level. Never derived from the
+  consensus class.
+* ``classyfire_*``, ``scaffold_family`` and ``confidence``: always ``None`` and declared
+  ``not_computed`` in ``metadata.provenance``; no ClassyFire adapter exists yet.
 """
 
 from __future__ import annotations
@@ -35,6 +43,7 @@ from .consolidation.models import (
     Step3ClassificationReport,
     heuristic_method,
 )
+from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
 
 logger = logging.getLogger("funsuite.step3")
 
@@ -102,16 +111,19 @@ class Step3ChemicalClassifier:
         bgc_mac_prediction: str | None = None,
         bgc_mac_probabilities: dict[str, float] | None = None,
         bgc_mac_method: str | None = None,
+        npclassifier: NPClassifierResult | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
-        Only three labels are ever filled in: the BGC-MAC prediction passed in by the
-        caller, the chemical class of the Step 1 MIBiG top hit, and
-        ``funsuite_rule_based_class`` from ``rule_based_class``. Every taxonomy field that
-        would need an external classification service is left ``None`` and declared
-        ``not_computed`` in ``metadata["provenance"]``. ``bgc_mac_method`` is the provenance
-        label of the BGC-MAC values (``upstream:bgc-mac@zenodo-<record>``); it defaults to that
-        label when a prediction is given and to ``not_computed`` otherwise.
+        Four sources fill the record: the BGC-MAC prediction passed in by the caller, the
+        chemical class of the Step 1 MIBiG top hit, ``funsuite_rule_based_class`` from
+        ``rule_based_class``, and the NPClassifier answer for ``smiles`` (``npclassifier``,
+        obtained by the caller from ``NPClassifierClient``; ``None`` when there is no SMILES,
+        the service was skipped or it failed). The ClassyFire fields, ``scaffold_family`` and
+        ``confidence`` stay ``None`` and ``not_computed`` in ``metadata["provenance"]``.
+        ``bgc_mac_method`` is the provenance label of the BGC-MAC values
+        (``upstream:bgc-mac@zenodo-<record>``); it defaults to that label when a prediction
+        is given and to ``not_computed`` otherwise.
         """
         monomers = monomers or []
         is_cyclic = bool(cyclic_smiles) or (
@@ -130,6 +142,13 @@ class Step3ChemicalClassifier:
         rule_method = CLASS_RULE_METHOD if rule_class else METHOD_NOT_COMPUTED
         if bgc_mac_method is None:
             bgc_mac_method = METHOD_BGC_MAC if bgc_mac_prediction else METHOD_NOT_COMPUTED
+        answer_mismatch = npclassifier is not None and npclassifier.smiles != (smiles or "").strip()
+        if answer_mismatch:
+            raise ValueError(
+                f"{bgc_id}: NPClassifier answer is for {npclassifier.smiles!r}, not for the "
+                f"record's SMILES {smiles!r}"
+            )
+        np_method = npclassifier.method if npclassifier is not None else METHOD_NOT_COMPUTED
 
         meta: dict[str, Any] = {
             "source": "Step3ChemicalClassifier",
@@ -138,7 +157,7 @@ class Step3ChemicalClassifier:
             "monomers": monomers,
             "provenance": {
                 "classyfire": METHOD_NOT_COMPUTED,
-                "npclassifier": METHOD_NOT_COMPUTED,
+                "npclassifier": np_method,
                 "scaffold_family": METHOD_NOT_COMPUTED,
                 "funsuite_rule_based_class": rule_method,
                 "bgc_mac": bgc_mac_method,
@@ -151,18 +170,27 @@ class Step3ChemicalClassifier:
             meta["cyclic_smiles_count"] = len(cyclic_smiles)
         if raichu_details:
             meta["raichu_details"] = raichu_details
+        if npclassifier is not None:
+            # Verbatim service answer: the schema fields below are its "; "-joined scalar form.
+            meta["npclassifier"] = npclassifier.to_dict()
 
         return ChemicalClassification(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
-            # Taxonomy services are not wired: these stay None (not_computed) by design.
+            # ClassyFire is not wired: these stay None (not_computed) by design.
             classyfire_kingdom=None,
             classyfire_superclass=None,
             classyfire_class=None,
             classyfire_subclass=None,
-            npclassifier_pathway=None,
-            npclassifier_superclass=None,
-            npclassifier_class=None,
+            npclassifier_pathway=(
+                NPClassifierResult.join(npclassifier.pathway_results) if npclassifier else None
+            ),
+            npclassifier_superclass=(
+                NPClassifierResult.join(npclassifier.superclass_results) if npclassifier else None
+            ),
+            npclassifier_class=(
+                NPClassifierResult.join(npclassifier.class_results) if npclassifier else None
+            ),
             mibig_chemical_class=mibig_chem_class,
             funsuite_rule_based_class=rule_class,
             scaffold_family=None,
@@ -256,6 +284,45 @@ class Step3ChemicalClassifier:
         )
         return res["top_class"], res.get("probabilities"), res.get("method", METHOD_BGC_MAC)
 
+    @staticmethod
+    def _record_inputs(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
+        """Per-BGC inputs of ``classify_bgc`` from a Step 2 report or a Step 1 consolidated report."""
+        records: list[dict[str, Any]] = []
+        if not isinstance(raw_data, dict):
+            raise TypeError(f"Unrecognized JSON structure in {source_json}: expected an object")
+        if "predictions" in raw_data and isinstance(raw_data["predictions"], list):
+            # Case 1: Step 2 structure report.
+            for pred in raw_data["predictions"]:
+                records.append(
+                    {
+                        "bgc_id": pred.get("bgc_id", "unknown"),
+                        "consensus_class": pred.get("consensus_class", "Unknown"),
+                        "monomers": pred.get("predicted_monomer_sequence", []),
+                        "mibig_hit": None,
+                        "smiles": pred.get("predicted_structure_smiles"),
+                        "cyclic_smiles": pred.get("predicted_structure_cyclic_smiles", []),
+                        "raichu_details": pred.get("raichu_details", {}),
+                    }
+                )
+        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
+            # Case 2: Step 1 consolidated report (optionally augmented with structures).
+            for bgc in raw_data["bgcs"]:
+                struct_pred = bgc.get("structure_prediction") or {}
+                records.append(
+                    {
+                        "bgc_id": bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown"),
+                        "consensus_class": bgc.get("consensus_class", "Unknown"),
+                        "monomers": struct_pred.get("predicted_monomer_sequence", []),
+                        "mibig_hit": bgc.get("mibig_top_hit"),
+                        "smiles": struct_pred.get("predicted_structure_smiles"),
+                        "cyclic_smiles": struct_pred.get("predicted_structure_cyclic_smiles", []),
+                        "raichu_details": struct_pred.get("raichu_details", {}),
+                    }
+                )
+        else:
+            raise ValueError(f"Unrecognized JSON structure in {source_json}")
+        return records
+
     def process_sample(
         self,
         input_path: Path,
@@ -263,8 +330,16 @@ class Step3ChemicalClassifier:
         output_tsv: Path | None = None,
         log_file: Path | None = None,
         skip_bgc_mac: bool = False,
+        skip_npclassifier: bool = False,
+        npclassifier_client: NPClassifierClient | None = None,
     ) -> Step3ClassificationReport:
-        """Process a sample results directory or JSON file through Step 3 Chemical Classification."""
+        """Process a sample results directory or JSON file through Step 3 Chemical Classification.
+
+        ``npclassifier_client`` defaults to a client on the public GNPS2 endpoint
+        (``NPClassifierConfig()``); pass one built from ``config/config.yaml`` or the CLI flags
+        to change the endpoint, timeout, retries, request rate or cache directory.
+        ``skip_npclassifier`` makes no request at all (offline hosts).
+        """
         log = setup_logger(log_file)
         in_p = Path(input_path).expanduser().resolve()
 
@@ -323,68 +398,54 @@ class Step3ChemicalClassifier:
         with open(source_json, encoding="utf-8") as f:
             raw_data = json.load(f)
 
-        classifications: list[ChemicalClassification] = []
+        records = self._record_inputs(raw_data, source_json)
 
-        # Case 1: Ingesting Step 2 Structure Report
-        if "predictions" in raw_data and isinstance(raw_data["predictions"], list):
-            for pred in raw_data["predictions"]:
-                bgc_id = pred.get("bgc_id", "unknown")
-                c_class = pred.get("consensus_class", "Unknown")
-                monomers = pred.get("predicted_monomer_sequence", [])
-                smiles = pred.get("predicted_structure_smiles")
-                cyclic_smiles = pred.get("predicted_structure_cyclic_smiles", [])
-                raichu_details = pred.get("raichu_details", {})
-
-                mac_pred, mac_probs, mac_method = self._run_bgc_mac(
-                    mac_runner, sample_dir, bgc_id, mac_warnings, log
-                )
-
-                classification = self.classify_bgc(
-                    bgc_id=bgc_id,
-                    consensus_class=c_class,
-                    monomers=monomers,
-                    smiles=smiles,
-                    cyclic_smiles=cyclic_smiles,
-                    raichu_details=raichu_details,
-                    bgc_mac_prediction=mac_pred,
-                    bgc_mac_probabilities=mac_probs,
-                    bgc_mac_method=mac_method,
-                )
-                classifications.append(classification)
-
-        # Case 2: Ingesting Step 1 Consolidated Sample Report (optionally augmented with structures)
-        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
-            for bgc in raw_data["bgcs"]:
-                bgc_id = bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown")
-                c_class = bgc.get("consensus_class", "Unknown")
-                mibig_hit = bgc.get("mibig_top_hit")
-                struct_pred = bgc.get("structure_prediction") or {}
-                monomers = struct_pred.get("predicted_monomer_sequence", [])
-                smiles = struct_pred.get("predicted_structure_smiles")
-                cyclic_smiles = struct_pred.get("predicted_structure_cyclic_smiles", [])
-                raichu_details = struct_pred.get("raichu_details", {})
-
-                mac_pred, mac_probs, mac_method = self._run_bgc_mac(
-                    mac_runner, sample_dir, bgc_id, mac_warnings, log
-                )
-
-                classification = self.classify_bgc(
-                    bgc_id=bgc_id,
-                    consensus_class=c_class,
-                    monomers=monomers,
-                    mibig_hit=mibig_hit,
-                    smiles=smiles,
-                    cyclic_smiles=cyclic_smiles,
-                    raichu_details=raichu_details,
-                    bgc_mac_prediction=mac_pred,
-                    bgc_mac_probabilities=mac_probs,
-                    bgc_mac_method=mac_method,
-                )
-                classifications.append(classification)
+        # NPClassifier (T38): one request per unique Step 2 SMILES, cached on disk. A failed
+        # or skipped call leaves the npclassifier_* fields None; the reason is recorded, never hidden.
+        np_results: dict[str, NPClassifierResult] = {}
+        np_warnings: list[dict[str, Any]] = []
+        np_client: NPClassifierClient | None = None
+        unique_smiles = [s for s in dict.fromkeys(r.get("smiles") for r in records) if s]
+        if skip_npclassifier:
+            log.info("NPClassifier skipped (--skip-npclassifier); npclassifier_* fields stay null")
+        elif not unique_smiles:
+            log.info("NPClassifier not called: no predicted SMILES in %s", source_json.name)
         else:
-            raise ValueError(f"Unrecognized JSON structure in {source_json}")
+            np_client = npclassifier_client or NPClassifierClient(NPClassifierConfig())
+            log.info(
+                "NPClassifier: querying %s for %d unique SMILES (cache %s)",
+                np_client.config.endpoint, len(unique_smiles), np_client.config.cache_dir,
+            )
+            np_results, np_warnings = np_client.classify_many(unique_smiles)
+            log.info(
+                "NPClassifier: %d classified, %d failed, %d request(s) sent, %d cache hit(s)",
+                len(np_results), len(np_warnings), np_client.requests_sent, np_client.cache_hits,
+            )
+
+        classifications: list[ChemicalClassification] = []
+        for rec in records:
+            mac_pred, mac_probs, mac_method = self._run_bgc_mac(
+                mac_runner, sample_dir, rec["bgc_id"], mac_warnings, log
+            )
+            smiles = rec.get("smiles")
+            classifications.append(
+                self.classify_bgc(
+                    bgc_id=rec["bgc_id"],
+                    consensus_class=rec["consensus_class"],
+                    monomers=rec["monomers"],
+                    mibig_hit=rec.get("mibig_hit"),
+                    smiles=smiles,
+                    cyclic_smiles=rec["cyclic_smiles"],
+                    raichu_details=rec["raichu_details"],
+                    bgc_mac_prediction=mac_pred,
+                    bgc_mac_probabilities=mac_probs,
+                    bgc_mac_method=mac_method,
+                    npclassifier=np_results.get(smiles.strip()) if smiles else None,
+                )
+            )
 
         smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
+        np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
 
         report = Step3ClassificationReport(
             sample_id=sample_id,
@@ -399,6 +460,13 @@ class Step3ChemicalClassifier:
                 "bgc_mac_classified": sum(1 for c in classifications if c.bgc_mac_prediction),
                 "bgc_mac_skipped": skip_bgc_mac,
                 "bgc_mac_warnings": mac_warnings,
+                "npclassifier_endpoint": np_client.config.endpoint if np_client else None,
+                "npclassifier_skipped": skip_npclassifier,
+                "npclassifier_unique_smiles": len(unique_smiles),
+                "npclassifier_classified": np_classified,
+                "npclassifier_requests_sent": np_client.requests_sent if np_client else 0,
+                "npclassifier_cache_hits": np_client.cache_hits if np_client else 0,
+                "npclassifier_warnings": np_warnings,
             },
         )
 
@@ -417,8 +485,10 @@ class Step3ChemicalClassifier:
     def export_tsv(classifications: list[ChemicalClassification], tsv_path: Path) -> Path:
         """Export chemical classifications into a standardized TSV table.
 
-        The ``classyfire_*`` and ``npclassifier_*`` columns are kept for a stable layout but
-        are ``N/A`` until the real services are wired; ``method`` carries the provenance.
+        The ``classyfire_*`` columns are kept for a stable layout but are ``N/A`` until that
+        service is wired; the ``npclassifier_*`` columns hold the "; "-joined service answer
+        or ``N/A``; ``method`` carries the provenance of the rule-based class (per-source
+        provenance is in the JSON record's ``metadata.provenance``).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [

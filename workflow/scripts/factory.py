@@ -22,6 +22,7 @@ try:
         FunBgcExAdapter,
         IcsBgcAdapter,
         MibigBlastAdapter,
+        NPClassifierAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -50,6 +51,7 @@ except (ImportError, ValueError):
         FunBgcExAdapter,
         IcsBgcAdapter,
         MibigBlastAdapter,
+        NPClassifierAdapter,
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
@@ -87,6 +89,10 @@ class ToolAdapterFactory:
         "funbgcex": FunBgcExAdapter,
         "icsbgc": IcsBgcAdapter,
         "mibig_blast": MibigBlastAdapter,
+        # NPClassifier REST service (T38): `funsuite npclassifier`, one GET per unique SMILES.
+        # Step 3 itself (`funsuite classify`) calls the service in-process; this adapter is the
+        # standalone tool for any SMILES list.
+        "npclassifier": NPClassifierAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite structure``. A second, never-instantiated adapter duplicating it

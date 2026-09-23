@@ -33,6 +33,9 @@ ALL_PIPELINE_TOOLS = [
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
     # Step 3
     {"id": "bgcmac", "name": "BGC-MAC (Biosynthetic Ensemble)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    # NPClassifier (T38): GNPS2 REST service called once per unique Step 2 SMILES; a failed or
+    # skipped call leaves the npclassifier_* fields null (see metadata.npclassifier_warnings).
+    {"id": "npclassifier", "name": "NPClassifier (GNPS2 REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4: the only tool that runs is PIKAChU (molecular weight from the predicted SMILES).
     # No ADMET-AI / Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},

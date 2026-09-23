@@ -39,6 +39,16 @@ from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .mining import discover_bgcs, prepare_antismash
+from .npclassifier import (
+    DEFAULT_ENDPOINT as NPCLASSIFIER_DEFAULT_ENDPOINT,
+)
+from .npclassifier import (
+    NPClassifierClient,
+    NPClassifierConfig,
+    check_npclassifier_health,
+    run_npclassifier,
+    smiles_from_input,
+)
 from .reporting import PipelineReporter
 from .server import run_server
 from .setup_tools import (
@@ -86,6 +96,74 @@ def _sample_metadata_from_args(args: argparse.Namespace) -> dict[str, str] | Non
     meta = {key: getattr(args, key, None) for key in SAMPLE_METADATA_FLAGS}
     meta = {key: value for key, value in meta.items() if value}
     return meta or None
+
+
+def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
+    """NPClassifier REST options of ``funsuite classify`` (``--npclassifier-*``) and ``funsuite npclassifier`` (``--*``)."""
+    group = parser.add_argument_group(
+        "NPClassifier REST service (Kim et al. 2021; default: the public GNPS2 deployment)"
+    )
+    group.add_argument(
+        f"{prefix}endpoint",
+        dest="npclassifier_endpoint",
+        default=None,
+        help=f"Service base URL (default {NPCLASSIFIER_DEFAULT_ENDPOINT}); point it at a self-hosted "
+        "mwang87/NP-Classifier on an air-gapped host.",
+    )
+    group.add_argument(
+        f"{prefix}timeout",
+        dest="npclassifier_timeout",
+        type=float,
+        default=None,
+        help="Per-request timeout in seconds (default 30).",
+    )
+    group.add_argument(
+        f"{prefix}retries",
+        dest="npclassifier_retries",
+        type=int,
+        default=None,
+        help="Total attempts per SMILES before it is reported as failed (default 3).",
+    )
+    group.add_argument(
+        f"{prefix}rate",
+        dest="npclassifier_rate",
+        type=float,
+        default=None,
+        help="Maximum requests per second (default 1; 0 = no spacing). GNPS publishes no limit; "
+        "this is FunSuite's own spacing.",
+    )
+    group.add_argument(
+        f"{prefix}cache-dir",
+        dest="npclassifier_cache_dir",
+        default=None,
+        help="On-disk cache of service answers (default ~/.funsuite/npclassifier/cache): a SMILES is "
+        "sent once across samples and runs.",
+    )
+
+
+def _npclassifier_config_from_args(args: argparse.Namespace) -> NPClassifierConfig:
+    """``NPClassifierConfig`` from the ``_add_npclassifier_options`` flags (unset flags keep the defaults)."""
+    return NPClassifierConfig.from_mapping(
+        {
+            "endpoint": getattr(args, "npclassifier_endpoint", None),
+            "timeout_s": getattr(args, "npclassifier_timeout", None),
+            "max_retries": getattr(args, "npclassifier_retries", None),
+            "requests_per_second": getattr(args, "npclassifier_rate", None),
+            "cache_dir": getattr(args, "npclassifier_cache_dir", None),
+        }
+    )
+
+
+def _ensure_npclassifier_ready(config: NPClassifierConfig) -> None:
+    """Pre-flight of the NPClassifier REST adapter with the settings actually given (no network)."""
+    health = check_npclassifier_health(config)
+    if not health["ready"]:
+        errors_str = "\n  - ".join(health["errors"])
+        raise RuntimeError(
+            f"Tool 'npclassifier' failed pre-flight verification:\n  - {errors_str}\n\n"
+            "Fix the --npclassifier-* flags (or the npclassifier: section of config/config.yaml), "
+            "or pass --skip-npclassifier to make no request."
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -946,7 +1024,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class of the predicted SMILES (GNPS2 REST service), MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -980,6 +1058,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip BGC-MAC attention-based biosynthetic class prediction.",
     )
+    classify_parser.add_argument(
+        "--skip-npclassifier",
+        action="store_true",
+        default=False,
+        help="Make no NPClassifier request (offline hosts); the npclassifier_* fields stay null.",
+    )
+    _add_npclassifier_options(classify_parser, prefix="--npclassifier-")
     classify_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1215,6 +1300,36 @@ def build_parser() -> argparse.ArgumentParser:
         "subprocess and parse its MAP_*.csv instead of scoring in-process.",
     )
     map_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # NPClassifier Standalone Command (T38)
+    np_parser = subparsers.add_parser(
+        "npclassifier",
+        help="NPClassifier: natural-product pathway/superclass/class of SMILES from the GNPS2 REST "
+        "service (Kim et al. 2021), one request per unique SMILES, cached on disk.",
+    )
+    np_parser.add_argument(
+        "--smiles",
+        default=None,
+        help="One SMILES string to classify.",
+    )
+    np_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        "with one SMILES per line (first token; '#' lines ignored).",
+    )
+    np_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (results + failures). Defaults to stdout.",
+    )
+    _add_npclassifier_options(np_parser, prefix="--")
+    np_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1824,13 +1939,26 @@ def main(argv: list[str] | None = None) -> int:
 
         reporter = PipelineReporter(args.log_dir)
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
-        # Pre-flight: BGC-MAC assets are verified before any work starts (no downloads at runtime).
-        for tool in required_tools_for_step(3, skip_bgc_mac=skip_bgc_mac):
-            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+        skip_npclassifier = getattr(args, "skip_npclassifier", False)
+        try:
+            np_config = _npclassifier_config_from_args(args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        # Pre-flight: BGC-MAC assets and the NPClassifier settings are verified before any work
+        # starts (no downloads at runtime). The REST adapter is checked with the flags given
+        # here rather than with the package defaults.
+        for tool in required_tools_for_step(
+            3, skip_bgc_mac=skip_bgc_mac, skip_npclassifier=skip_npclassifier
+        ):
+            if tool == "npclassifier":
+                _ensure_npclassifier_ready(np_config)
+            else:
+                ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(3, 1, 1, "Chemical Classification (BGC-MAC / FunSuite class rule)")
+        tool_label = "Chemical Classification (BGC-MAC / NPClassifier / FunSuite class rule)"
+        log = reporter.start_tool(3, 1, 1, tool_label)
         reporter.progress(
-            f"Assigning BGC-MAC, MIBiG-hit and rule-based class labels for {in_p.name}...",
+            f"Assigning BGC-MAC, NPClassifier, MIBiG-hit and rule-based class labels for {in_p.name}...",
             log_file=log,
         )
 
@@ -1841,6 +1969,8 @@ def main(argv: list[str] | None = None) -> int:
             output_tsv=Path(args.output_tsv).expanduser().resolve() if getattr(args, "output_tsv", None) else None,
             log_file=log,
             skip_bgc_mac=skip_bgc_mac,
+            skip_npclassifier=skip_npclassifier,
+            npclassifier_client=None if skip_npclassifier else NPClassifierClient(np_config),
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
@@ -1850,6 +1980,15 @@ def main(argv: list[str] | None = None) -> int:
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             step3_msg += f" ({mac_count} BGC-MAC classified)"
+        np_count = int(report.metadata.get("npclassifier_classified", 0) or 0)
+        np_failed = len(report.metadata.get("npclassifier_warnings", []) or [])
+        if np_count > 0:
+            step3_msg += f" ({np_count} NPClassifier classified)"
+        if np_failed > 0:
+            step3_msg += (
+                f" ({np_failed} NPClassifier failure(s): fields left null, see "
+                "metadata.npclassifier_warnings)"
+            )
         reporter.progress(
             step3_msg,
             log_file=log,
@@ -1858,7 +1997,7 @@ def main(argv: list[str] | None = None) -> int:
             3,
             1,
             1,
-            "Chemical Classification (BGC-MAC / FunSuite class rule)",
+            tool_label,
             details=f"Processed {report.total_classified_bgcs} BGCs",
         )
         reporter.complete_step(3)
@@ -1942,6 +2081,70 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.complete_step(1)
         reporter.close()
+
+    elif args.command == "npclassifier":
+        smiles_list: list[str] = []
+        if getattr(args, "smiles", None):
+            smiles_list = [args.smiles.strip()]
+        elif getattr(args, "input_path", None):
+            in_file = Path(args.input_path).expanduser().resolve()
+            if not in_file.is_file():
+                parser.error(f"Input file does not exist: {in_file}")
+            try:
+                smiles_list = smiles_from_input(in_file)
+            except (ValueError, json.JSONDecodeError) as exc:
+                parser.error(f"Cannot read SMILES from {in_file}: {exc}")
+        else:
+            parser.error("Either --smiles or --input must be provided for npclassifier.")
+        try:
+            np_config = _npclassifier_config_from_args(args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        _ensure_npclassifier_ready(np_config)
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(3, 1, 1, "NPClassifier (GNPS2 REST service)")
+        reporter.progress(
+            f"Classifying {len(smiles_list)} unique SMILES at {np_config.endpoint} "
+            f"(cache {np_config.cache_dir})...",
+            log_file=log,
+        )
+        client = NPClassifierClient(np_config)
+        payload = run_npclassifier(smiles_list, client)
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(payload, jf, indent=2)
+            for r in payload["results"]:
+                cached = ", cached" if r["from_cache"] else ""
+                print(
+                    f"[{r['smiles']}] pathway: {'; '.join(r['pathway_results']) or 'none'} | "
+                    f"superclass: {'; '.join(r['superclass_results']) or 'none'} | "
+                    f"class: {'; '.join(r['class_results']) or 'none'} | "
+                    f"glycoside: {r['isglycoside']} ({r['method']}{cached})"
+                )
+            for f_rec in payload["failures"]:
+                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+            reporter.progress(f"Saved NPClassifier results to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(payload, indent=2))
+
+        n_ok, n_failed = len(payload["results"]), len(payload["failures"])
+        reporter.complete_tool(
+            3,
+            1,
+            1,
+            "NPClassifier (GNPS2 REST service)",
+            details=f"{n_ok} classified, {n_failed} failed, {payload['requests_sent']} request(s), "
+            f"{payload['cache_hits']} cache hit(s)",
+        )
+        reporter.close()
+        if smiles_list and n_ok == 0:
+            return 1
 
     elif args.command == "bgc-mac":
         gbk_p = Path(args.gbk).expanduser().resolve()

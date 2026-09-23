@@ -143,7 +143,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Chemical Classes:</strong> BGC-MAC 6-class prediction, the MIBiG-hit class and the FunSuite rule-based class. ClassyFire and NPClassifier are not integrated, so their fields are empty.
+              <strong className="text-slate-900 dark:text-slate-200">Chemical Classes:</strong> BGC-MAC 6-class prediction, the NPClassifier pathway/superclass/class of each predicted SMILES (GNPS2 REST service; empty when the BGC has no SMILES or the service failed), the MIBiG-hit class and the FunSuite rule-based class. ClassyFire is not integrated, so its fields are empty.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Molecular Weight Only:</strong> Step 4 reports the PIKAChU molecular weight of each predicted structure. Bioactivity propensities, QED and Lipinski compliance are not computed: no predictor is wired, so those fields are null.

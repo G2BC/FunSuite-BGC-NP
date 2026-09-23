@@ -63,7 +63,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T35 | SMIPS wrapper + parser (`smips.pl` on InterProScan TSV) | 3 | L | T34,T18 | C1.4 | todo | [T35-smips-wrapper-parser.md](tasks/T35-smips-wrapper-parser.md) |
 | T36 | ICSBGC: real CASSIS per anchor + parser | 3 | M | T32,T19 | C1.5 | todo | [T36-icsbgc-real-cassis-per-anchor-parser.md](tasks/T36-icsbgc-real-cassis-per-anchor-parser.md) |
 | T37 | MASPR wrapper (clone, env, FastAPI adapter) + parser | 3 | L | T02,T04,T13 | C1.6 | todo | [T37-maspr-wrapper-parser.md](tasks/T37-maspr-wrapper-parser.md) |
-| T38 | NPClassifier REST adapter | 3 | M | T01,T10 | C1.7 | todo | [T38-npclassifier-rest-adapter.md](tasks/T38-npclassifier-rest-adapter.md) |
+| T38 | NPClassifier REST adapter | 3 | M | T01,T10 | C1.7 | done (t38-npclassifier-rest-adapter) | [T38-npclassifier-rest-adapter.md](tasks/T38-npclassifier-rest-adapter.md) |
 | T39 | ClassyFire REST adapter (+RDKit InChIKey) | 3 | M | T01,T10,T52 | C1.8 | todo | [T39-classyfire-rest-adapter.md](tasks/T39-classyfire-rest-adapter.md) |
 | T40 | ADMET-AI env + adapter + parser | 3 | M | T02,T04,T11 | C1.9 | todo | [T40-admet-ai-env-adapter-parser.md](tasks/T40-admet-ai-env-adapter-parser.md) |
 | T41 | KnownClusterBlast: antiSMASH scoring algorithm + env | 3 | L | T23 | C3.2 | todo | [T41-knownclusterblast-antismash-scoring-algorithm-en.md](tasks/T41-knownclusterblast-antismash-scoring-algorithm-en.md) |

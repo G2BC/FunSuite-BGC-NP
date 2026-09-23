@@ -129,3 +129,8 @@ step4:
   mem_mb: 2000
   time_min: 10
 
+
+# NPClassifier (T38) is a remote REST service: the integration workflow never touches the
+# network, so no request is made and the npclassifier_* fields stay null.
+npclassifier:
+  enabled: false

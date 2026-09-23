@@ -60,7 +60,21 @@ Chemical structure prediction strategy:
 - `maspr`: Stachelhaus-NN code matching only for A domains (a FunSuite heuristic; no deep-learning predictor is wired, see `docs/step_02_structure_prediction.md` §4.2). The id is kept until task T68 renames it.
 
 ### `step3.method`
-Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble plus the MIBiG-hit and FunSuite rule-based class labels; no ClassyFire or NPClassifier service is called). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices.
+Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble, the NPClassifier REST taxonomy of each predicted SMILES, and the MIBiG-hit and FunSuite rule-based class labels; no ClassyFire service is called). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices. NPClassifier is not a strategy but a service the `bgc_mac` strategy calls; it is configured by the `npclassifier` section below.
+
+### `npclassifier`
+Settings of the NPClassifier REST adapter (Step 3, T38; Kim et al. 2021, [10.1021/acs.jnatprod.1c00399](https://doi.org/10.1021/acs.jnatprod.1c00399)). The `step3_chemical_classification` rule forwards them to `funsuite classify` as `--npclassifier-*` flags; nothing is installed locally, and a failed call leaves the `npclassifier_*` fields `null` with the reason in the report's `metadata.npclassifier_warnings`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` passes `--skip-npclassifier`: no request is made (air-gapped clusters). |
+| `endpoint` | `https://npclassifier.gnps2.org` | Base URL of the service (`GET {endpoint}/classify?smiles=`). Point it at a self-hosted [mwang87/NP-Classifier](https://github.com/mwang87/NP-Classifier) started from its `docker-compose.yml`. The pre-flight requires an `http(s)` URL with a host. |
+| `timeout_s` | `30` | Per-request timeout in seconds. |
+| `max_retries` | `3` | Total attempts per SMILES (transport errors, `5xx`, `429` and non-JSON `200` bodies are retried with 1 s / 2 s / 4 s back-off; a `500` is also what an unparseable SMILES gets). |
+| `requests_per_second` | `1.0` | FunSuite's own spacing between requests (`0` = none). GNPS publishes no rate limit (checked 2026-09-23). |
+| `cache_dir` | `~/.funsuite/npclassifier/cache` | On-disk cache of answers, one JSON file per `(endpoint, SMILES)`, written atomically so concurrent jobs can share it; a SMILES is sent once across samples and runs. Must be writable (pre-flight). |
+
+The integration config (`.tests/integration/config/config.yaml`) sets `enabled: false` so the test workflow never touches the network.
 
 ### `step4.model`
 Bioactivity prediction strategy. The only registered value is `ensemble`, which runs `funsuite bioactivity` (PIKAChU molecular weight; no bioactivity or ADMET model is wired). The former `chemprop` name was an alias of the same code and was removed: any name other than `ensemble` now aborts the run with a `ValueError` listing the valid choices.

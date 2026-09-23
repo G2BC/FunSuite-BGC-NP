@@ -21,5 +21,8 @@ rule step3_chemical_classification:
         method=lambda wildcards: config.get(
             "step3_method", config.get("step3", {}).get("method", "bgc_mac")
         ),
+        # NPClassifier REST settings (T38): forwarded as `funsuite classify --npclassifier-*`;
+        # `enabled: false` passes --skip-npclassifier.
+        npclassifier=lambda wildcards: config.get("npclassifier", {}),
     script:
         "../scripts/run_chemical_classification.py"

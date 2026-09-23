@@ -239,10 +239,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'NPClassifier',
       step: 'Step 3',
       category: 'Chemical Classification',
-      methodology: 'Deep Neural Network Natural Product Taxonomy',
-      role: 'Would map predicted SMILES onto natural product pathways, superclasses and classes.',
-      status: 'not integrated',
-      statusNote: 'No NPClassifier call is made; the npclassifier_* fields are null (not_computed) until the REST adapter lands (T38).',
+      methodology: 'Deep Neural Network Natural Product Taxonomy (GNPS2 REST service)',
+      role: 'Maps each predicted SMILES onto natural product pathways, superclasses and classes through one REST call per unique SMILES (cached on disk); method upstream:npclassifier@<retrieval date>.',
+      status: 'wrapped',
+      statusNote: 'The public GNPS2 service (or a self-hosted NP-Classifier) answers; nothing is computed locally. A BGC without SMILES, a skipped run or a service failure leaves the npclassifier_* fields null (not_computed) with the reason recorded in the report.',
       citation: 'Kim et al. (2021) J. Nat. Prod.',
       doi: '10.1021/acs.jnatprod.1c00399',
     },
@@ -374,7 +374,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes. The MIBiG-hit class is copied from the Step 1 top hit and a FunSuite string rule adds a coarse class label.
               </p>
               <p>
-                <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> and <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> are not integrated: their fields are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>) until their REST adapters exist.
+                <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class through the GNPS2 REST service (one call per unique SMILES, cached on disk; <code className="font-mono">upstream:npclassifier@&lt;date&gt;</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> is not integrated: its fields are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>) until its REST adapter exists.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-purple-700 dark:text-purple-400 font-semibold">

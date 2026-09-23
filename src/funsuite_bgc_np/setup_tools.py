@@ -120,6 +120,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "bgc_mac",
         "bgc_map",
         "bgc_annotation",
+        "npclassifier",
     }
 )
 
@@ -135,6 +136,7 @@ def required_tools_for_step(
     skip_raichu: bool = False,
     skip_bgc_map: bool = False,
     skip_bgc_mac: bool = False,
+    skip_npclassifier: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -152,7 +154,10 @@ def required_tools_for_step(
             tools.append("bgc_mac_map")
         return tools
     if step == 3:
-        return [] if skip_bgc_mac else ["bgc_mac_map"]
+        tools = [] if skip_bgc_mac else ["bgc_mac_map"]
+        if not skip_npclassifier:
+            tools.append("npclassifier")
+        return tools
     if step == 4:
         return ["bioactivity"]
     raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
@@ -504,7 +509,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         return _composite_health(name, required_tools_for_step(2))
 
     elif name == "classify":
-        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights.
+        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights, plus the
+        # NPClassifier REST adapter (endpoint URL and cache directory; no local assets).
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
@@ -518,6 +524,14 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         from .bgc_mac_map import check_bgc_annotation_assets
 
         return check_bgc_annotation_assets()
+
+    elif name == "npclassifier":
+        # REST service (T38): nothing is installed locally. The check validates the endpoint
+        # URL and the cache directory without touching the network; reachability is only
+        # known at run time, where a failed call leaves the fields null with a warning.
+        from .npclassifier import check_npclassifier_health
+
+        return check_npclassifier_health()
 
     else:
         status["ready"] = False
@@ -609,8 +623,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         for component in required_tools_for_step(2 if name == "structure" else 3):
             bootstrap_tool(component, reporter=reporter)
         return True
-    elif name in ("bioactivity", "predict", "consolidate", "consolidation"):
-        # Pure-Python pipeline steps: nothing to download; packages come from environment.yml.
+    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "npclassifier"):
+        # Pure-Python pipeline steps and the NPClassifier REST adapter: nothing to download;
+        # packages come from environment.yml (NPClassifier uses only the stdlib).
         _report_no_assets(name, reporter=reporter)
         return True
     raise ValueError(
@@ -735,6 +750,7 @@ def setup_all_tools(
         "maspr",
         "raichu",
         "bgc_mac_map",
+        "npclassifier",
     ]
 
     # Configure tool assets (databases, models, code); packages are never installed here.

@@ -12,6 +12,7 @@ from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
 from .mibig_blast import MibigBlastAdapter
+from .npclassifier import NPClassifierAdapter
 from .starfish import StarfishAdapter
 from .toucan import ToucanAdapter
 
@@ -27,6 +28,7 @@ __all__ = [
     "FunBgcExAdapter",
     "IcsBgcAdapter",
     "MibigBlastAdapter",
+    "NPClassifierAdapter",
     "StarfishAdapter",
     "ToucanAdapter",
 ]
