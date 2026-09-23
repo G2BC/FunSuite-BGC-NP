@@ -150,7 +150,7 @@ Candidate BGC predictions from heterogeneous tools have varying boundaries and n
 ### 4.1 Reciprocal Overlap & Clustering
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
 - The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
-- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`. Currently always `null`: the `cassis.pl` wrapper (T32) runs the upstream tool, but its output is not parsed until T33 lands.
+- If a CASSIS evidence record is part of the cluster, its span (the start of the first and the end of the last gene of the cluster `cassis.pl` reported, read from `CLUSTER/<first>_to_<last>/` and the wrapper's `annotation.tsv`; T33) is recorded in `cassis_boundaries`; `null` otherwise. `cassis.pl` runs only for the anchor genes given to `funsuite cassis`, so most clusters carry `null`.
 
 ### 4.2 Agreement Tiers
 Each consensus cluster is assigned an agreement tier based on multi-tool consensus:

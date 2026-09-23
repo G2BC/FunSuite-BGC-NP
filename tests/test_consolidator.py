@@ -245,21 +245,23 @@ class TestParserResilience:
         assert parser.can_parse(tool_dir) is False
         assert parser.parse(tool_dir, "sample") == []
 
-    def test_cassis_real_outputs_not_yet_parsed(self, tmp_path: Path):
+    def test_cassis_real_outputs_without_their_inputs_fail_loudly(self, tmp_path: Path):
         # Real cassis.pl output (<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv) is
-        # recognised but must fail loudly until its columns are pinned (T33).
+        # recognised; without the annotation and promoter table the wrapper writes next to it
+        # (T32) the gene ranges cannot become coordinates, so the parser refuses instead of
+        # guessing (T33; the full format is covered in tests/test_consolidation.py).
         tool_dir = tmp_path / "cassis_real"
         cluster_dir = tool_dir / "PKS_G1" / "CLUSTER"
         cluster_dir.mkdir(parents=True)
         (cluster_dir / "G1_all_predictions.csv").write_text(
-            "# motif,motif score,first promoter,last promoter,first gene,last gene,length\n"
-            "+00_01,3.2e-05,2,9,G0,G8,8\n",
+            '"# motif"\t"motif score"\t"first promoter"\t"last promoter"\t"first gene"\t"last gene"\tlength\n'
+            "+0_-1\t3.2e-005\t2\t9\tG0\tG8\t8\n",
             encoding="utf-8",
         )
 
         parser = CASSISParser()
         assert parser.can_parse(tool_dir) is True
-        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T33"):
+        with pytest.raises(ValueError, match="CASSIS annotation missing"):
             parser.parse(tool_dir, "sample")
 
     def test_smips_legacy_outputs_not_recognised(self, tmp_path: Path):

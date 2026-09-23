@@ -60,7 +60,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
 | `organism` | `string \| null` | No | Organism name inherited from parent sample or contig metadata. |
 | `strain` | `string \| null` | No | Strain or isolate code. |
-| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. Always `null` today: the upstream `cassis.pl` wrapper (T32) runs the tool, but its output is not parsed until T33. |
+| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited cluster boundaries predicted by the upstream `cassis.pl`: the 1-based start of the first and end of the last gene of the cluster it reported (`CLUSTER/<first>_to_<last>/`), copied from the first `CASSIS` evidence record of the cluster (T33). `null` when no CASSIS evidence contributed (CASSIS runs only for explicitly given anchor genes). |
 | `genes` | `list[GeneFeature]` | Yes | Consolidated CDS features located within the cluster span. |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements (§4). Always unlinked today, see §4. |
@@ -159,14 +159,14 @@ Maintains lossless provenance under the suite's Zero Data Loss policy.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `tool_name` | `string` | Yes | Name of the originating detection tool (e.g., `antiSMASH_8`, `f-BGM`, `starfish`). |
+| `tool_name` | `string` | Yes | Name of the originating detection tool (e.g., `antiSMASH_8`, `f-BGM`, `CASSIS`, `starfish`). |
 | `original_id` | `string` | Yes | Identifier assigned by the native tool (e.g., `region001`, `BGC_04`). |
 | `raw_class` | `string` | Yes | Unmodified product classification assigned by the tool. |
 | `start` | `integer` | Yes | 1-based start coordinate predicted by this tool. |
 | `end` | `integer` | Yes | 1-based end coordinate predicted by this tool. |
-| `score` | `float \| null` | No | Machine-learning or alignment confidence score ($0.0 \le score \le 1.0$). `null` for CoreFinder, which emits labels only. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). CoreFinder evidence carries `upstream:bgc-finder@<commit of the BGC-Finder checkout>` copied from `<sample>_corefinder_summary.json` (whose `model_revision` / `esm_revision` pin the checkpoint and embedder). |
-| `metadata` | `dict[string, any]` | No | Tool-specific metadata, core gene lists, and blast hits. |
+| `score` | `float \| null` | No | Machine-learning or alignment confidence score ($0.0 \le score \le 1.0$). `null` for CoreFinder, which emits labels only, and for CASSIS, whose motif score is a MEME E-value kept in `metadata.motif_scores`. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of this prediction (`upstream:<tool>@<version>` when the named tool really ran; `funsuite-heuristic:<name>` otherwise). CoreFinder evidence carries `upstream:bgc-finder@<commit of the BGC-Finder checkout>` copied from `<sample>_corefinder_summary.json` (whose `model_revision` / `esm_revision` pin the checkpoint and embedder); CASSIS evidence carries `upstream:cassis@<commit of the third_party/cassis clone>` read from `<sample>_cassis_runs.json`. |
+| `metadata` | `dict[string, any]` | No | Tool-specific metadata, core gene lists, and blast hits. CASSIS evidence keeps every column of the upstream files: `anchor`, `cluster`, `result_dir` (`<first>_to_<last>`), `first_gene`, `last_gene`, `first_promoter`, `last_promoter`, `promoter_count`, `upstream_border_motif`, `downstream_border_motif`, `motif_scores` (MEME E-value per border motif), `motif_score_type`, `binding_sites_per_promoter` (per border motif, the `bs_per_promoter_fimo.csv` rows of the cluster's promoters: `promoter`, `promoter_id`, `binding_sites`, `lowest_p_value`), `predictions_total`, `predictions` (every row of `<anchor>_all_predictions.csv`: `motif`, `motif_score`, `first_promoter`, `last_promoter`, `first_gene`, `last_gene`, `length`), plus `parameters`, `tool_version` and `citation` from the run manifest. |
 
 `start` / `end` are always 1-based inclusive, whatever the tool's own convention. antiSMASH
 is the notable conversion: its JSON `areas[].start` and its region GenBank `Orig. start` are

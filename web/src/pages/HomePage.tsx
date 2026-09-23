@@ -122,7 +122,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     id: 'cassis',
     name: 'CASSIS & SMIPS',
     badge: 'Boundary Delimiter (Disabled)',
-    desc: 'Upstream cassis.pl (wrapped, T32: one run per anchor gene via funsuite cassis --anchor) and smips.pl (not wrapped, T35). The launcher cannot supply anchor genes and the CASSIS output parser is pending (T33), so the tool cannot be selected here.',
+    desc: 'Upstream cassis.pl (wrapped, T32: one run per anchor gene via funsuite cassis --anchor; consolidation reads the cluster it reports, T33) and smips.pl (not wrapped, T35). The launcher cannot supply anchor genes, so the tool cannot be selected here: run funsuite cassis and funsuite consolidate from the CLI.',
     disabled: true,
   },
   {

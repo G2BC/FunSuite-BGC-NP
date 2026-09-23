@@ -1,39 +1,518 @@
-"""Parser for upstream ``cassis.pl`` outputs — not yet implemented (T33).
+"""Parser for the prediction outputs of the upstream ``cassis.pl`` driver (T33).
 
-``cassis.pl --prediction`` writes, per anchor gene,
-``<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv`` (``cassis.pl`` lines 1718–1722 of
-clone ``aacb854``; header ``# motif, motif score, first promoter, last promoter, first gene,
-last gene, length``), the genome-wide promoter table ``<dir>/PROMOTERS/all_promoter_positions.csv``
-(line 611) and, per motif, the FIMO binding-site counts ``bs_per_promoter_fimo.csv`` (TAB;
-header ``#  promoter  binding sites  lowest p-value  contig``, lines 1630–1646). The column
-semantics have not been pinned against a real run, so no parser exists yet: ``can_parse``
-recognises a directory that holds real ``*_all_predictions.csv`` files and ``parse`` then fails
-loudly instead of guessing (see ``docs/remediation/tasks/T33``).
+CASSIS (Cluster Assignment by Islands of Sites; Wolf T, Shelest V, Nath N, Shelest E,
+*Bioinformatics* 2016, 32(8):1138-1143, DOI 10.1093/bioinformatics/btv713; GPL-3.0,
+https://github.com/lu-p-us/cassis) delimits the gene cluster around one anchor gene from a
+promoter motif that MEME finds around the anchor and FIMO locates genome-wide. FunSuite runs
+the driver once per anchor (``funsuite_bgc_np.cassis.run_cassis``, T32); this module reads
+what the driver wrote and converts each cluster it chose into a :class:`RawBGC`. Nothing here
+scores a motif, counts a binding site or moves a border: every value is copied from the files
+below, whose columns are pinned to the writer code of clone ``aacb854`` of ``cassis.pl``.
 
-The previous parser read ``<sample>_cassis_summary.tsv`` / ``.json``, an invented schema written
-by the Python reimplementation deleted in T18. Those files are no longer recognised, so stale
-heuristic cluster calls can never enter consolidation (``cassis_boundaries`` stays ``null``
-until T33).
+* ``<dir>/<cluster>/CLUSTER/<anchor>_all_predictions.csv`` (lines 1718-1722, 1908-1929):
+  Text::CSV with TAB separator (fields containing spaces are quoted), header ``# motif,
+  motif score, first promoter, last promoter, first gene, last gene, length``, then one row
+  per motif that survived the frequency filters, sorted by motif score (best first).
+  ``motif`` names the MEME promoter set ``+<downstream>_-<upstream>``; ``motif score`` is the
+  MEME E-value of that set's motif (``cassis_meme.pl`` 251-253; ``-`` for SiTaR input);
+  ``first promoter`` / ``last promoter`` are 1-based row numbers of the promoter table;
+  ``first gene`` / ``last gene`` are the promoter IDs of those rows, which read ``A+B`` when
+  two divergent genes share one promoter (upstream's "special case 9"); ``length`` counts
+  promoters, not base pairs.
+* ``<dir>/<cluster>/CLUSTER/<first>_to_<last>/`` (lines 2024-2130): the prediction(s) the
+  driver reports as its result, i.e. the most abundant upstream and downstream borders over
+  all motifs (less abundant borders follow only when every more abundant one is too short
+  or spans contigs). A shared promoter name is cut to its outer gene (``^([^+]+)`` for the
+  first, ``([^+]+)$`` for the last; lines 2027-2028). Each directory holds one ``<motif>/``
+  sub-directory when the same motif set both borders, or ``upstream_border_<motif>/`` and
+  ``downstream_border_<motif>/``, each with the MEME and FIMO files and the motif's
+  ``bs_per_promoter_fimo.csv``. The results table itself goes to stdout only (the wrapper's
+  ``cassis.log``), so these directories are the on-disk record of the final call.
+* ``<dir>/PROMOTERS/all_promoter_positions.csv`` (lines 623, 1292): TAB, header ``#,
+  promoter, start, end, length, contig``; one row per promoter in annotation order, 1-based
+  inclusive positions. Genes whose promoter could not be extracted ("faulty promoters") have
+  no row, so promoter numbers are not gene indices.
+* ``bs_per_promoter_fimo.csv`` / ``bs_per_promoter_sitar.csv`` (lines 1643-1646): TAB,
+  header ``#, promoter, binding sites, lowest p-value, contig`` (FIMO) or ``#, promoter,
+  binding sites, highest score, contig`` (SiTaR); the header is sniffed the way ``cassis.pl``
+  sniffs FIMO's own file (lines 1528-1543); ``-`` marks a promoter without a site.
+* ``<dir>/annotation.tsv``: the five-column upstream *input* (``gene, contig, start, stop,
+  strand``; 1-based inclusive; ``#`` comment lines skipped, ``start > stop`` swapped, lines
+  530-552) that the wrapper wrote. CASSIS reports clusters as promoter ranges, so this file is
+  the only source of the gene coordinates that turn ``<first>_to_<last>`` into base pairs.
+
+A cluster becomes a :class:`RawBGC` spanning from the smallest start to the largest end of
+the genes whose promoters lie in ``first promoter .. last promoter`` (equivalently the start
+of ``<first>`` and the end of ``<last>``), on the contig those promoters share; ``core_genes``
+holds the anchor, ``all_genes`` the genes of that promoter range, ``method`` is
+``upstream:cassis@<clone commit>`` read from ``<sample>_cassis_runs.json`` and ``metadata``
+keeps every column read (motifs, E-values, promoter numbers, binding sites per promoter and
+the full prediction table). ``score`` stays ``None``: the MEME E-value is not a 0-1
+confidence. A prediction whose promoter range crosses a contig boundary (upstream itself
+flags it as "spanning multiple contigs") cannot be a single interval and is skipped with a
+warning; a run whose table has rows but no result directory, a promoter table that does not
+match the predictions, or a missing annotation are inconsistent runs and raise.
+
+Verified against a real run: ``tests/fixtures/cassis`` holds the driver's output for
+*Aspergillus fumigatus* Af293 chromosome 6 (anchor ``AFUA_6G09660``, gliotoxin) produced
+with MEME Suite 4.12.0 (see the fixture ``README.md``).
 """
 
 from __future__ import annotations
 
+import csv
+import logging
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from .base import BaseParser, RawBGC
+from ..models import upstream_method
+from ..ontology import standardize_scaffold_name
+from .base import BaseParser, RawBGC, safe_read_json
 
-#: Suffix of the per-anchor prediction table written by ``cassis.pl`` (``<anchor>_all_predictions.csv``).
+logger = logging.getLogger(__name__)
+
+#: Upstream tool name used in ``method`` labels (``upstream:cassis@<commit>``).
+CASSIS_TOOL = "cassis"
+#: Suffix of the per-anchor prediction table (``<anchor>_all_predictions.csv``, cassis.pl 1719).
 CASSIS_PREDICTIONS_SUFFIX = "_all_predictions.csv"
+#: Sub-directory of ``<dir>/<cluster>/`` holding the table and the result directories (1718).
+CASSIS_CLUSTER_SUBDIR = "CLUSTER"
+#: Genome-wide promoter table written before any anchor-specific step (611, 623).
+CASSIS_PROMOTER_POSITIONS = Path("PROMOTERS") / "all_promoter_positions.csv"
+#: Binding sites per promoter, FIMO (1630) and SiTaR (1636) spellings.
+CASSIS_BS_PER_PROMOTER_FILES = ("bs_per_promoter_fimo.csv", "bs_per_promoter_sitar.csv")
+#: The upstream annotation the wrapper writes next to the driver's output (T32).
+CASSIS_ANNOTATION_FILE = "annotation.tsv"
+#: Run manifest of the wrapper (``<sample>_cassis_runs.json``).
+CASSIS_MANIFEST_SUFFIX = "_cassis_runs.json"
+#: ``<first>_to_<last>`` result directory name (cassis.pl 2062-2063).
+CASSIS_CLUSTER_DIR_SEPARATOR = "_to_"
+#: Motif sub-directory prefixes when the two borders come from different motifs (2103, 2120).
+CASSIS_UPSTREAM_BORDER_PREFIX = "upstream_border_"
+CASSIS_DOWNSTREAM_BORDER_PREFIX = "downstream_border_"
 
-CASSIS_PARSER_NOT_IMPLEMENTED = (
-    "CASSIS output parser not yet implemented: the <anchor>_all_predictions.csv column "
-    "semantics must be pinned against a real cassis.pl run before it is parsed; see "
-    "docs/remediation/tasks/T33."
-)
+CASSIS_PREDICTIONS_HEADER = (
+    "# motif",
+    "motif score",
+    "first promoter",
+    "last promoter",
+    "first gene",
+    "last gene",
+    "length",
+)  # cassis.pl 1722
+CASSIS_PROMOTER_POSITIONS_HEADER = ("#", "promoter", "start", "end", "length", "contig")  # 623
+CASSIS_BS_PER_PROMOTER_HEADERS: dict[tuple[str, ...], str] = {
+    ("#", "promoter", "binding sites", "lowest p-value", "contig"): "fimo",  # 1643
+    ("#", "promoter", "binding sites", "highest score", "contig"): "sitar",  # 1644
+}
+CASSIS_ANNOTATION_COLUMNS = ("gene", "contig", "start", "stop", "strand")  # 533-537
+#: Value cassis.pl writes when a promoter has no binding site (1622) or SiTaR has no score.
+CASSIS_NO_VALUE = "-"
+
+
+@dataclass(frozen=True)
+class CassisPromoter:
+    """One row of ``PROMOTERS/all_promoter_positions.csv`` (1-based inclusive positions)."""
+
+    number: int
+    promoter_id: str
+    start: int
+    end: int
+    length: int
+    contig: str
+
+    @property
+    def genes(self) -> tuple[str, ...]:
+        """The gene(s) this promoter belongs to (``A+B`` for a shared promoter)."""
+        return tuple(part for part in self.promoter_id.split("+") if part)
+
+
+@dataclass(frozen=True)
+class CassisPrediction:
+    """One row of ``<anchor>_all_predictions.csv``: the cluster one motif implies."""
+
+    motif: str
+    motif_score: float | None
+    first_promoter: int
+    last_promoter: int
+    first_gene: str
+    last_gene: str
+    length: int
+
+    @property
+    def first_gene_name(self) -> str:
+        """Outer gene of the first border (``m/^([^\\+]+)\\+?/``, cassis.pl 2027)."""
+        return self.first_gene.split("+")[0]
+
+    @property
+    def last_gene_name(self) -> str:
+        """Outer gene of the last border (``m/\\+?([^\\+]+)$/``, cassis.pl 2028)."""
+        return self.last_gene.split("+")[-1]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "motif": self.motif,
+            "motif_score": self.motif_score,
+            "first_promoter": self.first_promoter,
+            "last_promoter": self.last_promoter,
+            "first_gene": self.first_gene,
+            "last_gene": self.last_gene,
+            "length": self.length,
+        }
+
+
+@dataclass(frozen=True)
+class CassisBindingSites:
+    """One row of ``bs_per_promoter_fimo.csv`` / ``bs_per_promoter_sitar.csv``."""
+
+    number: int
+    promoter_id: str
+    binding_sites: int
+    score: float | None  # lowest FIMO p-value or highest SiTaR score; None for "-"
+    contig: str
+
+
+@dataclass(frozen=True)
+class CassisAnnotationRow:
+    """One row of the upstream five-column annotation (1-based inclusive)."""
+
+    gene: str
+    contig: str
+    start: int
+    end: int
+    strand: str
+
+
+@dataclass(frozen=True)
+class CassisCluster:
+    """A cluster the driver reported, with everything read from its files."""
+
+    anchor: str
+    cluster_name: str
+    result_dir: Path
+    first_gene: str
+    last_gene: str
+    first_promoter: int
+    last_promoter: int
+    contig: str
+    start: int
+    end: int
+    genes: tuple[str, ...]
+    upstream_border_motif: str | None
+    downstream_border_motif: str | None
+    motif_scores: dict[str, float | None]
+    binding_sites: dict[str, list[CassisBindingSites]]
+    binding_sites_kind: dict[str, str]
+    predictions: tuple[CassisPrediction, ...]
+
+    @property
+    def promoter_count(self) -> int:
+        return self.last_promoter - self.first_promoter + 1
+
+
+# ------------------------------------------------------------------------------
+# File readers (one per upstream file, each pinned to its writer)
+# ------------------------------------------------------------------------------
+
+
+def _read_tab_table(path: Path) -> tuple[tuple[str, ...], list[list[str]]]:
+    """Read a TAB table written by ``cassis.pl`` (Text::CSV quoting understood by ``csv``)."""
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        rows = [
+            [cell.strip() for cell in row]
+            for row in csv.reader(handle, delimiter="\t")
+            if row and any(cell.strip() for cell in row)
+        ]
+    if not rows:
+        raise ValueError(f"CASSIS file is empty: {path}")
+    return tuple(rows[0]), rows[1:]
+
+
+def _expect_header(path: Path, header: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    if header != expected:
+        raise ValueError(
+            f"Unrecognised CASSIS header in {path}: {list(header)!r}; expected "
+            f"{list(expected)!r} (cassis.pl clone aacb854). Not parsing an unknown layout."
+        )
+
+
+def _expect_columns(path: Path, row: list[str], count: int) -> None:
+    if len(row) != count:
+        raise ValueError(f"Malformed CASSIS row in {path}: expected {count} columns, got {row!r}")
+
+
+def _optional_float(value: str) -> float | None:
+    if value in ("", CASSIS_NO_VALUE):
+        return None
+    return float(value)
+
+
+def read_cassis_predictions(path: str | Path) -> list[CassisPrediction]:
+    """Read ``<anchor>_all_predictions.csv``; a header-only file yields ``[]`` (no cluster)."""
+    path = Path(path)
+    header, rows = _read_tab_table(path)
+    _expect_header(path, header, CASSIS_PREDICTIONS_HEADER)
+    predictions: list[CassisPrediction] = []
+    for row in rows:
+        _expect_columns(path, row, len(CASSIS_PREDICTIONS_HEADER))
+        motif, score, first_promoter, last_promoter, first_gene, last_gene, length = row
+        predictions.append(
+            CassisPrediction(
+                motif=motif,
+                motif_score=_optional_float(score),
+                first_promoter=int(first_promoter),
+                last_promoter=int(last_promoter),
+                first_gene=first_gene,
+                last_gene=last_gene,
+                length=int(length),
+            )
+        )
+    return predictions
+
+
+def read_cassis_promoter_positions(path: str | Path) -> list[CassisPromoter]:
+    """Read ``PROMOTERS/all_promoter_positions.csv``; row *n* is promoter number *n*."""
+    path = Path(path)
+    header, rows = _read_tab_table(path)
+    _expect_header(path, header, CASSIS_PROMOTER_POSITIONS_HEADER)
+    promoters: list[CassisPromoter] = []
+    for index, row in enumerate(rows, start=1):
+        _expect_columns(path, row, len(CASSIS_PROMOTER_POSITIONS_HEADER))
+        number, promoter_id, start, end, length, contig = row
+        promoter = CassisPromoter(
+            number=int(number),
+            promoter_id=promoter_id,
+            start=int(start),
+            end=int(end),
+            length=int(length),
+            contig=contig,
+        )
+        if promoter.number != index:
+            raise ValueError(
+                f"Promoter numbering gap in {path}: row {index} is numbered {promoter.number}"
+            )
+        promoters.append(promoter)
+    return promoters
+
+
+def read_cassis_binding_sites(path: str | Path) -> tuple[str, list[CassisBindingSites]]:
+    """Read a ``bs_per_promoter_*.csv``; returns ``("fimo" | "sitar", rows)`` after header sniffing."""
+    path = Path(path)
+    header, rows = _read_tab_table(path)
+    kind = CASSIS_BS_PER_PROMOTER_HEADERS.get(header)
+    if kind is None:
+        raise ValueError(
+            f"Unrecognised CASSIS header in {path}: {list(header)!r}; expected one of "
+            f"{[list(h) for h in CASSIS_BS_PER_PROMOTER_HEADERS]!r} (cassis.pl 1643-1644)."
+        )
+    sites: list[CassisBindingSites] = []
+    for row in rows:
+        _expect_columns(path, row, len(header))
+        number, promoter_id, binding_sites, score, contig = row
+        sites.append(
+            CassisBindingSites(
+                number=int(number),
+                promoter_id=promoter_id,
+                binding_sites=int(binding_sites),
+                score=_optional_float(score),
+                contig=contig,
+            )
+        )
+    return kind, sites
+
+
+def read_cassis_annotation(path: str | Path) -> dict[str, CassisAnnotationRow]:
+    """Read the upstream five-column annotation into ``{gene: row}`` (cassis.pl 523-556)."""
+    path = Path(path)
+    rows: dict[str, CassisAnnotationRow] = {}
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        for row in csv.reader(handle, delimiter="\t"):
+            cells = [cell.strip() for cell in row]
+            if not cells or not any(cells) or cells[0][:1] in ("#", "!"):
+                continue
+            if len(cells) < len(CASSIS_ANNOTATION_COLUMNS):
+                raise ValueError(f"Malformed annotation row in {path}: {row!r}")
+            gene, contig, start, stop, strand = cells[: len(CASSIS_ANNOTATION_COLUMNS)]
+            first, last = int(start), int(stop)
+            if first > last:
+                first, last = last, first
+            rows[gene] = CassisAnnotationRow(gene, contig, first, last, strand)
+    if not rows:
+        raise ValueError(f"CASSIS annotation holds no gene rows: {path}")
+    return rows
+
+
+# ------------------------------------------------------------------------------
+# Assembling the driver's result from its files
+# ------------------------------------------------------------------------------
+
+
+def _border_motifs(result_dir: Path) -> tuple[str | None, str | None]:
+    """Motif directory name(s) inside ``<first>_to_<last>/`` (cassis.pl 2058-2130)."""
+    upstream: str | None = None
+    downstream: str | None = None
+    for entry in sorted(result_dir.iterdir()):
+        if not entry.is_dir():
+            continue
+        if entry.name.startswith(CASSIS_UPSTREAM_BORDER_PREFIX):
+            upstream = entry.name[len(CASSIS_UPSTREAM_BORDER_PREFIX) :]
+        elif entry.name.startswith(CASSIS_DOWNSTREAM_BORDER_PREFIX):
+            downstream = entry.name[len(CASSIS_DOWNSTREAM_BORDER_PREFIX) :]
+        else:
+            upstream = downstream = entry.name
+    return upstream, downstream
+
+
+def _binding_sites_for(result_dir: Path, motifs: set[str]) -> tuple[dict[str, list[CassisBindingSites]], dict[str, str]]:
+    sites: dict[str, list[CassisBindingSites]] = {}
+    kinds: dict[str, str] = {}
+    for motif in sorted(motifs):
+        candidates = [
+            result_dir / prefix / name
+            for prefix in (motif, CASSIS_UPSTREAM_BORDER_PREFIX + motif, CASSIS_DOWNSTREAM_BORDER_PREFIX + motif)
+            for name in CASSIS_BS_PER_PROMOTER_FILES
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                kinds[motif], sites[motif] = read_cassis_binding_sites(candidate)
+                break
+    return sites, kinds
+
+
+def _match_result_dir(
+    result_dir: Path, predictions: list[CassisPrediction]
+) -> tuple[str, str] | None:
+    """The ``(first gene, last gene)`` a ``<first>_to_<last>`` directory stands for.
+
+    Upstream picks the most abundant upstream and downstream borders independently, so the
+    pair need not appear in one prediction row; both names must appear as a border though.
+    """
+    firsts = {p.first_gene_name for p in predictions}
+    lasts = {p.last_gene_name for p in predictions}
+    for first in sorted(firsts, key=len, reverse=True):
+        prefix = first + CASSIS_CLUSTER_DIR_SEPARATOR
+        if result_dir.name.startswith(prefix) and result_dir.name[len(prefix) :] in lasts:
+            return first, result_dir.name[len(prefix) :]
+    return None
+
+
+def read_cassis_anchor_results(
+    predictions_csv: str | Path,
+    promoters: list[CassisPromoter],
+    annotation: dict[str, CassisAnnotationRow],
+) -> list[CassisCluster]:
+    """Assemble the cluster(s) ``cassis.pl`` reported for one anchor from its ``CLUSTER/`` tree."""
+    predictions_csv = Path(predictions_csv)
+    anchor = predictions_csv.name[: -len(CASSIS_PREDICTIONS_SUFFIX)]
+    cluster_dir = predictions_csv.parent
+    cluster_name = cluster_dir.parent.name
+    predictions = read_cassis_predictions(predictions_csv)
+    if not predictions:
+        logger.info("CASSIS: no cluster prediction for anchor %s (%s)", anchor, predictions_csv)
+        return []
+
+    result_dirs = sorted(entry for entry in cluster_dir.iterdir() if entry.is_dir())
+    if not result_dirs:
+        raise ValueError(
+            f"CASSIS run for anchor {anchor!r} lists {len(predictions)} prediction(s) in "
+            f"{predictions_csv} but has no CLUSTER/<first>_to_<last>/ result directory: the "
+            "cassis.pl results step did not complete. Re-run the anchor."
+        )
+
+    scores = {p.motif: p.motif_score for p in predictions}
+    clusters: list[CassisCluster] = []
+    for result_dir in result_dirs:
+        borders = _match_result_dir(result_dir, predictions)
+        if borders is None:
+            raise ValueError(
+                f"CASSIS result directory {result_dir} does not match any border of "
+                f"{predictions_csv.name}; the CLUSTER/ tree and the table disagree."
+            )
+        first_gene, last_gene = borders
+        first_rows = [p for p in predictions if p.first_gene_name == first_gene]
+        last_rows = [p for p in predictions if p.last_gene_name == last_gene]
+        first_promoter = first_rows[0].first_promoter
+        last_promoter = last_rows[0].last_promoter
+        if not 1 <= first_promoter <= last_promoter <= len(promoters):
+            raise ValueError(
+                f"CASSIS promoters {first_promoter}-{last_promoter} of anchor {anchor!r} are "
+                f"outside the {len(promoters)}-row promoter table."
+            )
+        span = promoters[first_promoter - 1 : last_promoter]
+        if span[0].promoter_id != first_rows[0].first_gene or span[-1].promoter_id != last_rows[0].last_gene:
+            raise ValueError(
+                f"CASSIS promoter table does not match {predictions_csv.name}: promoters "
+                f"{first_promoter}/{last_promoter} are {span[0].promoter_id!r}/"
+                f"{span[-1].promoter_id!r}, the table names {first_rows[0].first_gene!r}/"
+                f"{last_rows[0].last_gene!r}. Promoter table and predictions come from "
+                "different runs."
+            )
+        contigs = {p.contig for p in span}
+        if len(contigs) != 1:
+            logger.warning(
+                "CASSIS: skipping cluster %s of anchor %s, it spans contigs %s",
+                result_dir.name,
+                anchor,
+                ", ".join(sorted(contigs)),
+            )
+            continue
+        genes = tuple(dict.fromkeys(gene for promoter in span for gene in promoter.genes))
+        missing = [gene for gene in genes if gene not in annotation]
+        if missing:
+            raise ValueError(
+                f"CASSIS cluster {result_dir.name} names gene(s) absent from the annotation: "
+                f"{', '.join(missing[:5])}"
+            )
+        upstream_motif, downstream_motif = _border_motifs(result_dir)
+        motifs = {m for m in (upstream_motif, downstream_motif) if m}
+        sites, kinds = _binding_sites_for(result_dir, motifs)
+        clusters.append(
+            CassisCluster(
+                anchor=anchor,
+                cluster_name=cluster_name,
+                result_dir=result_dir,
+                first_gene=first_gene,
+                last_gene=last_gene,
+                first_promoter=first_promoter,
+                last_promoter=last_promoter,
+                contig=contigs.pop(),
+                start=min(annotation[g].start for g in genes),
+                end=max(annotation[g].end for g in genes),
+                genes=genes,
+                upstream_border_motif=upstream_motif,
+                downstream_border_motif=downstream_motif,
+                motif_scores={m: scores.get(m) for m in sorted(motifs)},
+                binding_sites=sites,
+                binding_sites_kind=kinds,
+                predictions=tuple(predictions),
+            )
+        )
+    return clusters
+
+
+# ------------------------------------------------------------------------------
+# Parser
+# ------------------------------------------------------------------------------
+
+
+def _load_manifest(tool_dir: Path) -> dict[str, Any]:
+    for candidate in sorted(tool_dir.glob(f"*{CASSIS_MANIFEST_SUFFIX}")):
+        data = safe_read_json(candidate)
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def cassis_method_label(manifest: dict[str, Any]) -> str:
+    """``upstream:cassis@<clone commit>`` (``unknown`` when the manifest lacks the commit)."""
+    version = manifest.get("tool_version") or {}
+    commit = version.get("cassis_commit") if isinstance(version, dict) else None
+    return upstream_method(CASSIS_TOOL, str(commit)[:7] if commit else "unknown")
 
 
 class CASSISParser(BaseParser):
-    """Recognises upstream ``cassis.pl`` prediction tables; parsing lands with T33."""
+    """Reads the clusters ``cassis.pl`` reported under ``results/<sample>/cassis/``."""
 
     tool_name = "CASSIS"
 
@@ -41,7 +520,8 @@ class CASSISParser(BaseParser):
         if not tool_dir.is_dir():
             return False
         return any(
-            entry.is_file() for entry in tool_dir.rglob(f"*{CASSIS_PREDICTIONS_SUFFIX}")
+            entry.is_file()
+            for entry in tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}")
         )
 
     def parse(
@@ -52,4 +532,79 @@ class CASSISParser(BaseParser):
     ) -> list[RawBGC]:
         if not self.can_parse(tool_dir):
             return []
-        raise NotImplementedError(CASSIS_PARSER_NOT_IMPLEMENTED)
+        manifest = _load_manifest(tool_dir)
+        annotation_file = tool_dir / str(manifest.get("annotation_file") or CASSIS_ANNOTATION_FILE)
+        promoter_file = tool_dir / CASSIS_PROMOTER_POSITIONS
+        for required, what in ((annotation_file, "annotation"), (promoter_file, "promoter table")):
+            if not required.is_file():
+                raise ValueError(
+                    f"CASSIS {what} missing: {required}. The parser needs the upstream inputs "
+                    "and PROMOTERS/ table next to the <cluster>/CLUSTER/ trees, as "
+                    "`funsuite cassis` writes them."
+                )
+        annotation = read_cassis_annotation(annotation_file)
+        promoters = read_cassis_promoter_positions(promoter_file)
+        method = cassis_method_label(manifest)
+
+        raw_bgcs: list[RawBGC] = []
+        for predictions_csv in sorted(
+            tool_dir.glob(f"*/{CASSIS_CLUSTER_SUBDIR}/*{CASSIS_PREDICTIONS_SUFFIX}")
+        ):
+            for cluster in read_cassis_anchor_results(predictions_csv, promoters, annotation):
+                raw_bgcs.append(self._to_raw_bgc(cluster, manifest, method, known_scaffolds))
+        return raw_bgcs
+
+    def _to_raw_bgc(
+        self,
+        cluster: CassisCluster,
+        manifest: dict[str, Any],
+        method: str,
+        known_scaffolds: set[str] | None,
+    ) -> RawBGC:
+        in_range = range(cluster.first_promoter, cluster.last_promoter + 1)
+        binding_sites = {
+            motif: [
+                {
+                    "promoter": site.number,
+                    "promoter_id": site.promoter_id,
+                    "binding_sites": site.binding_sites,
+                    ("lowest_p_value" if cluster.binding_sites_kind[motif] == "fimo" else "highest_score"): site.score,
+                }
+                for site in sites
+                if site.number in in_range
+            ]
+            for motif, sites in cluster.binding_sites.items()
+        }
+        metadata: dict[str, Any] = {
+            "anchor": cluster.anchor,
+            "cluster": cluster.cluster_name,
+            "result_dir": cluster.result_dir.name,
+            "first_gene": cluster.first_gene,
+            "last_gene": cluster.last_gene,
+            "first_promoter": cluster.first_promoter,
+            "last_promoter": cluster.last_promoter,
+            "promoter_count": cluster.promoter_count,
+            "upstream_border_motif": cluster.upstream_border_motif,
+            "downstream_border_motif": cluster.downstream_border_motif,
+            "motif_scores": cluster.motif_scores,
+            "motif_score_type": "MEME motif E-value (lower is better)",
+            "binding_sites_per_promoter": binding_sites,
+            "predictions_total": len(cluster.predictions),
+            "predictions": [p.as_dict() for p in cluster.predictions],
+            "parameters": manifest.get("parameters"),
+            "tool_version": manifest.get("tool_version"),
+            "citation": manifest.get("citation"),
+        }
+        return RawBGC(
+            tool_name=self.tool_name,
+            original_id=f"{cluster.cluster_name}:{cluster.result_dir.name}",
+            scaffold=standardize_scaffold_name(cluster.contig, known_scaffolds),
+            start=cluster.start,
+            end=cluster.end,
+            raw_class="",
+            score=None,
+            method=method,
+            core_genes=[cluster.anchor] if cluster.anchor in cluster.genes else [],
+            all_genes=list(cluster.genes),
+            metadata=metadata,
+        )

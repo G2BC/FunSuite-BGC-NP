@@ -58,8 +58,10 @@ tools:
     - "toucan"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" and "smips" are disabled: the upstream cassis.pl / smips.pl are not yet
-    # wrapped (docs/remediation/tasks/T32, T35); listing either fails after pre-flight.
+    # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
+    # reports since T33) is not listed by default because it needs anchor gene IDs
+    # (`cassis.anchors` below). "smips" is disabled: smips.pl is not yet wrapped
+    # (docs/remediation/tasks/T35); listing it fails after pre-flight.
     # "starfish" is disabled: the upstream starfish CLI is not yet wrapped
     # (docs/remediation/tasks/T30); listing it fails after pre-flight.
     - "corefinder"
@@ -121,13 +123,12 @@ icsbgc:
   mem_mb: 8000
   time_min: 120
 
-# cassis and smips are disabled until the upstream Perl tools are wrapped
-# (docs/remediation/tasks/T32, T35). The former gap_length/max_frequency/evalue keys
-# belonged to the removed heuristic engine (the real cassis.pl --gap-length / --frequency
-# options return with T32); only the scheduling keys of the `cassis_mining` and
-# `smips_mining` rules remain.
+# smips is disabled until smips.pl is wrapped (docs/remediation/tasks/T35); only the
+# scheduling keys of the `smips_mining` rule remain.
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
-# once per anchor gene; cluster borders come only from its output (parser pending, T33).
+# once per anchor gene; cluster borders come only from its output, which the consolidation
+# parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
+# `cassis_boundaries` and a `CASSIS` evidence record.
 # cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
 # annotation) in `anchors` and/or `anchors_file` (one ID per line). SMIPS (T35) and the
 # icsbgc PF05141 scan (T36) will supply them later. The cut-offs are the upstream defaults

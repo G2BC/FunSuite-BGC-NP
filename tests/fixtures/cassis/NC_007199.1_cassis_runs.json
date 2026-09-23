@@ -1,0 +1,67 @@
+{
+  "tool": "cassis",
+  "method": "cassis",
+  "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+  "tool_version": {
+    "cassis_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
+    "cassis_commit": "aacb8540849a90a3fb7040a7bbb6677395337319",
+    "perl": "v5.32.1",
+    "meme": "4.12.0",
+    "meme_supported": "4.12.0"
+  },
+  "sample": "NC_007199.1",
+  "input": "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/c0a18b8a-e6a1-4335-a4db-0e81ffc7ea77/scratchpad/chr6/genome/NC_007199.1",
+  "annotation_file": "annotation.tsv",
+  "genome_file": "genome.fasta",
+  "annotation": {
+    "feature_type": "gene",
+    "features": 1277,
+    "contigs": 1,
+    "notes": []
+  },
+  "parameters": {
+    "gap_length": 2,
+    "frequency": 14,
+    "meme_evalue": "1.0e+005",
+    "fimo_pvalue": "0.00006",
+    "num_cpus": 8
+  },
+  "runs": [
+    {
+      "anchor": "AFUA_6G09660",
+      "cluster": "AFUA_6G09660",
+      "command": [
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/08fb5a09-599c-40ef-b0bd-b9f350bc0a47/scratchpad/cassis-perl/bin/perl",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl",
+        "--annotation",
+        "annotation.tsv",
+        "--genome",
+        "genome.fasta",
+        "--dir",
+        ".",
+        "--anchor",
+        "AFUA_6G09660",
+        "--cluster",
+        "AFUA_6G09660",
+        "--prediction",
+        "--meme",
+        "1.0e+005",
+        "--fimo",
+        "0.00006",
+        "--frequency",
+        "14",
+        "--gap-length",
+        "2",
+        "--num-cpus",
+        "8",
+        "--verbose"
+      ],
+      "returncode": 0,
+      "started": "2026-09-23T10:58:40.207026+00:00",
+      "finished": "2026-09-23T11:01:35.922778+00:00",
+      "log": "AFUA_6G09660/cassis.log",
+      "cluster_dir": "AFUA_6G09660",
+      "predictions_csv": "AFUA_6G09660/CLUSTER/AFUA_6G09660_all_predictions.csv"
+    }
+  ]
+}
