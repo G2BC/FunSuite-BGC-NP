@@ -168,14 +168,25 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
 
     // STEP 2 TOOLS
     {
-      name: 'Stachelhaus-NN (tool id: maspr)',
+      name: 'Stachelhaus-NN (tool id: stachelhaus_nn)',
       step: 'Step 2',
       category: 'Structure Prediction',
       methodology: 'Nearest-neighbour Stachelhaus code matching',
       role: 'Assigns NRPS A-domain substrates by exact or minimum-Hamming-distance match of the 10-residue Stachelhaus code against a bundled reference table; method funsuite-heuristic:stachelhaus-nn.',
       status: 'heuristic',
-      statusNote: 'The reference table ships with MASPR; the MASPR deep-learning predictor itself is not wrapped (T37).',
+      statusNote: 'The reference table ships with MASPR; the MASPR predictor itself is wrapped separately (below) and never credited for these values.',
       citation: 'Reference table from MASPR: Adduri et al. (2025) bioRxiv preprint',
+      doi: '10.1101/2025.01.13.632878',
+    },
+    {
+      name: 'MASPR (tool id: maspr)',
+      step: 'Step 2',
+      category: 'Structure Prediction',
+      methodology: 'ESM-2 650M embeddings of the Stachelhaus residues, upstream maspr_server.py',
+      role: 'Predicts NRPS A-domain substrates through the unmodified upstream server (POST /predict per gene) launched from the funsuite-maspr helper environment; method upstream:maspr@<commit>. Upstream returns a ranking, so confidence is always null.',
+      status: 'wrapped',
+      statusNote: 'Engine maspr, or funsuite maspr predictions fed to the ensemble with --maspr-output (T37). x86-64 aden_predict binaries only.',
+      citation: 'Adduri et al. (2025) bioRxiv preprint',
       doi: '10.1101/2025.01.13.632878',
     },
     {
@@ -349,7 +360,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 The <strong className="text-emerald-700 dark:text-emerald-300">Tractability Gate</strong> filters collinear assembly-line enzymes (NRPS, Type I PKS, Hybrids) and RiPP precursor smORFs into deterministic structure generation.
               </p>
               <p>
-                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic; MASPR is not wrapped), feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
+                Specificities harvested from <strong className="text-emerald-700 dark:text-emerald-300">antiSMASH</strong>, completed for unassigned A domains by the <strong className="text-emerald-700 dark:text-emerald-300">Stachelhaus-NN</strong> code matcher (a FunSuite heuristic) or, with the maspr engine, called by the upstream <strong className="text-emerald-700 dark:text-emerald-300">MASPR</strong> server, feed into <strong className="text-emerald-700 dark:text-emerald-300">RAIChU</strong> to synthesize 2D SMILES and vector SVGs, scored by <strong className="text-emerald-700 dark:text-emerald-300">BGC-MAP</strong> cross-modal matching.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">

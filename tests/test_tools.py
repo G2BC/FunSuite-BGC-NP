@@ -761,11 +761,14 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
         assert health["ready"] is True
 
 
-def test_check_tool_health_maspr_requires_valid_reference_table(tmp_path: Path) -> None:
-    """The ``maspr`` id is the Stachelhaus-NN matcher: its only asset is the bundled table."""
+def test_check_tool_health_stachelhaus_nn_requires_valid_reference_table(tmp_path: Path) -> None:
+    """The ``stachelhaus_nn`` id is the FunSuite matcher: its only asset is the bundled table.
+
+    (``maspr`` is the upstream predictor since T37; see tests/test_maspr.py.)
+    """
     from funsuite_bgc_np.setup_tools import STACHELHAUS_REFERENCE_TSV, check_tool_health
 
-    health = check_tool_health("maspr")
+    health = check_tool_health("stachelhaus_nn")
     assert health["ready"] is True
     assert health["assets"] == {"reference_tsv": True}
     assert health["packages"] == {}  # no torch / fair-esm / weights are required
@@ -774,7 +777,7 @@ def test_check_tool_health_maspr_requires_valid_reference_table(tmp_path: Path) 
     row = "\t".join(["x"] * 19) + "\tPhe\tDGWTGAILSK\n"
 
     with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", tmp_path / "missing.tsv"):
-        health = check_tool_health("maspr")
+        health = check_tool_health("stachelhaus_nn")
         assert health["ready"] is False
         assert health["assets"] == {"reference_tsv": False}
         assert "reference table" in health["errors"][0]
@@ -783,14 +786,14 @@ def test_check_tool_health_maspr_requires_valid_reference_table(tmp_path: Path) 
     truncated = tmp_path / "truncated.tsv"
     truncated.write_text(header + row + "PLSAVPILSESERQQ\n", encoding="utf-8")
     with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated):
-        health = check_tool_health("maspr")
+        health = check_tool_health("stachelhaus_nn")
         assert health["ready"] is False
         assert "line 3 has 1 fields; expected 21" in health["errors"][0]
 
     valid = tmp_path / "valid.tsv"
     valid.write_text(header + row, encoding="utf-8")
     with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", valid):
-        assert check_tool_health("maspr")["ready"] is True
+        assert check_tool_health("stachelhaus_nn")["ready"] is True
 
     assert STACHELHAUS_REFERENCE_TSV.name == "adomain_reference_data.tsv"
 
@@ -896,7 +899,7 @@ def test_classyfire_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> No
 def test_pipeline_step_names_are_known_and_checkable() -> None:
     from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, check_tool_health
 
-    for name in ("structure", "classify", "bioactivity", "consolidate", "maspr"):
+    for name in ("structure", "classify", "bioactivity", "consolidate", "maspr", "stachelhaus_nn"):
         assert name in KNOWN_TOOLS
 
     with patch(
@@ -944,11 +947,13 @@ def test_composite_step_health_fails_when_any_component_fails() -> None:
 def test_required_tools_for_step() -> None:
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
-    assert required_tools_for_step(2) == ["maspr", "raichu", "bgc_mac_map"]
-    assert required_tools_for_step(2, engine="maspr") == ["maspr", "bgc_mac_map"]
+    assert required_tools_for_step(2) == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    # MASPR alone: no RAIChU, hence no SMILES for BGC-MAP (T37)
+    assert required_tools_for_step(2, engine="maspr") == ["maspr"]
+    assert required_tools_for_step(2, engine="maspr", skip_raichu=True) == ["maspr"]
     assert required_tools_for_step(2, engine="raichu") == ["raichu", "bgc_mac_map"]
     assert required_tools_for_step(2, engine="antismash", skip_bgc_map=True) == []
-    assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["maspr"]
+    assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
     assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
     assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
     assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
@@ -966,29 +971,38 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
         assert bootstrap_tool("maspr") is True
         mock_maspr.assert_called_once_with(reporter=None)
 
+    with patch("funsuite_bgc_np.setup_tools.bootstrap_stachelhaus_nn") as mock_nn:
+        assert bootstrap_tool("stachelhaus_nn") is True
+        mock_nn.assert_called_once_with(reporter=None)
+
     with patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu:
         assert bootstrap_tool("raichu") is True
         mock_raichu.assert_called_once_with(reporter=None)
 
     with (
         patch("funsuite_bgc_np.setup_tools.bootstrap_maspr") as mock_maspr,
+        patch("funsuite_bgc_np.setup_tools.bootstrap_stachelhaus_nn") as mock_nn,
         patch("funsuite_bgc_np.setup_tools.bootstrap_raichu") as mock_raichu,
         patch("funsuite_bgc_np.bgc_mac_map.bootstrap_bgc_annotation") as mock_mac,
     ):
         assert bootstrap_tool("structure") is True
-        mock_maspr.assert_called_once()
+        mock_nn.assert_called_once()
         mock_raichu.assert_called_once()
         mock_mac.assert_called_once()
+        mock_maspr.assert_not_called()  # the ensemble engine never needs the MASPR server
 
     with pytest.raises(ValueError, match="Cannot bootstrap unknown tool 'no-such-tool'"):
         bootstrap_tool("no-such-tool")
 
 
-def test_bootstrap_maspr_validates_bundled_table_and_downloads_nothing(tmp_path: Path) -> None:
-    from funsuite_bgc_np.setup_tools import STACHELHAUS_REFERENCE_TSV, bootstrap_maspr
+def test_bootstrap_stachelhaus_nn_validates_bundled_table_and_downloads_nothing(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import (
+        STACHELHAUS_REFERENCE_TSV,
+        bootstrap_stachelhaus_nn,
+    )
 
     reporter = MagicMock()
-    assert bootstrap_maspr(reporter=reporter) == STACHELHAUS_REFERENCE_TSV
+    assert bootstrap_stachelhaus_nn(reporter=reporter) == STACHELHAUS_REFERENCE_TSV
     reporter.initialization.assert_called_once()
     assert "891 records" in reporter.initialization.call_args.args[0]
 
@@ -999,7 +1013,7 @@ def test_bootstrap_maspr_validates_bundled_table_and_downloads_nothing(tmp_path:
         patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated),
         pytest.raises(ValueError, match="line 2 has 1 fields; expected 21"),
     ):
-        bootstrap_maspr()
+        bootstrap_stachelhaus_nn()
 
 
 def test_register_step1_tools_records_import_failures() -> None:
@@ -1116,8 +1130,8 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
     ):
         setup_all_tools(check_only=False)
         assert (
-            mock_boot.call_count == 16
-        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map, npclassifier, classyfire, admet_ai
+            mock_boot.call_count == 17
+        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, stachelhaus_nn, maspr, raichu, bgc_mac_map, npclassifier, classyfire, admet_ai
 
 
 def _health(name: str, **overrides: object) -> dict:

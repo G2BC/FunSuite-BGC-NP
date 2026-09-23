@@ -357,10 +357,11 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `interproscan.sh` (on `PATH`, in `FUNSUITE_INTERPROSCAN_DIR` or `--interproscan`; linux-64 only) + `biopython`. `funsuite smips --interproscan-tsv <file>` needs no InterProScan and verifies perl, the clone and the TSV instead |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh`; `meme`/`fimo` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` (`icsbgc.skip_cassis: true`, honoured by the `onstart` gate) needs only the assets and packages and leaves `boundary_method = not_computed` |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
-| `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
+| `stachelhaus_nn` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
+| `maspr` | upstream clone `third_party/maspr/` at the pinned commit, `maspr_model.pt`, the platform `aden_predict` binary, ESM-2 650M in the torch hub cache, and the `funsuite-maspr` helper env (`FUNSUITE_MASPR_ENV`) whose packages are probed there (T37) |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |
 | `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
-| `structure` (Step 2) | `maspr` (Stachelhaus-NN matcher) + `raichu` + `bgc_mac_map` (ensemble engine) |
+| `structure` (Step 2) | `stachelhaus_nn` + `raichu` + `bgc_mac_map` (ensemble engine); `step2.engine: maspr` gates `maspr` alone |
 | `classify` (Step 3) | `bgc_mac_map` |
 | `bioactivity` (Step 4) | `pikachu-chem` package |
 | `consolidate` | `biopython`, `pydantic` packages |

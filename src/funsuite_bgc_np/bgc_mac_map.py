@@ -350,6 +350,22 @@ def _link_or_copy(source: Path, dest: Path) -> None:
         shutil.copyfile(source, dest)
 
 
+def torch_hub_checkpoints_dir() -> Path:
+    """Where fair-esm reads its checkpoints: ``torch.hub.get_dir()/checkpoints``.
+
+    Resolved the way torch resolves it (``$TORCH_HOME``, else ``$XDG_CACHE_HOME/torch``, else
+    ``~/.cache/torch``) and without importing torch, so every FunSuite bootstrapper fills the
+    same cache. Hard-coding ``~/.cache`` here made ``funsuite setup`` download the 2.6 GB ESM-2
+    weights a second time on any host that sets ``TORCH_HOME`` (T37).
+    """
+    raw = os.environ.get("TORCH_HOME")
+    if raw:
+        return Path(raw).expanduser() / "hub" / "checkpoints"
+    cache = os.environ.get("XDG_CACHE_HOME")
+    base = Path(cache).expanduser() if cache else Path.home() / ".cache"
+    return base / "torch" / "hub" / "checkpoints"
+
+
 def bootstrap_bgc_annotation(
     target_dir: Path | None = None,
     reporter: Any = None,
@@ -358,13 +374,13 @@ def bootstrap_bgc_annotation(
     """Clone the upstream code and fetch + md5-verify every asset (``funsuite setup`` only).
 
     The ESM-2 files are downloaded into the torch hub cache (``hub_dir``, default
-    ``~/.cache/torch/hub/checkpoints``, where fair-esm keeps them) and linked into the clone's
+    :func:`torch_hub_checkpoints_dir`, where fair-esm keeps them) and linked into the clone's
     ``data/`` directory, which is where ``predict_new.py`` and the in-process runner read them.
     A file whose md5 does not match the published record is deleted and the setup fails.
     """
     root = target_dir or bgc_annotation_root()
     root.mkdir(parents=True, exist_ok=True)
-    hub_dir = hub_dir or Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
+    hub_dir = hub_dir or torch_hub_checkpoints_dir()
 
     if reporter:
         reporter.initialization("Bootstrapping BGC-MAC and BGC-MAP (code, checkpoints, ESM-2 650M)...")

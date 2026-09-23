@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import types
+import argparse
 import unittest
 import sys
 from unittest import mock
@@ -318,6 +319,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "icsbgc.yaml": set(),
     # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
     "meme.yaml": set(),
+    "maspr.yaml": set(),  # helper env of the upstream MASPR server (T37)
     "mibig_blast.yaml": set(),
     "raichu.yaml": {"ml", "structure", "bgcmac"},
     # T35: perl < 5.24 + the smips.pl modules (Text::Autoformat via smips.post-deploy.sh);
@@ -349,7 +351,9 @@ ROOT_ENV_EXCLUDED = {"raichu", "funbgcex", "tensorflow", "transformers", "admet-
 #: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
 #: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
 #: share an environment with the funsuite package).
-HELPER_ENVS = {"meme.yaml"}
+# Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
+# maspr_server.py runtime, whose numpy/pandas/scikit-learn pins exclude the package (T37).
+HELPER_ENVS = {"meme.yaml", "maspr.yaml"}
 
 
 def _load_pyproject() -> dict:
@@ -746,6 +750,93 @@ class TestContainerSupport(unittest.TestCase):
             {"use_container": True, "containers": {}, "tools": {"step1": ["antismash"]}}
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
+
+
+class TestMasprWrapperWiring(unittest.TestCase):
+    """T37: every flag the adapter and the strategy emit must exist in the funsuite CLI."""
+
+    @staticmethod
+    def _cli_options(command):
+        from funsuite_bgc_np.cli import build_parser
+
+        parser = build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        return {
+            option
+            for action in sub.choices[command]._actions
+            for option in action.option_strings
+        }
+
+    def test_maspr_adapter_command(self):
+        """The adapter shells out to `funsuite maspr` with every config key as a real CLI option."""
+        adapter = ToolAdapterFactory.get_adapter("maspr")
+        self.assertEqual(adapter.name, "maspr")
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            out = adapter.run(
+                Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
+                Path("results/s1/structures"),
+                config={
+                    "k": 4,
+                    "flank": 300,
+                    "maspr_env": "/envs/funsuite-maspr",
+                    "antismash_dir": "results/s1/antismash",
+                    "startup_timeout": 1800,
+                },
+                log_file=Path("logs/s1/maspr.log"),
+            )
+        cmd = captured["cmd"]
+        self.assertEqual(out, Path("results/s1/structures/maspr_predictions.json"))
+        self.assertEqual(cmd[:2], ["funsuite", "maspr"])
+        self.assertEqual(cmd[cmd.index("--k") + 1], "4")
+        self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "300")
+        self.assertEqual(cmd[cmd.index("--maspr-env") + 1], "/envs/funsuite-maspr")
+        self.assertEqual(cmd[cmd.index("--antismash-dir") + 1], "results/s1/antismash")
+        self.assertEqual(cmd[cmd.index("--maspr-startup-timeout") + 1], "1800")
+        options = self._cli_options("maspr")
+        for token in (t for t in cmd if t.startswith("--")):
+            self.assertIn(token, options, f"`funsuite maspr` has no option {token}")
+
+    def test_maspr_structure_strategy_forwards_every_step2_config_key(self):
+        """`step2:` keys reach `funsuite structure --engine maspr` as options it really accepts."""
+        strategy = StrategyFactory.get_structure_strategy("maspr")
+        captured = {}
+        with mock.patch("subprocess.run", side_effect=lambda cmd, **kw: captured.update(cmd=cmd)):
+            strategy.predict(
+                consolidated_json=Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
+                output_json=Path("results/s1/structures/step2_predictions.json"),
+                output_tsv=Path("results/s1/structures/spec.tsv"),
+                config={
+                    "maspr_env": "/envs/funsuite-maspr",
+                    "maspr_k": 6,
+                    "maspr_flank": 400,
+                    "maspr_startup_timeout": 1200,
+                },
+            )
+        cmd = captured["cmd"]
+        self.assertEqual(cmd[:2], ["funsuite", "structure"])
+        self.assertEqual(cmd[cmd.index("--engine") + 1], "maspr")
+        self.assertEqual(cmd[cmd.index("--maspr-env") + 1], "/envs/funsuite-maspr")
+        self.assertEqual(cmd[cmd.index("--maspr-k") + 1], "6")
+        self.assertEqual(cmd[cmd.index("--maspr-flank") + 1], "400")
+        self.assertEqual(cmd[cmd.index("--maspr-startup-timeout") + 1], "1200")
+        options = self._cli_options("structure")
+        for token in (t for t in cmd if t.startswith("--")):
+            self.assertIn(token, options, f"`funsuite structure` has no option {token}")
+
+    def test_config_yaml_step2_keys_match_the_strategy(self):
+        """Every `step2.maspr_*` key in config/config.yaml is one the strategy forwards."""
+        import yaml
+
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        step2 = config["step2"]
+        self.assertEqual(step2["engine"], "ensemble")
+        for key in ("maspr_env", "maspr_k", "maspr_flank", "maspr_startup_timeout"):
+            self.assertIn(key, step2, f"config/config.yaml step2 lacks {key}")
+        self.assertEqual(step2["maspr_k"], 5)
+        self.assertEqual(step2["maspr_flank"], 250)
 
 
 class TestCassisWrapperWiring(unittest.TestCase):

@@ -60,7 +60,7 @@ class JobPipelineReporter(PipelineReporter):
             return "consensus"
         if "bigscape" in n:
             return "bigscape"
-        if "maspr" in n or "raichu" in n or "structure" in n:
+        if "maspr" in n or "stachelhaus" in n or "raichu" in n or "structure" in n:
             return "raichu"
         if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
             return "bgcmac"

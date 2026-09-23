@@ -13,6 +13,7 @@ from .corefinder import CoreFinderAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
+from .maspr import MasprAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .smips import SmipsAdapter
@@ -32,6 +33,7 @@ __all__ = [
     "FbgmAdapter",
     "FunBgcExAdapter",
     "IcsBgcAdapter",
+    "MasprAdapter",
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "StarfishAdapter",

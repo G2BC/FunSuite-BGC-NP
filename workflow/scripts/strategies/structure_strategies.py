@@ -13,7 +13,11 @@ logger = logging.getLogger(__name__)
 
 
 class EnsembleStructureStrategy(StructurePredictionStrategy):
-    """Ensemble structure prediction strategy merging MASPR, RAIChU, and rule-based algorithms."""
+    """Default Step 2: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
+
+    MASPR is not part of the ensemble run itself; its calls enter it through
+    ``funsuite structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy).
+    """
 
     name: str = "ensemble"
 
@@ -87,7 +91,13 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
 
 
 class MasprStructureStrategy(StructurePredictionStrategy):
-    """MASPR deep learning SMILES prediction strategy."""
+    """A-domain substrates from the upstream MASPR server, no RAIChU synthesis (T37).
+
+    Runs ``funsuite structure --engine maspr``: every A domain of every Tier A BGC is sent to
+    the upstream ``maspr_server.py`` (launched with the ``funsuite-maspr`` helper environment
+    named by ``config["maspr_env"]`` / ``$FUNSUITE_MASPR_ENV``); AT domains keep their antiSMASH
+    values. ``config["maspr_k"]``, ``config["maspr_flank"]`` and ``config["maspr_startup_timeout"]`` are forwarded.
+    """
 
     name: str = "maspr"
 
@@ -111,6 +121,15 @@ class MasprStructureStrategy(StructurePredictionStrategy):
             "--engine",
             "maspr",
         ]
+        cfg = config or {}
+        if cfg.get("maspr_env"):
+            cmd += ["--maspr-env", str(cfg["maspr_env"])]
+        if cfg.get("maspr_k") is not None:
+            cmd += ["--maspr-k", str(cfg["maspr_k"])]
+        if cfg.get("maspr_flank") is not None:
+            cmd += ["--maspr-flank", str(cfg["maspr_flank"])]
+        if cfg.get("maspr_startup_timeout") is not None:
+            cmd += ["--maspr-startup-timeout", str(cfg["maspr_startup_timeout"])]
 
         logger.info(f"[MasprStructureStrategy] Executing: {' '.join(cmd)}")
         if log_file:

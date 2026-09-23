@@ -8,8 +8,10 @@ extraction and mapping (antiSMASH harvest + Stachelhaus-NN matcher).
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -24,6 +26,7 @@ from funsuite_bgc_np.consolidation.models import (
     Step2StructureReport,
     ToolEvidence,
 )
+from funsuite_bgc_np.maspr import MASPR_TOOL, MasprPredictionError
 from funsuite_bgc_np.step2_structure_predictor import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
@@ -37,6 +40,7 @@ from funsuite_bgc_np.step2_structure_predictor import (
     SUBSTRATE_SOURCE_UNMAPPED,
     AntiSmashHarvester,
     BaseTierATool,
+    MasprRunner,
     RaichuRunner,
     StachelhausNearestNeighbour,
     StachelhausNnRunner,
@@ -45,6 +49,7 @@ from funsuite_bgc_np.step2_structure_predictor import (
     load_stachelhaus_reference,
     locate_antismash_region,
     order_domain_features,
+    predict_sample_with_maspr,
 )
 
 ANTISMASH_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "antismash"
@@ -808,14 +813,40 @@ class TestSpecificityAttribution:
         assert out.tool == STACHELHAUS_NN_TOOL
         assert out.method == STACHELHAUS_NN_METHOD == "funsuite-heuristic:stachelhaus-nn"
 
-    def test_engine_maspr_uses_only_the_matcher(self, mock_nrps_bgc):
+    def test_engine_maspr_leaves_a_domains_to_the_maspr_runner(self, mock_nrps_bgc):
+        """With --engine maspr neither antiSMASH's call nor the matcher fills an A domain (T37)."""
         dom = self._domain(
             predicted_substrate="Leu", confidence=0.85, signature_code="DGWTGAILSK",
             tool="antiSMASH_NRPSPredictor", metadata={"consensus": "Leu"},
         )
-        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], engine="maspr")
-        assert out.predicted_substrate == "Phe"
-        assert out.tool == STACHELHAUS_NN_TOOL
+        at_dom = self._domain(
+            domain_id="LOCUS_2_AT1", locus_tag="LOCUS_2", domain_type="AT",
+            predicted_substrate="Malonyl-CoA", confidence=0.7, tool="antiSMASH_PKSPredictor",
+            metadata={"consensus": "Malonyl-CoA"},
+        )
+        a_out, at_out = StachelhausNnRunner().predict(mock_nrps_bgc, [dom, at_dom], engine="maspr")
+        assert a_out.predicted_substrate is None and a_out.confidence is None
+        assert a_out.method == METHOD_NOT_COMPUTED
+        assert a_out.signature_code == "DGWTGAILSK"  # the code is kept for the record
+        assert at_out.predicted_substrate == "Malonyl-CoA"  # AT domains keep antiSMASH's value
+        assert at_out.tool == "antiSMASH_PKSPredictor"
+
+    def test_external_file_method_label_is_carried_and_validated(self, tmp_path, mock_nrps_bgc):
+        """A `funsuite maspr` JSON row keeps `upstream:maspr@<commit>`; garbage is rejected."""
+        dom = self._domain()
+        good = tmp_path / "maspr.json"
+        good.write_text(json.dumps({"predictions": [
+            {"domain_id": "LOCUS_1_A1", "substrate": "Orn", "confidence": None,
+             "tool": MASPR_TOOL, "method": "upstream:maspr@abc123"}
+        ]}), encoding="utf-8")
+        (out,) = StachelhausNnRunner().predict(mock_nrps_bgc, [dom], precomputed_file=good)
+        assert (out.predicted_substrate, out.confidence) == ("Orn", None)
+        assert out.tool == MASPR_TOOL and out.method == "upstream:maspr@abc123"
+
+        bad = tmp_path / "bad.tsv"
+        bad.write_text("domain_id\tsubstrate\tmethod\nLOCUS_1_A1\tOrn\tgarbage\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="invalid method label"):
+            StachelhausNnRunner().predict(mock_nrps_bgc, [dom], precomputed_file=bad)
 
     def test_domains_without_any_call_are_null_and_not_computed(self, mock_nrps_bgc):
         a_dom = self._domain()  # no code, no antiSMASH call
@@ -1562,3 +1593,490 @@ class TestReviewFollowUps:
         assert any(t.startswith("RAIChU") for t in with_raichu.metadata["tools"])
         assert not any(t.startswith("RAIChU") for t in without.metadata["tools"])
 
+
+
+# ==============================================================================
+# MASPR RUNNER (upstream server, HTTP mocked; T37)
+# ==============================================================================
+
+MASPR_SMILES = {"Val": "CC(C)C(C(=O)O)N", "Leu": "CC(C)CC(C(=O)O)N", "Orn": "C(CC(C(=O)O)N)CN", "Phe": "C1=CC=C(C=C1)CC(C(=O)O)N"}
+
+
+class FakeMasprClient:
+    """Answers like maspr_server.py: one ranked list per A-domain, or HTTP 500 with a detail."""
+
+    def __init__(self, answers: dict[str, list[list[str]] | str]) -> None:
+        self.answers = answers
+        self.calls: list[tuple[str, int]] = []
+        self.timeout = 0.0
+
+    def predict(self, sequence: str, k: int = 5) -> list[list[str]]:
+        self.calls.append((sequence, k))
+        answer = self.answers.get(sequence, "MASPR server HTTP 500: No A-domains found in the input sequence.")
+        if isinstance(answer, str):
+            raise MasprPredictionError(answer)
+        return [row[:k] for row in answer]
+
+
+def _maspr_runner(answers: dict, tmp_path: Path, k: int = 3) -> tuple[MasprRunner, FakeMasprClient]:
+    client = FakeMasprClient(answers)
+    return MasprRunner(k=k, root=tmp_path, client=client, smiles_table=MASPR_SMILES), client
+
+
+def _maspr_a_domain(domain_id: str, locus_tag: str, sequence: str | None = None, **overrides: Any) -> ADomainFeature:
+    base: dict[str, Any] = {
+        "domain_id": domain_id, "locus_tag": locus_tag, "domain_type": "A", "start": 1, "end": 300,
+        "strand": 1, "sequence": sequence, "tool": STACHELHAUS_NN_TOOL, "method": METHOD_NOT_COMPUTED,
+    }
+    base.update(overrides)
+    return ADomainFeature(**base)
+
+
+class TestMasprRunner:
+    """Every substrate labelled MASPR comes from the (mocked) upstream server; nothing is invented."""
+
+    def test_gene_level_query_is_aligned_by_position(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner(
+            {gene1: [["Val", "Leu", "Orn", "Phe"]], gene2: [["Leu", "Val", "Orn", "Phe"]]}, tmp_path
+        )
+        domains = StachelhausNnRunner().extract_features(mock_nrps_bgc)
+        out = runner.predict(mock_nrps_bgc, domains)
+
+        assert [(d.predicted_substrate, d.tool, d.confidence) for d in out] == [
+            ("Val", MASPR_TOOL, None), ("Leu", MASPR_TOOL, None)
+        ]
+        assert client.calls == [(gene1, 3), (gene2, 3)]  # one request per gene, k forwarded
+        assert out[0].method == runner.method_label == f"upstream:maspr@{runner.version}"
+        assert out[0].alternative_substrates == [
+            {"substrate": "Leu", "confidence": None, "rank": 2},
+            {"substrate": "Orn", "confidence": None, "rank": 3},
+        ]
+        assert out[0].metadata["maspr_ranking"] == ["Val", "Leu", "Orn"]
+        assert out[0].metadata["maspr_smiles"] == MASPR_SMILES["Val"]
+        assert out[0].metadata["maspr_query"] == "gene" and out[0].metadata["maspr_k"] == 3
+        assert runner.warnings == []
+
+    def test_count_mismatch_retries_each_domain_on_a_protein_window(self, mock_mobilome, tmp_path: Path):
+        """antiSMASH's feature is too short for aden_predict, so the retry extends it by `flank`."""
+        sub1, sub2 = "A" * 400, "C" * 400
+        translation = "M" + sub1 + "K" * 300 + sub2 + "W" * 300
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_M", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True,
+                               annotations={"translation": translation})],
+        )
+        win1 = translation[1 : 1 + 400 + 250]
+        win2 = translation[701 : 701 + 400 + 250]
+        runner, client = _maspr_runner(
+            {translation: [["Val"]], win1: [["Leu", "Val"]], win2: [["Orn", "Val"]]}, tmp_path, k=2
+        )
+        d1, d2 = _maspr_a_domain("G1_A1", "G1", sub1), _maspr_a_domain("G1_A2", "G1", sub2)
+        out = runner.predict(bgc, [d1, d2])
+        # MASPR found 1 A-domain in the gene but Step 2 isolated 2 -> each domain is retried on
+        # its own window of the SAME protein (the bare 400 aa feature is what upstream rejects).
+        assert [d.predicted_substrate for d in out] == ["Leu", "Orn"]
+        assert {d.metadata["maspr_query"] for d in out} == {"window"}
+        assert {d.metadata["maspr_flank"] for d in out} == {250}
+        assert client.calls == [(translation, 2), (win1, 2), (win2, 2)]
+        assert len(win1) == 650 and win1.startswith(sub1)  # feature + 250 residues of context
+
+    def test_window_flank_is_configurable_and_clipped_at_the_protein_end(self, mock_mobilome, tmp_path: Path):
+        sub = "A" * 100
+        translation = "M" + sub + "K" * 40
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_F", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=500, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=500, strand=1, is_core=True,
+                               annotations={"translation": translation})],
+        )
+        # flank 25 -> window is feature + 25; the gene query returns 2 while Step 2 isolated 1
+        runner, client = _maspr_runner({translation: [["Val"], ["Leu"]], translation[1:126]: [["Orn"]]}, tmp_path, k=1)
+        runner.flank = 25
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert out.predicted_substrate == "Orn" and out.metadata["maspr_flank"] == 25
+        assert client.calls[-1][0] == translation[1:126]  # feature + 25 residues, nothing more
+        # flank larger than the remaining protein is clipped, never an IndexError
+        runner2, client2 = _maspr_runner({translation: [["Val"], ["Leu"]], translation[1:]: [["Gly"]]}, tmp_path, k=1)
+        runner2.flank = 10_000
+        (out2,) = runner2.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert out2.predicted_substrate == "Gly"
+        assert client2.calls[-1][0] == translation[1:]
+
+    def test_protein_comes_from_the_antismash_genbank_when_the_record_has_none(
+        self, mock_mobilome, tmp_path: Path
+    ):
+        """A consolidated gene without a translation still reaches MASPR through the harvested CDS."""
+        sub = "A" * 400
+        protein = "M" + sub + "K" * 300
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_P", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=3000, strand=1, is_core=True)],
+        )
+        runner, client = _maspr_runner({protein: [["Val", "Leu"]]}, tmp_path, k=2)
+        harvest = {"G1": [{"domain_type": "A", "domain_id": "G1_A1", "protein": protein}]}
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=harvest)
+        assert out.predicted_substrate == "Val" and out.metadata["maspr_query"] == "gene"
+        assert client.calls == [(protein, 2)]
+        # the protein is read from the harvest, never copied onto the record it would bloat
+        assert "protein" not in out.metadata
+
+    def test_uncallable_domains_stay_null_with_the_reason(self, mock_mobilome, tmp_path: Path):
+        translation = "M" + "A" * 400
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_U", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=3000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[
+                GeneFeature(locus_tag="NOSEQ", start=1, end=1000, strand=1, is_core=True),
+                GeneFeature(locus_tag="ERR", start=1001, end=2000, strand=1, is_core=True,
+                            annotations={"translation": "NONE"}),
+                GeneFeature(locus_tag="TWO", start=2001, end=3000, strand=1, is_core=True,
+                            annotations={"translation": translation}),
+            ],
+        )
+        runner, _client = _maspr_runner({translation: [["Val"], ["Leu"]]}, tmp_path)
+        out = runner.predict(bgc, [
+            _maspr_a_domain("NOSEQ_A1", "NOSEQ"),                 # nothing to send
+            _maspr_a_domain("ERR_A1", "ERR", "NONE"),             # server: no A-domain found
+            _maspr_a_domain("TWO_A1", "TWO", translation),        # 2 found, 1 isolated, no distinct slice
+        ])
+        assert all(d.predicted_substrate is None and d.method == METHOD_NOT_COMPUTED for d in out)
+        assert all(d.tool == STACHELHAUS_NN_TOOL for d in out)  # never credited to MASPR
+        notes = {d.domain_id: d.metadata["maspr_note"] for d in out}
+        assert notes["NOSEQ_A1"] == "no protein sequence for NOSEQ"
+        assert "No A-domains found" in notes["ERR_A1"]
+        assert "found 2 A-domain(s) in TWO, Step 2 isolated 1" in notes["TWO_A1"]
+        assert "no sequence to retry with" in notes["TWO_A1"]
+        assert [w["domain_id"] for w in runner.warnings] == ["NOSEQ_A1", "ERR_A1", "TWO_A1"]
+
+    def test_at_domains_and_empty_input_are_untouched(self, mock_nrps_bgc, tmp_path: Path):
+        runner, client = _maspr_runner({}, tmp_path)
+        at = _maspr_a_domain("X_AT1", "X", domain_type="AT", predicted_substrate="Malonyl-CoA", tool="antiSMASH_PKSPredictor")
+        assert runner.predict(mock_nrps_bgc, [at]) == [at]
+        assert runner.predict(mock_nrps_bgc, []) == []
+        assert client.calls == []
+        assert runner.extract_features(mock_nrps_bgc) == []
+        assert runner.name == MASPR_TOOL
+
+    def test_a_label_outside_the_upstream_table_is_kept_but_flagged(self, mock_nrps_bgc, tmp_path: Path):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        runner, _ = _maspr_runner({gene1: [["Dhpg"]]}, tmp_path)
+        (out,) = runner.predict(mock_nrps_bgc, [_maspr_a_domain("NRPS_GENE_1_A1", "NRPS_GENE_1")])
+        assert out.predicted_substrate == "Dhpg" and out.metadata["maspr_smiles"] is None
+        assert "substrate_smiles.py" in runner.warnings[0]["message"]
+
+    def test_k_must_be_positive_and_close_is_safe_for_an_injected_client(self, tmp_path: Path):
+        with pytest.raises(ValueError, match="k must be >= 1"):
+            MasprRunner(k=0, root=tmp_path, client=FakeMasprClient({}))
+        with pytest.raises(ValueError, match="flank must be >= 0"):
+            MasprRunner(flank=-1, root=tmp_path, client=FakeMasprClient({}))
+        runner, client = _maspr_runner({}, tmp_path)
+        runner.close()
+        assert runner.client() is client  # an injected client is never replaced by a server
+
+    def test_process_sample_engine_maspr_end_to_end(self, tmp_path: Path, mock_nrps_bgc, mock_terpene_bgc):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, _ = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Phe", "Leu"]]}, tmp_path)
+        report_in = ConsolidatedSampleReport(
+            sample_id="S_MASPR", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc, mock_terpene_bgc]
+        )
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        out_file = tmp_path / "structures" / "step2_predictions.json"
+
+        predictor = Step2StructurePredictor(maspr=runner)
+        report = predictor.process_sample(
+            input_path=in_file, output_path=out_file, engine="maspr", skip_raichu=True, skip_bgc_map=True
+        )
+        nrps = next(p for p in report.predictions if p.bgc_id == "BGC_001_scaffold_1")
+        assert nrps.predicted_monomer_sequence == ["Val", "Phe"]
+        assert {d.tool for d in nrps.a_domains} == {MASPR_TOOL}
+        assert {d.method for d in nrps.a_domains} == {runner.method_label}
+        assert {d.confidence for d in nrps.a_domains} == {None}
+        assert nrps.predicted_structure_smiles is None  # no RAIChU with --engine maspr
+        assert nrps.metadata["tools_executed"] == [STACHELHAUS_NN_TOOL, MASPR_TOOL]
+        assert f"{MASPR_TOOL} ({runner.version})" in report.metadata["tools"]
+        assert not any(t.startswith("RAIChU") for t in report.metadata["tools"])
+        assert report.metadata["maspr"] == {"k": 3, "flank": 250, "commit": runner.version, "warnings": []}
+        # BGC-MAP scores a RAIChU SMILES; this engine makes none and does not gate it, so the
+        # report must not name it as the method that ran.
+        assert report.metadata["bgc_map_method"] == METHOD_NOT_COMPUTED
+        assert report.metadata["bgc_map_skipped"] is True
+        tsv = (tmp_path / "structures" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8")
+        assert tsv.count(f"upstream:maspr@{runner.version}") == 2
+        assert json.loads(out_file.read_text(encoding="utf-8"))["metadata"]["engine"] == "maspr"
+
+    def test_external_predictions_are_not_re_queried_or_overwritten(self, mock_nrps_bgc, tmp_path: Path):
+        """--maspr-output is applied first under every engine, including `maspr` itself."""
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner({gene2: [["Leu", "Val"]]}, tmp_path, k=2)
+        supplied = _maspr_a_domain(
+            "NRPS_GENE_1_A1", "NRPS_GENE_1", predicted_substrate="Orn", confidence=0.9,
+            tool="external_predictions", method=None,
+        )
+        uncalled = _maspr_a_domain("NRPS_GENE_2_A1", "NRPS_GENE_2")
+        out = runner.predict(mock_nrps_bgc, [supplied, uncalled])
+        assert (out[0].predicted_substrate, out[0].tool, out[0].confidence) == ("Orn", "external_predictions", 0.9)
+        assert out[1].predicted_substrate == "Leu" and out[1].tool == MASPR_TOOL
+        assert [c[0] for c in client.calls] == [gene2]  # the supplied domain's gene is never queried
+
+    def test_a_retry_that_returns_several_a_domains_is_refused(self, mock_mobilome, tmp_path: Path):
+        """A window that upstream splits into several A-domains cannot be attributed; nothing is guessed."""
+        sub = "A" * 100
+        protein = "M" + sub + "K" * 300
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_MULTI", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
+                               annotations={"translation": protein})],
+        )
+        window = protein[1 : 1 + 100 + 250]
+        runner, _ = _maspr_runner({protein: [["Val"], ["Leu"]], window: [["Val"], ["Leu"]]}, tmp_path, k=1)
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
+        assert "found 2 A-domain(s) in the window sequence" in out.metadata["maspr_note"]
+        assert "expected exactly 1" in out.metadata["maspr_note"]
+
+    def test_a_retry_rejected_by_the_server_keeps_upstreams_reason(self, mock_mobilome, tmp_path: Path):
+        """The commonest real uncalled path: the gene answer did not match and the retry is refused."""
+        sub = "A" * 100
+        protein = "M" + sub + "K" * 300
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_REJ", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True,
+                               annotations={"translation": protein})],
+        )
+        # the gene answers 2 while Step 2 isolated 1, and the window query is refused
+        runner, _ = _maspr_runner({protein: [["Val"], ["Leu"]]}, tmp_path, k=1)
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
+        assert "No A-domains found" in out.metadata["maspr_note"]
+        assert runner.warnings[0]["domain_id"] == "G1_A1"
+
+    def test_without_any_protein_the_bare_antismash_feature_is_sent(self, mock_mobilome, tmp_path: Path):
+        """Third query mode: no consolidated translation and no harvest, so only the feature exists."""
+        sub = "A" * 120
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_BARE", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
+        )
+        runner, client = _maspr_runner({sub: [["Orn", "Val"]]}, tmp_path, k=2)
+        (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)])
+        assert out.predicted_substrate == "Orn"
+        assert out.metadata["maspr_query"] == "domain" and out.metadata["maspr_flank"] is None
+        assert client.calls == [(sub, 2)]  # the feature itself, no protein to widen it with
+
+    def test_the_runner_starts_and_stops_a_real_server_process(self, mock_nrps_bgc, tmp_path: Path):
+        """The lifecycle the production path uses: no injected client, a server is launched."""
+        started: dict[str, object] = {}
+
+        class FakeServer:
+            def __init__(self, **kwargs):
+                started.update(kwargs)
+                self.stopped = False
+
+            def start(self):
+                return FakeMasprClient({mock_nrps_bgc.genes[0].annotations["translation"]: [["Val"]],
+                                        mock_nrps_bgc.genes[1].annotations["translation"]: [["Leu"]]})
+
+            def stop(self):
+                self.stopped = True
+
+        import funsuite_bgc_np.step2_structure_predictor as step2_mod
+
+        with patch.object(step2_mod, "MasprServer", FakeServer):
+            runner = MasprRunner(
+                k=1, root=tmp_path, env="/envs/maspr", startup_timeout=42.0, smiles_table=MASPR_SMILES
+            )
+            out = runner.predict(mock_nrps_bgc, StachelhausNnRunner().extract_features(mock_nrps_bgc))
+            assert [d.predicted_substrate for d in out] == ["Val", "Leu"]
+            assert started["startup_timeout"] == 42.0 and started["root"] == tmp_path
+            server = runner._server
+            assert server is not None and server.stopped is False
+            runner.close()
+            assert server.stopped is True and runner._server is None
+
+    def test_a_gene_shared_by_overlapping_bgcs_is_queried_once(self, tmp_path: Path, mock_nrps_bgc, mock_mobilome):
+        """Consolidated BGCs overlap; the driver must not re-query or duplicate a shared gene."""
+        overlapping = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_001_copy"})
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner({gene1: [["Val"]], gene2: [["Leu"]]}, tmp_path, k=1)
+        report_in = ConsolidatedSampleReport(
+            sample_id="S_DUP", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc, overlapping]
+        )
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        result = predict_sample_with_maspr(in_file, runner=runner)
+        ids = [r["domain_id"] for r in result["predictions"]]
+        assert ids == sorted(set(ids)) == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
+        assert [c[0] for c in client.calls] == [gene1, gene2]  # two genes, two queries, not four
+
+    def test_engine_maspr_never_reaches_raichu_through_the_ripp_branch(self, tmp_path: Path, mock_mobilome, monkeypatch):
+        """--engine maspr gates only `maspr`, so no code path may call RAIChU (pre-flight contract)."""
+        import funsuite_bgc_np.step2_structure_predictor as step2_mod
+
+        ripp = ConsolidatedBGC(
+            consolidated_id="BGC_RIPP", scaffold="s", consensus_class="RiPP", consensus_tier="High",
+            max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
+            genes=[GeneFeature(locus_tag="RIPP_1", start=1, end=2000, strand=1, is_core=True)],
+        )
+        gbk = tmp_path / "region.gbk"
+        gbk.write_text("LOCUS dummy\n//\n", encoding="utf-8")
+        monkeypatch.setattr(step2_mod.Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda *a, **k: gbk))
+        monkeypatch.setattr(step2_mod, "_require_raichu", lambda: (_ for _ in ()).throw(AssertionError("RAIChU must not run")))
+
+        runner, _ = _maspr_runner({}, tmp_path)
+        pred = Step2StructurePredictor(maspr=runner).predict_bgc(ripp, engine="maspr", skip_bgc_map=True)
+        assert pred.status == TractabilityGate.STATUS_RIPP
+        assert pred.predicted_structure_smiles is None  # nothing invented, nothing crashed
+        assert pred.method is None
+
+    def test_ensemble_never_starts_maspr(self, tmp_path: Path, mock_nrps_bgc):
+        report_in = ConsolidatedSampleReport(sample_id="S", created_at="2026-09-23T00:00:00Z", bgcs=[mock_nrps_bgc])
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        predictor = Step2StructurePredictor()
+        with patch.object(MasprRunner, "client", side_effect=AssertionError("MASPR must not run")):
+            report = predictor.process_sample(
+                input_path=in_file, output_path=tmp_path / "out.json", engine="ensemble",
+                skip_raichu=True, skip_bgc_map=True, skip_ripp=True,
+            )
+        assert report.metadata["maspr"] is None
+        assert MASPR_TOOL not in report.predictions[0].metadata["tools_executed"]
+
+    def test_standalone_driver_writes_the_external_predictions_format(
+        self, tmp_path: Path, mock_nrps_bgc, mock_hybrid_bgc, mock_terpene_bgc
+    ):
+        gene1 = mock_nrps_bgc.genes[0].annotations["translation"]
+        gene2 = mock_nrps_bgc.genes[1].annotations["translation"]
+        runner, client = _maspr_runner({gene1: [["Val", "Leu"]], gene2: [["Leu", "Val"]]}, tmp_path)
+        report_in = ConsolidatedSampleReport(
+            sample_id="S_DRV", created_at="2026-09-23T00:00:00Z",
+            bgcs=[mock_nrps_bgc, mock_hybrid_bgc, mock_terpene_bgc],
+        )
+        sample = tmp_path / "sample" / "consolidated"
+        sample.mkdir(parents=True)
+        in_file = sample / "fungi_bgc_consolidated.json"
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        out_json = tmp_path / "sample" / "structures" / "maspr_predictions.json"
+
+        result = predict_sample_with_maspr(in_file, out_json, runner=runner)
+        assert result["tool"] == MASPR_TOOL and result["method"] == runner.method_label
+        assert result["upstream"]["commit"] == runner.version and result["k"] == 3
+        assert result["flank"] == runner.flank
+        assert [r["domain_id"] for r in result["predictions"]] == ["NRPS_GENE_1_A1", "NRPS_GENE_2_A1"]
+        assert result["predictions"][0]["substrate"] == "Val" and result["predictions"][0]["confidence"] is None
+        assert result["predictions"][0]["smiles"] == MASPR_SMILES["Val"]
+        assert result["predictions"][0]["method"] == runner.method_label
+        # the hybrid A domain has no translation: uncalled, kept out of `predictions`
+        assert [u["domain_id"] for u in result["uncalled"]] == ["HYB_GENE_1_A1"]
+        assert result["uncalled"][0]["note"] == "no protein sequence for HYB_GENE_1"
+        assert len(client.calls) == 2  # the terpene BGC is bypassed and never queried
+        saved = json.loads(out_json.read_text(encoding="utf-8"))
+        assert saved["predictions"] == result["predictions"]
+
+        # ...and the JSON feeds an ensemble run through --maspr-output with its provenance intact
+        # (including MASPR's own ranking and SMILES, which the round-trip must not drop)
+        pred = Step2StructurePredictor().predict_bgc(
+            mock_nrps_bgc, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
+        )
+        assert [(d.predicted_substrate, d.tool, d.method) for d in pred.a_domains] == [
+            ("Val", MASPR_TOOL, runner.method_label), ("Leu", MASPR_TOOL, runner.method_label)
+        ]
+        assert pred.a_domains[0].metadata["maspr_ranking"] == ["Val", "Leu"]
+        assert pred.a_domains[0].metadata["smiles"] == MASPR_SMILES["Val"]  # the file's column name
+        assert pred.a_domains[0].metadata["maspr_query"] == "gene"
+        hyb = Step2StructurePredictor().predict_bgc(
+            mock_hybrid_bgc, maspr_file=out_json, engine="ensemble", skip_raichu=True, skip_bgc_map=True
+        )
+        a_dom = next(d for d in hyb.a_domains if d.domain_type == "A")
+        assert a_dom.tool != MASPR_TOOL  # an uncalled domain is left to the other producers
+
+
+class TestMasprCli:
+    def test_structure_flags_and_maspr_commands_parse(self):
+        parser = build_parser()
+        args = parser.parse_args(["structure", "results/s", "--engine", "maspr", "--maspr-env", "/envs/m", "--maspr-k", "7", "--maspr-flank", "300"])
+        assert (args.engine, args.maspr_env, args.maspr_k, args.maspr_flank) == ("maspr", "/envs/m", 7, 300)
+        assert args.maspr_startup_timeout == 900.0
+        assert parser.parse_args(["structure", "results/s"]).maspr_flank == 250
+        args = parser.parse_args(["maspr", "results/s", "-o", "out.json", "--k", "4", "--maspr-env", "/envs/m"])
+        assert (args.command, args.output_path, args.k, args.maspr_env) == ("maspr", "out.json", 4, "/envs/m")
+        assert parser.parse_args(["bootstrap-maspr"]).command == "bootstrap-maspr"
+
+    def test_funsuite_maspr_preflights_then_forwards_every_flag(self, tmp_path: Path, monkeypatch):
+        """The command's own dispatch: the gate runs first, then the flags reach the driver."""
+        sample = tmp_path / "s" / "consolidated"
+        sample.mkdir(parents=True)
+        (sample / "fungi_bgc_consolidated.json").write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="2026-09-23T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        order: list[str] = []
+        captured: dict[str, Any] = {}
+
+        def fake_gate(tool, **kwargs):
+            order.append(f"gate:{tool}")
+            assert kwargs.get("auto_download") is False  # nothing is installed at run time
+
+        def fake_driver(**kwargs):
+            order.append("driver")
+            captured.update(kwargs)
+            return {"predictions": [], "uncalled": [], "warnings": [], "method": "upstream:maspr@abc"}
+
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", fake_gate)
+        monkeypatch.setattr("funsuite_bgc_np.cli.predict_sample_with_maspr", fake_driver)
+        out = tmp_path / "out.json"
+        rc = main([
+            "maspr", str(tmp_path / "s"), "-o", str(out), "--k", "4", "--maspr-flank", "300",
+            "--maspr-env", str(tmp_path / "env"), "--maspr-startup-timeout", "120",
+            "--antismash-dir", str(tmp_path / "as"), "--log-dir", str(tmp_path / "logs"),
+        ])
+        assert rc == 0
+        assert order == ["gate:maspr", "driver"]  # pre-flight before any work
+        assert (captured["k"], captured["flank"], captured["startup_timeout"]) == (4, 300, 120.0)
+        assert captured["output_path"] == out
+        assert Path(captured["antismash_dir"]) == tmp_path / "as"
+        # --maspr-env is exported so the health gate and the runner resolve the same environment
+        assert os.environ["FUNSUITE_MASPR_ENV"] == str(tmp_path / "env")
+
+    def test_funsuite_maspr_defaults_its_output_into_the_sample(self, tmp_path: Path, monkeypatch):
+        sample = tmp_path / "s" / "consolidated"
+        sample.mkdir(parents=True)
+        (sample / "fungi_bgc_consolidated.json").write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="2026-09-23T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        captured: dict[str, Any] = {}
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
+        monkeypatch.setattr(
+            "funsuite_bgc_np.cli.predict_sample_with_maspr",
+            lambda **kw: captured.update(kw) or {"predictions": [], "uncalled": [], "warnings": [], "method": "m"},
+        )
+        main(["maspr", str(tmp_path / "s"), "--log-dir", str(tmp_path / "logs")])
+        assert captured["output_path"] == tmp_path / "s" / "structures" / "maspr_predictions.json"
+        assert captured["k"] == 5 and captured["flank"] == 250  # upstream defaults
+
+    def test_structure_engine_maspr_preflights_only_maspr(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """The gate names the helper env; nothing is downloaded and no server is started."""
+        sample = tmp_path / "s" / "consolidated"
+        sample.mkdir(parents=True)
+        (sample / "fungi_bgc_consolidated.json").write_text(
+            ConsolidatedSampleReport(sample_id="s", created_at="2026-09-23T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        monkeypatch.delenv("FUNSUITE_MASPR_ENV", raising=False)
+        monkeypatch.setenv("FUNSUITE_MASPR_DIR", str(tmp_path / "no-clone"))
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready", side_effect=RuntimeError("Tool 'maspr' failed pre-flight")) as gate,
+            pytest.raises(RuntimeError, match="maspr"),
+        ):
+            main(["structure", str(tmp_path / "s"), "--engine", "maspr", "--log-dir", str(tmp_path / "logs")])
+        assert [c.args[0] for c in gate.call_args_list] == ["maspr"]

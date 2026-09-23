@@ -69,6 +69,7 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
         "corefinder",
     ],
     2: [
+        "stachelhaus_nn",
         "maspr",
     ],
     3: [

@@ -21,5 +21,8 @@ rule step2_structure_prediction:
         engine=lambda wildcards: config.get(
             "step2_engine", config.get("step2", {}).get("engine", "ensemble")
         ),
+        # `maspr_env` / `maspr_k` / `maspr_startup_timeout` reach `funsuite structure` as
+        # --maspr-env / --maspr-k / --maspr-startup-timeout when the engine is "maspr" (T37).
+        step2_config=config.get("step2", {}),
     script:
         "../scripts/run_structure_prediction.py"

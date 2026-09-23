@@ -59,6 +59,7 @@ from .corefinder import (
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
+from .maspr import MASPR_DEFAULT_FLANK, MASPR_DEFAULT_K, MASPR_ENV_VAR, bootstrap_maspr
 from .mining import discover_bgcs, prepare_antismash
 from .npclassifier import (
     DEFAULT_ENDPOINT as NPCLASSIFIER_DEFAULT_ENDPOINT,
@@ -79,7 +80,11 @@ from .setup_tools import (
     setup_all_tools,
 )
 from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
-from .step2_structure_predictor import Step2StructurePredictor
+from .step2_structure_predictor import (
+    MasprRunner,
+    Step2StructurePredictor,
+    predict_sample_with_maspr,
+)
 from .step3_chemical_classifier import Step3ChemicalClassifier
 from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
 from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
@@ -1222,7 +1227,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--engine",
         choices=["ensemble", "maspr", "antismash", "raichu"],
         default="ensemble",
-        help="Prediction engine: 'ensemble' (antiSMASH values, else Stachelhaus-NN code matching, plus RAIChU [default]), 'maspr' (Stachelhaus-NN code matching only; id kept for the config contract), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
+        help="Prediction engine: 'ensemble' (antiSMASH values, else Stachelhaus-NN code matching, plus RAIChU [default]), 'maspr' (A-domain substrates from the upstream MASPR server launched in the funsuite-maspr helper env; AT domains from antiSMASH; no RAIChU), 'antismash' (antiSMASH NRPS/PKS predictors), or 'raichu' (RAIChU enzymatic synthesis).",
     )
     structure_parser.add_argument(
         "--antismash-dir",
@@ -1254,12 +1259,106 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip fungal RiPP precursor hunting and chemical structure prediction.",
     )
+    flank_help_text = (
+        "Residues appended after an antiSMASH AMP-binding feature when a domain is retried on "
+        f"its own window of the parent protein (default {MASPR_DEFAULT_FLANK}). aden_predict "
+        "aligns only a complete adenylation domain (~550 aa), which antiSMASH's ~300-400 aa "
+        "feature is too short to be."
+    )
+    structure_parser.add_argument(
+        "--maspr-env",
+        dest="maspr_env",
+        default=None,
+        help=f"MASPR helper environment (prefix or bin/ of conda env 'funsuite-maspr', workflow/envs/maspr.yaml) whose interpreter runs the upstream maspr_server.py for --engine maspr. Default: ${MASPR_ENV_VAR}.",
+    )
+    structure_parser.add_argument(
+        "--maspr-k",
+        dest="maspr_k",
+        type=int,
+        default=MASPR_DEFAULT_K,
+        help=f"--engine maspr: ranked substrate labels requested per A-domain (upstream default {MASPR_DEFAULT_K}); the first is the call, the rest are alternative_substrates.",
+    )
+    structure_parser.add_argument(
+        "--maspr-flank",
+        dest="maspr_flank",
+        type=int,
+        default=MASPR_DEFAULT_FLANK,
+        help=f"--engine maspr: {flank_help_text}",
+    )
+    structure_parser.add_argument(
+        "--maspr-startup-timeout",
+        dest="maspr_startup_timeout",
+        type=float,
+        default=900.0,
+        help="--engine maspr: seconds to wait for maspr_server.py to load ESM-2 650M and serve (default 900).",
+    )
     structure_parser.add_argument(
         "--tools",
         default="maspr,raichu",
-        help="Comma-separated Tier A engines to execute (default: 'maspr,raichu'; 'maspr' is the Stachelhaus-NN specificity runner).",
+        help="Comma-separated Tier A engine ids, kept for the config contract; the runners that execute are chosen by --engine.",
     )
     structure_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # MASPR Standalone Command (T37)
+    maspr_parser = subparsers.add_parser(
+        "maspr",
+        help="MASPR (upstream): predict NRPS A-domain substrates for every Tier A BGC of a Step 1 sample through the upstream maspr_server.py; writes a predictions JSON that `funsuite structure --maspr-output` consumes.",
+    )
+    maspr_parser.add_argument(
+        "sample_dir_or_json",
+        help="Path to sample results directory (e.g. results/GCA_014839625.1) or fungi_bgc_consolidated.json.",
+    )
+    maspr_parser.add_argument(
+        "-o",
+        "--output",
+        dest="output_path",
+        default=None,
+        help="Output JSON path (defaults to <sample_dir>/structures/maspr_predictions.json).",
+    )
+    maspr_parser.add_argument(
+        "--antismash-dir",
+        dest="antismash_dir",
+        default=None,
+        help="antiSMASH output directory used to isolate the A domains exactly as `funsuite structure` does (default: <sample_dir>/antismash).",
+    )
+    maspr_parser.add_argument(
+        "--k",
+        dest="k",
+        type=int,
+        default=MASPR_DEFAULT_K,
+        help=f"Ranked substrate labels requested per A-domain (upstream default {MASPR_DEFAULT_K}).",
+    )
+    maspr_parser.add_argument(
+        "--maspr-env",
+        dest="maspr_env",
+        default=None,
+        help=f"MASPR helper environment (prefix or bin/ of conda env 'funsuite-maspr'). Default: ${MASPR_ENV_VAR}.",
+    )
+    maspr_parser.add_argument(
+        "--maspr-flank",
+        dest="maspr_flank",
+        type=int,
+        default=MASPR_DEFAULT_FLANK,
+        help=flank_help_text,
+    )
+    maspr_parser.add_argument(
+        "--maspr-startup-timeout",
+        dest="maspr_startup_timeout",
+        type=float,
+        default=900.0,
+        help="Seconds to wait for maspr_server.py to load ESM-2 650M and serve (default 900).",
+    )
+    maspr_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    bootstrap_maspr_parser = subparsers.add_parser(
+        "bootstrap-maspr",
+        help="Clone MASPR at its pinned commit into third_party/maspr and prefetch the ESM-2 650M weights (installation only).",
+    )
+    bootstrap_maspr_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1717,6 +1816,34 @@ def _apply_meme_bin_dir(value: str | None) -> None:
     """
     if value:
         os.environ["FUNSUITE_MEME_DIR"] = str(Path(value).expanduser().resolve())
+
+
+def _apply_maspr_env(value: str | None) -> None:
+    """Make ``--maspr-env`` visible to the shared health gate and the MASPR runner.
+
+    Both resolve the helper environment through ``FUNSUITE_MASPR_ENV`` (``step2.maspr_env``),
+    so the flag is exported into the environment of this process only; nothing is installed
+    or downloaded.
+    """
+    if value:
+        os.environ[MASPR_ENV_VAR] = str(Path(value).expanduser().resolve())
+
+
+def _resolve_consolidated_input(
+    parser: argparse.ArgumentParser, raw_input: str
+) -> tuple[Path, Path]:
+    """``(fungi_bgc_consolidated.json, <sample>/structures)`` for a sample directory or a JSON path."""
+    in_p = Path(raw_input).expanduser().resolve()
+    if in_p.is_dir():
+        for candidate in (in_p / "consolidated" / "fungi_bgc_consolidated.json", in_p / "fungi_bgc_consolidated.json"):
+            if candidate.is_file():
+                return candidate, in_p / "structures"
+        parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
+    if in_p.is_file():
+        sample_dir = in_p.parent.parent if in_p.parent.name == "consolidated" else in_p.parent
+        return in_p, sample_dir / "structures"
+    parser.error(f"Input path does not exist: {in_p}")
+    raise AssertionError("unreachable")  # parser.error exits
 
 
 def _apply_interproscan(value: str | None) -> None:
@@ -2235,28 +2362,8 @@ def main(argv: list[str] | None = None) -> int:
                 "or explicit path to fungi_bgc_consolidated.json"
             )
 
-        in_p = Path(raw_input).expanduser().resolve()
-        if in_p.is_dir():
-            if (in_p / "consolidated" / "fungi_bgc_consolidated.json").is_file():
-                consolidated_json = (
-                    in_p / "consolidated" / "fungi_bgc_consolidated.json"
-                )
-                default_out = in_p / "structures" / "step2_predictions.json"
-            elif (in_p / "fungi_bgc_consolidated.json").is_file():
-                consolidated_json = in_p / "fungi_bgc_consolidated.json"
-                default_out = in_p / "structures" / "step2_predictions.json"
-            else:
-                parser.error(f"Could not locate fungi_bgc_consolidated.json in {in_p}")
-        elif in_p.is_file():
-            consolidated_json = in_p
-            if in_p.parent.name == "consolidated":
-                default_out = (
-                    in_p.parent.parent / "structures" / "step2_predictions.json"
-                )
-            else:
-                default_out = in_p.parent / "structures" / "step2_predictions.json"
-        else:
-            parser.error(f"Input path does not exist: {in_p}")
+        consolidated_json, structures_dir = _resolve_consolidated_input(parser, raw_input)
+        default_out = structures_dir / "step2_predictions.json"
 
         out_p = (
             Path(args.output_path).expanduser().resolve()
@@ -2278,6 +2385,12 @@ def main(argv: list[str] | None = None) -> int:
         engine = getattr(args, "engine", "ensemble")
         skip_raichu = getattr(args, "skip_raichu", False)
         skip_bgc_map = getattr(args, "skip_bgc_map", False)
+        _apply_maspr_env(getattr(args, "maspr_env", None))
+        step2_label = (
+            "Structure Prediction (Tier A: MASPR)"
+            if engine == "maspr"
+            else "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)"
+        )
         # Pre-flight: every engine this run will call is verified before any work starts
         # (no downloads during initialization).
         for tool in required_tools_for_step(
@@ -2285,7 +2398,7 @@ def main(argv: list[str] | None = None) -> int:
         ):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(2, 1, 1, "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)")
+        log = reporter.start_tool(2, 1, 1, step2_label)
         reporter.progress(
             f"Evaluating Tractability Gate & predicting structures for {consolidated_json.name}...",
             log_file=log,
@@ -2293,7 +2406,18 @@ def main(argv: list[str] | None = None) -> int:
 
         svg_dir = getattr(args, "svg_dir", None)
 
-        predictor = Step2StructurePredictor()
+        maspr_runner = (
+            MasprRunner(
+                k=getattr(args, "maspr_k", MASPR_DEFAULT_K),
+                flank=getattr(args, "maspr_flank", MASPR_DEFAULT_FLANK),
+                env=getattr(args, "maspr_env", None),
+                startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
+                server_log=out_p.parent / "maspr_server.log",
+            )
+            if engine == "maspr"
+            else None
+        )
+        predictor = Step2StructurePredictor(maspr=maspr_runner)
         report = predictor.process_sample(
             input_path=consolidated_json,
             output_path=out_p,
@@ -2332,7 +2456,7 @@ def main(argv: list[str] | None = None) -> int:
             2,
             1,
             1,
-            "Structure Prediction (Tier A: Stachelhaus-NN & RAIChU)",
+            step2_label,
             details=f"{out_p.name}, {tsv_p.name}",
         )
         reporter.complete_step(2)
@@ -2917,6 +3041,56 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_bgc_annotation(reporter=reporter)
         reporter.progress("BGC-MAC and BGC-MAP assets verified and ready.", log_file=log)
         reporter.complete_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
+        reporter.close()
+
+    elif args.command == "maspr":
+        consolidated_json, structures_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json)
+        out_p = (
+            Path(args.output_path).expanduser().resolve()
+            if args.output_path
+            else structures_dir / "maspr_predictions.json"
+        )
+        _apply_maspr_env(getattr(args, "maspr_env", None))
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        ensure_tool_ready("maspr", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        log = reporter.start_tool(2, 1, 1, "MASPR A-domain specificity (upstream server)")
+        reporter.progress(
+            f"Launching maspr_server.py and querying every Tier A A-domain of {consolidated_json.name} (k={args.k})...",
+            log_file=log,
+        )
+        result = predict_sample_with_maspr(
+            input_path=consolidated_json,
+            output_path=out_p,
+            k=args.k,
+            flank=getattr(args, "maspr_flank", MASPR_DEFAULT_FLANK),
+            env=getattr(args, "maspr_env", None),
+            antismash_dir=getattr(args, "antismash_dir", None),
+            startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
+            server_log=out_p.parent / "maspr_server.log",
+        )
+        reporter.progress(
+            f"MASPR called {len(result['predictions'])} A-domain(s); {len(result['uncalled'])} left uncalled "
+            f"(method {result['method']}). Saved {out_p}",
+            log_file=log,
+        )
+        for warning in result["warnings"]:
+            reporter.progress(f"  warning: {warning['domain_id']}: {warning['message']}", log_file=log)
+        reporter.complete_tool(2, 1, 1, "MASPR A-domain specificity (upstream server)", details=out_p.name)
+        reporter.close()
+        print(
+            f"MASPR: {len(result['predictions'])} A-domain call(s), {len(result['uncalled'])} uncalled -> {out_p}\n"
+            f"Feed them into Step 2 with: funsuite structure {consolidated_json} --maspr-output {out_p}"
+        )
+
+    elif args.command == "bootstrap-maspr":
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(0, 1, 1, "Bootstrap MASPR Assets")
+        reporter.progress("Cloning MASPR at its pinned commit and prefetching ESM-2 650M...", log_file=log)
+        bootstrap_maspr(reporter=reporter)
+        reporter.progress("MASPR assets verified and ready.", log_file=log)
+        reporter.complete_tool(0, 1, 1, "Bootstrap MASPR Assets")
         reporter.close()
 
     else:
