@@ -1,4 +1,4 @@
-"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester & Stachelhaus-NN matcher.
+"""Step 2: Structure Prediction — Tier A Tractability Gate, AntiSMASH Harvester, MASPR & Stachelhaus-NN.
 
 This module initiates Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated
 biosynthetic gene cluster (BGC) predictions into candidate chemical structures.
@@ -31,20 +31,25 @@ Prediction Engines:
    Nearest-neighbour matching of an A-domain's 10-residue Stachelhaus code against the
    891-record A-domain reference table bundled as ``data/maspr/adomain_reference_data.tsv``
    (exact match, else minimum Hamming distance). No sequence embedding or neural network
-   runs; the upstream deep-learning predictor is not wired (see
-   ``docs/step_02_structure_prediction.md`` §4.2, remediation task T37).
-3. Ensemble Engine (Default):
+   runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
+3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37):
+   :class:`MasprRunner` sends every gene holding A domains to the upstream
+   ``maspr_server.py`` (Adduri et al. 2025) launched in the ``funsuite-maspr`` helper
+   environment and aligns its ranked labels with the isolated A domains (``funsuite_bgc_np.maspr``,
+   §4.3 of the guide). ``confidence`` is ``null``: the server returns a ranking, not probabilities.
+   ``funsuite maspr`` writes the same calls to a JSON that ``--maspr-output`` feeds into any engine.
+4. Ensemble Engine (Default):
    Uses the antiSMASH NRPSPredictor call for an A-domain when Step 1 harvested one and the
    Stachelhaus-NN matcher otherwise; AT-domain specificities come only from antiSMASH.
    Every value carries the ``tool`` that produced it and a ``method`` label; a domain no
    producer could call keeps ``null`` values with ``method`` = ``not_computed``.
-4. Fungal RiPP precursor hunter (FunSuite heuristic, ``method`` =
+5. Fungal RiPP precursor hunter (FunSuite heuristic, ``method`` =
    ``funsuite-heuristic:ripp-hunter (unbenchmarked)``):
    Keyword/Pfam scan of the regional GenBank plus regex leader-core boundary guesses
    (``funsuite_bgc_np.ripp``). Its family and cleavage calls are hypotheses, surfaced as
    ``ripp_family_hypothesis`` / ``cleavage_hypothesis``; RAIChU then assembles only the
    **linear** core peptide, because nothing determines the macrocyclisation atoms
-   (see ``docs/step_02_structure_prediction.md`` §4.6, remediation task T22).
+   (see ``docs/step_02_structure_prediction.md`` §4.7, remediation task T22).
 """
 
 from __future__ import annotations
@@ -74,6 +79,22 @@ from .consolidation.models import (
     TierAStructurePrediction,
     heuristic_method,
     upstream_method,
+    validate_method_label,
+)
+from .maspr import (
+    MASPR_DEFAULT_FLANK,
+    MASPR_DEFAULT_K,
+    MASPR_PINNED_SHA,
+    MASPR_REPO_URL,
+    MASPR_TOOL,
+    MasprClient,
+    MasprPredictionError,
+    MasprServer,
+    clone_commit,
+    load_upstream_substrate_smiles,
+    maspr_env_python,
+    maspr_root,
+    missing_maspr_assets,
 )
 from .ripp import RaichuUnavailableError
 
@@ -204,6 +225,10 @@ class AntiSmashHarvester:
         # 1. Parse GenBank files for exact domain coordinates and translations
         gbk_files = list(p.glob("*genomic.gbk")) or list(p.glob("*.gbk"))
         gbk_domains: dict[str, dict[str, Any]] = {}
+        # Parent CDS translation per locus tag. A domain feature carries only its own
+        # slice; MASPR's extractor needs the surrounding protein (T37), and nothing else
+        # in Step 2 has access to it once the GenBank is closed.
+        cds_proteins: dict[str, str] = {}
 
         try:
             from Bio import SeqIO
@@ -212,7 +237,12 @@ class AntiSmashHarvester:
                 try:
                     for rec in SeqIO.parse(gf, "genbank"):
                         for feat in rec.features:
-                            if feat.type == "aSDomain":
+                            if feat.type == "CDS":
+                                cds_locus = feat.qualifiers.get("locus_tag", [""])[0]
+                                cds_translation = feat.qualifiers.get("translation", [""])[0]
+                                if cds_locus and cds_translation:
+                                    cds_proteins[cds_locus] = cds_translation
+                            elif feat.type == "aSDomain":
                                 did = feat.qualifiers.get("domain_id", [""])[0]
                                 if not did:
                                     continue
@@ -322,6 +352,7 @@ class AntiSmashHarvester:
                                 "alternative_substrates": alts,
                                 "tool": "antiSMASH_NRPSPredictor",
                                 "consensus": cons,
+                                "protein": cds_proteins.get(locus),
                             }
                             domains_by_locus.setdefault(locus, []).append(entry)
 
@@ -377,6 +408,7 @@ class AntiSmashHarvester:
                                 "stachelhaus_code": top_sig or "N/A",
                                 "signature_code": top_sig or "N/A",
                                 "alternative_substrates": alts,
+                                "protein": cds_proteins.get(locus),
                                 "tool": "antiSMASH_PKSPredictor",
                                 "consensus": cons,
                             }
@@ -802,7 +834,8 @@ class StachelhausNnRunner(BaseTierATool):
         )
         return catalytic_domains
 
-    def _extract_gene_translation(self, gene: GeneFeature) -> str | None:
+    @staticmethod
+    def _extract_gene_translation(gene: GeneFeature) -> str | None:
         """Extract amino acid sequence translation from gene annotations if present."""
         if not gene.annotations:
             return None
@@ -924,6 +957,7 @@ class StachelhausNnRunner(BaseTierATool):
                     "stachelhaus_code": row.get("stachelhaus_code"),
                     "alternative_substrates": alternatives,
                     "tool": row.get("tool"),
+                    "method": row.get("method"),
                 }
 
         logger.debug("Parsed %d prediction records from %s", len(results), p.name)
@@ -944,8 +978,9 @@ class StachelhausNnRunner(BaseTierATool):
             domains: Extracted catalytic domains (A and AT).
             precomputed_file: Optional external predictions file (TSV/CSV/JSON), used first.
             engine: ``'ensemble'`` (antiSMASH value when harvested, else Stachelhaus-NN),
-                ``'maspr'`` (Stachelhaus-NN only; the id is kept for the CLI/config contract)
-                or ``'antismash'`` (antiSMASH values only).
+                ``'maspr'`` (A domains are left uncalled here for :class:`MasprRunner`,
+                which runs next; AT domains keep their antiSMASH value) or
+                ``'antismash'`` (antiSMASH values only).
             **kwargs: Extra parameters.
 
         Returns:
@@ -972,7 +1007,13 @@ class StachelhausNnRunner(BaseTierATool):
                 alts = pred_data.get("alternative_substrates", [])
                 stach = pred_data.get("stachelhaus_code") or stach_in
                 tool_label = str(pred_data.get("tool") or "external_predictions")
-                method = None if substrate else METHOD_NOT_COMPUTED
+                raw_method = pred_data.get("method")
+                if raw_method:
+                    # A file written by `funsuite maspr` carries `upstream:maspr@<commit>`;
+                    # an invalid label is a loud error, never rewritten.
+                    method = validate_method_label(str(raw_method))
+                else:
+                    method = None if substrate else METHOD_NOT_COMPUTED
             elif dom.domain_type == "AT" or engine == "antismash":
                 # antiSMASH PKSPredictor (AT) / NRPSPredictor (A) values harvested in Step 1,
                 # or nothing at all: no substrate or confidence is invented here.
@@ -982,8 +1023,13 @@ class StachelhausNnRunner(BaseTierATool):
                 stach = stach_in
                 tool_label = dom.tool
                 method = None if substrate else METHOD_NOT_COMPUTED
+            elif engine == "maspr":
+                # A domains belong to MASPR (``MasprRunner`` runs after this runner): no code
+                # matching and no antiSMASH value; MASPR relabels every A domain it can call.
+                substrate, conf, alts, stach, tool_label = None, None, [], stach_in, dom.tool
+                method = METHOD_NOT_COMPUTED
             else:
-                harvested = None if engine == "maspr" else self._harvested_substrate(dom)
+                harvested = self._harvested_substrate(dom)
                 if harvested:
                     substrate = harvested
                     conf = dom.confidence
@@ -1004,7 +1050,33 @@ class StachelhausNnRunner(BaseTierATool):
                         "alternative_substrates": alts,
                         "tool": tool_label,
                         "method": method,
-                        "metadata": {**dom.metadata, "stachelhaus_code": stach},
+                        "metadata": {
+                            **dom.metadata,
+                            "stachelhaus_code": stach,
+                            # Provenance the producer wrote alongside the call (a `funsuite maspr`
+                            # file carries maspr_ranking / maspr_smiles / maspr_query / maspr_flank):
+                            # kept so a round-trip through --maspr-output loses nothing.
+                            **(
+                                {
+                                    key: value
+                                    for key, value in pred_data.items()
+                                    if key
+                                    not in (
+                                        "substrate",
+                                        "confidence",
+                                        "alternative_substrates",
+                                        "stachelhaus_code",
+                                        "tool",
+                                        "method",
+                                        "domain_id",
+                                        "locus_tag",
+                                        "bgc_id",
+                                    )
+                                }
+                                if pred_data
+                                else {}
+                            ),
+                        },
                     }
                 )
             )
@@ -1020,6 +1092,477 @@ class StachelhausNnRunner(BaseTierATool):
         if dom.predicted_substrate and dom.predicted_substrate not in {"Unassigned", "Unknown", "X"}:
             return dom.predicted_substrate
         return None
+
+
+# ==============================================================================
+# 5b. MASPR RUNNER (upstream deep-learning A-domain predictor, T37)
+# ==============================================================================
+
+
+class MasprRunner(BaseTierATool):
+    """A-domain substrates from the upstream MASPR server (``--engine maspr``, ``funsuite maspr``).
+
+    Extracts nothing itself: it relabels the A domains :class:`StachelhausNnRunner` isolated.
+
+    **What is sent.** Upstream's documented input is a gene protein sequence ("all A-domains
+    in a given gene sequence", upstream ``README.md``): its ``aden_predict`` binary aligns the
+    query against its reference adenylation domain and returns one A-domain per hit, and the
+    server answers one ranked label list per hit, in protein order. So each gene's protein is
+    sent once and the answers are aligned by position with Step 2's A domains of that gene.
+    The protein is the consolidated gene translation, or the parent CDS translation harvested
+    from the antiSMASH GenBank (``metadata.protein``).
+
+    **Why a window is the fallback.** ``aden_predict`` only recognises a *complete* adenylation
+    domain: on MASPR's own training records it reproduces their published Stachelhaus codes
+    from sequences of ~550-575 aa, while antiSMASH's ``AMP-binding`` feature covers only
+    ~300-400 aa and is rejected with "no alignment to a domain found". Upstream's extractor is
+    also lossy on long multi-modular fungal NRPS proteins (it found 1 of 5 annotated A domains
+    in a 5,714 aa protein of *P. cf. maximae*). When the whole-protein answer does not match
+    the domains Step 2 isolated, each domain is therefore retried on its own **window of the
+    same protein**: the antiSMASH feature extended downstream by :attr:`flank` residues
+    (default :data:`MASPR_DEFAULT_FLANK`), which is what makes the domain complete enough for
+    upstream to align; the answer is accepted only when exactly one A-domain comes back. This
+    selects *which slice of the protein upstream sees* and computes nothing itself.
+
+    A domain with no protein at all falls back to its own antiSMASH sub-sequence, which
+    upstream usually rejects as too short. Anything upstream did not call keeps
+    ``predicted_substrate = null`` and ``method = not_computed``, with the reason in
+    ``metadata.maspr_note`` and in :attr:`warnings`. AT domains are never touched.
+
+    Every value MASPR produced is labelled ``tool = "MASPR"`` and
+    ``method = upstream:maspr@<commit of the clone>``. ``confidence`` is always ``None``,
+    because the server returns a ranking and no probability; the ranking is kept in
+    ``metadata.maspr_ranking`` (labels 2..k also in ``alternative_substrates``) and the
+    upstream SMILES of the top label in ``metadata.maspr_smiles``.
+
+    The server is started on first use with the helper environment's interpreter
+    (``env`` / ``FUNSUITE_MASPR_ENV``) and stopped by :meth:`close`; a ``client`` (and
+    ``smiles_table``) can be injected instead, which is how the tests mock the HTTP layer.
+    """
+
+    def __init__(
+        self,
+        k: int = MASPR_DEFAULT_K,
+        flank: int = MASPR_DEFAULT_FLANK,
+        env: str | Path | None = None,
+        root: Path | str | None = None,
+        startup_timeout: float = 900.0,
+        request_timeout: float = 900.0,
+        server_log: Path | str | None = None,
+        client: MasprClient | None = None,
+        smiles_table: dict[str, str] | None = None,
+    ) -> None:
+        if int(k) < 1:
+            raise ValueError(f"MASPR k must be >= 1, got {k!r}")
+        if int(flank) < 0:
+            raise ValueError(f"MASPR flank must be >= 0, got {flank!r}")
+        self.k = int(k)
+        self.flank = int(flank)
+        self.env = env
+        self.root = Path(root).expanduser().resolve() if root else maspr_root()
+        self.startup_timeout = float(startup_timeout)
+        self.request_timeout = float(request_timeout)
+        self.server_log = Path(server_log).expanduser().resolve() if server_log else None
+        self._client = client
+        self._owns_client = client is None
+        self._server: MasprServer | None = None
+        self._smiles_table = smiles_table
+        self._version: str | None = None
+        self.warnings: list[dict[str, Any]] = []
+
+    @property
+    def name(self) -> str:
+        return MASPR_TOOL
+
+    @property
+    def version(self) -> str:
+        """Commit of the upstream clone that serves the predictions (the pinned SHA when unreadable)."""
+        if self._version is None:
+            self._version = clone_commit(self.root) or MASPR_PINNED_SHA
+        return self._version
+
+    @property
+    def method_label(self) -> str:
+        return upstream_method("maspr", self.version)
+
+    def is_available(self) -> bool:
+        """True when a client is injected, or the assets and the helper environment are present."""
+        if self._client is not None:
+            return True
+        python = maspr_env_python(self.env)
+        return not missing_maspr_assets(self.root) and python is not None and python.is_file()
+
+    def extract_features(self, bgc: ConsolidatedBGC) -> list[ADomainFeature]:
+        """MASPR extracts no domains: the Stachelhaus-NN runner isolates them."""
+        return []
+
+    def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
+        """Rows of a ``funsuite maspr`` JSON keyed by ``domain_id`` (the ``--maspr-output`` format)."""
+        p = Path(output_path).expanduser().resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f"MASPR predictions file not found: {p}")
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        rows = data.get("predictions", []) if isinstance(data, dict) else []
+        return {str(r["domain_id"]): r for r in rows if isinstance(r, dict) and r.get("domain_id")}
+
+    # -- server lifecycle ---------------------------------------------------------------------
+
+    def client(self) -> MasprClient:
+        """The HTTP client, starting ``maspr_server.py`` in the helper environment on first use."""
+        if self._client is None:
+            self._server = MasprServer(
+                root=self.root,
+                python=maspr_env_python(self.env),
+                startup_timeout=self.startup_timeout,
+                log_file=self.server_log,
+            )
+            self._client = self._server.start()
+            self._client.timeout = self.request_timeout
+        return self._client
+
+    def close(self) -> None:
+        """Stop the server this runner started (a no-op for an injected client)."""
+        if self._server is not None:
+            self._server.stop()
+            self._server = None
+        if self._owns_client:
+            self._client = None
+
+    # -- prediction ---------------------------------------------------------------------------
+
+    @property
+    def smiles_table(self) -> dict[str, str]:
+        """Upstream ``sub_to_smiles`` (imported from the clone's ``substrate_smiles.py``)."""
+        if self._smiles_table is None:
+            self._smiles_table = load_upstream_substrate_smiles(self.root)
+        return self._smiles_table
+
+    def _warn(self, bgc_id: str | None, domain_id: str | None, message: str) -> None:
+        logger.warning("MASPR: %s%s", f"{domain_id}: " if domain_id else "", message)
+        self.warnings.append(
+            {"stage": "maspr", "bgc_id": bgc_id, "domain_id": domain_id, "message": message}
+        )
+
+    @staticmethod
+    def harvested_proteins(
+        antismash_data: dict[str, list[dict[str, Any]]] | None,
+    ) -> dict[str, str]:
+        """``{locus_tag: parent CDS translation}`` from a Step 1 antiSMASH harvest.
+
+        Read straight from the harvest, never stored on the domain records: a multi-modular
+        NRPS protein is thousands of residues and would be repeated into
+        ``step2_predictions.json`` once per domain of every BGC that holds the gene.
+        """
+        proteins: dict[str, str] = {}
+        for locus, entries in (antismash_data or {}).items():
+            for entry in entries:
+                protein = entry.get("protein")
+                if isinstance(protein, str) and protein.strip():
+                    proteins[locus] = protein.strip()
+                    break
+        return proteins
+
+    @staticmethod
+    def _gene_protein(gene: GeneFeature | None, harvested: str | None) -> str | None:
+        """Protein of the gene: its consolidated translation, else the harvested parent CDS."""
+        translation = (
+            StachelhausNnRunner._extract_gene_translation(gene) if gene is not None else None
+        )
+        if translation:
+            return translation
+        return harvested.strip() if isinstance(harvested, str) and harvested.strip() else None
+
+    def _domain_query(
+        self, dom: ADomainFeature, protein: str | None
+    ) -> tuple[str | None, str]:
+        """``(sequence, mode)`` to retry one domain with: a protein window, else its own slice.
+
+        The window starts at the antiSMASH domain inside ``protein`` and extends
+        :attr:`flank` residues past its end, because ``aden_predict`` aligns only a complete
+        adenylation domain (see the class docstring). Falls back to the domain's own
+        sub-sequence when it cannot be located in the protein.
+        """
+        sub_seq = (dom.sequence or "").strip()
+        if protein and sub_seq and sub_seq != protein:
+            start = protein.find(sub_seq)
+            if start >= 0:
+                end = min(len(protein), start + len(sub_seq) + self.flank)
+                return protein[start:end], "window"
+        if not sub_seq or sub_seq == protein:
+            return None, "none"
+        return sub_seq, "domain"
+
+    def _query(self, sequence: str) -> list[list[str]] | str:
+        """Ranked labels per A-domain of ``sequence``, or the server's error message.
+
+        A per-request error (HTTP 500 with a ``detail`` such as ``No A-domains found in the
+        input sequence.``) is data about that sequence and is returned as text; a server that
+        cannot be reached raises ``MasprServerError`` and aborts the run.
+        """
+        try:
+            return self.client().predict(sequence, self.k)
+        except MasprPredictionError as exc:
+            return str(exc)
+
+    def predict(
+        self,
+        bgc: ConsolidatedBGC,
+        domains: list[ADomainFeature],
+        precomputed_file: Path | str | None = None,
+        antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        **kwargs: Any,
+    ) -> list[ADomainFeature]:
+        """Relabel every uncalled A domain MASPR can call; leave the rest ``not_computed``.
+
+        Domains an external predictions file already filled keep that file's values.
+        ``antismash_data`` is the Step 1 harvest, whose parent CDS translations are the protein
+        sequences sent to upstream when a consolidated gene carries no translation of its own.
+        """
+        if not domains:
+            return []
+        # A domain that already carries a substrate was supplied by an external predictions
+        # file (`--maspr-output`), which every engine applies first: it is never re-queried
+        # and never overwritten. Under `engine="maspr"` the specificity runner has set every
+        # other A domain to None, so what is left here is exactly what the file did not cover.
+        a_domains = [
+            d for d in domains if d.domain_type == "A" and not d.predicted_substrate
+        ]
+        if not a_domains:
+            return list(domains)
+
+        genes = {g.locus_tag: g for g in bgc.genes}
+        proteins = self.harvested_proteins(antismash_data)
+        by_gene: dict[str, list[ADomainFeature]] = {}
+        for dom in a_domains:
+            by_gene.setdefault(dom.locus_tag, []).append(dom)
+
+        calls: dict[str, tuple[list[str], str]] = {}
+        notes: dict[str, str] = {}
+        for locus_tag, doms in by_gene.items():
+            protein = self._gene_protein(genes.get(locus_tag), proteins.get(locus_tag))
+            gene_result: list[list[str]] | str | None = None
+            if protein:
+                gene_result = self._query(protein)
+                if isinstance(gene_result, list) and len(gene_result) == len(doms):
+                    for dom, ranking in zip(doms, gene_result):
+                        calls[dom.domain_id] = (ranking, "gene")
+                    continue
+            for dom in doms:
+                query, mode = self._domain_query(dom, protein)
+                if not query:
+                    if isinstance(gene_result, list):
+                        notes[dom.domain_id] = (
+                            f"MASPR found {len(gene_result)} A-domain(s) in {locus_tag}, Step 2 "
+                            f"isolated {len(doms)}, and the domain has no sequence to retry with"
+                        )
+                    elif isinstance(gene_result, str):
+                        notes[dom.domain_id] = gene_result
+                    else:
+                        notes[dom.domain_id] = f"no protein sequence for {locus_tag}"
+                    continue
+                result = self._query(query)
+                if isinstance(result, str):
+                    notes[dom.domain_id] = result
+                elif len(result) == 1:
+                    calls[dom.domain_id] = (result[0], mode)
+                else:
+                    notes[dom.domain_id] = (
+                        f"MASPR found {len(result)} A-domain(s) in the {mode} sequence of "
+                        f"{dom.domain_id}; expected exactly 1"
+                    )
+
+        queried = {d.domain_id for d in a_domains}
+        updated: list[ADomainFeature] = []
+        for dom in domains:
+            if dom.domain_type != "A" or dom.domain_id not in queried:
+                updated.append(dom)
+                continue
+            ranking, mode = calls.get(dom.domain_id, ([], ""))
+            if not ranking:
+                note = notes.get(dom.domain_id, "MASPR returned an empty ranking")
+                self._warn(bgc.consolidated_id, dom.domain_id, note)
+                updated.append(
+                    dom.model_copy(
+                        update={
+                            "predicted_substrate": None,
+                            "confidence": None,
+                            "alternative_substrates": [],
+                            "method": METHOD_NOT_COMPUTED,
+                            "metadata": {**dom.metadata, "maspr_note": note},
+                        }
+                    )
+                )
+                continue
+            top = ranking[0]
+            smiles = self.smiles_table.get(top)
+            if smiles is None:
+                self._warn(
+                    bgc.consolidated_id,
+                    dom.domain_id,
+                    f"label {top!r} is not in the upstream substrate_smiles.py table",
+                )
+            updated.append(
+                dom.model_copy(
+                    update={
+                        "predicted_substrate": top,
+                        "confidence": None,
+                        "alternative_substrates": [
+                            {"substrate": label, "confidence": None, "rank": rank}
+                            for rank, label in enumerate(ranking[1:], start=2)
+                        ],
+                        "tool": MASPR_TOOL,
+                        "method": self.method_label,
+                        "metadata": {
+                            **dom.metadata,
+                            "maspr_ranking": list(ranking),
+                            "maspr_smiles": smiles,
+                            "maspr_query": mode,
+                            "maspr_k": self.k,
+                            "maspr_flank": self.flank if mode == "window" else None,
+                        },
+                    }
+                )
+            )
+        return updated
+
+
+def _default_antismash_dir(consolidated_json: Path) -> Path | None:
+    """``<sample>/antismash`` next to a Step 1 report, when it exists."""
+    sample_dir = (
+        consolidated_json.parent.parent
+        if consolidated_json.parent.name == "consolidated"
+        else consolidated_json.parent
+    )
+    candidate = sample_dir / "antismash"
+    return candidate if candidate.is_dir() else None
+
+
+def predict_sample_with_maspr(
+    input_path: Path | str,
+    output_path: Path | str | None = None,
+    k: int = MASPR_DEFAULT_K,
+    flank: int = MASPR_DEFAULT_FLANK,
+    env: str | Path | None = None,
+    antismash_dir: Path | str | None = None,
+    startup_timeout: float = 900.0,
+    server_log: Path | str | None = None,
+    runner: MasprRunner | None = None,
+) -> dict[str, Any]:
+    """Standalone ``funsuite maspr``: MASPR calls for every A domain of every Tier A BGC.
+
+    The A domains are isolated exactly as ``funsuite structure`` isolates them (same extractor,
+    same antiSMASH harvest), so the ``domain_id`` values match and the written JSON is the
+    external-predictions format ``funsuite structure --maspr-output`` reads. Domains MASPR
+    could not call are listed under ``uncalled`` and left out of ``predictions``, so a later
+    ensemble run can still fill them from antiSMASH or the Stachelhaus-NN matcher.
+    """
+    in_p = Path(input_path).expanduser().resolve()
+    if not in_p.is_file():
+        raise FileNotFoundError(f"Step 1 consolidated database not found: {in_p}")
+    as_dir = Path(antismash_dir).expanduser().resolve() if antismash_dir else _default_antismash_dir(in_p)
+    antismash_data = AntiSmashHarvester.harvest_domains(as_dir)
+
+    with open(in_p, "r", encoding="utf-8") as f:
+        report = ConsolidatedSampleReport.model_validate(json.load(f))
+
+    extractor = StachelhausNnRunner()
+    runner = runner or MasprRunner(
+        k=k, flank=flank, env=env, startup_timeout=startup_timeout, server_log=server_log
+    )
+    rows: list[dict[str, Any]] = []
+    uncalled: list[dict[str, Any]] = []
+    # Consolidated BGCs overlap, so the same gene appears in several of them. Without this the
+    # same protein is sent to the server once per BGC and the file holds duplicate domain_ids.
+    seen_domains: set[str] = set()
+    try:
+        for bgc in report.bgcs:
+            eligible, status = TractabilityGate.route_bgc(bgc)
+            if not eligible or status == TractabilityGate.STATUS_RIPP:
+                continue
+            domains = extractor.extract_features(bgc, antismash_data=antismash_data)
+            a_domains = [
+                d
+                for d in domains
+                if d.domain_type == "A" and d.domain_id not in seen_domains
+            ]
+            if not a_domains:
+                continue
+            seen_domains.update(d.domain_id for d in a_domains)
+            # This command reports MASPR's own calls, so the antiSMASH values the extractor
+            # carried over are cleared first: a domain that still held one would be treated as
+            # already supplied (the `--maspr-output` rule) and never sent to the server.
+            a_domains = [
+                d.model_copy(
+                    update={
+                        "predicted_substrate": None,
+                        "confidence": None,
+                        "alternative_substrates": [],
+                    }
+                )
+                for d in a_domains
+            ]
+            for dom in runner.predict(bgc, a_domains, antismash_data=antismash_data):
+                if dom.tool == MASPR_TOOL and dom.predicted_substrate:
+                    rows.append(
+                        {
+                            "bgc_id": bgc.consolidated_id,
+                            "locus_tag": dom.locus_tag,
+                            "domain_id": dom.domain_id,
+                            "substrate": dom.predicted_substrate,
+                            "confidence": None,
+                            "alternative_substrates": dom.alternative_substrates,
+                            "smiles": dom.metadata.get("maspr_smiles"),
+                            "maspr_ranking": dom.metadata.get("maspr_ranking"),
+                            "maspr_query": dom.metadata.get("maspr_query"),
+                            "maspr_flank": dom.metadata.get("maspr_flank"),
+                            "tool": MASPR_TOOL,
+                            "method": dom.method,
+                        }
+                    )
+                else:
+                    uncalled.append(
+                        {
+                            "bgc_id": bgc.consolidated_id,
+                            "locus_tag": dom.locus_tag,
+                            "domain_id": dom.domain_id,
+                            "note": dom.metadata.get("maspr_note", "MASPR made no call"),
+                        }
+                    )
+    finally:
+        runner.close()
+
+    if not rows and (uncalled or runner.warnings):
+        logger.warning(
+            "MASPR called none of the %d A-domain(s) of %s. Every answer is upstream's own, but a "
+            "whole sample calling nothing can also mean the install is unusable on this host "
+            "(aden_predict is x86-64: Apple silicon needs Rosetta 2). Verify with "
+            "'funsuite setup --check-only'.",
+            len(uncalled),
+            report.sample_id,
+        )
+
+    result: dict[str, Any] = {
+        "tool": MASPR_TOOL,
+        "method": runner.method_label,
+        "k": runner.k,
+        "flank": runner.flank,
+        "upstream": {"repository": MASPR_REPO_URL, "commit": runner.version},
+        "sample_id": report.sample_id,
+        "source_file": str(in_p),
+        "antismash_dir": str(as_dir) if as_dir else None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "predictions": rows,
+        "uncalled": uncalled,
+        "warnings": list(runner.warnings),
+    }
+    if output_path:
+        out_p = Path(output_path).expanduser().resolve()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        with open(out_p, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2)
+        logger.info("Saved %d MASPR call(s) (%d uncalled) to %s", len(rows), len(uncalled), out_p)
+    return result
 
 
 # ==============================================================================
@@ -1927,16 +2470,24 @@ class Step2StructurePredictor:
     chemical monomer sequences across NRPS, PKS, and Hybrids.
     """
 
-    def __init__(self, tools: Sequence[BaseTierATool] | None = None) -> None:
+    def __init__(
+        self,
+        tools: Sequence[BaseTierATool] | None = None,
+        maspr: MasprRunner | None = None,
+    ) -> None:
         """Initialize Step 2 Structure Predictor.
 
         ``tools`` holds the specificity runners (the Strategy plug-in point). RAIChU is
         not one of them: it calls no substrate and extracts no domain feature, it only
-        assembles what the runners decided, so it is held separately.
+        assembles what the runners decided, so it is held separately. ``maspr`` is the
+        :class:`MasprRunner` used by ``engine="maspr"`` (created with the environment
+        defaults on first use when omitted); it owns the upstream server process, which
+        :meth:`close` stops.
         """
         self._tools: list[BaseTierATool] = (
             list(tools) if tools else [StachelhausNnRunner()]
         )
+        self._maspr: MasprRunner | None = maspr
         self._raichu = RaichuRunner()
         # BGC-MAP (upstream EvoCatalysis code, T43): one runner per predictor, created on first
         # use; every skip or failure is recorded here and written into the report metadata.
@@ -1948,6 +2499,17 @@ class Step2StructurePredictor:
         """Register a new Tier A structure prediction tool plugin."""
         self._tools.append(tool)
         logger.info("Registered Tier A tool plugin: %s (%s)", tool.name, tool.version)
+
+    def maspr_runner(self) -> MasprRunner:
+        """The MASPR runner of ``engine="maspr"`` (its server starts on the first prediction)."""
+        if self._maspr is None:
+            self._maspr = MasprRunner()
+        return self._maspr
+
+    def close(self) -> None:
+        """Stop the MASPR server, if this predictor started one."""
+        if self._maspr is not None:
+            self._maspr.close()
 
     @property
     def registered_tools(self) -> list[BaseTierATool]:
@@ -2059,9 +2621,21 @@ class Step2StructurePredictor:
             product_svg_path = None
             raichu_details = {}
             monomers = []
+            ripp_ran = False
 
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
-            if gbk_file and gbk_file.is_file() and not kwargs.get("skip_ripp", False) and not skip_raichu:
+            # RAIChU assembles the core peptide, so this branch runs only for the engines whose
+            # pre-flight verified RAIChU (`required_tools_for_step(2, engine=...)`). Without the
+            # engine test, `--engine maspr` (T37) and `--engine antismash` reached RAIChU although
+            # neither gates it, turning a missing install into a mid-run failure.
+            if (
+                gbk_file
+                and gbk_file.is_file()
+                and not kwargs.get("skip_ripp", False)
+                and not skip_raichu
+                and engine in ("ensemble", "raichu")
+            ):
+                ripp_ran = True
                 try:
                     hunt_res = FungalRippPrecursorHunter.hunt(gbk_file)
                     top_cand = hunt_res.get("top_candidate")
@@ -2133,8 +2707,11 @@ class Step2StructurePredictor:
                     else None
                 ),
                 metadata={
-                    "engine": "ripp_hunter_raichu",
-                    "ripp_hunter_method": RIPP_HUNTER_METHOD,
+                    # Only the branch that actually ran may be named: with an engine that does
+                    # not carry RAIChU (`--engine maspr`, `--engine antismash`) neither the
+                    # hunter nor RAIChU was invoked, so neither is credited.
+                    "engine": "ripp_hunter_raichu" if ripp_ran else engine,
+                    "ripp_hunter_method": RIPP_HUNTER_METHOD if ripp_ran else METHOD_NOT_COMPUTED,
                     "total_monomers_predicted": len(monomers),
                     "raichu_smiles": predicted_smiles,
                     "bgc_map_match_score": bgc_map_score,
@@ -2183,6 +2760,15 @@ class Step2StructurePredictor:
                     precomputed_file=maspr_file,
                     **kwargs,
                 )
+
+        # MASPR engine: the upstream server relabels every A domain it can call (T37)
+        if engine == "maspr":
+            all_catalytic_domains = self.maspr_runner().predict(
+                bgc=bgc,
+                domains=all_catalytic_domains,
+                antismash_data=antismash_data,
+                **kwargs,
+            )
 
         # Genes in genomic order, domains within a gene in protein order
         all_catalytic_domains = order_domain_features(all_catalytic_domains)
@@ -2244,6 +2830,7 @@ class Step2StructurePredictor:
             method=structure_method,
             metadata={
                 "tools_executed": [t.name for t in self._tools]
+                + ([MASPR_TOOL] if engine == "maspr" else [])
                 + ([self._raichu.name] if raichu_used else []),
                 "engine": engine,
                 "total_domains_detected": len(all_catalytic_domains),
@@ -2438,14 +3025,7 @@ class Step2StructurePredictor:
 
         # Auto-detect antiSMASH directory if not explicitly provided
         if not antismash_dir:
-            sample_dir = (
-                in_p.parent.parent
-                if in_p.parent.name == "consolidated"
-                else in_p.parent
-            )
-            candidate_as = sample_dir / "antismash"
-            if candidate_as.is_dir():
-                antismash_dir = candidate_as
+            antismash_dir = _default_antismash_dir(in_p)
 
         antismash_data = AntiSmashHarvester.harvest_domains(antismash_dir)
 
@@ -2476,24 +3056,28 @@ class Step2StructurePredictor:
         eligible_count = 0
         bypassed_count = 0
 
-        for bgc in report.bgcs:
-            pred = self.predict_bgc(
-                bgc,
-                maspr_file=maspr_file,
-                engine=engine,
-                antismash_data=antismash_data,
-                antismash_dir=antismash_dir,
-                output_svg_dir=svg_target,
-                skip_raichu=skip_raichu,
-                skip_bgc_map=skip_bgc_map,
-                skip_ripp=skip_ripp,
-                **kwargs,
-            )
-            predictions.append(pred)
-            if pred.tractability_tier == "Tier A":
-                eligible_count += 1
-            else:
-                bypassed_count += 1
+        try:
+            for bgc in report.bgcs:
+                pred = self.predict_bgc(
+                    bgc,
+                    maspr_file=maspr_file,
+                    engine=engine,
+                    antismash_data=antismash_data,
+                    antismash_dir=antismash_dir,
+                    output_svg_dir=svg_target,
+                    skip_raichu=skip_raichu,
+                    skip_bgc_map=skip_bgc_map,
+                    skip_ripp=skip_ripp,
+                    **kwargs,
+                )
+                predictions.append(pred)
+                if pred.tractability_tier == "Tier A":
+                    eligible_count += 1
+                else:
+                    bypassed_count += 1
+        finally:
+            # The MASPR server (engine "maspr") never outlives the sample it served.
+            self.close()
 
         # Automatically resolve and export stachelhaus_nn_predictions.tsv
         tsv_target: Path | None = None
@@ -2511,6 +3095,11 @@ class Step2StructurePredictor:
         raichu_smiles_count = sum(
             1 for p in predictions if p.predicted_structure_smiles
         )
+        # BGC-MAP scores a RAIChU SMILES, so it can only have run for an engine that carries
+        # RAIChU; `required_tools_for_step(2, engine=...)` gates it on exactly this condition.
+        bgc_map_possible = (
+            not skip_bgc_map and not skip_raichu and engine in ("ensemble", "raichu")
+        )
 
         step2_report = Step2StructureReport(
             sample_id=report.sample_id,
@@ -2526,18 +3115,36 @@ class Step2StructurePredictor:
                 "antismash_dir": str(antismash_dir) if antismash_dir else None,
                 "tools": [f"{t.name} ({t.version})" for t in self._tools]
                 + (
+                    [f"{MASPR_TOOL} ({self.maspr_runner().version})"]
+                    if engine == "maspr"
+                    else []
+                )
+                + (
                     [f"{self._raichu.name} ({self._raichu.version})"]
                     if not skip_raichu and engine in ("ensemble", "raichu")
                     else []
                 ),
+                "maspr": (
+                    {
+                        "k": self.maspr_runner().k,
+                        "flank": self.maspr_runner().flank,
+                        "commit": self.maspr_runner().version,
+                        "warnings": list(self.maspr_runner().warnings),
+                    }
+                    if engine == "maspr"
+                    else None
+                ),
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
-                "bgc_map_method": METHOD_NOT_COMPUTED if skip_bgc_map else METHOD_BGC_MAP,
+                # `--engine maspr` and `--engine antismash` synthesise no SMILES, so BGC-MAP has
+                # nothing to score and is not pre-flighted either: the report says so rather than
+                # naming a tool that never ran.
+                "bgc_map_method": METHOD_BGC_MAP if bgc_map_possible else METHOD_NOT_COMPUTED,
                 "bgc_map_scored": sum(
                     1 for p in predictions if p.bgc_map_match_score is not None
                 ),
-                "bgc_map_skipped": skip_bgc_map,
+                "bgc_map_skipped": skip_bgc_map or not bgc_map_possible,
                 "bgc_map_warnings": list(self.bgc_map_warnings),
             },
         )

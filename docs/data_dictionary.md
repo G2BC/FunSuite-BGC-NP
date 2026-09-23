@@ -195,12 +195,12 @@ Represents an isolated catalytic domain (Adenylation / A domain in NRPS, or Acyl
 | `strand` | `integer` | Yes | Coding strand orientation ($+1$ or $-1$). |
 | `sequence` | `string \| null` | No | Amino acid translation sequence of the domain/gene. |
 | `predicted_substrate` | `string \| null` | No | Primary predicted monomer: amino acid (e.g. `Phe`, `Leu`, `Cys`) or polyketide extender (e.g. `Malonyl-CoA`, `Methylmalonyl-CoA`). |
-| `confidence` | `float \| null` | No | Prediction confidence or score ($0.0 \le score$). |
+| `confidence` | `float \| null` | No | Prediction confidence or score ($0.0 \le score$); always `null` for MASPR values (the upstream server returns a ranking, no probability). |
 | `signature_code` | `string \| null` | No | 10-residue Stachelhaus code for A domains or 24-residue ATSignature for AT domains. |
-| `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities. |
-| `tool` | `string` | Yes | Single producer of the substrate values: `antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN` (FunSuite heuristic), the `tool` column of an external predictions file (`external_predictions` when absent), or the extractor's name when no producer made a call. Never a co-credit. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:stachelhaus-nn` when `tool` is `Stachelhaus-NN`; `not_computed` when `predicted_substrate` / `confidence` are `null` because no producer made a call; `null` for antiSMASH-harvested values (version not recorded yet). |
-| `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. |
+| `alternative_substrates` | `list[dict]` | No | Ranked list of alternative substrates with individual scores/probabilities; MASPR entries carry `confidence: null` and their `rank` (2..k) in the upstream ranking. |
+| `tool` | `string` | Yes | Single producer of the substrate values: `antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN` (FunSuite heuristic), `MASPR` (upstream server, T37), the `tool` column of an external predictions file (`external_predictions` when absent), or the extractor's name when no producer made a call. Never a co-credit. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:stachelhaus-nn` when `tool` is `Stachelhaus-NN`; `upstream:maspr@<commit of the third_party/maspr clone>` when `tool` is `MASPR`; the file's `method` column for external rows that carry one; `not_computed` when `predicted_substrate` / `confidence` are `null` because no producer made a call; `null` for antiSMASH-harvested values (version not recorded yet). |
+| `metadata` | `dict[string, any]` | No | Domain metadata including source annotations and consensus calling records. MASPR calls add `maspr_ranking` (the `k` labels in upstream order), `maspr_smiles` (the top label's SMILES from the upstream `substrate_smiles.py`, `null` when the label is not in that table), `maspr_query` (`gene` when the whole gene protein was sent, `window` when the domain was retried on its own slice of that protein, `domain` when only the antiSMASH feature was available), `maspr_k` and `maspr_flank` (the residues added to the feature, `null` outside `window` mode); a domain MASPR could not call adds `maspr_note` with upstream's own reason. A-domain records harvested from antiSMASH also carry `protein`, the parent CDS translation read from the region GenBank, which is the sequence MASPR is given. |
 
 ### B. Sub-Entity: `TierAStructurePrediction`
 
@@ -255,8 +255,8 @@ Exported to `<sample_dir>/structures/stachelhaus_nn_predictions.tsv` on every ex
 | `confidence` | `float \| string` | Prediction confidence formatted to 4 decimals (e.g., `1.0000` or `N/A`). |
 | `stachelhaus_code` | `string` | 10-residue Stachelhaus specificity pocket code, ATSignature, or `N/A`. |
 | `alternative_substrates` | `string` | Formatted alternative candidates (e.g., `Phe:1.0;MalAc:1.0` or `N/A`). |
-| `tool` | `string` | Single producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `external_predictions` or the external file's `tool` column). |
-| `method` | `string` | Provenance label: `funsuite-heuristic:stachelhaus-nn`, `not_computed`, or `N/A` when the producer declared none. |
+| `tool` | `string` | Single producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, `MASPR`, `external_predictions` or the external file's `tool` column). |
+| `method` | `string` | Provenance label: `funsuite-heuristic:stachelhaus-nn`, `upstream:maspr@<commit>`, `not_computed`, or `N/A` when the producer declared none. |
 
 ---
 

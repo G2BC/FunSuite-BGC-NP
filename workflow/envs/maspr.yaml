@@ -1,0 +1,35 @@
+# Helper environment of the MASPR wrapper (T37): the runtime of the upstream maspr_server.py
+# (https://github.com/abhinadduri/MASPR, pinned commit bf975f77b379245e0a98dbe17079389da80dbe99),
+# built from that repository's requirements.txt, pin for pin. Not a rule environment and, like
+# meme.yaml, a spec without the funsuite package: upstream pins numpy==1.24.3, pandas==1.4.2
+# and scikit-learn==1.0.2, which the package's own requirements (numpy>=1.26, pandas>=2.0,
+# scikit-learn>=1.4) cannot share, and pandas 1.4.2 / scikit-learn 1.0.2 / rdkit 2022.03.3 ship
+# wheels up to Python 3.10 only. `funsuite structure --engine maspr` and `funsuite maspr` run
+# in a funsuite environment (root or funsuite-raichu) and launch `python -m uvicorn
+# maspr_server:app` with this environment's interpreter. Create it during installation and
+# point FUNSUITE_MASPR_ENV (or `--maspr-env` / the `step2.maspr_env` config key) at it:
+#   conda env create -f workflow/envs/maspr.yaml
+#   export FUNSUITE_MASPR_ENV="$(conda env list | awk '$1=="funsuite-maspr"{print $NF}')"
+# The clone, maspr_model.pt, the aden_predict binaries and the ESM-2 650M files are installed
+# by `funsuite setup` / `funsuite bootstrap-maspr` (never at run time). The aden_predict
+# binaries are x86-64 builds (Linux ELF and macOS Mach-O): Apple silicon needs Rosetta 2;
+# linux-aarch64 has no binary and cannot run MASPR.
+# Verified on 2026-09-23: this env solves and builds on osx-arm64 and the server it runs called
+# 19 of the 28 distinct A domains of GCA_014839625.1 end to end. Not exercised on linux-64.
+name: funsuite-maspr
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - torch==2.2.0
+      - pandas==1.4.2
+      - numpy==1.24.3
+      - scikit-learn==1.0.2
+      - rdkit==2022.03.3
+      - fair-esm==2.0.0
+      - fastapi==0.115.0
+      - uvicorn==0.31.0
+      - requests==2.32.3

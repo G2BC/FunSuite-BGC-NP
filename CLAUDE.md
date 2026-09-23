@@ -31,14 +31,14 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
 - Pipeline: `workflow/` (`Snakefile`, `rules/`, `envs/`, `scripts/adapters/`, `scripts/strategies/`, `scripts/factory.py`), `config/`, root `Snakefile` (shim that includes `workflow/Snakefile`)
 - Frontend: `web/`
 - Tests: `tests/` (pytest), `.tests/integration/` (Snakemake), `web/src/tests/` (node:test)
-- Environment specs: root `environment.yml` is the only root-level spec (dev, CLI, web server; the `bgc_consolidation` and `step4` rules reference it by name), and `workflow/envs/*.yaml` is one env per rule, plus one helper env, `meme.yaml` (MEME Suite 4.12.0 for `cassis.pl`, reached through `FUNSUITE_MEME_DIR`; the only env without the funsuite package). RAIChU, FunBGCeX and CoreFinder live only in `workflow/envs/raichu.yaml`, `funbgcex.yaml` and `corefinder.yaml`; the four CPAN-only Perl modules of `cassis.pl` come from `cassis.post-deploy.sh` at env creation; nothing pip-installs at setup or run time. The stale root `rules/` and `envs/` copies were deleted (T05): never recreate them.
+- Environment specs: root `environment.yml` is the only root-level spec (dev, CLI, web server; the `bgc_consolidation` and `step4` rules reference it by name), and `workflow/envs/*.yaml` is one env per rule, plus two helper envs without the funsuite package: `meme.yaml` (MEME Suite 4.12.0 for `cassis.pl`, reached through `FUNSUITE_MEME_DIR`) and `maspr.yaml` (the upstream `maspr_server.py` runtime pinned from its `requirements.txt`, reached through `FUNSUITE_MASPR_ENV`; T37). RAIChU, FunBGCeX and CoreFinder live only in `workflow/envs/raichu.yaml`, `funbgcex.yaml` and `corefinder.yaml`; the four CPAN-only Perl modules of `cassis.pl` come from `cassis.post-deploy.sh` at env creation; nothing pip-installs at setup or run time. The stale root `rules/` and `envs/` copies were deleted (T05): never recreate them.
 - Runtime, git-ignored: `results/`, `uploads/`, `logs/`, `data/genomes/`, `third_party/` (upstream tool clones).
 
 ## Setup & preflight
 
 - Install/download/configure: `setup_all_tools` → `bootstrap_tool` in `src/funsuite_bgc_np/setup_tools.py`, exposed as `funsuite setup` and `funsuite bootstrap-<tool>`.
 - Verify only: `check_tool_health`, `ensure_tool_ready` (used per CLI command), `preflight_check_tools` (called with `auto_download=False` from the `onstart:` block of `workflow/Snakefile`).
-- Tool locations can be overridden with `FUNSUITE_<TOOL>_DIR`, `FUNSUITE_MEME_DIR` (the `bin/` holding `meme`/`fimo` for CASSIS), `FUNSUITE_PFAM_HMM`, `FUNSUITE_MIBIG_DIR`, `AUGUSTUS_CONFIG_PATH`. Read these through the existing helpers; do not add new lookup paths.
+- Tool locations can be overridden with `FUNSUITE_<TOOL>_DIR` (incl. `FUNSUITE_MASPR_DIR` for the MASPR clone), `FUNSUITE_MEME_DIR` (the `bin/` holding `meme`/`fimo` for CASSIS), `FUNSUITE_MASPR_ENV` (prefix or `bin/` of the `funsuite-maspr` helper env whose interpreter runs `maspr_server.py`), `FUNSUITE_PFAM_HMM`, `FUNSUITE_MIBIG_DIR`, `AUGUSTUS_CONFIG_PATH`. Read these through the existing helpers; do not add new lookup paths.
 
 ## Verification commands
 

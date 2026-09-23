@@ -18,17 +18,45 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Background
 
-T13 relabelled the Step 2 A-domain engine as the FunSuite heuristic it is (`StachelhausNearestNeighbour`, `tool="Stachelhaus-NN"`, `method: funsuite-heuristic:stachelhaus-nn`), removed the dead ESM-2 loader and the `antiSMASH+MASPR` co-credit, and renamed the output file to `stachelhaus_nn_predictions.tsv`. To stay within its file budget it kept every lowercase `maspr` *identifier* (they pass the T13 verify grep, which is case-sensitive) and left the descriptive web pages untouched. Those identifiers still suggest MASPR is wired; this card removes them. The real MASPR wrapper is T37 and must not be started here.
+T13 relabelled the Step 2 A-domain engine as the FunSuite heuristic it is (`StachelhausNearestNeighbour`, `tool="Stachelhaus-NN"`, `method: funsuite-heuristic:stachelhaus-nn`), removed the dead ESM-2 loader and the `antiSMASH+MASPR` co-credit, and renamed the output file to `stachelhaus_nn_predictions.tsv`. To stay within its file budget it kept every lowercase `maspr` *identifier* (they pass the T13 verify grep, which is case-sensitive) and left the descriptive web pages untouched. Those identifiers suggested MASPR was wired when it was not.
+
+**Narrowed by T37 (2026-09-23) — read this before doing anything.** T37 wrapped the real upstream
+MASPR predictor, so the name `maspr` is no longer free: it now means *upstream MASPR* everywhere.
+The id was **split**, not renamed:
+
+| Identifier | Means, since T37 |
+| --- | --- |
+| `stachelhaus_nn` | the FunSuite matcher (`check_tool_health("stachelhaus_nn")`, `bootstrap_stachelhaus_nn`, `required_tools_for_step(2)`) |
+| `maspr` | the upstream MASPR wrapper (`check_maspr_health`, `bootstrap_maspr`, `--engine maspr`, `funsuite maspr`, `MasprStructureStrategy`, `ToolAdapterFactory["maspr"]`, `step2.engine: maspr`, `step2.maspr_*`, `FUNSUITE_MASPR_ENV`) |
+
+**Do not rename anything in that second row** — renaming it would break the MASPR wrapper, its
+pre-flight and its Snakemake gate. What is left for this card is only the spellings that still
+name the *matcher* with MASPR's name, listed below.
 
 ## Task card
 
-**T68 · Rename the `maspr` identifiers; relabel the remaining web pages** — S · spec C1.6 · depends T13
-Files (identifiers): `src/funsuite_bgc_np/setup_tools.py` (`"maspr"` in `KNOWN_TOOLS`, `required_tools_for_step`, `check_tool_health`, `bootstrap_tool`, `setup_all_tools`; `bootstrap_maspr`), `src/funsuite_bgc_np/base.py` (`ToolRegistry` step 2), `src/funsuite_bgc_np/cli.py` (`--engine maspr`, `--tools maspr,raichu`, `--maspr-output`/`maspr_output`, `maspr_file`), `src/funsuite_bgc_np/step2_structure_predictor.py` (`maspr_file` parameters, `engine == "maspr"`), `src/funsuite_bgc_np/server/job_manager.py` + `pipeline_runner.py` (card id `maspr`), `web/src/pages/ProgressPage.tsx` (card id `maspr`), `workflow/scripts/strategies/structure_strategies.py` (`MasprStructureStrategy`, `name = "maspr"`) + `workflow/scripts/factory.py`, `config/config.yaml` + `config/README.md` + `.tests/integration/config/config.yaml` (`step2.engine` option), `src/funsuite_bgc_np/data/maspr/` → `data/stachelhaus_nn/`, tests `tests/test_tools.py`, `tests/test_step2.py`, `tests/test_workflow_patterns.py`, docs tables in `docs/step_01_bgc_mining.md` and `README.md`.
-Files (web labels still claiming MASPR): `web/src/pages/HelpPage.tsx:140`, `web/src/pages/AboutPipelinePage.tsx:133-141` (MASPR tool card with citation), `:314`, `:471`, `web/src/components/inspector/ChemicalDiscoveryCockpit.tsx:82` (comment).
-Do: rename the tool id / engine option / CLI flag / parameters / strategy / data directory to `stachelhaus_nn` (flags: `--engine stachelhaus_nn`, `--specificity-file`), with no alias for the old names (T12 rule: unknown names fail loudly); in the web pages replace the MASPR claims with the Stachelhaus-NN description from `docs/step_02_structure_prediction.md` §4.2 and drop the MASPR citation card (it can return with T37); update `docs/step_02_structure_prediction.md` §4.2 last paragraph and `config/README.md` `step2.engine` accordingly.
-Verify: `pytest tests/test_step2.py tests/test_tools.py tests/test_workflow_patterns.py -q`; `snakemake -n --configfile .tests/integration/config/config.yaml`; `npm --prefix web test && npm --prefix web run build`; `grep -rni "maspr" src/ web/src/ workflow/ config/ docs/ README.md | grep -v docs/remediation` → only the T37 placeholder note in `docs/step_02_structure_prediction.md` §4.2.
-Done when: no identifier, option, file or UI string outside that note contains `maspr`.
-Commit: `refactor(step2): rename the maspr identifiers to stachelhaus_nn and relabel the web pages`
+**T68 · Rename the `maspr` identifiers; relabel the remaining web pages** — S · spec C1.6 · depends T13, T37
+Files (matcher spellings that still carry MASPR's name): `src/funsuite_bgc_np/data/maspr/` →
+`data/stachelhaus_nn/` (with `STACHELHAUS_REFERENCE_TSV` in `src/funsuite_bgc_np/step2_structure_predictor.py`
+and `src/funsuite_bgc_np/setup_tools.py`; coordinate with **T72**, which may replace that file
+entirely), `src/funsuite_bgc_np/server/job_manager.py` + `web/src/pages/ProgressPage.tsx` (the
+step-2 stage card whose id is `maspr` but whose name is the Stachelhaus-NN matcher — it should be
+`stachelhaus_nn`, and a separate MASPR card may be added when the web launcher exposes the engine),
+`src/funsuite_bgc_np/server/pipeline_runner.py` (the `update_tool_status(job_id, "maspr", ...)`
+calls describing the matcher), `web/src/components/inspector/ChemicalDiscoveryCockpit.tsx:82`
+(comment naming MASPR for the harvester table).
+Also rename the *external predictions file* flag and parameters, which are named after MASPR but
+accept any producer: `--maspr-output` / `maspr_output` / `maspr_file` → `--specificity-file` /
+`specificity_file` (`src/funsuite_bgc_np/cli.py`, `src/funsuite_bgc_np/step2_structure_predictor.py`,
+`tests/test_step2.py`, `docs/step_02_structure_prediction.md` §5.6, `README.md`). Do **not** touch
+`--maspr-env` / `--maspr-k` / `--maspr-flank` / `--maspr-startup-timeout` / `funsuite maspr`: those
+are the upstream wrapper's.
+Do: apply those renames with no alias for the old names (T12 rule: unknown names fail loudly), and
+check the web pages describe the matcher and MASPR as the two distinct producers they now are
+(`docs/step_02_structure_prediction.md` §4.2 and §4.3).
+Verify: `pytest tests/test_step2.py tests/test_tools.py tests/test_workflow_patterns.py -q`; `snakemake -n --configfile .tests/integration/config/config.yaml`; `npm --prefix web test && npm --prefix web run build`; `grep -rni "maspr" src/ web/src/ workflow/ config/ docs/ README.md | grep -v docs/remediation` → every remaining hit names the upstream wrapper of §4.3, never the matcher.
+Done when: no identifier, option, file or UI string names the Stachelhaus-NN matcher `maspr`, and every surviving `maspr` spelling belongs to the upstream MASPR wrapper.
+Commit: `refactor(step2): name the Stachelhaus-NN matcher's own identifiers`
 
 ## Reporting
 

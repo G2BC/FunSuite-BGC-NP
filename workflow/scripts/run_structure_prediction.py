@@ -25,10 +25,15 @@ def main_snakemake(smk: object) -> None:
     params = getattr(smk, "params", {})
 
     engine = "ensemble"
+    step2_config: dict = {}
     if isinstance(params, dict):
         engine = params.get("engine", "ensemble")
-    elif hasattr(params, "engine"):
-        engine = params.engine
+        step2_config = dict(params.get("step2_config", {}) or {})
+    else:
+        if hasattr(params, "engine"):
+            engine = params.engine
+        if hasattr(params, "step2_config"):
+            step2_config = dict(params.step2_config or {})
 
     strategy = StrategyFactory.get_structure_strategy(engine)
     logger.info(f"Executing Step 2 Structure Prediction with strategy: {strategy.name}")
@@ -36,6 +41,7 @@ def main_snakemake(smk: object) -> None:
         consolidated_json=consolidated_json,
         output_json=output_json,
         output_tsv=output_tsv,
+        config=step2_config,
         log_file=log_file,
     )
 
@@ -46,14 +52,30 @@ def main_cli() -> None:
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--engine", default="ensemble", choices=["ensemble", "raichu", "maspr"], help="Synthesis engine")
+    parser.add_argument("--maspr-env", default=None, help="MASPR helper env prefix or bin/ (engine maspr; default $FUNSUITE_MASPR_ENV)")
+    parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
+    parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
+    parser.add_argument("--maspr-startup-timeout", type=float, default=None, help="Seconds to wait for maspr_server.py to serve (engine maspr; default 900)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
+    # Same keys the Snakemake mode receives from `step2:` in config/config.yaml, so a rule run
+    # can be reproduced verbatim from the command line.
+    step2_config = {}
+    if args.maspr_env:
+        step2_config["maspr_env"] = args.maspr_env
+    if args.maspr_k is not None:
+        step2_config["maspr_k"] = args.maspr_k
+    if args.maspr_flank is not None:
+        step2_config["maspr_flank"] = args.maspr_flank
+    if args.maspr_startup_timeout is not None:
+        step2_config["maspr_startup_timeout"] = args.maspr_startup_timeout
     strategy = StrategyFactory.get_structure_strategy(args.engine)
     strategy.predict(
         consolidated_json=args.consolidated_json,
         output_json=args.output,
         output_tsv=args.output_tsv,
+        config=step2_config,
         log_file=args.log,
     )
 

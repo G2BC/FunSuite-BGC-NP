@@ -42,6 +42,7 @@ from .funbgcex import (
     funbgcex_assets_dir,
 )
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
+from .maspr import bootstrap_maspr, check_maspr_health
 from .mining import (
     check_antismash_databases,
     check_nrpys_import,
@@ -108,10 +109,19 @@ DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
     "raichu": ("workflow/envs/raichu.yaml", "funsuite-raichu"),
 }
 
+#: Helper environments (T32 MEME, T37 MASPR): a tool's runtime that lives in a conda env
+#: *without* the funsuite package, reached through an environment variable that names it.
+#: ``funsuite setup`` configures the tool's assets from any environment and defers the
+#: runtime check to that env, exactly as for ``DEDICATED_ENV_TOOLS``.
+HELPER_ENV_TOOLS: dict[str, tuple[str, str, str]] = {
+    "maspr": ("workflow/envs/maspr.yaml", "funsuite-maspr", "FUNSUITE_MASPR_ENV"),
+}
+
 #: Console scripts that a pip package installs: when that package is absent the binary is
 #: absent too, and ``setup_all_tools`` defers both to the tool's dedicated environment
-#: instead of reporting a separately missing binary.
-PACKAGE_BINARIES: dict[str, str] = {"admet_predict": "admet-ai"}
+#: instead of reporting a separately missing binary. ``maspr_env_python`` is the helper
+#: environment's interpreter, absent exactly when its packages are.
+PACKAGE_BINARIES: dict[str, str] = {"admet_predict": "admet-ai", "maspr_env_python": "uvicorn"}
 
 
 def package_env_hint(tool: str) -> str:
@@ -136,6 +146,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "stachelhaus_nn",
         "maspr",
         "raichu",
         "structure",
@@ -155,7 +166,8 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
 )
 
 #: Bundled A-domain reference table of the Stachelhaus-NN matcher (Step 2). It is the only
-#: asset behind the ``maspr`` tool id (see docs/step_02_structure_prediction.md §4.2).
+#: asset behind the ``stachelhaus_nn`` tool id (docs/step_02_structure_prediction.md §4.2);
+#: ``maspr`` is the upstream MASPR predictor (§4.3, T37).
 STACHELHAUS_REFERENCE_TSV = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
 
 
@@ -177,9 +189,13 @@ def required_tools_for_step(
     every execution path gates on the same real tools. Each name must pass ``ensure_tool_ready``.
     """
     if step == 2:
+        if engine == "maspr":
+            # MASPR alone relabels the A domains: no RAIChU synthesis runs, so there is no
+            # SMILES for BGC-MAP to score and neither is gated.
+            return ["maspr"]
         tools: list[str] = []
-        if engine in ("ensemble", "maspr"):
-            tools.append("maspr")
+        if engine == "ensemble":
+            tools.append("stachelhaus_nn")
         if engine in ("ensemble", "raichu") and not skip_raichu:
             tools.append("raichu")
         if not skip_bgc_map:
@@ -622,8 +638,12 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "maspr":
-        # Tool id kept for the CLI/config contract; the engine behind it is the FunSuite
-        # Stachelhaus-NN matcher, whose only asset is the bundled reference table
+        # Upstream MASPR (T37): pinned clone, model, platform aden_predict, ESM-2 650M in the
+        # torch hub cache, and the helper environment's packages (probed in its interpreter).
+        return check_maspr_health()
+
+    elif name == "stachelhaus_nn":
+        # The FunSuite Stachelhaus-NN matcher: its only asset is the bundled reference table
         # (no packages, no weights). Every row must have 21 fields.
         from .step2_structure_predictor import load_stachelhaus_reference
 
@@ -647,7 +667,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         )
 
     elif name == "structure":
-        # Step 2 (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP.
+        # Step 2 (ensemble engine): Stachelhaus-NN matcher + RAIChU + BGC-MAP. The Snakemake
+        # gate substitutes `required_tools_for_step(2, engine=...)` for another engine.
         return _composite_health(name, required_tools_for_step(2))
 
     elif name == "classify":
@@ -798,6 +819,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "maspr":
         bootstrap_maspr(reporter=reporter)
         return True
+    elif name == "stachelhaus_nn":
+        bootstrap_stachelhaus_nn(reporter=reporter)
+        return True
     elif name == "raichu":
         bootstrap_raichu(reporter=reporter)
         return True
@@ -863,7 +887,7 @@ def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
     _report_no_assets("raichu", reporter=reporter)
 
 
-def bootstrap_maspr(reporter: PipelineReporter | None = None) -> Path:
+def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
     """Nothing to download: the Stachelhaus-NN matcher ships its reference table in the package.
 
     Validates the bundled table (21 fields per row) so a corrupt checkout fails at
@@ -933,6 +957,12 @@ def _print_health(tool: str, health: dict[str, Any]) -> None:
             f"    (its Python packages live only in {env_file}; run this check inside "
             f"conda env '{env_name}')"
         )
+    elif tool in HELPER_ENV_TOOLS:
+        env_file, env_name, env_var = HELPER_ENV_TOOLS[tool]
+        print(
+            f"    (its runtime is the helper environment {env_file}, conda env '{env_name}'; "
+            f"point {env_var} at it)"
+        )
 
 
 def setup_all_tools(
@@ -962,6 +992,7 @@ def setup_all_tools(
         "starfish",
         "bigscape",
         "mibig_blast",
+        "stachelhaus_nn",
         "maspr",
         "raichu",
         "bgc_mac_map",
@@ -996,6 +1027,17 @@ def setup_all_tools(
                     f"(mamba env create -f {env_file});"
                 )
                 print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
+            elif tool in HELPER_ENV_TOOLS and _only_packages_missing(health):
+                env_file, env_name, env_var = HELPER_ENV_TOOLS[tool]
+                deferred.append(tool)
+                print(
+                    f"  ○ {tool}: assets configured; its runtime is the helper environment "
+                    f"{env_file} (conda env '{env_name}'), which is not configured here."
+                )
+                print(
+                    f"    Create it (conda env create -f {env_file}), point {env_var} at it "
+                    "and rerun 'funsuite setup --check-only'."
+                )
             else:
                 print(f"  ✗ {tool}: verification incomplete")
                 for err in health["errors"]:

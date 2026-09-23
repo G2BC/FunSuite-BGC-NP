@@ -224,7 +224,14 @@ consolidation:
 # Step 2: Chemical Structure Prediction
 # ------------------------------------------------------------------------------
 step2:
-  engine: "ensemble" # Options: ensemble, raichu, maspr
+  engine: "ensemble" # Options: ensemble, raichu, maspr (upstream MASPR server for every A domain, no RAIChU; T37)
+  # `maspr` engine only: prefix or bin/ of the funsuite-maspr helper env (workflow/envs/maspr.yaml;
+  # same as FUNSUITE_MASPR_ENV, used when empty), ranked labels per A-domain (upstream default 5)
+  # and the seconds allowed for maspr_server.py to load ESM-2 650M before serving.
+  maspr_env: ""
+  maspr_k: 5
+  maspr_flank: 250
+  maspr_startup_timeout: 900
   threads: 2
   mem_mb: 8000
   time_min: 60

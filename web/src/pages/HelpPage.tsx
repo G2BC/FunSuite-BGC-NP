@@ -137,7 +137,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic; MASPR is not wrapped) and RAIChU to produce 2D SMILES and publication SVG diagrams.
+              <strong className="text-slate-900 dark:text-slate-200">Tier A Structure Prediction:</strong> Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR server (maspr engine) and RAIChU to produce 2D SMILES and publication SVG diagrams.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences.

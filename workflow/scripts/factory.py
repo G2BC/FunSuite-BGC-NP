@@ -23,6 +23,7 @@ try:
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         SmipsAdapter,
@@ -54,6 +55,7 @@ except (ImportError, ValueError):
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
+        MasprAdapter,
         MibigBlastAdapter,
         NPClassifierAdapter,
         SmipsAdapter,
@@ -104,6 +106,11 @@ class ToolAdapterFactory:
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,
         "icsbgc": IcsBgcAdapter,
+        # MASPR (T37): `funsuite maspr`, the upstream maspr_server.py (FastAPI) launched in the
+        # funsuite-maspr helper env, one POST /predict per gene, written as the predictions JSON
+        # that `funsuite structure --maspr-output` reads. `funsuite structure --engine maspr`
+        # (the "maspr" structure strategy below) calls the same server in-process.
+        "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
         # NPClassifier REST service (T38): `funsuite npclassifier`, one GET per unique SMILES.
         # Step 3 itself (`funsuite classify`) calls the service in-process; this adapter is the
