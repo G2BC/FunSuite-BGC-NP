@@ -1,4 +1,29 @@
-"""CoreFinder/BGC-Finder annotation orchestration."""
+"""CoreFinder/BGC-Finder annotation orchestration.
+
+Wraps the upstream BGC-Finder CLI (Kang et al. 2025, bioRxiv 10.1101/2025.04.29.651206 v2;
+https://github.com/HUST-NingKang-Lab/BGC-Finder). Nothing of the model is reimplemented
+here: :func:`annotate_with_corefinder` runs the upstream ``main.py annotate`` in a
+subprocess through :mod:`funsuite_bgc_np.corefinder_driver`, which loads the published
+checkpoints strictly (any weight missing from, unexpected in or mismatched with the
+checkpoint aborts the run) and offline, at the revisions pinned below.
+
+Installation vs. run time (AGENTS.md mandatory rule): :func:`bootstrap_corefinder` (``funsuite
+setup`` / ``funsuite bootstrap-corefinder``) clones the source, downloads the classifier
+checkpoint and prefetches the ESM-2 embedder into ``third_party/corefinder/``.
+:func:`locate_corefinder_assets` only verifies those assets and fails with an actionable
+message; the run itself sets ``HF_HUB_OFFLINE=1`` so nothing is downloaded.
+
+Input cap
+---------
+The published classifier (``KangHuggingface/BGC-Finder``, ``corefinder_model/config.json``)
+is a RoBERTa token classifier with ``max_position_embeddings = 128`` and relative
+(``relative_key_query``) position embeddings, so its per-layer distance table holds
+``2 * 128 - 1`` entries and a cluster is scored as one sequence of at most 128 positions:
+one CLS row plus one row per CDS. A GenBank input with more than
+:data:`MAX_CDS_PER_INPUT` (127) CDS features cannot be scored by the upstream code (it
+fails inside the attention layer), so the wrapper rejects it up front instead of
+truncating or splitting the cluster, which upstream never does.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +37,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -22,14 +48,60 @@ from .reporting import PipelineReporter
 # BGC-Finder accepts GenBank suffixes (.gb, .gbk), with staging support for .gbff and .genbank.
 GENBANK_EXTENSIONS = (".gb", ".gbk", ".gbff", ".genbank")
 COREFINDER_REPOSITORY = "https://github.com/HUST-NingKang-Lab/BGC-Finder.git"
+#: Hugging Face repository of the published token classifier and the commit ``funsuite
+#: setup`` downloads (the repository's ``main`` at the time of pinning).
 COREFINDER_MODEL_REPOSITORY = "KangHuggingface/BGC-Finder"
-COREFINDER_RUNTIME_MODULES = ("pkg_resources", "torch", "transformers", "tqdm")
-UPSTREAM_ESM_LOAD = (
-    "EsmModel.from_pretrained(embedder_path, output_hidden_states=True).to(device)"
+COREFINDER_MODEL_REVISION = "3fd913a3ca2ee923b07527aff188827d8837e092"
+#: Files upstream ``annotate.py`` reads from ``<-m>/corefinder_model/`` (the root of the
+#: Hugging Face repository; its nested ``corefinder_model/`` copy is byte-identical).
+COREFINDER_MODEL_FILES = ("config.json", "pytorch_model.bin")
+#: ESM-2 embedder hard-coded in upstream ``annotate.py`` and the commit prefetched at setup
+#: into ``HF_HOME=<assets>/huggingface`` (``hub/models--facebook--esm2_t33_650M_UR50D``).
+ESM_REPOSITORY = "facebook/esm2_t33_650M_UR50D"
+ESM_REVISION = "08e4846e537177426273712802403f7ba8261b6c"
+#: Snapshot files ``EsmModel.from_pretrained`` / ``EsmTokenizer.from_pretrained`` need
+#: (safetensors weights; the duplicate ``pytorch_model.bin`` and ``tf_model.h5`` are not fetched).
+ESM_FILES = (
+    "config.json",
+    "model.safetensors",
+    "special_tokens_map.json",
+    "tokenizer_config.json",
+    "vocab.txt",
 )
-PATCHED_ESM_LOAD = """EsmModel.from_pretrained(
-        embedder_path, output_hidden_states=True, add_pooling_layer=False
-    ).to(device)"""
+COREFINDER_RUNTIME_MODULES = (
+    "pkg_resources",
+    "torch",
+    "transformers",
+    "tqdm",
+    "pandas",
+    "Bio",
+)
+#: transformers 5 renames checkpoint keys; the upstream freeze is 4.41.2 (requirements.txt).
+TRANSFORMERS_MAX_MAJOR = 4
+#: Upstream label vocabularies (annotate.py ``prod_dict`` and model_utils.py ``label_dict``).
+COREFINDER_PRODUCTS = (
+    "Alkaloid",
+    "NRP",
+    "Other",
+    "Polyketide",
+    "RiPP",
+    "Saccharide",
+    "Terpene",
+)
+COREFINDER_GENE_LABELS = (
+    "biosynthetic",
+    "biosynthetic-additional",
+    "other",
+    "regulatory",
+    "transport",
+)
+#: See the module docstring: 128 positions = 1 CLS row + at most 127 CDS.
+MAX_CDS_PER_INPUT = 127
+SETUP_HINT = (
+    "All downloads and configurations must occur during installation and not during "
+    "initialization: run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during "
+    "installation."
+)
 
 
 def _project_root() -> Path:
@@ -54,8 +126,56 @@ def corefinder_assets_dir() -> Path:
     )
 
 
+def esm_cache_home(assets: Path | None = None) -> Path:
+    """``HF_HOME`` used for CoreFinder runs (``<assets>/huggingface``)."""
+    return (assets or corefinder_assets_dir()) / "huggingface"
+
+
+def esm_snapshot_dir(assets: Path | None = None) -> Path:
+    """Directory of the pinned ESM-2 snapshot inside the managed Hugging Face cache."""
+    return (
+        esm_cache_home(assets)
+        / "hub"
+        / f"models--{ESM_REPOSITORY.replace('/', '--')}"
+        / "snapshots"
+        / ESM_REVISION
+    )
+
+
+def missing_esm_files(assets: Path | None = None) -> list[str]:
+    """ESM-2 snapshot files that are absent (symlinks are followed, so a blob must exist)."""
+    snapshot = esm_snapshot_dir(assets)
+    return [name for name in ESM_FILES if not (snapshot / name).is_file()]
+
+
+def missing_model_files(model_dir: Path) -> list[str]:
+    """Classifier files absent from ``<model_dir>/corefinder_model/`` (what upstream reads)."""
+    classifier = Path(model_dir) / "corefinder_model"
+    return [name for name in COREFINDER_MODEL_FILES if not (classifier / name).is_file()]
+
+
+def transformers_pin_error() -> str | None:
+    """Message when the installed transformers violates the ``<5`` pin, else ``None``."""
+    try:
+        installed = version("transformers")
+    except PackageNotFoundError:
+        return None
+    try:
+        major = int(installed.split(".", 1)[0])
+    except ValueError:
+        return None
+    if major <= TRANSFORMERS_MAX_MAJOR:
+        return None
+    return (
+        f"transformers {installed} is installed, but CoreFinder is pinned to transformers<5 "
+        "(upstream freeze 4.41.2): a transformers 5 build renames checkpoint keys and would "
+        "re-initialise weights of the published network. Run CoreFinder inside the "
+        "workflow/envs/corefinder.yaml environment (conda env 'funsuite-corefinder')."
+    )
+
+
 def verify_corefinder_dependencies() -> None:
-    """Fail before analysis if CoreFinder's Python runtime is incomplete."""
+    """Fail before analysis if CoreFinder's Python runtime is incomplete or unpinned."""
     missing = [
         module
         for module in COREFINDER_RUNTIME_MODULES
@@ -68,27 +188,103 @@ def verify_corefinder_dependencies() -> None:
             "Create workflow/envs/corefinder.yaml (conda env 'funsuite-corefinder') and run "
             "CoreFinder inside it; the root environment.yml does not carry transformers."
         )
+    pin_error = transformers_pin_error()
+    if pin_error:
+        raise RuntimeError(pin_error)
+
+
+@dataclass(frozen=True)
+class CoreFinderAssets:
+    """Verified locations of everything a CoreFinder run reads."""
+
+    script: Path  #: upstream ``main.py``
+    model_dir: Path  #: passed to upstream ``-m``; it reads ``<model_dir>/corefinder_model/``
+    esm_snapshot: Path  #: pinned ESM-2 snapshot inside the managed cache
+    assets: Path  #: managed assets root (``HF_HOME`` is ``<assets>/huggingface``)
+
+
+def locate_corefinder_assets(
+    script: str | Path | None = None, model_dir: str | Path | None = None
+) -> CoreFinderAssets:
+    """Verify (never download) the source, classifier checkpoint and ESM-2 snapshot.
+
+    ``script`` (or ``$COREFINDER_SCRIPT``) and ``model_dir`` override the managed locations
+    under :func:`corefinder_assets_dir`; the ESM-2 snapshot is always the managed one.
+    """
+    assets = corefinder_assets_dir()
+    problems: list[str] = []
+
+    explicit_script = script or os.environ.get("COREFINDER_SCRIPT")
+    resolved_script = (
+        Path(explicit_script).expanduser().resolve()
+        if explicit_script
+        else assets / "source" / "main.py"
+    )
+    if not resolved_script.is_file():
+        problems.append(f"BGC-Finder entry point not found: {resolved_script}")
+
+    resolved_model = (
+        Path(model_dir).expanduser().resolve() if model_dir else assets / "model"
+    )
+    for name in missing_model_files(resolved_model):
+        problems.append(
+            f"classifier file missing: {resolved_model / 'corefinder_model' / name}"
+        )
+
+    snapshot = esm_snapshot_dir(assets)
+    for name in missing_esm_files(assets):
+        problems.append(f"ESM-2 snapshot file missing: {snapshot / name}")
+
+    if problems:
+        raise RuntimeError(
+            "CoreFinder assets are incomplete:\n  - "
+            + "\n  - ".join(problems)
+            + f"\n{SETUP_HINT}"
+        )
+    return CoreFinderAssets(
+        script=resolved_script,
+        model_dir=resolved_model,
+        esm_snapshot=snapshot,
+        assets=assets,
+    )
+
+
+def corefinder_source_commit(source_dir: str | Path) -> str | None:
+    """Commit of the BGC-Finder checkout, read from its ``.git`` without invoking git."""
+    git_dir = Path(source_dir) / ".git"
+    try:
+        head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not head.startswith("ref: "):
+        return head or None
+    ref = head[len("ref: ") :].strip()
+    try:
+        return (git_dir / ref).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        pass
+    try:
+        packed = (git_dir / "packed-refs").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in packed.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1] == ref:
+            return fields[0]
+    return None
+
+
+def corefinder_method_label(source_dir: str | Path) -> str:
+    """``upstream:bgc-finder@<commit>`` for the checkout that produced a result."""
+    from .consolidation.models import upstream_method
+
+    return upstream_method("bgc-finder", corefinder_source_commit(source_dir) or "unknown")
 
 
 def prepare_corefinder(reporter: PipelineReporter | None = None) -> tuple[Path, Path]:
-    """Verify CoreFinder dependencies and assets before analysis.
-
-    All downloads and configurations must occur during installation and not during initialization.
-    This function verifies assets and fails if any are missing.
-    """
+    """Verify CoreFinder dependencies and assets before analysis (no downloads)."""
     verify_corefinder_dependencies()
-    assets = corefinder_assets_dir()
-    script = assets / "source" / "main.py"
-    model_dir = assets / "model" / "corefinder_model"
-
-    if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
-        raise RuntimeError(
-            f"CoreFinder source or model is missing in {assets}.\n"
-            "All downloads and configurations must occur during installation and not during initialization.\n"
-            "Please run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during installation."
-        )
-
-    _disable_unused_esm_pooler(script)
+    assets = locate_corefinder_assets()
 
     if reporter:
         reporter.initialization(f"Python: {sys.version.split()[0]}")
@@ -97,28 +293,14 @@ def prepare_corefinder(reporter: PipelineReporter | None = None) -> tuple[Path, 
                 reporter.initialization(f"{package}: {version(package)}")
             except PackageNotFoundError:
                 reporter.initialization(f"{package}: version unavailable")
-        reporter.initialization(f"CoreFinder script: {script}")
-        reporter.initialization(f"CoreFinder model: {model_dir}")
-
-    return script, model_dir
-
-
-def _disable_unused_esm_pooler(script: Path) -> None:
-    """Patch the managed upstream source to avoid an irrelevant ESM warning.
-
-    CoreFinder only reads ``hidden_states`` and never reads ESM's pooler output.
-    The published ESM checkpoint has no pooler weights, so disabling that unused
-    layer avoids Transformers initializing and warning about two random tensors.
-    """
-    annotation_source = script.parent / "annotate.py"
-    source = annotation_source.read_text()
-    if PATCHED_ESM_LOAD in source:
-        return
-    if UPSTREAM_ESM_LOAD not in source:
-        raise RuntimeError(
-            f"Unsupported BGC-Finder annotate.py layout: {annotation_source}"
+        reporter.initialization(f"CoreFinder script: {assets.script}")
+        reporter.initialization(
+            f"CoreFinder source commit: {corefinder_source_commit(assets.script.parent) or 'unknown'}"
         )
-    annotation_source.write_text(source.replace(UPSTREAM_ESM_LOAD, PATCHED_ESM_LOAD))
+        reporter.initialization(f"CoreFinder model: {assets.model_dir / 'corefinder_model'}")
+        reporter.initialization(f"ESM-2 snapshot: {assets.esm_snapshot}")
+
+    return assets.script, assets.model_dir
 
 
 @contextmanager
@@ -142,10 +324,14 @@ def _bootstrap_lock(assets_dir: Path) -> Iterator[None]:
 def bootstrap_corefinder(
     assets_dir: str | Path | None = None, reporter: PipelineReporter | None = None
 ) -> tuple[Path, Path]:
-    """Download the upstream source and model into FunSuite's managed assets.
+    """Download the upstream source, classifier and ESM-2 embedder into the managed assets.
 
-    The download is idempotent. Source is stored in ``source/`` and the model in
-    ``model/corefinder_model/``, matching the path expected by upstream code.
+    Installation step only (``funsuite setup``). Idempotent: the source goes to
+    ``source/`` (untouched afterwards: the driver injects its run-time kwargs instead of
+    patching ``annotate.py``), the classifier to ``model/corefinder_model/`` at
+    :data:`COREFINDER_MODEL_REVISION`, and the ESM-2 snapshot at :data:`ESM_REVISION` into
+    the Hugging Face cache under ``<assets>/huggingface`` so runs work with
+    ``HF_HUB_OFFLINE=1``.
     """
     assets = (
         Path(assets_dir).expanduser().resolve()
@@ -177,7 +363,9 @@ def bootstrap_corefinder(
             else:
                 subprocess.run(command, check=True)
 
-        if not model.is_dir() or not any(model.iterdir()):
+        need_model = bool(missing_model_files(model_dir))
+        need_esm = bool(missing_esm_files(assets))
+        if need_model or need_esm:
             try:
                 from huggingface_hub import snapshot_download
                 try:
@@ -192,34 +380,54 @@ def bootstrap_corefinder(
                 raise RuntimeError(
                     "CoreFinder bootstrap requires huggingface-hub. Reinstall FunSuite-BGC-NP to install it."
                 ) from error
+            if reporter:
+                disable_progress_bars()
+        if need_model:
             model.mkdir(parents=True, exist_ok=True)
             if reporter:
-                reporter.initialization("downloading CoreFinder model")
-                disable_progress_bars()
-            snapshot_download(repo_id=COREFINDER_MODEL_REPOSITORY, local_dir=str(model))
-        _disable_unused_esm_pooler(script)
+                reporter.initialization(
+                    f"downloading CoreFinder model {COREFINDER_MODEL_REPOSITORY}@{COREFINDER_MODEL_REVISION[:12]}"
+                )
+            snapshot_download(
+                repo_id=COREFINDER_MODEL_REPOSITORY,
+                revision=COREFINDER_MODEL_REVISION,
+                local_dir=str(model),
+                allow_patterns=list(COREFINDER_MODEL_FILES),
+            )
+            still_missing = missing_model_files(model_dir)
+            if still_missing:
+                raise RuntimeError(
+                    f"CoreFinder model download left files missing in {model}: {', '.join(still_missing)}"
+                )
+        if need_esm:
+            cache_dir = esm_cache_home(assets) / "hub"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            if reporter:
+                reporter.initialization(
+                    f"prefetching ESM-2 embedder {ESM_REPOSITORY}@{ESM_REVISION[:12]} into {cache_dir}"
+                )
+            snapshot_download(
+                repo_id=ESM_REPOSITORY,
+                revision=ESM_REVISION,
+                cache_dir=str(cache_dir),
+                allow_patterns=list(ESM_FILES),
+            )
+            still_missing = missing_esm_files(assets)
+            if still_missing:
+                raise RuntimeError(
+                    f"ESM-2 prefetch left files missing in {esm_snapshot_dir(assets)}: {', '.join(still_missing)}"
+                )
         if reporter:
             reporter.version(
                 "CoreFinder source",
                 ["git", "-C", str(source_dir), "rev-parse", "--short", "HEAD"],
             )
-            reporter.initialization(f"CoreFinder model: {COREFINDER_MODEL_REPOSITORY}")
+            reporter.initialization(
+                f"CoreFinder model: {COREFINDER_MODEL_REPOSITORY}@{COREFINDER_MODEL_REVISION[:12]}"
+            )
+            reporter.initialization(f"ESM-2 embedder: {ESM_REPOSITORY}@{ESM_REVISION[:12]}")
 
     return script, model_dir
-
-
-def find_corefinder_script(script: str | Path | None = None) -> Path:
-    """Locate the upstream BGC-Finder ``main.py`` entry point.
-
-    The upstream project was formerly named CoreFinder.  Its repository is now
-    BGC-Finder, but the Python package, model and command-line messages retain
-    the CoreFinder name.
-    """
-    candidates = [script, os.environ.get("COREFINDER_SCRIPT")]
-    for candidate in candidates:
-        if candidate and Path(candidate).expanduser().is_file():
-            return Path(candidate).expanduser().resolve()
-    return bootstrap_corefinder()[0]
 
 
 def find_corefinder_inputs(
@@ -298,6 +506,120 @@ def find_corefinder_inputs(
     )
 
 
+def inspect_corefinder_input(genbank: str | Path) -> int:
+    """Count the CDS features BGC-Finder will embed and reject inputs it cannot score.
+
+    Mirrors what upstream ``annotate.py`` reads (every ``CDS`` feature, its
+    ``/locus_tag`` and ``/translation``) without running it, so that a file upstream
+    would abort on, or that exceeds the 128-position cap (see the module docstring),
+    fails here with an explicit message. Returns the CDS count.
+    """
+    from Bio import SeqIO
+
+    path = Path(genbank)
+    try:
+        records = list(SeqIO.parse(str(path), "genbank"))
+    except (ValueError, AssertionError, OSError) as error:
+        raise RuntimeError(f"CoreFinder input is not a readable GenBank file: {path} ({error})") from error
+
+    count = 0
+    problems: list[str] = []
+    for record in records:
+        for feature in record.features:
+            if feature.type != "CDS":
+                continue
+            count += 1
+            label = feature.qualifiers.get("locus_tag", [""])[0] or str(feature.location)
+            if not feature.qualifiers.get("locus_tag", [""])[0]:
+                problems.append(f"CDS at {feature.location} of {record.id} has no /locus_tag")
+            if not feature.qualifiers.get("translation", [""])[0]:
+                problems.append(f"CDS {label} of {record.id} has no /translation")
+    if problems:
+        raise RuntimeError(
+            f"CoreFinder input {path} cannot be scored: BGC-Finder reads /locus_tag and "
+            "/translation of every CDS and would abort on "
+            + "; ".join(problems[:5])
+            + (f"; {len(problems) - 5} more" if len(problems) > 5 else "")
+        )
+    if count == 0:
+        raise RuntimeError(f"CoreFinder input {path} has no CDS feature; BGC-Finder needs at least one")
+    if count > MAX_CDS_PER_INPUT:
+        raise RuntimeError(
+            f"CoreFinder input {path} has {count} CDS, above the {MAX_CDS_PER_INPUT}-CDS cap of the "
+            "published classifier (128 positions including the CLS row, relative_key_query "
+            "distance table). FunSuite does not truncate or split clusters because upstream "
+            "never does; score a smaller region instead."
+        )
+    return count
+
+
+def read_corefinder_predictions(
+    pkl_path: str | Path, expected_genes: int | None = None
+) -> dict[str, Any]:
+    """Load one upstream ``*_annotations.pkl`` and enforce the upstream output contract.
+
+    ``annotate.py`` writes ``{"product": <one of 7 labels>, "gene_function": [<one of 5
+    labels> per CDS], "gene_name": [<locus_tag> per CDS]}``. Anything else (unreadable
+    pickle, other labels, ``gene_function``/``gene_name`` of different lengths, a count that
+    differs from the CDS the input carries) raises instead of being padded or defaulted.
+    """
+    path = Path(pkl_path)
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(
+            f"CoreFinder completed without creating its expected output: {path}"
+        )
+    try:
+        with path.open("rb") as handle:
+            preds = pickle.load(handle)
+    except (
+        pickle.UnpicklingError,
+        EOFError,
+        AttributeError,
+        ImportError,
+        IndexError,
+        ValueError,
+        OSError,
+    ) as error:
+        raise RuntimeError(
+            f"CoreFinder output is not a readable pickle: {path} ({error})"
+        ) from error
+
+    problems: list[str] = []
+    if not isinstance(preds, dict):
+        problems.append(f"expected a dict, got {type(preds).__name__}")
+    else:
+        product = preds.get("product")
+        functions = preds.get("gene_function")
+        names = preds.get("gene_name")
+        if product not in COREFINDER_PRODUCTS:
+            problems.append(
+                f"product {product!r} is not one of the upstream labels {COREFINDER_PRODUCTS}"
+            )
+        if not isinstance(functions, list) or not isinstance(names, list):
+            problems.append("gene_function and gene_name must both be lists")
+        else:
+            if len(functions) != len(names):
+                problems.append(
+                    f"{len(functions)} gene_function label(s) for {len(names)} gene_name(s)"
+                )
+            if expected_genes is not None and len(names) != expected_genes:
+                problems.append(
+                    f"{len(names)} gene_name(s) for the {expected_genes} CDS of the input"
+                )
+            unknown = sorted({str(f) for f in functions if f not in COREFINDER_GENE_LABELS})
+            if unknown:
+                problems.append(
+                    f"gene_function label(s) outside the upstream vocabulary: {', '.join(unknown)}"
+                )
+    if problems:
+        raise RuntimeError(
+            f"CoreFinder output {path} does not match the upstream contract: "
+            + "; ".join(problems)
+            + ". The upstream code or checkpoint differs from the pinned versions."
+        )
+    return preds
+
+
 def is_corefinder_complete(output_path: Path, sample_name: str | None = None) -> bool:
     """Check whether CoreFinder completed and produced manifest and summary outputs."""
     out = Path(output_path)
@@ -324,13 +646,15 @@ def annotate_with_corefinder(
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
 
     Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
-    <sample>_corefinder_summary.json alongside upstream pickle outputs.
+    <sample>_corefinder_summary.json alongside upstream pickle outputs. The summary JSON
+    records the provenance (``method: upstream:bgc-finder@<commit>``, model and ESM-2
+    revisions) that consolidation copies into the CoreFinder ``ToolEvidence``.
     """
     output_path = resolve_tool_output_dir(
         input_path, output_dir, "corefinder", sample_name=kwargs.get("sample_name")
     )
     input_p = Path(input_path).expanduser().resolve()
-    sample_name = extract_sample_name(input_p)
+    sample_name = kwargs.get("sample_name") or extract_sample_name(input_p)
     display_name = f"CoreFinder ({sample_name})" if sample_name else "CoreFinder"
 
     own_tool_lifecycle = False
@@ -354,24 +678,30 @@ def annotate_with_corefinder(
                 )
         return output_path / "manifest.tsv"
 
-    script = find_corefinder_script(corefinder_script)
+    assets = locate_corefinder_assets(corefinder_script, model_dir)
+    script = assets.script
     antismash_candidate = output_path.parent / "antismash"
     inputs = find_corefinder_inputs(
         input_path,
         antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
     )
+    cds_counts = {source: inspect_corefinder_input(source) for source in inputs}
     output_path.mkdir(parents=True, exist_ok=True)
-    resolved_model = (
-        Path(model_dir).expanduser().resolve()
-        if model_dir
-        else bootstrap_corefinder(reporter=reporter)[1]
-    )
+    source_commit = corefinder_source_commit(script.parent)
+    method = corefinder_method_label(script.parent)
+    managed_model = assets.model_dir == corefinder_assets_dir() / "model"
 
     if reporter and log_file:
         reporter.progress(
-            f"Model: {resolved_model.name} | Input clusters: {len(inputs)} GenBank file(s)",
+            f"Model: {assets.model_dir / 'corefinder_model'} | ESM-2: {ESM_REPOSITORY}@{ESM_REVISION[:12]} "
+            f"| Input clusters: {len(inputs)} GenBank file(s)",
             log_file=log_file,
         )
+        if source_commit is None:
+            reporter.warning(
+                f"BGC-Finder checkout {script.parent} has no readable .git; provenance recorded as {method}",
+                log_file=log_file,
+            )
 
     rows: list[tuple[str, str]] = []
     staged_dir = output_path / ".staged_inputs"
@@ -389,15 +719,16 @@ def annotate_with_corefinder(
 
         command = [
             sys.executable,
-            "-c",
-            "from main import main; main()",
+            "-m",
+            "funsuite_bgc_np.corefinder_driver",
+            str(script.parent),
             "annotate",
             "-i",
             str(target_source),
             "-o",
             str(output_path),
             "-m",
-            str(resolved_model),
+            str(assets.model_dir),
             # Upstream parser requires these pipeline arguments even in annotate mode
             "-p",
             str(output_path),
@@ -407,7 +738,10 @@ def annotate_with_corefinder(
             str(output_path),
         ]
         environment = os.environ.copy()
-        environment.setdefault("HF_HOME", str(corefinder_assets_dir() / "huggingface"))
+        # The prefetched cache is the only source of the ESM-2 weights: never download.
+        environment["HF_HOME"] = str(esm_cache_home(assets.assets))
+        environment["HF_HUB_OFFLINE"] = "1"
+        environment["TRANSFORMERS_OFFLINE"] = "1"
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
         if reporter and log_file:
             reporter.run_command(
@@ -417,10 +751,7 @@ def annotate_with_corefinder(
             subprocess.run(command, check=True, cwd=script.parent, env=environment)
 
         output_file = output_path / f"{target_source.name}_annotations.pkl"
-        if not output_file.is_file():
-            raise RuntimeError(
-                f"CoreFinder completed without creating its expected output: {output_file}"
-            )
+        read_corefinder_predictions(output_file, expected_genes=cds_counts[source])
         rows.append((str(source), str(output_file)))
 
     # Export standardized TSV and JSON summaries for downstream aggregation
@@ -429,35 +760,33 @@ def annotate_with_corefinder(
     tsv_rows: list[list[str]] = []
     json_data: dict[str, Any] = {
         "sample": sample_name,
+        "tool": "BGC-Finder (CoreFinder)",
+        "method": method,
+        "source_repository": COREFINDER_REPOSITORY,
+        "source_commit": source_commit,
+        "model_repository": COREFINDER_MODEL_REPOSITORY if managed_model else None,
+        "model_revision": COREFINDER_MODEL_REVISION if managed_model else None,
+        "model_dir": str(assets.model_dir / "corefinder_model"),
+        "esm_repository": ESM_REPOSITORY,
+        "esm_revision": ESM_REVISION,
+        "max_cds_per_input": MAX_CDS_PER_INPUT,
         "regions": {},
     }
 
     total_core = 0
     total_tailoring = 0
     for source_path_str, pkl_path_str in rows:
-        pkl_path = Path(pkl_path_str)
-        preds: dict[str, Any] = {}
-        if pkl_path.is_file() and pkl_path.stat().st_size > 0:
-            try:
-                with pkl_path.open("rb") as handle:
-                    preds = pickle.load(handle)
-            except (
-                pickle.UnpicklingError,
-                EOFError,
-                AttributeError,
-                ValueError,
-                OSError,
-            ):
-                preds = {}
+        preds = read_corefinder_predictions(pkl_path_str)
 
         region_name = Path(source_path_str).stem.replace(".region", "_region")
-        product = str(preds.get("product", "Unknown"))
-        gene_functions = preds.get("gene_function", [])
-        gene_names = preds.get("gene_name", [])
+        product = str(preds["product"])
+        gene_functions = preds["gene_function"]
+        gene_names = preds["gene_name"]
 
         region_entry: dict[str, Any] = {
             "source_genbank": source_path_str,
             "product": product,
+            "cds_count": len(gene_names),
             "core_genes": [],
             "tailoring_genes": [],
             "regulatory_genes": [],
@@ -466,19 +795,19 @@ def annotate_with_corefinder(
             "genes": [],
         }
 
-        for idx, locus_tag in enumerate(gene_names):
-            func = str(gene_functions[idx]) if idx < len(gene_functions) else "unknown"
-            is_core = func.lower() == "biosynthetic"
-            is_tailoring = func.lower() == "biosynthetic-additional"
+        for locus_tag, func in zip(gene_names, gene_functions, strict=True):
+            func = str(func)
+            is_core = func == "biosynthetic"
+            is_tailoring = func == "biosynthetic-additional"
             if is_core:
                 region_entry["core_genes"].append(locus_tag)
                 total_core += 1
             elif is_tailoring:
                 region_entry["tailoring_genes"].append(locus_tag)
                 total_tailoring += 1
-            elif func.lower() == "regulatory":
+            elif func == "regulatory":
                 region_entry["regulatory_genes"].append(locus_tag)
-            elif func.lower() == "transport":
+            elif func == "transport":
                 region_entry["transport_genes"].append(locus_tag)
             else:
                 region_entry["other_genes"].append(locus_tag)
@@ -521,7 +850,7 @@ def annotate_with_corefinder(
     if reporter and log_file:
         reporter.progress(
             f"CoreFinder: annotated {len(rows)} BGC cluster(s) "
-            f"({total_core} core enzyme(s), {total_tailoring} tailoring enzyme(s))",
+            f"({total_core} core enzyme(s), {total_tailoring} tailoring enzyme(s)); method {method}",
             log_file=log_file,
         )
         if own_tool_lifecycle:
@@ -550,19 +879,7 @@ class CoreFinderTool(BaseTool):
 
     def check_dependencies(self) -> bool:
         verify_corefinder_dependencies()
-        assets = corefinder_assets_dir()
-        script = assets / "source" / "main.py"
-        model_dir = assets / "model" / "corefinder_model"
-        if (
-            not script.is_file()
-            or not model_dir.is_dir()
-            or not any(model_dir.iterdir())
-        ):
-            raise RuntimeError(
-                f"CoreFinder source or model is missing in {assets}.\n"
-                "All downloads and configurations must occur during installation and not during initialization.\n"
-                "Please run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during installation."
-            )
+        locate_corefinder_assets()
         return True
 
     def bootstrap(self, reporter: PipelineReporter | None = None) -> tuple[Path, Path]:
@@ -603,4 +920,3 @@ class CoreFinderTool(BaseTool):
 
 
 registry.register(CoreFinderTool())
-

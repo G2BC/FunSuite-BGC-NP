@@ -505,9 +505,25 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         **kwargs: Any,
     ) -> None:
-        """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs."""
+        """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs.
+
+        The outcome is recorded in ``report.metadata["corefinder"]`` as ``{"status":
+        "completed" | "skipped" | "failed", ...}``. Missing packages or assets are a
+        pre-flight failure and propagate (never a silent fallback). A failure of the
+        upstream run itself (or of its output contract) is recorded as ``failed`` with the
+        message, and the consolidated output is written without CoreFinder evidence.
+        """
         if not report.bgcs:
             return
+
+        import subprocess
+
+        from ..corefinder import (
+            annotate_with_corefinder,
+            is_corefinder_complete,
+            locate_corefinder_assets,
+            verify_corefinder_dependencies,
+        )
 
         # 1. Export individual cluster GenBanks for all consolidated BGCs
         clusters_dir = target_out / "clusters"
@@ -531,53 +547,45 @@ class ConsolidationEngine:
                     log_file=log_file,
                 )
         if not cluster_files:
+            reason = "no cluster GenBank carries a CDS with a translation"
+            report.metadata["corefinder"] = {"status": "skipped", "reason": reason}
             if reporter:
-                reporter.warning(
-                    "CoreFinder skipped: no cluster GenBank carries a CDS with a translation.",
-                    log_file=log_file,
-                )
+                reporter.warning(f"CoreFinder skipped: {reason}.", log_file=log_file)
             return
 
         cf_dir = sample_dir / "corefinder"
 
-        # 2. Check if already complete
-        from ..corefinder import is_corefinder_complete
-
+        # 2. Reuse a completed run
         if is_corefinder_complete(cf_dir, sample_name):
             if reporter and log_file:
                 reporter.progress(
                     f"Reused completed CoreFinder output: {cf_dir}",
                     log_file=log_file,
                 )
-            self.integrate_corefinder_results(
+            enriched = self.integrate_corefinder_results(
                 report, cf_dir, reporter=reporter, log_file=log_file
             )
+            report.metadata["corefinder"] = {
+                "status": "completed",
+                "reused": True,
+                "output_dir": str(cf_dir),
+                "bgcs_enriched": enriched,
+            }
             return
 
-        # 3. Check if CoreFinder dependencies and assets are available
-        try:
-            from ..corefinder import (
-                annotate_with_corefinder,
-                corefinder_assets_dir,
-                verify_corefinder_dependencies,
+        # 3. Pre-flight: packages and assets must be present (verification only, no downloads)
+        verify_corefinder_dependencies()
+        locate_corefinder_assets(kwargs.get("corefinder_script"), kwargs.get("model_dir"))
+
+        if reporter and log_file:
+            reporter.progress(
+                f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s)...",
+                log_file=log_file,
             )
 
-            verify_corefinder_dependencies()
-            assets = corefinder_assets_dir()
-            script = assets / "source" / "main.py"
-            model_dir = assets / "model" / "corefinder_model"
-            if not script.is_file() or not model_dir.is_dir() or not any(model_dir.iterdir()):
-                raise RuntimeError(
-                    f"CoreFinder source or model is missing in {assets}.\n"
-                    "Run 'funsuite setup' during installation to configure CoreFinder."
-                )
-
-            if reporter and log_file:
-                reporter.progress(
-                    f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s)...",
-                    log_file=log_file,
-                )
-
+        # 4. Run the upstream tool; its own failures are recorded, not hidden
+        kwargs.setdefault("sample_name", sample_name)
+        try:
             annotate_with_corefinder(
                 clusters_dir,
                 output_dir=cf_dir,
@@ -585,15 +593,27 @@ class ConsolidationEngine:
                 log_file=log_file,
                 **kwargs,
             )
-            self.integrate_corefinder_results(
-                report, cf_dir, reporter=reporter, log_file=log_file
-            )
-        except Exception as exc:
-            if reporter and log_file:
-                reporter.progress(
-                    f"CoreFinder post-consolidation run skipped: {exc}",
+        except (RuntimeError, subprocess.CalledProcessError, FileNotFoundError) as exc:
+            report.metadata["corefinder"] = {
+                "status": "failed",
+                "output_dir": str(cf_dir),
+                "error": str(exc),
+            }
+            if reporter:
+                reporter.warning(
+                    f"CoreFinder failed; consolidated output written without CoreFinder evidence: {exc}",
                     log_file=log_file,
                 )
+            return
+        enriched = self.integrate_corefinder_results(
+            report, cf_dir, reporter=reporter, log_file=log_file
+        )
+        report.metadata["corefinder"] = {
+            "status": "completed",
+            "reused": False,
+            "output_dir": str(cf_dir),
+            "bgcs_enriched": enriched,
+        }
 
     def integrate_corefinder_results(
         self,
@@ -612,9 +632,14 @@ class ConsolidationEngine:
         import pickle
 
         regions_data: dict[str, dict[str, Any]] = {}
+        # Provenance written by annotate_with_corefinder (upstream:bgc-finder@<commit>);
+        # absent for TSV/pickle inputs, which carry no version.
+        method_label: str | None = None
 
         if isinstance(corefinder_source, dict):
             regions_data = corefinder_source.get("regions", corefinder_source)
+            if "regions" in corefinder_source:
+                method_label = corefinder_source.get("method")
         else:
             p = Path(corefinder_source).expanduser().resolve()
             if p.is_file():
@@ -623,6 +648,7 @@ class ConsolidationEngine:
                         with open(p, encoding="utf-8") as fh:
                             data = json.load(fh)
                         regions_data = data.get("regions", {})
+                        method_label = data.get("method")
                     except Exception:
                         pass
                 elif p.suffix.lower() == ".tsv":
@@ -668,6 +694,7 @@ class ConsolidationEngine:
                         with open(json_files[0], encoding="utf-8") as fh:
                             data = json.load(fh)
                         regions_data = data.get("regions", {})
+                        method_label = data.get("method")
                     except Exception:
                         pass
                 if not regions_data:
@@ -808,6 +835,8 @@ class ConsolidationEngine:
                     existing_ev.raw_class = cf_product
                     existing_ev.metadata["core_genes"] = list(cf_core)
                     existing_ev.metadata["tailoring_genes"] = list(cf_tailoring)
+                    if method_label:
+                        existing_ev.method = method_label
                 else:
                     bgc.tool_predictions.append(
                         ToolEvidence(
@@ -816,7 +845,10 @@ class ConsolidationEngine:
                             start=bgc.max_start,
                             end=bgc.max_end,
                             raw_class=cf_product,
-                            score=1.0,
+                            # BGC-Finder emits labels only (argmax of the logits); no
+                            # confidence is produced upstream, so none is recorded.
+                            score=None,
+                            method=method_label,
                             metadata={
                                 "core_genes": list(cf_core),
                                 "tailoring_genes": list(cf_tailoring),

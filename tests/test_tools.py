@@ -327,44 +327,55 @@ def test_check_tool_health_antismash_reports_broken_nrpys_without_installing() -
 
 
 def test_check_tool_health_corefinder(tmp_path: Path) -> None:
+    from funsuite_bgc_np.corefinder import ESM_FILES, esm_snapshot_dir
     from funsuite_bgc_np.setup_tools import check_tool_health
 
-    # Mock incomplete assets
+    packages_present = patch(
+        "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()
+    )
+    assets_here = patch(
+        "funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path
+    )
+    pin_ok = patch("funsuite_bgc_np.setup_tools.transformers_pin_error", return_value=None)
+
+    # Incomplete assets: source, classifier and ESM-2 snapshot are all reported
+    with assets_here, packages_present, pin_ok:
+        health = check_tool_health("corefinder")
+        assert health["ready"] is False
+        assert health["assets"] == {"source": False, "model": False, "esm2": False}
+        assert any("ESM-2 embedder snapshot missing" in err for err in health["errors"])
+
+    # Complete assets (the layout funsuite setup produces)
+    (tmp_path / "source").mkdir(parents=True)
+    (tmp_path / "source" / "main.py").touch()
+    classifier = tmp_path / "model" / "corefinder_model"
+    classifier.mkdir(parents=True)
+    (classifier / "config.json").touch()
+    (classifier / "pytorch_model.bin").touch()
+    snapshot = esm_snapshot_dir(tmp_path)
+    snapshot.mkdir(parents=True)
+    for name in ESM_FILES:
+        (snapshot / name).touch()
+
+    with assets_here, packages_present, pin_ok:
+        health = check_tool_health("corefinder")
+        assert health["ready"] is True
+        assert health["assets"] == {"source": True, "model": True, "esm2": True}
+        assert health["packages"]["pandas"] is True
+        assert health["packages"]["setuptools<81"] is True
+
+    # An unpinned transformers (>=5) is a pre-flight failure even with every asset present
     with (
+        assets_here,
+        packages_present,
         patch(
-            "funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
+            "funsuite_bgc_np.setup_tools.transformers_pin_error",
+            return_value="transformers 5.16.1 is installed, but CoreFinder is pinned to transformers<5",
         ),
     ):
         health = check_tool_health("corefinder")
         assert health["ready"] is False
-        assert health["assets"]["source"] is False
-        assert health["assets"]["model"] is False
-
-    # Mock complete assets
-    source_file = tmp_path / "source" / "main.py"
-    source_file.parent.mkdir(parents=True)
-    source_file.touch()
-    model_file = tmp_path / "model" / "corefinder_model" / "weights.bin"
-    model_file.parent.mkdir(parents=True)
-    model_file.touch()
-
-    with (
-        patch(
-            "funsuite_bgc_np.setup_tools.corefinder_assets_dir", return_value=tmp_path
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
-        ),
-    ):
-        health = check_tool_health("corefinder")
-        assert health["ready"] is True
-        assert health["assets"]["source"] is True
-        assert health["assets"]["model"] is True
+        assert any("pinned to transformers<5" in err for err in health["errors"])
 
 
 def test_check_tool_health_fbgm(tmp_path: Path) -> None:
