@@ -271,12 +271,16 @@ class Step3ClassificationReport(BaseModel):
 class BioactivityProperties(BaseModel):
     """Step 4 record for one BGC.
 
-    Since T11 the only value Step 4 fills is ``molecular_weight`` (PIKAChU, average
-    mass from the predicted SMILES, ``method`` = ``upstream:pikachu-chem@<version>``).
-    Every other physicochemical field, the five bioactivity scores and
+    ``molecular_weight`` comes from PIKAChU (average mass of the predicted SMILES,
+    ``upstream:pikachu-chem@<version>``); ``logp``, ``tpsa``, ``hbd``, ``hba``, ``qed`` and
+    ``lipinski_violations`` from ADMET-AI (the upstream ``admet_predict`` command,
+    ``upstream:admet-ai@<version>``, T40; the rest of its row is kept in
+    ``metadata["admet_ai"]``). ``rotatable_bonds``, the five bioactivity scores and
     ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
-    ``metadata["provenance"]`` until a real predictor (ADMET-AI, T40) is wired. The
-    keys are kept so older outputs still load and the frontend contract is stable.
+    ``metadata["provenance"]``, as are the ADMET-AI fields when it is skipped or cannot
+    parse the SMILES. ``method`` names the tool behind the drug-likeness profile (ADMET-AI
+    when it ran for the SMILES, else PIKAChU when only the mass was computed, else
+    ``not_computed``); ``metadata["provenance"]`` gives the source of every field.
     """
 
     model_config = ConfigDict(extra="ignore")

@@ -6,6 +6,8 @@ import argparse
 import contextlib
 import json
 import os
+import sys
+import tempfile
 from pathlib import Path
 
 # Force headless non-GUI matplotlib backend (Agg) to prevent macOS thread crash
@@ -16,6 +18,7 @@ try:
 except ImportError:
     pass
 
+from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .annotation import annotate_bgc
 from .base import registry
 from .bgc_mac_map import (
@@ -1196,9 +1199,10 @@ def build_parser() -> argparse.ArgumentParser:
         "bioactivity",
         aliases=["predict", "predict-bioactivity", "step4"],
         help=(
-            "Step 4: Bioactivity and Properties — compute the molecular weight of each predicted "
-            "SMILES with PIKAChU. LogP/TPSA/QED/Lipinski and the bioactivity scores are null "
-            "(not_computed) until a real predictor is wired."
+            "Step 4: Bioactivity and Properties — ADMET-AI (upstream admet_predict: logP, TPSA, "
+            "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints) and PIKAChU molecular weight per "
+            "predicted SMILES. The bioactivity propensity scores are null (not_computed): no "
+            "predictor is wired."
         ),
     )
     bioactivity_parser.add_argument(
@@ -1226,6 +1230,13 @@ def build_parser() -> argparse.ArgumentParser:
         dest="output_tsv",
         default=None,
         help="Custom output path for bioactivity_predictions.tsv.",
+    )
+    bioactivity_parser.add_argument(
+        "--skip-admet-ai",
+        dest="skip_admet_ai",
+        action="store_true",
+        help="Do not run ADMET-AI (e.g. outside workflow/envs/admet_ai.yaml): logP, TPSA, HBD/HBA, "
+        "QED and Lipinski stay null (not_computed); only the PIKAChU molecular weight is computed.",
     )
     bioactivity_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1483,6 +1494,49 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_classyfire_options(cf_parser, prefix="--")
     cf_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # ADMET-AI Standalone Command (T40)
+    admet_parser = subparsers.add_parser(
+        "admet-ai",
+        help="ADMET-AI: RDKit physicochemical block (MW, logP, HBA/HBD, Lipinski, QED, stereo centres, "
+        "TPSA, PAINS/BRENK/NIH alerts), TDC ADMET endpoints and DrugBank percentiles of SMILES from "
+        "the upstream admet_predict command (Swanson et al. 2024; runs in workflow/envs/admet_ai.yaml).",
+    )
+    admet_parser.add_argument(
+        "--smiles",
+        default=None,
+        help="One SMILES string to profile.",
+    )
+    admet_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        "with one SMILES per line (first token; '#' lines ignored).",
+    )
+    admet_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (results + failures). Defaults to stdout.",
+    )
+    admet_parser.add_argument(
+        "--workdir",
+        default=None,
+        help="Directory that keeps admet_predict's input/output CSVs (admet_ai_input.csv, "
+        "admet_ai_predictions.csv). Default: a temporary directory.",
+    )
+    admet_parser.add_argument(
+        "--num-workers",
+        dest="num_workers",
+        type=int,
+        default=None,
+        help="Forwarded as admet_predict --num_workers (data-loader workers; upstream default: 0 on CPU).",
+    )
+    admet_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -2188,45 +2242,71 @@ def main(argv: list[str] | None = None) -> int:
                 f"Step 4 expects a sample results directory or a step1/step2/step3 JSON report, got: {in_p}"
             )
 
+        skip_admet_ai = bool(getattr(args, "skip_admet_ai", False))
         reporter = PipelineReporter(args.log_dir)
-        # Pre-flight: the chemoinformatics stack is verified before any work starts.
-        for tool in required_tools_for_step(4):
+        # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
+        # before any work starts; nothing is installed at run time.
+        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai):
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        log = reporter.start_tool(4, 1, 1, "Bioactivity and Properties (PIKAChU molecular weight)")
+        tool_label = (
+            "Bioactivity and Properties (PIKAChU molecular weight; ADMET-AI skipped)"
+            if skip_admet_ai
+            else "Bioactivity and Properties (ADMET-AI + PIKAChU)"
+        )
+        log = reporter.start_tool(4, 1, 1, tool_label)
         reporter.progress(
-            f"Computing PIKAChU molecular weights for the predicted SMILES in {in_p.name} "
-            "(logP/TPSA/QED/Lipinski and bioactivity scores are not computed)...",
+            f"Profiling the predicted SMILES in {in_p.name}: PIKAChU molecular weight"
+            + (
+                " only (ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null)..."
+                if skip_admet_ai
+                else " and ADMET-AI physicochemical/ADMET profile (bioactivity scores are not computed)..."
+            ),
             log_file=log,
         )
 
-        predictor = Step4BioactivityPropertiesPredictor()
+        predictor = Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai)
         out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
         tsv_p = (
             Path(args.output_tsv).expanduser().resolve()
             if getattr(args, "output_tsv", None)
             else (Path(args.output).expanduser().resolve() if getattr(args, "output", None) else None)
         )
-        report = predictor.process_sample(
-            input_path=in_p,
-            output_path=out_p,
-            output_tsv=tsv_p,
-            log_file=log,
-        )
+        try:
+            report = predictor.process_sample(
+                input_path=in_p,
+                output_path=out_p,
+                output_tsv=tsv_p,
+                log_file=log,
+            )
+        except AdmetAiError as exc:
+            reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
+            reporter.close()
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         mw_computed = sum(1 for p in report.predictions if p.molecular_weight is not None)
+        admet_info = report.metadata.get("admet_ai") or {}
+        if skip_admet_ai:
+            admet_msg = "ADMET-AI skipped (logP/TPSA/HBD/HBA/QED/Lipinski are null)"
+        elif not admet_info.get("smiles_submitted"):
+            admet_msg = "ADMET-AI not run (no predicted SMILES)"
+        else:
+            admet_msg = (
+                f"{report.metadata.get('admet_ai_profiles', 0)} ADMET-AI {admet_info.get('version')} "
+                f"profile(s) ({admet_info.get('smiles_predicted')}/{admet_info.get('smiles_submitted')} "
+                f"unique SMILES; raw CSV: {admet_info.get('output_csv')})"
+            )
         step4_msg = (
             f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
-            f"{mw_computed} PIKAChU molecular weight(s) from predicted SMILES. "
-            "LogP/TPSA/QED/Lipinski and bioactivity scores are not computed (null)."
+            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}. "
+            "Bioactivity propensity scores are not computed (null)."
         )
         reporter.progress(
             step4_msg,
             log_file=log,
         )
 
-        reporter.complete_tool(
-            4, 1, 1, "Bioactivity and Properties (PIKAChU molecular weight)", details=str(in_p)
-        )
+        reporter.complete_tool(4, 1, 1, tool_label, details=str(in_p))
         reporter.complete_step(4)
         reporter.close()
 
@@ -2249,6 +2329,82 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.complete_step(1)
         reporter.close()
+
+    elif args.command == "admet-ai":
+        admet_smiles: list[str] = []
+        if getattr(args, "smiles", None):
+            admet_smiles = [args.smiles.strip()]
+        elif getattr(args, "input_path", None):
+            in_file = Path(args.input_path).expanduser().resolve()
+            if not in_file.is_file():
+                parser.error(f"Input file does not exist: {in_file}")
+            try:
+                admet_smiles = smiles_from_input(in_file)
+            except (ValueError, json.JSONDecodeError) as exc:
+                parser.error(f"Cannot read SMILES from {in_file}: {exc}")
+        else:
+            parser.error("Either --smiles or --input must be provided for admet-ai.")
+        if not admet_smiles:
+            parser.error("No SMILES to profile in the input.")
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        # Pre-flight: the upstream admet_predict command and the bundled weights must be present.
+        ensure_tool_ready("admet_ai", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        admet_workdir = (
+            Path(args.workdir).expanduser().resolve()
+            if getattr(args, "workdir", None)
+            else Path(tempfile.mkdtemp(prefix="funsuite-admet-ai-"))
+        )
+        log = reporter.start_tool(4, 1, 1, "ADMET-AI (admet_predict)")
+        reporter.progress(
+            f"Profiling {len(admet_smiles)} unique SMILES with admet_predict (work directory {admet_workdir})...",
+            log_file=log,
+        )
+        try:
+            payload = run_admet_ai_payload(
+                admet_smiles,
+                admet_workdir,
+                log_file=log,
+                num_workers=getattr(args, "num_workers", None),
+            )
+        except AdmetAiError as exc:
+            reporter.progress(f"ADMET-AI failed: {exc}", log_file=log)
+            reporter.close()
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(payload, jf, indent=2)
+            for r in payload["results"]:
+                pc = r["physchem"]
+                print(
+                    f"[{r['smiles']}] MW {pc['molecular_weight']:.2f} | logP {pc['logP']:.2f} | "
+                    f"TPSA {pc['tpsa']:.1f} | HBA/HBD {int(pc['hydrogen_bond_acceptors'])}/"
+                    f"{int(pc['hydrogen_bond_donors'])} | Lipinski {int(pc['Lipinski'])}/4 | "
+                    f"QED {pc['QED']:.2f} | {len(r['admet'])} ADMET endpoint(s) ({r['method']})"
+                )
+            for smi, msg in payload["failures"].items():
+                print(f"[{smi}] FAILED: {msg}")
+            reporter.progress(f"Saved ADMET-AI results to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(payload, indent=2))
+
+        n_ok, n_failed = len(payload["results"]), len(payload["failures"])
+        reporter.complete_tool(
+            4,
+            1,
+            1,
+            "ADMET-AI (admet_predict)",
+            details=f"{n_ok} profiled, {n_failed} failed, admet_ai {payload['version']}, {payload['output_csv']}",
+        )
+        reporter.close()
+        if n_ok == 0:
+            return 1
 
     elif args.command == "npclassifier":
         smiles_list: list[str] = []

@@ -46,6 +46,7 @@ from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 #: Binaries a tool cannot run without. Each is recorded in ``status["binaries"]``
 #: and a missing one sets ``ready=False``.
 REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
+    "admet_ai": ("admet_predict",),
     "starfish": ("starfish", "cnef"),
     "cassis": ("meme", "fimo"),
     "smips": ("meme", "fimo"),
@@ -60,6 +61,7 @@ OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
+    "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
     "starfish": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
     "cnef": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
     "meme": "the MEME Suite (conda install -c bioconda meme)",
@@ -75,15 +77,22 @@ ROOT_ENV_NAME = "funsuite-bgc-np"
 #: Tools whose Python packages never enter the root environment: their pins are mutually
 #: exclusive with antiSMASH's ``biopython==1.81`` (raichu 1.0.2 pins ``==1.76``; funbgcex
 #: 1.0.1 pins ``>=1.85`` and needs tensorflow) or they carry their own heavy stack
-#: (CoreFinder: transformers). ``funsuite setup`` downloads their assets from any
-#: environment but never pip-installs a package: the packages come from the listed env
-#: file when that environment is created (``*.post-deploy.sh`` pins and hash-checks the
-#: conflicting ones) and are verified with ``funsuite setup --check-only`` inside it.
+#: (CoreFinder: transformers; ADMET-AI: torch>=2.8, chemprop, lightning, PyPI rdkit).
+#: ``funsuite setup`` downloads their assets from any environment but never pip-installs a
+#: package: the packages come from the listed env file when that environment is created
+#: (``*.post-deploy.sh`` pins and hash-checks the conflicting ones) and are verified with
+#: ``funsuite setup --check-only`` inside it.
 DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
+    "admet_ai": ("workflow/envs/admet_ai.yaml", "funsuite-admet-ai"),
     "corefinder": ("workflow/envs/corefinder.yaml", "funsuite-corefinder"),
     "funbgcex": ("workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
     "raichu": ("workflow/envs/raichu.yaml", "funsuite-raichu"),
 }
+
+#: Console scripts that a pip package installs: when that package is absent the binary is
+#: absent too, and ``setup_all_tools`` defers both to the tool's dedicated environment
+#: instead of reporting a separately missing binary.
+PACKAGE_BINARIES: dict[str, str] = {"admet_predict": "admet-ai"}
 
 
 def package_env_hint(tool: str) -> str:
@@ -122,6 +131,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "bgc_annotation",
         "npclassifier",
         "classyfire",
+        "admet_ai",
     }
 )
 
@@ -139,6 +149,7 @@ def required_tools_for_step(
     skip_bgc_mac: bool = False,
     skip_npclassifier: bool = False,
     skip_classyfire: bool = False,
+    skip_admet_ai: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -163,7 +174,11 @@ def required_tools_for_step(
             tools.append("classyfire")
         return tools
     if step == 4:
-        return ["bioactivity"]
+        # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai.
+        tools = ["bioactivity"]
+        if not skip_admet_ai:
+            tools.append("admet_ai")
+        return tools
     raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
 
 
@@ -519,8 +534,39 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
-        # Step 4 computes exact physicochemical properties from SMILES with PIKAChU.
+        # Step 4's PIKAChU molecular weight; ADMET-AI is the separate "admet_ai" gate that
+        # ``required_tools_for_step(4)`` adds unless --skip-admet-ai.
         _check_packages(status, {"pikachu": "pikachu-chem"})
+
+    elif name == "admet_ai":
+        # ADMET-AI (T40): the upstream `admet_predict` console script and the packages it imports.
+        # The Chemprop ensembles and the DrugBank reference set ship inside the admet-ai wheel
+        # (nothing is downloaded), so the asset check only confirms the installed package is
+        # complete. All of it lives in workflow/envs/admet_ai.yaml.
+        _check_binaries(status, "admet_ai")
+        _check_packages(
+            status,
+            {
+                "admet_ai": "admet-ai",
+                "chemprop": "chemprop",
+                "rdkit": "rdkit",
+                "torch": "torch",
+                "lightning": "lightning",
+            },
+        )
+        if status["packages"]["admet-ai"]:
+            from .admet_ai import admet_ai_version, missing_admet_ai_assets
+
+            missing = missing_admet_ai_assets()
+            status["assets"]["bundled_models_and_data"] = not missing
+            status["version"] = admet_ai_version()
+            if missing:
+                status["ready"] = False
+                status["errors"].append(
+                    f"ADMET-AI package incomplete ({', '.join(missing)}): recreate the environment "
+                    "from workflow/envs/admet_ai.yaml (the weights ship inside the admet-ai wheel; "
+                    "nothing is downloaded at run time)."
+                )
 
     elif name in ("consolidate", "consolidation"):
         _check_packages(status, {"Bio": "biopython", "pydantic": "pydantic"})
@@ -641,6 +687,11 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         # packages come from environment.yml (NPClassifier uses only the stdlib).
         _report_no_assets(name, reporter=reporter)
         return True
+    elif name == "admet_ai":
+        # ADMET-AI (T40): nothing to download, the Chemprop ensembles and the DrugBank reference
+        # set ship inside the admet-ai wheel that workflow/envs/admet_ai.yaml installs.
+        _report_no_assets(name, reporter=reporter)
+        return True
     elif name == "classyfire":
         # REST adapter (T39): nothing to download (rdkit comes from environment.yml). Installation
         # is the one moment network access is allowed, so both hosts are probed once with a
@@ -732,13 +783,16 @@ def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
 
 
 def _only_packages_missing(health: dict[str, Any]) -> bool:
-    """True when a tool's binaries and assets are present and only Python packages are absent."""
+    """True when a tool's binaries and assets are present and only Python packages are absent.
+
+    A console script of a missing pip package (``PACKAGE_BINARIES``) counts as that package.
+    """
     missing_packages = [k for k, v in health.get("packages", {}).items() if not v]
     missing_other = [
         k
         for section in ("binaries", "assets")
         for k, v in health.get(section, {}).items()
-        if not v
+        if not v and not (section == "binaries" and PACKAGE_BINARIES.get(k) in missing_packages)
     ]
     return bool(missing_packages) and not missing_other
 
@@ -790,6 +844,7 @@ def setup_all_tools(
         "bgc_mac_map",
         "npclassifier",
         "classyfire",
+        "admet_ai",
     ]
 
     # Configure tool assets (databases, models, code); packages are never installed here.

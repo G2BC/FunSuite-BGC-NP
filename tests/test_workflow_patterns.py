@@ -304,6 +304,8 @@ PIP_EDITABLE_RE = re.compile(r"^-e \.\./\.\.(?:\[([a-z,]+)\])?$")
 #: to a binary needs no extra; the ML and chemoinformatics stacks are extras so that the
 #: base install (and `funsuite --help`) stays light.
 EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
+    # T40: Step 4 runs here (admet-ai from pip, PIKAChU molecular weight via the structure extra).
+    "admet_ai.yaml": {"structure"},
     "antismash.yaml": set(),
     "bgc_mac_map.yaml": {"ml", "bgcmac"},
     "bigscape.yaml": set(),
@@ -499,11 +501,13 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
                 self.assertIn("dependencies", env, f"{env_path.name} lists no dependencies")
 
     def test_package_level_rules_use_the_root_environment_by_name(self):
-        for name in ("bgc_consolidation", "step4_bioactivity_and_properties"):
-            _smk, block = self.rules[name]
-            self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, name)
+        _smk, block = self.rules["bgc_consolidation"]
+        self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, "bgc_consolidation")
         _smk, block = self.rules["step2_structure_prediction"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "raichu.yaml")
+        # T40: Step 4 needs the upstream admet_predict command, which lives only in admet_ai.yaml.
+        _smk, block = self.rules["step4_bioactivity_and_properties"]
+        self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "admet_ai.yaml")
 
     def test_rules_named_in_task_are_present(self):
         for name in (

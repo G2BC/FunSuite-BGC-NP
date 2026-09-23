@@ -40,9 +40,11 @@ ALL_PIPELINE_TOOLS = [
     # origin, then a query submission) once per unique Step 2 SMILES; a missing or failed answer
     # leaves the classyfire_* fields null (see metadata.classyfire_warnings).
     {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
-    # Step 4: the only tool that runs is PIKAChU (molecular weight from the predicted SMILES).
-    # No ADMET-AI / Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
+    # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
+    # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
+    # No Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
+    {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
 ]
 
 

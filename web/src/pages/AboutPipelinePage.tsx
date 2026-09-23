@@ -253,7 +253,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       step: 'Step 4',
       category: 'Molecular Properties',
       methodology: 'SMILES parsing & average molecular mass',
-      role: 'Parses each predicted SMILES and reports its average molecular mass; the only Step 4 value computed today (method upstream:pikachu-chem@<version>).',
+      role: 'Parses each predicted SMILES and reports its average molecular mass (method upstream:pikachu-chem@<version>).',
       status: 'wrapped',
       statusNote: 'Upstream pikachu-chem package.',
       citation: 'Terlouw et al. (2022) J. Cheminform.',
@@ -263,10 +263,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'ADMET-AI',
       step: 'Step 4',
       category: 'ADMET & Drug-likeness',
-      methodology: 'Chemprop Message-Passing Graph Neural Network',
-      role: 'Would compute physicochemical, pharmacokinetic and toxicity properties (LogP, TPSA, QED, Lipinski) from 2D molecular graphs.',
-      status: 'not integrated',
-      statusNote: 'Planned source for the physicochemical/ADMET columns (T40); those fields are null (not_computed) today. No Deep-PK or bioactivity-propensity model is wired either.',
+      methodology: 'Chemprop message-passing GNN ensembles (TDC ADMET data) + RDKit physicochemical block',
+      role: 'Fills logP, TPSA, HBD/HBA, QED and Lipinski violations from the upstream admet_predict command (upstream:admet-ai@2.0.1); stereo centres, PAINS/BRENK/NIH alerts, the 41 TDC ADMET endpoints and DrugBank percentiles are kept in metadata.admet_ai.',
+      status: 'wrapped',
+      statusNote: 'Upstream admet_predict CLI (admet_ai 2.0.1, weights inside the wheel) in its own environment (workflow/envs/admet_ai.yaml); null for a SMILES RDKit rejects or when run with --skip-admet-ai. No Deep-PK or bioactivity-propensity model is wired.',
       citation: 'Swanson et al. (2024) Bioinformatics',
       doi: '10.1093/bioinformatics/btae416',
     },
@@ -396,10 +396,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                <strong className="text-amber-700 dark:text-amber-300">PIKAChU</strong> parses each predicted SMILES and reports its average molecular mass, the only Step 4 value computed today.
+                <strong className="text-amber-700 dark:text-amber-300">PIKAChU</strong> parses each predicted SMILES and reports its average molecular mass; <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> (the upstream <code className="font-mono">admet_predict</code> command) fills logP, TPSA, HBD/HBA, QED and Lipinski violations and keeps its 41 TDC ADMET endpoints in <code className="font-mono">metadata.admet_ai</code>.
               </p>
               <p>
-                LogP, TPSA, QED, Lipinski violations and the bioactivity propensity scores are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>): no ADMET or bioactivity predictor is wired. <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> is the planned source.
+                Rotatable bonds and the bioactivity propensity scores are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>): no tool produces them. The ADMET-AI fields are <code className="font-mono">null</code> too when it is skipped or cannot parse the SMILES.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-amber-700 dark:text-amber-400 font-semibold">
@@ -537,7 +537,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Bioactivity: Not Yet Predicted</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            No bioactivity or ADMET predictor is wired. Step 4 reports only the PIKAChU molecular weight of each predicted structure; the propensity scores and drug-likeness fields stay <code className="font-mono">null</code> until a real predictor such as ADMET-AI is integrated.
+            No bioactivity-propensity predictor is wired. Step 4 reports the PIKAChU molecular weight and the ADMET-AI physicochemical/ADMET profile of each predicted structure; the propensity scores stay <code className="font-mono">null</code> until a real predictor is integrated.
           </p>
         </div>
       </div>

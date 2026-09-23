@@ -1,7 +1,7 @@
 """Step 4: Bioactivity and Properties.
 
-What this step computes today
------------------------------
+What this step computes
+-----------------------
 * ``molecular_weight`` for every BGC that carries a predicted SMILES (RAIChU, Step 2).
   The SMILES is parsed with PIKAChU (``pikachu.general.read_smiles``, explicit
   hydrogens) and the average molecular mass is the sum of PIKAChU's
@@ -9,23 +9,40 @@ What this step computes today
   mass function, so this summation is the only PIKAChU-derived descriptor and it is
   labelled ``upstream:pikachu-chem@<version>``. It is an average mass, not a
   monoisotopic ("exact") mass.
+* ``logp``, ``tpsa``, ``hbd``, ``hba``, ``qed`` and ``lipinski_violations`` from ADMET-AI
+  (Swanson et al. 2024, Bioinformatics, doi:10.1093/bioinformatics/btae416; T40). The unique
+  predicted SMILES of the sample are written to a CSV and the upstream ``admet_predict``
+  command (admet_ai 2.0.1, ``workflow/envs/admet_ai.yaml``; see ``admet_ai.py`` for the
+  verified contract) is run once; its RDKit physicochemical block fills those fields
+  (``lipinski_violations`` is ``4 - Lipinski``, ADMET-AI counting the rule-of-five
+  conditions *satisfied*) with provenance ``upstream:admet-ai@<version>``. The rest of the
+  upstream row (stereo centres, PAINS / BRENK / NIH alert counts, ADMET-AI's own molecular
+  weight, the TDC ADMET endpoints and the DrugBank percentiles) is kept verbatim under
+  ``metadata["admet_ai"]``. The raw ``admet_ai_input.csv`` / ``admet_ai_predictions.csv``
+  stay in ``<bioactivity dir>/admet_ai/``.
+
+  A missing ``admet_predict`` is a pre-flight failure (``required_tools_for_step(4)``) and,
+  inside the step, :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`; nothing is
+  installed at run time. ``--skip-admet-ai`` (``step4.admet_ai.enabled: false``) is the only
+  way to run without it, and then those six fields stay ``null`` / ``not_computed``. A SMILES
+  ADMET-AI cannot parse also stays ``null`` with the reason in ``metadata.admet_ai_error``.
 
 What this step does NOT compute (``null``, provenance ``not_computed``)
 --------------------------------------------------------------------
-* ``logp``, ``tpsa``, ``hbd``, ``hba``, ``rotatable_bonds``, ``qed`` and
-  ``lipinski_violations``: no library implementing these descriptors (RDKit,
-  ADMET-AI) is wired. The hand-written approximations that used to fill them,
-  together with the ``MonomerFallback`` and ``ClassFallback`` guesses, were removed
-  (T11) because they were not produced by any upstream tool.
+* ``rotatable_bonds``: ADMET-AI has no such column and no other descriptor tool is wired.
 * The five bioactivity propensity scores and ``predicted_targets``: no bioactivity
-  predictor is wired. The former per-class constants were removed (T11).
+  predictor is wired. The former per-class constants were removed (T11), as were the
+  hand-written logP / TPSA / QED approximations and the ``MonomerFallback`` /
+  ``ClassFallback`` guesses that preceded ADMET-AI.
 
-ADMET-AI (Swanson et al. 2024, Bioinformatics, doi:10.1093/bioinformatics/btae416)
-is the planned upstream source for the physicochemical and ADMET columns (T40).
+The record-level ``method`` names the tool that produced the drug-likeness profile:
+``upstream:admet-ai@<version>`` when ADMET-AI predicted the SMILES, else PIKAChU's label
+when only the molecular weight was computed, else ``not_computed``; ``metadata.provenance``
+states the source of every field.
 
 A missing ``pikachu-chem`` package is a loud failure (``PikachuUnavailableError``),
-never a silent empty result; ``funsuite setup`` installs it and the Step 4 pre-flight
-verifies it before any work starts.
+never a silent empty result; ``funsuite setup`` verifies it and the Step 4 pre-flight
+checks it before any work starts.
 """
 
 from __future__ import annotations
@@ -38,12 +55,14 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any
 
+from .admet_ai import AdmetAiPrediction, AdmetAiRun, run_admet_predict
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
     Step4BioactivityReport,
     upstream_method,
 )
+from .npclassifier import unique_smiles
 
 logger = logging.getLogger("funsuite.step4")
 
@@ -59,8 +78,8 @@ except ImportError as exc:  # pragma: no cover - exercised through monkeypatchin
     _pikachu_read_smiles = None
     _PIKACHU_IMPORT_ERROR = exc
 
-# Physicochemical fields of ``BioactivityProperties`` that Step 4 never fills (T11).
-NOT_COMPUTED_PHYSCHEM_FIELDS: tuple[str, ...] = (
+# Physicochemical fields of ``BioactivityProperties`` beyond ``molecular_weight``.
+PHYSCHEM_FIELDS: tuple[str, ...] = (
     "logp",
     "tpsa",
     "hbd",
@@ -70,6 +89,12 @@ NOT_COMPUTED_PHYSCHEM_FIELDS: tuple[str, ...] = (
     "lipinski_violations",
 )
 
+# The subset ADMET-AI fills (T40); see ``AdmetAiPrediction.bioactivity_fields``.
+ADMET_AI_FIELDS: tuple[str, ...] = ("logp", "tpsa", "hbd", "hba", "qed", "lipinski_violations")
+
+# Physicochemical fields no wired tool produces: ADMET-AI has no rotatable-bonds column.
+NEVER_COMPUTED_PHYSCHEM_FIELDS: tuple[str, ...] = tuple(f for f in PHYSCHEM_FIELDS if f not in ADMET_AI_FIELDS)
+
 # Bioactivity propensity fields of ``BioactivityProperties`` that Step 4 never fills (T11).
 BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
     "antibacterial_score",
@@ -78,6 +103,9 @@ BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
     "antiviral_score",
     "immunosuppressive_score",
 )
+
+#: Directory under the bioactivity output directory that keeps ADMET-AI's raw CSVs.
+ADMET_AI_WORKDIR_NAME = "admet_ai"
 
 
 class PikachuUnavailableError(RuntimeError):
@@ -146,15 +174,67 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
     return log
 
 
-class Step4BioactivityPropertiesPredictor:
-    """Step 4 orchestrator: PIKAChU molecular weight per predicted SMILES, nothing else.
+def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[dict[str, Any]]:
+    """One ``{bgc_id, consensus_class, monomers, smiles}`` per BGC of a Step 1/2/3 report."""
+    records: list[dict[str, Any]] = []
+    kind = next((k for k in ("classifications", "predictions", "bgcs") if isinstance(raw_data.get(k), list)), None)
+    if kind is None:
+        raise ValueError(f"Unrecognized JSON structure in {source_json}")
+    # Case 0: Step 3 Chemical Classification Report
+    if kind == "classifications":
+        for item in raw_data["classifications"]:
+            meta = item.get("metadata", {}) if isinstance(item.get("metadata"), dict) else {}
+            records.append(
+                {
+                    "bgc_id": item.get("bgc_id", "unknown"),
+                    "consensus_class": (
+                        item.get("consensus_class")
+                        or meta.get("consensus_class")
+                        or item.get("funsuite_rule_based_class")
+                        or item.get("mibig_chemical_class")
+                        or "Unknown"
+                    ),
+                    "monomers": meta.get("monomers", []),
+                    "smiles": item.get("predicted_structure_smiles"),
+                }
+            )
+    # Case 1: Step 2 Structure Report
+    elif kind == "predictions":
+        for pred in raw_data["predictions"]:
+            records.append(
+                {
+                    "bgc_id": pred.get("bgc_id", "unknown"),
+                    "consensus_class": pred.get("consensus_class", "Unknown"),
+                    "monomers": pred.get("predicted_monomer_sequence", []),
+                    "smiles": pred.get("predicted_structure_smiles"),
+                }
+            )
+    # Case 2: Step 1 Consolidated Sample Report (optionally augmented with structures)
+    else:
+        for bgc in raw_data["bgcs"]:
+            struct_pred = bgc.get("structure_prediction") or {}
+            records.append(
+                {
+                    "bgc_id": bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown"),
+                    "consensus_class": bgc.get("consensus_class", "Unknown"),
+                    "monomers": struct_pred.get("predicted_monomer_sequence", []),
+                    "smiles": struct_pred.get("predicted_structure_smiles") or bgc.get("predicted_structure_smiles"),
+                }
+            )
+    return records
 
-    Every other ``BioactivityProperties`` field stays ``None`` and is declared
+
+class Step4BioactivityPropertiesPredictor:
+    """Step 4 orchestrator: ADMET-AI profile and PIKAChU molecular weight per predicted SMILES.
+
+    ``skip_admet_ai=True`` (``funsuite bioactivity --skip-admet-ai``) never calls
+    ``admet_predict``; the ADMET-AI fields then stay ``None`` and are declared
     ``not_computed`` in ``metadata["provenance"]`` (see the module docstring).
     """
 
-    def __init__(self, logger_instance: logging.Logger | None = None) -> None:
+    def __init__(self, logger_instance: logging.Logger | None = None, *, skip_admet_ai: bool = False) -> None:
         self.logger = logger_instance or logger
+        self.skip_admet_ai = skip_admet_ai
 
     def predict_for_bgc(
         self,
@@ -162,12 +242,16 @@ class Step4BioactivityPropertiesPredictor:
         consensus_class: str,
         monomers: list[str] | None = None,
         smiles: str | None = None,
+        admet: AdmetAiPrediction | None = None,
+        admet_error: str | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
 
-        Only ``molecular_weight`` is ever filled, and only when ``smiles`` is given and
-        PIKAChU parses it. ``consensus_class`` and ``monomers`` are recorded in
-        ``metadata`` for traceability; they no longer drive any value.
+        ``molecular_weight`` is filled when ``smiles`` is given and PIKAChU parses it;
+        ``logp``/``tpsa``/``hbd``/``hba``/``qed``/``lipinski_violations`` when ``admet`` (the
+        ADMET-AI row for that SMILES) is given. ``admet_error`` is ADMET-AI's reason for not
+        predicting the SMILES. ``consensus_class`` and ``monomers`` are recorded in
+        ``metadata`` for traceability; they drive no value.
         """
         monomers = list(monomers or [])
 
@@ -177,29 +261,47 @@ class Step4BioactivityPropertiesPredictor:
             mw, mw_error = molecular_weight_from_smiles(smiles)
             if mw_error:
                 self.logger.warning("%s: molecular weight not computed: %s", bgc_id, mw_error)
+        if admet_error:
+            self.logger.warning("%s: ADMET-AI profile not computed: %s", bgc_id, admet_error)
 
         mw_method = pikachu_method_label() if mw is not None else METHOD_NOT_COMPUTED
+        admet_values: dict[str, float | int] = admet.bioactivity_fields() if admet is not None else {}
         provenance: dict[str, str] = {"molecular_weight": mw_method}
-        provenance.update({field: METHOD_NOT_COMPUTED for field in NOT_COMPUTED_PHYSCHEM_FIELDS})
+        for field_name in PHYSCHEM_FIELDS:
+            provenance[field_name] = admet.method if (admet is not None and field_name in admet_values) else METHOD_NOT_COMPUTED
         provenance["bioactivity_scores"] = METHOD_NOT_COMPUTED
         provenance["predicted_targets"] = METHOD_NOT_COMPUTED
+        method = admet.method if admet is not None else mw_method
 
         metadata: dict[str, Any] = {
             "source": "Step4BioactivityPropertiesPredictor",
             "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}" if mw is not None else None,
+            "admet_ai": (
+                {
+                    "method": admet.method,
+                    "physchem": dict(admet.physchem),
+                    "admet": dict(admet.admet),
+                    "drugbank_percentiles": dict(admet.drugbank_percentiles),
+                }
+                if admet is not None
+                else None
+            ),
             "consensus_class": consensus_class,
             "monomer_count": len(monomers),
             "provenance": provenance,
         }
         if mw_error:
             metadata["molecular_weight_error"] = mw_error
+        if admet_error:
+            metadata["admet_ai_error"] = admet_error
 
         return BioactivityProperties(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
             molecular_weight=mw,
-            method=mw_method,
+            method=method,
             metadata=metadata,
+            **admet_values,
         )
 
     def process_sample(
@@ -253,66 +355,56 @@ class Step4BioactivityPropertiesPredictor:
 
         with open(source_json, encoding="utf-8") as f:
             raw_data = json.load(f)
+        records = _records_from_report(raw_data, source_json)
+
+        # ADMET-AI: one admet_predict run over the unique SMILES of the sample (T40).
+        smiles_list = unique_smiles(r["smiles"] for r in records)
+        admet_run: AdmetAiRun | None = None
+        admet_meta: dict[str, Any] = {
+            "enabled": not self.skip_admet_ai,
+            "smiles_submitted": 0,
+            "smiles_predicted": 0,
+            "failures": {},
+        }
+        if self.skip_admet_ai:
+            admet_meta["reason"] = "skipped (--skip-admet-ai / step4.admet_ai.enabled: false)"
+            log.info("ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null (not_computed)")
+        elif not smiles_list:
+            admet_meta["reason"] = "no predicted SMILES to submit"
+            log.info("ADMET-AI not run: no predicted SMILES in %s", source_json.name)
+        else:
+            workdir = Path(out_json).parent / ADMET_AI_WORKDIR_NAME
+            log.info("Running ADMET-AI (admet_predict) on %d unique SMILES in %s", len(smiles_list), workdir)
+            admet_run = run_admet_predict(smiles_list, workdir, log_file=log_file)
+            admet_meta.update(admet_run.summary())
+            log.info(
+                "ADMET-AI %s: %d of %d SMILES profiled (%s)",
+                admet_run.version,
+                len(admet_run.results),
+                len(smiles_list),
+                admet_run.output_csv,
+            )
 
         predictions: list[BioactivityProperties] = []
-
-        # Case 0: Ingesting Step 3 Chemical Classification Report
-        if "classifications" in raw_data and isinstance(raw_data["classifications"], list):
-            for item in raw_data["classifications"]:
-                bgc_id = item.get("bgc_id", "unknown")
-                meta = item.get("metadata", {}) if isinstance(item.get("metadata"), dict) else {}
-                c_class = (
-                    item.get("consensus_class")
-                    or meta.get("consensus_class")
-                    or item.get("funsuite_rule_based_class")
-                    or item.get("mibig_chemical_class")
-                    or "Unknown"
-                )
-                smiles = item.get("predicted_structure_smiles")
-                monomers = meta.get("monomers", [])
-                prediction = self.predict_for_bgc(
-                    bgc_id=bgc_id,
-                    consensus_class=c_class,
-                    monomers=monomers,
+        for record in records:
+            smiles = record["smiles"]
+            admet = admet_run.results.get(smiles) if (admet_run is not None and smiles) else None
+            admet_error = admet_run.failures.get(smiles) if (admet_run is not None and smiles) else None
+            predictions.append(
+                self.predict_for_bgc(
+                    bgc_id=record["bgc_id"],
+                    consensus_class=record["consensus_class"],
+                    monomers=record["monomers"],
                     smiles=smiles,
+                    admet=admet,
+                    admet_error=admet_error,
                 )
-                predictions.append(prediction)
-
-        # Case 1: Ingesting Step 2 Structure Report
-        elif "predictions" in raw_data and isinstance(raw_data["predictions"], list):
-            for pred in raw_data["predictions"]:
-                bgc_id = pred.get("bgc_id", "unknown")
-                c_class = pred.get("consensus_class", "Unknown")
-                monomers = pred.get("predicted_monomer_sequence", [])
-                smiles = pred.get("predicted_structure_smiles")
-                prediction = self.predict_for_bgc(
-                    bgc_id=bgc_id,
-                    consensus_class=c_class,
-                    monomers=monomers,
-                    smiles=smiles,
-                )
-                predictions.append(prediction)
-
-        # Case 2: Ingesting Step 1 Consolidated Sample Report (optionally augmented with structures)
-        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
-            for bgc in raw_data["bgcs"]:
-                bgc_id = bgc.get("consolidated_id") or bgc.get("bgc_id", "unknown")
-                c_class = bgc.get("consensus_class", "Unknown")
-                struct_pred = bgc.get("structure_prediction") or {}
-                monomers = struct_pred.get("predicted_monomer_sequence", [])
-                smiles = struct_pred.get("predicted_structure_smiles") or bgc.get("predicted_structure_smiles")
-                prediction = self.predict_for_bgc(
-                    bgc_id=bgc_id,
-                    consensus_class=c_class,
-                    monomers=monomers,
-                    smiles=smiles,
-                )
-                predictions.append(prediction)
-        else:
-            raise ValueError(f"Unrecognized JSON structure in {source_json}")
+            )
 
         with_smiles = sum(1 for p in predictions if p.predicted_structure_smiles)
         with_mw = sum(1 for p in predictions if p.molecular_weight is not None)
+        with_admet = sum(1 for p in predictions if p.metadata.get("admet_ai"))
+        never_computed = list(NEVER_COMPUTED_PHYSCHEM_FIELDS) if admet_run is not None else list(PHYSCHEM_FIELDS)
         report = Step4BioactivityReport(
             sample_id=sample_id,
             created_at=datetime.now(timezone.utc).isoformat(),
@@ -322,11 +414,11 @@ class Step4BioactivityPropertiesPredictor:
             metadata={
                 "source_file": str(source_json),
                 "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}",
+                "admet_ai": admet_meta,
                 "raichu_structures_profiled": with_smiles,
                 "molecular_weights_computed": with_mw,
-                "not_computed": list(NOT_COMPUTED_PHYSCHEM_FIELDS)
-                + list(BIOACTIVITY_SCORE_FIELDS)
-                + ["predicted_targets"],
+                "admet_ai_profiles": with_admet,
+                "not_computed": never_computed + list(BIOACTIVITY_SCORE_FIELDS) + ["predicted_targets"],
             },
         )
 

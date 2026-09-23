@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .admet_ai import AdmetAiAdapter
 from .antismash import AntiSmashAdapter
 from .base import ToolAdapter
 from .bgc_mac_map import BgcMacMapAdapter
@@ -19,6 +20,7 @@ from .toucan import ToucanAdapter
 
 __all__ = [
     "ToolAdapter",
+    "AdmetAiAdapter",
     "AntiSmashAdapter",
     "BgcMacMapAdapter",
     "BigScapeAdapter",

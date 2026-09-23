@@ -64,6 +64,8 @@ class JobPipelineReporter(PipelineReporter):
             return "raichu"
         if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
             return "bgcmac"
+        if "admet" in n:
+            return "admet_ai"
         if "bioactivity" in n or "pikachu" in n:
             return "pikachu"
         return None
@@ -308,6 +310,27 @@ def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[s
             f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
             f"{meta.get('classyfire_cache_hits', 0)} cache hit(s)",
         )
+
+
+def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
+    """Tool card of ADMET-AI (T40) from the Step 4 report metadata: run, no SMILES, or skipped."""
+    info = meta.get("admet_ai") or {}
+    submitted = int(info.get("smiles_submitted") or 0)
+    if not info.get("enabled", True):
+        job_manager.update_tool_status(job_id, "admet_ai", "bypassed", "ADMET-AI skipped")
+        return
+    if submitted == 0:
+        job_manager.update_tool_status(job_id, "admet_ai", "bypassed", "No predicted SMILES to profile")
+        return
+    predicted = int(info.get("smiles_predicted") or 0)
+    job_manager.update_tool_status(
+        job_id,
+        "admet_ai",
+        "completed",
+        f"{predicted}/{submitted} SMILES profiled by ADMET-AI {info.get('version', '?')} "
+        "(logP, TPSA, HBD/HBA, QED, Lipinski + TDC ADMET endpoints); bioactivity scores not computed",
+        artifact=str(info.get("output_csv") or ""),
+    )
 
 
 def _preflight(
@@ -579,7 +602,7 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         job_manager.set_current_step(job_id, 4, 88)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & PROPERTIES (PIKAChU MOLECULAR WEIGHT)")
+        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & PROPERTIES (ADMET-AI + PIKAChU)")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
         _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4))
@@ -588,6 +611,7 @@ def run_pipeline_worker(
         step4_tsv = sample_out_dir / "bioactivity" / "step4_bioactivity.tsv"
 
         job_manager.update_tool_status(job_id, "pikachu", "running")
+        job_manager.update_tool_status(job_id, "admet_ai", "running")
 
         predictor4 = Step4BioactivityPropertiesPredictor()
         report4 = predictor4.process_sample(
@@ -601,8 +625,9 @@ def run_pipeline_worker(
             job_id,
             "pikachu",
             "completed",
-            f"{mw_count} molecular weight(s) from predicted SMILES; logP/TPSA/QED/Lipinski and bioactivity scores not computed",
+            f"{mw_count} molecular weight(s) from predicted SMILES",
         )
+        _report_admet_ai_status(job_manager, job_id, report4.metadata)
 
         reporter.complete_step(4)
 

@@ -25,6 +25,14 @@ STEP1_TOOLS = ENABLED_TOOLS.get("step1", ["antismash", "consolidate"])
 STEP2_TOOLS = ENABLED_TOOLS.get("step2", ["structure"])
 STEP3_TOOLS = ENABLED_TOOLS.get("step3", ["classify"])
 STEP4_TOOLS = ENABLED_TOOLS.get("step4", ["bioactivity"])
+# ADMET-AI (T40) is verified with Step 4 unless step4.admet_ai.enabled is false, which makes
+# the rule pass --skip-admet-ai. Its packages live only in workflow/envs/admet_ai.yaml.
+if (
+    ("bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS)
+    and "admet_ai" not in STEP4_TOOLS
+    and config.get("step4", {}).get("admet_ai", {}).get("enabled", True) is not False
+):
+    STEP4_TOOLS = [*STEP4_TOOLS, "admet_ai"]
 
 # Build pipeline target list across detected samples
 TARGETS = []

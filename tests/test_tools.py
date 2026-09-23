@@ -812,7 +812,8 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
     assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
     assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
-    assert required_tools_for_step(4) == ["bioactivity"]
+    assert required_tools_for_step(4) == ["bioactivity", "admet_ai"]
+    assert required_tools_for_step(4, skip_admet_ai=True) == ["bioactivity"]
     with pytest.raises(ValueError):
         required_tools_for_step(1)
 
@@ -974,8 +975,8 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
     ):
         setup_all_tools(check_only=False)
         assert (
-            mock_boot.call_count == 15
-        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map, npclassifier, classyfire
+            mock_boot.call_count == 16
+        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map, npclassifier, classyfire, admet_ai
 
 
 def _health(name: str, **overrides: object) -> dict:

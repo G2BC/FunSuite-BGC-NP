@@ -1,0 +1,35 @@
+# Environment of ADMET-AI and of the `step4_bioactivity_and_properties` rule (T40). ADMET-AI
+# 2.0.1 (Swanson et al. 2024, Bioinformatics, doi:10.1093/bioinformatics/btae416; PyPI
+# `admet_ai`) ships its Chemprop v2 ensembles and the DrugBank reference set inside the wheel
+# (admet_ai/resources/), so nothing is downloaded at setup or run time. Its stack (torch>=2.8,
+# chemprop>=2.2.2, lightning, rdkit>=2025.9.5) never enters the root environment.yml; Step 4
+# (`funsuite bioactivity`) runs here so that the upstream `admet_predict` command is on PATH.
+# pytorch, numpy, pandas, scipy and scikit-learn come from conda-forge; admet-ai, chemprop,
+# lightning and rdkit come from pip. rdkit must be the PyPI wheel: chemprop depends on
+# `cuik_molmaker_pin`, a compiled extension linked against the libraries bundled inside the
+# PyPI rdkit wheel (`rdkit/.dylibs`), which the conda-forge build does not ship (verified
+# 2026-09-23: with conda-forge rdkit the import fails with "Library not loaded:
+# @loader_path/../rdkit/.dylibs/libRDKitAbbreviations"). biopython is pinned to the funsuite
+# base requirement (>=1.78,<1.82, shared with antiSMASH) as a conda package because 1.81 has
+# no wheel for python 3.12; python is kept below 3.13 for the same reason.
+# `-e ../..[structure]` installs the funsuite package (editable) from the repository root with
+# pikachu-chem (molecular weight). conda runs the pip section from this file's directory
+# (workflow/envs/) and Snakemake copies the file into <workdir>/.snakemake/conda/ before
+# creating the env, so both resolve to the root.
+name: funsuite-admet-ai
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.11,<3.13
+  - pytorch>=2.8
+  - biopython=1.81
+  - numpy>=1.26
+  - pandas>=2.0
+  - scipy>=1.11
+  - scikit-learn>=1.4
+  - tqdm>=4.66
+  - pip
+  - pip:
+      - "admet-ai==2.0.1"
+      - "-e ../..[structure]"
