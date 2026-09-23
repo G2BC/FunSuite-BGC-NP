@@ -1,5 +1,15 @@
-# Environment of the `cassis_mining` and `smips_mining` rules (MEME Suite + pyhmmer):
-# only the base funsuite package is needed (no extras).
+# Environment of the `cassis_mining` and `smips_mining` rules: the funsuite package (the
+# `funsuite cassis` wrapper; biopython writes the two cassis.pl input files) plus Perl and
+# the modules the upstream cassis.pl / cassis_meme.pl import (third_party/cassis, `use`
+# lines 49-63 and 16). Four of those modules have no conda package on conda-forge/bioconda
+# (List::AllUtils, Roman, Sys::CpuAffinity, Text::Autoformat; checked 2026-09-23):
+# cassis.post-deploy.sh installs them from CPAN, version-pinned, when the environment is
+# created and never at run time, which is why cpanminus, a C compiler and make are listed.
+# The MEME Suite is deliberately NOT here: cassis.pl reads FIMO's fimo.txt, which only
+# MEME < 5 writes, and bioconda builds those versions against Python 3.6 / Perl 5.26 (or
+# 2.7 / 5.22), so
+# MEME lives in its own helper env, workflow/envs/meme.yaml (funsuite-meme); point
+# FUNSUITE_MEME_DIR (or `cassis.meme_bin_dir`) at that env's bin/ directory.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -10,15 +20,18 @@ channels:
   - defaults
 dependencies:
   - python>=3.10
-  - pyhmmer>=0.8.1
   - biopython>=1.78,<1.82
-  - pandas>=2.0
-  - numpy>=1.26
-  - hmmer>=3.4
   - perl>=5.30
+  - perl-bioperl-core>=1.7.8
+  - perl-xml-libxml
+  - perl-parallel-forkmanager
+  - perl-file-copy-recursive
+  - perl-file-which
+  - perl-ipc-system-simple
   - perl-text-csv
-  - perl-list-allutils
-  - meme>=4.11.2
+  - perl-app-cpanminus
+  - c-compiler
+  - make
   - pip
   - pip:
       - "-e ../.."

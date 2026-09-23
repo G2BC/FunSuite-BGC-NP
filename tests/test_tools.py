@@ -534,20 +534,34 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
         ):
             health = check_tool_health(tool)
             assert health["ready"] is False
-            assert health["binaries"] == {"meme": False, "fimo": False}
+            # T32: the CASSIS gate also needs perl (cassis.pl); SMIPS keeps the MEME-only gate.
+            expected = {"meme": False, "fimo": False}
+            if tool == "cassis":
+                expected["perl"] = False
+            assert health["binaries"] == expected
             assert any("'fimo'" in err for err in health["errors"])
 
-    # When all present
+    # When all present (T32: clone with both scripts, perl with every module, meme/fimo)
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
             return_value=MagicMock(),
         ),
         patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
+            return_value=Path("/opt/cassis/cassis.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
+            return_value=Path("/opt/cassis/cassis_meme.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
     ):
         health = check_tool_health("cassis")
         assert health["ready"] is True
+        assert health["binaries"] == {"perl": True, "meme": True, "fimo": True}
 
 
 def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:

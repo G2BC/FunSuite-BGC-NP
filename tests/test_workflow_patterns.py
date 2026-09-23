@@ -316,6 +316,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
+    # T32: MEME 4.12.0 helper env for cassis.pl; see HELPER_ENVS (no pip section, no funsuite).
+    "meme.yaml": set(),
     "mibig_blast.yaml": set(),
     "raichu.yaml": {"ml", "structure", "bgcmac"},
     "starfish.yaml": set(),
@@ -340,6 +342,11 @@ PIP_ROOT_EDITABLE_RE = re.compile(r"^-e \.(?:\[([a-z,]+)\])?$")
 #: Never in the root environment: pins mutually exclusive with antiSMASH's biopython==1.81
 #: (raichu, funbgcex + tensorflow) or stacks that live only in a per-tool env.
 ROOT_ENV_EXCLUDED = {"raichu", "funbgcex", "tensorflow", "transformers", "admet-ai"}
+#: Helper envs in workflow/envs/ that hold only a non-Python tool a wrapper reaches through
+#: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
+#: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
+#: share an environment with the funsuite package).
+HELPER_ENVS = {"meme.yaml"}
 
 
 def _load_pyproject() -> dict:
@@ -374,6 +381,8 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
             "workflow/envs/*.yaml and EXPECTED_ENV_EXTRAS are out of sync",
         )
         for env_path in env_files:
+            if env_path.name in HELPER_ENVS:
+                continue
             editable = [str(line) for line in self._pip_section(env_path) if str(line).startswith("-e ")]
             self.assertEqual(len(editable), 1, f"{env_path.name}: expected one '-e ../..' line, got {editable}")
             match = PIP_EDITABLE_RE.match(editable[0])
@@ -734,6 +743,88 @@ class TestContainerSupport(unittest.TestCase):
             {"use_container": True, "containers": {}, "tools": {"step1": ["antismash"]}}
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
+
+
+class TestCassisWrapperWiring(unittest.TestCase):
+    """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.12.0 in a helper env."""
+
+    def _run_adapter(self, config, threads=4):
+        adapter = ToolAdapterFactory.get_adapter("cassis")
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            out = adapter.run(Path("data/genomes/s1"), Path("results/s1/cassis"), config=config, threads=threads)
+        return out, captured["cmd"]
+
+    def test_cassis_adapter_command(self):
+        """The rule shells out to `funsuite cassis` with every config key as a CLI option."""
+        out, cmd = self._run_adapter(
+            {
+                "anchors": ["A1", "B2"],
+                "anchors_file": "anchors.txt",
+                "gap_length": 3,
+                "frequency": 20,
+                "meme_evalue": 100000.0,
+                "fimo_pvalue": 6e-05,
+                "meme_bin_dir": "/opt/meme/bin",
+                "threads": 4,
+            }
+        )
+        self.assertEqual(out, Path("results/s1/cassis"))
+        self.assertEqual(cmd[:3], ["funsuite", "cassis", "data/genomes/s1"])
+        self.assertEqual(cmd[cmd.index("--output-dir") + 1], "results/s1")
+        self.assertEqual(cmd[cmd.index("--cpus") + 1], "4")
+        anchors = [cmd[i + 1] for i, token in enumerate(cmd) if token == "--anchor"]
+        self.assertEqual(anchors, ["A1", "B2"])
+        self.assertEqual(cmd[cmd.index("--anchors-file") + 1], "anchors.txt")
+        self.assertEqual(cmd[cmd.index("--gap-length") + 1], "3")
+        self.assertEqual(cmd[cmd.index("--frequency") + 1], "20")
+        self.assertEqual(cmd[cmd.index("--meme-evalue") + 1], "100000.0")
+        self.assertEqual(cmd[cmd.index("--fimo-pvalue") + 1], "6e-05")
+        self.assertEqual(cmd[cmd.index("--meme-bin-dir") + 1], "/opt/meme/bin")
+        self.assertNotIn("--max-frequency", cmd)
+        self.assertNotIn("--evalue", cmd)
+
+    def test_cassis_adapter_legacy_fraction_and_empty_config(self):
+        _out, cmd = self._run_adapter({"max_frequency": 0.2, "anchors": "X1, X2"}, threads=1)
+        self.assertEqual(cmd[cmd.index("--max-frequency") + 1], "0.2")
+        self.assertNotIn("--frequency", cmd)
+        self.assertEqual([cmd[i + 1] for i, t in enumerate(cmd) if t == "--anchor"], ["X1", "X2"])
+        _out, cmd = self._run_adapter({}, threads=2)
+        self.assertEqual(cmd, ["funsuite", "cassis", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "2"])
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_meme_helper_env_pins_meme_4_12_without_the_package(self):
+        """cassis.pl reads FIMO's fimo.txt, which only MEME < 5 writes; no pip/funsuite there."""
+        env = yaml.safe_load((ENVS_DIR / "meme.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(env["name"], "funsuite-meme")
+        self.assertIn("meme=4.12.0", [str(d) for d in env["dependencies"]])
+        self.assertFalse(any(isinstance(d, dict) for d in env["dependencies"]), "meme.yaml must not have a pip section")
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_cassis_env_has_perl_and_post_deploy_installs_the_cpan_only_modules(self):
+        env = yaml.safe_load((ENVS_DIR / "cassis.yaml").read_text(encoding="utf-8"))
+        names = {re.split(r"[<>=]", str(d), maxsplit=1)[0] for d in env["dependencies"] if not isinstance(d, dict)}
+        for package in (
+            "perl",
+            "perl-bioperl-core",
+            "perl-xml-libxml",
+            "perl-parallel-forkmanager",
+            "perl-file-copy-recursive",
+            "perl-file-which",
+            "perl-ipc-system-simple",
+            "perl-text-csv",
+            "perl-app-cpanminus",
+            "c-compiler",
+            "make",
+        ):
+            self.assertIn(package, names, f"cassis.yaml lacks {package}")
+        self.assertNotIn("meme", names, "MEME lives in meme.yaml (Python 3.6 build), not in the rule env")
+        script = (ENVS_DIR / "cassis.post-deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("cpanm", script)
+        for module in ("List::AllUtils@0.19", "Roman@1.24", "Sys::CpuAffinity@1.12", "Text::Autoformat@1.75"):
+            self.assertIn(module, script, f"cassis.post-deploy.sh does not pin {module}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,15 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .cassis import bootstrap_cassis, check_cassis_assets
+from .cassis import (
+    MEME_SUPPORTED_VERSION,
+    bootstrap_cassis,
+    check_cassis_assets,
+    check_cassis_perl_modules,
+    find_meme_binaries,
+    upstream_cassis_meme_script,
+    upstream_cassis_script,
+)
 from .corefinder import (
     bootstrap_corefinder,
     corefinder_assets_dir,
@@ -48,7 +56,7 @@ from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
     "starfish": ("starfish", "cnef"),
-    "cassis": ("meme", "fimo"),
+    "cassis": ("perl", "meme", "fimo"),
     "smips": ("meme", "fimo"),
     "mibig_blast": ("diamond",),
 }
@@ -64,8 +72,9 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
     "starfish": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
     "cnef": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
-    "meme": "the MEME Suite (conda install -c bioconda meme)",
-    "fimo": "the MEME Suite (conda install -c bioconda meme)",
+    "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
+    "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
+    "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
     "diamond": "DIAMOND (conda install -c bioconda diamond)",
 }
 
@@ -418,10 +427,59 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "'funsuite setup' or 'funsuite bootstrap-toucan'."
             )
 
-    elif name in ("cassis", "smips"):
-        # Both tools are disabled until the upstream Perl programs are wrapped (T32 / T35).
-        # This gate verifies what those wrappers will need; a run that passes it still fails
-        # with "wrapper not yet implemented" (src/funsuite_bgc_np/cassis.py).
+    elif name == "cassis":
+        # Upstream cassis.pl (T32): biopython prepares its two input files; the clone must
+        # hold cassis.pl and cassis_meme.pl; perl must load the modules they import; and the
+        # MEME Suite binaries must resolve (PATH or FUNSUITE_MEME_DIR). Nothing is downloaded.
+        _check_packages(status, {"Bio": "biopython"})
+
+        assets_ready = (
+            upstream_cassis_script() is not None and upstream_cassis_meme_script() is not None
+        )
+        status["assets"]["models_and_databases"] = assets_ready
+        if not assets_ready:
+            status["ready"] = False
+            status["errors"].append(
+                "Upstream CASSIS clone missing or incomplete (third_party/cassis/cassis.pl and "
+                "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+            )
+
+        perl = shutil.which("perl")
+        status["binaries"]["perl"] = perl is not None
+        if perl is None:
+            status["ready"] = False
+            status["errors"].append(
+                "Required binary 'perl' not found on PATH: create workflow/envs/cassis.yaml "
+                "(conda env 'funsuite-cassis') during installation and rerun inside it."
+            )
+        else:
+            missing_modules = check_cassis_perl_modules(perl)
+            status["assets"]["perl_modules"] = not missing_modules
+            if missing_modules:
+                status["ready"] = False
+                status["errors"].append(
+                    "Perl modules required by cassis.pl are missing: "
+                    f"{', '.join(missing_modules)}. They are installed when "
+                    "workflow/envs/cassis.yaml is created (plus cassis.post-deploy.sh for the "
+                    "CPAN-only ones); nothing is installed at run time."
+                )
+
+        # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
+        for binary, found in find_meme_binaries().items():
+            status["binaries"][binary] = found is not None
+            if found is None:
+                status["ready"] = False
+                status["errors"].append(
+                    f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
+                    "on PATH or in FUNSUITE_MEME_DIR: create workflow/envs/meme.yaml (conda env "
+                    "'funsuite-meme') during installation and point FUNSUITE_MEME_DIR at its "
+                    "bin/ directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
+                )
+
+    elif name == "smips":
+        # Disabled until the upstream smips.pl is wrapped (T35). This gate verifies what that
+        # wrapper will need; a run that passes it still fails with "wrapper not yet
+        # implemented" (src/funsuite_bgc_np/cassis.py).
         _check_packages(status, {"Bio": "biopython"})
 
         assets_ready = check_cassis_assets()
@@ -433,7 +491,6 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "third_party/smips/smips.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
             )
 
-        # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
         _check_binaries(status, name)
 
     elif name == "starfish":

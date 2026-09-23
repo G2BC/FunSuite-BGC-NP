@@ -117,7 +117,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Promoter-motif islands (MEME/FIMO) & InterProScan anchors',
       role: 'Upstream tools delimit fungal BGC borders from shared promoter motifs around SMIPS anchor enzymes.',
       status: 'not integrated',
-      statusNote: 'Disabled: the upstream cassis.pl / smips.pl are not wrapped yet (T32, T35). No CASSIS or SMIPS value is produced.',
+      statusNote: 'CASSIS: the upstream cassis.pl is wrapped (T32) and runs once per anchor gene from the CLI; its output is not parsed yet (T33), so no CASSIS value reaches the dataset. SMIPS: not wrapped yet (T35).',
       citation: 'Wolf et al. (2016) Bioinformatics',
       doi: '10.1093/bioinformatics/btv713',
     },

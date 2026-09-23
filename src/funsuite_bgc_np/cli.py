@@ -27,8 +27,13 @@ from .bgc_mac_map import (
 )
 from .bigscape import run_bigscape
 from .cassis import (
+    CASSIS_DEFAULT_FIMO_PVALUE,
+    CASSIS_DEFAULT_FREQUENCY,
+    CASSIS_DEFAULT_GAP_LENGTH,
+    CASSIS_DEFAULT_MEME_EVALUE,
     bootstrap_cassis,
     prepare_cassis,
+    prepare_smips,
     run_cassis,
     run_smips,
 )
@@ -367,22 +372,58 @@ def build_parser() -> argparse.ArgumentParser:
         help="Disable general ClusterBlast against antiSMASH database in antiSMASH.",
     )
     mine_parser.add_argument(
+        "--cassis-anchor",
+        action="append",
+        dest="cassis_anchors",
+        default=None,
+        metavar="GENE_ID",
+        help="CASSIS anchor gene ID (repeatable; comma-separated lists allowed). cassis.pl runs once per anchor and needs at least one.",
+    )
+    mine_parser.add_argument(
+        "--cassis-anchors-file",
+        default=None,
+        help="Text file with one CASSIS anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
+    )
+    mine_parser.add_argument(
         "--cassis-gap-length",
         type=int,
-        default=2,
-        help="CASSIS max non-motif gap length (default: 2).",
+        default=CASSIS_DEFAULT_GAP_LENGTH,
+        help="cassis.pl --gap-length: promoters without binding sites allowed in a row inside a cluster, 0-5 (upstream default: 2).",
+    )
+    mine_parser.add_argument(
+        "--cassis-frequency",
+        type=int,
+        default=CASSIS_DEFAULT_FREQUENCY,
+        help="cassis.pl --frequency: skip motifs with binding sites in more than this percentage of all promoters, 1-99 (upstream default: 14).",
     )
     mine_parser.add_argument(
         "--cassis-max-frequency",
         type=float,
-        default=0.01,
-        help="CASSIS max motif frequency threshold (default: 0.01).",
+        default=None,
+        help="Legacy fraction spelling of --cassis-frequency (0.14 = 14 percent); converted to the upstream integer percentage and wins when given.",
+    )
+    mine_parser.add_argument(
+        "--cassis-meme-evalue",
+        type=float,
+        default=CASSIS_DEFAULT_MEME_EVALUE,
+        help="cassis.pl --meme: MEME motif E-value cut-off (upstream default: 1.0e+005).",
+    )
+    mine_parser.add_argument(
+        "--cassis-fimo-pvalue",
+        type=float,
+        default=CASSIS_DEFAULT_FIMO_PVALUE,
+        help="cassis.pl --fimo: FIMO binding-site p-value cut-off (upstream default: 0.00006).",
+    )
+    mine_parser.add_argument(
+        "--cassis-meme-bin-dir",
+        default=None,
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
     mine_parser.add_argument(
         "--cassis-evalue",
         type=float,
         default=1e-4,
-        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4).",
+        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4; accepted and ignored until the SMIPS wrapper lands, T35).",
     )
     mine_parser.add_argument(
         "--starfish-evalue",
@@ -797,32 +838,68 @@ def build_parser() -> argparse.ArgumentParser:
 
     cassis_parser = subparsers.add_parser(
         "cassis",
-        help="Step 1: promoter-motif BGC borders with the upstream cassis.pl — disabled: fails after pre-flight until the wrapper lands (docs/remediation/tasks/T32).",
+        help="Step 1: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per --anchor; borders come only from cassis.pl (output parser pending, docs/remediation/tasks/T33).",
     )
     cassis_parser.add_argument(
         "genome_folder",
         help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
     )
     cassis_parser.add_argument(
-        "--output-dir", default="results", help="Directory for CASSIS output."
+        "--output-dir", default="results", help="Directory for CASSIS output (results/<sample>/cassis/)."
+    )
+    cassis_parser.add_argument(
+        "--anchor",
+        action="append",
+        dest="anchors",
+        default=None,
+        metavar="GENE_ID",
+        help="Anchor gene ID as in the genome annotation (locus_tag / gene); repeatable, comma-separated lists allowed. At least one anchor (or --anchors-file) is required: cassis.pl has no genome-wide mode.",
+    )
+    cassis_parser.add_argument(
+        "--anchors-file",
+        default=None,
+        help="Text file with one anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
     )
     cassis_parser.add_argument(
         "--gap-length",
         type=int,
-        default=2,
-        help="Max non-motif gap length (default: 2).",
+        default=CASSIS_DEFAULT_GAP_LENGTH,
+        help="cassis.pl --gap-length: promoters without binding sites allowed in a row inside a cluster, 0-5 (upstream default: 2).",
+    )
+    cassis_parser.add_argument(
+        "--frequency",
+        type=int,
+        default=CASSIS_DEFAULT_FREQUENCY,
+        help="cassis.pl --frequency: skip motifs with binding sites in more than this percentage of all promoters, 1-99 (upstream default: 14).",
     )
     cassis_parser.add_argument(
         "--max-frequency",
         type=float,
-        default=0.01,
-        help="Max motif frequency threshold (default: 0.01).",
+        default=None,
+        help="Legacy fraction spelling of --frequency (0.14 = 14 percent); converted to the upstream integer percentage and wins when given.",
     )
     cassis_parser.add_argument(
-        "--evalue",
+        "--meme-evalue",
         type=float,
-        default=1e-4,
-        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4).",
+        default=CASSIS_DEFAULT_MEME_EVALUE,
+        help="cassis.pl --meme: MEME motif E-value cut-off (upstream default: 1.0e+005).",
+    )
+    cassis_parser.add_argument(
+        "--fimo-pvalue",
+        type=float,
+        default=CASSIS_DEFAULT_FIMO_PVALUE,
+        help="cassis.pl --fimo: FIMO binding-site p-value cut-off (upstream default: 0.00006).",
+    )
+    cassis_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=1,
+        help="cassis.pl --num-cpus: parallel MEME/FIMO processes (default: 1; about 40 min per anchor with 2 CPUs upstream).",
+    )
+    cassis_parser.add_argument(
+        "--meme-bin-dir",
+        default=None,
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
     cassis_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1583,6 +1660,17 @@ def run_view(
     )
 
 
+def _apply_meme_bin_dir(value: str | None) -> None:
+    """Make ``--meme-bin-dir`` visible to the shared health gate and the CASSIS wrapper.
+
+    Both resolve the MEME Suite through ``FUNSUITE_MEME_DIR`` (``cassis.meme_bin_dir``),
+    so the flag is exported into the environment of this process only; nothing is
+    installed or downloaded.
+    """
+    if value:
+        os.environ["FUNSUITE_MEME_DIR"] = str(Path(value).expanduser().resolve())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1597,6 +1685,8 @@ def main(argv: list[str] | None = None) -> int:
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
         # Filter out corefinder from initial pre-consolidation tool_names
         tool_names = [t for t in tool_names if t != "corefinder"]
+
+        _apply_meme_bin_dir(getattr(args, "cassis_meme_bin_dir", None))
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
@@ -1615,8 +1705,10 @@ def main(argv: list[str] | None = None) -> int:
             prepare_icsbgc(reporter=reporter)
         if "toucan" in tool_names:
             prepare_toucan(reporter=reporter)
-        if "cassis" in tool_names or "smips" in tool_names:
+        if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
+        if "smips" in tool_names:
+            prepare_smips(reporter=reporter)
         if "starfish" in tool_names:
             prepare_starfish(reporter=reporter)
 
@@ -1632,8 +1724,13 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             corefinder_script=getattr(args, "corefinder_script", None),
             model_dir=getattr(args, "corefinder_model_dir", None),
-            cassis_gap_length=getattr(args, "cassis_gap_length", 2),
-            cassis_max_frequency=getattr(args, "cassis_max_frequency", 0.01),
+            cassis_anchors=getattr(args, "cassis_anchors", None),
+            cassis_anchors_file=getattr(args, "cassis_anchors_file", None),
+            cassis_gap_length=getattr(args, "cassis_gap_length", CASSIS_DEFAULT_GAP_LENGTH),
+            cassis_frequency=getattr(args, "cassis_frequency", CASSIS_DEFAULT_FREQUENCY),
+            cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
+            cassis_meme_evalue=getattr(args, "cassis_meme_evalue", CASSIS_DEFAULT_MEME_EVALUE),
+            cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
             cassis_evalue=getattr(args, "cassis_evalue", 1e-4),
             starfish_evalue=getattr(args, "starfish_evalue", 1e-4),
             starfish_window_size=getattr(args, "starfish_window_size", 100000),
@@ -1808,15 +1905,21 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "cassis":
         reporter = PipelineReporter(args.log_dir)
+        _apply_meme_bin_dir(args.meme_bin_dir)
         ensure_tool_ready("cassis", reporter=reporter, auto_download=False)
         prepare_cassis(reporter=reporter)
         reporter.complete_initialization()
         run_cassis(
             args.genome_folder,
             output_dir=Path(args.output_dir),
+            anchors=args.anchors,
+            anchors_file=args.anchors_file,
             gap_length=args.gap_length,
+            frequency=args.frequency,
             max_frequency=args.max_frequency,
-            evalue_threshold=args.evalue,
+            meme_evalue=args.meme_evalue,
+            fimo_pvalue=args.fimo_pvalue,
+            cpus=args.cpus,
             reporter=reporter,
         )
         reporter.complete_step(1)
@@ -1833,7 +1936,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "smips":
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("smips", reporter=reporter, auto_download=False)
-        prepare_cassis(reporter=reporter)
+        prepare_smips(reporter=reporter)
         reporter.complete_initialization()
         run_smips(
             args.genome_folder,

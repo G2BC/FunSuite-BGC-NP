@@ -1,0 +1,21 @@
+# Helper environment for the CASSIS wrapper (T32): the MEME Suite that cassis.pl calls.
+# Not a rule environment and the one workflow/envs spec without the funsuite package.
+# Why a separate env: cassis.pl (clone aacb854, 2019) reads FIMO's `fimo.txt` with the
+# `# motif_id` header (cassis.pl lines 1460-1543); MEME >= 5.0 writes `fimo.tsv` instead and
+# the driver cannot read it. bioconda builds MEME < 5 only against Python 3.6 / Perl 5.26
+# (4.12.0 build 2) or Python 2.7 / Perl 5.22 (linux-64), neither of which can share an
+# environment with the funsuite package (Python >= 3.10) and its Perl 5.32 modules.
+# 4.12.0 is the version the upstream CASSIS web server ran (third_party/cassis/changelog.md,
+# 2019-03-08). Create it during installation and point FUNSUITE_MEME_DIR (or the
+# `cassis.meme_bin_dir` config key / `--meme-bin-dir`) at its bin/ directory:
+#   conda env create -f workflow/envs/meme.yaml
+#   export FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
+# linux-64 only (no macOS build of MEME 4.12.0 on bioconda); the solve was verified with a
+# linux-64 dry run on 2026-09-23. UNVERIFIED at run time on this host (macOS/arm64).
+name: funsuite-meme
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - meme=4.12.0
