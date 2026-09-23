@@ -6,7 +6,7 @@ Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2
 
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
-| `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`) on the BGC's regional GenBank file | BGC-MAC model output; `null` with `--skip-bgc-mac` or when no GenBank file is found |
+| `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`, upstream EvoCatalysis code run in-process) on the BGC's regional GenBank file | BGC-MAC model output, `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`; `null` (`not_computed`) with `--skip-bgc-mac` or whenever upstream produced no value, with the reason in the report's `metadata.bgc_mac_warnings` |
 | `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 MIBiG top hit; `null` when the BGC has no MIBiG hit |
 | `funsuite_rule_based_class` | `rule_based_class()`: a string rule over the Step 1 consensus class | `method: funsuite-heuristic:class-rule`; `null` (`not_computed`) outside the rule |
 | `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | none | always `null`; `metadata.provenance.classyfire = not_computed` |
@@ -58,10 +58,15 @@ Copied from `mibig_top_hit.product_class` (or `class`) of the Step 1 consolidate
 `classyfire_kingdom`, `classyfire_superclass`, `classyfire_class`, `classyfire_subclass`, `npclassifier_pathway`, `npclassifier_superclass`, `npclassifier_class`, `scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance`. Consumers must read them as "not run", not as "unclassified".
 
 ### 2.4 BGC-MAC Attention Ensemble Classification (`BgcMacMapRunner`)
-Integrated into Step 3 via `BgcMacMapRunner`, **BGC-MAC** (Biosynthetic Gene Cluster Multi-Attention Classifier; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)) predicts biosynthetic class probabilities across 6 primary natural product classes directly from regional GenBank features:
-- **6 Biosynthetic Classes**: `NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`.
-- **ESM-2 650M Multi-Head Attention**: Passes full BGC protein and domain sequences through Meta's ESM-2 650M transformer, generating 1280-dimensional sequence embeddings. A multi-head cross-attention mechanism queries learned class embeddings against the cluster's enzymatic representations.
-- **9-Model Ensemble Calibration**: Averages sigmoid activation probabilities across 9 independently trained models in the checkpoint ensemble to provide robust, well-calibrated class probabilities (`bgc_mac_probabilities`) and identify the top class (`bgc_mac_prediction`).
+Integrated into Step 3 via `BgcMacMapRunner`, **BGC-MAC** (Biosynthetic Gene Cluster Multi-Attention Classifier; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) predicts biosynthetic class probabilities across 6 classes (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`) from the regional GenBank file. Provenance label: `upstream:bgc-mac@zenodo-20688675`.
+
+**It is the upstream code that runs (T43).** The runner imports the clone `third_party/bgc_annotation` and calls its own functions; FunSuite does not featurise, tokenise or assemble the ensemble itself:
+- **Featurisation**: `data_preparation.BGC.Bgc(gbk, database="new").get_enzyme_list()`. A CDS that carries `aSDomain` features contributes its domain translations (one sequence per domain) and a CDS without domains contributes its whole translation. The former FunSuite extractor, which took *all* domains when *any* existed, was deleted. Upstream's parser raises on a CDS without `/translation`; that error is recorded, not hidden.
+- **ESM-2 650M embeddings**: `data_preparation.esm2_emb_cal.Esm_BGC` batches (size 32) through the alphabet's batch converter, layer 33, first token; the model is loaded strictly with `esm.pretrained.load_model_and_alphabet_local` (the contact-regression head must sit next to the weights, so `funsuite setup` installs both). The 650M model stays resident across clusters, so the embedding loop of `generate_embedding` is mirrored line by line. Upstream truncates to 1022 tokens only on CUDA; on CPU the whole protein is embedded, and `esm_truncated_to_1022` in the result says which branch ran.
+- **Ensemble**: `experiment.ensemble_utils.generate_ensemblelist` (strict `load_state_dict`, one model per fold, kept on the CPU as upstream does) and `predict_MAC` over `MACDataset` / `MAC_collate_fn`; the ensemble-mean sigmoid is the probability vector (four decimals; upstream's CSV rounds to two).
+- **Strict assets**: every checkpoint and both ESM-2 files are md5-verified against the Zenodo records before they are read; a mismatch aborts with a `funsuite setup` instruction. There is no `strict=False` and no fallback loader.
+- **Ground truth**: `funsuite bgc-mac <gbk> --upstream-cli` runs `experiment/predict_new.py` unchanged as a subprocess (from `<clone>/experiment`, `--ckpt MAC_default`) and parses its `MAC_<stem>_<timestamp>.csv` (columns `NRP, Other, Polyketdie, RiPP, Saccharide, Terpene`, the typo is upstream's). `tests/fixtures/bgc_mac/` holds a real region and the CSVs upstream wrote for it; `tests/test_bgc_mac_map.py` requires the in-process numbers to equal them.
+- **No defaults**: a cluster upstream cannot score (no CDS translation), a BGC without a regional GenBank file, a host without the assets, or an upstream error yields `bgc_mac_prediction: null`, `bgc_mac_probabilities: null`, `metadata.provenance.bgc_mac: not_computed`, and one entry in the report's `metadata.bgc_mac_warnings` (`{stage, bgc_id, message}`), logged at WARNING level. The former `Other` / `0.0` placeholder and the debug-level skips are gone.
 
 ---
 
@@ -148,7 +153,7 @@ Standardized 16-column tab-delimited file. Columns 3-9, 12 and 13 are `N/A` in e
 
 ## 4. Command-Line Execution Reference
 
-**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: checkpoints, ESM-2 650M weights, packages) before any work and aborts with a `funsuite setup` instruction if they are missing; nothing is downloaded at run time. The web runner and the Snakemake `classify` pre-flight apply the same gate. The packages are the `ml` extra of `pyproject.toml` (`pip install -e ".[ml]"`), which is what `workflow/envs/bgc_mac_map.yaml` installs.
+**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: the upstream clone, `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` at their published byte sizes, and the packages) before any work and aborts with a `funsuite setup` instruction if anything is missing; nothing is downloaded at run time, and the runner md5-verifies each file again before loading it. The web runner and the Snakemake `classify` pre-flight apply the same gate. The packages are the `ml` and `bgcmac` extras of `pyproject.toml` (`pip install -e ".[ml,bgcmac]"`; `bgcmac` = `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`, what the upstream `experiment/` package imports), which is what `workflow/envs/bgc_mac_map.yaml` installs.
 
 Step 3 is executed via the unified `funsuite` CLI entry point:
 
@@ -163,8 +168,11 @@ funsuite step3 results/GCA_014839625.1
 # Skip deep-learning BGC-MAC ensemble classification:
 funsuite classify results/GCA_014839625.1 --skip-bgc-mac
 
-# Standalone BGC-MAC prediction on any regional GenBank file:
+# Standalone BGC-MAC prediction on any regional GenBank file (in-process, upstream code):
 funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk
+
+# Ground truth: upstream's unmodified experiment/predict_new.py as a subprocess, its MAC_*.csv parsed:
+funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk --upstream-cli --output mac_upstream.json
 
 # Direct input from Step 2 JSON output:
 funsuite classify results/GCA_014839625.1/structures/step2_predictions.json \

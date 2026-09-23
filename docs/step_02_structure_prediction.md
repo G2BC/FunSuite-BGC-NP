@@ -167,11 +167,15 @@ On every execution of `funsuite structure`, the pipeline automatically exports `
 - `tool` names the producer of the row's values (`antiSMASH_NRPSPredictor`, `antiSMASH_PKSPredictor`, `Stachelhaus-NN`, or the `tool` column of an external predictions file, `external_predictions` when it has none); `method` is `funsuite-heuristic:stachelhaus-nn` for matcher rows and `not_computed` (with `predicted_substrate` / `confidence` = `N/A`) when no producer supplied a value. There is no co-credit label (the former `antiSMASH+<engine>` value is gone): each value is attributed to exactly one producer.
 
 ### 4.5 BGC-MAP Cross-Modal Structure Matching (`BgcMacMapRunner`)
-Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)) computes a cross-modal bidirectional attention score evaluating whether a candidate chemical structure (SMILES) was genuinely biosynthesized by a target BGC:
-1. **ESM-2 650M Protein Representations**: Embeds each catalytic domain or CDS sequence in the BGC into a 1280-dimensional representation from Meta's ESM-2 transformer (`esm2_t33_650M_UR50D`).
-2. **SMILES Regex Tokenization**: Decomposes input SMILES strings into a 138-token vocabulary across atoms, bonds, rings, branches, and charges.
-3. **9-Model Cross-Attention Ensemble**: Attends BGC protein query vectors to SMILES key/value tokens, generating match probability $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
-4. **Validation of Synthesized Structures**: Evaluates RAIChU-predicted 2D structures and ranks candidate cyclic scaffolds to prioritize high-confidence biosynthetic matches (`bgc_map_match_score`).
+Integrated into Step 2 via `BgcMacMapRunner`, **BGC-MAP** (Biosynthetic Gene Cluster-to-Metabolite Matching; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) scores whether a candidate SMILES was produced by the BGC, $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ (`bgc_map_match_score`, provenance `upstream:bgc-map@zenodo-20688675` in `metadata.bgc_map_method`). The RAIChU SMILES of a Tier A cluster is scored against the region GenBank chosen in §4.3.
+
+**It is the upstream code that runs (T43)**, imported from the clone `third_party/bgc_annotation`:
+1. **Featurisation**: `data_preparation.BGC.Bgc(gbk, database="new", product=[smiles...]).get_enzyme_list()`, one row per candidate SMILES as in upstream's multi-product mode. A CDS with `aSDomain` features contributes its domains, a CDS without them its whole translation.
+2. **ESM-2 650M representations**: `Esm_BGC` batches of 32, layer 33, first token, strict `load_model_and_alphabet_local` (weights and contact-regression head co-located); the model stays resident across clusters (see the Step 3 guide §2.4 for the CUDA-only truncation quirk).
+3. **SMILES**: RDKit canonicalisation exactly as `predict_new.py::canonize_smiles`, then `experiment.train.get_smiles_index` (138-token vocabulary; unknown tokens map to the padding index, as upstream). A SMILES RDKit rejects is an error, recorded as a warning.
+4. **Ensemble**: `generate_ensemblelist` (strict `load_state_dict`) and `predict_MAP` over `MAPDataset` / `MAP_collate_fn(is_training=False)`; the ensemble-mean sigmoid is the score (four decimals).
+5. **Ground truth**: `funsuite bgc-map <gbk> --smiles ... --upstream-cli` runs `experiment/predict_new.py --ckpt MAP_default` unchanged and parses its `MAP_<stem>_<timestamp>.csv` (`Gbk_file, Prospective Product, Probability`). `tests/fixtures/bgc_mac/` holds a real region and upstream's CSV; the test suite requires the in-process score to equal it.
+6. **No defaults**: when BGC-MAP produced no value (`--skip-bgc-map`, no SMILES, no region file, assets not installed, upstream error, cluster without CDS translations) `bgc_map_match_score` is `null` and `metadata.bgc_map_method` is `not_computed`; every miss except an explicit skip is appended to the report's `metadata.bgc_map_warnings` (`{stage, bgc_id, message}`) and logged at WARNING level. The former `0.0` placeholder and the debug-level skips are gone.
 
 ### 4.6 Fungal RiPP Precursor Heuristic & Linear Peptide Assembly (`FungalRippPrecursorHunter` & `RaichuRippRunner`)
 
@@ -240,7 +244,7 @@ FunSuite-BGC-NP offers a first-pass hypothesis over that biology:
 
 ## 5. Command-Line Execution Reference
 
-**Pre-flight.** Before any work, `funsuite structure` verifies every engine the run will call and aborts with a `funsuite setup` instruction if one is not ready (no downloads at run time): `maspr` (the bundled Stachelhaus-NN reference table, 21 fields per row; no packages or weights) for `--engine ensemble|maspr`, `raichu` (packages) for `--engine ensemble|raichu` unless `--skip-raichu`, and `bgc_mac_map` (BGC-MAP checkpoints, ESM-2 650M weights) unless `--skip-bgc-map`. The web runner applies the same gate with the ensemble defaults; the Snakemake pre-flight checks the composite `structure` entry (all three). The Python packages come from the `ml` (`torch`, `fair-esm`, `hydra-core`, `rotary-embedding-torch`) and `structure` (`pikachu-chem`, `timeout-decorator`) extras of `pyproject.toml`, which `workflow/envs/raichu.yaml` installs (`-e ../..[ml,structure]`); `raichu==1.0.2` itself is installed pinned and hash-checked with `pip install --no-deps --require-hashes` by `workflow/envs/raichu.post-deploy.sh` when that environment is created (Snakemake runs the script; after a manual `conda env create` run it once), because it pins `biopython==1.76`. The root environment (`environment.yml`) deliberately does not carry RAIChU: run `funsuite structure` inside `funsuite-raichu` (the Snakemake `step2_structure_prediction` rule does), or pass `--skip-raichu` / `--engine maspr` in the root environment. Nothing is pip-installed at run time.
+**Pre-flight.** Before any work, `funsuite structure` verifies every engine the run will call and aborts with a `funsuite setup` instruction if one is not ready (no downloads at run time): `maspr` (the bundled Stachelhaus-NN reference table, 21 fields per row; no packages or weights) for `--engine ensemble|maspr`, `raichu` (packages) for `--engine ensemble|raichu` unless `--skip-raichu`, and `bgc_mac_map` (upstream clone, BGC-MAC/BGC-MAP checkpoints, ESM-2 650M weights and contact-regression head at their published sizes, md5-verified again before loading) unless `--skip-bgc-map`. The web runner applies the same gate with the ensemble defaults; the Snakemake pre-flight checks the composite `structure` entry (all three). The Python packages come from the `ml` (`torch`, `fair-esm`, `hydra-core`, `rotary-embedding-torch`), `bgcmac` (`rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`: what the upstream BGC-MAP code imports) and `structure` (`pikachu-chem`, `timeout-decorator`) extras of `pyproject.toml`, which `workflow/envs/raichu.yaml` installs (`-e ../..[ml,structure,bgcmac]`); `raichu==1.0.2` itself is installed pinned and hash-checked with `pip install --no-deps --require-hashes` by `workflow/envs/raichu.post-deploy.sh` when that environment is created (Snakemake runs the script; after a manual `conda env create` run it once), because it pins `biopython==1.76`. The root environment (`environment.yml`) deliberately does not carry RAIChU: run `funsuite structure` inside `funsuite-raichu` (the Snakemake `step2_structure_prediction` rule does), or pass `--skip-raichu` / `--engine maspr` in the root environment. Nothing is pip-installed at run time.
 
 FunSuite-BGC-NP standardizes all pipeline operations through the unified `funsuite` CLI entry point.
 
@@ -287,7 +291,7 @@ funsuite structure results/GCA_014839625.1 --svg-dir results/GCA_014839625.1/fig
 
 ### 5.4 BGC-MAP Cross-Modal Matching Options
 - `--skip-bgc-map`: Skip cross-modal BGC-to-chemical structure matching with BGC-MAP.
-- Standalone CLI command `funsuite bgc-map`: Query any BGC GenBank directly against one or multiple candidate SMILES.
+- Standalone CLI command `funsuite bgc-map`: Query any BGC GenBank directly against one or multiple candidate SMILES; `--upstream-cli` runs upstream's unmodified `experiment/predict_new.py` instead and parses its CSV (ground-truth mode).
 
 ```bash
 # Match candidate SMILES directly against a cluster GenBank
@@ -298,6 +302,10 @@ funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk 
 funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk \
     --smiles-file candidates.txt \
     --output bgc_map_rankings.tsv
+
+# Ground truth for one candidate: upstream's predict_new.py (--ckpt MAP_default), its MAP_*.csv parsed
+funsuite bgc-map results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk \
+    --smiles "CC(=O)NC1C(O)C(O)C(CO)OC1O" --upstream-cli
 
 # Run Step 2 pipeline with BGC-MAP matching enabled (default)
 funsuite structure results/GCA_014839625.1

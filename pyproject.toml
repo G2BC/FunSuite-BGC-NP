@@ -39,6 +39,18 @@ ml = [
   "omegaconf>=2.3.0",
   "rotary-embedding-torch>=0.6.0",
 ]
+# bgcmac: what the upstream EvoCatalysis/BGC_annotation code imports on top of `ml` (T43).
+#     rdkit canonicalises SMILES exactly as experiment/predict_new.py does; tensorboard, pytz
+#     and gradnorm-pytorch are imported by experiment/trainer.py, which the ensemble builder,
+#     the predictors and the SMILES tokenizer live behind (upstream environment.yml pins
+#     rdkit 2024.09.6 and gradnorm-pytorch 0.0.26). Used by workflow/envs/bgc_mac_map.yaml,
+#     workflow/envs/raichu.yaml (Step 2 calls BGC-MAP) and the root environment.yml.
+bgcmac = [
+  "rdkit>=2024.3",
+  "tensorboard>=2.15",
+  "pytz>=2024.1",
+  "gradnorm-pytorch==0.0.26",
+]
 # corefinder: the CoreFinder token classifier (torch, transformers). Installed only by
 # workflow/envs/corefinder.yaml; the root environment.yml deliberately leaves it out.
 # Pinned to the upstream BGC-Finder freeze (transformers 4.41.2; T42): transformers 5 renames

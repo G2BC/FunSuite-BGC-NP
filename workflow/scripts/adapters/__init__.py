@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .antismash import AntiSmashAdapter
 from .base import ToolAdapter
+from .bgc_mac_map import BgcMacMapAdapter
 from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter, SmipsAdapter
 from .corefinder import CoreFinderAdapter
@@ -17,6 +18,7 @@ from .toucan import ToucanAdapter
 __all__ = [
     "ToolAdapter",
     "AntiSmashAdapter",
+    "BgcMacMapAdapter",
     "BigScapeAdapter",
     "CassisAdapter",
     "SmipsAdapter",

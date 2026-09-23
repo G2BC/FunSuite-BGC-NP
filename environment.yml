@@ -2,7 +2,8 @@
 # the CLI, the web server and the Snakemake rules `bgc_consolidation` and
 # `step4_bioactivity_and_properties`, which reference it by name (`conda: "funsuite-bgc-np"`).
 # Create it once with `mamba env create -f environment.yml`; the pip section installs the
-# package in editable mode with the `ml`, `structure`, `web` and `dev` extras (pyproject.toml).
+# package in editable mode with the `ml`, `bgcmac`, `structure`, `web` and `dev` extras
+# (pyproject.toml); `bgcmac` is what the upstream BGC-MAC/BGC-MAP code imports (T43).
 #
 # Pins follow the tools that share this environment: antiSMASH 8.0.4 requires
 # biopython 1.81 and python >=3.11 (conda-forge builds biopython 1.81 for python 3.12, so
@@ -40,4 +41,4 @@ dependencies:
   - natsort>=8.4
   - pydantic>=2.0
   - pip:
-      - "-e .[ml,structure,web,dev]"
+      - "-e .[ml,bgcmac,structure,web,dev]"

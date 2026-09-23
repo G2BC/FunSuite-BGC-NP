@@ -28,4 +28,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - "-e ../..[ml,structure]"
+      - "-e ../..[ml,structure,bgcmac]"

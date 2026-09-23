@@ -267,7 +267,7 @@ HF_HOME=$PWD/third_party/corefinder/huggingface HF_HUB_OFFLINE=1 conda run -n fu
 - Bundles and verifies Starfish YR Captain (`YRsuperfams.p1-512.hmm`) and accessory HMMs (`duf3723`, `fre`, `nlr`, `plp`, `myb`) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`. They are byte-identical copies of the upstream `db/` directory (AGPL-3.0; attribution in `src/funsuite_bgc_np/data/starfish/README.md`).
 - Verifies BiG-SCAPE 2 binary, Pfam profile HMM database (`Pfam-A.hmm`), and reference directories.
 - Verifies the MIBiG DIAMOND database shipped with the antiSMASH databases (`proteins.dmnd`, `clusters.txt`).
-- Clones and configures BGC-MAC & BGC-MAP repository (`third_party/bgc_annotation/`), downloads 9-model ensemble checkpoints (`MAC_default.ckpt`, `MAP_default.ckpt`), and configures Meta ESM-2 650M transformer weights (`esm2_t33_650M_UR50D.pt`).
+- Clones the BGC-MAC & BGC-MAP repository (`third_party/bgc_annotation/`), downloads the two 9-model ensemble checkpoints (`MAC_default.ckpt`, `MAP_default.ckpt`, Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) and the ESM-2 650M weights **plus their contact-regression head** (`esm2_t33_650M_UR50D.pt`, `esm2_t33_650M_UR50D-contact-regression.pt`, Zenodo [10.5281/zenodo.7566741](https://doi.org/10.5281/zenodo.7566741)), links the two ESM files into the clone's `data/` directory where upstream reads them, and **md5-verifies all four files against the Zenodo records**; a mismatching download is deleted and the setup fails.
 
 You can also audit installation health at any time without downloading:
 ```bash
@@ -286,7 +286,7 @@ funsuite setup --check-only
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages (present only in `funsuite-raichu`, `workflow/envs/raichu.yaml`) |
-| `bgc_mac_map` | BGC-MAC / BGC-MAP checkpoints, ESM-2 650M weights, packages |
+| `bgc_mac_map` | upstream clone (`third_party/bgc_annotation/`) + `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt`, each at its published byte size (md5-verified again by the runner before loading) + packages (`ml` and `bgcmac` extras) |
 | `structure` (Step 2) | `maspr` (Stachelhaus-NN matcher) + `raichu` + `bgc_mac_map` (ensemble engine) |
 | `classify` (Step 3) | `bgc_mac_map` |
 | `bioactivity` (Step 4) | `pikachu-chem` package |
@@ -301,6 +301,7 @@ The base package (`pip install -e .`) is deliberately light: BioPython, NumPy, p
 | Extra | Packages | Needed by |
 |---|---|---|
 | `ml` | `torch`, `fair-esm`, `hydra-core`, `omegaconf`, `rotary-embedding-torch` | f-BGM, BGC-MAC / BGC-MAP (Steps 2–3) |
+| `bgcmac` | `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch` | what the upstream BGC-MAC / BGC-MAP code (`experiment/`, `predict_new.py`) imports on top of `ml`; installed by `bgc_mac_map.yaml`, `raichu.yaml` and the root env |
 | `corefinder` | `torch`, `transformers>=4.41.2,<5`, `tokenizers`, `huggingface-hub<1`, `safetensors`, `numpy<2`, `pandas` | CoreFinder, only in `workflow/envs/corefinder.yaml` (never in the root environment); the pins follow the upstream BGC-Finder freeze (transformers 4.41.2) |
 | `structure` | `pikachu-chem`, `timeout-decorator` | RAIChU drawing (Step 2), PIKAChU properties (Step 4) |
 | `web` | `bokeh`, `plotly` | the upstream f-BGM plotting scripts |
@@ -647,6 +648,9 @@ funsuite classify results/GCA_014839625.1 --skip-bgc-mac
 # Standalone BGC-MAC 6-class biosynthetic prediction on any regional GenBank:
 funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk
 
+# Ground truth: the same file through upstream's unmodified experiment/predict_new.py (parses its MAC_*.csv):
+funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk --upstream-cli
+
 # Outputs:
 # - results/<sample>/classification/step3_classification.json
 # - results/<sample>/classification/chemical_classification.tsv
@@ -668,7 +672,7 @@ funsuite bioactivity results/GCA_014839625.1
 FunSuite can automatically fetch external code repositories and pre-trained weights into `third_party/` or `~/.funsuite/`:
 
 ```bash
-# Pre-download BGC-MAC & BGC-MAP models and ESM-2 650M weights
+# Pre-download BGC-MAC & BGC-MAP checkpoints and the ESM-2 650M weights + contact-regression head (md5-verified)
 funsuite bootstrap-bgc-annotation
 
 # Pre-download CoreFinder (BGC-Finder) source, classifier checkpoint and ESM-2 embedder
@@ -863,7 +867,7 @@ The Tractability Gate evaluates consolidated BGCs and routes collinear assembly-
   - `antiSMASH Harvester`: Fallback extraction of antiSMASH NRPS/PKS domain annotations (A-domain specificities, Stachelhaus 10-aa codes, and AT-domain acyl-CoA specificities).
   - `Fungal RiPP precursor hunter` (FunSuite heuristic, `method: funsuite-heuristic:ripp-hunter (unbenchmarked)`): six-frame smORF extraction (15–140 aa) plus regex leader/core boundary guesses (MSDIN amatoxins/phallotoxins, dikaritins/ustiloxins, borosins) and a keyword/Pfam **text** scan for tailoring machinery (POPB `PF00326`, DUF3328/UstYa `PF11807`, UstH, lanthipeptide `PF04738`/`PF05147`/`PF13575`, RRE `PF05402`, radical SAM `PF04055`; accessions verified against InterPro). No published RiPP predictor is consulted and nothing is benchmarked, so the family and cleavage values are hypotheses (`ripp_family_hypothesis`, `cleavage_hypothesis`) and are `null` when no motif matches. Its RAIChU product is the **linear** core peptide: no macrocyclisation is inferred. See the Step 2 guide §4.6.
   - `RAIChU` (*Reaction Analysis through Illustrating Chemical Units*; Terlouw et al., *J. Cheminform.* 2024, DOI: [10.1186/s13321-024-00898-x](https://doi.org/10.1186/s13321-024-00898-x), pinned to `raichu==1.0.2`): Draws collinear catalytic domain modules and RiPP core precursors as chemical structures (SMILES) and publication-quality vector diagrams. RAIChU performs only the reactions it is given, and **FunSuite declares no tailoring reaction and no macrocyclisation** (`tailoring_reactions_declared: 0`, `macrocyclisations_declared: 0` in `raichu_details`), because no tool here localises those atoms — what is drawn is the collinear assembly line plus the release RAIChU's own rules support. A module nothing called keeps RAIChU's `**Unknown**` / `WILDCARD` sentinel and is drawn with a wildcard atom: no alanine and no malonyl-CoA is substituted, no thioesterase is injected, and `raichu_details.modules` gives every module's `substrate_source`. See the Step 2 guide §4.3.
-  - `BGC-MAP` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)): Deep cross-modal contrastive ensemble (9 PyTorch models) aligning Meta ESM-2 650M layer 33 protein representations with a 138-token SMILES vocabulary to score $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$.
+  - `BGC-MAP` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675); `method: upstream:bgc-map@zenodo-20688675`): 9-model cross-attention ensemble scoring $P(\text{SMILES} \mid \text{BGC}) \in [0.0, 1.0]$ from ESM-2 650M layer-33 representations and a 138-token SMILES vocabulary. FunSuite runs the **upstream code itself** (T43): the clone's `Bgc(gbk, database="new").get_enzyme_list()` featurisation (an aSDomain replaces its parent CDS), its datasets, collate functions, ensemble loader (strict `load_state_dict`) and predictor, with RDKit canonicalisation as in `predict_new.py`; `funsuite bgc-map --upstream-cli` runs `experiment/predict_new.py` unchanged as the ground truth (`tests/fixtures/bgc_mac/`). A cluster upstream cannot score gets `bgc_map_match_score: null` and a warning in `metadata.bgc_map_warnings`, never a 0.0.
   - `Ensemble`: antiSMASH values when harvested, Stachelhaus-NN for A domains antiSMASH left unassigned, plus the RiPP hunter, RAIChU and BGC-MAP; every value names its single producer (`tool`) and carries a `method` label.
 - **Outputs**:
   - `step2_predictions.json`: Structured predictions with tractability tiers, monomer chains, synthesized SMILES, cyclic product SMILES, `bgc_map_match_score`, and SVG paths.
@@ -878,7 +882,7 @@ Step 3 attaches three class labels per BGC. It does **not** call ClassyFire (Djo
 - **Labels**:
   - `mibig_chemical_class`: chemical class copied from the Step 1 MIBiG top hit (`null` without a hit).
   - `funsuite_rule_based_class`: FunSuite string rule over the consensus class (`NRP`, `Polyketide`, `Polyketide+NRP`, `Terpene`, `Alkaloid`), labelled `method: funsuite-heuristic:class-rule`.
-  - `BGC-MAC` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082)): Multi-attention ensemble querying learned biosynthetic class embeddings against ESM-2 650M representations to predict calibrated probabilities across 6 primary classes (`NRP`, `Polyketide`, `Terpene`, `RiPP`, `Saccharide`, `Other`).
+  - `BGC-MAC` (Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, DOI: [10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675); `method: upstream:bgc-mac@zenodo-20688675`): 9-model multi-attention ensemble over ESM-2 650M representations giving probabilities for `NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`. FunSuite runs the upstream code itself (featurisation, datasets, collate, strict ensemble loading, predictor; T43) and reproduces upstream's `experiment/predict_new.py` output on the same GenBank file (`tests/fixtures/bgc_mac/`, `funsuite bgc-mac --upstream-cli`). A cluster upstream cannot score (no CDS translation, no region file, parser error) has `bgc_mac_prediction: null`, provenance `not_computed` and a warning in `metadata.bgc_mac_warnings`; no `Other`/0.0 default is ever written.
 - **Outputs**:
   - `step3_classification.json`: Enriched classification schema linked to BGC clusters, containing `bgc_mac_prediction` and `bgc_mac_probabilities`.
   - `chemical_classification.tsv`: 14-column tabular summary of chemical classes, pathways, confidence metrics, and BGC-MAC predictions.

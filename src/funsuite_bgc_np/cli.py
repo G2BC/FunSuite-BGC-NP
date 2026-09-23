@@ -1169,6 +1169,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory to store/load cached ESM-2 embeddings.",
     )
     mac_parser.add_argument(
+        "--upstream-cli",
+        action="store_true",
+        help="Ground-truth mode: run upstream's experiment/predict_new.py as a subprocess and parse "
+        "its MAC_*.csv instead of scoring in-process.",
+    )
+    mac_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1201,6 +1207,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--cache-dir",
         default=None,
         help="Directory to store/load cached ESM-2 embeddings.",
+    )
+    map_parser.add_argument(
+        "--upstream-cli",
+        action="store_true",
+        help="Ground-truth mode: run upstream's experiment/predict_new.py (--ckpt MAP_default) as a "
+        "subprocess and parse its MAP_*.csv instead of scoring in-process.",
     )
     map_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1942,20 +1954,33 @@ def main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
         log = reporter.start_tool(3, 1, 1, "BGC-MAC Biosynthetic Classification")
 
-        runner = BgcMacMapRunner()
         cache_dir = getattr(args, "cache_dir", None)
+        upstream_cli = getattr(args, "upstream_cli", False)
 
         if gbk_p.is_file():
             files = [gbk_p]
         else:
             files = sorted(list(gbk_p.glob("*.gbk")) + list(gbk_p.glob("*.gb")))
 
-        reporter.progress(f"Evaluating {len(files)} GenBank file(s) with BGC-MAC...", log_file=log)
+        mode = "upstream predict_new.py" if upstream_cli else "BGC-MAC"
+        reporter.progress(f"Evaluating {len(files)} GenBank file(s) with {mode}...", log_file=log)
         results = []
-        for f in files:
-            res = runner.predict_class(f, cache_dir=cache_dir)
-            results.append(res)
-            print(f"[{res['bgc_id']}] Top Class: {res['top_class']} ({res['confidence']:.4f})")
+        if upstream_cli:
+            from .bgc_mac_map import run_upstream_predict
+
+            for f in files:
+                run = run_upstream_predict(f)
+                reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
+                results.extend(run["rows"])
+        else:
+            runner = BgcMacMapRunner()
+            for f in files:
+                results.append(runner.predict_class(f, cache_dir=cache_dir))
+        for res in results:
+            if res.get("top_class") is None:
+                print(f"[{res['bgc_id']}] Top Class: none ({'; '.join(res.get('warnings', []))})")
+            else:
+                print(f"[{res['bgc_id']}] Top Class: {res['top_class']} ({res['confidence']:.4f})")
 
         out_p = getattr(args, "output", None)
         if out_p:
@@ -1965,9 +1990,16 @@ def main(argv: list[str] | None = None) -> int:
                 import csv
                 with open(out_path, "w", newline="", encoding="utf-8") as tf:
                     writer = csv.writer(tf, delimiter="\t")
-                    writer.writerow(["bgc_id", "top_class", "confidence", "probabilities", "gbk_file"])
+                    writer.writerow(["bgc_id", "top_class", "confidence", "probabilities", "gbk_file", "method"])
                     for r in results:
-                        writer.writerow([r["bgc_id"], r["top_class"], f"{r['confidence']:.4f}", json.dumps(r["probabilities"]), r["gbk_file"]])
+                        writer.writerow([
+                            r["bgc_id"],
+                            r["top_class"] if r["top_class"] is not None else "N/A",
+                            f"{r['confidence']:.4f}" if r["confidence"] is not None else "N/A",
+                            json.dumps(r["probabilities"]) if r["probabilities"] is not None else "N/A",
+                            r["gbk_file"],
+                            r["method"] if r["top_class"] is not None else "not_computed",
+                        ])
             else:
                 with open(out_path, "w", encoding="utf-8") as jf:
                     json.dump(results, jf, indent=2)
@@ -2003,12 +2035,24 @@ def main(argv: list[str] | None = None) -> int:
         log = reporter.start_tool(2, 1, 1, "BGC-MAP Cross-Modal Structure Matching")
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
 
-        runner = BgcMacMapRunner()
         cache_dir = getattr(args, "cache_dir", None)
-        results = runner.match_products_batch(gbk_p, smiles_list, cache_dir=cache_dir)
+        if getattr(args, "upstream_cli", False):
+            from .bgc_mac_map import run_upstream_predict
+
+            run = run_upstream_predict(
+                gbk_p, smiles=smiles_list[0] if len(smiles_list) == 1 else smiles_list
+            )
+            reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
+            results = run["rows"]
+        else:
+            runner = BgcMacMapRunner()
+            results = runner.match_products_batch(gbk_p, smiles_list, cache_dir=cache_dir)
 
         for r in results:
-            print(f"[{r['bgc_id']}] Match Score P(SMILES|BGC): {r['match_score']:.4f}  |  SMILES: {r['smiles']}")
+            if r.get("match_score") is None:
+                print(f"[{r['bgc_id']}] Match Score P(SMILES|BGC): none ({'; '.join(r.get('warnings', []))})  |  SMILES: {r['smiles']}")
+            else:
+                print(f"[{r['bgc_id']}] Match Score P(SMILES|BGC): {r['match_score']:.4f}  |  SMILES: {r['smiles']}")
 
         out_p = getattr(args, "output", None)
         if out_p:
@@ -2018,9 +2062,15 @@ def main(argv: list[str] | None = None) -> int:
                 import csv
                 with open(out_path, "w", newline="", encoding="utf-8") as tf:
                     writer = csv.writer(tf, delimiter="\t")
-                    writer.writerow(["bgc_id", "smiles", "match_score", "gbk_file"])
+                    writer.writerow(["bgc_id", "smiles", "match_score", "gbk_file", "method"])
                     for r in results:
-                        writer.writerow([r["bgc_id"], r["smiles"], f"{r['match_score']:.4f}", r["gbk_file"]])
+                        writer.writerow([
+                            r["bgc_id"],
+                            r["smiles"],
+                            f"{r['match_score']:.4f}" if r["match_score"] is not None else "N/A",
+                            r["gbk_file"],
+                            r["method"] if r["match_score"] is not None else "not_computed",
+                        ])
             else:
                 with open(out_path, "w", encoding="utf-8") as jf:
                     json.dump(results, jf, indent=2)

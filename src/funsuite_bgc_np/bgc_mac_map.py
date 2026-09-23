@@ -1,30 +1,80 @@
-"""BGC-MAC and BGC-MAP Integration Module for FunSuite-BGC-NP.
+"""BGC-MAC and BGC-MAP integration: upstream featurisation, strict checkpoint loading.
 
-Provides attention-based biosynthetic classification (BGC-MAC) across 6 natural product classes
-and cross-modal biosynthetic gene cluster to chemical structure matching (BGC-MAP).
+BGC-MAC classifies a biosynthetic gene cluster into six biosynthetic classes and BGC-MAP
+scores a candidate SMILES against a cluster. Both are the attention ensembles of
+Lu et al., *J. Chem. Inf. Model.* (DOI 10.1021/acs.jcim.5c02082); the published weights are
+Zenodo record 10.5281/zenodo.20688675 and the code is EvoCatalysis/BGC_annotation.
+
+How FunSuite runs them (T43)
+-----------------------------
+* **In-process** (:class:`BgcMacMapRunner`): the upstream clone in ``third_party/bgc_annotation``
+  is imported and its own code does the work: featurisation is
+  ``data_preparation.BGC.Bgc(gbk, database="new").get_enzyme_list()`` (an aSDomain replaces
+  its parent CDS; a CDS without domains contributes its whole translation), the ESM-2 batches
+  come from ``data_preparation.esm2_emb_cal.Esm_BGC`` and the alphabet's batch converter, the
+  datasets and collate functions are ``MACDataset`` / ``MAPDataset`` / ``MAC_collate_fn`` /
+  ``MAP_collate_fn``, the ensembles are built by ``experiment.ensemble_utils.generate_ensemblelist``
+  (strict ``load_state_dict``) and scored by ``predict_MAC`` / ``predict_MAP``, and SMILES are
+  canonicalised with RDKit and tokenised by ``experiment.train.get_smiles_index`` exactly as
+  ``experiment/predict_new.py`` does. The only loop written here is the ESM-2 embedding loop of
+  ``generate_embedding``, mirrored line by line so that the 650M model stays resident instead of
+  being reloaded from disk for every cluster.
+* **Subprocess** (:func:`run_upstream_predict`): runs ``experiment/predict_new.py`` unchanged and
+  parses its CSV. This is the ground truth the in-process path is tested against
+  (``tests/test_bgc_mac_map.py``); ``funsuite bgc-mac --upstream-cli`` exposes it.
+
+Every asset (two ensemble checkpoints, the ESM-2 650M weights and their contact-regression
+head) is downloaded by ``funsuite setup`` only and md5-verified against the Zenodo records
+before it is loaded; nothing is downloaded at run time. A cluster that upstream cannot score
+(no CDS translation) yields ``None`` values plus a warning, never a default class or a 0.0.
+
+Upstream quirks that are reproduced deliberately (do not "fix" them here):
+* ``generate_embedding`` truncates sequences to 1022 tokens only when it runs on CUDA; on CPU
+  the whole translation is embedded. ``esm_truncated_to_1022`` in every result records which
+  branch ran.
+* ``experiment/predict_new.py`` names its class columns ``NRP, Other, Polyketdie, RiPP,
+  Saccharide, Terpene`` (sic) and rounds MAC probabilities to two decimals; its ``--ckpt``
+  defaults to ``MAC_default`` even in MAP mode, so the subprocess mode passes ``--ckpt MAP_default``.
+* ``experiment/trainer.py`` imports ``torch.utils.tensorboard`` at module level; tensorboard then
+  probes for TensorFlow, which crashes next to torch on hosts where a TensorFlow wheel is also
+  installed. tensorboard's documented opt-out, a ``tensorboard.compat.notf`` marker module, makes
+  it use its own stub instead. Prediction never writes a summary, so the numbers are unaffected.
+* ``predict_new.py`` loads the MAP checkpoint without ``map_location`` although its tensors were
+  saved on CUDA, so on a CPU-only host the unmodified script cannot open it. The subprocess mode's
+  ``sitecustomize`` therefore defaults ``torch.load``'s ``map_location`` to ``"cpu"`` when CUDA is
+  unavailable (what torch's own error message prescribes); it is a no-op on CUDA hosts. The
+  in-process runner passes ``map_location="cpu"`` explicitly, as upstream's MAC branch does.
 
 References:
-    BGC-MAC & BGC-MAP: https://doi.org/10.1021/acs.jcim.5c02082
+    Lu et al. 2025/2026, J. Chem. Inf. Model., DOI 10.1021/acs.jcim.5c02082
+    Weights: https://doi.org/10.5281/zenodo.20688675 (concept 10.5281/zenodo.15206671)
+    ESM-2 650M: Lin et al. 2023, Science; weights https://doi.org/10.5281/zenodo.7566741
     Source: https://github.com/EvoCatalysis/BGC_annotation
 """
 
 from __future__ import annotations
 
+import argparse
+import csv
+import hashlib
 import importlib.util
 import logging
 import os
-import re
+import pickle
+import subprocess
 import sys
+import tempfile
+import types
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from Bio import SeqIO
-from Bio.SeqRecord import SeqRecord
+from .consolidation.models import upstream_method
 
 logger = logging.getLogger("funsuite.bgc_mac_map")
 
-# 6 biosynthetic classes predicted by BGC-MAC
+#: FunSuite's names for the six BGC-MAC classes, in checkpoint index order.
 BIOSYNTHETIC_CLASSES: list[str] = [
     "NRP",
     "Other",
@@ -33,805 +83,894 @@ BIOSYNTHETIC_CLASSES: list[str] = [
     "Saccharide",
     "Terpene",
 ]
-
-# SMILES token dictionary used in BGC-MAP (138 vocabulary items)
-SMILES_TOKEN_DICT: dict[str, int] = {
-    "#": 0,
-    "%10": 1,
-    "%11": 2,
-    "%12": 3,
-    "%13": 4,
-    "%14": 5,
-    "%15": 6,
-    "%16": 7,
-    "%17": 8,
-    "%18": 9,
-    "%19": 10,
-    "%20": 11,
-    "%21": 12,
-    "%22": 13,
-    "%23": 14,
-    "%24": 15,
-    "%25": 16,
-    "%26": 17,
-    "(": 18,
-    ")": 19,
-    ".": 20,
-    "1": 21,
-    "2": 22,
-    "3": 23,
-    "4": 24,
-    "5": 25,
-    "6": 26,
-    "7": 27,
-    "8": 28,
-    "9": 29,
-    "=": 30,
-    "B": 31,
-    "Br": 32,
-    "C": 33,
-    "Cl": 34,
-    "F": 35,
-    "I": 36,
-    "N": 37,
-    "O": 38,
-    "P": 39,
-    "S": 40,
-    "[55Fe+3]": 41,
-    "[As+]": 42,
-    "[As]": 43,
-    "[B-]": 44,
-    "[B@-]": 45,
-    "[B@@-]": 46,
-    "[BH4+3]": 47,
-    "[BrH+]": 48,
-    "[C+]": 49,
-    "[C-]": 50,
-    "[C@@H2]": 51,
-    "[C@@H]": 52,
-    "[C@@]": 53,
-    "[Fe+]": 65,
-    "[Fe-3]": 66,
-    "[Fe-4]": 67,
-    "[Fe@@]": 68,
-    "[FeH2-2]": 69,
-    "[Fe]": 70,
-    "[H+]": 71,
-    "[H]": 72,
-    "[I+]": 73,
-    "[IH2]": 74,
-    "[K]": 75,
-    "[Mo+2]": 76,
-    "[N+3]": 77,
-    "[N+]": 78,
-    "[N-]": 79,
-    "[N@+]": 80,
-    "[N@@+]": 81,
-    "[N@@H+]": 82,
-    "[N@@]": 83,
-    "[N@H+]": 84,
-    "[N@]": 85,
-    "[NH+]": 86,
-    "[NH-]": 87,
-    "[NH2+2]": 88,
-    "[NH2+]": 89,
-    "[NH2]": 90,
-    "[NH3+]": 91,
-    "[NH3]": 92,
-    "[NH]": 93,
-    "[N]": 94,
-    "[Na+]": 95,
-    "[Na]": 96,
-    "[Ni]": 97,
-    "[O+]": 98,
-    "[O-]": 99,
-    "[O@@]": 100,
-    "[OH+]": 101,
-    "[OH2+]": 102,
-    "[O]": 103,
-    "[P+]": 104,
-    "[P@+]": 105,
-    "[P@@H]": 106,
-    "[P@@]": 107,
-    "[P@H]": 108,
-    "[P@]": 109,
-    "[PH]": 110,
-    "[P]": 111,
-    "[S+]": 112,
-    "[S-]": 113,
-    "[S@+]": 114,
-    "[S@@+]": 115,
-    "[S@@]": 116,
-    "[S@]": 117,
-    "[SH+]": 118,
-    "[SH]": 119,
-    "[S]": 120,
-    "[Se+]": 121,
-    "[Se@@]": 122,
-    "[SeH]": 123,
-    "[Se]": 124,
-    "[SiH2]": 125,
-    "[SiH]": 126,
-    "[Si]": 127,
-    "[c+]": 128,
-    "[c-]": 129,
-    "[c@]": 130,
-    "[cH-]": 131,
-    "[n+]": 132,
-    "[nH]": 133,
-    "c": 134,
-    "n": 135,
-    "o": 136,
-    "s": 137,
-}
-
-SMI_REGEX_PATTERN: str = (
-    r"(\[[^\]]+\]|Br?|Cl?|N|O|S|P|F|I|b|c|n|o|s|p|\(|\)|\.|=|#|\+|\\\/|:|@|\?|\>|\*|\$|\%[0-9]{2}|[0-9])"
-)
+#: Column order written by ``experiment/predict_new.py`` (``biosyn_class`` there); "Polyketdie"
+#: is upstream's typo and is kept verbatim so the CSV parser matches the real file.
+UPSTREAM_MAC_COLUMNS: list[str] = ["NRP", "Other", "Polyketdie", "RiPP", "Saccharide", "Terpene"]
+UPSTREAM_TO_FUNSUITE_CLASS: dict[str, str] = dict(zip(UPSTREAM_MAC_COLUMNS, BIOSYNTHETIC_CLASSES))
+UPSTREAM_MAP_COLUMNS: list[str] = ["", "Gbk_file", "Prospective Product", "Probability"]
 
 ZENODO_RECORD_ID: str = "20688675"
-ZENODO_FILES: dict[str, str] = {
-    "MAC_default.ckpt": f"https://zenodo.org/api/records/{ZENODO_RECORD_ID}/files/MAC_default.ckpt/content",
-    "MAP_default.ckpt": f"https://zenodo.org/api/records/{ZENODO_RECORD_ID}/files/MAP_default.ckpt/content",
+ESM_ZENODO_RECORD_ID: str = "7566741"
+UPSTREAM_REPO_URL: str = "https://github.com/EvoCatalysis/BGC_annotation.git"
+
+METHOD_BGC_MAC: str = upstream_method("bgc-mac", f"zenodo-{ZENODO_RECORD_ID}")
+METHOD_BGC_MAP: str = upstream_method("bgc-map", f"zenodo-{ZENODO_RECORD_ID}")
+
+#: Every downloadable asset: URL, byte size and md5 as published (Zenodo 20688675 for the
+#: ensembles, Zenodo 7566741 for ESM-2; the fair-esm CDN serves the same ESM files) and the
+#: path relative to the clone root where upstream expects it (``predict_new.py`` reads the
+#: checkpoints under ``ckpt/`` and ESM-2 plus its regression head, co-located, under ``data/``).
+ASSET_FILES: dict[str, dict[str, Any]] = {
+    "MAC_default.ckpt": {
+        "url": f"https://zenodo.org/api/records/{ZENODO_RECORD_ID}/files/MAC_default.ckpt/content",
+        "md5": "a310297405b44a4c2ac5e8a92c1273dd",
+        "size": 80_784_014,
+        "relpath": "ckpt/BGC_MAC/MAC_default/MAC_default.ckpt",
+    },
+    "MAP_default.ckpt": {
+        "url": f"https://zenodo.org/api/records/{ZENODO_RECORD_ID}/files/MAP_default.ckpt/content",
+        "md5": "9b369317e9e59859ad1a33b72e690c8b",
+        "size": 1_186_519_414,
+        "relpath": "ckpt/BGC_MAP/MAP_default/MAP_default.ckpt",
+    },
+    "esm2_t33_650M_UR50D.pt": {
+        "url": "https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt",
+        "md5": "ba6d997e29db07a2ad9dca20e024b102",
+        "size": 2_604_537_549,
+        "relpath": "data/esm2_t33_650M_UR50D.pt",
+    },
+    "esm2_t33_650M_UR50D-contact-regression.pt": {
+        "url": "https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t33_650M_UR50D-contact-regression.pt",
+        "md5": "743354dd846c9460fd2fe50892033543",
+        "size": 3_687,
+        "relpath": "data/esm2_t33_650M_UR50D-contact-regression.pt",
+    },
 }
-ESM2_650M_URL: str = (
-    "https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt"
+ESM_ASSETS: tuple[str, str] = (
+    "esm2_t33_650M_UR50D.pt",
+    "esm2_t33_650M_UR50D-contact-regression.pt",
 )
+
+#: Files of the upstream clone that the in-process and subprocess paths import or run.
+UPSTREAM_REQUIRED_FILES: tuple[str, ...] = (
+    "model/BGC_models.py",
+    "data_preparation/BGC.py",
+    "data_preparation/esm2_emb_cal.py",
+    "data_preparation/BGCdataset.py",
+    "experiment/dataloaders.py",
+    "experiment/ensemble_utils.py",
+    "experiment/train.py",
+    "experiment/predict_new.py",
+    "configs/dataset.yaml",
+)
+
+#: ``{import name: pip name}`` of everything the upstream modules import at load time.
+REQUIRED_PACKAGES: dict[str, str] = {
+    "torch": "torch",
+    "esm": "fair-esm",
+    "rdkit": "rdkit",
+    "hydra": "hydra-core",
+    "omegaconf": "omegaconf",
+    "rotary_embedding_torch": "rotary-embedding-torch",
+    "sklearn": "scikit-learn",
+    "pandas": "pandas",
+    "tensorboard": "tensorboard",
+    "pytz": "pytz",
+    "gradnorm_pytorch": "gradnorm-pytorch",
+    "Bio": "biopython",
+    "tqdm": "tqdm",
+}
+
+#: ``sitecustomize`` placed on the PYTHONPATH of the subprocess mode (module docstring, quirks):
+#: tensorboard's ``notf`` opt-out marker (also registered in-process by
+#: :func:`prepare_upstream_imports`) and, on hosts without CUDA only, a CPU default for
+#: ``torch.load``'s ``map_location`` so the CUDA-saved MAP checkpoint can be opened.
+UPSTREAM_SITECUSTOMIZE: str = '''import sys, types
+sys.modules.setdefault("tensorboard.compat.notf", types.ModuleType("tensorboard.compat.notf"))
+import torch
+if not torch.cuda.is_available():
+    _torch_load = torch.load
+
+    def _cpu_default_load(*args, **kwargs):
+        kwargs.setdefault("map_location", "cpu")
+        return _torch_load(*args, **kwargs)
+
+    torch.load = _cpu_default_load
+'''
+
+
+# ---------------------------------------------------------------------------------------------
+# Locations, pre-flight, checksums, bootstrap
+# ---------------------------------------------------------------------------------------------
 
 
 def bgc_annotation_root() -> Path:
-    """Return root path to EvoCatalysis/BGC_annotation third-party clone or user cache."""
-    # 1. Check third_party inside repository
-    repo_third_party = (
-        Path(__file__).resolve().parent.parent.parent
-        / "third_party"
-        / "bgc_annotation"
-    )
+    """Root of the EvoCatalysis/BGC_annotation clone (repository ``third_party/`` or user cache)."""
+    repo_third_party = Path(__file__).resolve().parent.parent.parent / "third_party" / "bgc_annotation"
     if repo_third_party.is_dir():
         return repo_third_party
-
-    # 2. Check user cache ~/.funsuite/bgc_annotation
-    user_cache = Path.home() / ".funsuite" / "bgc_annotation"
-    return user_cache
+    return Path.home() / ".funsuite" / "bgc_annotation"
 
 
-def get_checkpoint_paths() -> dict[str, Path]:
-    """Return expected paths for BGC-MAC, BGC-MAP checkpoints and ESM-2 weights."""
-    root = bgc_annotation_root()
-    mac_ckpt = root / "ckpt" / "BGC_MAC" / "MAC_default" / "MAC_default.ckpt"
-    map_ckpt = root / "ckpt" / "BGC_MAP" / "MAP_default" / "MAP_default.ckpt"
-
-    # ESM-2 650M can be in torch hub cache, bgc_annotation/data, or ~/.funsuite
-    esm_hub = (
-        Path.home()
-        / ".cache"
-        / "torch"
-        / "hub"
-        / "checkpoints"
-        / "esm2_t33_650M_UR50D.pt"
-    )
-    esm_repo = root / "data" / "esm2_t33_650M_UR50D.pt"
-    esm_funsuite = Path.home() / ".funsuite" / "esm2_t33_650M_UR50D.pt"
-
-    esm_path = esm_hub
-    if not esm_path.is_file():
-        if esm_repo.is_file():
-            esm_path = esm_repo
-        elif esm_funsuite.is_file():
-            esm_path = esm_funsuite
-
+def get_checkpoint_paths(root: Path | None = None) -> dict[str, Path]:
+    """Paths of the clone, the checkpoints, the co-located ESM-2 files and the predict script."""
+    root = root or bgc_annotation_root()
     return {
-        "mac_ckpt": mac_ckpt,
-        "map_ckpt": map_ckpt,
-        "esm2_weights": esm_path,
         "root": root,
+        "mac_ckpt": root / ASSET_FILES["MAC_default.ckpt"]["relpath"],
+        "map_ckpt": root / ASSET_FILES["MAP_default.ckpt"]["relpath"],
+        "esm2_weights": root / ASSET_FILES["esm2_t33_650M_UR50D.pt"]["relpath"],
+        "esm2_regression": root / ASSET_FILES["esm2_t33_650M_UR50D-contact-regression.pt"]["relpath"],
+        "predict_script": root / "experiment" / "predict_new.py",
+        "esm_cache_dir": root / "data" / "esm_cache",
     }
 
 
-def check_bgc_annotation_assets() -> dict[str, Any]:
-    """Pre-flight check for BGC-MAC and BGC-MAP assets and dependencies.
+def _asset_path(name: str, root: Path) -> Path:
+    return root / ASSET_FILES[name]["relpath"]
 
-    Strict rule: No downloads permitted during initialization or execution.
+
+def _md5(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
+    digest = hashlib.md5()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _size_ok(path: Path, expected: int) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size == expected
+    except OSError:
+        return False
+
+
+def verify_asset_checksums(
+    names: Sequence[str] | None = None, root: Path | None = None
+) -> dict[str, str]:
+    """md5-verify assets against the published checksums; raise on any mismatch.
+
+    Returns ``{name: md5}`` for the verified files. A missing or corrupt file raises
+    ``RuntimeError`` naming it and ``funsuite setup``; nothing is re-downloaded here.
+    """
+    root = root or bgc_annotation_root()
+    names = list(names) if names else list(ASSET_FILES)
+    digests: dict[str, str] = {}
+    problems: list[str] = []
+    for name in names:
+        path = _asset_path(name, root)
+        expected = ASSET_FILES[name]["md5"]
+        if not path.is_file():
+            problems.append(f"{name}: missing at {path}")
+            continue
+        digest = _md5(path)
+        digests[name] = digest
+        if digest != expected:
+            problems.append(f"{name}: md5 {digest} != published {expected} ({path})")
+    if problems:
+        raise RuntimeError(
+            "BGC-MAC/BGC-MAP asset verification failed:\n  - "
+            + "\n  - ".join(problems)
+            + "\nRun 'funsuite setup' (or 'funsuite bootstrap-bgc-annotation') during installation "
+            "to re-download the published files; nothing is downloaded at run time."
+        )
+    return digests
+
+
+def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any]:
+    """Pre-flight for BGC-MAC and BGC-MAP: packages, clone files and assets. Downloads nothing.
+
+    Assets are checked by exact byte size (as published) so the gate stays cheap; the runner
+    md5-verifies every file once more before loading it. ``verify_checksums=True`` does the
+    md5 pass here as well.
     """
     paths = get_checkpoint_paths()
+    root = paths["root"]
     status: dict[str, Any] = {
+        "name": "bgc_mac_map",
         "tool": "bgc_mac_map",
         "ready": True,
         "packages": {},
         "assets": {},
         "errors": [],
+        "root": str(root),
     }
 
-    # Required Python packages
-    required_packages = {
-        "torch": "torch",
-        "esm": "esm",
-        "rotary_embedding_torch": "rotary-embedding-torch",
-        "hydra": "hydra-core",
-        "omegaconf": "omegaconf",
-    }
-    for mod, pkg in required_packages.items():
+    for mod, pkg in REQUIRED_PACKAGES.items():
         present = importlib.util.find_spec(mod) is not None
         status["packages"][pkg] = present
         if not present:
             status["ready"] = False
             status["errors"].append(
-                f"Missing Python package: {pkg} (installed when the environment is created "
-                "from environment.yml or workflow/envs/bgc_mac_map.yaml; nothing is "
-                "installed at run time)"
+                f"Missing Python package: {pkg}. It is the 'bgcmac' / 'ml' extra of pyproject.toml, "
+                "installed when the environment is created from environment.yml or "
+                "workflow/envs/bgc_mac_map.yaml (nothing is pip-installed by 'funsuite setup' or at run time)."
             )
 
-    # Check checkpoints and models
-    mac_ok = (
-        paths["mac_ckpt"].is_file()
-        and paths["mac_ckpt"].stat().st_size > 10 * 1024 * 1024
-    )
-    map_ok = (
-        paths["map_ckpt"].is_file()
-        and paths["map_ckpt"].stat().st_size > 500 * 1024 * 1024
-    )
-    esm_ok = (
-        paths["esm2_weights"].is_file()
-        and paths["esm2_weights"].stat().st_size > 1024 * 1024 * 1024
-    )
+    missing_files = [rel for rel in UPSTREAM_REQUIRED_FILES if not (root / rel).is_file()]
+    status["assets"]["upstream_clone"] = not missing_files
+    if missing_files:
+        status["ready"] = False
+        status["errors"].append(
+            f"EvoCatalysis/BGC_annotation clone incomplete at {root} (missing "
+            f"{', '.join(missing_files)}). Run 'funsuite setup' during installation."
+        )
 
-    status["assets"]["mac_default_ckpt"] = mac_ok
-    status["assets"]["map_default_ckpt"] = map_ok
-    status["assets"]["esm2_650M_weights"] = esm_ok
+    asset_keys = {
+        "MAC_default.ckpt": "mac_default_ckpt",
+        "MAP_default.ckpt": "map_default_ckpt",
+        "esm2_t33_650M_UR50D.pt": "esm2_650M_weights",
+        "esm2_t33_650M_UR50D-contact-regression.pt": "esm2_650M_contact_regression",
+    }
+    for name, key in asset_keys.items():
+        path = _asset_path(name, root)
+        ok = _size_ok(path, ASSET_FILES[name]["size"])
+        status["assets"][key] = ok
+        if not ok:
+            status["ready"] = False
+            status["errors"].append(
+                f"{name} missing or not the published file (expected {ASSET_FILES[name]['size']} bytes) "
+                f"at {path}. Run 'funsuite setup' during installation."
+            )
 
-    if not mac_ok:
-        status["ready"] = False
-        status["errors"].append(
-            f"BGC-MAC checkpoint missing or corrupt at {paths['mac_ckpt']}. Run 'funsuite setup' during installation."
-        )
-    if not map_ok:
-        status["ready"] = False
-        status["errors"].append(
-            f"BGC-MAP checkpoint missing or corrupt at {paths['map_ckpt']}. Run 'funsuite setup' during installation."
-        )
-    if not esm_ok:
-        status["ready"] = False
-        status["errors"].append(
-            f"ESM-2 650M weights missing at {paths['esm2_weights']}. Run 'funsuite setup' during installation."
-        )
+    if verify_checksums and status["ready"]:
+        try:
+            status["checksums"] = verify_asset_checksums(root=root)
+        except RuntimeError as exc:
+            status["ready"] = False
+            status["errors"].append(str(exc))
 
     return status
+
+
+def _download(url: str, dest: Path, reporter: Any = None) -> None:
+    """Fetch ``url`` to ``dest`` through a ``.part`` file (installation only)."""
+    import urllib.request
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    if reporter:
+        reporter.initialization(f"Downloading {dest.name} from {url} ...")
+    urllib.request.urlretrieve(url, str(part))
+    os.replace(part, dest)
+
+
+def _link_or_copy(source: Path, dest: Path) -> None:
+    """Expose ``source`` at ``dest`` (symlink, else copy) so upstream finds it under ``data/``."""
+    import shutil
+
+    if dest.is_symlink() or dest.exists():
+        if dest.resolve() == source.resolve():
+            return
+        dest.unlink()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        dest.symlink_to(source.resolve())
+    except OSError:
+        shutil.copyfile(source, dest)
 
 
 def bootstrap_bgc_annotation(
     target_dir: Path | None = None,
     reporter: Any = None,
+    hub_dir: Path | None = None,
 ) -> bool:
-    """Download and set up BGC-MAC and BGC-MAP checkpoints and model weights during installation.
+    """Clone the upstream code and fetch + md5-verify every asset (``funsuite setup`` only).
 
-    MANDATORY RULE: All downloads must occur during installation ('funsuite setup').
+    The ESM-2 files are downloaded into the torch hub cache (``hub_dir``, default
+    ``~/.cache/torch/hub/checkpoints``, where fair-esm keeps them) and linked into the clone's
+    ``data/`` directory, which is where ``predict_new.py`` and the in-process runner read them.
+    A file whose md5 does not match the published record is deleted and the setup fails.
     """
-    import subprocess
-    import urllib.request
-
     root = target_dir or bgc_annotation_root()
     root.mkdir(parents=True, exist_ok=True)
+    hub_dir = hub_dir or Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
 
     if reporter:
-        reporter.initialization("Bootstrapping BGC-MAC and BGC-MAP models...")
+        reporter.initialization("Bootstrapping BGC-MAC and BGC-MAP (code, checkpoints, ESM-2 650M)...")
 
-    # 1. Check if git clone is needed
-    if not (root / "model" / "BGC_models.py").is_file():
+    if not (root / "experiment" / "predict_new.py").is_file():
         if reporter:
-            reporter.initialization(
-                f"Cloning EvoCatalysis/BGC_annotation into {root}..."
-            )
-        cmd = [
-            "git",
-            "clone",
-            "https://github.com/EvoCatalysis/BGC_annotation.git",
-            str(root),
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0 and not (root / "model" / "BGC_models.py").is_file():
-            raise RuntimeError(f"Failed to clone BGC_annotation: {res.stderr}")
-
-    # 2. Download MAC_default.ckpt
-    mac_dir = root / "ckpt" / "BGC_MAC" / "MAC_default"
-    mac_dir.mkdir(parents=True, exist_ok=True)
-    mac_ckpt = mac_dir / "MAC_default.ckpt"
-    if not mac_ckpt.is_file() or mac_ckpt.stat().st_size < 10 * 1024 * 1024:
-        if reporter:
-            reporter.initialization(
-                f"Downloading BGC-MAC checkpoint from Zenodo to {mac_ckpt}..."
-            )
-        urllib.request.urlretrieve(
-            ZENODO_FILES["MAC_default.ckpt"], str(mac_ckpt)
+            reporter.initialization(f"Cloning {UPSTREAM_REPO_URL} into {root}...")
+        res = subprocess.run(
+            ["git", "clone", UPSTREAM_REPO_URL, str(root)],
+            capture_output=True,
+            text=True,
+            check=False,
         )
+        if res.returncode != 0 or not (root / "experiment" / "predict_new.py").is_file():
+            raise RuntimeError(f"Failed to clone BGC_annotation into {root}: {res.stderr.strip()}")
 
-    # 3. Download MAP_default.ckpt
-    map_dir = root / "ckpt" / "BGC_MAP" / "MAP_default"
-    map_dir.mkdir(parents=True, exist_ok=True)
-    map_ckpt = map_dir / "MAP_default.ckpt"
-    if not map_ckpt.is_file() or map_ckpt.stat().st_size < 500 * 1024 * 1024:
-        if reporter:
-            reporter.initialization(
-                f"Downloading BGC-MAP checkpoint from Zenodo to {map_ckpt}..."
-            )
-        urllib.request.urlretrieve(
-            ZENODO_FILES["MAP_default.ckpt"], str(map_ckpt)
-        )
+    for name in ("MAC_default.ckpt", "MAP_default.ckpt"):
+        spec = ASSET_FILES[name]
+        dest = _asset_path(name, root)
+        if not _size_ok(dest, spec["size"]):
+            if dest.exists():
+                dest.unlink()
+            _download(spec["url"], dest, reporter)
 
-    # 4. Download ESM-2 650M weights
-    esm_dir = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
-    esm_dir.mkdir(parents=True, exist_ok=True)
-    esm_ckpt = esm_dir / "esm2_t33_650M_UR50D.pt"
-    if not esm_ckpt.is_file() or esm_ckpt.stat().st_size < 1024 * 1024 * 1024:
-        if reporter:
-            reporter.initialization(
-                f"Downloading ESM-2 650M model weights to {esm_ckpt}..."
-            )
-        urllib.request.urlretrieve(ESM2_650M_URL, str(esm_ckpt))
+    for name in ESM_ASSETS:
+        spec = ASSET_FILES[name]
+        hub_file = hub_dir / name
+        if not _size_ok(hub_file, spec["size"]):
+            if hub_file.exists():
+                hub_file.unlink()
+            _download(spec["url"], hub_file, reporter)
+        dest = _asset_path(name, root)
+        if not _size_ok(dest, spec["size"]) or dest.is_symlink():
+            _link_or_copy(hub_file, dest)
 
     if reporter:
-        reporter.initialization(
-            "BGC-MAC and BGC-MAP assets installed successfully."
-        )
+        reporter.initialization("Verifying md5 checksums against the Zenodo records...")
+    try:
+        digests = verify_asset_checksums(root=root)
+    except RuntimeError as exc:
+        for name in ASSET_FILES:
+            path = _asset_path(name, root)
+            if path.is_file() and not path.is_symlink() and _md5(path) != ASSET_FILES[name]["md5"]:
+                path.unlink()
+        raise RuntimeError(f"{exc}\nCorrupt downloads were removed; rerun 'funsuite setup'.") from exc
+
+    get_checkpoint_paths(root)["esm_cache_dir"].mkdir(parents=True, exist_ok=True)
+    if reporter:
+        for name, digest in digests.items():
+            reporter.initialization(f"  {name}: md5 {digest} OK")
+        reporter.initialization("BGC-MAC and BGC-MAP assets installed and verified.")
     return True
 
 
-def tokenize_smiles(smiles: str) -> list[int]:
-    """Tokenize a SMILES string into vocabulary token indices for BGC-MAP."""
-    canon_smiles = smiles.strip()
-    try:
-        from rdkit import Chem
+def prepare_upstream_imports(root: Path | None = None) -> Path:
+    """Make the clone importable (``model``, ``data_preparation``, ``experiment`` packages).
 
-        mol = Chem.MolFromSmiles(smiles)
-        if mol is not None:
-            canon_smiles = Chem.MolToSmiles(mol)
-    except ImportError:
-        pass
-
-    tokens = re.findall(SMI_REGEX_PATTERN, canon_smiles)
-    vocab_size = len(SMILES_TOKEN_DICT)
-    indices = [SMILES_TOKEN_DICT.get(tk, vocab_size) for tk in tokens]
-    return indices
-
-
-def extract_bgc_sequences(
-    gbk_path: Path | str,
-) -> list[str]:
-    """Extract protein/domain amino acid sequences from a BGC GenBank file.
-
-    Follows EvoCatalysis/BGC_annotation logic:
-    If CDS features contain aSDomain annotations, domain sequences are used.
-    Otherwise, full CDS translation sequences are used.
+    Also registers tensorboard's ``notf`` opt-out so that importing ``experiment.trainer``
+    (through ``ensemble_utils`` / ``train``) never loads TensorFlow; see the module docstring.
     """
-    path = Path(gbk_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"GenBank file not found: {gbk_path}")
+    root = root or bgc_annotation_root()
+    root_str = str(root.resolve())
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    sys.modules.setdefault("tensorboard.compat.notf", types.ModuleType("tensorboard.compat.notf"))
+    return root
 
-    records: list[SeqRecord] = list(SeqIO.parse(str(path), "genbank"))
-    if not records:
-        return []
 
-    cds_list: list[str] = []
-    domain_list: list[str] = []
+def upstream_clone_commit(root: Path | None = None) -> str | None:
+    """Short git commit of the clone, for provenance (``None`` when unavailable)."""
+    root = root or bgc_annotation_root()
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    return res.stdout.strip() or None
 
-    for record in records:
-        for feat in record.features:
-            if feat.type == "CDS":
-                transl = feat.qualifiers.get("translation")
-                if transl and transl[0].strip():
-                    cds_list.append(transl[0].strip())
-            elif feat.type == "aSDomain":
-                transl = feat.qualifiers.get("translation")
-                if transl and transl[0].strip():
-                    domain_list.append(transl[0].strip())
 
-    # If domain sequences exist, EvoCatalysis prioritizes domain representations
-    if domain_list:
-        return domain_list
-    return cds_list
+# ---------------------------------------------------------------------------------------------
+# SMILES handling and upstream CSV parsing
+# ---------------------------------------------------------------------------------------------
+
+
+def canonical_smiles(smiles: str) -> str:
+    """RDKit canonical SMILES, exactly as ``predict_new.py::canonize_smiles`` computes it.
+
+    Raises ``ValueError`` for a SMILES RDKit cannot parse (upstream crashes on the same input).
+    """
+    from rdkit import Chem
+
+    text = smiles.strip()
+    if not text:
+        raise ValueError("Empty SMILES string")
+    mol = Chem.MolFromSmiles(text)
+    if mol is None:
+        raise ValueError(f"RDKit could not parse SMILES {text!r}")
+    return Chem.MolToSmiles(mol)
+
+
+def parse_upstream_mac_csv(path: Path | str) -> list[dict[str, Any]]:
+    """Rows of a ``MAC_<stem>_<timestamp>.csv`` written by ``experiment/predict_new.py``.
+
+    The header is ``,NRP,Other,Polyketdie,RiPP,Saccharide,Terpene`` (unnamed index column holding
+    the GenBank path; probabilities rounded to two decimals by upstream). Class names are
+    translated to FunSuite's spelling; anything else in the header is rejected.
+    """
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.reader(handle)
+        header = next(reader, None)
+        if header != [""] + UPSTREAM_MAC_COLUMNS:
+            raise ValueError(
+                f"{path}: not a BGC-MAC prediction CSV (header {header!r}, expected "
+                f"{[''] + UPSTREAM_MAC_COLUMNS!r})"
+            )
+        rows: list[dict[str, Any]] = []
+        for record in reader:
+            if not record:
+                continue
+            probabilities = {
+                UPSTREAM_TO_FUNSUITE_CLASS[col]: float(value)
+                for col, value in zip(UPSTREAM_MAC_COLUMNS, record[1:])
+            }
+            top_class = max(probabilities, key=probabilities.__getitem__)
+            rows.append(
+                {
+                    "gbk_file": record[0],
+                    "bgc_id": Path(record[0]).stem,
+                    "top_class": top_class,
+                    "confidence": probabilities[top_class],
+                    "probabilities": probabilities,
+                    "method": METHOD_BGC_MAC,
+                }
+            )
+    return rows
+
+
+def parse_upstream_map_csv(path: Path | str) -> list[dict[str, Any]]:
+    """Rows of a ``MAP_<stem>_<timestamp>.csv``: ``,Gbk_file,Prospective Product,Probability``."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        reader = csv.reader(handle)
+        header = next(reader, None)
+        if header != UPSTREAM_MAP_COLUMNS:
+            raise ValueError(
+                f"{path}: not a BGC-MAP prediction CSV (header {header!r}, expected {UPSTREAM_MAP_COLUMNS!r})"
+            )
+        rows: list[dict[str, Any]] = []
+        for record in reader:
+            if not record:
+                continue
+            _, gbk_file, smiles, probability = record
+            rows.append(
+                {
+                    "gbk_file": gbk_file,
+                    "bgc_id": Path(gbk_file).stem,
+                    "smiles": smiles,
+                    "match_score": float(probability),
+                    "method": METHOD_BGC_MAP,
+                }
+            )
+    return rows
+
+
+# ---------------------------------------------------------------------------------------------
+# Subprocess mode: experiment/predict_new.py unchanged (ground truth)
+# ---------------------------------------------------------------------------------------------
+
+
+def run_upstream_predict(
+    gbk_path: Path | str,
+    smiles: str | Sequence[str] | None = None,
+    output_dir: Path | str | None = None,
+    esm_cache: Path | str | None = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
+    """Run ``experiment/predict_new.py`` on one GenBank file and parse its CSV.
+
+    ``smiles`` switches the script to BGC-MAP: a string is passed with ``--smiles``, a list is
+    written as the pickle ``[[smiles, ...]]`` the script expects for one GenBank file (it
+    canonicalises the SMILES itself). ``--ckpt`` is set explicitly (``MAC_default`` /
+    ``MAP_default``) because the script's default is ``MAC_default`` in both modes. The script
+    is run from ``<clone>/experiment`` with ``PYTHONPATH=<clone>`` and the ``notf`` sitecustomize
+    (module docstring); it writes its ESM cache pickle into ``<clone>/data/esm_cache``, which is
+    created when missing (the script does not create it).
+    """
+    paths = get_checkpoint_paths()
+    root, script = paths["root"], paths["predict_script"]
+    if not script.is_file():
+        raise RuntimeError(
+            f"Upstream predict script missing at {script}. Run 'funsuite setup' during installation."
+        )
+    gbk = Path(gbk_path).expanduser().resolve()
+    if not gbk.is_file():
+        raise FileNotFoundError(f"GenBank file not found: {gbk}")
+    verify_asset_checksums(root=root)
+    paths["esm_cache_dir"].mkdir(parents=True, exist_ok=True)
+
+    out_dir = (
+        Path(output_dir).expanduser().resolve()
+        if output_dir
+        else Path(tempfile.mkdtemp(prefix="funsuite_bgc_mac_map_"))
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model = "MAP" if smiles else "MAC"
+    cmd = [
+        sys.executable,
+        "predict_new.py",
+        "--gbk",
+        str(gbk),
+        "--ckpt",
+        f"{model}_default",
+        "--output",
+        str(out_dir),
+    ]
+    if esm_cache:
+        cmd += ["--esm_cache", str(Path(esm_cache).expanduser().resolve())]
+
+    before = {p.name for p in out_dir.glob(f"{model}_*.csv")}
+    with tempfile.TemporaryDirectory(prefix="funsuite_notf_") as shim_dir:
+        (Path(shim_dir) / "sitecustomize.py").write_text(UPSTREAM_SITECUSTOMIZE, encoding="utf-8")
+        if isinstance(smiles, str):
+            cmd += ["--smiles", smiles]
+        elif smiles:
+            smiles_pkl = Path(shim_dir) / "smiles.pkl"
+            with open(smiles_pkl, "wb") as handle:
+                pickle.dump([list(smiles)], handle)
+            cmd += ["--smiles", str(smiles_pkl)]
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
+        logger.info("Running upstream predict_new.py: %s", " ".join(cmd))
+        proc = subprocess.run(
+            cmd,
+            cwd=str(root / "experiment"),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    if proc.returncode != 0:
+        tail = "\n".join(proc.stderr.strip().splitlines()[-15:])
+        raise RuntimeError(
+            f"experiment/predict_new.py exited with {proc.returncode} for {gbk.name}:\n{tail}"
+        )
+    new_csvs = sorted(
+        (p for p in out_dir.glob(f"{model}_*.csv") if p.name not in before),
+        key=lambda p: p.stat().st_mtime,
+    )
+    if not new_csvs:
+        raise RuntimeError(
+            f"experiment/predict_new.py wrote no {model}_*.csv into {out_dir}\n{proc.stdout[-2000:]}"
+        )
+    csv_path = new_csvs[-1]
+    rows = parse_upstream_mac_csv(csv_path) if model == "MAC" else parse_upstream_map_csv(csv_path)
+    return {
+        "mode": "upstream-cli",
+        "model": model,
+        "method": METHOD_BGC_MAC if model == "MAC" else METHOD_BGC_MAP,
+        "command": cmd,
+        "cwd": str(root / "experiment"),
+        "csv": str(csv_path),
+        "rows": rows,
+        "upstream_commit": upstream_clone_commit(root),
+    }
+
+
+# ---------------------------------------------------------------------------------------------
+# In-process runner
+# ---------------------------------------------------------------------------------------------
 
 
 class BgcMacMapRunner:
-    """Inference runner for BGC-MAC and BGC-MAP ensemble models."""
+    """Run the BGC-MAC and BGC-MAP ensembles in-process through the upstream clone's own code.
 
-    def __init__(
-        self,
-        device: str | None = None,
-        lazy_load: bool = True,
-    ) -> None:
-        """Initialize runner.
+    Models are loaded lazily, once, and every checkpoint is md5-verified before it is read.
+    The ensembles stay on the CPU (``generate_ensemblelist`` never moves them, so upstream
+    scores on the CPU too); ESM-2 runs on CUDA when available, as in ``generate_embedding``.
+    """
 
-        Args:
-            device: 'cuda', 'cpu', or 'mps'. If None, auto-detected.
-            lazy_load: If True, models and weights are loaded on first call.
-        """
+    ESM_BATCH_SIZE: int = 32  # data_preparation/esm2_emb_cal.py::generate_embedding
+    ESM_MAX_TOKENS: int = 1022  # idem; applied on CUDA only (upstream behaviour)
+    ESM_LAYER: int = 33
+
+    def __init__(self, device: str | None = None, lazy_load: bool = True) -> None:
         import torch
+
+        paths = get_checkpoint_paths()
+        self.root = paths["root"]
+        if not paths["predict_script"].is_file():
+            raise RuntimeError(
+                f"EvoCatalysis/BGC_annotation clone missing at {self.root}. "
+                "Run 'funsuite setup' or 'funsuite bootstrap-bgc-annotation' during installation."
+            )
+        prepare_upstream_imports(self.root)
 
         if device:
             self.device = torch.device(device)
-        elif torch.cuda.is_available():
-            self.device = torch.device("cuda")
         else:
-            self.device = torch.device("cpu")
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self._mac_models: list[Any] | None = None
-        self._map_models: list[Any] | None = None
         self._esm_model: Any = None
         self._esm_alphabet: Any = None
-        self._esm_batch_converter: Any = None
-        self._cache: dict[str, Any] = {}
-
-        self._ensure_paths()
+        self._mac_models: list[Any] | None = None
+        self._mac_config: Any = None
+        self._map_models: list[Any] | None = None
+        self._map_config: Any = None
+        self._verified: set[str] = set()
+        self._cache: dict[str, dict[str, list[Any]]] = {}
+        self.upstream_commit = upstream_clone_commit(self.root)
 
         if not lazy_load:
+            self.load_esm_model()
             self.load_mac_ensemble()
             self.load_map_ensemble()
-            self.load_esm_model()
 
-    def _ensure_paths(self) -> None:
-        """Ensure third_party repo is available on sys.path for model imports."""
-        root = bgc_annotation_root()
-        root_str = str(root.resolve())
-        if root_str not in sys.path:
-            sys.path.insert(0, root_str)
+    # -- loading -----------------------------------------------------------------------------
+
+    def _verify(self, names: Sequence[str]) -> None:
+        pending = [n for n in names if n not in self._verified]
+        if pending:
+            verify_asset_checksums(pending, root=self.root)
+            self._verified.update(pending)
 
     def load_esm_model(self) -> None:
-        """Load ESM-2 650M pretrained embedding model."""
+        """Load ESM-2 650M strictly (regression head co-located, as ``load_model_and_alphabet_local`` requires)."""
         if self._esm_model is not None:
             return
-
-        import argparse
         import esm
         import torch
 
-        if hasattr(torch.serialization, "add_safe_globals"):
-            torch.serialization.add_safe_globals([argparse.Namespace])
-
-        paths = get_checkpoint_paths()
-        esm_weights = paths["esm2_weights"]
-        if not esm_weights.is_file():
-            raise RuntimeError(
-                f"ESM-2 650M weights missing at {esm_weights}. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-bgc-annotation' during installation."
-            )
-
-        logger.info("Loading ESM-2 650M model from %s...", esm_weights)
-        try:
-            model, alphabet = esm.pretrained.load_model_and_alphabet_local(
-                str(esm_weights)
-            )
-        except Exception:
-            # Fallback for PyTorch 2.6+ if esm package call fails with weights_only or missing contact regression
-            model_data = torch.load(
-                str(esm_weights), map_location="cpu", weights_only=False
-            )
-            model, alphabet, state_dict = (
-                esm.pretrained._load_model_and_alphabet_core_v2(model_data)
-            )
-            model.load_state_dict(state_dict, strict=False)
-        model = model.to(self.device)
+        # esm2_emb_cal.py does this at import: the checkpoint pickles an argparse.Namespace.
+        torch.serialization.add_safe_globals([argparse.Namespace])
+        self._verify(ESM_ASSETS)
+        weights = get_checkpoint_paths(self.root)["esm2_weights"]
+        logger.info("Loading ESM-2 650M from %s", weights)
+        model, alphabet = esm.pretrained.load_model_and_alphabet_local(str(weights))
         model.eval()
-
+        if self.device.type == "cuda":
+            model = model.cuda()
         self._esm_model = model
         self._esm_alphabet = alphabet
-        self._esm_batch_converter = alphabet.get_batch_converter()
+
+    def _load_ensemble(self, name: str, expected_task: str) -> tuple[list[Any], Any]:
+        import torch
+        from experiment.ensemble_utils import generate_ensemblelist
+        from omegaconf import OmegaConf
+
+        self._verify([name])
+        ckpt_path = _asset_path(name, self.root)
+        logger.info("Loading %s ensemble from %s", expected_task, ckpt_path)
+        ckpt = torch.load(str(ckpt_path), weights_only=False, map_location="cpu")
+        config = OmegaConf.create(ckpt["config"])
+        if config.get("task") != expected_task:
+            raise RuntimeError(
+                f"{ckpt_path} is a '{config.get('task')}' checkpoint, expected '{expected_task}'"
+            )
+        models = generate_ensemblelist(ckpt)  # strict load_state_dict, one model per fold
+        if not models:
+            raise RuntimeError(f"{ckpt_path} holds no ensemble state_dicts")
+        return models, config
 
     def load_mac_ensemble(self) -> list[Any]:
-        """Load BGC-MAC 9-model ensemble from checkpoint."""
-        if self._mac_models is not None:
-            return self._mac_models
-
-        import torch
-        from model.BGC_models import BGCClassifier
-        from omegaconf import OmegaConf
-
-        paths = get_checkpoint_paths()
-        ckpt_path = paths["mac_ckpt"]
-        if not ckpt_path.is_file():
-            raise RuntimeError(
-                f"BGC-MAC checkpoint missing at {ckpt_path}. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-bgc-annotation' during installation."
-            )
-
-        logger.info("Loading BGC-MAC ensemble checkpoint from %s...", ckpt_path)
-        ckpt = torch.load(
-            str(ckpt_path), weights_only=False, map_location="cpu"
-        )
-        cfg = OmegaConf.create(ckpt["config"])
-        m_cfg = cfg.model_parameters
-
-        models = []
-        for state_dict in ckpt["state_dict"]:
-            m = BGCClassifier(
-                esm_size=m_cfg.esm_size,
-                gearnet_size=getattr(m_cfg, "gearnet_size", 3072),
-                num_classes=m_cfg.num_classes,
-                attention_dim=m_cfg.attention_dim,
-                num_heads=m_cfg.num_heads,
-                dropout=m_cfg.dropout,
-            )
-            m.load_state_dict(state_dict)
-            m.to(self.device)
-            m.eval()
-            models.append(m)
-
-        self._mac_models = models
-        return models
+        """BGC-MAC 9-model ensemble (``experiment.ensemble_utils.generate_ensemblelist``)."""
+        if self._mac_models is None:
+            self._mac_models, self._mac_config = self._load_ensemble("MAC_default.ckpt", "classification")
+        return self._mac_models
 
     def load_map_ensemble(self) -> list[Any]:
-        """Load BGC-MAP 9-model ensemble from checkpoint."""
-        if self._map_models is not None:
-            return self._map_models
+        """BGC-MAP 9-model ensemble (``experiment.ensemble_utils.generate_ensemblelist``)."""
+        if self._map_models is None:
+            self._map_models, self._map_config = self._load_ensemble("MAP_default.ckpt", "product_matching")
+        return self._map_models
 
-        import torch
-        from model.BGC_models import ProductMatching
-        from omegaconf import OmegaConf
+    # -- featurisation (upstream) ------------------------------------------------------------
 
-        paths = get_checkpoint_paths()
-        ckpt_path = paths["map_ckpt"]
-        if not ckpt_path.is_file():
-            raise RuntimeError(
-                f"BGC-MAP checkpoint missing at {ckpt_path}. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-bgc-annotation' during installation."
-            )
+    def featurise(self, gbk_path: Path | str, smiles: Sequence[str] | None = None) -> Any:
+        """``data_preparation.BGC.Bgc(gbk, database="new", product=smiles)``: upstream's parser.
 
-        logger.info("Loading BGC-MAP ensemble checkpoint from %s...", ckpt_path)
-        ckpt = torch.load(
-            str(ckpt_path), weights_only=False, map_location="cpu"
-        )
-        cfg = OmegaConf.create(ckpt["config"])
-        m_cfg = cfg.model_parameters
-
-        models = []
-        for state_dict in ckpt["state_dict"]:
-            m = ProductMatching(
-                esm_size=m_cfg.esm_size,
-                gearnet_size=getattr(m_cfg, "gearnet_size", 3072),
-                attention_dim=m_cfg.attention_dim,
-                num_heads=m_cfg.num_heads,
-                vocab_size=m_cfg.vocab_size,
-                dropout=m_cfg.dropout,
-            )
-            m.load_state_dict(state_dict)
-            m.to(self.device)
-            m.eval()
-            models.append(m)
-
-        self._map_models = models
-        return models
-
-    def embed_bgc_proteins(
-        self,
-        sequences: Sequence[str],
-        batch_size: int = 16,
-    ) -> Any:
-        """Compute ESM-2 650M layer 33 representations for BGC protein sequences.
-
-        Returns:
-            torch.Tensor of shape (1, num_proteins, 1280)
+        Raises whatever upstream raises: a CDS without ``/translation`` is a ``TypeError`` there,
+        a GenBank record without sequence fails in ``feature.extract``.
         """
-        import torch
+        from data_preparation.BGC import Bgc
 
-        if not sequences:
-            # Return empty embedding tensor
-            return torch.zeros((1, 0, 1280), device=self.device)
+        path = Path(gbk_path).expanduser().resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"GenBank file not found: {path}")
+        return Bgc(str(path), database="new", product=list(smiles) if smiles else None)
+
+    @staticmethod
+    def enzyme_sequences(bgc: Any) -> list[str]:
+        """Amino-acid sequences upstream embeds: ``[pro.aa_sequence for pro in bgc.get_enzyme_list()]``."""
+        return [pro.aa_sequence for pro in bgc.get_enzyme_list()]
+
+    @staticmethod
+    def _bgc_dataframe(bgc: Any) -> Any:
+        """The ``BGC_data`` frame of ``predict_new.py::extract_bgc`` for one ``Bgc``."""
+        import pandas as pd
+
+        columns = ["BGC_number", "product", "biosyn_class", "enzyme_list", "is_product"]
+        frame = pd.DataFrame(columns=columns)
+        for info in bgc.get_info():
+            frame.loc[len(frame)] = info
+        return frame
+
+    # -- ESM-2 embedding (mirror of generate_embedding with a resident model) ----------------
+
+    def embed_sequences(self, bgc_number: str, sequences: Sequence[str]) -> dict[str, list[Any]]:
+        """Layer-33 first-token ESM-2 representations, one tensor per sequence.
+
+        Mirrors ``data_preparation/esm2_emb_cal.py::generate_embedding`` (dataset ``Esm_BGC``,
+        the alphabet's batch converter as collate, batch size 32, no shuffling, truncation to
+        1022 tokens on CUDA only, ``representations[33][i, 0, :]``) with the model already
+        loaded by :meth:`load_esm_model` instead of reloading it from disk per call.
+        """
+        import pandas as pd
+        import torch
+        from data_preparation.esm2_emb_cal import Esm_BGC
+        from torch.utils.data import DataLoader
 
         self.load_esm_model()
-
-        data = [(f"prot_{i}", seq) for i, seq in enumerate(sequences)]
-        embs: list[torch.Tensor] = []
-
+        frame = pd.DataFrame({"BGC_number": [bgc_number], "enzyme_list": [list(sequences)]})
+        dataset = Esm_BGC.from_df(frame)
+        dataloader = DataLoader(
+            dataset,
+            collate_fn=self._esm_alphabet.get_batch_converter(),
+            batch_size=self.ESM_BATCH_SIZE,
+            shuffle=False,
+        )
+        result: dict[str, list[Any]] = {}
         with torch.no_grad():
-            for i in range(0, len(data), batch_size):
-                chunk = data[i : i + batch_size]
-                _, _, toks = self._esm_batch_converter(chunk)
-                # Truncate to maximum 1022 tokens as in EvoCatalysis
-                toks = toks[:, :1022].to(self.device)
-                out = self._esm_model(
-                    toks, repr_layers=[33], return_contacts=False
-                )
-                reps = out["representations"][33]  # (B, L, 1280)
-                # First token index 0 is <s> (BOS) token embedding
-                for j in range(len(chunk)):
-                    embs.append(reps[j, 0, :].clone())
-
-        # Stack into (1, num_proteins, 1280)
-        stacked = torch.stack(embs, dim=0).unsqueeze(0).to(self.device)
-        return stacked
+            for labels, _strs, toks in dataloader:
+                if self.device.type == "cuda":
+                    toks = toks.to(device="cuda", non_blocking=True)
+                    toks = toks[:, : self.ESM_MAX_TOKENS]
+                out = self._esm_model(toks, repr_layers=[self.ESM_LAYER], return_contacts=False)
+                representations = {
+                    layer: t.to(device="cpu") for layer, t in out["representations"].items()
+                }
+                for i, label in enumerate(labels):
+                    result.setdefault(label, [])
+                    for t in representations.values():  # one requested layer: the first token
+                        result[label].append(t[i, 0, :].clone())
+        return result
 
     def get_bgc_embedding(
-        self,
-        gbk_path: Path | str,
-        cache_dir: Path | str | None = None,
-    ) -> Any:
-        """Retrieve or compute ESM-2 embedding tensor for a BGC GenBank file."""
+        self, bgc: Any, cache_dir: Path | str | None = None
+    ) -> dict[str, list[Any]]:
+        """``{bgc_number: [tensor per enzyme]}`` for one ``Bgc`` (memory and optional disk cache)."""
         import torch
 
-        path = Path(gbk_path).resolve()
-        bgc_id = path.stem
-
-        # 1. In-memory cache
-        if str(path) in self._cache:
-            return self._cache[str(path)]
-
-        # 2. Disk cache
+        key = str(Path(bgc.gbk).resolve())
+        if key in self._cache:
+            return self._cache[key]
+        disk_cache: Path | None = None
         if cache_dir:
-            c_dir = Path(cache_dir)
-            c_dir.mkdir(parents=True, exist_ok=True)
-            disk_cache = c_dir / f"{bgc_id}_esm.pt"
+            disk_cache = Path(cache_dir).expanduser() / f"{bgc.bgc_number}_esm.pt"
             if disk_cache.is_file():
-                emb = torch.load(str(disk_cache), map_location=self.device)
-                self._cache[str(path)] = emb
-                return emb
+                esm_rep = torch.load(str(disk_cache), map_location="cpu", weights_only=True)
+                self._cache[key] = esm_rep
+                return esm_rep
+        esm_rep = self.embed_sequences(bgc.bgc_number, self.enzyme_sequences(bgc))
+        self._cache[key] = esm_rep
+        if disk_cache is not None:
+            disk_cache.parent.mkdir(parents=True, exist_ok=True)
+            torch.save(esm_rep, str(disk_cache))
+        return esm_rep
 
-        # 3. Compute
-        seqs = extract_bgc_sequences(path)
-        emb = self.embed_bgc_proteins(seqs)
+    # -- scoring (upstream datasets, collate functions and predictors) ----------------------
 
-        # Cache
-        self._cache[str(path)] = emb
-        if cache_dir:
-            c_dir = Path(cache_dir)
-            disk_cache = c_dir / f"{bgc_id}_esm.pt"
-            torch.save(emb.cpu(), str(disk_cache))
+    def _mac_probabilities(self, frame: Any, esm_rep: dict[str, list[Any]]) -> Any:
+        """Ensemble-mean sigmoid probabilities, shape ``(n_rows, 6)``, as ``predict_new.py`` computes them."""
+        import numpy as np
+        from data_preparation.BGCdataset import MACDataset
+        from experiment.dataloaders import MAC_collate_fn
+        from experiment.ensemble_utils import predict_MAC
+        from torch.utils.data import DataLoader
 
-        return emb
+        models = self.load_mac_ensemble()
+        data_cfg = self._mac_config.data
+        frame = frame.copy()
+        frame["protein_rep"] = frame["BGC_number"].map(esm_rep)
+        dataset = MACDataset.from_df(frame, data_cfg.use_structure)
+        loader = DataLoader(dataset, batch_size=data_cfg.test_bsz, collate_fn=MAC_collate_fn)
+        all_preds, _mean_attn, _all_attn = predict_MAC(models, loader)  # (n_models, n_rows, 6)
+        return np.mean(all_preds, axis=0)
+
+    def _map_probabilities(self, frame: Any, esm_rep: dict[str, list[Any]]) -> Any:
+        """Ensemble-mean match probabilities, shape ``(n_rows,)``, as ``predict_new.py`` computes them."""
+        import numpy as np
+        from data_preparation.BGCdataset import MAPDataset
+        from experiment.dataloaders import MAP_collate_fn
+        from experiment.ensemble_utils import predict_MAP
+        from experiment.train import get_smiles_index
+        from torch.utils.data import DataLoader
+
+        models = self.load_map_ensemble()
+        data_cfg = self._map_config.data
+        frame = frame.copy()
+        frame["protein_rep"] = frame["BGC_number"].map(esm_rep)
+        frame["product_index"] = frame["product"].apply(get_smiles_index)
+        dataset = MAPDataset.from_df(frame, data_cfg.use_structure)
+        loader = DataLoader(
+            dataset,
+            batch_size=data_cfg.test_bsz,
+            collate_fn=partial(MAP_collate_fn, is_training=False),
+        )
+        all_preds, _mean_attn, _all_attn = predict_MAP(models, loader)  # (n_models, n_rows, 1)
+        return np.mean(all_preds, axis=0).reshape(-1)
+
+    def _base_result(self, bgc: Any, path: Path, method: str) -> dict[str, Any]:
+        return {
+            "bgc_id": bgc.bgc_number,
+            "gbk_file": str(path),
+            "method": method,
+            "n_sequences": len(bgc.get_enzyme_list()),
+            "n_cds": bgc.gene_number,
+            "esm_truncated_to_1022": self.device.type == "cuda",
+            "upstream_commit": self.upstream_commit,
+            "warnings": [],
+        }
 
     def predict_class(
+        self, gbk_path: Path | str, cache_dir: Path | str | None = None
+    ) -> dict[str, Any]:
+        """BGC-MAC class probabilities for one GenBank file.
+
+        Returns ``bgc_id``, ``gbk_file``, ``top_class``, ``confidence``, ``probabilities`` (four
+        decimals; upstream's CSV rounds to two), ``method``, ``n_sequences``, ``n_cds``,
+        ``esm_truncated_to_1022``, ``upstream_commit`` and ``warnings``. A cluster without any
+        CDS translation cannot be scored by upstream: the three prediction fields are ``None``
+        and ``warnings`` says why. Parser errors propagate.
+        """
+        path = Path(gbk_path).expanduser().resolve()
+        bgc = self.featurise(path)
+        result = self._base_result(bgc, path, METHOD_BGC_MAC)
+        if result["n_sequences"] == 0:
+            result.update({"top_class": None, "confidence": None, "probabilities": None})
+            result["warnings"].append(
+                f"{path.name}: no CDS translation to embed; upstream BGC-MAC cannot score an "
+                "empty enzyme list, so no class was assigned"
+            )
+            return result
+        frame = self._bgc_dataframe(bgc)
+        esm_rep = self.get_bgc_embedding(bgc, cache_dir=cache_dir)
+        probabilities = self._mac_probabilities(frame, esm_rep)[0]
+        prob_dict = {
+            name: round(float(value), 4) for name, value in zip(BIOSYNTHETIC_CLASSES, probabilities)
+        }
+        top_class = max(prob_dict, key=prob_dict.__getitem__)
+        result.update(
+            {"top_class": top_class, "confidence": prob_dict[top_class], "probabilities": prob_dict}
+        )
+        return result
+
+    def match_products(
         self,
         gbk_path: Path | str,
+        smiles_list: Sequence[str],
         cache_dir: Path | str | None = None,
-    ) -> dict[str, Any]:
-        """Predict biosynthetic class probabilities using BGC-MAC ensemble.
+    ) -> list[dict[str, Any]]:
+        """BGC-MAP match probabilities of several candidate SMILES against one GenBank file.
 
-        Args:
-            gbk_path: Path to BGC GenBank (.gbk) file.
-            cache_dir: Optional cache directory for ESM embeddings.
-
-        Returns:
-            Dictionary containing:
-                - bgc_id: Cluster ID
-                - top_class: Top predicted biosynthetic class
-                - confidence: Highest class probability
-                - probabilities: Dict mapping each class to probability [0.0, 1.0]
+        Each SMILES is canonicalised with RDKit first (a SMILES RDKit rejects raises
+        ``ValueError``, as upstream's ``canonize_smiles`` would). All pairs go through one
+        ``MAPDataset`` / ``DataLoader`` exactly like the multi-product mode of ``predict_new.py``.
         """
-        import torch
-
-        path = Path(gbk_path).resolve()
-        bgc_id = path.stem
-        models = self.load_mac_ensemble()
-
-        emb = self.get_bgc_embedding(path, cache_dir=cache_dir)
-        num_proteins = emb.shape[1]
-
-        if num_proteins == 0:
-            # Fallback for empty GenBank
-            empty_probs = {c: 0.0 for c in BIOSYNTHETIC_CLASSES}
-            return {
-                "bgc_id": bgc_id,
-                "top_class": "Other",
-                "confidence": 0.0,
-                "probabilities": empty_probs,
-                "gbk_file": str(path),
-            }
-
-        # class_indices: (1, 6) tensor [0, 1, 2, 3, 4, 5]
-        class_tokens = (
-            torch.arange(6, device=self.device).unsqueeze(0)
-        )  # (1, 6)
-        mask = torch.zeros(
-            (1, num_proteins), dtype=torch.bool, device=self.device
-        )
-
-        all_preds = []
-        with torch.no_grad():
-            for m in models:
-                # forward(pros, class_indices, mask, structure=None)
-                logits, _ = m(emb, class_tokens, mask, structure=None)
-                # sigmoid output
-                probs = torch.sigmoid(logits)  # (1, 6)
-                all_preds.append(probs)
-
-            # Average across 9 ensemble models
-            mean_probs = (
-                torch.stack(all_preds, dim=0).mean(dim=0).squeeze(0)
-            )  # (6,)
-
-        prob_dict: dict[str, float] = {}
-        for idx, cname in enumerate(BIOSYNTHETIC_CLASSES):
-            prob_dict[cname] = round(float(mean_probs[idx].item()), 4)
-
-        top_class = max(prob_dict, key=lambda k: prob_dict[k])
-        confidence = prob_dict[top_class]
-
-        return {
-            "bgc_id": bgc_id,
-            "top_class": top_class,
-            "confidence": confidence,
-            "probabilities": prob_dict,
-            "gbk_file": str(path),
-        }
+        path = Path(gbk_path).expanduser().resolve()
+        if not smiles_list:
+            return []
+        canonical = [canonical_smiles(s) for s in smiles_list]
+        bgc = self.featurise(path, smiles=canonical)
+        base = self._base_result(bgc, path, METHOD_BGC_MAP)
+        results = [
+            {**base, "warnings": list(base["warnings"]), "smiles": raw, "canonical_smiles": canon}
+            for raw, canon in zip(smiles_list, canonical)
+        ]
+        if base["n_sequences"] == 0:
+            for item in results:
+                item["match_score"] = None
+                item["warnings"].append(
+                    f"{path.name}: no CDS translation to embed; upstream BGC-MAP cannot score an "
+                    "empty enzyme list, so no match probability was computed"
+                )
+            return results
+        frame = self._bgc_dataframe(bgc)  # one row per SMILES (Bgc.get_info)
+        esm_rep = self.get_bgc_embedding(bgc, cache_dir=cache_dir)
+        scores = self._map_probabilities(frame, esm_rep)
+        if len(scores) != len(results):
+            raise RuntimeError(
+                f"BGC-MAP returned {len(scores)} scores for {len(results)} SMILES ({path.name})"
+            )
+        for item, score in zip(results, scores):
+            item["match_score"] = round(float(score), 4)
+        return results
 
     def match_product(
-        self,
-        gbk_path: Path | str,
-        smiles: str,
-        cache_dir: Path | str | None = None,
+        self, gbk_path: Path | str, smiles: str, cache_dir: Path | str | None = None
     ) -> dict[str, Any]:
-        """Compute matching probability between a BGC and a candidate SMILES structure using BGC-MAP.
-
-        Args:
-            gbk_path: Path to BGC GenBank (.gbk) file.
-            smiles: Chemical structure SMILES string.
-            cache_dir: Optional cache directory for ESM embeddings.
-
-        Returns:
-            Dictionary containing:
-                - bgc_id: Cluster ID
-                - smiles: Input canonical SMILES
-                - match_score: Probability P(SMILES | BGC) in [0.0, 1.0]
-        """
-        import torch
-
-        path = Path(gbk_path).resolve()
-        bgc_id = path.stem
-        models = self.load_map_ensemble()
-
-        emb = self.get_bgc_embedding(path, cache_dir=cache_dir)
-        num_proteins = emb.shape[1]
-
-        if num_proteins == 0 or not smiles.strip():
-            return {
-                "bgc_id": bgc_id,
-                "smiles": smiles,
-                "match_score": 0.0,
-                "gbk_file": str(path),
-            }
-
-        tokens = tokenize_smiles(smiles)
-        if not tokens:
-            return {
-                "bgc_id": bgc_id,
-                "smiles": smiles,
-                "match_score": 0.0,
-                "gbk_file": str(path),
-            }
-
-        subs = (
-            torch.tensor(tokens, dtype=torch.long, device=self.device)
-            .unsqueeze(0)
-        )  # (1, smiles_len)
-        mask1 = torch.zeros(
-            (1, num_proteins), dtype=torch.bool, device=self.device
-        )
-        mask2 = torch.zeros(
-            (1, len(tokens)), dtype=torch.bool, device=self.device
-        )
-
-        all_preds = []
-        with torch.no_grad():
-            for m in models:
-                # forward(pros, subs, structure=None, mask1=None, mask2=None, average_cross_attn=True)
-                logits, _ = m(
-                    emb,
-                    subs,
-                    structure=None,
-                    mask1=mask1,
-                    mask2=mask2,
-                    average_cross_attn=True,
-                )
-                score = torch.sigmoid(logits)  # (1, 1)
-                all_preds.append(score)
-
-            mean_score = (
-                torch.stack(all_preds, dim=0).mean(dim=0).squeeze().item()
-            )
-
-        return {
-            "bgc_id": bgc_id,
-            "smiles": smiles,
-            "match_score": round(float(mean_score), 4),
-            "gbk_file": str(path),
-        }
+        """BGC-MAP match probability of one candidate SMILES (see :meth:`match_products`)."""
+        return self.match_products(gbk_path, [smiles], cache_dir=cache_dir)[0]
 
     def match_products_batch(
         self,
@@ -839,9 +978,5 @@ class BgcMacMapRunner:
         smiles_list: Sequence[str],
         cache_dir: Path | str | None = None,
     ) -> list[dict[str, Any]]:
-        """Score multiple candidate SMILES against a single BGC GenBank file."""
-        results = []
-        for smi in smiles_list:
-            res = self.match_product(gbk_path, smi, cache_dir=cache_dir)
-            results.append(res)
-        return results
+        """Alias of :meth:`match_products` kept for the CLI."""
+        return self.match_products(gbk_path, smiles_list, cache_dir=cache_dir)
