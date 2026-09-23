@@ -60,7 +60,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `max_end` | `integer` | Yes | Furthest 1-based genomic end coordinate across all agreeing tools ($\max_{t} end_t$). |
 | `organism` | `string \| null` | No | Organism name inherited from parent sample or contig metadata. |
 | `strain` | `string \| null` | No | Strain or isolate code. |
-| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. Always `null` today: CASSIS is disabled until its upstream wrapper lands (T32). |
+| `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited co-regulation island boundaries predicted by CASSIS. Always `null` today: the upstream `cassis.pl` wrapper (T32) runs the tool, but its output is not parsed until T33. |
 | `genes` | `list[GeneFeature]` | Yes | Consolidated CDS features located within the cluster span. |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements (§4). Always unlinked today, see §4. |

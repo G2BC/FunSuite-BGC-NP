@@ -19,7 +19,7 @@ Step 1 integrates two complementary pillars:
    • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
    • SMIPS (Anchor Enzymes) — disabled until wrapped
-   • CASSIS (Promoter Motifs) — disabled until wrapped
+   • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
    • icsbgc (Isocyanide Synthases)
    • Starfish (Mobilome/Starships) — disabled until wrapped
          │
@@ -58,7 +58,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **Pfam-window classifier** (`toucan` key; evidence `funsuite-pfamwin`) | FunSuite heuristic (`method: funsuite-heuristic:pfamwin`): Random Forest / MLP / Logit on sliding-window Pfam counts, trained by `funsuite setup` on the pos50neg50 corpus with held-out metrics in `pfamwin_model_card.json`; no upstream tool | BGC-like Pfam domain co-occurrence windows (no product class) |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` (anchor genes from InterProScan domain annotations) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T35`); the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes |
-| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T32`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
+| **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1). Cluster boundaries are **not computed** (`boundary_method = not_computed`) until the real CASSIS wrapper lands (`docs/remediation/tasks/T36`); the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase anchor loci (single gene each) |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
@@ -150,7 +150,7 @@ Candidate BGC predictions from heterogeneous tools have varying boundaries and n
 ### 4.1 Reciprocal Overlap & Clustering
 - Candidate predictions on the same scaffold with base-pair overlap ($\ge 1\text{ bp}$) are clustered into a single consensus locus.
 - The consensus boundaries are defined by the maximal spanning coordinate interval $[\min(\text{start}), \max(\text{end})]$.
-- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`. Currently always `null`: CASSIS is disabled until its wrapper (T32) and parser (T33) land.
+- If CASSIS motif prediction is present, refined promoter-informed boundaries are recorded in `cassis_boundaries`. Currently always `null`: the `cassis.pl` wrapper (T32) runs the upstream tool, but its output is not parsed until T33 lands.
 
 ### 4.2 Agreement Tiers
 Each consensus cluster is assigned an agreement tier based on multi-tool consensus:
@@ -240,9 +240,13 @@ funsuite view results/GCA_014839625.1 --port 9000
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
-# `--tools all` includes `smips`, `cassis` and `starfish`, which are disabled until their wrappers land
-# (T35, T32, T30), so it fails after pre-flight.
+# `--tools all` includes `smips` and `starfish`, which are disabled until their wrappers land (T35, T30),
+# and `cassis`, which needs anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); it fails after pre-flight
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,icsbgc
+
+# CASSIS alone: the upstream cassis.pl around one or more anchor genes (locus tags of the annotation), 2 CPUs.
+# Needs the funsuite-cassis env and FUNSUITE_MEME_DIR (or --meme-bin-dir) pointing at the funsuite-meme bin/.
+funsuite cassis data/genomes/NC_007194.1 --output-dir results --anchor AFUA_1G09560 --cpus 2
 
 # Enable optional CoreFinder post-consolidation analysis
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --run-corefinder
@@ -292,7 +296,8 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | Tool / step name | Ready only when |
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
-| `cassis`, `smips` | `meme` and `fimo` binaries (MEME Suite) + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`; both tools are **disabled** and still fail after this gate (T32, T35) |
+| `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`) + the clone with both scripts + `meme` and `fimo` (MEME Suite 4.12.0, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`) + `biopython` |
+| `smips` | `meme` and `fimo` binaries + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`; **disabled** and still fails after this gate (T35) |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`); `hmmpress` is reported, not required. No MEME/FIMO gate: only the anchor scan runs and every locus has `boundary_method = not_computed` until the real CASSIS wrapper lands (T36) |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |

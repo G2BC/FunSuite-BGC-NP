@@ -126,7 +126,24 @@ icsbgc:
 # belonged to the removed heuristic engine (the real cassis.pl --gap-length / --frequency
 # options return with T32); only the scheduling keys of the `cassis_mining` and
 # `smips_mining` rules remain.
+# CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
+# once per anchor gene; cluster borders come only from its output (parser pending, T33).
+# cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
+# annotation) in `anchors` and/or `anchors_file` (one ID per line). SMIPS (T35) and the
+# icsbgc PF05141 scan (T36) will supply them later. The cut-offs are the upstream defaults
+# and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
+# (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
+# --fimo p-value. `meme_bin_dir` names the bin/ of the funsuite-meme env (workflow/envs/
+# meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR). Runtime is about
+# 40 min per anchor with 2 CPUs upstream (third_party/cassis/README).
 cassis:
+  anchors: []
+  anchors_file: ""
+  gap_length: 2
+  frequency: 14
+  meme_evalue: 1.0e+5
+  fimo_pvalue: 6.0e-5
+  meme_bin_dir: ""
   threads: 2
   mem_mb: 8000
   time_min: 120

@@ -72,7 +72,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
-    outputArtifact: 'cassis/cassis_boundaries.gff3',
+    outputArtifact: 'cassis/<sample>_cassis_runs.json',
   },
   {
     id: 'starfish',
