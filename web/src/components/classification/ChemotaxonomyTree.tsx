@@ -19,17 +19,26 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
           No Chemical Classification Available
         </h4>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          Step 3 has not run for this BGC, so no NPClassifier answer is available (ClassyFire is not integrated).
+          Step 3 has not run for this BGC, so no NPClassifier or ClassyFire answer is available.
         </p>
       </div>
     );
   }
 
+  // ChemOnt identifiers travel with every label in metadata.classyfire (written by Step 3 from
+  // the ClassyFire answer); they are shown next to the label when present, never invented.
+  type ChemOntNode = { name?: string | null; chemont_id?: string | null };
+  const classyfireMeta = (classification.metadata as unknown as { classyfire?: Record<string, unknown> } | undefined)
+    ?.classyfire;
+  const chemontId = (level: string): string | null => {
+    const node = classyfireMeta?.[level] as ChemOntNode | null | undefined;
+    return node && typeof node.chemont_id === 'string' ? node.chemont_id : null;
+  };
   const classyLevels = [
-    { label: 'Kingdom', val: classification.classyfire_kingdom },
-    { label: 'Superclass', val: classification.classyfire_superclass },
-    { label: 'Class', val: classification.classyfire_class },
-    { label: 'Subclass', val: classification.classyfire_subclass },
+    { label: 'Kingdom', val: classification.classyfire_kingdom, id: chemontId('kingdom') },
+    { label: 'Superclass', val: classification.classyfire_superclass, id: chemontId('superclass') },
+    { label: 'Class', val: classification.classyfire_class, id: chemontId('class') },
+    { label: 'Subclass', val: classification.classyfire_subclass, id: chemontId('subclass') },
   ].filter((lvl) => lvl.val);
 
   const npLevels = [
@@ -51,7 +60,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
               Hierarchical Natural Product Chemotaxonomy
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              NPClassifier ontology of the predicted SMILES (GNPS2 REST); ClassyFire is not integrated
+              NPClassifier (GNPS2 REST) and ClassyFire ChemOnt (REST) ontologies of the predicted SMILES
             </p>
           </div>
         </div>
@@ -73,7 +82,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
               ClassyFire Taxonomy
             </h4>
-            <span className="text-caption font-mono text-slate-500 dark:text-slate-400 ml-auto">Rule-based</span>
+            <span className="text-caption font-mono text-slate-600 dark:text-slate-400 ml-auto">ChemOnt, rule-based</span>
           </div>
 
           <div className="space-y-2.5">
@@ -83,13 +92,18 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                   <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
                     {lvl.label}:
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs flex-1">
-                    {lvl.val}
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs flex-1 flex items-center justify-between gap-2">
+                    <span>{lvl.val}</span>
+                    {lvl.id && (
+                      <span className="text-caption font-mono font-normal text-slate-600 dark:text-slate-400">{lvl.id}</span>
+                    )}
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-xs text-slate-500 dark:text-slate-400 italic">No ClassyFire taxonomy mapped.</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 italic">
+                No ClassyFire classification: the BGC has no predicted SMILES, the service was skipped, or it holds no entity for this structure.
+              </div>
             )}
           </div>
         </div>
@@ -117,7 +131,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                 </div>
               ))
             ) : (
-              <div className="text-xs text-slate-500 dark:text-slate-400 italic">No NPClassifier ontology mapped.</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 italic">No NPClassifier ontology: the BGC has no predicted SMILES, the service was skipped, or it failed.</div>
             )}
           </div>
         </div>

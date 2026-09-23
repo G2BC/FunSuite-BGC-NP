@@ -7,6 +7,7 @@ from .base import ToolAdapter
 from .bgc_mac_map import BgcMacMapAdapter
 from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter, SmipsAdapter
+from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
@@ -23,6 +24,7 @@ __all__ = [
     "BigScapeAdapter",
     "CassisAdapter",
     "SmipsAdapter",
+    "ClassyFireAdapter",
     "CoreFinderAdapter",
     "FbgmAdapter",
     "FunBgcExAdapter",

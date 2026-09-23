@@ -184,6 +184,21 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
           assert.ok(cc[key] === null || cc[key] === undefined, `${cc.bgc_id}.${key} must be null when npclassifier is not_computed`);
         }
       }
+      // A ClassyFire label is only ever the service's own answer: it must come with the verbatim
+      // metadata block whose kingdom carries a chemont_id and the classification_version (T39).
+      if (typeof provenance.classyfire === 'string' && provenance.classyfire.startsWith('upstream:classyfire@')) {
+        const cf = cc.metadata.classyfire;
+        assert.ok(cf && typeof cf === 'object', `${cc.bgc_id}: metadata.classyfire must hold the verbatim answer`);
+        assert.strictEqual(typeof cf.classification_version, 'string');
+        assert.ok(cf.kingdom && /^CHEMONTID:\d{7}$/.test(cf.kingdom.chemont_id), `${cc.bgc_id}: kingdom needs a chemont_id`);
+        for (const level of ['superclass', 'class', 'subclass']) {
+          const label = cc[`classyfire_${level}`];
+          if (label !== null && label !== undefined) {
+            assert.strictEqual(cf[level] && cf[level].name, label, `${cc.bgc_id}.classyfire_${level} must match metadata.classyfire.${level}.name`);
+            assert.ok(/^CHEMONTID:\d{7}$/.test(cf[level].chemont_id), `${cc.bgc_id}: ${level} needs a chemont_id`);
+          }
+        }
+      }
     }
 
     // Step 4 bioactivity & properties validation

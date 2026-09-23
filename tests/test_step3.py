@@ -1,10 +1,12 @@
 """Unit and integration test suite for Step 3 Chemical Classification.
 
-The NPClassifier REST service is never contacted here: every client is built on a scripted
-``FakeTransport`` (or ``urllib_transport`` is patched for the CLI paths). The scripted
-answers reproduce what the live service returned on 2026-09-23 (see
-``docs/step_03_chemical_classification.md``): a ``200`` whose JSON body is labelled
-``text/html``, and a ``500`` HTML page for an unparseable SMILES.
+Neither the NPClassifier nor the ClassyFire REST service is contacted here: every client is
+built on a scripted transport (``FakeTransport`` / ``FakeCfTransport``) or the module's
+``urllib_transport`` is patched for the CLI paths. The scripted answers reproduce what the
+live services returned on 2026-09-23 (see ``docs/step_03_chemical_classification.md``):
+NPClassifier's ``200`` whose JSON body is labelled ``text/html`` and its ``500`` HTML page for
+an unparseable SMILES; ClassyFire's entity JSON, the mirror's ``200`` "Not Found" body, the
+origin's ``404``, and the ``500`` the origin gave every query submission that day.
 """
 
 from __future__ import annotations
@@ -18,6 +20,25 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from funsuite_bgc_np.classyfire import (
+    DEFAULT_ENDPOINT as CF_ORIGIN,
+)
+from funsuite_bgc_np.classyfire import (
+    DEFAULT_MIRROR as CF_MIRROR,
+)
+from funsuite_bgc_np.classyfire import (
+    QUERY_SUBMIT_SPACING_S,
+    ClassyFireClient,
+    ClassyFireConfig,
+    ClassyFireError,
+    ClassyFireResponseError,
+    ClassyFireTransportError,
+    parse_entity_response,
+    parse_query_response,
+    parse_query_submission,
+    run_classyfire,
+    validate_entity,
+)
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -109,7 +130,7 @@ def make_client(tmp_path: Path, transport: FakeTransport, **overrides) -> NPClas
 
 
 def _assert_no_classyfire(result: ChemicalClassification) -> None:
-    """ClassyFire is not wired: its fields, scaffold_family and confidence stay null."""
+    """No ClassyFire answer: its fields, scaffold_family and confidence stay null."""
     for field in CLASSYFIRE_FIELDS:
         assert getattr(result, field) is None, field
     assert result.scaffold_family is None
@@ -117,6 +138,180 @@ def _assert_no_classyfire(result: ChemicalClassification) -> None:
     provenance = result.metadata["provenance"]
     assert provenance["classyfire"] == METHOD_NOT_COMPUTED
     assert provenance["scaffold_family"] == METHOD_NOT_COMPUTED
+    assert "classyfire" not in result.metadata
+
+
+# ------------------------------------------------------------------- ClassyFire fixtures
+
+ASPIRIN_INCHIKEY = "BSYNRYMUTXBXSQ-UHFFFAOYSA-N"
+PEPTIDE_INCHIKEY = "AJJOFNHJMBZAKN-JSGCOSHPSA-N"
+ETHANOL = "CCO"
+ETHANOL_INCHIKEY = "LFQSCWFLJHTTHZ-UHFFFAOYSA-N"
+ASPIRIN_ALT = "OC(=O)c1ccccc1OC(C)=O"  # same structure, another SMILES string
+FAKE_INCHIKEYS = {
+    ASPIRIN: ASPIRIN_INCHIKEY,
+    ASPIRIN_ALT: ASPIRIN_INCHIKEY,
+    CYCLIC_DIPEPTIDE: PEPTIDE_INCHIKEY,
+    ETHANOL: ETHANOL_INCHIKEY,
+}
+CF_METHOD = "upstream:classyfire@2.1"
+CF_JSON = "application/json"
+
+
+def fake_inchikey(smiles: str) -> str:
+    """Stand-in for ``inchikey_from_smiles`` (RDKit) with the keys RDKit 2026.03 computes."""
+    try:
+        return FAKE_INCHIKEYS[smiles]
+    except KeyError:
+        raise ClassyFireError(smiles, "RDKit could not parse the SMILES, no InChIKey; nothing was sent to ClassyFire") from None
+
+
+def chemont(name: str, chemont_id: str) -> dict:
+    return {
+        "name": name,
+        "description": f"{name}.",
+        "chemont_id": chemont_id,
+        "url": f"http://classyfire.wishartlab.com/tax_nodes/C{chemont_id.split(':')[1]}",
+    }
+
+
+#: Live answer of https://cfb.fiehnlab.ucdavis.edu/entities/<aspirin>.json on 2026-09-23
+#: (node descriptions shortened; ancestors / ChEBI / LIPID MAPS lists dropped).
+ASPIRIN_ENTITY = {
+    "_id": ASPIRIN_INCHIKEY,
+    "smiles": "CC(=O)OC1=CC=CC=C1C(O)=O",
+    "inchikey": f"InChIKey={ASPIRIN_INCHIKEY}",
+    "kingdom": chemont("Organic compounds", "CHEMONTID:0000000"),
+    "superclass": chemont("Benzenoids", "CHEMONTID:0002448"),
+    "class": chemont("Benzene and substituted derivatives", "CHEMONTID:0002279"),
+    "subclass": chemont("Benzoic acids and derivatives", "CHEMONTID:0000176"),
+    "intermediate_nodes": [
+        chemont("Hydroxybenzoic acid derivatives", "CHEMONTID:0001248"),
+        chemont("Salicylic acid and derivatives", "CHEMONTID:0000487"),
+        chemont("Acylsalicylic acids and derivatives", "CHEMONTID:0004576"),
+    ],
+    "direct_parent": chemont("Acylsalicylic acids", "CHEMONTID:0004577"),
+    "alternative_parents": [
+        chemont("Phenol esters", "CHEMONTID:0002319"),
+        chemont("Benzoic acids", "CHEMONTID:0002565"),
+    ],
+    "molecular_framework": "Aromatic homomonocyclic compounds",
+    "substituents": ["Acylsalicylic acid", "Phenol ester", "Benzoic acid"],
+    "description": "This compound belongs to the class of organic compounds known as acylsalicylic acids.",
+    "external_descriptors": [],
+    "ancestors": ["Acylsalicylic acids", "Benzenoids", "Organic compounds"],
+    "predicted_chebi_terms": ["benzoate ester (CHEBI:36054)"],
+    "predicted_lipidmaps_terms": [],
+    "classification_version": "2.1",
+}
+#: Origin answer for ethanol (same shape; a compound classified down to the class level only).
+ETHANOL_ENTITY = {
+    "smiles": "CCO",
+    "inchikey": f"InChIKey={ETHANOL_INCHIKEY}",
+    "kingdom": chemont("Organic compounds", "CHEMONTID:0000000"),
+    "superclass": chemont("Organic oxygen compounds", "CHEMONTID:0004603"),
+    "class": chemont("Organooxygen compounds", "CHEMONTID:0000323"),
+    "subclass": chemont("Alcohols and polyols", "CHEMONTID:0000129"),
+    "intermediate_nodes": [],
+    "direct_parent": chemont("Primary alcohols", "CHEMONTID:0001292"),
+    "alternative_parents": [],
+    "molecular_framework": "Aliphatic acyclic compounds",
+    "substituents": ["Primary alcohol"],
+    "description": "This compound belongs to the class of organic compounds known as primary alcohols.",
+    "classification_version": "2.1",
+}
+ORIGIN_MISS = {"status": 404, "error": "Not Found"}
+
+
+def mirror_miss(inchikey: str) -> dict:
+    return {"_id": inchikey, "error": "Not Found", "status": 404}
+
+
+def query_doc(query_id: int, state: str, entities: list | None = None, invalid: list | None = None) -> dict:
+    return {
+        "id": query_id,
+        "label": "funsuite-bgc-np",
+        "classification_status": state,
+        "number_of_elements": len(entities or []),
+        "number_of_pages": 1,
+        "invalid_entities": invalid or [],
+        "entities": entities or [],
+    }
+
+
+class FakeCfTransport:
+    """Scripted answers per ``(method, url)``: a list consumed in order (the last entry repeats)."""
+
+    def __init__(self, answers: dict[tuple[str, str], list]) -> None:
+        self.answers = {k: list(v) for k, v in answers.items()}
+        self.calls: list[tuple[str, str, bytes | None]] = []
+
+    def __call__(self, method: str, url: str, timeout_s: float, body: bytes | None = None):
+        self.calls.append((method, url, body))
+        key = (method, url)
+        if key not in self.answers:
+            raise AssertionError(f"unscripted request {method} {url}")
+        script = self.answers[key]
+        step = script.pop(0) if len(script) > 1 else script[0]
+        if isinstance(step, Exception):
+            raise step
+        status, payload = step
+        raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        return status, {"content-type": CF_JSON}, raw
+
+    def urls(self) -> list[str]:
+        return [url for _m, url, _b in self.calls]
+
+    def posts(self) -> list[bytes | None]:
+        return [body for m, _u, body in self.calls if m == "POST"]
+
+
+def cf_url(host: str, inchikey: str) -> str:
+    return ClassyFireConfig.entity_url(host, inchikey)
+
+
+MIRROR_ASPIRIN = cf_url(CF_MIRROR, ASPIRIN_INCHIKEY)
+ORIGIN_ASPIRIN = cf_url(CF_ORIGIN, ASPIRIN_INCHIKEY)
+MIRROR_PEPTIDE = cf_url(CF_MIRROR, PEPTIDE_INCHIKEY)
+ORIGIN_PEPTIDE = cf_url(CF_ORIGIN, PEPTIDE_INCHIKEY)
+MIRROR_ETHANOL = cf_url(CF_MIRROR, ETHANOL_INCHIKEY)
+ORIGIN_ETHANOL = cf_url(CF_ORIGIN, ETHANOL_INCHIKEY)
+QUERIES_URL = ClassyFireConfig().queries_url()
+
+
+def query_url(query_id: int) -> str:
+    return ClassyFireConfig().query_url(query_id)
+
+
+def make_cf_client(tmp_path: Path, transport: FakeCfTransport, *, sleep=None, clock=None, **overrides) -> ClassyFireClient:
+    cfg = {"cache_dir": tmp_path / "cfcache", "requests_per_second": 0.0}
+    cfg.update(overrides)
+    kwargs: dict = {"transport": transport, "sleep": sleep or (lambda _s: None), "inchikey_fn": fake_inchikey}
+    if clock is not None:
+        kwargs["clock"] = clock
+    return ClassyFireClient(ClassyFireConfig(**cfg), **kwargs)
+
+
+def _aspirin_cf_result(smiles: str = ASPIRIN, **overrides):
+    fields = {"source": CF_MIRROR, "via": "entity", "retrieved_at": "2026-09-23T06:16:20+00:00", "from_cache": False}
+    fields.update(overrides)
+    return ClassyFireClient._result(smiles, validate_entity(ASPIRIN_ENTITY), **fields)
+
+
+def _assert_aspirin_chemont(result: ChemicalClassification) -> None:
+    assert result.classyfire_kingdom == "Organic compounds"
+    assert result.classyfire_superclass == "Benzenoids"
+    assert result.classyfire_class == "Benzene and substituted derivatives"
+    assert result.classyfire_subclass == "Benzoic acids and derivatives"
+    assert result.metadata["provenance"]["classyfire"] == CF_METHOD
+    verbatim = result.metadata["classyfire"]
+    assert verbatim["inchikey"] == ASPIRIN_INCHIKEY
+    assert verbatim["classification_version"] == "2.1"
+    assert verbatim["kingdom"] == {"name": "Organic compounds", "chemont_id": "CHEMONTID:0000000"}
+    assert verbatim["class"]["chemont_id"] == "CHEMONTID:0002279"
+    assert verbatim["subclass"]["chemont_id"] == "CHEMONTID:0000176"
+    assert verbatim["direct_parent"] == {"name": "Acylsalicylic acids", "chemont_id": "CHEMONTID:0004577"}
+    assert verbatim["method"] == CF_METHOD
 
 
 def _assert_no_npclassifier(result: ChemicalClassification) -> None:
@@ -563,8 +758,12 @@ class TestStep3ChemicalClassifier:
             json.dump(step2_payload, f)
 
         transport = FakeTransport({})
+        cf_transport = FakeCfTransport({})
         report = classifier.process_sample(
-            sample_dir, skip_bgc_mac=True, npclassifier_client=make_client(tmp_path, transport)
+            sample_dir,
+            skip_bgc_mac=True,
+            npclassifier_client=make_client(tmp_path, transport),
+            classyfire_client=make_cf_client(tmp_path, cf_transport),
         )
         assert isinstance(report, Step3ClassificationReport)
         assert report.total_classified_bgcs == 2
@@ -580,6 +779,11 @@ class TestStep3ChemicalClassifier:
         assert report.metadata["npclassifier_classified"] == 0
         assert report.metadata["npclassifier_warnings"] == []
         assert report.metadata["npclassifier_skipped"] is False
+        assert cf_transport.calls == []
+        assert report.metadata["classyfire_unique_smiles"] == 0
+        assert report.metadata["classyfire_classified"] == 0
+        assert report.metadata["classyfire_warnings"] == []
+        assert report.metadata["classyfire_skipped"] is False
 
     def test_process_sample_queries_each_unique_smiles_once(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_np"
@@ -598,7 +802,9 @@ class TestStep3ChemicalClassifier:
         transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], "not-a-smiles": [(500, HTML_500)]})
         client = make_client(tmp_path, transport, max_retries=2)
 
-        report = Step3ChemicalClassifier().process_sample(sample_dir, skip_bgc_mac=True, npclassifier_client=client)
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, npclassifier_client=client, skip_classyfire=True
+        )
 
         by_id = {c.bgc_id: c for c in report.classifications}
         _assert_aspirin_taxonomy(by_id["BGC_A"])
@@ -638,7 +844,8 @@ class TestStep3ChemicalClassifier:
         )
         transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
         report = Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, npclassifier_client=make_client(tmp_path, transport)
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, npclassifier_client=make_client(tmp_path, transport),
+            skip_classyfire=True,
         )
         assert transport.calls == []
         _assert_no_npclassifier(report.classifications[0])
@@ -670,7 +877,9 @@ class TestStep3ChemicalClassifier:
             json.dump(payload, f)
 
         transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
-        report = classifier.process_sample(sample_dir, skip_bgc_mac=True, npclassifier_client=make_client(tmp_path, transport))
+        report = classifier.process_sample(
+            sample_dir, skip_bgc_mac=True, npclassifier_client=make_client(tmp_path, transport), skip_classyfire=True
+        )
         by_id = {c.bgc_id: c for c in report.classifications}
         assert by_id["BGC_001_scaffold_1"].mibig_chemical_class == "Polyketide"
         assert by_id["BGC_001_scaffold_1"].funsuite_rule_based_class == "Polyketide"
@@ -746,7 +955,8 @@ class TestStep3CliIntegration:
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch(
             "funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network")
         ):
-            rc = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--log-dir", str(tmp_path / "logs")])
+            rc = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+                       "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         json_out = sample_dir / "classification" / "step3_classification.json"
         assert json_out.is_file()
@@ -755,6 +965,7 @@ class TestStep3CliIntegration:
         assert report_data["total_classified_bgcs"] == 1
         assert report_data["metadata"]["raichu_structures_classified"] == 1
         assert report_data["metadata"]["npclassifier_skipped"] is True
+        assert report_data["metadata"]["classyfire_skipped"] is True
         c0 = report_data["classifications"][0]
         assert c0["predicted_structure_smiles"] == CYCLIC_DIPEPTIDE
         assert c0["funsuite_rule_based_class"] == "NRP"
@@ -784,7 +995,7 @@ class TestStep3CliIntegration:
         transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch("funsuite_bgc_np.npclassifier.urllib_transport", transport):
             rc = main(
-                ["classify", str(sample_dir), "--skip-bgc-mac", "--npclassifier-rate", "0",
+                ["classify", str(sample_dir), "--skip-bgc-mac", "--skip-classyfire", "--npclassifier-rate", "0",
                  "--npclassifier-cache-dir", str(tmp_path / "npcache"), "--log-dir", str(tmp_path / "logs")]
             )
         assert rc == 0
@@ -808,6 +1019,87 @@ class TestStep3CliIntegration:
             main(["classify", str(sample_dir), "--skip-bgc-mac", "--npclassifier-endpoint", "ftp://nowhere", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "classification").exists()
 
+    def test_cli_rejects_invalid_classyfire_settings_before_any_work(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "bad_cf_sample"
+        _write_step2(sample_dir, ASPIRIN)
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="classyfire.endpoint"):
+            main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--classyfire-endpoint", "ftp://nowhere",
+                  "--log-dir", str(tmp_path / "logs")])
+        assert not (sample_dir / "classification").exists()
+
+    def test_cli_parser_classyfire_options(self) -> None:
+        parser = build_parser()
+        args = parser.parse_args(["classify", "results/sample"])
+        assert args.skip_classyfire is False
+        assert args.classyfire_mirror is None and args.classyfire_endpoint is None
+        assert args.classyfire_lookup_only is False
+        args = parser.parse_args(
+            ["classify", "results/sample", "--skip-classyfire", "--classyfire-mirror", "", "--classyfire-endpoint",
+             "http://cf.local:3000", "--classyfire-lookup-only", "--classyfire-timeout", "5", "--classyfire-retries", "2",
+             "--classyfire-rate", "0", "--classyfire-poll-interval", "1", "--classyfire-poll-timeout", "30",
+             "--classyfire-cache-dir", "/tmp/cfc"]
+        )
+        assert args.skip_classyfire is True
+        assert (args.classyfire_mirror, args.classyfire_endpoint, args.classyfire_lookup_only) == ("", "http://cf.local:3000", True)
+        assert (args.classyfire_timeout, args.classyfire_retries, args.classyfire_rate) == (5.0, 2, 0.0)
+        assert (args.classyfire_poll_interval, args.classyfire_poll_timeout, args.classyfire_cache_dir) == (1.0, 30.0, "/tmp/cfc")
+        standalone = parser.parse_args(["classyfire", "--smiles", ASPIRIN, "--mirror", "", "--lookup-only", "--rate", "0"])
+        assert standalone.command == "classyfire"
+        assert standalone.smiles == ASPIRIN
+        assert standalone.classyfire_mirror == "" and standalone.classyfire_lookup_only is True
+
+    def test_cli_execution_with_scripted_classyfire(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")  # the CLI computes the real InChIKey
+        sample_dir = tmp_path / "cf_sample"
+        _write_step2(sample_dir, ASPIRIN)
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch("funsuite_bgc_np.classyfire.urllib_transport", transport):
+            rc = main(
+                ["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--classyfire-rate", "0",
+                 "--classyfire-cache-dir", str(tmp_path / "cfcache"), "--log-dir", str(tmp_path / "logs")]
+            )
+        assert rc == 0
+        assert transport.urls() == [MIRROR_ASPIRIN]
+        report_data = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        c0 = report_data["classifications"][0]
+        assert c0["classyfire_kingdom"] == "Organic compounds"
+        assert c0["classyfire_subclass"] == "Benzoic acids and derivatives"
+        assert c0["metadata"]["provenance"]["classyfire"] == CF_METHOD
+        assert c0["metadata"]["classyfire"]["subclass"]["chemont_id"] == "CHEMONTID:0000176"
+        assert c0["metadata"]["classyfire"]["source"] == CF_MIRROR
+        meta = report_data["metadata"]
+        assert (meta["classyfire_classified"], meta["classyfire_requests_sent"], meta["classyfire_queries_submitted"]) == (1, 1, 0)
+        assert meta["classyfire_mirror"] == CF_MIRROR and meta["classyfire_endpoint"] == CF_ORIGIN
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            row = next(csv.DictReader(f, delimiter="\t"))
+        assert row["classyfire_class"] == "Benzene and substituted derivatives"
+
+    def test_standalone_classyfire_command(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        out = tmp_path / "cf.json"
+        with patch("funsuite_bgc_np.classyfire.urllib_transport", transport):
+            rc = main(["classyfire", "--smiles", ASPIRIN, "--rate", "0", "--cache-dir", str(tmp_path / "cfcache"),
+                       "--output", str(out), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        payload = json.loads(out.read_text())
+        assert payload["tool"] == "classyfire"
+        assert payload["results"][0]["kingdom"]["chemont_id"] == "CHEMONTID:0000000"
+        assert payload["results"][0]["method"] == CF_METHOD
+        assert payload["failures"] == []
+
+        smi = tmp_path / "list.smi"
+        smi.write_text("not-a-smiles\n")
+        with patch("funsuite_bgc_np.classyfire.urllib_transport", transport):
+            rc = main(["classyfire", "--input", str(smi), "--rate", "0", "--lookup-only",
+                       "--cache-dir", str(tmp_path / "cfcache"), "--output", str(out), "--log-dir", str(tmp_path / "logs2")])
+        assert rc == 1  # every SMILES failed (RDKit cannot parse it: no request at all)
+        payload = json.loads(out.read_text())
+        assert payload["results"] == []
+        assert payload["failures"][0]["http_status"] is None and payload["failures"][0]["attempts"] == 0
+        assert payload["submit_queries"] is False
+        assert len(transport.calls) == 1  # only the aspirin lookup of the first command
+
     def test_standalone_npclassifier_command(self, tmp_path: Path) -> None:
         transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)], "not-a-smiles": [(500, HTML_500)]})
         out = tmp_path / "np.json"
@@ -828,3 +1120,483 @@ class TestStep3CliIntegration:
         payload = json.loads(out.read_text())
         assert payload["results"] == []
         assert payload["failures"][0]["http_status"] == 500
+
+
+# ------------------------------------------------------------------------ ClassyFire client
+
+
+class TestParseEntityResponse:
+    """Misses are documented answers (mirror 200 + error body, origin 404); everything else is checked."""
+
+    def test_200_entity_is_accepted(self) -> None:
+        entity = parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, json.dumps(ASPIRIN_ENTITY).encode())
+        assert entity["inchikey"] == ASPIRIN_INCHIKEY
+        assert entity["classification_version"] == "2.1"
+        assert entity["kingdom"] == {"name": "Organic compounds", "chemont_id": "CHEMONTID:0000000"}
+        assert entity["direct_parent"]["chemont_id"] == "CHEMONTID:0004577"
+        assert entity["intermediate_nodes"][0]["name"] == "Hydroxybenzoic acid derivatives"
+        assert entity["substituents"] == ["Acylsalicylic acid", "Phenol ester", "Benzoic acid"]
+        assert entity["smiles"] == "CC(=O)OC1=CC=CC=C1C(O)=O"
+
+    def test_mirror_miss_is_200_with_error_body(self) -> None:
+        body = json.dumps(mirror_miss(ASPIRIN_INCHIKEY)).encode()
+        assert parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, body) is None
+
+    def test_origin_miss_is_404(self) -> None:
+        assert parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 404, CF_JSON, json.dumps(ORIGIN_MISS).encode()) is None
+
+    def test_5xx_and_html_200_are_retryable(self) -> None:
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 503, "text/html", HTML_500)
+        assert info.value.retryable is True and info.value.status == 503
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, "text/html", b"<html><body>maintenance</body></html>")
+        assert info.value.retryable is True
+
+    def test_other_4xx_is_not_retried(self) -> None:
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 403, CF_JSON, b"forbidden")
+        assert info.value.retryable is False
+
+    def test_rate_limit_relayed_by_the_mirror_is_retryable(self) -> None:
+        # Live mirror answer of 2026-09-23: the origin's 429 JSON wrapped in the mirror's error document.
+        origin_msg = (
+            '{\n  "code": 429,\n  "error": "Limit exceeded",\n  "error_description": "Limit exceeded. You are '
+            'allowed 12 POST requests per minute and 10 GET requests per second in order to ensure a fair usage '
+            'of this shared resource."\n}\n'
+        )
+        wrapped = json.dumps({"error": origin_msg, "status": "429"}).encode()
+        for http_status in (429, 200):
+            with pytest.raises(ClassyFireResponseError) as info:
+                parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, http_status, CF_JSON, wrapped)
+            assert info.value.retryable is True and info.value.status == 429
+            assert "10 GET/s, 12 POST/min" in str(info.value)
+        # The mirror's error wrapper for a 5xx is retried too; an unknown code is not.
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, b'{"error": "boom", "status": "502"}')
+        assert info.value.retryable is True
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, b'{"error": "nope", "status": "418"}')
+        assert info.value.retryable is False
+
+    @pytest.mark.parametrize(
+        "mutation",
+        [
+            {"classification_version": None},
+            {"kingdom": {"name": "Organic compounds", "chemont_id": "0000000"}},
+            {"class": "Benzenoids"},
+            {"inchikey": "InChIKey=XXXXXXXXXXXXXX-UHFFFAOYSA-N"},
+        ],
+    )
+    def test_unexpected_shape_or_other_entity_is_rejected_without_retry(self, mutation: dict) -> None:
+        body = json.dumps({**ASPIRIN_ENTITY, **mutation}).encode()
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, body)
+        assert info.value.retryable is False
+
+    def test_entity_without_kingdom_is_unclassified(self) -> None:
+        body = json.dumps({**ASPIRIN_ENTITY, "kingdom": None}).encode()
+        with pytest.raises(ClassyFireResponseError, match="has not classified"):
+            parse_entity_response(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, body)
+
+
+class TestParseQueryDocuments:
+    def test_submission_answer(self) -> None:
+        assert parse_query_submission(ASPIRIN, ASPIRIN_INCHIKEY, 201, CF_JSON, b'{"id": 91, "label": "x"}') == 91
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_query_submission(ASPIRIN, ASPIRIN_INCHIKEY, 500, CF_JSON, b'{"status":500,"error":"Internal Server Error"}')
+        assert info.value.retryable is True and info.value.status == 500
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_query_submission(ASPIRIN, ASPIRIN_INCHIKEY, 422, CF_JSON, b'{"error":"invalid"}')
+        assert info.value.retryable is False
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_query_submission(ASPIRIN, ASPIRIN_INCHIKEY, 200, CF_JSON, b'{"label": "x"}')
+        assert info.value.retryable is False
+
+    def test_query_answer(self) -> None:
+        pending = json.dumps(query_doc(91, "In Queue")).encode()
+        assert parse_query_response(ASPIRIN, ASPIRIN_INCHIKEY, 91, 200, CF_JSON, pending) == ("In Queue", None, [])
+        done = json.dumps(query_doc(91, "Done", [{**ASPIRIN_ENTITY, "identifier": "Q91-1"}])).encode()
+        state, entity, invalid = parse_query_response(ASPIRIN, ASPIRIN_INCHIKEY, 91, 200, CF_JSON, done)
+        assert state == "Done" and entity["inchikey"] == ASPIRIN_INCHIKEY and invalid == []
+        other = json.dumps(query_doc(91, "Done", [{**ETHANOL_ENTITY, "identifier": "Q91-1"}], [{"identifier": "Q91-2"}])).encode()
+        assert parse_query_response(ASPIRIN, ASPIRIN_INCHIKEY, 91, 200, CF_JSON, other) == ("Done", None, [{"identifier": "Q91-2"}])
+        with pytest.raises(ClassyFireResponseError) as info:
+            parse_query_response(ASPIRIN, ASPIRIN_INCHIKEY, 91, 404, CF_JSON, json.dumps(ORIGIN_MISS).encode())
+        assert info.value.retryable is False
+
+
+class TestClassyFireConfig:
+    def test_defaults_and_validation(self, tmp_path: Path) -> None:
+        cfg = ClassyFireConfig()
+        assert cfg.hosts() == (CF_MIRROR, CF_ORIGIN)
+        assert cfg.submit_queries is True
+        assert cfg.entity_url(CF_MIRROR, ASPIRIN_INCHIKEY) == f"{CF_MIRROR}/entities/{ASPIRIN_INCHIKEY}.json"
+        assert cfg.queries_url() == f"{CF_ORIGIN}/queries.json"
+        assert cfg.query_url(91) == f"{CF_ORIGIN}/queries/91.json"
+        assert ClassyFireConfig(mirror="", endpoint="http://cf.local:3000/").hosts() == ("http://cf.local:3000",)
+        with pytest.raises(ValueError):
+            ClassyFireConfig(mirror="", endpoint="")
+        with pytest.raises(ValueError):
+            ClassyFireConfig(endpoint="", submit_queries=True)  # queries need the origin
+        assert ClassyFireConfig(endpoint="", submit_queries=False).hosts() == (CF_MIRROR,)
+        for bad in ({"max_retries": 0}, {"timeout_s": 0}, {"requests_per_second": -1}, {"poll_interval_s": 0}, {"poll_timeout_s": 0}):
+            with pytest.raises(ValueError):
+                ClassyFireConfig(**bad)
+
+    def test_from_mapping(self, tmp_path: Path) -> None:
+        cfg = ClassyFireConfig.from_mapping(
+            {"mirror": "", "endpoint": "http://cf.local:3000", "submit_queries": "false", "timeout_s": "5",
+             "enabled": True, "cache_dir": str(tmp_path)}
+        )
+        assert cfg.hosts() == ("http://cf.local:3000",)
+        assert cfg.submit_queries is False
+        assert cfg.timeout_s == 5.0 and cfg.max_retries == 3 and cfg.cache_dir == tmp_path
+        assert ClassyFireConfig.from_mapping(None) == ClassyFireConfig()
+        assert ClassyFireConfig.from_mapping({"mirror": None}).mirror == CF_MIRROR
+
+
+class TestClassyFireClient:
+    def test_mirror_hit_then_disk_cache(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        client = make_cf_client(tmp_path, transport)
+
+        first = client.classify(ASPIRIN)
+        assert first.inchikey == ASPIRIN_INCHIKEY
+        assert first.method == CF_METHOD
+        assert (first.label("kingdom"), first.label("class")) == ("Organic compounds", "Benzene and substituted derivatives")
+        assert first.subclass.chemont_id == "CHEMONTID:0000176"
+        assert first.direct_parent.name == "Acylsalicylic acids"
+        assert (first.source, first.via, first.from_cache) == (CF_MIRROR, "entity", False)
+        assert transport.urls() == [MIRROR_ASPIRIN]
+        assert list((tmp_path / "cfcache").rglob("*.json"))
+
+        second = client.classify(ASPIRIN)
+        assert second.from_cache is True and second.retrieved_at == first.retrieved_at
+        assert len(transport.calls) == 1
+        assert (client.requests_sent, client.cache_hits, client.queries_submitted) == (1, 1, 0)
+
+        again = make_cf_client(tmp_path, transport).classify(ASPIRIN)
+        assert again.from_cache is True and len(transport.calls) == 1
+
+    def test_cache_is_keyed_by_inchikey_not_by_smiles_string(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        client = make_cf_client(tmp_path, transport)
+        client.classify(ASPIRIN)
+        alt = client.classify(ASPIRIN_ALT)
+        assert alt.from_cache is True and alt.smiles == ASPIRIN_ALT and alt.inchikey == ASPIRIN_INCHIKEY
+        assert alt.entity_smiles == "CC(=O)OC1=CC=CC=C1C(O)=O"
+        assert len(transport.calls) == 1
+
+    def test_mirror_miss_falls_back_to_origin(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))], ("GET", ORIGIN_ASPIRIN): [(200, ASPIRIN_ENTITY)]}
+        )
+        result = make_cf_client(tmp_path, transport).classify(ASPIRIN)
+        assert (result.source, result.via) == (CF_ORIGIN, "entity")
+        assert transport.urls() == [MIRROR_ASPIRIN, ORIGIN_ASPIRIN]
+
+    def test_double_miss_submits_a_query_and_polls_until_done(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(201, {"id": 91, "label": "funsuite-bgc-np"})],
+                ("GET", query_url(91)): [
+                    (200, query_doc(91, "In Queue")),
+                    (200, query_doc(91, "Done", [{**ASPIRIN_ENTITY, "identifier": "Q91-1"}])),
+                ],
+            }
+        )
+        sleeps: list[float] = []
+        client = make_cf_client(tmp_path, transport, sleep=sleeps.append, poll_interval_s=10)
+        result = client.classify(ASPIRIN)
+        assert (result.source, result.via, result.from_cache) == (CF_ORIGIN, "query", False)
+        assert result.method == CF_METHOD and result.kingdom.chemont_id == "CHEMONTID:0000000"
+        assert transport.urls() == [MIRROR_ASPIRIN, ORIGIN_ASPIRIN, QUERIES_URL, query_url(91), query_url(91)]
+        assert json.loads(transport.posts()[0]) == {"label": "funsuite-bgc-np", "query_input": ASPIRIN, "query_type": "STRUCTURE"}
+        assert sleeps == [10.0]
+        assert (client.requests_sent, client.queries_submitted) == (5, 1)
+        # Cached now: a second client asks nothing.
+        assert make_cf_client(tmp_path, transport).classify(ASPIRIN).from_cache is True
+        assert len(transport.calls) == 5
+
+    def test_lookup_only_reports_a_double_miss_without_posting(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))], ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)]}
+        )
+        client = make_cf_client(tmp_path, transport, submit_queries=False)
+        with pytest.raises(ClassyFireError) as info:
+            client.classify(ASPIRIN)
+        assert info.value.status == 404 and "submission disabled" in str(info.value)
+        assert transport.posts() == []
+        assert not list((tmp_path / "cfcache").rglob("*.json"))
+
+    def test_submission_500_stops_further_submissions_but_not_lookups(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(500, {"status": 500, "error": "Internal Server Error"})],
+                ("GET", MIRROR_PEPTIDE): [(200, mirror_miss(PEPTIDE_INCHIKEY))],
+                ("GET", ORIGIN_PEPTIDE): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_ETHANOL): [(200, ETHANOL_ENTITY)],
+            }
+        )
+        sleeps: list[float] = []
+        client = make_cf_client(tmp_path, transport, sleep=sleeps.append, max_retries=2)
+        results, failures = client.classify_many([ASPIRIN, CYCLIC_DIPEPTIDE, ETHANOL])
+        assert set(results) == {ETHANOL}
+        assert [f["smiles"] for f in failures] == [ASPIRIN, CYCLIC_DIPEPTIDE]
+        assert failures[0]["http_status"] == 500 and failures[0]["attempts"] == 2
+        assert failures[0]["inchikey"] == ASPIRIN_INCHIKEY
+        assert "not submitted" in failures[1]["message"] and failures[1]["attempts"] == 0
+        assert len(transport.posts()) == 2  # two attempts for aspirin, none for the peptide
+        assert transport.urls()[-3:] == [MIRROR_PEPTIDE, ORIGIN_PEPTIDE, MIRROR_ETHANOL]
+        assert sleeps == [1.0]  # back-off between the two POST attempts
+
+    def test_unreachable_mirror_is_skipped_for_the_rest_of_the_run(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [ClassyFireTransportError("", "URLError: name resolution failed")],
+                ("GET", ORIGIN_ASPIRIN): [(200, ASPIRIN_ENTITY)],
+                ("GET", ORIGIN_ETHANOL): [(200, ETHANOL_ENTITY)],
+            }
+        )
+        client = make_cf_client(tmp_path, transport, max_retries=2)
+        results, failures = client.classify_many([ASPIRIN, ETHANOL])
+        assert set(results) == {ASPIRIN, ETHANOL} and failures == []
+        assert results[ASPIRIN].source == CF_ORIGIN
+        assert transport.urls() == [MIRROR_ASPIRIN, MIRROR_ASPIRIN, ORIGIN_ASPIRIN, ORIGIN_ETHANOL]
+
+    def test_unreachable_origin_keeps_mirror_lookups_going(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [ClassyFireTransportError("", "URLError: connection refused")],
+                ("GET", MIRROR_ETHANOL): [(200, ETHANOL_ENTITY)],
+            }
+        )
+        client = make_cf_client(tmp_path, transport, max_retries=2)
+        results, failures = client.classify_many([ASPIRIN, ETHANOL])
+        assert set(results) == {ETHANOL}
+        assert [f["smiles"] for f in failures] == [ASPIRIN]
+        assert "origin" in failures[0]["message"] and "unreachable" in failures[0]["message"]
+        assert transport.posts() == []
+        assert transport.urls() == [MIRROR_ASPIRIN, ORIGIN_ASPIRIN, ORIGIN_ASPIRIN, MIRROR_ETHANOL]
+
+    def test_every_host_down_stops_the_run_but_serves_the_cache(self, tmp_path: Path) -> None:
+        warm = FakeCfTransport({("GET", MIRROR_PEPTIDE): [(200, {**ETHANOL_ENTITY, "inchikey": f"InChIKey={PEPTIDE_INCHIKEY}"})]})
+        make_cf_client(tmp_path, warm).classify(CYCLIC_DIPEPTIDE)
+        down = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [ClassyFireTransportError("", "URLError: [Errno 8] nodename nor servname provided")],
+                ("GET", ORIGIN_ASPIRIN): [ClassyFireTransportError("", "URLError: [Errno 8] nodename nor servname provided")],
+                ("GET", MIRROR_ETHANOL): [(200, ETHANOL_ENTITY)],
+            }
+        )
+        client = make_cf_client(tmp_path, down, max_retries=2)
+        results, failures = client.classify_many([ASPIRIN, ETHANOL, CYCLIC_DIPEPTIDE])
+        assert set(results) == {CYCLIC_DIPEPTIDE} and results[CYCLIC_DIPEPTIDE].from_cache is True
+        assert len(down.calls) == 4  # mirror x2, origin x2; ethanol never attempted
+        assert [f["smiles"] for f in failures] == [ASPIRIN, ETHANOL]
+        assert failures[0]["attempts"] == 2 and failures[0]["http_status"] is None
+        assert failures[1]["attempts"] == 0 and "not attempted" in failures[1]["message"]
+
+    def test_unparseable_smiles_fails_without_any_request(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({})
+        results, failures = make_cf_client(tmp_path, transport).classify_many(["not-a-smiles", "", None])
+        assert results == {} and len(failures) == 1
+        assert failures[0]["smiles"] == "not-a-smiles" and failures[0]["inchikey"] is None
+        assert failures[0]["attempts"] == 0 and failures[0]["http_status"] is None
+        assert "RDKit could not parse" in failures[0]["message"]
+        assert transport.calls == []
+
+    def test_unclassified_entity_and_query_without_entity_are_failures(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, {**ASPIRIN_ENTITY, "kingdom": None})],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(200, {"id": 92})],
+                ("GET", query_url(92)): [(200, query_doc(92, "Done", [], [{"identifier": "Q92-1", "smiles": ETHANOL}]))],
+            }
+        )
+        client = make_cf_client(tmp_path, transport)
+        with pytest.raises(ClassyFireError, match="has not classified"):
+            client.classify(ASPIRIN)
+        with pytest.raises(ClassyFireError, match="finished without classifying"):
+            client.classify(ETHANOL)
+        assert not list((tmp_path / "cfcache").rglob("*.json"))
+
+    def test_poll_timeout_gives_up(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(200, {"id": 93})],
+                ("GET", query_url(93)): [(200, query_doc(93, "In Queue"))],
+            }
+        )
+        now = [1000.0]
+        sleeps: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            now[0] += seconds
+
+        client = make_cf_client(tmp_path, transport, sleep=sleep, clock=lambda: now[0], poll_interval_s=10, poll_timeout_s=25)
+        with pytest.raises(ClassyFireError, match="still 'In Queue' after 25s"):
+            client.classify(ASPIRIN)
+        assert sleeps == [10.0, 10.0, 10.0]
+        assert transport.urls().count(query_url(93)) == 4
+
+    def test_submissions_are_spaced_like_the_upstream_client(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport(
+            {
+                ("GET", MIRROR_ASPIRIN): [(200, mirror_miss(ASPIRIN_INCHIKEY))],
+                ("GET", ORIGIN_ASPIRIN): [(404, ORIGIN_MISS)],
+                ("GET", MIRROR_ETHANOL): [(200, mirror_miss(ETHANOL_INCHIKEY))],
+                ("GET", ORIGIN_ETHANOL): [(404, ORIGIN_MISS)],
+                ("POST", QUERIES_URL): [(200, {"id": 94}), (200, {"id": 95})],
+                ("GET", query_url(94)): [(200, query_doc(94, "Done", [{**ASPIRIN_ENTITY, "identifier": "Q94-1"}]))],
+                ("GET", query_url(95)): [(200, query_doc(95, "Done", [{**ETHANOL_ENTITY, "identifier": "Q95-1"}]))],
+            }
+        )
+        now = [50.0]
+        sleeps: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            now[0] += seconds
+
+        client = make_cf_client(tmp_path, transport, sleep=sleep, clock=lambda: now[0])
+        results, failures = client.classify_many([ASPIRIN, ETHANOL])
+        assert failures == [] and {r.via for r in results.values()} == {"query"}
+        assert sleeps == [QUERY_SUBMIT_SPACING_S]
+        assert client.queries_submitted == 2
+
+    def test_requests_are_spaced_at_the_configured_rate(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)], ("GET", MIRROR_ETHANOL): [(200, ETHANOL_ENTITY)]})
+        now = [100.0]
+        sleeps: list[float] = []
+
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            now[0] += seconds
+
+        client = make_cf_client(tmp_path, transport, sleep=sleep, clock=lambda: now[0], requests_per_second=2.0)
+        client.classify(ASPIRIN)
+        client.classify(ETHANOL)
+        assert sleeps == [0.5]
+
+    def test_run_classyfire_payload(self, tmp_path: Path) -> None:
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        payload = run_classyfire([ASPIRIN, ASPIRIN, "not-a-smiles"], make_cf_client(tmp_path, transport))
+        assert payload["tool"] == "classyfire"
+        assert (payload["mirror"], payload["endpoint"], payload["submit_queries"]) == (CF_MIRROR, CF_ORIGIN, True)
+        assert payload["results"][0]["class"] == {"name": "Benzene and substituted derivatives", "chemont_id": "CHEMONTID:0002279"}
+        assert payload["results"][0]["method"] == CF_METHOD
+        assert [f["smiles"] for f in payload["failures"]] == ["not-a-smiles"]
+        assert (payload["requests_sent"], payload["cache_hits"], payload["queries_submitted"]) == (1, 0, 0)
+
+    def test_inchikey_from_smiles_uses_rdkit(self) -> None:
+        pytest.importorskip("rdkit")
+        from funsuite_bgc_np.classyfire import inchikey_from_smiles
+
+        assert inchikey_from_smiles(ASPIRIN) == ASPIRIN_INCHIKEY
+        assert inchikey_from_smiles(CYCLIC_DIPEPTIDE) == PEPTIDE_INCHIKEY
+        with pytest.raises(ClassyFireError, match="RDKit could not parse"):
+            inchikey_from_smiles("not-a-smiles")
+
+
+class TestStep3WithClassyFire:
+    def test_classyfire_answer_fills_fields_and_provenance(self) -> None:
+        result = Step3ChemicalClassifier().classify_bgc(
+            bgc_id="BGC_CF", consensus_class="Other", smiles=ASPIRIN, classyfire=_aspirin_cf_result()
+        )
+        _assert_aspirin_chemont(result)
+        assert result.metadata["classyfire"]["source"] == CF_MIRROR
+        assert result.method == METHOD_NOT_COMPUTED  # record-level method is the rule label
+        assert result.scaffold_family is None and result.confidence is None
+        _assert_no_npclassifier(result)
+
+    def test_classyfire_answer_for_another_smiles_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="ClassyFire answer is for"):
+            Step3ChemicalClassifier().classify_bgc(
+                bgc_id="BGC_M", consensus_class="Other", smiles=CYCLIC_DIPEPTIDE, classyfire=_aspirin_cf_result()
+            )
+
+    def test_both_services_fill_their_own_fields(self) -> None:
+        result = Step3ChemicalClassifier().classify_bgc(
+            bgc_id="BGC_BOTH", consensus_class="NRPS", smiles=ASPIRIN,
+            npclassifier=_aspirin_result(), classyfire=_aspirin_cf_result(),
+        )
+        _assert_aspirin_taxonomy(result)
+        _assert_aspirin_chemont(result)
+        assert result.metadata["provenance"]["npclassifier"] == "upstream:npclassifier@2026-09-23"
+
+    def test_process_sample_looks_up_each_unique_smiles_once(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_cf"
+        structures_dir = sample_dir / "structures"
+        structures_dir.mkdir(parents=True)
+        step2_payload = {
+            "sample_id": "sample_cf",
+            "predictions": [
+                {"bgc_id": "BGC_A", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_B", "consensus_class": "T1PKS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_C", "consensus_class": "NRPS", "predicted_structure_smiles": "not-a-smiles"},
+                {"bgc_id": "BGC_D", "consensus_class": "Terpene"},
+            ],
+        }
+        (structures_dir / "step2_predictions.json").write_text(json.dumps(step2_payload))
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        client = make_cf_client(tmp_path, transport)
+
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, classyfire_client=client
+        )
+
+        by_id = {c.bgc_id: c for c in report.classifications}
+        _assert_aspirin_chemont(by_id["BGC_A"])
+        _assert_aspirin_chemont(by_id["BGC_B"])
+        _assert_no_classyfire(by_id["BGC_C"])
+        _assert_no_classyfire(by_id["BGC_D"])
+        assert transport.urls() == [MIRROR_ASPIRIN]  # aspirin once (two BGCs), nothing for the others
+        meta = report.metadata
+        assert (meta["classyfire_mirror"], meta["classyfire_endpoint"], meta["classyfire_submit_queries"]) == (CF_MIRROR, CF_ORIGIN, True)
+        assert meta["classyfire_unique_smiles"] == 2 and meta["classyfire_classified"] == 2
+        assert (meta["classyfire_requests_sent"], meta["classyfire_queries_submitted"], meta["classyfire_cache_hits"]) == (1, 0, 0)
+        assert len(meta["classyfire_warnings"]) == 1
+        assert meta["classyfire_warnings"][0]["smiles"] == "not-a-smiles"
+        assert meta["classyfire_warnings"][0]["stage"] == "classyfire"
+        assert meta["classyfire_skipped"] is False
+
+        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        rec_a = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_A")
+        assert rec_a["classyfire_kingdom"] == "Organic compounds"
+        assert rec_a["metadata"]["classyfire"]["kingdom"]["chemont_id"] == "CHEMONTID:0000000"
+        assert rec_a["metadata"]["provenance"]["classyfire"] == CF_METHOD
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert rows["BGC_A"]["classyfire_subclass"] == "Benzoic acids and derivatives"
+        assert rows["BGC_C"]["classyfire_kingdom"] == "N/A"
+        assert rows["BGC_D"]["classyfire_class"] == "N/A"
+
+    def test_process_sample_skip_classyfire_makes_no_request(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_cf_skip"
+        structures_dir = sample_dir / "structures"
+        structures_dir.mkdir(parents=True)
+        (structures_dir / "step2_predictions.json").write_text(
+            json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]})
+        )
+        transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True,
+            classyfire_client=make_cf_client(tmp_path, transport),
+        )
+        assert transport.calls == []
+        _assert_no_classyfire(report.classifications[0])
+        assert report.metadata["classyfire_skipped"] is True
+        assert report.metadata["classyfire_mirror"] is None and report.metadata["classyfire_endpoint"] is None
+        assert report.metadata["classyfire_unique_smiles"] == 1

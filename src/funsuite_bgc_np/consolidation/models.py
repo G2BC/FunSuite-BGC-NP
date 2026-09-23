@@ -228,8 +228,10 @@ class ChemicalClassification(BaseModel):
     """Step 3: per-BGC class labels (BGC-MAC, MIBiG hit, FunSuite rule) and taxonomy slots.
 
     The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by a real service
-    call; FunSuite never derives them. Until those adapters exist they are ``None`` and
-    ``metadata["provenance"]`` marks them ``not_computed``.
+    call (the NPClassifier and ClassyFire REST adapters, T38/T39); FunSuite never derives them.
+    Whenever a service was not called or gave no answer they are ``None`` and
+    ``metadata["provenance"]`` marks them ``not_computed``; a filled ClassyFire slot always has
+    its ``chemont_id`` in ``metadata["classyfire"]``.
     """
 
     model_config = ConfigDict(extra="ignore")

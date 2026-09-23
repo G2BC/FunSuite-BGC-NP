@@ -36,6 +36,10 @@ ALL_PIPELINE_TOOLS = [
     # NPClassifier (T38): GNPS2 REST service called once per unique Step 2 SMILES; a failed or
     # skipped call leaves the npclassifier_* fields null (see metadata.npclassifier_warnings).
     {"id": "npclassifier", "name": "NPClassifier (GNPS2 REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    # ClassyFire (T39): REST entity lookup by RDKit InChIKey (Fiehn HTTPS mirror, then the Wishart
+    # origin, then a query submission) once per unique Step 2 SMILES; a missing or failed answer
+    # leaves the classyfire_* fields null (see metadata.classyfire_warnings).
+    {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4: the only tool that runs is PIKAChU (molecular weight from the predicted SMILES).
     # No ADMET-AI / Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},

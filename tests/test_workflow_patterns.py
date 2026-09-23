@@ -42,6 +42,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             "bigscape",
             "cassis",
             "smips",
+            "classyfire",
             "corefinder",
             "fbgm",
             "funbgcex",
@@ -119,6 +120,52 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertNotIn("--npclassifier-endpoint", calls[1])
         self.assertNotIn("--skip-npclassifier", calls[2])
         self.assertNotIn("--npclassifier-endpoint", calls[2])
+
+    def test_classification_strategy_forwards_classyfire_config(self):
+        """The `classyfire:` config section becomes --classyfire-* flags; enabled=false skips."""
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        calls = []
+        with mock.patch("strategies.classification_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+            strat.classify(
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
+                config={"classyfire": {"mirror": "", "endpoint": "http://cf.local:3000", "submit_queries": False,
+                                       "poll_timeout_s": 120, "cache_dir": "/tmp/cfc"}},
+            )
+            strat.classify(
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
+                config={"classyfire": {"enabled": False, "endpoint": "http://cf.local:3000"}},
+            )
+            strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
+        self.assertEqual(calls[0][calls[0].index("--classyfire-mirror") + 1], "")
+        self.assertEqual(calls[0][calls[0].index("--classyfire-endpoint") + 1], "http://cf.local:3000")
+        self.assertEqual(calls[0][calls[0].index("--classyfire-poll-timeout") + 1], "120")
+        self.assertIn("--classyfire-cache-dir", calls[0])
+        self.assertIn("--classyfire-lookup-only", calls[0])
+        self.assertNotIn("--skip-classyfire", calls[0])
+        self.assertIn("--skip-classyfire", calls[1])
+        self.assertNotIn("--classyfire-endpoint", calls[1])
+        self.assertNotIn("--skip-classyfire", calls[2])
+        self.assertNotIn("--classyfire-endpoint", calls[2])
+        self.assertNotIn("--classyfire-lookup-only", calls[2])
+
+    def test_classyfire_adapter_command(self):
+        """The standalone adapter shells out to `funsuite classyfire --input ... --output ...`."""
+        adapter = ToolAdapterFactory.get_adapter("classyfire")
+        captured = {}
+        with mock.patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)):
+            out = adapter.run(
+                Path("results/s1/structures/step2_predictions.json"),
+                Path("results/s1/classyfire"),
+                config={"endpoint": "http://cf.local:3000", "max_retries": 2, "requests_per_second": 0, "submit_queries": "false"},
+            )
+        self.assertEqual(out, Path("results/s1/classyfire/classyfire_results.json"))
+        cmd = captured["cmd"]
+        self.assertEqual(cmd[:2], ["funsuite", "classyfire"])
+        self.assertEqual(cmd[cmd.index("--input") + 1], "results/s1/structures/step2_predictions.json")
+        self.assertEqual(cmd[cmd.index("--endpoint") + 1], "http://cf.local:3000")
+        self.assertEqual(cmd[cmd.index("--retries") + 1], "2")
+        self.assertEqual(cmd[cmd.index("--rate") + 1], "0")
+        self.assertIn("--lookup-only", cmd)
 
     def test_npclassifier_adapter_command(self):
         """The standalone adapter shells out to `funsuite npclassifier --input ... --output ...`."""
@@ -261,6 +308,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "bgc_mac_map.yaml": {"ml", "bgcmac"},
     "bigscape.yaml": set(),
     "cassis.yaml": set(),
+    # T39: the standalone ClassyFire adapter needs rdkit (a conda package there) and the CLI only.
+    "classyfire.yaml": set(),
     "corefinder.yaml": {"corefinder"},
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),

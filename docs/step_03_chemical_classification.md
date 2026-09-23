@@ -2,18 +2,18 @@
 
 ## 1. Overview & Architecture
 
-Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. Four sources fill the record; every other field is left `null` and declared as such in `metadata.provenance`:
+Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. Five sources fill the record; every other field is left `null` and declared as such in `metadata.provenance`:
 
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
 | `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`, upstream EvoCatalysis code run in-process) on the BGC's regional GenBank file | BGC-MAC model output, `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`; `null` (`not_computed`) with `--skip-bgc-mac` or whenever upstream produced no value, with the reason in the report's `metadata.bgc_mac_warnings` |
 | `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 MIBiG top hit; `null` when the BGC has no MIBiG hit |
 | `funsuite_rule_based_class` | `rule_based_class()`: a string rule over the Step 1 consensus class | `method: funsuite-heuristic:class-rule`; `null` (`not_computed`) outside the rule |
-| `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | none | always `null`; `metadata.provenance.classyfire = not_computed` |
+| `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | `ClassyFireClient` (`classyfire.py`, T39): RDKit InChIKey per unique Step 2 `predicted_structure_smiles`, `GET /entities/{InChIKey}.json` on the Fiehn HTTPS mirror, then on the Wishart origin, then a `POST /queries.json` that is polled; cached on disk | ClassyFire service answer, `metadata.provenance.classyfire = upstream:classyfire@<classification_version>` (`2.1`), every level with its `chemont_id` in `metadata.classyfire`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-classyfire`, when RDKit cannot parse the SMILES, when ClassyFire holds no classification for the structure, or when the service failed after bounded retries, with the reason in the report's `metadata.classyfire_warnings` |
 | `npclassifier_pathway` / `_superclass` / `_class` | `NPClassifierClient` (`npclassifier.py`, T38): one `GET /classify?smiles=` to the NPClassifier REST service per unique Step 2 `predicted_structure_smiles`, cached on disk | NPClassifier service answer, `metadata.provenance.npclassifier = upstream:npclassifier@<retrieval date>`, verbatim lists and `isglycoside` in `metadata.npclassifier`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-npclassifier`, or when the service failed after bounded retries, with the reason in the report's `metadata.npclassifier_warnings` |
 | `scaffold_family`, `confidence` | none | always `null`; `metadata.provenance.scaffold_family = not_computed` |
 
-**NPClassifier is the only external chemical-taxonomy service Step 3 calls, and it is called with the predicted SMILES, never with the consensus class.** Earlier versions filled the ClassyFire and NPClassifier fields from an if/elif table keyed on the consensus class and attached hard-coded confidence values; that output was not produced by either tool and has been removed. The ClassyFire fields remain in the schema, always `null`, until a real ClassyFire adapter exists (T39).
+**NPClassifier and ClassyFire are the only external chemical-taxonomy services Step 3 calls, and both are called with the predicted SMILES, never with the consensus class.** Earlier versions filled the ClassyFire and NPClassifier fields from an if/elif table keyed on the consensus class and attached hard-coded confidence values; that output was not produced by either tool and has been removed (T10). Since T38 and T39 every taxonomy value is a service answer, carries the service's provenance label, and is `null` otherwise.
 
 ```
    Step 2 predictions (step2_predictions.json)   or   Step 1 consolidated report
@@ -25,7 +25,8 @@ Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2
          │  • MIBiG top-hit class copied from Step 1        │
          │  • FunSuite rule-based class (consensus string)  │
          │  • NPClassifier REST call per unique SMILES      │
-         │  • ClassyFire slots: not_computed                │
+         │  • ClassyFire REST lookup per unique SMILES      │
+         │    (RDKit InChIKey; mirror → origin → query)     │
          └─────────────────────────┬────────────────────────┘
                                    │
                     ┌──────────────┴──────────────┐
@@ -70,10 +71,28 @@ Copied from `mibig_top_hit.product_class` (or `class`) of the Step 1 consolidate
 
 **Pre-flight.** `npclassifier` is a `check_tool_health` tool (`required_tools_for_step(3)` = `bgc_mac_map`, `npclassifier`). Nothing is installed locally, so the gate validates the settings only: the endpoint must be an `http(s)` URL with a host and the cache directory (or its nearest existing parent) must be writable; the network is never touched before the run. `funsuite classify` checks the `--npclassifier-*` flags actually given.
 
-### 2.4 Taxonomy slots that are not computed
-`classyfire_kingdom`, `classyfire_superclass`, `classyfire_class`, `classyfire_subclass`, `scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance`. Consumers must read them as "not run", not as "unclassified". No ClassyFire adapter exists yet (T39).
+### 2.4 ClassyFire ChemOnt taxonomy (`classyfire_kingdom` / `_superclass` / `_class` / `_subclass`)
+**ClassyFire** (Djoumbou Feunang et al., *J. Cheminform.* 2016, 8:61, [DOI: 10.1186/s13321-016-0174-y](https://doi.org/10.1186/s13321-016-0174-y)) is the Wishart lab's rule-based structural classifier over the ChemOnt ontology (*Kingdom → Superclass → Class → Subclass → … → direct parent*, every node with a `CHEMONTID:0000000` identifier). It is served at [http://classyfire.wishartlab.com](http://classyfire.wishartlab.com) (API documentation and Ruby client: [bitbucket.org/wishartlab/classyfire_api](https://bitbucket.org/wishartlab/classyfire_api)); the Fiehn lab mirrors its entity classifications over HTTPS at [https://cfb.fiehnlab.ucdavis.edu](https://cfb.fiehnlab.ucdavis.edu) ("ClassyFire Batch", a database cache of the origin's answers for InChIKeys). FunSuite only calls those services (`ClassyFireClient` in `src/funsuite_bgc_np/classyfire.py`, T39): no ChemOnt node, rule or ontology lives in this repository, so every `classyfire_*` value was returned by ClassyFire together with its `chemont_id` and `classification_version`.
 
-### 2.5 BGC-MAC Attention Ensemble Classification (`BgcMacMapRunner`)
+**Request/answer contract, verified live and against the upstream API documentation on 2026-09-23:**
+- The structure key is the standard InChIKey, computed with RDKit (`Chem.MolToInchiKey`) from the Step 2 `predicted_structure_smiles`. A SMILES RDKit cannot parse is a failure without any request (`attempts: 0`).
+- `GET {mirror}/entities/{InChIKey}.json` (default `https://cfb.fiehnlab.ucdavis.edu`) answers `200` `application/json` with the entity: `inchikey` (`"InChIKey=…"`), `smiles`, `classification_version` (`"2.1"`), `kingdom` / `superclass` / `class` / `subclass` / `direct_parent` (each `{name, description, chemont_id, url}` or `null` below the deepest assigned level), `intermediate_nodes`, `alternative_parents`, `molecular_framework`, `substituents`, `ancestors`, `description`, `predicted_chebi_terms`, `predicted_lipidmaps_terms`, `external_descriptors`. **A miss on the mirror is HTTP 200** with the body `{"_id": "<key>", "error": "Not Found", "status": 404}`, so the client inspects the body, not only the status. The mirror forwards a miss to the origin and relays the origin's errors in the same wrapper (a rate-limited origin gives HTTP `429` with `{"error": "<origin JSON>", "status": "429"}`).
+- `GET {endpoint}/entities/{InChIKey}.json` (default `http://classyfire.wishartlab.com`; the origin refuses HTTPS) returns the same entity JSON; a miss is HTTP `404` `{"status": 404, "error": "Not Found"}`.
+- When neither host holds the structure and `submit_queries` is on, `POST {endpoint}/queries.json` with the JSON body `{"label": "funsuite-bgc-np", "query_input": "<SMILES>", "query_type": "STRUCTURE"}` (the Ruby client's `submit_query`) answers JSON with the query `id`; `GET {endpoint}/queries/{id}.json` answers `{id, label, classification_status, number_of_elements, number_of_pages, invalid_entities: [...], entities: [entity + identifier]}` and is polled every `poll_interval_s` (10 s) until `classification_status` is `"Done"` or `poll_timeout_s` (600 s) has passed; the entity whose `inchikey` is the requested one is taken. The query document shape was verified live on an existing query. **The submission itself is unverified against a live acceptance:** on 2026-09-23 the origin answered HTTP `500` `{"status": 500, "error": "Internal Server Error"}` to every submission (JSON body to `/queries` and `/queries.json`; a form body gets `400`). After a submission fails without an answer or with a `5xx` / `429` after the bounded retries, the client stops submitting for the rest of the run and reports the remaining unknown structures as `not submitted`; `submit_queries: false` / `--classyfire-lookup-only` never submits. (`/queries/{id}/status.json` returns the bare word `Done`, not JSON, and is not used.)
+- Rate limit, stated by the origin's own `429` answer: *"You are allowed 12 POST requests per minute and 10 GET requests per second in order to ensure a fair usage of this shared resource."* (The API README and the Ruby client give no figure; the client sleeps 20 s between two chunk submissions.) FunSuite spaces every request at `requests_per_second` (default 1/s), keeps two submissions 5 s apart, retries a `429` with back-off like a `5xx` (1 s / 2 s / 4 s, `max_retries` attempts), identifies itself with a `User-Agent`, and looks each structure up once: every answer is cached under `cache_dir` (default `~/.funsuite/classyfire/cache`, one JSON file per InChIKey, written atomically so concurrent Snakemake jobs can share it). Misses and failures are never cached. A host that never answers (transport error on every attempt) is skipped for the rest of the run; when every host is down the remaining uncached SMILES are reported as `not attempted` (`attempts: 0`).
+
+**What the record holds.** `classyfire_kingdom`, `classyfire_superclass`, `classyfire_class` and `classyfire_subclass` are the ChemOnt label names exactly as returned (`null` below the deepest level ClassyFire assigned). `metadata.classyfire` keeps the verbatim answer: `smiles` (the one FunSuite asked about), `inchikey`, `classification_version`, `kingdom` / `superclass` / `class` / `subclass` / `direct_parent` as `{name, chemont_id}` or `null`, `intermediate_nodes` and `alternative_parents` (lists of `{name, chemont_id}`), `molecular_framework`, `substituents`, `description`, `entity_smiles` (ClassyFire's own representation), `source` (the host that answered), `via` (`"entity"` lookup or `"query"` submission), `retrieved_at`, `from_cache`, `method`. The provenance label is `upstream:classyfire@<classification_version>`, `upstream:classyfire@2.1` today. Only `predicted_structure_smiles` is looked up; cyclic-variant SMILES are not.
+
+Live example (aspirin, `CC(=O)Oc1ccccc1C(=O)O`, InChIKey `BSYNRYMUTXBXSQ-UHFFFAOYSA-N`, mirror answer of 2026-09-23): kingdom *Organic compounds* `CHEMONTID:0000000` → superclass *Benzenoids* `CHEMONTID:0002448` → class *Benzene and substituted derivatives* `CHEMONTID:0002279` → subclass *Benzoic acids and derivatives* `CHEMONTID:0000176` → direct parent *Acylsalicylic acids* `CHEMONTID:0004577`, `classification_version` `2.1`.
+
+**When the fields are `null`.** The BGC has no predicted SMILES (nothing is sent), `--skip-classyfire` was given (nothing is sent, `metadata.classyfire_skipped = true`), RDKit cannot parse the SMILES, neither host holds the structure and no query could be submitted or accepted (the usual outcome for a novel predicted structure while the origin refuses submissions), ClassyFire holds the entity without a classification, or the service failed after the bounded retries. In every case `metadata.provenance.classyfire = not_computed`; the reason is one entry `{stage: "classyfire", smiles, inchikey, message, attempts, http_status}` of the report's `metadata.classyfire_warnings`, logged at WARNING level. No value is ever derived from the consensus class or from another BGC.
+
+**Pre-flight.** `classyfire` is a `check_tool_health` tool (`required_tools_for_step(3)` = `bgc_mac_map`, `npclassifier`, `classyfire`). Nothing is installed locally: the gate verifies that `rdkit` is importable, that the configured mirror / origin are `http(s)` URLs with a host, and that the cache directory (or its nearest existing parent) is writable; the network is never touched before the run. `funsuite setup` (installation, where network access is allowed) probes both hosts once with the aspirin InChIKey and reports whether they answer; an unreachable host is reported, not treated as an installation failure. `funsuite classify` checks the `--classyfire-*` flags actually given.
+
+### 2.5 Slots that are not computed
+`scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance` (no tool produces them; neither service reports a confidence). Consumers must read them as "not run", not as a value.
+
+### 2.6 BGC-MAC Attention Ensemble Classification (`BgcMacMapRunner`)
 Integrated into Step 3 via `BgcMacMapRunner`, **BGC-MAC** (Biosynthetic Gene Cluster Multi-Attention Classifier; Lu et al., *J. Chem. Inf. Model.* 2026, 66(1): 138–151, [DOI: 10.1021/acs.jcim.5c02082](https://doi.org/10.1021/acs.jcim.5c02082); weights Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) predicts biosynthetic class probabilities across 6 classes (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`) from the regional GenBank file. Provenance label: `upstream:bgc-mac@zenodo-20688675`.
 
 **It is the upstream code that runs (T43).** The runner imports the clone `third_party/bgc_annotation` and calls its own functions; FunSuite does not featurise, tokenise or assemble the ensemble itself:
@@ -170,21 +189,33 @@ Top-level container conforming to `Step3ClassificationReport`:
     "npclassifier_cache_hits": 7,
     "npclassifier_warnings": [
       {"stage": "npclassifier", "smiles": "…", "message": "NPClassifier gave no usable answer after 3 attempt(s): HTTP 500 from NPClassifier, HTML error page (the service could not parse the SMILES or is overloaded)", "attempts": 3, "http_status": 500}
+    ],
+    "classyfire_mirror": "https://cfb.fiehnlab.ucdavis.edu",
+    "classyfire_endpoint": "http://classyfire.wishartlab.com",
+    "classyfire_submit_queries": true,
+    "classyfire_skipped": false,
+    "classyfire_unique_smiles": 11,
+    "classyfire_classified": 3,
+    "classyfire_requests_sent": 9,
+    "classyfire_queries_submitted": 0,
+    "classyfire_cache_hits": 4,
+    "classyfire_warnings": [
+      {"stage": "classyfire", "smiles": "CC([C@H](NC(=O)CNC(=O)[C@@H](N2)Cc1ccccc1)C2=O)C", "inchikey": "AJJOFNHJMBZAKN-JSGCOSHPSA-N", "message": "no ClassyFire entity for InChIKey AJJOFNHJMBZAKN-JSGCOSHPSA-N on https://cfb.fiehnlab.ucdavis.edu, http://classyfire.wishartlab.com; not submitted: query submission at http://classyfire.wishartlab.com is unavailable (ClassyFire gave no usable answer for query submission for … after 3 attempt(s): HTTP 500 from ClassyFire …)", "attempts": 0, "http_status": null}
     ]
   }
 }
 ```
 
-The `npclassifier_*` values in the example are illustrative: the real ones are whatever the service returns for that SMILES on that day. `npclassifier_unique_smiles` counts distinct SMILES sent (or that would have been sent), `npclassifier_classified` counts records that received an answer (two BGCs sharing a SMILES both count), and `npclassifier_requests_sent` + `npclassifier_cache_hits` show how many answers came from the network versus the on-disk cache.
+The `npclassifier_*` values in the example are illustrative: the real ones are whatever the service returns for that SMILES on that day. The ClassyFire outcome shown is the real one for that record's SMILES on 2026-09-23: neither host holds the cyclic dipeptide (origin `404`) and the origin refused the submission, so the four `classyfire_*` fields are `null`, `metadata.provenance.classyfire` is `not_computed`, and the reason sits in `metadata.classyfire_warnings`. A record ClassyFire does classify carries the label names in the four fields, `metadata.provenance.classyfire = "upstream:classyfire@2.1"` and, under `metadata.classyfire`, every level as `{name, chemont_id}` (see the aspirin example in §2.4). `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted` and `classyfire_cache_hits` mirror the NPClassifier counters. `npclassifier_unique_smiles` counts distinct SMILES sent (or that would have been sent), `npclassifier_classified` counts records that received an answer (two BGCs sharing a SMILES both count), and `npclassifier_requests_sent` + `npclassifier_cache_hits` show how many answers came from the network versus the on-disk cache.
 
 ### 3.2 Tabular Summary: `chemical_classification.tsv`
-Standardized 16-column tab-delimited file. Columns 3-6, 12 and 13 are `N/A` in every row until a ClassyFire adapter exists; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`.
+Standardized 16-column tab-delimited file. Columns 3-6 hold the ChemOnt label names ClassyFire returned (their `chemont_id` is in the JSON record's `metadata.classyfire`) or `N/A`; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`; columns 12 and 13 are `N/A` in every row.
 1. `bgc_id`
 2. `predicted_structure_smiles`
-3. `classyfire_kingdom` (`N/A`)
-4. `classyfire_superclass` (`N/A`)
-5. `classyfire_class` (`N/A`)
-6. `classyfire_subclass` (`N/A`)
+3. `classyfire_kingdom` (ChemOnt Kingdom name, or `N/A`)
+4. `classyfire_superclass` (idem)
+5. `classyfire_class` (idem)
+6. `classyfire_subclass` (idem)
 7. `npclassifier_pathway` (`"; "`-joined service answer, or `N/A`)
 8. `npclassifier_superclass` (idem)
 9. `npclassifier_class` (idem)
@@ -200,7 +231,7 @@ Standardized 16-column tab-delimited file. Columns 3-6, 12 and 13 are `N/A` in e
 
 ## 4. Command-Line Execution Reference
 
-**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: the upstream clone, `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` at their published byte sizes, and the packages) before any work and aborts with a `funsuite setup` instruction if anything is missing; nothing is downloaded at run time, and the runner md5-verifies each file again before loading it. Unless `--skip-npclassifier` is given, it also validates the NPClassifier settings (`npclassifier`: an `http(s)` endpoint URL and a writable cache directory; no network access, see §2.3). The web runner and the Snakemake `classify` pre-flight apply the same gate. The packages are the `ml` and `bgcmac` extras of `pyproject.toml` (`pip install -e ".[ml,bgcmac]"`; `bgcmac` = `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`, what the upstream `experiment/` package imports), which is what `workflow/envs/bgc_mac_map.yaml` installs; the NPClassifier client needs only the standard library.
+**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: the upstream clone, `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` at their published byte sizes, and the packages) before any work and aborts with a `funsuite setup` instruction if anything is missing; nothing is downloaded at run time, and the runner md5-verifies each file again before loading it. Unless `--skip-npclassifier` is given, it also validates the NPClassifier settings (`npclassifier`: an `http(s)` endpoint URL and a writable cache directory; no network access, see §2.3), and unless `--skip-classyfire` is given, the ClassyFire settings (`classyfire`: `rdkit` importable, `http(s)` mirror / origin URLs, writable cache directory; no network access, see §2.4). The web runner and the Snakemake `classify` pre-flight apply the same gate. The packages are the `ml` and `bgcmac` extras of `pyproject.toml` (`pip install -e ".[ml,bgcmac]"`; `bgcmac` = `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`, what the upstream `experiment/` package imports), which is what `workflow/envs/bgc_mac_map.yaml` installs; the NPClassifier client needs only the standard library and the ClassyFire client needs `rdkit` for the InChIKeys (`workflow/envs/classyfire.yaml` is the minimal environment of the standalone `classyfire` adapter).
 
 Step 3 is executed via the unified `funsuite` CLI entry point:
 
@@ -233,6 +264,25 @@ funsuite npclassifier --smiles "CC(=O)Oc1ccccc1C(=O)O"
 funsuite npclassifier --input results/GCA_014839625.1/structures/step2_predictions.json \
     --output results/GCA_014839625.1/npclassifier/npclassifier_results.json
 
+# Offline host: make no ClassyFire request (classyfire_* fields stay null, provenance not_computed):
+funsuite classify results/GCA_014839625.1 --skip-classyfire
+
+# ClassyFire settings (defaults: Fiehn HTTPS mirror first, Wishart origin second, query submission on a
+# miss, 30 s timeout, 3 attempts, 1 request/s, 10 s poll interval, 600 s poll timeout, cache
+# ~/.funsuite/classyfire/cache); e.g. lookup only (no submission), no mirror, and a shared cache:
+funsuite classify results/GCA_014839625.1 \
+    --classyfire-lookup-only --classyfire-mirror "" \
+    --classyfire-timeout 60 --classyfire-retries 5 --classyfire-rate 4 \
+    --classyfire-cache-dir /shared/funsuite/classyfire-cache
+
+# Standalone ClassyFire call for one SMILES (verification: aspirin -> kingdom "Organic compounds"
+# [CHEMONTID:0000000], direct parent "Acylsalicylic acids" [CHEMONTID:0004577], classification_version 2.1):
+funsuite classyfire --smiles "CC(=O)Oc1ccccc1C(=O)O"
+
+# Standalone ClassyFire over every unique SMILES of a report or a text file, lookup only:
+funsuite classyfire --input results/GCA_014839625.1/structures/step2_predictions.json \
+    --output results/GCA_014839625.1/classyfire/classyfire_results.json --lookup-only
+
 # Standalone BGC-MAC prediction on any regional GenBank file (in-process, upstream code):
 funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk
 
@@ -245,30 +295,38 @@ funsuite classify results/GCA_014839625.1/structures/step2_predictions.json \
     --output-tsv results/GCA_014839625.1/classification/chemical_classification.tsv
 ```
 
-**Snakemake.** The `step3_chemical_classification` rule forwards the `npclassifier:` section of `config/config.yaml` (`enabled`, `endpoint`, `timeout_s`, `max_retries`, `requests_per_second`, `cache_dir`) to `funsuite classify` as `--npclassifier-*` flags through `BgcMacClassificationStrategy`; `enabled: false` passes `--skip-npclassifier`. The `npclassifier` tool adapter (`workflow/scripts/adapters/npclassifier.py`, registered in `ToolAdapterFactory`) wraps the standalone `funsuite npclassifier --input … --output …` for any SMILES list. The integration config (`.tests/integration/config/config.yaml`) sets `enabled: false` so the test workflow never touches the network.
+**Snakemake.** The `step3_chemical_classification` rule forwards the `npclassifier:` section of `config/config.yaml` (`enabled`, `endpoint`, `timeout_s`, `max_retries`, `requests_per_second`, `cache_dir`) to `funsuite classify` as `--npclassifier-*` flags and the `classyfire:` section (`enabled`, `mirror`, `endpoint`, `submit_queries`, `timeout_s`, `max_retries`, `requests_per_second`, `poll_interval_s`, `poll_timeout_s`, `cache_dir`) as `--classyfire-*` flags (`submit_queries: false` → `--classyfire-lookup-only`) through `BgcMacClassificationStrategy`; `enabled: false` passes `--skip-npclassifier` / `--skip-classyfire`. The `npclassifier` and `classyfire` tool adapters (`workflow/scripts/adapters/npclassifier.py`, `classyfire.py`, registered in `ToolAdapterFactory`; `workflow/envs/classyfire.yaml` is the latter's minimal environment) wrap the standalone `funsuite npclassifier` / `funsuite classyfire --input … --output …` for any SMILES list. The integration config (`.tests/integration/config/config.yaml`) sets both `enabled: false` so the test workflow never touches the network.
 
 ### Programmatic Python API
 ```python
 from pathlib import Path
+from funsuite_bgc_np.classyfire import ClassyFireClient, ClassyFireConfig
 from funsuite_bgc_np.npclassifier import NPClassifierClient, NPClassifierConfig
 from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
 
 classifier = Step3ChemicalClassifier()
 report = classifier.process_sample(
     input_path=Path("results/GCA_014839625.1"),
-    # optional: a client with non-default settings (defaults to the public GNPS2 endpoint)
+    # optional: clients with non-default settings (defaults: the public GNPS2 endpoint; the Fiehn
+    # mirror plus the Wishart origin with query submission on)
     npclassifier_client=NPClassifierClient(
         NPClassifierConfig(endpoint="http://npclassifier.internal:6541", requests_per_second=4)
     ),
-    # skip_npclassifier=True makes no request at all
+    classyfire_client=ClassyFireClient(ClassyFireConfig(submit_queries=False)),
+    # skip_npclassifier=True / skip_classyfire=True make no request to that service at all
 )
 
 print(f"Total classified BGCs: {report.total_classified_bgcs}")
 print(f"NPClassifier: {report.metadata['npclassifier_classified']} classified, "
       f"{len(report.metadata['npclassifier_warnings'])} failed")
+print(f"ClassyFire: {report.metadata['classyfire_classified']} classified, "
+      f"{len(report.metadata['classyfire_warnings'])} unclassified/failed")
 
 # One SMILES, directly:
 answer = NPClassifierClient().classify("CC(=O)Oc1ccccc1C(=O)O")
 print(answer.pathway_results, answer.method)   # ('Shikimates and Phenylpropanoids',) upstream:npclassifier@<date>
+chemont = ClassyFireClient().classify("CC(=O)Oc1ccccc1C(=O)O")
+print(chemont.kingdom, chemont.direct_parent, chemont.method)
+# ChemOntNode(name='Organic compounds', chemont_id='CHEMONTID:0000000') ChemOntNode(name='Acylsalicylic acids', chemont_id='CHEMONTID:0004577') upstream:classyfire@2.1
 ```
 

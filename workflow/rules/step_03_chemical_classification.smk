@@ -24,5 +24,8 @@ rule step3_chemical_classification:
         # NPClassifier REST settings (T38): forwarded as `funsuite classify --npclassifier-*`;
         # `enabled: false` passes --skip-npclassifier.
         npclassifier=lambda wildcards: config.get("npclassifier", {}),
+        # ClassyFire REST settings (T39): forwarded as `funsuite classify --classyfire-*`;
+        # `enabled: false` passes --skip-classyfire.
+        classyfire=lambda wildcards: config.get("classyfire", {}),
     script:
         "../scripts/run_chemical_classification.py"

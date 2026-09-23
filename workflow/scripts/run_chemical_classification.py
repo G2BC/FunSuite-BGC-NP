@@ -33,6 +33,7 @@ def main_snakemake(smk: object) -> None:
 
     method = _param(params, "method", "bgc_mac")
     npclassifier_cfg = _param(params, "npclassifier", {}) or {}
+    classyfire_cfg = _param(params, "classyfire", {}) or {}
 
     strategy = StrategyFactory.get_classification_strategy(method)
     logger.info(f"Executing Step 3 Chemical Classification with strategy: {strategy.name}")
@@ -40,7 +41,7 @@ def main_snakemake(smk: object) -> None:
         structures_json=structures_json,
         output_json=output_json,
         output_tsv=output_tsv,
-        config={"npclassifier": dict(npclassifier_cfg)},
+        config={"npclassifier": dict(npclassifier_cfg), "classyfire": dict(classyfire_cfg)},
         log_file=log_file,
     )
 
@@ -67,6 +68,21 @@ def main_cli() -> None:
         default=None,
         help="On-disk cache of NPClassifier answers (default ~/.funsuite/npclassifier/cache).",
     )
+    parser.add_argument(
+        "--skip-classyfire",
+        action="store_true",
+        help="Make no ClassyFire request (classyfire_* fields stay null).",
+    )
+    parser.add_argument(
+        "--classyfire-endpoint",
+        default=None,
+        help="ClassyFire origin URL (default http://classyfire.wishartlab.com).",
+    )
+    parser.add_argument(
+        "--classyfire-cache-dir",
+        default=None,
+        help="On-disk cache of ClassyFire answers (default ~/.funsuite/classyfire/cache).",
+    )
     args = parser.parse_args()
 
     npclassifier_cfg: dict[str, object] = {"enabled": not args.skip_npclassifier}
@@ -75,12 +91,18 @@ def main_cli() -> None:
     if args.npclassifier_cache_dir:
         npclassifier_cfg["cache_dir"] = args.npclassifier_cache_dir
 
+    classyfire_cfg: dict[str, object] = {"enabled": not args.skip_classyfire}
+    if args.classyfire_endpoint:
+        classyfire_cfg["endpoint"] = args.classyfire_endpoint
+    if args.classyfire_cache_dir:
+        classyfire_cfg["cache_dir"] = args.classyfire_cache_dir
+
     strategy = StrategyFactory.get_classification_strategy(args.method)
     strategy.classify(
         structures_json=args.structures_json,
         output_json=args.output,
         output_tsv=args.output_tsv,
-        config={"npclassifier": npclassifier_cfg},
+        config={"npclassifier": npclassifier_cfg, "classyfire": classyfire_cfg},
         log_file=args.log,
     )
 

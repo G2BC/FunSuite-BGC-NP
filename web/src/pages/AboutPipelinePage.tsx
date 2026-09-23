@@ -228,10 +228,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'ClassyFire',
       step: 'Step 3',
       category: 'Chemical Classification',
-      methodology: 'ChemOnt Rule-Based Chemical Ontology',
-      role: 'Would assign the ChemOnt hierarchy (Kingdom, Superclass, Class, Subclass) from predicted SMILES.',
-      status: 'not integrated',
-      statusNote: 'No ClassyFire call is made; the classyfire_* fields are null (not_computed) until the REST adapter lands (T39).',
+      methodology: 'ChemOnt Rule-Based Chemical Ontology (ClassyFire REST service)',
+      role: 'Assigns the ChemOnt hierarchy (Kingdom, Superclass, Class, Subclass, each with its chemont_id) to each predicted SMILES: RDKit InChIKey, entity lookup on the Fiehn HTTPS mirror then the Wishart origin, query submission on a miss; method upstream:classyfire@2.1.',
+      status: 'wrapped',
+      statusNote: 'The public ClassyFire services answer; nothing is computed locally. A BGC without SMILES, a skipped run, or a structure ClassyFire does not hold or cannot classify leaves the classyfire_* fields null (not_computed) with the reason recorded in the report. Query submission follows the published API but is unverified live: the origin answered HTTP 500 to every submission on 2026-09-23.',
       citation: 'Djoumbou Feunang et al. (2016) J. Cheminform.',
       doi: '10.1186/s13321-016-0174-y',
     },
@@ -374,7 +374,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Directly from BGC sequences: <strong className="text-purple-700 dark:text-purple-300">BGC-MAC</strong> uses a 9-model multi-attention ensemble to evaluate 6 primary biosynthetic classes. The MIBiG-hit class is copied from the Step 1 top hit and a FunSuite string rule adds a coarse class label.
               </p>
               <p>
-                <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class through the GNPS2 REST service (one call per unique SMILES, cached on disk; <code className="font-mono">upstream:npclassifier@&lt;date&gt;</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> is not integrated: its fields are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>) until its REST adapter exists.
+                <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class through the GNPS2 REST service (one call per unique SMILES, cached on disk; <code className="font-mono">upstream:npclassifier@&lt;date&gt;</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> classifies the same SMILES into the ChemOnt kingdom, superclass, class and subclass through its REST service (RDKit InChIKey lookup on the Fiehn mirror, then the Wishart origin; <code className="font-mono">upstream:classyfire@2.1</code>), each label with its <code className="font-mono">chemont_id</code>; a structure it does not hold leaves the fields <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>).
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-purple-700 dark:text-purple-400 font-semibold">

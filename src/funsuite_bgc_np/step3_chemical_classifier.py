@@ -23,8 +23,19 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   service failed (bounded retries); every failure is one entry of the report's
   ``metadata.npclassifier_warnings`` and is logged at WARNING level. Never derived from the
   consensus class.
-* ``classyfire_*``, ``scaffold_family`` and ``confidence``: always ``None`` and declared
-  ``not_computed`` in ``metadata.provenance``; no ClassyFire adapter exists yet.
+* ``classyfire_kingdom`` / ``_superclass`` / ``_class`` / ``_subclass``: the ChemOnt labels
+  the ClassyFire REST service (Djoumbou Feunang et al. 2016; ``ClassyFireClient`` in
+  ``classyfire.py``) holds for the RDKit InChIKey of the Step 2 ``predicted_structure_smiles``
+  (lookup on the Fiehn HTTPS mirror, then on the Wishart origin, then a query submission that
+  is polled), one lookup per unique SMILES, cached on disk. Provenance
+  ``method: upstream:classyfire@<classification_version>`` in ``metadata.provenance.classyfire``
+  and the verbatim answer with every ``chemont_id`` in ``metadata.classyfire``. ``None`` and
+  ``not_computed`` when the BGC has no SMILES, with ``--skip-classyfire``, or when ClassyFire
+  holds no classification for the structure or failed (bounded retries); every miss is one
+  entry of the report's ``metadata.classyfire_warnings`` and is logged at WARNING level. Never
+  derived from the consensus class.
+* ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
+  ``metadata.provenance``; no tool produces them.
 """
 
 from __future__ import annotations
@@ -37,6 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from .bgc_mac_map import METHOD_BGC_MAC
+from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
@@ -94,7 +106,7 @@ def rule_based_class(consensus_class: str | None) -> str | None:
 
 
 class Step3ChemicalClassifier:
-    """Step 3 orchestrator: BGC-MAC class prediction plus MIBiG-hit and rule-based class labels."""
+    """Step 3 orchestrator: BGC-MAC, NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels."""
 
     def __init__(self, logger_instance: logging.Logger | None = None) -> None:
         self.logger = logger_instance or logger
@@ -112,14 +124,16 @@ class Step3ChemicalClassifier:
         bgc_mac_probabilities: dict[str, float] | None = None,
         bgc_mac_method: str | None = None,
         npclassifier: NPClassifierResult | None = None,
+        classyfire: ClassyFireResult | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
-        Four sources fill the record: the BGC-MAC prediction passed in by the caller, the
+        Five sources fill the record: the BGC-MAC prediction passed in by the caller, the
         chemical class of the Step 1 MIBiG top hit, ``funsuite_rule_based_class`` from
-        ``rule_based_class``, and the NPClassifier answer for ``smiles`` (``npclassifier``,
-        obtained by the caller from ``NPClassifierClient``; ``None`` when there is no SMILES,
-        the service was skipped or it failed). The ClassyFire fields, ``scaffold_family`` and
+        ``rule_based_class``, the NPClassifier answer for ``smiles`` (``npclassifier``,
+        obtained by the caller from ``NPClassifierClient``) and the ClassyFire answer for the
+        same SMILES (``classyfire``, from ``ClassyFireClient``); each service answer is ``None``
+        when there is no SMILES, the service was skipped or it failed. ``scaffold_family`` and
         ``confidence`` stay ``None`` and ``not_computed`` in ``metadata["provenance"]``.
         ``bgc_mac_method`` is the provenance label of the BGC-MAC values
         (``upstream:bgc-mac@zenodo-<record>``); it defaults to that label when a prediction
@@ -149,6 +163,13 @@ class Step3ChemicalClassifier:
                 f"record's SMILES {smiles!r}"
             )
         np_method = npclassifier.method if npclassifier is not None else METHOD_NOT_COMPUTED
+        cf_mismatch = classyfire is not None and classyfire.smiles != (smiles or "").strip()
+        if cf_mismatch:
+            raise ValueError(
+                f"{bgc_id}: ClassyFire answer is for {classyfire.smiles!r}, not for the "
+                f"record's SMILES {smiles!r}"
+            )
+        cf_method = classyfire.method if classyfire is not None else METHOD_NOT_COMPUTED
 
         meta: dict[str, Any] = {
             "source": "Step3ChemicalClassifier",
@@ -156,7 +177,7 @@ class Step3ChemicalClassifier:
             "monomer_count": len(monomers),
             "monomers": monomers,
             "provenance": {
-                "classyfire": METHOD_NOT_COMPUTED,
+                "classyfire": cf_method,
                 "npclassifier": np_method,
                 "scaffold_family": METHOD_NOT_COMPUTED,
                 "funsuite_rule_based_class": rule_method,
@@ -173,15 +194,19 @@ class Step3ChemicalClassifier:
         if npclassifier is not None:
             # Verbatim service answer: the schema fields below are its "; "-joined scalar form.
             meta["npclassifier"] = npclassifier.to_dict()
+        if classyfire is not None:
+            # Verbatim service answer: every level with its chemont_id, classification_version,
+            # the host that answered and whether it came from the cache.
+            meta["classyfire"] = classyfire.to_dict()
 
         return ChemicalClassification(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
-            # ClassyFire is not wired: these stay None (not_computed) by design.
-            classyfire_kingdom=None,
-            classyfire_superclass=None,
-            classyfire_class=None,
-            classyfire_subclass=None,
+            # ChemOnt labels exactly as ClassyFire returned them (ids in metadata.classyfire).
+            classyfire_kingdom=classyfire.label("kingdom") if classyfire else None,
+            classyfire_superclass=classyfire.label("superclass") if classyfire else None,
+            classyfire_class=classyfire.label("class") if classyfire else None,
+            classyfire_subclass=classyfire.label("subclass") if classyfire else None,
             npclassifier_pathway=(
                 NPClassifierResult.join(npclassifier.pathway_results) if npclassifier else None
             ),
@@ -332,13 +357,17 @@ class Step3ChemicalClassifier:
         skip_bgc_mac: bool = False,
         skip_npclassifier: bool = False,
         npclassifier_client: NPClassifierClient | None = None,
+        skip_classyfire: bool = False,
+        classyfire_client: ClassyFireClient | None = None,
     ) -> Step3ClassificationReport:
         """Process a sample results directory or JSON file through Step 3 Chemical Classification.
 
         ``npclassifier_client`` defaults to a client on the public GNPS2 endpoint
-        (``NPClassifierConfig()``); pass one built from ``config/config.yaml`` or the CLI flags
-        to change the endpoint, timeout, retries, request rate or cache directory.
-        ``skip_npclassifier`` makes no request at all (offline hosts).
+        (``NPClassifierConfig()``) and ``classyfire_client`` to one on the Fiehn mirror plus
+        the Wishart origin (``ClassyFireConfig()``); pass clients built from
+        ``config/config.yaml`` or the CLI flags to change hosts, timeouts, retries, request
+        rate or cache directories. ``skip_npclassifier`` / ``skip_classyfire`` make no request
+        to that service at all (offline hosts).
         """
         log = setup_logger(log_file)
         in_p = Path(input_path).expanduser().resolve()
@@ -422,6 +451,30 @@ class Step3ChemicalClassifier:
                 len(np_results), len(np_warnings), np_client.requests_sent, np_client.cache_hits,
             )
 
+        # ClassyFire (T39): RDKit InChIKey per unique SMILES, entity lookup on the mirror then the
+        # origin, query submission on a miss; cached on disk. A missing or failed answer leaves the
+        # classyfire_* fields None with the reason recorded, never hidden.
+        cf_results: dict[str, ClassyFireResult] = {}
+        cf_warnings: list[dict[str, Any]] = []
+        cf_client: ClassyFireClient | None = None
+        if skip_classyfire:
+            log.info("ClassyFire skipped (--skip-classyfire); classyfire_* fields stay null")
+        elif not unique_smiles:
+            log.info("ClassyFire not called: no predicted SMILES in %s", source_json.name)
+        else:
+            cf_client = classyfire_client or ClassyFireClient(ClassyFireConfig())
+            log.info(
+                "ClassyFire: looking up %d unique SMILES on %s (query submission %s, cache %s)",
+                len(unique_smiles), ", ".join(cf_client.config.hosts()),
+                "on" if cf_client.config.submit_queries else "off", cf_client.config.cache_dir,
+            )
+            cf_results, cf_warnings = cf_client.classify_many(unique_smiles)
+            log.info(
+                "ClassyFire: %d classified, %d failed, %d request(s) sent, %d quer(y/ies) submitted, %d cache hit(s)",
+                len(cf_results), len(cf_warnings), cf_client.requests_sent,
+                cf_client.queries_submitted, cf_client.cache_hits,
+            )
+
         classifications: list[ChemicalClassification] = []
         for rec in records:
             mac_pred, mac_probs, mac_method = self._run_bgc_mac(
@@ -441,11 +494,13 @@ class Step3ChemicalClassifier:
                     bgc_mac_probabilities=mac_probs,
                     bgc_mac_method=mac_method,
                     npclassifier=np_results.get(smiles.strip()) if smiles else None,
+                    classyfire=cf_results.get(smiles.strip()) if smiles else None,
                 )
             )
 
         smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
+        cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
 
         report = Step3ClassificationReport(
             sample_id=sample_id,
@@ -467,6 +522,16 @@ class Step3ChemicalClassifier:
                 "npclassifier_requests_sent": np_client.requests_sent if np_client else 0,
                 "npclassifier_cache_hits": np_client.cache_hits if np_client else 0,
                 "npclassifier_warnings": np_warnings,
+                "classyfire_mirror": (cf_client.config.mirror or None) if cf_client else None,
+                "classyfire_endpoint": (cf_client.config.endpoint or None) if cf_client else None,
+                "classyfire_submit_queries": cf_client.config.submit_queries if cf_client else None,
+                "classyfire_skipped": skip_classyfire,
+                "classyfire_unique_smiles": len(unique_smiles),
+                "classyfire_classified": cf_classified,
+                "classyfire_requests_sent": cf_client.requests_sent if cf_client else 0,
+                "classyfire_queries_submitted": cf_client.queries_submitted if cf_client else 0,
+                "classyfire_cache_hits": cf_client.cache_hits if cf_client else 0,
+                "classyfire_warnings": cf_warnings,
             },
         )
 
@@ -485,10 +550,11 @@ class Step3ChemicalClassifier:
     def export_tsv(classifications: list[ChemicalClassification], tsv_path: Path) -> Path:
         """Export chemical classifications into a standardized TSV table.
 
-        The ``classyfire_*`` columns are kept for a stable layout but are ``N/A`` until that
-        service is wired; the ``npclassifier_*`` columns hold the "; "-joined service answer
-        or ``N/A``; ``method`` carries the provenance of the rule-based class (per-source
-        provenance is in the JSON record's ``metadata.provenance``).
+        The ``classyfire_*`` columns hold the ChemOnt label names ClassyFire returned (their
+        ``chemont_id`` is in the JSON record's ``metadata.classyfire``) or ``N/A``; the
+        ``npclassifier_*`` columns hold the "; "-joined service answer or ``N/A``; ``method``
+        carries the provenance of the rule-based class (per-source provenance is in the JSON
+        record's ``metadata.provenance``).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [

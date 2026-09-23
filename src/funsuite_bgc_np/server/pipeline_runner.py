@@ -279,6 +279,37 @@ def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict
         )
 
 
+def _report_classyfire_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
+    """Tool card of the ClassyFire REST lookups from the Step 3 report metadata (T39).
+
+    ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
+    SMILES failed or was unclassified, otherwise ``completed`` with the misses shown.
+    """
+    unique = int(meta.get("classyfire_unique_smiles", 0) or 0)
+    classified = int(meta.get("classyfire_classified", 0) or 0)
+    failed = len(meta.get("classyfire_warnings", []) or [])
+    hosts = ", ".join(h for h in (meta.get("classyfire_mirror"), meta.get("classyfire_endpoint")) if h)
+    if meta.get("classyfire_skipped"):
+        job_manager.update_tool_status(job_id, "classyfire", "bypassed", "ClassyFire skipped")
+    elif unique == 0:
+        job_manager.update_tool_status(
+            job_id, "classyfire", "bypassed", "No predicted SMILES to classify"
+        )
+    elif classified == 0 and failed:
+        job_manager.update_tool_status(
+            job_id, "classyfire", "failed", f"All {failed} SMILES unclassified or failed at {hosts}"
+        )
+    else:
+        job_manager.update_tool_status(
+            job_id,
+            "classyfire",
+            "completed",
+            f"{classified} BGC(s) classified, {failed} SMILES unclassified/failed, "
+            f"{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, "
+            f"{meta.get('classyfire_cache_hits', 0)} cache hit(s)",
+        )
+
+
 def _preflight(
     job_manager: JobManager,
     job_id: str,
@@ -519,9 +550,11 @@ def run_pipeline_worker(
 
         job_manager.update_tool_status(job_id, "bgcmac", "running")
         job_manager.update_tool_status(job_id, "npclassifier", "running")
+        job_manager.update_tool_status(job_id, "classyfire", "running")
 
-        # NPClassifier runs on the public GNPS2 endpoint with the package defaults
-        # (NPClassifierConfig); the web runner exposes no endpoint/cache options yet.
+        # NPClassifier runs on the public GNPS2 endpoint and ClassyFire on the Fiehn mirror plus
+        # the Wishart origin with the package defaults (NPClassifierConfig / ClassyFireConfig);
+        # the web runner exposes no endpoint/cache options yet.
         classifier3 = Step3ChemicalClassifier()
         report3 = classifier3.process_sample(
             input_path=consolidated_json,
@@ -532,6 +565,7 @@ def run_pipeline_worker(
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
         job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
         _report_npclassifier_status(job_manager, job_id, report3.metadata)
+        _report_classyfire_status(job_manager, job_id, report3.metadata)
 
         reporter.complete_step(3)
 
