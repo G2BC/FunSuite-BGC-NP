@@ -1,0 +1,32 @@
+$ perl third_party/smips/smips.pl proteins.fasta.tsv
+NRPS, PKS, and DMATS genes:
+DMATS 1
+NRPS-PKS hybrid 1
+NRPS- and PKS-like genes:
+PKS-like 1
+PKS-like* 1
+Single domains (genes where only AT, C, or KS are reported):
+C-only 1
+KS-only 1
+trans-AT 1
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 516.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 524.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 526.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 545.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 733.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 754.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 831.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 832.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 833.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 834.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 835.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 837.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 838.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 839.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 840.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 841.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 842.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 844.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 846.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.
+keys on reference is experimental at /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl line 871.

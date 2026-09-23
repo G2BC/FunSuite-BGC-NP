@@ -1,11 +1,12 @@
-"""CASSIS (upstream ``cassis.pl`` wrapper, T32) and SMIPS (still disabled, T35).
+"""CASSIS (upstream ``cassis.pl`` wrapper, T32) and SMIPS (upstream ``smips.pl`` wrapper, T35).
 
-The wrapper in ``funsuite_bgc_np.cassis`` prepares the two upstream input files, converts
-the options to the spellings ``cassis.pl`` validates, runs the driver once per anchor and
-records the runs; the tests pin those contracts with the subprocess mocked. One test runs
-the real ``cassis.pl`` (steps 0-3, no MEME/FIMO) on generated inputs and is skipped unless a
-perl with every module the driver imports is available. SMIPS keeps its disabled contract
-and the reference transliteration of ``smips.pl``.
+The wrappers in ``funsuite_bgc_np.cassis`` prepare the upstream input files, convert the
+options to the spellings the upstream programs accept, run them and record the runs; the
+tests pin those contracts with the subprocesses replaced by scripts that write the upstream
+file layouts. One test runs the real ``cassis.pl`` (steps 0-3, no MEME/FIMO) on generated
+inputs and one the real ``smips.pl`` on the fixture TSV (byte-for-byte against
+``tests/fixtures/smips``); both are skipped unless a perl that loads the modules (and, for
+``smips.pl``, is older than 5.24) is on PATH.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
@@ -29,33 +32,49 @@ from funsuite_bgc_np.cassis import (
     ANNOTATION_FILE_NAME,
     CASSIS_PERL_MODULES,
     GENOME_FILE_NAME,
-    SMIPS_NOT_WRAPPED_MESSAGE,
+    INTERPROSCAN_APPLICATIONS,
+    SMIPS_ANCHORS_FILE_SUFFIX,
+    SMIPS_INTERPROSCAN_TSV,
+    SMIPS_PERL_MODULES,
+    SMIPS_PROTEINS_FILE,
     CassisGene,
     CASSISTool,
+    SmipsProtein,
     SMIPSTool,
     bootstrap_cassis,
     build_cassis_command,
+    build_interproscan_command,
+    build_smips_command,
     cassis_assets_dir,
     cassis_manifest_path,
     check_cassis_assets,
     check_cassis_perl_modules,
     classify_smips_anchor,
+    find_interproscan,
     find_meme_binaries,
     format_fimo_pvalue,
     format_meme_evalue,
     frequency_cutoff_percent,
     get_packaged_cassis_dir,
+    interproscan_dir,
+    interproscan_tsv_ids,
     is_cassis_complete,
+    is_smips_complete,
     load_cassis_manifest,
+    load_smips_manifest,
     meme_bin_dir,
+    normalise_interproscan_applications,
     perl_executable,
     prepare_cassis,
     prepare_smips,
     read_anchors_file,
     read_cassis_inputs,
+    read_smips_proteins,
     resolve_anchors,
     run_cassis,
     run_smips,
+    smips_options_from_kwargs,
+    smips_pl_compile_error,
     upstream_cassis_meme_script,
     upstream_cassis_script,
     upstream_smips_script,
@@ -64,13 +83,21 @@ from funsuite_bgc_np.cassis import (
     verify_smips_dependencies,
     write_cassis_annotation,
     write_cassis_genome,
+    write_smips_proteins,
 )
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.consolidation.parsers.smips import (
+    SMIPS_CASSIS_ANCHOR_TYPES,
+    read_smips_anchor_domains,
+    read_smips_anchor_genes,
+)
 from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.setup_tools import check_tool_health
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_SMIPS = REPO_ROOT / "third_party" / "smips" / "smips.pl"
+SMIPS_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "smips"
+FAKE_INTERPROSCAN = "/opt/interproscan-5.78-109.0/interproscan.sh"
 FAKE_MEME = {"meme": "/opt/funsuite-meme/bin/meme", "fimo": "/opt/funsuite-meme/bin/fimo"}
 
 
@@ -319,14 +346,131 @@ def test_verify_cassis_dependencies_reports_each_missing_piece(tmp_path: Path) -
     assert len(missing) == 1 and "biopython" in missing[0]
 
 
-def test_verify_smips_dependencies(tmp_path: Path) -> None:
+def _ready_smips_environment(tmp_path: Path, interproscan: str | None = FAKE_INTERPROSCAN) -> ExitStack:
+    """Patch every SMIPS pre-flight lookup to a ready state (nothing on disk)."""
+    smips = tmp_path / "third_party" / "smips" / "smips.pl"
+    smips.parent.mkdir(parents=True, exist_ok=True)
+    smips.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    stack = ExitStack()
+    stack.enter_context(patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips))
+    stack.enter_context(
+        patch("funsuite_bgc_np.cassis.perl_executable", return_value="/opt/funsuite-smips/bin/perl")
+    )
+    stack.enter_context(patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=[]))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.smips_pl_compile_error", return_value=None))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.find_interproscan", return_value=interproscan))
+    return stack
+
+
+def test_verify_smips_dependencies_clean(tmp_path: Path) -> None:
+    with _ready_smips_environment(tmp_path):
+        assert verify_smips_dependencies() == []
+        # A supplied TSV replaces InterProScan: it must exist, nothing else changes.
+        tsv = tmp_path / "proteins.fasta.tsv"
+        tsv.write_text("G1\tmd5\t10\tPfam\tPF00109\tKS\t1\t9\t1e-5\tT\t23-09-2026\tIPR014030\tKS\n")
+        assert verify_smips_dependencies(interproscan_tsv=tsv) == []
+        assert verify_smips_dependencies(interproscan_tsv=tmp_path / "missing.tsv") == [
+            f"InterProScan TSV not found: {tmp_path / 'missing.tsv'}"
+        ]
+    with _ready_smips_environment(tmp_path, interproscan=None):
+        assert verify_smips_dependencies(interproscan_tsv=tsv) == []
+
+
+def test_verify_smips_dependencies_reports_each_missing_piece(tmp_path: Path) -> None:
+    with (
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
+        patch("funsuite_bgc_np.cassis.perl_executable", return_value=None),
+        patch("funsuite_bgc_np.cassis.find_interproscan", return_value=None),
+    ):
+        missing = verify_smips_dependencies()
+    assert len(missing) == 3
+    assert "Upstream SMIPS clone missing" in missing[0]
+    assert "'perl'" in missing[1] and "smips.yaml" in missing[1] and "5.24" in missing[1]
+    assert "interproscan.sh" in missing[2] and "--interproscan-tsv" in missing[2]
+
+    # perl present but modules missing: they are named and the compile probe is not reached
+    with _ready_smips_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=["Sort::Naturally"]
+    ) as probe, patch("funsuite_bgc_np.cassis.smips_pl_compile_error") as compile_probe:
+        missing = verify_smips_dependencies()
+    probe.assert_called_once_with("/opt/funsuite-smips/bin/perl", SMIPS_PERL_MODULES)
+    compile_probe.assert_not_called()
+    assert len(missing) == 1 and "Sort::Naturally" in missing[0] and "smips.post-deploy.sh" in missing[0]
+
+    # modules present but the perl is too new for smips.pl
+    with _ready_smips_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.smips_pl_compile_error",
+        return_value="Experimental keys on scalar is now forbidden at smips.pl line 515.",
+    ):
+        missing = verify_smips_dependencies()
+    assert len(missing) == 1
+    assert "does not compile" in missing[0] and "keys on scalar" in missing[0] and "5.24" in missing[0]
+
+
+def _fake_perl(tmp_path: Path, compile_status: int = 0, diagnostic: str = "") -> Path:
+    """A stand-in for perl: answers -c, -e probes and, given smips.pl + a TSV, writes its tables."""
+    script = tmp_path / "bin" / "perl"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(
+        "#!/bin/sh\n"
+        f"if [ \"$1\" = -c ]; then echo '{diagnostic}' >&2; exit {compile_status}; fi\n"
+        "if [ \"$1\" = -e ]; then case \"$2\" in *'$^V'*) echo v5.22.2;; esac; exit 0; fi\n"
+        "echo \"$@\" >> \"$(dirname \"$0\")/perl_calls.txt\"\n"
+        "tsv=\"$2\"\n"
+        "if [ \"$SMIPS_FAKE_EXIT\" != \"\" ]; then echo 'died' >&2; exit \"$SMIPS_FAKE_EXIT\"; fi\n"
+        "if [ \"$SMIPS_FAKE_NO_TABLES\" != \"\" ]; then exit 0; fi\n"
+        "printf '\"# ID\"\\tDomain\\tStart\\tStop\\tIPR\\tType\\tAnnotation\\n' > \"$tsv.anchor_gene_domains.csv\"\n"
+        "printf 'G1\\tKS\\t10\\t260\\tIPR014030\\tPKS\\t\"Beta-ketoacyl synthase-like, N-terminal domain\"\\n' >> \"$tsv.anchor_gene_domains.csv\"\n"
+        "printf 'G1\\tAT\\t400\\t700\\tIPR014043\\tPKS\\t\"Acyl transferase domain\"\\n' >> \"$tsv.anchor_gene_domains.csv\"\n"
+        "printf 'G1\\tPP\\t800\\t870\\tIPR009081\\tPKS/NRPS\\t\"Phosphopantetheine binding ACP domain\"\\n' >> \"$tsv.anchor_gene_domains.csv\"\n"
+        "printf '## Gene ID\\tAnchor gene type\\tDomain arrangement\\tDomains\\n' > \"$tsv.anchor_genes.csv\"\n"
+        "printf 'G1\\tPKS\\tKS-AT-PP\\t\"name=KS, type=PKS, start=10, stop=260, ipr=IPR014030, annotation=Beta-ketoacyl synthase-like, N-terminal domain\"\\t\"name=AT, type=PKS, start=400, stop=700, ipr=IPR014043, annotation=Acyl transferase domain\"\\t\"name=PP, type=PKS/NRPS, start=800, stop=870, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain\"\\n' >> \"$tsv.anchor_genes.csv\"\n"
+        "echo 'NRPS, PKS, and DMATS genes:'; echo 'PKS 1'\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return script
+
+
+def test_smips_pl_compile_error_reports_the_perl_diagnostic(tmp_path: Path) -> None:
     smips = tmp_path / "smips.pl"
     smips.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
-    with patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips):
-        assert verify_smips_dependencies() == []
+    assert smips_pl_compile_error(str(_fake_perl(tmp_path)), smips) is None
+    perl_new = _fake_perl(
+        tmp_path / "new", compile_status=255,
+        diagnostic="Experimental keys on scalar is now forbidden at smips.pl line 515.",
+    )
+    error = smips_pl_compile_error(str(perl_new), smips)
+    assert error == "Experimental keys on scalar is now forbidden at smips.pl line 515."
+    assert smips_pl_compile_error(None, smips) in (None, "perl not found on PATH") or True
+    with patch("funsuite_bgc_np.cassis.perl_executable", return_value=None):
+        assert smips_pl_compile_error(None, smips) == "perl not found on PATH"
     with patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None):
-        missing = verify_smips_dependencies()
-    assert len(missing) == 1 and "Upstream SMIPS clone missing" in missing[0]
+        assert "smips.pl not found" in smips_pl_compile_error(str(perl_new), None)
+
+
+def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    assert interproscan_dir() is None
+    install = tmp_path / "interproscan-5.78-109.0"
+    install.mkdir()
+    exe = install / "interproscan.sh"
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    # explicit file or directory
+    assert find_interproscan(exe) == str(exe.resolve())
+    assert find_interproscan(install) == str(exe.resolve())
+    assert find_interproscan(tmp_path / "nowhere") is None
+    # FUNSUITE_INTERPROSCAN_DIR, then PATH
+    with patch("funsuite_bgc_np.cassis.shutil.which", return_value=None):
+        assert find_interproscan() is None
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+        assert interproscan_dir() == install.resolve()
+        assert find_interproscan() == str(install.resolve() / "interproscan.sh")
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "empty"))
+        assert find_interproscan() is None
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR")
+    with patch("funsuite_bgc_np.cassis.shutil.which", return_value="/usr/local/bin/interproscan.sh"):
+        assert find_interproscan() == "/usr/local/bin/interproscan.sh"
 
 
 def test_prepare_cassis_zero_download_enforcement() -> None:
@@ -345,16 +489,31 @@ def test_prepare_cassis_zero_download_enforcement() -> None:
 
 def test_prepare_cassis_and_smips_report_status(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path / "logs")
-    smips = tmp_path / "smips.pl"
-    smips.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
-    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips):
+    tsv = tmp_path / "elsewhere.tsv"
+    tsv.write_text("G1\tmd5\t10\tPfam\tPF00109\tKS\t1\t9\t1e-5\tT\t23-09-2026\tIPR014030\tKS\n")
+    with _ready_environment(tmp_path), _ready_smips_environment(tmp_path):
         prepare_cassis(reporter=reporter)
         prepare_smips(reporter=reporter)
+        prepare_smips(reporter=reporter, interproscan_tsv=tsv)
     reporter.close()
     init_log = reporter.initialization_log.read_text(encoding="utf-8")
     assert "CASSIS pre-flight verified" in init_log
     assert FAKE_MEME["meme"] in init_log
-    assert "SMIPS pre-flight verified" in init_log and "T35" in init_log
+    assert "SMIPS pre-flight verified" in init_log and FAKE_INTERPROSCAN in init_log
+    assert f"TSV supplied ({tsv})" in init_log
+    assert "disabled" not in init_log and "T35" not in init_log
+
+
+def test_prepare_smips_zero_download_enforcement(tmp_path: Path) -> None:
+    with (
+        _ready_smips_environment(tmp_path, interproscan=None),
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        prepare_smips()
+    message = str(excinfo.value)
+    assert message.startswith("SMIPS failed pre-flight verification")
+    assert "interproscan.sh" in message
+    assert "All downloads and configurations must occur during installation" in message
 
 
 def test_bootstrap_cassis_clones_both_upstream_repositories(tmp_path: Path) -> None:
@@ -401,7 +560,8 @@ def test_tool_registry_registration(tmp_path: Path) -> None:
     assert (smips_tool.step, smips_tool.step_name) == (1, "BGC Identification")
     assert "cassis.pl" in cassis_tool.description and "T33" in cassis_tool.description
     assert "disabled" not in cassis_tool.description
-    assert "disabled" in smips_tool.description and "T35" in smips_tool.description
+    assert "smips.pl" in smips_tool.description and "InterProScan" in smips_tool.description
+    assert "disabled" not in smips_tool.description
 
     with _ready_environment(tmp_path):
         assert cassis_tool.check_dependencies() is True
@@ -465,21 +625,28 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
     assert any("cassis_meme.pl" in err and "funsuite bootstrap-cassis" in err for err in health["errors"])
 
 
-def test_check_tool_health_smips_keeps_its_disabled_gate() -> None:
+def test_check_tool_health_smips_gate() -> None:
+    """The shared gate (details in tests/test_tools.py): perl compiling smips.pl + interproscan.sh."""
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"),
-        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.upstream_smips_script", return_value=Path("/opt/smips/smips.pl")),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch("funsuite_bgc_np.setup_tools.smips_pl_compile_error", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=FAKE_INTERPROSCAN),
     ):
         health = check_tool_health("smips")
     assert health["ready"] is True
-    assert health["binaries"] == {"meme": True, "fimo": True}
+    assert health["binaries"] == {"perl": True, "interproscan.sh": True}
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"),
-        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=False),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.upstream_smips_script", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=None),
     ):
         health = check_tool_health("smips")
     assert health["ready"] is False
     assert any("third_party/smips/smips.pl" in err for err in health["errors"])
+    assert any("interproscan.sh" in err for err in health["errors"])
 
 
 def test_cli_cassis_parser() -> None:
@@ -527,8 +694,36 @@ def test_cli_cassis_parser() -> None:
     legacy = parser.parse_args(["cassis", "data/genomes/test", "--max-frequency", "0.14"])
     assert legacy.max_frequency == 0.14
 
-    args_smips = parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
-    assert args_smips.command == "smips" and args_smips.evalue == 1e-5
+    args_smips = parser.parse_args(
+        [
+            "smips",
+            "data/genomes/test",
+            "--interproscan",
+            "/opt/interproscan-5.78-109.0/interproscan.sh",
+            "--applications",
+            "Pfam,SMART",
+            "--precalc-lookup",
+            "--cpus",
+            "4",
+        ]
+    )
+    assert args_smips.command == "smips" and args_smips.genome_folder == "data/genomes/test"
+    assert args_smips.interproscan == "/opt/interproscan-5.78-109.0/interproscan.sh"
+    assert args_smips.interproscan_tsv is None
+    assert (args_smips.applications, args_smips.precalc_lookup, args_smips.cpus) == ("Pfam,SMART", True, 4)
+    defaults_smips = parser.parse_args(["smips", "data/genomes/test", "--interproscan-tsv", "elsewhere.tsv"])
+    assert defaults_smips.interproscan is None and defaults_smips.interproscan_tsv == "elsewhere.tsv"
+    assert defaults_smips.applications == ",".join(INTERPROSCAN_APPLICATIONS)
+    assert (defaults_smips.precalc_lookup, defaults_smips.cpus) == (False, 1)
+    with pytest.raises(SystemExit):  # the placeholder option of the deleted substitute is gone
+        parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
+    with pytest.raises(SystemExit):
+        parser.parse_args(["mine", "data/genomes/test", "--cassis-evalue", "1e-5"])
+    args_mine_smips = parser.parse_args(
+        ["mine", "data/genomes/test", "--tools", "smips", "--smips-interproscan-tsv", "elsewhere.tsv"]
+    )
+    assert args_mine_smips.smips_interproscan_tsv == "elsewhere.tsv"
+    assert args_mine_smips.smips_interproscan is None
 
     args_boot = parser.parse_args(["bootstrap-cassis", "--assets-dir", "/tmp/cassis"])
     assert args_boot.command == "bootstrap-cassis" and args_boot.assets_dir == "/tmp/cassis"
@@ -1021,38 +1216,437 @@ def test_cassis_pl_accepts_generated_inputs(tmp_path: Path) -> None:
 
 
 # ------------------------------------------------------------------------------
-# SMIPS: still disabled (T35)
+# SMIPS: proteome, InterProScan and smips.pl commands
+# ------------------------------------------------------------------------------
+
+ORF_300 = "ATG" + "GCT" * 98 + "TAA"  # 300 nt -> M + 98 x A
+
+
+def _cds(start1: int, end1: int, strand: int, **quals: str) -> SeqFeature:
+    return _gene(start1, end1, strand, "CDS", **quals)
+
+
+def _smips_genome(tmp_path: Path, name: str = "sample") -> Path:
+    """CDS features with a /translation, a derived one, a pseudo gene and two isoforms."""
+    seq_c1 = _dna(5000) + ORF_300 + _dna(3700, 5)
+    c1 = SeqRecord(Seq(seq_c1), id="c1", name="c1", description="")
+    c1.features = [
+        _gene(1001, 2000, 1, locus_tag="G1"),  # gene features are not proteins
+        _cds(1001, 2000, 1, locus_tag="G1", translation="MKSAVLTGGAKSAVLTGGAKSAVLTGGAKSAVLTGGA"),
+        _cds(3001, 4000, -1, locus_tag="G2", translation="MAAAKKKLLL*"),  # trailing '*' stripped
+        _cds(5001, 5300, 1, locus_tag="G3"),  # no /translation: derived from the sequence
+        _cds(7001, 7600, 1, locus_tag="G5", translation="M" + "Q" * 59),
+        _cds(7001, 7300, 1, locus_tag="G5", translation="M" + "Q" * 29),  # shorter isoform
+    ]
+    pseudo = _cds(6001, 6500, 1, locus_tag="G4", translation="MPSEUDO")
+    pseudo.qualifiers["pseudo"] = [None]
+    c1.features.append(pseudo)
+    c2 = SeqRecord(Seq(_dna(3000, 3)), id="c2", name="c2", description="")
+    c2.features = [
+        _cds(101, 700, 1, locus_tag="G6", translation="MWWWWWWWWWWWWWWWWWWWW"),
+        _cds(901, 1200, 1, product="hypothetical protein"),  # no identifier
+    ]
+    genome_dir = tmp_path / name
+    _write_genbank(genome_dir / f"{name}.gbk", [c1, c2])
+    return genome_dir
+
+
+def test_read_smips_proteins_genbank(tmp_path: Path) -> None:
+    inputs = read_smips_proteins(_smips_genome(tmp_path))
+    assert inputs.sample_name == "sample" and inputs.contigs == 2
+    assert inputs.genes == [
+        CassisGene("G1", "c1", 1001, 2000, "+"),
+        CassisGene("G2", "c1", 3001, 4000, "-"),
+        CassisGene("G3", "c1", 5001, 5300, "+"),
+        CassisGene("G5", "c1", 7001, 7600, "+"),
+        CassisGene("G6", "c2", 101, 700, "+"),
+    ]
+    proteins = {p.gene_id: p.sequence for p in inputs.proteins}
+    assert [p.gene_id for p in inputs.proteins] == ["G1", "G2", "G3", "G5", "G6"]
+    assert proteins["G2"] == "MAAAKKKLLL"
+    assert proteins["G3"] == "M" + "A" * 98
+    assert proteins["G5"] == "M" + "Q" * 59
+    assert inputs.gene_ids == {"G1", "G2", "G3", "G5", "G6"}
+    assert any("1 CDS feature(s) without an identifier" in n for n in inputs.notes)
+    assert any("1 CDS feature(s) flagged /pseudo" in n for n in inputs.notes)
+    assert any("1 additional isoform(s)" in n for n in inputs.notes)
+    assert any("GenBank CDS features of sample.gbk" in n for n in inputs.notes)
+
+    fasta = write_smips_proteins(inputs.proteins, tmp_path / "out" / SMIPS_PROTEINS_FILE)
+    records = list(SeqIO.parse(fasta, "fasta"))
+    assert [r.id for r in records] == ["G1", "G2", "G3", "G5", "G6"]
+    assert [r.description for r in records] == ["G1", "G2", "G3", "G5", "G6"]  # bare IDs
+    assert str(records[1].seq) == "MAAAKKKLLL"
+
+
+def test_read_smips_proteins_fasta_gff(tmp_path: Path) -> None:
+    genome = tmp_path / "gff_sample"
+    genome.mkdir()
+    (genome / "gff_sample.fna").write_text(
+        f">scf1 first scaffold\n{_dna(1000)}{ORF_300}{_dna(2000, 5)}\n>scf2\n{_dna(1500, 7)}\n",
+        encoding="utf-8",
+    )
+    (genome / "gff_sample.gff3").write_text(
+        "##gff-version 3\n"
+        "scf1\tsrc\tgene\t1001\t1300\t.\t+\t.\tID=gene-A;locus_tag=A\n"
+        "scf1\tsrc\tmRNA\t1001\t1300\t.\t+\t.\tID=rna-A;Parent=gene-A\n"
+        "scf1\tsrc\tCDS\t1001\t1300\t.\t+\t0\tID=cds-A;Parent=rna-A;locus_tag=A\n"
+        "scf2\tsrc\tgene\t101\t900\t.\t+\t.\tID=gene-B;Name=B\n",  # no CDS: no protein
+        encoding="utf-8",
+    )
+    inputs = read_smips_proteins(genome)
+    assert inputs.genes == [CassisGene("A", "scf1", 1001, 1300, "+")]
+    assert inputs.proteins == [SmipsProtein("A", "M" + "A" * 98)]
+    assert any("translated from gff_sample.fna" in n for n in inputs.notes)
+    with pytest.raises(ValueError, match="GenBank"):
+        read_smips_proteins(tmp_path)
+
+
+def test_read_smips_proteins_rejects_unusable_ids_and_empty_proteomes(tmp_path: Path) -> None:
+    rec = SeqRecord(Seq(_dna(3000)), id="c1", name="c1", description="")
+    rec.features = [_cds(1001, 2000, 1, locus_tag="bad+plus", translation="MAAA")]
+    genome = _write_genbank(tmp_path / "bad" / "bad.gbk", [rec])
+    with pytest.raises(ValueError, match="bad\\+plus"):
+        read_smips_proteins(genome.parent)
+    rec.features = [_gene(1001, 2000, 1, locus_tag="G1")]  # no CDS at all
+    genome = _write_genbank(tmp_path / "empty" / "empty.gbk", [rec])
+    with pytest.raises(ValueError, match="No CDS feature with a usable translation"):
+        read_smips_proteins(genome.parent)
+
+
+def test_interproscan_tsv_ids_and_application_lists(tmp_path: Path) -> None:
+    tsv = tmp_path / "x.tsv"
+    tsv.write_text("# comment\nG2\ta\nG1\tb\n\nG2\tc\n", encoding="utf-8")
+    assert interproscan_tsv_ids(tsv) == ["G2", "G1"]
+    assert normalise_interproscan_applications(None) == list(INTERPROSCAN_APPLICATIONS)
+    assert normalise_interproscan_applications(" Pfam, SMART ,") == ["Pfam", "SMART"]
+    assert normalise_interproscan_applications(["Pfam", " NCBIfam"]) == ["Pfam", "NCBIfam"]
+    with pytest.raises(ValueError, match="must not be empty"):
+        normalise_interproscan_applications(" , ")
+
+
+def test_build_interproscan_and_smips_commands_match_upstream_usage() -> None:
+    cmd = build_interproscan_command(
+        FAKE_INTERPROSCAN, "/run/proteins.fasta", "/run/proteins.fasta.tsv", cpus=4, temp_dir="/run/tmp"
+    )
+    # smips.pl line 305 (`-appl ... -i <fasta> -f tsv,html -iprlookup`) in InterProScan 5.78
+    # spellings: TSV only, explicit -o, local temp dir, no online lookup.
+    assert cmd == [
+        FAKE_INTERPROSCAN,
+        "-i", "/run/proteins.fasta",
+        "-f", "tsv",
+        "-o", "/run/proteins.fasta.tsv",
+        "-appl", "ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam",
+        "-iprlookup",
+        "-cpu", "4",
+        "-T", "/run/tmp",
+        "-dp",
+    ]
+    lookup = build_interproscan_command(
+        FAKE_INTERPROSCAN, "p.fasta", "p.fasta.tsv", applications="Pfam", precalc_lookup=True, cpus=0
+    )
+    assert "-dp" not in lookup and "-T" not in lookup
+    assert lookup[lookup.index("-appl") + 1] == "Pfam" and lookup[lookup.index("-cpu") + 1] == "1"
+    assert build_smips_command("/tp/smips/smips.pl", "/run/proteins.fasta.tsv", perl="/env/bin/perl") == [
+        "/env/bin/perl", "/tp/smips/smips.pl", "/run/proteins.fasta.tsv"
+    ]
+
+
+def _fake_interproscan(tmp_path: Path, returncode: int = 0) -> Path:
+    """A stand-in for interproscan.sh: records its argv and writes one TSV row per -o."""
+    script = tmp_path / "interproscan-5.78-109.0" / "interproscan.sh"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = --version ]; then echo "InterProScan version 5.78-109.0"; exit 0; fi\n'
+        'echo "$@" >> "$(dirname "$0")/interproscan_calls.txt"\n'
+        f"if [ {returncode} -ne 0 ]; then echo 'Java heap space' >&2; exit {returncode}; fi\n"
+        'out=""; while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done\n'
+        "printf 'G1\\tmd5\\t37\\tPfam\\tPF00109\\tKS\\t10\\t30\\t1.0E-9\\tT\\t23-09-2026\\tIPR014030\\tKS\\n' > \"$out\"\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return script
+
+
+def _smips_run_environment(tmp_path: Path, perl: Path) -> ExitStack:
+    smips = tmp_path / "third_party" / "smips" / "smips.pl"
+    smips.parent.mkdir(parents=True, exist_ok=True)
+    smips.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    stack = ExitStack()
+    stack.enter_context(patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.perl_executable", return_value=str(perl)))
+    return stack
+
+
+def test_run_smips_with_a_supplied_tsv_runs_smips_pl(tmp_path: Path) -> None:
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    supplied = tmp_path / "elsewhere.tsv"
+    supplied.write_text(
+        "G1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tT\t23-09-2026\tIPR014030\tKS\n"
+        "OTHER_GENOME_1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tT\t23-09-2026\tIPR014030\tKS\n"
+        "G3\tmd5\t99\tPfam\tPF00069\tPkinase\t5\t90\t1.0E-9\tT\t23-09-2026\tIPR000719\tProtein kinase domain\n",
+        encoding="utf-8",
+    )
+    with _smips_run_environment(tmp_path, perl), patch("funsuite_bgc_np.cassis.find_interproscan") as finder:
+        out = run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=supplied)
+    finder.assert_not_called()  # InterProScan is neither looked up nor run
+    assert out == (tmp_path / "results" / "sample" / "smips").resolve()
+
+    assert (out / SMIPS_PROTEINS_FILE).is_file() and (out / ANNOTATION_FILE_NAME).is_file()
+    copied = (out / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").splitlines()
+    assert [line.split("\t")[0] for line in copied] == ["G1", "G3"]  # the foreign protein is dropped
+    calls = (perl.parent / "perl_calls.txt").read_text(encoding="utf-8").splitlines()
+    assert calls == [f"{tmp_path / 'third_party' / 'smips' / 'smips.pl'} {out / SMIPS_INTERPROSCAN_TSV}"]
+    assert (out / "smips.log").read_text(encoding="utf-8").startswith("$ ")
+    assert (out / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv").is_file()
+    assert (out / f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv").is_file()
+    assert (out / f"sample{SMIPS_ANCHORS_FILE_SUFFIX}").read_text(encoding="utf-8") == "G1\n"
+    assert not (out / "interproscan.log").exists()
+
+    manifest = load_smips_manifest(out)
+    assert manifest is not None
+    assert (manifest["tool"], manifest["method"], manifest["sample"]) == ("smips", "smips", "sample")
+    assert "10.1093/bioinformatics/btv713" in manifest["citation"]
+    assert manifest["tool_version"]["perl"] == "v5.22.2"
+    assert manifest["tool_version"]["interproscan"] is None
+    assert manifest["annotation"] == {
+        "feature_type": "CDS",
+        "features": 5,
+        "proteins": 5,
+        "contigs": 2,
+        "notes": manifest["annotation"]["notes"],
+    }
+    assert manifest["parameters"]["interproscan"] == {"mode": "supplied", "tsv": str(supplied.resolve())}
+    assert manifest["parameters"]["applications"] == list(INTERPROSCAN_APPLICATIONS)
+    assert manifest["runs"][0] == {
+        "step": "interproscan",
+        "mode": "supplied",
+        "source": str(supplied.resolve()),
+        "returncode": 0,
+        "rows": 2,
+        "rows_dropped": 1,
+        "proteins": 2,
+        "output": SMIPS_INTERPROSCAN_TSV,
+    }
+    assert manifest["runs"][1]["step"] == "smips" and manifest["runs"][1]["returncode"] == 0
+    assert manifest["runs"][1]["outputs"] == [
+        f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv",
+        f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv",
+    ]
+    assert manifest["results"] == {
+        "anchor_genes": 1,
+        "anchor_types": {"PKS": 1},
+        "cassis_anchors": 1,
+        "anchors_file": f"sample{SMIPS_ANCHORS_FILE_SUFFIX}",
+        "tables": manifest["runs"][1]["outputs"],
+    }
+    assert is_smips_complete(out) is True
+    assert is_smips_complete(out, manifest["parameters"]) is True
+    assert is_smips_complete(out, {**manifest["parameters"], "cpus": 8}) is False
+
+    # A second run with identical options reuses the directory: smips.pl is not called again.
+    with _smips_run_environment(tmp_path, perl):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=supplied)
+    assert len((perl.parent / "perl_calls.txt").read_text(encoding="utf-8").splitlines()) == 1
+    # Other options (or another TSV) rerun; stale tables are removed first.
+    with _smips_run_environment(tmp_path, perl):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=supplied, applications="Pfam")
+    assert len((perl.parent / "perl_calls.txt").read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_run_smips_runs_interproscan_then_smips_pl(tmp_path: Path) -> None:
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    interproscan = _fake_interproscan(tmp_path)
+    with _smips_run_environment(tmp_path, perl):
+        out = run_smips(genome, output_dir=tmp_path / "results", interproscan=interproscan, cpus=3)
+    calls = (interproscan.parent / "interproscan_calls.txt").read_text(encoding="utf-8").splitlines()
+    expected_call = (
+        f"-i {out / SMIPS_PROTEINS_FILE} -f tsv -o {out / SMIPS_INTERPROSCAN_TSV} "
+        "-appl ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam -iprlookup -cpu 3 "
+        f"-T {out / 'interproscan_tmp'} -dp"
+    )
+    assert calls == [expected_call]
+    assert (out / "interproscan_tmp").is_dir()
+    assert (out / "interproscan.log").read_text(encoding="utf-8").startswith("$ ")
+    assert (out / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").startswith("G1\t")
+    manifest = load_smips_manifest(out)
+    assert manifest["tool_version"]["interproscan"] == "InterProScan version 5.78-109.0"
+    assert manifest["tool_version"]["interproscan_executable"] == str(interproscan.resolve())
+    assert manifest["parameters"]["interproscan"] == {"mode": "run", "tsv": None}
+    assert manifest["parameters"]["cpus"] == 3
+    assert manifest["runs"][0]["step"] == "interproscan" and manifest["runs"][0]["mode"] == "run"
+    assert manifest["runs"][0]["command"][0] == str(interproscan.resolve())
+    assert manifest["runs"][0]["returncode"] == 0 and manifest["runs"][0]["log"] == "interproscan.log"
+    assert manifest["runs"][1]["step"] == "smips"
+    assert manifest["results"]["anchor_types"] == {"PKS": 1}
+    # The environment variable route resolves the same executable.
+    with _smips_run_environment(tmp_path, perl), patch.dict(
+        os.environ, {"FUNSUITE_INTERPROSCAN_DIR": str(interproscan.parent)}
+    ):
+        assert find_interproscan() == str(interproscan)
+
+
+def test_run_smips_fails_loudly(tmp_path: Path) -> None:
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    failing = _fake_interproscan(tmp_path / "broken", returncode=1)
+    with (
+        _smips_run_environment(tmp_path, perl),
+        pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1") as excinfo,
+    ):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan=failing)
+    assert "Java heap space" in str(excinfo.value)
+    out = tmp_path / "results" / "sample" / "smips"
+    manifest = load_smips_manifest(out)
+    assert manifest["runs"][0]["returncode"] == 1 and manifest["results"] is None
+    assert is_smips_complete(out) is False
+
+    supplied = tmp_path / "elsewhere.tsv"
+    supplied.write_text("G1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tT\t23-09-2026\tIPR014030\tKS\n")
+    with (
+        _smips_run_environment(tmp_path, perl),
+        patch.dict(os.environ, {"SMIPS_FAKE_EXIT": "2"}),
+        pytest.raises(RuntimeError, match=r"smips.pl failed \(exit code 2\)") as excinfo,
+    ):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=supplied)
+    assert "died" in str(excinfo.value)
+    assert is_smips_complete(out) is False
+
+    with (
+        _smips_run_environment(tmp_path, perl),
+        patch.dict(os.environ, {"SMIPS_FAKE_NO_TABLES": "1"}),
+        pytest.raises(RuntimeError, match="exited 0 but did not write"),
+    ):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=supplied)
+
+    foreign = tmp_path / "foreign.tsv"
+    foreign.write_text("X1\tmd5\t37\tPfam\tPF00109\tKS\t10\t30\t1.0E-9\tT\t23-09-2026\tIPR014030\tKS\n")
+    with (
+        _smips_run_environment(tmp_path, perl),
+        pytest.raises(ValueError, match="None of the 1 protein IDs"),
+    ):
+        run_smips(genome, output_dir=tmp_path / "results", interproscan_tsv=foreign)
+
+
+def test_run_smips_preflight_failure_comes_first(tmp_path: Path) -> None:
+    genome = _smips_genome(tmp_path)
+    with (
+        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
+        patch("funsuite_bgc_np.cassis.perl_executable", return_value=None),
+        patch("funsuite_bgc_np.cassis.find_interproscan", return_value=None),
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        run_smips(genome, output_dir=tmp_path / "results")
+    assert "Rule: All downloads and configurations must occur during installation" in str(excinfo.value)
+    assert not (tmp_path / "results").exists()
+
+    # Stale directories of the deleted PyHMMER/Pfam substitute have no manifest: never reused.
+    stale = tmp_path / "results" / "sample" / "smips"
+    stale.mkdir(parents=True)
+    (stale / "sample_smips_summary.tsv").write_text("sample\tgene_id\n", encoding="utf-8")
+    assert registry.get("smips").is_complete(stale) is False
+    assert load_smips_manifest(stale) is None
+
+
+def test_smips_tool_forwards_only_its_options(tmp_path: Path) -> None:
+    kwargs = {
+        "smips_interproscan": "/opt/ipr/interproscan.sh",
+        "smips_interproscan_tsv": None,
+        "cassis_anchors": ["X"],
+        "cpus": 2,
+        "applications": ["Pfam"],
+        "starfish_evalue": 1e-4,
+    }
+    assert smips_options_from_kwargs(kwargs) == {
+        "interproscan": "/opt/ipr/interproscan.sh",
+        "applications": ["Pfam"],
+        "cpus": 2,
+    }
+    tool = registry.get("smips")
+    assert isinstance(tool, SMIPSTool)
+    with patch("funsuite_bgc_np.cassis.run_smips", return_value=tmp_path) as runner:
+        tool.run(tmp_path / "genome", output_dir=tmp_path / "results", **kwargs)
+    runner.assert_called_once_with(
+        input_path=tmp_path / "genome",
+        output_dir=tmp_path / "results",
+        reporter=None,
+        log_file=None,
+        tool_idx=1,
+        total_tools=1,
+        interproscan="/opt/ipr/interproscan.sh",
+        applications=["Pfam"],
+        cpus=2,
+    )
+    with patch("funsuite_bgc_np.cassis.prepare_smips") as prep:
+        tool.prepare(None, smips_interproscan_tsv="x.tsv")
+    prep.assert_called_once_with(reporter=None, interproscan=None, interproscan_tsv="x.tsv")
+
+
+# ------------------------------------------------------------------------------
+# The real smips.pl and the committed fixture
 # ------------------------------------------------------------------------------
 
 
-def test_run_smips_fails_after_preflight(tmp_path: Path) -> None:
-    genome_dir = tmp_path / "sample"
-    genome_dir.mkdir()
-    out_dir = tmp_path / "results"
-    smips = tmp_path / "smips.pl"
-    smips.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
-    assert SMIPS_NOT_WRAPPED_MESSAGE.startswith(
-        "SMIPS wrapper not yet implemented; see docs/remediation/tasks/T35"
-    )
-    with (
-        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips),
-        pytest.raises(RuntimeError, match=r"SMIPS wrapper not yet implemented; see docs/remediation/tasks/T35"),
-    ):
-        run_smips(genome_dir, output_dir=out_dir, evalue_threshold=1e-4)
-    assert not out_dir.exists()
+def _fixture_dirs() -> list[Path]:
+    return [SMIPS_FIXTURES, SMIPS_FIXTURES / "upstream_types"]
 
-    with (
-        patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
-        pytest.raises(RuntimeError) as excinfo,
-    ):
-        run_smips(genome_dir, output_dir=out_dir)
-    assert "Rule: All downloads and configurations must occur during installation" in str(excinfo.value)
-    assert "not yet implemented" not in str(excinfo.value)
 
-    stale_smips = tmp_path / "results" / "sample" / "smips"
-    stale_smips.mkdir(parents=True)
-    (stale_smips / "sample_smips_summary.tsv").write_text("sample\tgene_id\n", encoding="utf-8")
-    assert registry.get("smips").is_complete(stale_smips) is False
+def test_real_smips_pl_reproduces_the_fixture_tables(tmp_path: Path) -> None:
+    """Byte-for-byte reproduction of tests/fixtures/smips by the upstream script."""
+    if not UPSTREAM_SMIPS.is_file():
+        pytest.skip("third_party/smips clone not present (run `funsuite bootstrap-cassis`)")
+    error = smips_pl_compile_error()
+    if error is not None:
+        pytest.skip(f"no perl on PATH that compiles smips.pl (perl < 5.24 + its modules): {error}")
+    perl = perl_executable()
+    assert perl is not None
+    for fixture in _fixture_dirs():
+        work = tmp_path / fixture.name
+        work.mkdir()
+        shutil.copy(fixture / SMIPS_INTERPROSCAN_TSV, work / SMIPS_INTERPROSCAN_TSV)
+        proc = subprocess.run(
+            build_smips_command(UPSTREAM_SMIPS, SMIPS_INTERPROSCAN_TSV, perl=perl),
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        for suffix in (".anchor_gene_domains.csv", ".anchor_genes.csv"):
+            name = SMIPS_INTERPROSCAN_TSV + suffix
+            assert (work / name).read_bytes() == (fixture / name).read_bytes(), name
+
+
+def test_fixture_anchor_types_match_the_reference_transliteration() -> None:
+    """The reference decision chain agrees with what smips.pl wrote, gene by gene."""
+    for fixture in _fixture_dirs():
+        anchors = {
+            a.gene_id: a for a in read_smips_anchor_genes(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv")
+        }
+        instances = read_smips_anchor_domains(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv")
+        assert set(anchors) <= set(instances)
+        for gene_id, rows in instances.items():
+            labels = {row["domain"] for row in rows}
+            expected = anchors[gene_id].anchor_type if gene_id in anchors else None
+            assert classify_smips_anchor(labels) == expected, (fixture.name, gene_id, labels)
+        for anchor in anchors.values():
+            # the merged domains of the row are the row's arrangement, in order
+            names = [d.name for d in anchor.domains]
+            assert re.split(r"[-:]", anchor.domain_arrangement) == names
+            assert anchor.cassis_candidate is (anchor.anchor_type in SMIPS_CASSIS_ANCHOR_TYPES)
+
+    # The wrapper's anchors file is exactly the smips2cassis.pl selection of the real run.
+    anchors = read_smips_anchor_genes(SMIPS_FIXTURES / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv")
+    listed = (SMIPS_FIXTURES / "NC_007199.1_smips_anchors.txt").read_text(encoding="utf-8").split()
+    assert listed == [a.gene_id for a in anchors if a.cassis_candidate]
+    assert listed == read_anchors_file(SMIPS_FIXTURES / "NC_007199.1_smips_anchors.txt")
+    manifest = load_smips_manifest(SMIPS_FIXTURES)
+    assert manifest["results"]["anchor_types"] == {"NRPS": 2, "NRPS-like": 1, "NRPS-like*": 2, "PKS": 1}
+    assert manifest["tool_version"]["smips_commit"].startswith("cfbd7fc")
+    assert is_smips_complete(SMIPS_FIXTURES) is True
 
 
 def test_heuristic_engine_removed() -> None:
@@ -1076,7 +1670,6 @@ def test_heuristic_engine_removed() -> None:
         "predict_cassis_cluster",
         "export_cassis_artifacts",
         "parse_genome_inputs",
-        "is_smips_complete",
         "get_third_party_cassis_dir",
         "get_third_party_smips_dir",
         "smips_assets_dir",

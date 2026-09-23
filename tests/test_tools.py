@@ -516,30 +516,34 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
         ),
-        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=False),
+        patch("funsuite_bgc_np.setup_tools.upstream_cassis_script", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.upstream_cassis_meme_script", return_value=None),
     ):
         health = check_tool_health("cassis")
         assert health["ready"] is False
         assert len(health["errors"]) >= 1
 
-    # Assets present but MEME/FIMO absent: not ready (applies to the smips alias too)
-    for tool in ("cassis", "smips"):
-        with (
-            patch(
-                "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-                return_value=MagicMock(),
-            ),
-            patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
-            patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
-        ):
-            health = check_tool_health(tool)
-            assert health["ready"] is False
-            # T32: the CASSIS gate also needs perl (cassis.pl); SMIPS keeps the MEME-only gate.
-            expected = {"meme": False, "fimo": False}
-            if tool == "cassis":
-                expected["perl"] = False
-            assert health["binaries"] == expected
-            assert any("'fimo'" in err for err in health["errors"])
+    # Assets present but MEME/FIMO absent: not ready
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
+            return_value=Path("/opt/cassis/cassis.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
+            return_value=Path("/opt/cassis/cassis_meme.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+    ):
+        health = check_tool_health("cassis")
+        assert health["ready"] is False
+        # T32: the CASSIS gate needs perl (cassis.pl) and the MEME Suite.
+        assert health["binaries"] == {"perl": False, "meme": False, "fimo": False}
+        assert any("'fimo'" in err for err in health["errors"])
 
     # When all present (T32: clone with both scripts, perl with every module, meme/fimo)
     with (
@@ -547,7 +551,6 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
             return_value=MagicMock(),
         ),
-        patch("funsuite_bgc_np.setup_tools.check_cassis_assets", return_value=True),
         patch(
             "funsuite_bgc_np.setup_tools.upstream_cassis_script",
             return_value=Path("/opt/cassis/cassis.pl"),
@@ -562,6 +565,106 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
         health = check_tool_health("cassis")
         assert health["ready"] is True
         assert health["binaries"] == {"perl": True, "meme": True, "fimo": True}
+
+
+def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> None:
+    """T35: the SMIPS gate is perl (< 5.24) loading and compiling smips.pl, plus interproscan.sh."""
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    # Nothing on PATH, no clone: every piece reported, none silently skipped
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch("funsuite_bgc_np.setup_tools.upstream_smips_script", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=None),
+    ):
+        health = check_tool_health("smips")
+    assert health["ready"] is False
+    assert health["binaries"] == {"perl": False, "interproscan.sh": False}
+    assert health["assets"]["models_and_databases"] is False
+    assert any("third_party/smips/smips.pl" in err for err in health["errors"])
+    assert any("'perl'" in err and "smips.yaml" in err for err in health["errors"])
+    assert any("'interproscan.sh'" in err and "--interproscan-tsv" in err for err in health["errors"])
+
+    # perl present but too new for smips.pl: the compile diagnostic is the error
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_smips_script",
+            return_value=Path("/opt/smips/smips.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl5.34/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch(
+            "funsuite_bgc_np.setup_tools.smips_pl_compile_error",
+            return_value="Experimental keys on scalar is now forbidden at smips.pl line 515.",
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.find_interproscan",
+            return_value="/opt/interproscan/interproscan.sh",
+        ),
+    ):
+        health = check_tool_health("smips")
+    assert health["ready"] is False
+    assert health["binaries"] == {"perl": True, "interproscan.sh": True}
+    assert health["assets"]["smips_pl_compiles"] is False
+    assert any("keys on scalar" in err and "5.24" in err for err in health["errors"])
+
+    # Missing modules are named, and interproscan.sh is required for readiness
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_smips_script",
+            return_value=Path("/opt/smips/smips.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_cassis_perl_modules",
+            return_value=["Sort::Naturally", "Text::Autoformat"],
+        ),
+        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=None),
+    ):
+        health = check_tool_health("smips")
+    assert health["ready"] is False
+    assert health["assets"]["perl_modules"] is False
+    assert any("Sort::Naturally, Text::Autoformat" in err for err in health["errors"])
+
+    # Everything present
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_smips_script",
+            return_value=Path("/opt/smips/smips.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch("funsuite_bgc_np.setup_tools.smips_pl_compile_error", return_value=None),
+        patch(
+            "funsuite_bgc_np.setup_tools.find_interproscan",
+            return_value="/opt/interproscan/interproscan.sh",
+        ),
+    ):
+        health = check_tool_health("smips")
+    assert health["ready"] is True
+    assert health["errors"] == []
+    assert health["binaries"] == {"perl": True, "interproscan.sh": True}
+    assert health["assets"] == {
+        "models_and_databases": True,
+        "perl_modules": True,
+        "smips_pl_compiles": True,
+    }
 
 
 def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:

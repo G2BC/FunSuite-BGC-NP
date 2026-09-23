@@ -1,0 +1,84 @@
+{
+  "tool": "smips",
+  "method": "smips",
+  "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+  "tool_version": {
+    "smips_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+    "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+    "perl": "v5.22.2",
+    "interproscan_executable": null,
+    "interproscan": null
+  },
+  "sample": "NC_007199.1",
+  "input": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
+  "proteins_file": "proteins.fasta",
+  "annotation_file": "annotation.tsv",
+  "interproscan_tsv": "proteins.fasta.tsv",
+  "annotation": {
+    "feature_type": "CDS",
+    "features": 1248,
+    "proteins": 1248,
+    "contigs": 1,
+    "notes": [
+      "proteins: GenBank CDS features of NC_007199.1.gbk"
+    ]
+  },
+  "parameters": {
+    "applications": [
+      "ProSitePatterns",
+      "SUPERFAMILY",
+      "Pfam",
+      "SMART",
+      "NCBIfam"
+    ],
+    "cpus": 1,
+    "precalc_lookup": false,
+    "interproscan": {
+      "mode": "supplied",
+      "tsv": "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/NC_007199.1_interproscan.tsv"
+    }
+  },
+  "runs": [
+    {
+      "step": "interproscan",
+      "mode": "supplied",
+      "source": "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/NC_007199.1_interproscan.tsv",
+      "returncode": 0,
+      "rows": 45,
+      "rows_dropped": 0,
+      "proteins": 9,
+      "output": "proteins.fasta.tsv"
+    },
+    {
+      "step": "smips",
+      "command": [
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/smips-perl/bin/perl",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/73ffa381-91d4-4146-b8e1-6a84af76bbef/scratchpad/fixture-work/results/NC_007199.1/smips/proteins.fasta.tsv"
+      ],
+      "returncode": 0,
+      "started": "2026-09-23T11:53:51.318412+00:00",
+      "finished": "2026-09-23T11:53:51.412545+00:00",
+      "log": "smips.log",
+      "outputs": [
+        "proteins.fasta.tsv.anchor_gene_domains.csv",
+        "proteins.fasta.tsv.anchor_genes.csv"
+      ]
+    }
+  ],
+  "results": {
+    "anchor_genes": 6,
+    "anchor_types": {
+      "NRPS": 2,
+      "NRPS-like": 1,
+      "NRPS-like*": 2,
+      "PKS": 1
+    },
+    "cassis_anchors": 6,
+    "anchors_file": "NC_007199.1_smips_anchors.txt",
+    "tables": [
+      "proteins.fasta.tsv.anchor_gene_domains.csv",
+      "proteins.fasta.tsv.anchor_genes.csv"
+    ]
+  }
+}

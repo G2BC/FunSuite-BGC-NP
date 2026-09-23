@@ -18,7 +18,7 @@ Step 1 integrates two complementary pillars:
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
-   • SMIPS (Anchor Enzymes) — disabled until wrapped
+   • SMIPS (Anchor Enzymes, upstream smips.pl on InterProScan output)
    • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
    • icsbgc (Isocyanide Synthases)
    • Starfish (Mobilome/Starships) — disabled until wrapped
@@ -57,10 +57,31 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **f-BGM** | Deep learning (f-DLC CNN & f-ESM2 transformer embeddings) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **Pfam-window classifier** (`toucan` key; evidence `funsuite-pfamwin`) | FunSuite heuristic (`method: funsuite-heuristic:pfamwin`): Random Forest / MLP / Logit on sliding-window Pfam counts, trained by `funsuite setup` on the pos50neg50 corpus with held-out metrics in `pfamwin_model_card.json`; no upstream tool | BGC-like Pfam domain co-occurrence windows (no product class) |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
-| **SMIPS** | Upstream `smips.pl` (anchor genes from InterProScan domain annotations) — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T35`); the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes |
+| **SMIPS** | Upstream `smips.pl` on InterProScan output: the wrapper writes the proteome, runs `interproscan.sh -appl ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam -f tsv -iprlookup -dp` (or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35). InterProScan is linux-64 only, so that step is unverified on macOS; the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1). Cluster boundaries are **not computed** (`boundary_method = not_computed`) until the real CASSIS wrapper lands (`docs/remediation/tasks/T36`); the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase anchor loci (single gene each) |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
+
+#### Reading SMIPS output (`consolidation/parsers/smips.py`)
+
+`smips.pl` (clone `cfbd7fc`) extends the name of its InterProScan TSV with two TAB-separated
+files written by `Text::CSV` (a field that contains a space is double-quoted):
+
+| file | layout (`smips.pl` lines) | what the parser takes |
+| --- | --- | --- |
+| `proteins.fasta.tsv.anchor_gene_domains.csv` | header `"# ID", Domain, Start, Stop, IPR, Type, Annotation` (511), one row per anchor-domain hit: the upstream label (`KS`, `AT`, `PP`, `A`, `C`, `TE`, `MT`, `KR`, `DH`, `ER`, `Cyc`, `xPKS`, `xNRPS`, `Prenyltransferase`), its class, the amino-acid positions and the InterPro accession and description of the hit (383-391) | `metadata.domain_instances` of the anchor; genes listed here but absent from the second file have no anchor type and yield no record |
+| `proteins.fasta.tsv.anchor_genes.csv` | a `#` legend, the head `## Gene ID, Anchor gene type, Domain arrangement, Domains` (853) and one ragged row per anchor gene (911): ID, type, arrangement (`-` between distinct domains, `:` between overlapping ones, 876-905) and one `name=…, type=…, start=…, stop=…, ipr=A|B, annotation=x | y` cell per domain; overlapping or adjacent hits of one label are merged upstream (743-783) | one `RawBGC` per row: `raw_class` = the type verbatim, `domains` = the merged domains, `core_genes` = `all_genes` = the gene |
+| `annotation.tsv` (written by the wrapper) | `gene, contig, start, stop, strand`, the CDS outer span of every protein sent to InterProScan, 1-based inclusive | the record's `scaffold`, `start`, `end` and `metadata.strand`; SMIPS itself knows only protein IDs and amino-acid positions |
+| `<sample>_smips_runs.json` (written by the wrapper) | clone commit, perl and InterProScan versions, parameters, both commands with exit codes, result counts | `method = upstream:smips@<commit>`, `metadata.tool_version`, `metadata.citation` |
+
+`score` stays `null` (SMIPS reports none) and `metadata.boundary_method` is `not_computed`:
+SMIPS predicts anchor genes, and the cluster around them is CASSIS's job. The wrapper also
+writes `<sample>_smips_anchors.txt`, the anchors of the types the upstream `smips2cassis.pl`
+hands to `cassis.pl`, ready for `funsuite cassis --anchors-file`. A directory with the tables
+but no `annotation.tsv`, or an anchor missing from it, aborts consolidation instead of
+guessing a position. Verified against real `smips.pl` runs in `tests/fixtures/smips` (README
+there): *A. fumigatus* chromosome 6 (gliP, pyr2, fmqA, fmqC, fsqF, …) and a synthetic table
+covering every other anchor type.
 
 #### Reading antiSMASH 8 output (`consolidation/parsers/antismash.py`)
 
@@ -240,13 +261,23 @@ funsuite view results/GCA_014839625.1 --port 9000
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
-# `--tools all` includes `smips` and `starfish`, which are disabled until their wrappers land (T35, T30),
-# and `cassis`, which needs anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); it fails after pre-flight
+# `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), `smips`, which needs
+# InterProScan (linux-64; FUNSUITE_INTERPROSCAN_DIR or --smips-interproscan-tsv), and `cassis`, which needs
+# anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,icsbgc
 
 # CASSIS alone: the upstream cassis.pl around one or more anchor genes (locus tags of the annotation), 2 CPUs.
 # Needs the funsuite-cassis env and FUNSUITE_MEME_DIR (or --meme-bin-dir) pointing at the funsuite-meme bin/.
 funsuite cassis data/genomes/NC_007194.1 --output-dir results --anchor AFUA_1G09560 --cpus 2
+
+# SMIPS alone: InterProScan on the proteome (funsuite-smips env; interproscan.sh on PATH, in
+# FUNSUITE_INTERPROSCAN_DIR or via --interproscan; linux-64 only), then the upstream smips.pl.
+funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8 \
+  --interproscan /opt/interproscan-5.78-109.0/interproscan.sh
+# ... or smips.pl on an InterProScan TSV computed elsewhere for the same proteins (no InterProScan needed)
+funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-tsv tests/fixtures/smips/NC_007199.1_interproscan.tsv
+# SMIPS anchors -> CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
+funsuite cassis data/genomes/NC_007199.1 --anchors-file results/NC_007199.1/smips/NC_007199.1_smips_anchors.txt --cpus 8
 
 # Enable optional CoreFinder post-consolidation analysis
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --run-corefinder
@@ -297,7 +328,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`) + the clone with both scripts + `meme` and `fimo` (MEME Suite 4.12.0, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`) + `biopython` |
-| `smips` | `meme` and `fimo` binaries + upstream clones `third_party/cassis/cassis.pl` and `third_party/smips/smips.pl` + `biopython`; **disabled** and still fails after this gate (T35) |
+| `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `interproscan.sh` (on `PATH`, in `FUNSUITE_INTERPROSCAN_DIR` or `--interproscan`; linux-64 only) + `biopython`. `funsuite smips --interproscan-tsv <file>` needs no InterProScan and verifies perl, the clone and the TSV instead |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`); `hmmpress` is reported, not required. No MEME/FIMO gate: only the anchor scan runs and every locus has `boundary_method = not_computed` until the real CASSIS wrapper lands (T36) |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |

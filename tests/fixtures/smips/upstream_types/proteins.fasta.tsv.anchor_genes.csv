@@ -1,0 +1,38 @@
+## NRPS, PKS, and DMATS genes:
+# DMATS 1
+# NRPS-PKS hybrid 1
+#
+## NRPS- and PKS-like genes:
+# PKS-like 1
+# PKS-like* 1
+#
+## Single domains (genes where only AT, C, or KS are reported):
+# C-only 1
+# KS-only 1
+# trans-AT 1
+#
+# -only: incomplete anchor genes, with only KS or C domain(s)
+# -like: incomplete anchor genes, with at least one KS and/or C domain
+# -like*: incomplete anchor genes, with (at least) two typical PKS and/or NRPS domains (similar to definition by the SMURF tool)
+# trans-AT: possible trans-AT domain, which is used by an somewhere else located PKS (which is lacking the AT domain)
+#
+# A: Adenylation, AMP-dependent synthetase/ligase
+# AT: Acyl transferase
+# C: Condensation
+# KR: Keto reductase
+# KS: Beta-ketoacyl synthase
+# PP: Phosphopantetheine
+#
+# 'X-Y': depiction of distinct domains
+# 'X:Y': depiction of overlapping domains
+#
+## Gene ID	Anchor gene type	Domain arrangement	Domains
+g01	"NRPS-PKS hybrid"	KS-AT-PP-C-A-PP	"name=KS, type=PKS, start=10, stop=300, ipr=IPR014030, annotation=Beta-ketoacyl synthase-like, N-terminal domain"	"name=AT, type=PKS, start=400, stop=700, ipr=IPR014043, annotation=Acyl transferase domain"	"name=PP, type=PKS/NRPS, start=800, stop=870, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=900, stop=1300, ipr=IPR001242, annotation=Condensation domain"	"name=A, type=NRPS, start=1350, stop=1750, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=1800, stop=1870, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"
+g02	KS-only	KS	"name=KS, type=PKS, start=10, stop=300, ipr=IPR014030, annotation=Beta-ketoacyl synthase-like, N-terminal domain"
+g03	C-only	C	"name=C, type=NRPS, start=10, stop=400, ipr=IPR001242, annotation=Condensation domain"
+g04	trans-AT	AT	"name=AT, type=PKS, start=10, stop=300, ipr=IPR014043, annotation=Acyl transferase domain"
+g05	DMATS	Prenyltransferase	"name=Prenyltransferase, type=DMATS, start=20, stop=400, ipr=IPR017795, annotation=Aromatic prenyltransferase, NscD-like"
+g06	PKS-like	KS-KR	"name=KS, type=PKS, start=10, stop=300, ipr=IPR014030, annotation=Beta-ketoacyl synthase-like, N-terminal domain"	"name=KR, type=PKS, start=400, stop=560, ipr=IPR013968, annotation=Polyketide synthase-like, ketoreductase domain"
+g07	"NRPS-PKS hybrid-like"	KS-A	"name=KS, type=PKS, start=10, stop=300, ipr=IPR014030, annotation=Beta-ketoacyl synthase-like, N-terminal domain"	"name=A, type=NRPS, start=400, stop=800, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"
+g08	"NRPS-PKS hybrid-like*"	AT-A	"name=AT, type=PKS, start=10, stop=300, ipr=IPR014043, annotation=Acyl transferase domain"	"name=A, type=NRPS, start=400, stop=800, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"
+g09	PKS-like*	AT-KR	"name=AT, type=PKS, start=10, stop=300, ipr=IPR014043, annotation=Acyl transferase domain"	"name=KR, type=PKS, start=400, stop=560, ipr=IPR013968, annotation=Polyketide synthase-like, ketoreductase domain"

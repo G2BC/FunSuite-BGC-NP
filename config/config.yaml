@@ -60,8 +60,9 @@ tools:
     - "icsbgc"
     # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
     # reports since T33) is not listed by default because it needs anchor gene IDs
-    # (`cassis.anchors` below). "smips" is disabled: smips.pl is not yet wrapped
-    # (docs/remediation/tasks/T35); listing it fails after pre-flight.
+    # (`cassis.anchors` below). "smips" (the upstream smips.pl on InterProScan output, T35)
+    # is not listed by default because InterProScan is linux-64 only and must be installed
+    # separately (`smips` below); its `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
     # "starfish" is disabled: the upstream starfish CLI is not yet wrapped
     # (docs/remediation/tasks/T30); listing it fails after pre-flight.
     - "corefinder"
@@ -123,8 +124,13 @@ icsbgc:
   mem_mb: 8000
   time_min: 120
 
-# smips is disabled until smips.pl is wrapped (docs/remediation/tasks/T35); only the
-# scheduling keys of the `smips_mining` rule remain.
+# SMIPS: the upstream smips.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) on
+# InterProScan output (T35). The wrapper writes the proteome and runs
+# `interproscan.sh -i proteins.fasta -f tsv -o proteins.fasta.tsv -appl <applications>
+# -iprlookup -cpu <threads> -T <tmp> -dp`, then `perl third_party/smips/smips.pl
+# proteins.fasta.tsv`; anchor genes come only from the tables smips.pl writes, which the
+# consolidation parser reads into single-gene loci (`boundary_method: not_computed`). See
+# the `smips:` block below for the keys.
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
 # once per anchor gene; cluster borders come only from its output, which the consolidation
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
@@ -150,6 +156,19 @@ cassis:
   time_min: 120
 
 smips:
+  # interproscan.sh, or its directory, when InterProScan is neither on PATH nor in
+  # FUNSUITE_INTERPROSCAN_DIR (installed during installation; linux-64 only, see README).
+  interproscan: ""
+  # An InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags of
+  # the annotation, e.g. from proteins.fasta of a previous run): the InterProScan step is
+  # skipped and smips.pl runs on that file. Leave empty to run InterProScan.
+  interproscan_tsv: ""
+  # InterProScan member databases (-appl). Default: the set smips.pl uses (its line 305 names
+  # them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan 5.19-5.33; these are
+  # the InterProScan 5.78 spellings, NCBIfam having absorbed TIGRFAM).
+  applications: ["ProSitePatterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIfam"]
+  # true re-enables InterProScan's online precalculated-match lookup (default off: -dp, local).
+  precalc_lookup: false
   threads: 2
   mem_mb: 4000
   time_min: 60

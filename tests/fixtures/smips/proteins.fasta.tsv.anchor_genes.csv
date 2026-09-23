@@ -1,0 +1,28 @@
+## NRPS, PKS, and DMATS genes:
+# NRPS 2
+# PKS 1
+#
+## NRPS- and PKS-like genes:
+# NRPS-like 1
+# NRPS-like* 2
+#
+# -like: incomplete anchor genes, with at least one KS and/or C domain
+# -like*: incomplete anchor genes, with (at least) two typical PKS and/or NRPS domains (similar to definition by the SMURF tool)
+#
+# A: Adenylation, AMP-dependent synthetase/ligase
+# AT: Acyl transferase
+# C: Condensation
+# KS: Beta-ketoacyl synthase
+# PP: Phosphopantetheine
+# TE: Thioesterase, Thioester reductase-like
+#
+# 'X-Y': depiction of distinct domains
+# 'X:Y': depiction of overlapping domains
+#
+## Gene ID	Anchor gene type	Domain arrangement	Domains
+AFUA_6G03480	NRPS-like*	A:PP-TE	"name=A, type=NRPS, start=30, stop=450, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=440, stop=510, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=TE, type=PKS/NRPS, start=600, stop=980, ipr=IPR010080, annotation=Thioester reductase-like domain"
+AFUA_6G09610	NRPS-like	C-A	"name=C, type=NRPS, start=30, stop=460, ipr=IPR001242, annotation=Condensation domain"	"name=A, type=NRPS, start=500, stop=900, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"
+AFUA_6G09660	NRPS	A-PP-C-A-PP-C	"name=A, type=NRPS, start=45, stop=555, ipr=IPR000873|IPR010071|IPR020845|IPR025110, annotation=AMP-binding enzyme, C-terminal domain | AMP-binding, conserved site | AMP-dependent synthetase/ligase domain | Amino acid adenylation domain"	"name=PP, type=PKS/NRPS, start=590, stop=660, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=700, stop=1130, ipr=IPR001242, annotation=Condensation domain"	"name=A, type=NRPS, start=1160, stop=1685, ipr=IPR000873|IPR010071|IPR020845|IPR025110, annotation=AMP-binding enzyme, C-terminal domain | AMP-binding, conserved site | AMP-dependent synthetase/ligase domain | Amino acid adenylation domain"	"name=PP, type=PKS/NRPS, start=1700, stop=1770, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=1810, stop=2100, ipr=IPR001242, annotation=Condensation domain"
+AFUA_6G12050	NRPS-like*	A-PP-TE	"name=A, type=NRPS, start=40, stop=450, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=500, stop=570, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=TE, type=PKS/NRPS, start=620, stop=1000, ipr=IPR010080, annotation=Thioester reductase-like domain"
+AFUA_6G12080	NRPS	A-PP-C-A-PP-C-A-PP-C	"name=A, type=NRPS, start=100, stop=500, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=560, stop=630, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=680, stop=1100, ipr=IPR001242, annotation=Condensation domain"	"name=A, type=NRPS, start=1150, stop=1550, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=1620, stop=1690, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=1740, stop=2160, ipr=IPR001242, annotation=Condensation domain"	"name=A, type=NRPS, start=2200, stop=2600, ipr=IPR000873, annotation=AMP-dependent synthetase/ligase domain"	"name=PP, type=PKS/NRPS, start=2660, stop=2730, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=C, type=NRPS, start=2780, stop=3200, ipr=IPR001242, annotation=Condensation domain"
+AFUA_6G13930	PKS	KS-AT-PP-PP-TE	"name=KS, type=PKS, start=375, stop=935, ipr=IPR014030|IPR014031|IPR020841, annotation=Beta-ketoacyl synthase, C-terminal domain | Beta-ketoacyl synthase-like, N-terminal domain | Polyketide synthase, beta-ketoacyl synthase domain"	"name=AT, type=PKS, start=1005, stop=1420, ipr=IPR014043|IPR016036, annotation=Acyl transferase domain | Malonyl-CoA ACP transacylase, ACP-binding"	"name=PP, type=PKS/NRPS, start=1620, stop=1690, ipr=IPR006162|IPR009081, annotation=Phosphopantetheine attachment site | Phosphopantetheine binding ACP domain"	"name=PP, type=PKS/NRPS, start=1720, stop=1790, ipr=IPR009081, annotation=Phosphopantetheine binding ACP domain"	"name=TE, type=PKS/NRPS, start=2280, stop=2420, ipr=IPR001031, annotation=Thioesterase"

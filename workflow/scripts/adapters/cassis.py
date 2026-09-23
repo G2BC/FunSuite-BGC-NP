@@ -1,4 +1,4 @@
-"""Adapters for CASSIS (upstream cassis.pl) and SMIPS (disabled until T35)."""
+"""Adapter for CASSIS (upstream cassis.pl); the SMIPS adapter lives in ``smips.py`` (T35)."""
 
 from __future__ import annotations
 
@@ -65,32 +65,3 @@ class CassisAdapter(ToolAdapter):
         self._execute_command(cmd, log_file=log_file)
         return output_dir
 
-
-class SmipsAdapter(ToolAdapter):
-    """Adapter wrapping SMIPS motif prediction invocation (disabled until T35)."""
-
-    name: str = "smips"
-
-    def run(
-        self,
-        input_path: Path,
-        output_dir: Path,
-        config: dict[str, Any] | None = None,
-        threads: int = 2,
-        log_file: Path | None = None,
-    ) -> Path:
-        cfg = config or {}
-        evalue = cfg.get("evalue", 1e-4)
-
-        cmd = [
-            "funsuite",
-            "smips",
-            str(input_path),
-            "--output-dir",
-            str(output_dir.parent),
-            "--evalue",
-            str(evalue),
-        ]
-
-        self._execute_command(cmd, log_file=log_file)
-        return output_dir

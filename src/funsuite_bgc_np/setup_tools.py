@@ -13,13 +13,18 @@ from pathlib import Path
 from typing import Any
 
 from .cassis import (
+    INTERPROSCAN_EXECUTABLE,
     MEME_SUPPORTED_VERSION,
+    SMIPS_PERL_MAX_VERSION,
+    SMIPS_PERL_MODULES,
     bootstrap_cassis,
-    check_cassis_assets,
     check_cassis_perl_modules,
+    find_interproscan,
     find_meme_binaries,
+    smips_pl_compile_error,
     upstream_cassis_meme_script,
     upstream_cassis_script,
+    upstream_smips_script,
 )
 from .corefinder import (
     bootstrap_corefinder,
@@ -57,7 +62,7 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
     "starfish": ("starfish", "cnef"),
     "cassis": ("perl", "meme", "fimo"),
-    "smips": ("meme", "fimo"),
+    "smips": ("perl", "interproscan.sh"),
     "mibig_blast": ("diamond",),
 }
 
@@ -76,6 +81,11 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
     "diamond": "DIAMOND (conda install -c bioconda diamond)",
+    "interproscan.sh": (
+        "InterProScan 5 (linux-64 only: the EBI tarball with its data, the bioconda "
+        "'interproscan' package plus its data tarball, or the image of "
+        "workflow/containers/interproscan.def; set FUNSUITE_INTERPROSCAN_DIR to its directory)"
+    ),
 }
 
 #: Root environment spec (repository root). Every tool not listed in
@@ -477,21 +487,64 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 )
 
     elif name == "smips":
-        # Disabled until the upstream smips.pl is wrapped (T35). This gate verifies what that
-        # wrapper will need; a run that passes it still fails with "wrapper not yet
-        # implemented" (src/funsuite_bgc_np/cassis.py).
+        # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
+        # TSV: ready only with biopython, the smips.pl clone, a perl that loads the modules
+        # smips.pl imports and compiles it (perl < 5.24, workflow/envs/smips.yaml), and
+        # interproscan.sh resolvable (PATH, FUNSUITE_INTERPROSCAN_DIR or --interproscan). A
+        # TSV computed elsewhere (--interproscan-tsv) is verified by prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
-        assets_ready = check_cassis_assets()
-        status["assets"]["models_and_databases"] = assets_ready
-        if not assets_ready:
+        smips_script = upstream_smips_script()
+        status["assets"]["models_and_databases"] = smips_script is not None
+        if smips_script is None:
             status["ready"] = False
             status["errors"].append(
-                "Upstream CASSIS/SMIPS sources missing (third_party/cassis/cassis.pl, "
-                "third_party/smips/smips.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+                "Upstream SMIPS clone missing (third_party/smips/smips.pl). Run 'funsuite setup' "
+                "or 'funsuite bootstrap-cassis'."
             )
 
-        _check_binaries(status, name)
+        perl = shutil.which("perl")
+        status["binaries"]["perl"] = perl is not None
+        if perl is None:
+            status["ready"] = False
+            status["errors"].append(
+                "Required binary 'perl' not found on PATH: create workflow/envs/smips.yaml "
+                f"(conda env 'funsuite-smips', perl < {SMIPS_PERL_MAX_VERSION}) during "
+                "installation and rerun inside it."
+            )
+        else:
+            missing_modules = check_cassis_perl_modules(perl, SMIPS_PERL_MODULES)
+            status["assets"]["perl_modules"] = not missing_modules
+            if missing_modules:
+                status["ready"] = False
+                status["errors"].append(
+                    "Perl modules required by smips.pl are missing: "
+                    f"{', '.join(missing_modules)}. They are installed when "
+                    "workflow/envs/smips.yaml is created (plus smips.post-deploy.sh for "
+                    "Text::Autoformat); nothing is installed at run time."
+                )
+            elif smips_script is not None:
+                compile_error = smips_pl_compile_error(perl, smips_script)
+                status["assets"]["smips_pl_compiles"] = compile_error is None
+                if compile_error:
+                    status["ready"] = False
+                    status["errors"].append(
+                        f"smips.pl does not compile with {perl}: {compile_error}. smips.pl "
+                        f"uses 'keys $hashref', which perl {SMIPS_PERL_MAX_VERSION}+ rejects; "
+                        f"use the perl < {SMIPS_PERL_MAX_VERSION} of workflow/envs/smips.yaml "
+                        "(conda env 'funsuite-smips')."
+                    )
+
+        interproscan = find_interproscan()
+        status["binaries"][INTERPROSCAN_EXECUTABLE] = interproscan is not None
+        if interproscan is None:
+            status["ready"] = False
+            status["errors"].append(
+                f"Required binary '{INTERPROSCAN_EXECUTABLE}' not found on PATH or in "
+                f"FUNSUITE_INTERPROSCAN_DIR: install {_BINARY_INSTALL_HINTS[INTERPROSCAN_EXECUTABLE]} "
+                "during installation, then re-run 'funsuite setup'. A run with a TSV computed "
+                "elsewhere (funsuite smips --interproscan-tsv) does not need it."
+            )
 
     elif name == "starfish":
         starfish_modules = {

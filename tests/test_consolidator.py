@@ -279,25 +279,48 @@ class TestParserResilience:
         assert parser.can_parse(tool_dir) is False
         assert parser.parse(tool_dir, "sample") == []
 
-    def test_smips_real_outputs_not_yet_parsed(self, tmp_path: Path):
-        # Real smips.pl output (<input>.anchor_genes.csv / .anchor_gene_domains.csv) is
-        # recognised but must fail loudly until its layout is pinned (T35).
+    def test_smips_real_outputs_need_the_wrapper_annotation(self, tmp_path: Path):
+        # Real smips.pl tables (<input>.anchor_genes.csv / .anchor_gene_domains.csv, T35) are
+        # recognised; without the wrapper's annotation.tsv there is no gene coordinate, so
+        # the parser fails loudly instead of guessing, and parses once the annotation exists.
         tool_dir = tmp_path / "smips_real"
         tool_dir.mkdir()
-        (tool_dir / "proteins.faa.tsv.anchor_gene_domains.csv").write_text(
-            "# ID\tDomain\tStart\tStop\tIPR\tType\tAnnotation\n"
-            "G1\tKS\t10\t400\tIPR014030\tPfam\tPF00109\n",
+        (tool_dir / "proteins.fasta.tsv.anchor_gene_domains.csv").write_text(
+            '"# ID"\tDomain\tStart\tStop\tIPR\tType\tAnnotation\n'
+            'G1\tKS\t10\t400\tIPR014030\tPKS\t"Beta-ketoacyl synthase-like, N-terminal domain"\n',
             encoding="utf-8",
         )
-        (tool_dir / "proteins.faa.tsv.anchor_genes.csv").write_text(
-            "## NRPS, PKS, and DMATS genes:\n# PKS 1\n#\nG1\tPKS\tKS-AT-PP\n",
+        (tool_dir / "proteins.fasta.tsv.anchor_genes.csv").write_text(
+            "## Single domains (genes where only AT, C, or KS are reported):\n# KS-only 1\n#\n"
+            "## Gene ID\tAnchor gene type\tDomain arrangement\tDomains\n"
+            'G1\tKS-only\tKS\t"name=KS, type=PKS, start=10, stop=400, ipr=IPR014030, '
+            'annotation=Beta-ketoacyl synthase-like, N-terminal domain"\n',
             encoding="utf-8",
         )
 
         parser = SMIPSParser()
         assert parser.can_parse(tool_dir) is True
-        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T35"):
+        with pytest.raises(FileNotFoundError, match="no annotation.tsv"):
             parser.parse(tool_dir, "sample")
+
+        (tool_dir / "annotation.tsv").write_text(
+            "# gene\tcontig\tstart\tstop\tstrand\nG1\tctg1\t1001\t2200\t-\n", encoding="utf-8"
+        )
+        [bgc] = parser.parse(tool_dir, "sample")
+        assert (bgc.tool_name, bgc.original_id, bgc.scaffold) == ("SMIPS", "G1", "ctg1")
+        assert (bgc.start, bgc.end, bgc.raw_class, bgc.score) == (1001, 2200, "KS-only", None)
+        assert bgc.method == "upstream:smips@unknown"  # no run manifest next to the tables
+        assert bgc.metadata["boundary_method"] == "not_computed"
+        assert bgc.domains == [
+            {
+                "name": "KS",
+                "type": "PKS",
+                "start": 10,
+                "stop": 400,
+                "ipr": ["IPR014030"],
+                "annotation": ["Beta-ketoacyl synthase-like, N-terminal domain"],
+            }
+        ]
 
     def test_icsbgc_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
         parser = ICSBGCParser()

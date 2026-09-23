@@ -31,6 +31,7 @@ from .cassis import (
     CASSIS_DEFAULT_FREQUENCY,
     CASSIS_DEFAULT_GAP_LENGTH,
     CASSIS_DEFAULT_MEME_EVALUE,
+    INTERPROSCAN_APPLICATIONS,
     bootstrap_cassis,
     prepare_cassis,
     prepare_smips,
@@ -420,10 +421,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
     mine_parser.add_argument(
-        "--cassis-evalue",
-        type=float,
-        default=1e-4,
-        help="SMIPS anchor domain HMM evalue threshold (default: 1e-4; accepted and ignored until the SMIPS wrapper lands, T35).",
+        "--smips-interproscan",
+        default=None,
+        help="Path to interproscan.sh (or its directory) for the SMIPS tool when InterProScan is not on PATH. Default: $FUNSUITE_INTERPROSCAN_DIR/interproscan.sh, then PATH.",
+    )
+    mine_parser.add_argument(
+        "--smips-interproscan-tsv",
+        default=None,
+        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it without InterProScan.",
     )
     mine_parser.add_argument(
         "--starfish-evalue",
@@ -918,7 +923,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: secondary metabolite anchor genes with the upstream smips.pl — disabled: fails after pre-flight until the wrapper lands (docs/remediation/tasks/T35).",
+        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan output (funsuite-smips env; InterProScan on PATH, in FUNSUITE_INTERPROSCAN_DIR or via --interproscan, or a TSV computed elsewhere via --interproscan-tsv).",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -928,10 +933,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-dir", default="results", help="Directory for SMIPS output."
     )
     smips_parser.add_argument(
-        "--evalue",
-        type=float,
-        default=1e-4,
-        help="Domain HMM evalue threshold (default: 1e-4).",
+        "--interproscan",
+        default=None,
+        help="Path to interproscan.sh (or its directory) when InterProScan is not on PATH. Default: $FUNSUITE_INTERPROSCAN_DIR/interproscan.sh, then PATH.",
+    )
+    smips_parser.add_argument(
+        "--interproscan-tsv",
+        default=None,
+        help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags, e.g. from proteins.fasta of a previous run); skips the InterProScan step.",
+    )
+    smips_parser.add_argument(
+        "--applications",
+        default=",".join(INTERPROSCAN_APPLICATIONS),
+        help="Comma-separated InterProScan member databases (-appl). Default: the smips.pl set, %(default)s.",
+    )
+    smips_parser.add_argument(
+        "--precalc-lookup",
+        action="store_true",
+        help="Allow InterProScan's online precalculated-match lookup (default: off, -dp, fully local).",
+    )
+    smips_parser.add_argument(
+        "--cpus", type=int, default=1, help="CPUs for InterProScan (-cpu). Default: 1."
     )
     smips_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1671,6 +1693,18 @@ def _apply_meme_bin_dir(value: str | None) -> None:
         os.environ["FUNSUITE_MEME_DIR"] = str(Path(value).expanduser().resolve())
 
 
+def _apply_interproscan(value: str | None) -> None:
+    """Make ``--interproscan`` visible to the shared health gate and the SMIPS wrapper.
+
+    Both resolve InterProScan through ``FUNSUITE_INTERPROSCAN_DIR`` (the directory of
+    ``interproscan.sh``), so the flag is exported into the environment of this process only;
+    nothing is installed or downloaded.
+    """
+    if value:
+        path = Path(value).expanduser().resolve()
+        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(path if path.is_dir() else path.parent)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -1687,9 +1721,16 @@ def main(argv: list[str] | None = None) -> int:
         tool_names = [t for t in tool_names if t != "corefinder"]
 
         _apply_meme_bin_dir(getattr(args, "cassis_meme_bin_dir", None))
+        smips_interproscan = getattr(args, "smips_interproscan", None)
+        smips_interproscan_tsv = getattr(args, "smips_interproscan_tsv", None)
+        _apply_interproscan(smips_interproscan)
 
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
+            if t == "smips" and smips_interproscan_tsv:
+                # InterProScan itself is not needed when its TSV is supplied: prepare_smips
+                # below verifies perl, the smips.pl clone and the TSV instead.
+                continue
             ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
         if "antismash" in tool_names:
@@ -1708,7 +1749,11 @@ def main(argv: list[str] | None = None) -> int:
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
         if "smips" in tool_names:
-            prepare_smips(reporter=reporter)
+            prepare_smips(
+                reporter=reporter,
+                interproscan=smips_interproscan,
+                interproscan_tsv=smips_interproscan_tsv,
+            )
         if "starfish" in tool_names:
             prepare_starfish(reporter=reporter)
 
@@ -1731,7 +1776,8 @@ def main(argv: list[str] | None = None) -> int:
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
             cassis_meme_evalue=getattr(args, "cassis_meme_evalue", CASSIS_DEFAULT_MEME_EVALUE),
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
-            cassis_evalue=getattr(args, "cassis_evalue", 1e-4),
+            smips_interproscan=getattr(args, "smips_interproscan", None),
+            smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
             starfish_evalue=getattr(args, "starfish_evalue", 1e-4),
             starfish_window_size=getattr(args, "starfish_window_size", 100000),
             starfish_min_dr=getattr(args, "starfish_min_dr", 4),
@@ -1935,13 +1981,25 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "smips":
         reporter = PipelineReporter(args.log_dir)
-        ensure_tool_ready("smips", reporter=reporter, auto_download=False)
-        prepare_smips(reporter=reporter)
+        _apply_interproscan(args.interproscan)
+        if args.interproscan_tsv is None:
+            ensure_tool_ready("smips", reporter=reporter, auto_download=False)
+        # With a supplied TSV InterProScan is not needed: the pre-flight verifies perl, the
+        # smips.pl clone and the TSV instead (nothing is downloaded either way).
+        prepare_smips(
+            reporter=reporter,
+            interproscan=args.interproscan,
+            interproscan_tsv=args.interproscan_tsv,
+        )
         reporter.complete_initialization()
         run_smips(
             args.genome_folder,
             output_dir=Path(args.output_dir),
-            evalue_threshold=args.evalue,
+            interproscan=args.interproscan,
+            interproscan_tsv=args.interproscan_tsv,
+            applications=args.applications,
+            precalc_lookup=args.precalc_lookup,
+            cpus=args.cpus,
             reporter=reporter,
         )
         reporter.complete_step(1)
