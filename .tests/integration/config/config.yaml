@@ -19,7 +19,7 @@ containers:
   starfish: "containers/starfish.sif"
   cassis: "containers/cassis2.sif"
   smips: "containers/interproscan.sif"
-  icsbgc: ""
+  icsbgc: "containers/cassis2.sif"
 
 tools:
   step1:
@@ -68,6 +68,9 @@ funbgcex:
   time_min: 10
 
 icsbgc:
+  # The synthetic genome carries no PF05141 anchor and MEME < 5 is linux-64 only in
+  # bioconda: the anchor scan runs alone here (boundary_method = not_computed, T36).
+  skip_cassis: true
   threads: 1
   mem_mb: 2000
   time_min: 10

@@ -418,7 +418,12 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--cassis-meme-bin-dir",
         default=None,
-        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis and by the icsbgc boundary calling. Default: $FUNSUITE_MEME_DIR.",
+    )
+    mine_parser.add_argument(
+        "--icsbgc-skip-cassis",
+        action="store_true",
+        help="icsbgc: do not run cassis.pl per PF05141 anchor; emit anchor-only loci with boundary_method=not_computed (perl, the CASSIS clone and MEME/FIMO are then not required).",
     )
     mine_parser.add_argument(
         "--smips-interproscan",
@@ -742,8 +747,10 @@ def build_parser() -> argparse.ArgumentParser:
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
         help=(
-            "Step 1: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer). "
-            "Cluster boundaries are not computed until the real CASSIS wrapper lands."
+            "Step 1: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer) and "
+            "delimit each with the upstream cassis.pl (MEME/FIMO), as Fungal_ICSBGCs does: "
+            "--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2, one run per anchor "
+            "in results/<sample>/icsbgc/boundaries/."
         ),
     )
     icsbgc_parser.add_argument(
@@ -758,6 +765,25 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=1e-4,
         help="E-value threshold for PF05141 HMM search.",
+    )
+    icsbgc_parser.add_argument(
+        "--skip-cassis",
+        action="store_true",
+        help=(
+            "Do not run cassis.pl: emit anchor-only loci with boundary_method=not_computed "
+            "(perl, the CASSIS clone and MEME/FIMO are then not required)."
+        ),
+    )
+    icsbgc_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=1,
+        help="cassis.pl --num-cpus: parallel MEME/FIMO processes per anchor (default: 1).",
+    )
+    icsbgc_parser.add_argument(
+        "--meme-bin-dir",
+        default=None,
+        help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH. Default: $FUNSUITE_MEME_DIR.",
     )
     icsbgc_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1725,11 +1751,16 @@ def main(argv: list[str] | None = None) -> int:
         smips_interproscan_tsv = getattr(args, "smips_interproscan_tsv", None)
         _apply_interproscan(smips_interproscan)
 
+        icsbgc_skip_cassis = bool(getattr(args, "icsbgc_skip_cassis", False))
+
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
             if t == "smips" and smips_interproscan_tsv:
                 # InterProScan itself is not needed when its TSV is supplied: prepare_smips
                 # below verifies perl, the smips.pl clone and the TSV instead.
+                continue
+            if t == "icsbgc" and icsbgc_skip_cassis:
+                # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
             ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
@@ -1743,7 +1774,7 @@ def main(argv: list[str] | None = None) -> int:
         if "funbgcex" in tool_names:
             prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
         if "icsbgc" in tool_names:
-            prepare_icsbgc(reporter=reporter)
+            prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
         if "toucan" in tool_names:
             prepare_toucan(reporter=reporter)
         if "cassis" in tool_names:
@@ -1776,6 +1807,7 @@ def main(argv: list[str] | None = None) -> int:
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
             cassis_meme_evalue=getattr(args, "cassis_meme_evalue", CASSIS_DEFAULT_MEME_EVALUE),
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
+            icsbgc_skip_cassis=icsbgc_skip_cassis,
             smips_interproscan=getattr(args, "smips_interproscan", None),
             smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
             starfish_evalue=getattr(args, "starfish_evalue", 1e-4),
@@ -1901,14 +1933,21 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "icsbgc":
         reporter = PipelineReporter(args.log_dir)
-        ensure_tool_ready("icsbgc", reporter=reporter, auto_download=False)
-        prepare_icsbgc(reporter=reporter)
+        _apply_meme_bin_dir(args.meme_bin_dir)
+        if not args.skip_cassis:
+            ensure_tool_ready("icsbgc", reporter=reporter, auto_download=False)
+        # With --skip-cassis the CASSIS stack is not needed: prepare_icsbgc verifies the
+        # PF05141 assets and packages alone (nothing is downloaded either way).
+        prepare_icsbgc(reporter=reporter, skip_cassis=args.skip_cassis, meme_dir=args.meme_bin_dir)
         reporter.complete_initialization()
         run_icsbgc(
             args.genome_folder,
             output_dir=Path(args.output_dir),
             evalue_threshold=args.evalue,
             reporter=reporter,
+            skip_cassis=args.skip_cassis,
+            cpus=args.cpus,
+            meme_dir=args.meme_bin_dir,
         )
         reporter.complete_step(1)
         reporter.close()

@@ -84,7 +84,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'icsbgc',
-    name: 'icsBGC (PF05141 anchor scan; boundaries not computed)',
+    name: 'icsBGC (PF05141 anchor scan + cassis.pl borders)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
@@ -368,7 +368,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, Pfam-window classifier (FunSuite heuristic), FunBGCeX, icsbgc (PF05141 anchor scan), FunSuite Consensus Merger (heuristic), MIBiG DIAMOND search (FunSuite synteny scoring), BiG-SCAPE 2, CoreFinder (optional); CASSIS & SMIPS and Starfish are disabled until their wrappers land',
+      tools: 'antiSMASH 8, f-BGM, Pfam-window classifier (FunSuite heuristic), FunBGCeX, icsbgc (PF05141 anchor scan, cassis.pl borders), FunSuite Consensus Merger (heuristic), MIBiG DIAMOND search (FunSuite synteny scoring), BiG-SCAPE 2, CoreFinder (optional); CASSIS & SMIPS and Starfish are disabled until their wrappers land',
       color: 'cyan',
     },
     {

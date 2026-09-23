@@ -1,12 +1,58 @@
-"""Parser for Fungal_ICSBGCs (isocyanide synthase) predictions."""
+"""Parser for the Fungal_ICSBGCs (isocyanide synthase) loci written by ``funsuite icsbgc``.
+
+One :class:`RawBGC` per row of ``<sample>_ics_summary.json`` (or ``.tsv``): the PF05141
+anchor gene (``core_genes``, plus the co-anchors merged into the same locus) and, when the
+upstream ``cassis.pl`` delimited the locus (T36), the CDS features inside upstream's
+first/last gene span (``all_genes``) with ``method = boundary_method = upstream:cassis@<clone
+commit>``. A locus ``cassis.pl`` did not delimit is the anchor CDS alone:
+``boundary_method = not_computed``, ``metadata.boundary_note`` says why and ``method`` is the
+anchor scan's own label (``upstream:pyhmmer-PF05141@<version>``). Summary coordinates are
+1-based inclusive. Nothing here scores, extends or trims a locus.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+from ..models import METHOD_LABEL_PATTERN
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
+
+#: How ``funsuite icsbgc`` takes the borders from cassis.pl's table (upstream's
+#: ``CassisToClusters.py``); recorded in ``metadata.boundary_rule`` of delimited loci.
+BOUNDARY_RULE = (
+    "Fungal_ICSBGCs CassisToClusters.py: first row of <anchor>_all_predictions.csv (best "
+    "motif score); 'A+B' promoter names reduced to the outer gene"
+)
+
+
+def _as_list(value: Any) -> list[str]:
+    """A JSON list, or the comma-joined TSV spelling of it."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item) for item in value if item]
+    return [part for part in str(value).split(",") if part]
+
+
+def _optional_float(value: Any) -> float | None:
+    try:
+        return None if value in (None, "") else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _optional_int(value: Any) -> int | None:
+    try:
+        return None if value in (None, "") else int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _method_label(value: Any) -> str | None:
+    text = str(value) if value not in (None, "") else ""
+    return text if METHOD_LABEL_PATTERN.match(text) else None
 
 
 class ICSBGCParser(BaseParser):
@@ -62,21 +108,38 @@ class ICSBGCParser(BaseParser):
             except ValueError:
                 continue
 
-            score = None
-            if "anchor_score" in rec and rec["anchor_score"] is not None:
-                try:
-                    score = float(rec["anchor_score"])
-                except ValueError:
-                    pass
-
             anchor = rec.get("anchor_locus_tag")
-            core_genes = [str(anchor)] if anchor else []
+            co_anchors = _as_list(rec.get("co_anchor_locus_tags"))
+            core_genes = [str(anchor), *co_anchors] if anchor else co_anchors
 
-            # Until the real CASSIS wrapper lands (T36) both boundary genes are the anchor
-            # itself and ``boundary_method`` is ``not_computed``.
-            b_start = rec.get("boundary_start_gene")
-            b_end = rec.get("boundary_end_gene")
-            all_genes = list(dict.fromkeys(str(g) for g in (anchor, b_start, b_end) if g))
+            # Delimited loci list every CDS inside the cassis.pl span; anchor-only loci (and
+            # summaries written before T36) name the anchor and the two boundary genes.
+            all_genes = _as_list(rec.get("gene_locus_tags")) or list(
+                dict.fromkeys(
+                    str(g)
+                    for g in (anchor, rec.get("boundary_start_gene"), rec.get("boundary_end_gene"))
+                    if g
+                )
+            )
+
+            anchor_method = _method_label(rec.get("anchor_method"))
+            boundary_method = _method_label(rec.get("boundary_method"))
+            delimited = bool(boundary_method and boundary_method.startswith("upstream:"))
+            metadata: dict[str, Any] = {
+                "anchor_method": anchor_method,
+                "boundary_method": boundary_method,
+                "anchor_evalue": _optional_float(rec.get("anchor_evalue")),
+                "boundary_start_gene": rec.get("boundary_start_gene") or None,
+                "boundary_end_gene": rec.get("boundary_end_gene") or None,
+                "boundary_motif": rec.get("boundary_motif") or None,
+                "boundary_motif_score": _optional_float(rec.get("boundary_motif_score")),
+                "boundary_motif_score_type": "MEME motif E-value (lower is better)",
+                "cassis_predictions": _optional_int(rec.get("cassis_predictions")),
+                "boundary_note": rec.get("boundary_note") or None,
+                "boundary_rule": BOUNDARY_RULE if delimited else None,
+                "co_anchor_locus_tags": co_anchors,
+                "gene_count": _optional_int(rec.get("gene_count")),
+            }
 
             raw_bgcs.append(
                 RawBGC(
@@ -86,14 +149,11 @@ class ICSBGCParser(BaseParser):
                     start=start,
                     end=end,
                     raw_class="Isocyanide",
-                    score=score,
+                    score=_optional_float(rec.get("anchor_score")),
+                    method=boundary_method if delimited else anchor_method,
                     core_genes=core_genes,
                     all_genes=all_genes,
-                    metadata={
-                        "anchor_method": rec.get("anchor_method"),
-                        "boundary_method": rec.get("boundary_method"),
-                        "anchor_evalue": rec.get("anchor_evalue"),
-                    },
+                    metadata=metadata,
                 )
             )
 

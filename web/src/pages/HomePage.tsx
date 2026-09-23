@@ -104,7 +104,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     id: 'icsbgc',
     name: 'icsBGC',
     badge: 'Isocyanide Synthases',
-    desc: 'PF05141 anchor-gene scan for isocyanide synthases; cluster boundaries await the CASSIS wrapper.',
+    desc: 'PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required).',
   },
   {
     id: 'fbgm',

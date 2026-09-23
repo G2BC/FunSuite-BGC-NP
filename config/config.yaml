@@ -17,9 +17,9 @@ dirs:
 # ------------------------------------------------------------------------------
 # starfish (conda channel `egluckthaler`, linux-64 only), CASSIS (`gnick18/cassis2`,
 # linux/amd64 only) and InterProScan, which SMIPS consumes, have no macOS build: the
-# `starfish_mining`, `cassis_mining`, `smips_mining` and `icsbgc_mining` (boundary
-# calling, T36) rules therefore run only in a Linux/HPC environment, natively or in a
-# container.
+# `starfish_mining`, `cassis_mining`, `smips_mining` and `icsbgc_mining` (cassis.pl
+# boundary calling, T36) rules therefore run only in a Linux/HPC environment, natively or
+# in a container.
 #
 # `use_container: true` attaches the images below to those four rules; run Snakemake
 # with `--use-apptainer` (add `--use-conda` to also build the rule's conda env inside
@@ -46,9 +46,10 @@ containers:
   # SMIPS consumes InterProScan output (interpro/interproscan:5.78-109.0); its data
   # directory is bind-mounted separately, see workflow/containers/interproscan.def.
   smips: "containers/interproscan.sif"
-  # icsbgc needs CASSIS only for boundary calling (T36); the PF05141 anchor scan itself
-  # is pure pyhmmer and runs anywhere, so this stays empty until T36 lands.
-  icsbgc: ""
+  # icsbgc delimits every PF05141 anchor with cassis.pl (T36): the same image as `cassis`.
+  # Set it to "" together with `icsbgc.skip_cassis: true` to run the pyhmmer anchor scan
+  # alone on the host (every locus then has boundary_method = not_computed).
+  icsbgc: "containers/cassis2.sif"
 
 # Active tools configuration across the 4 stages
 tools:
@@ -115,11 +116,21 @@ funbgcex:
   mem_mb: 8000
   time_min: 120
 
-# icsbgc runs only the PF05141 anchor scan (pyhmmer E-value threshold `evalue`). Cluster
-# boundaries are not computed (every locus is the anchor gene, boundary_method =
-# not_computed) until the real CASSIS wrapper lands (docs/remediation/tasks/T36).
+# icsbgc: the PF05141 anchor scan (pyhmmer, E-value threshold `evalue`) followed, for every
+# anchor, by the upstream cassis.pl with the Fungal_ICSBGCs cut-offs (`--meme 1.0e+005 --fimo
+# 0.00006 --frequency 14 --gap-length 2 --prediction`, not configurable; T36), run in
+# results/<sample>/icsbgc/boundaries/. The borders are the first row of each
+# <anchor>_all_predictions.csv, as upstream's CassisToClusters.py takes them
+# (boundary_method = upstream:cassis@<commit>); an anchor cassis.pl could not delimit stays a
+# single-gene locus with boundary_method = not_computed and the reason in boundary_note.
+# `skip_cassis: true` emits anchor-only loci for every anchor and drops perl, the CASSIS clone
+# and MEME/FIMO from the pre-flight. `meme_bin_dir` is the bin/ of the funsuite-meme env
+# (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR);
+# `threads` becomes cassis.pl --num-cpus.
 icsbgc:
   evalue: 1.0e-4
+  skip_cassis: false
+  meme_bin_dir: ""
   threads: 2
   mem_mb: 8000
   time_min: 120
@@ -136,8 +147,9 @@ icsbgc:
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
 # `cassis_boundaries` and a `CASSIS` evidence record.
 # cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
-# annotation) in `anchors` and/or `anchors_file` (one ID per line). SMIPS (T35) and the
-# icsbgc PF05141 scan (T36) will supply them later. The cut-offs are the upstream defaults
+# annotation) in `anchors` and/or `anchors_file` (one ID per line); SMIPS (T35) writes a
+# ready-made `<sample>_smips_anchors.txt`. icsbgc runs cassis.pl on its own PF05141 anchors
+# itself (T36) and does not use this block. The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
 # --fimo p-value. `meme_bin_dir` names the bin/ of the funsuite-meme env (workflow/envs/

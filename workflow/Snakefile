@@ -111,9 +111,17 @@ onstart:
             f"in this environment ({exc}). Activate the funsuite-bgc-np environment and run "
             "'funsuite setup' before starting the workflow."
         ) from exc
+    # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
+    # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
+    step1_gate = list(STEP1_TOOLS)
+    if "icsbgc" in step1_gate and config.get("icsbgc", {}).get("skip_cassis"):
+        from funsuite_bgc_np.icsbgc import prepare_icsbgc
+
+        step1_gate.remove("icsbgc")
+        prepare_icsbgc(skip_cassis=True)
     preflight_check_tools(
         tools={
-            "step1": STEP1_TOOLS,
+            "step1": step1_gate,
             "step2": STEP2_TOOLS,
             "step3": STEP3_TOOLS,
             "step4": STEP4_TOOLS,

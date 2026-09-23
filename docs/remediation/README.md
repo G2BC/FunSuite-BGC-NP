@@ -61,7 +61,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T33 | CASSIS parser + real fixture + tests | 3 | M | T32 | C1.3 | done (t33-cassis-parser) | [T33-cassis-parser-real-fixture-tests.md](tasks/T33-cassis-parser-real-fixture-tests.md) |
 | T34 | InterProScan integration (container, config key, preflight) | 3 | M | T02,T06 | C2.3 | todo (T35 added the `smips.interproscan` / `FUNSUITE_INTERPROSCAN_DIR` lookup and the pre-flight; the installer step for InterProScan + its data and the container verification remain) | [T34-interproscan-integration.md](tasks/T34-interproscan-integration.md) |
 | T35 | SMIPS wrapper + parser (`smips.pl` on InterProScan TSV) | 3 | L | T34,T18 | C1.4 | done (t35-smips-wrapper) | [T35-smips-wrapper-parser.md](tasks/T35-smips-wrapper-parser.md) |
-| T36 | ICSBGC: real CASSIS per anchor + parser | 3 | M | T32,T19 | C1.5 | todo | [T36-icsbgc-real-cassis-per-anchor-parser.md](tasks/T36-icsbgc-real-cassis-per-anchor-parser.md) |
+| T36 | ICSBGC: real CASSIS per anchor + parser | 3 | M | T32,T19 | C1.5 | done (t36-icsbgc-real-cassis) | [T36-icsbgc-real-cassis-per-anchor-parser.md](tasks/T36-icsbgc-real-cassis-per-anchor-parser.md) |
 | T37 | MASPR wrapper (clone, env, FastAPI adapter) + parser | 3 | L | T02,T04,T13 | C1.6 | todo | [T37-maspr-wrapper-parser.md](tasks/T37-maspr-wrapper-parser.md) |
 | T38 | NPClassifier REST adapter | 3 | M | T01,T10 | C1.7 | done (t38-npclassifier-rest-adapter) | [T38-npclassifier-rest-adapter.md](tasks/T38-npclassifier-rest-adapter.md) |
 | T39 | ClassyFire REST adapter (+RDKit InChIKey) | 3 | M | T01,T10,T52 | C1.8 | done (t39-classyfire-rest-adapter) | [T39-classyfire-rest-adapter.md](tasks/T39-classyfire-rest-adapter.md) |
@@ -90,3 +90,4 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T68 | Rename the `maspr` identifiers to `stachelhaus_nn`; relabel the remaining web pages (split from T13) | 2 | S | T13 | C1.6 | todo | [T68-rename-maspr-identifiers-and-web-labels.md](tasks/T68-rename-maspr-identifiers-and-web-labels.md) |
 | T69 | Rename the `toucan` identifiers to `pfamwin`; relabel the About page (split from T20) | 2 | S | T20 | C1.2 | todo | [T69-rename-toucan-identifiers-and-web-labels.md](tasks/T69-rename-toucan-identifiers-and-web-labels.md) |
 | T70 | Web launcher: SMIPS and CASSIS selectable with their inputs (split from T35) | 4 | S | T35,T33 | C1.4/C1.3 | todo | [T70-web-launcher-smips-cassis-options.md](tasks/T70-web-launcher-smips-cassis-options.md) |
+| T71 | Web launcher: icsbgc boundary-calling options (MEME location, anchors-only toggle; split from T36) | 4 | S | T36,T70 | C1.5 | todo | [T71-web-launcher-icsbgc-cassis-options.md](tasks/T71-web-launcher-icsbgc-cassis-options.md) |
