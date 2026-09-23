@@ -63,6 +63,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
+from .bgc_mac_map import METHOD_BGC_MAP
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ADomainFeature,
@@ -1937,6 +1938,11 @@ class Step2StructurePredictor:
             list(tools) if tools else [StachelhausNnRunner()]
         )
         self._raichu = RaichuRunner()
+        # BGC-MAP (upstream EvoCatalysis code, T43): one runner per predictor, created on first
+        # use; every skip or failure is recorded here and written into the report metadata.
+        self._map_runner: Any = None
+        self._map_unavailable: bool = False
+        self.bgc_map_warnings: list[dict[str, Any]] = []
 
     def register_tool(self, tool: BaseTierATool) -> None:
         """Register a new Tier A structure prediction tool plugin."""
@@ -2102,20 +2108,10 @@ class Step2StructurePredictor:
                 except Exception as ripp_exc:
                     logger.debug("RiPP structure prediction failed for %s: %s", bgc.consolidated_id, ripp_exc)
 
-            # Cross-modal structure matching with BGC-MAP
-            bgc_map_score = None
-            if not skip_bgc_map and predicted_smiles and gbk_file and gbk_file.is_file():
-                try:
-                    from .bgc_mac_map import BgcMacMapRunner, check_bgc_annotation_assets
-
-                    health = check_bgc_annotation_assets()
-                    if health["ready"]:
-                        map_runner = BgcMacMapRunner(lazy_load=True)
-                        map_res = map_runner.match_product(gbk_file, predicted_smiles)
-                        bgc_map_score = map_res.get("match_score")
-                        logger.info("BGC-MAP match score for %s: %s", bgc.consolidated_id, bgc_map_score)
-                except Exception as map_exc:
-                    logger.debug("BGC-MAP scoring failed for %s: %s", bgc.consolidated_id, map_exc)
+            # Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
+            bgc_map_score, bgc_map_method = self._score_bgc_map(
+                bgc, predicted_smiles, gbk_file, skip_bgc_map
+            )
 
             prediction = TierAStructurePrediction(
                 bgc_id=bgc.consolidated_id,
@@ -2142,6 +2138,7 @@ class Step2StructurePredictor:
                     "total_monomers_predicted": len(monomers),
                     "raichu_smiles": predicted_smiles,
                     "bgc_map_match_score": bgc_map_score,
+                    "bgc_map_method": bgc_map_method,
                 },
             )
             bgc.structure_prediction = prediction
@@ -2222,33 +2219,14 @@ class Step2StructurePredictor:
             if predicted_smiles:
                 structure_method = upstream_method("raichu", self._raichu.version)
 
-        # 5. Cross-modal structure matching with BGC-MAP
+        # 5. Cross-modal structure matching with BGC-MAP (upstream code; misses are recorded)
         bgc_map_score: float | None = None
+        bgc_map_method = METHOD_NOT_COMPUTED
         if not skip_bgc_map and predicted_smiles:
             gbk_file = self._find_bgc_genbank(bgc, antismash_dir=antismash_dir)
-            if gbk_file and gbk_file.is_file():
-                try:
-                    from .bgc_mac_map import (
-                        BgcMacMapRunner,
-                        check_bgc_annotation_assets,
-                    )
-
-                    health = check_bgc_annotation_assets()
-                    if health["ready"]:
-                        map_runner = BgcMacMapRunner(lazy_load=True)
-                        map_res = map_runner.match_product(gbk_file, predicted_smiles)
-                        bgc_map_score = map_res.get("match_score")
-                        logger.info(
-                            "BGC-MAP match score for %s: %s",
-                            bgc.consolidated_id,
-                            bgc_map_score,
-                        )
-                except Exception as exc:
-                    logger.debug(
-                        "BGC-MAP scoring failed for %s: %s",
-                        bgc.consolidated_id,
-                        exc,
-                    )
+            bgc_map_score, bgc_map_method = self._score_bgc_map(
+                bgc, predicted_smiles, gbk_file, skip_bgc_map
+            )
 
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
@@ -2272,10 +2250,73 @@ class Step2StructurePredictor:
                 "total_monomers_predicted": len(monomers),
                 "raichu_smiles": predicted_smiles,
                 "bgc_map_match_score": bgc_map_score,
+                "bgc_map_method": bgc_map_method,
             },
         )
         bgc.structure_prediction = prediction
         return prediction
+
+    # -- BGC-MAP (upstream EvoCatalysis code, T43) -------------------------------------------
+
+    def _map_warning(self, bgc_id: str | None, message: str) -> None:
+        """Log a BGC-MAP warning and record it for the report metadata."""
+        logger.warning("BGC-MAP: %s%s", f"{bgc_id}: " if bgc_id else "", message)
+        self.bgc_map_warnings.append({"stage": "bgc-map", "bgc_id": bgc_id, "message": message})
+
+    def _bgc_map_runner(self) -> Any:
+        """The predictor's BGC-MAP runner; a host that is not ready is recorded once, not hidden."""
+        if self._map_runner is not None or self._map_unavailable:
+            return self._map_runner
+        from .bgc_mac_map import BgcMacMapRunner, check_bgc_annotation_assets
+
+        health = check_bgc_annotation_assets()
+        if not health["ready"]:
+            self._map_unavailable = True
+            self._map_warning(None, "BGC-MAP not run: " + "; ".join(health["errors"]))
+            return None
+        try:
+            self._map_runner = BgcMacMapRunner(lazy_load=True)
+        except Exception as exc:  # noqa: BLE001  (recorded in the report, not hidden)
+            self._map_unavailable = True
+            self._map_warning(None, f"BGC-MAP runner could not start: {exc}")
+        return self._map_runner
+
+    def _score_bgc_map(
+        self,
+        bgc: ConsolidatedBGC,
+        smiles: str | None,
+        gbk_file: Path | str | None,
+        skip: bool,
+    ) -> tuple[float | None, str]:
+        """BGC-MAP ``(match_score, method)`` of ``smiles`` against the BGC's region GenBank.
+
+        The score is ``None`` and the method ``not_computed`` whenever BGC-MAP produced no value
+        (skipped, no SMILES, no region file, host not ready, upstream cannot score the cluster,
+        upstream raised); every such miss except an explicit skip is appended to
+        ``bgc_map_warnings`` and logged at WARNING level.
+        """
+        if skip or not smiles:
+            return None, METHOD_NOT_COMPUTED
+        if not (gbk_file and Path(gbk_file).is_file()):
+            self._map_warning(bgc.consolidated_id, "no region GenBank file found for BGC-MAP")
+            return None, METHOD_NOT_COMPUTED
+        runner = self._bgc_map_runner()
+        if runner is None:
+            return None, METHOD_NOT_COMPUTED
+        try:
+            res = runner.match_product(gbk_file, smiles)
+        except Exception as exc:  # noqa: BLE001  (recorded in the report, not hidden)
+            self._map_warning(
+                bgc.consolidated_id,
+                f"upstream BGC-MAP failed on {Path(gbk_file).name}: {type(exc).__name__}: {exc}",
+            )
+            return None, METHOD_NOT_COMPUTED
+        for message in res.get("warnings", []):
+            self._map_warning(bgc.consolidated_id, message)
+        if res.get("match_score") is None:
+            return None, METHOD_NOT_COMPUTED
+        logger.info("BGC-MAP match score for %s: %s", bgc.consolidated_id, res["match_score"])
+        return res["match_score"], res.get("method", METHOD_BGC_MAP)
 
     @staticmethod
     def export_specificity_tsv(
@@ -2429,6 +2470,8 @@ class Step2StructurePredictor:
 
         report = ConsolidatedSampleReport.model_validate(raw_data)
         predictions: list[TierAStructurePrediction] = []
+        self.bgc_map_warnings = []
+        self._map_unavailable = False
 
         eligible_count = 0
         bypassed_count = 0
@@ -2490,6 +2533,12 @@ class Step2StructurePredictor:
                 "specificity_tsv": str(tsv_target) if tsv_target else None,
                 "raichu_structures_predicted": raichu_smiles_count,
                 "raichu_svg_dir": str(svg_target) if svg_target else None,
+                "bgc_map_method": METHOD_NOT_COMPUTED if skip_bgc_map else METHOD_BGC_MAP,
+                "bgc_map_scored": sum(
+                    1 for p in predictions if p.bgc_map_match_score is not None
+                ),
+                "bgc_map_skipped": skip_bgc_map,
+                "bgc_map_warnings": list(self.bgc_map_warnings),
             },
         )
 

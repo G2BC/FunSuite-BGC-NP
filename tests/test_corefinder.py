@@ -318,6 +318,10 @@ def test_annotation_runs_the_driver_offline_and_records_provenance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assets = fake_assets(tmp_path, monkeypatch)
+    # scikit-learn exports KMP_DUPLICATE_LIB_OK=True at import (macOS libomp guard); a test
+    # that imported it earlier in this process would otherwise leak into the driver's
+    # setdefault below and change the asserted value (test isolation, not driver behaviour).
+    monkeypatch.delenv("KMP_DUPLICATE_LIB_OK", raising=False)
     source = tmp_path / "sample.region001.gbk"
     names = write_genbank(source, 3)
     output = tmp_path / "out"

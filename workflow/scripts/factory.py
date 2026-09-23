@@ -14,6 +14,7 @@ from typing import Type
 try:
     from .adapters import (
         AntiSmashAdapter,
+        BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
         CoreFinderAdapter,
@@ -41,6 +42,7 @@ try:
 except (ImportError, ValueError):
     from adapters import (
         AntiSmashAdapter,
+        BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
         CoreFinderAdapter,
@@ -74,6 +76,9 @@ class ToolAdapterFactory:
 
     _adapters: dict[str, Type[ToolAdapter]] = {
         "antismash": AntiSmashAdapter,
+        # BGC-MAC / BGC-MAP (T43): `funsuite bgc-mac` / `funsuite bgc-map`, in-process upstream
+        # code or the unmodified experiment/predict_new.py with config {"upstream_cli": True}.
+        "bgc_mac_map": BgcMacMapAdapter,
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,
         "smips": SmipsAdapter,

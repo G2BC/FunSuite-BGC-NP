@@ -1,5 +1,7 @@
 # Environment of the `step3_chemical_classification` rule (BGC-MAC / BGC-MAP): the
-# `ml` extra brings fair-esm, hydra-core, omegaconf and rotary-embedding-torch.
+# `ml` extra brings fair-esm, hydra-core, omegaconf and rotary-embedding-torch; the `bgcmac`
+# extra adds rdkit (SMILES canonicalisation, as upstream's predict_new.py) plus tensorboard,
+# pytz and gradnorm-pytorch, which the upstream experiment/ package imports (T43).
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -18,4 +20,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - "-e ../..[ml]"
+      - "-e ../..[ml,bgcmac]"

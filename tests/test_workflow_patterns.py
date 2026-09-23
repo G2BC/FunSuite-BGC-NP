@@ -38,6 +38,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         """Verify all required tool adapters are registered and instantiate properly."""
         expected_tools = [
             "antismash",
+            "bgc_mac_map",
             "bigscape",
             "cassis",
             "smips",
@@ -213,7 +214,7 @@ PIP_EDITABLE_RE = re.compile(r"^-e \.\./\.\.(?:\[([a-z,]+)\])?$")
 #: base install (and `funsuite --help`) stays light.
 EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "antismash.yaml": set(),
-    "bgc_mac_map.yaml": {"ml"},
+    "bgc_mac_map.yaml": {"ml", "bgcmac"},
     "bigscape.yaml": set(),
     "cassis.yaml": set(),
     "corefinder.yaml": {"corefinder"},
@@ -221,7 +222,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
     "mibig_blast.yaml": set(),
-    "raichu.yaml": {"ml", "structure"},
+    "raichu.yaml": {"ml", "structure", "bgcmac"},
     "starfish.yaml": set(),
     "toucan.yaml": set(),
 }
@@ -239,7 +240,7 @@ HEAVY_PACKAGES = {
 #: package directly reference the environment it creates by name (`conda: "funsuite-bgc-np"`).
 ROOT_ENV_FILE = REPO_ROOT / "environment.yml"
 ROOT_ENV_NAME = "funsuite-bgc-np"
-ROOT_ENV_EXTRAS = {"ml", "structure", "web", "dev"}
+ROOT_ENV_EXTRAS = {"ml", "bgcmac", "structure", "web", "dev"}
 PIP_ROOT_EDITABLE_RE = re.compile(r"^-e \.(?:\[([a-z,]+)\])?$")
 #: Never in the root environment: pins mutually exclusive with antiSMASH's biopython==1.81
 #: (raichu, funbgcex + tensorflow) or stacks that live only in a per-tool env.
