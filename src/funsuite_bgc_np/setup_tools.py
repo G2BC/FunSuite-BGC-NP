@@ -257,6 +257,59 @@ def _composite_health(name: str, components: list[str]) -> dict[str, Any]:
     return status
 
 
+def _check_cassis_stack(status: dict[str, Any]) -> None:
+    """Record what the upstream ``cassis.pl`` needs (``cassis`` and, since T36, ``icsbgc``).
+
+    The clone must hold ``cassis.pl`` and ``cassis_meme.pl``, ``perl`` must load the modules
+    they import, and the MEME Suite binaries must resolve (PATH or ``FUNSUITE_MEME_DIR``).
+    Nothing is downloaded; a missing piece sets ``ready`` to False with the install hint.
+    """
+    assets_ready = (
+        upstream_cassis_script() is not None and upstream_cassis_meme_script() is not None
+    )
+    status["assets"]["models_and_databases"] = assets_ready
+    if not assets_ready:
+        status["ready"] = False
+        status["errors"].append(
+            "Upstream CASSIS clone missing or incomplete (third_party/cassis/cassis.pl and "
+            "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+        )
+
+    perl = shutil.which("perl")
+    status["binaries"]["perl"] = perl is not None
+    if perl is None:
+        status["ready"] = False
+        status["errors"].append(
+            "Required binary 'perl' not found on PATH: create workflow/envs/cassis.yaml "
+            "(conda env 'funsuite-cassis') or workflow/envs/icsbgc.yaml (conda env "
+            "'funsuite-icsbgc') during installation and rerun inside it."
+        )
+    else:
+        missing_modules = check_cassis_perl_modules(perl)
+        status["assets"]["perl_modules"] = not missing_modules
+        if missing_modules:
+            status["ready"] = False
+            status["errors"].append(
+                "Perl modules required by cassis.pl are missing: "
+                f"{', '.join(missing_modules)}. They are installed when "
+                "workflow/envs/cassis.yaml or workflow/envs/icsbgc.yaml is created (plus "
+                "cassis.post-deploy.sh / icsbgc.post-deploy.sh for the CPAN-only ones); "
+                "nothing is installed at run time."
+            )
+
+    # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
+    for binary, found in find_meme_binaries().items():
+        status["binaries"][binary] = found is not None
+        if found is None:
+            status["ready"] = False
+            status["errors"].append(
+                f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
+                "on PATH or in FUNSUITE_MEME_DIR: create workflow/envs/meme.yaml (conda env "
+                "'funsuite-meme') during installation and point FUNSUITE_MEME_DIR at its "
+                "bin/ directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
+            )
+
+
 def check_tool_health(tool_name: str) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool."""
     name = tool_name.lower().strip()
@@ -412,8 +465,10 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
             )
 
-        # Only the PF05141 anchor scan runs (pyhmmer): no MEME/FIMO gate until the real
-        # CASSIS wrapper delimits the loci (T36). `hmmpress` is recorded for information.
+        # cassis.pl delimits every anchor (T36): the CASSIS stack (clone, perl with its
+        # modules, meme/fimo) is required; `funsuite icsbgc --skip-cassis` verifies without
+        # it through prepare_icsbgc. `hmmpress` is recorded for information.
+        _check_cassis_stack(status)
         _check_binaries(status, "icsbgc")
 
     elif name == "toucan":
@@ -442,49 +497,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         # hold cassis.pl and cassis_meme.pl; perl must load the modules they import; and the
         # MEME Suite binaries must resolve (PATH or FUNSUITE_MEME_DIR). Nothing is downloaded.
         _check_packages(status, {"Bio": "biopython"})
-
-        assets_ready = (
-            upstream_cassis_script() is not None and upstream_cassis_meme_script() is not None
-        )
-        status["assets"]["models_and_databases"] = assets_ready
-        if not assets_ready:
-            status["ready"] = False
-            status["errors"].append(
-                "Upstream CASSIS clone missing or incomplete (third_party/cassis/cassis.pl and "
-                "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
-            )
-
-        perl = shutil.which("perl")
-        status["binaries"]["perl"] = perl is not None
-        if perl is None:
-            status["ready"] = False
-            status["errors"].append(
-                "Required binary 'perl' not found on PATH: create workflow/envs/cassis.yaml "
-                "(conda env 'funsuite-cassis') during installation and rerun inside it."
-            )
-        else:
-            missing_modules = check_cassis_perl_modules(perl)
-            status["assets"]["perl_modules"] = not missing_modules
-            if missing_modules:
-                status["ready"] = False
-                status["errors"].append(
-                    "Perl modules required by cassis.pl are missing: "
-                    f"{', '.join(missing_modules)}. They are installed when "
-                    "workflow/envs/cassis.yaml is created (plus cassis.post-deploy.sh for the "
-                    "CPAN-only ones); nothing is installed at run time."
-                )
-
-        # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
-        for binary, found in find_meme_binaries().items():
-            status["binaries"][binary] = found is not None
-            if found is None:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
-                    "on PATH or in FUNSUITE_MEME_DIR: create workflow/envs/meme.yaml (conda env "
-                    "'funsuite-meme') during installation and point FUNSUITE_MEME_DIR at its "
-                    "bin/ directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
-                )
+        _check_cassis_stack(status)
 
     elif name == "smips":
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its

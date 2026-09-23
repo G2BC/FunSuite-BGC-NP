@@ -1464,6 +1464,7 @@ def run_cassis(
     cpus: int = 1,
     meme_dir: str | Path | None = None,
     sample_name: str | None = None,
+    work_dir: str | Path | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run the upstream ``cassis.pl`` once per anchor gene and return the output directory.
@@ -1473,7 +1474,9 @@ def run_cassis(
     all anchors), one ``<anchor>/`` directory per anchor with ``cassis.log`` (stdout/stderr
     of the driver) and the upstream ``meme/``, ``fimo/`` and ``CLUSTER/`` trees, and
     ``<sample>_cassis_runs.json`` describing every invocation. ``max_frequency`` is the
-    legacy fraction spelling of ``frequency`` and wins when given.
+    legacy fraction spelling of ``frequency`` and wins when given. ``work_dir`` names the
+    output directory explicitly instead of the ``<output_dir>/<sample>/cassis`` layout (the
+    icsbgc boundary calling of T36 writes ``results/<sample>/icsbgc/boundaries/``).
     """
     prepare_cassis(reporter=None, meme_dir=meme_dir)
 
@@ -1489,8 +1492,13 @@ def run_cassis(
     }
 
     genome_path = Path(input_path).expanduser().resolve()
-    out_dir = resolve_tool_output_dir(genome_path, output_dir, "cassis", sample_name=sample_name)
-    sample = out_dir.parent.name
+    if work_dir is not None:
+        out_dir = Path(work_dir).expanduser().resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        sample = sample_name or extract_sample_name(genome_path)
+    else:
+        out_dir = resolve_tool_output_dir(genome_path, output_dir, "cassis", sample_name=sample_name)
+        sample = out_dir.parent.name
     display_name = f"CASSIS ({sample})"
 
     own_tool_lifecycle = False

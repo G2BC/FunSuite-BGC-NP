@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,10 +17,15 @@ from Bio.SeqRecord import SeqRecord
 import funsuite_bgc_np.icsbgc as icsbgc_module
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.consolidation.models import METHOD_LABEL_PATTERN
-from funsuite_bgc_np.consolidation.parsers.icsbgc import ICSBGCParser
+from funsuite_bgc_np.consolidation.parsers.cassis import CassisAnnotationRow
+from funsuite_bgc_np.consolidation.parsers.icsbgc import BOUNDARY_RULE, ICSBGCParser
 from funsuite_bgc_np.icsbgc import (
     BOUNDARY_NOT_COMPUTED,
+    CASSIS_WORK_DIR_NAME,
+    ICSBGC_CASSIS_PARAMETERS,
     SUMMARY_FIELDNAMES,
+    CassisBoundaries,
+    CassisBoundary,
     CDSAnnotation,
     GenomeData,
     ICSAnchorHit,
@@ -25,9 +33,12 @@ from funsuite_bgc_np.icsbgc import (
     PredictedCluster,
     anchor_method_label,
     annotated_biosynthetic_pfams,
+    cassis_boundary_from_predictions,
     check_icsbgc_assets,
+    delimit_anchors_with_cassis,
     export_cluster_artifacts,
     icsbgc_assets_dir,
+    icsbgc_options_from_kwargs,
     is_icsbgc_complete,
     load_biosynthetic_pfams,
     parse_genome_inputs,
@@ -36,81 +47,80 @@ from funsuite_bgc_np.icsbgc import (
     run_icsbgc,
     verify_icsbgc_dependencies,
 )
+from funsuite_bgc_np.reporting import PipelineReporter
+
+CASSIS_FIXTURE = Path(__file__).parent / "fixtures" / "cassis"
+GLIOTOXIN_PREDICTIONS = (
+    CASSIS_FIXTURE / "AFUA_6G09660" / "CLUSTER" / "AFUA_6G09660_all_predictions.csv"
+)
+FAKE_MEME = {"meme": "/opt/funsuite-meme/bin/meme", "fimo": "/opt/funsuite-meme/bin/fimo"}
+#: Header line of ``<anchor>_all_predictions.csv`` as cassis.pl writes it (line 1722).
+PREDICTIONS_HEADER = (
+    '"# motif"\t"motif score"\t"first promoter"\t"last promoter"\t"first gene"\t"last gene"\tlength\n'
+)
+UPSTREAM_CASSIS_FLAGS = [
+    "--prediction",
+    "--meme",
+    "1.0e+005",
+    "--fimo",
+    "0.00006",
+    "--frequency",
+    "14",
+    "--gap-length",
+    "2",
+]
 
 
-def test_icsbgc_assets_dir_environment_override(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    custom_dir = tmp_path / "custom_ics"
-    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
-    assert icsbgc_assets_dir() == custom_dir.resolve()
+# ------------------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------------------
 
 
-def test_check_icsbgc_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(tmp_path))
-
-    # Empty directory
-    assert not check_icsbgc_assets()
-
-    # Only HMM
-    hmm_file = tmp_path / "PF05141.hmm"
-    hmm_file.write_text("HMMER3/f [dummy]\n", encoding="utf-8")
-    assert check_icsbgc_assets()  # True because get_packaged_biosynthetic_file exists
-
-    # Both HMM and custom pfam_biosynthetic
-    biosyn_file = tmp_path / "pfam_biosynthetic.txt"
-    biosyn_file.write_text("PF05141\n", encoding="utf-8")
-    assert check_icsbgc_assets()
-
-
-def test_verify_icsbgc_dependencies_reports_missing() -> None:
-    with (
-        patch("importlib.util.find_spec", return_value=None),
-        patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=False),
+def _ready_cassis_environment(tmp_path: Path) -> ExitStack:
+    """Patch every pre-flight lookup of the CASSIS wrapper to a ready state (nothing on disk)."""
+    clone = tmp_path / "third_party" / "cassis"
+    clone.mkdir(parents=True, exist_ok=True)
+    script = clone / "cassis.pl"
+    script.write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    (clone / "cassis_meme.pl").write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    stack = ExitStack()
+    for name, value in (
+        ("upstream_cassis_script", script),
+        ("upstream_cassis_meme_script", clone / "cassis_meme.pl"),
+        ("perl_executable", "/opt/funsuite-cassis/bin/perl"),
+        ("check_cassis_perl_modules", []),
+        ("find_meme_binaries", dict(FAKE_MEME)),
+        ("_tool_versions", {"cassis_commit": "aacb854", "perl": "v5.32.1", "meme": "4.12.0"}),
     ):
-        missing = verify_icsbgc_dependencies()
-        assert any("pyhmmer" in m for m in missing)
-        assert any("biopython" in m for m in missing)
-        assert any("pandas" in m for m in missing)
-        assert any("PF05141.hmm" in m for m in missing)
+        stack.enter_context(patch(f"funsuite_bgc_np.cassis.{name}", return_value=value))
+    stack.enter_context(patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=True))
+    return stack
 
 
-def test_prepare_icsbgc_strict_rule() -> None:
-    with (
-        patch(
-            "funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies",
-            return_value=["Missing PF05141.hmm"],
-        ),
-        pytest.raises(
-            RuntimeError,
-            match="All downloads and configurations must occur during installation and NOT during initialization",
-        ),
-    ):
-        prepare_icsbgc()
+def _fake_cassis_run(
+    calls: list[dict],
+    rows: dict[str, list[str]] | None = None,
+    write_table: bool = True,
+):
+    """Stand in for ``subprocess.run``: record the command and write what cassis.pl would write.
 
+    ``rows`` maps an anchor to the prediction rows of its table (default: header only).
+    """
 
-def test_prepare_icsbgc_succeeds_when_ready() -> None:
-    with patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=[]):
-        prepare_icsbgc()  # Should not raise
+    def fake_run(cmd, cwd=None, env=None, stdout=None, stderr=None, check=False, **kwargs):
+        calls.append({"cmd": list(cmd), "cwd": Path(cwd), "env": dict(env or {})})
+        anchor = cmd[cmd.index("--anchor") + 1]
+        if stdout is not None:
+            stdout.write(f"(0) SETTINGS ... anchor {anchor}\n")
+        if write_table:
+            cluster = Path(cwd) / anchor / "CLUSTER"
+            cluster.mkdir(parents=True, exist_ok=True)
+            (cluster / f"{anchor}_all_predictions.csv").write_text(
+                PREDICTIONS_HEADER + "".join((rows or {}).get(anchor, [])), encoding="utf-8"
+            )
+        return subprocess.CompletedProcess(cmd, 0)
 
-
-def test_load_biosynthetic_pfams(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    custom_dir = tmp_path / "ics_assets"
-    custom_dir.mkdir()
-    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
-
-    pfam_file = custom_dir / "pfam_biosynthetic.txt"
-    pfam_file.write_text(
-        "# Curated list\nAccession\nPF05141.15\nPF00501.30\n\n",
-        encoding="utf-8",
-    )
-
-    pfams = load_biosynthetic_pfams()
-    assert "PF05141" in pfams
-    assert "PF00501" in pfams
-    assert "Accession" not in pfams
+    return fake_run
 
 
 def _make_dummy_genbank_record(seq_len: int = 15000) -> SeqRecord:
@@ -141,6 +151,194 @@ def _make_dummy_genbank_record(seq_len: int = 15000) -> SeqRecord:
         rec.features.extend([gene_feat, cds_feat])
 
     return rec
+
+
+def _make_five_gene_record(contig_id: str = "contig_1") -> SeqRecord:
+    """Five + strand genes ``gene1``..``gene5`` (1 kb, 1 kb apart); ``gene3`` is the ICS anchor."""
+    rec = SeqRecord(Seq("ATGCGT" * 2500), id=contig_id, name=contig_id, description="")
+    rec.annotations["molecule_type"] = "DNA"
+    for index in range(1, 6):
+        tag = f"gene{index}"
+        loc = FeatureLocation(index * 2000, index * 2000 + 1000, strand=1)
+        rec.features.append(SeqFeature(loc, type="gene", qualifiers={"locus_tag": [tag]}))
+        rec.features.append(
+            SeqFeature(
+                loc,
+                type="CDS",
+                qualifiers={
+                    "locus_tag": [tag],
+                    "protein_id": [f"prot_{tag}"],
+                    "product": ["isocyanide synthase" if index == 3 else "hypothetical protein"],
+                    "translation": ["M" * 100],
+                },
+            )
+        )
+    return rec
+
+
+def _genome_dir(tmp_path: Path, record: SeqRecord, name: str = "genome") -> Path:
+    genome_dir = tmp_path / name
+    genome_dir.mkdir(parents=True, exist_ok=True)
+    with open(genome_dir / f"{name}.gbk", "w", encoding="utf-8") as fh:
+        SeqIO.write(record, fh, "genbank")
+    return genome_dir
+
+
+def _annotation_rows(gdata: GenomeData) -> dict[str, CassisAnnotationRow]:
+    """The gene table cassis.pl would have read (1-based inclusive), from the CDS spans."""
+    return {
+        cds.locus_tag: CassisAnnotationRow(
+            cds.locus_tag, cds.contig_id, cds.start + 1, cds.end, "+" if cds.strand == 1 else "-"
+        )
+        for cds in gdata.all_cds
+    }
+
+
+def _hit(gdata: GenomeData, tag: str, evalue: float = 1e-50) -> ICSAnchorHit:
+    return ICSAnchorHit(
+        cds=next(c for c in gdata.all_cds if c.locus_tag == tag), score=250.0, evalue=evalue
+    )
+
+
+def _boundary(
+    anchor: str, first: str, last: str, motif: str = "+3_-1", score: float = 7.7e-3, total: int = 12
+) -> CassisBoundary:
+    return CassisBoundary(
+        anchor=anchor,
+        first_gene=first,
+        last_gene=last,
+        motif=motif,
+        motif_score=score,
+        predictions_total=total,
+    )
+
+
+def _summary_rows(res: Path, sample: str) -> list[dict[str, str]]:
+    with open(res / f"{sample}_ics_summary.tsv", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh, delimiter="\t"))
+
+
+# ------------------------------------------------------------------------------
+# Assets and pre-flight
+# ------------------------------------------------------------------------------
+
+
+def test_icsbgc_assets_dir_environment_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    custom_dir = tmp_path / "custom_ics"
+    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
+    assert icsbgc_assets_dir() == custom_dir.resolve()
+
+
+def test_check_icsbgc_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(tmp_path))
+
+    # Empty directory
+    assert not check_icsbgc_assets()
+
+    # Only HMM
+    hmm_file = tmp_path / "PF05141.hmm"
+    hmm_file.write_text("HMMER3/f [dummy]\n", encoding="utf-8")
+    assert check_icsbgc_assets()  # True because get_packaged_biosynthetic_file exists
+
+    # Both HMM and custom pfam_biosynthetic
+    biosyn_file = tmp_path / "pfam_biosynthetic.txt"
+    biosyn_file.write_text("PF05141\n", encoding="utf-8")
+    assert check_icsbgc_assets()
+
+
+def test_verify_icsbgc_dependencies_reports_missing_including_the_cassis_stack() -> None:
+    meme_problem = "Required binary 'meme' (MEME Suite 4.12.0) not found on PATH"
+    with (
+        patch("importlib.util.find_spec", return_value=None),
+        patch("funsuite_bgc_np.icsbgc.check_icsbgc_assets", return_value=False),
+        patch(
+            "funsuite_bgc_np.icsbgc.verify_cassis_dependencies", return_value=[meme_problem]
+        ) as cassis_check,
+    ):
+        missing = verify_icsbgc_dependencies()
+        assert any("pyhmmer" in m for m in missing)
+        assert any("biopython" in m for m in missing)
+        assert any("pandas" in m for m in missing)
+        assert any("PF05141.hmm" in m for m in missing)
+        # cassis.pl delimits the loci (T36): its stack is part of the gate ...
+        assert f"CASSIS boundary calling: {meme_problem}" in missing
+        cassis_check.assert_called_once_with(None)
+
+        # ... except with --skip-cassis, and the MEME location is forwarded.
+        assert not any("CASSIS" in m for m in verify_icsbgc_dependencies(skip_cassis=True))
+        verify_icsbgc_dependencies(meme_dir="/opt/funsuite-meme/bin")
+        cassis_check.assert_called_with("/opt/funsuite-meme/bin")
+
+
+def test_prepare_icsbgc_strict_rule() -> None:
+    with (
+        patch(
+            "funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies",
+            return_value=["CASSIS boundary calling: Required binary 'meme' not found"],
+        ),
+        pytest.raises(
+            RuntimeError,
+            match="All downloads and configurations must occur during installation and NOT during initialization",
+        ) as excinfo,
+    ):
+        prepare_icsbgc()
+    assert "--skip-cassis" in str(excinfo.value)
+
+    with (
+        patch(
+            "funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies",
+            return_value=["Missing PF05141.hmm"],
+        ),
+        pytest.raises(RuntimeError, match="Missing PF05141.hmm") as excinfo,
+    ):
+        prepare_icsbgc(skip_cassis=True)
+    assert "--skip-cassis" not in str(excinfo.value)
+
+
+def test_prepare_icsbgc_succeeds_when_ready(tmp_path: Path) -> None:
+    with patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=[]):
+        prepare_icsbgc()  # Should not raise
+        prepare_icsbgc(skip_cassis=True)
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=[]),
+        patch("funsuite_bgc_np.icsbgc.find_meme_binaries", return_value=dict(FAKE_MEME)),
+        patch(
+            "funsuite_bgc_np.icsbgc.upstream_cassis_script",
+            return_value=Path("/repo/third_party/cassis/cassis.pl"),
+        ),
+        patch("funsuite_bgc_np.icsbgc.perl_executable", return_value="/opt/funsuite-cassis/bin/perl"),
+    ):
+        prepare_icsbgc(reporter=reporter)
+        prepare_icsbgc(reporter=reporter, skip_cassis=True)
+    reporter.close()
+
+
+def test_load_biosynthetic_pfams(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    custom_dir = tmp_path / "ics_assets"
+    custom_dir.mkdir()
+    monkeypatch.setenv("FUNSUITE_ICSBGC_DIR", str(custom_dir))
+
+    pfam_file = custom_dir / "pfam_biosynthetic.txt"
+    pfam_file.write_text(
+        "# Curated list\nAccession\nPF05141.15\nPF00501.30\n\n",
+        encoding="utf-8",
+    )
+
+    pfams = load_biosynthetic_pfams()
+    assert "PF05141" in pfams
+    assert "PF00501" in pfams
+    assert "Accession" not in pfams
+
+
+# ------------------------------------------------------------------------------
+# Inputs
+# ------------------------------------------------------------------------------
 
 
 def test_parse_genome_inputs_genbank(tmp_path: Path) -> None:
@@ -217,12 +415,138 @@ def test_anchor_method_label_is_a_valid_upstream_label() -> None:
     assert METHOD_LABEL_PATTERN.match(label)
 
 
-def test_predict_ics_clusters_emits_single_gene_loci(tmp_path: Path) -> None:
-    genome_dir = tmp_path / "genome"
-    genome_dir.mkdir()
-    with open(genome_dir / "genome.gbk", "w", encoding="utf-8") as fh:
-        SeqIO.write(_make_dummy_genbank_record(), fh, "genbank")
-    gdata = parse_genome_inputs(genome_dir)
+# ------------------------------------------------------------------------------
+# Upstream's border rule and the loci built from it
+# ------------------------------------------------------------------------------
+
+
+def test_cassis_boundary_from_predictions_follows_upstream_first_row_rule(tmp_path: Path) -> None:
+    """CassisToClusters.py takes the first row ("the best hit") and splits ``A+B`` names.
+
+    On the real gliotoxin run the first row is motif ``+10_-1`` with ``first gene``
+    ``AFUA_6G09640+AFUA_6G09650``: upstream keeps ``AFUA_6G09640``. (cassis.pl's own results
+    step reports ``AFUA_6G09630``, the most abundant border; Fungal_ICSBGCs does not use it.)
+    """
+    assert cassis_boundary_from_predictions(GLIOTOXIN_PREDICTIONS) == CassisBoundary(
+        anchor="AFUA_6G09660",
+        first_gene="AFUA_6G09640",
+        last_gene="AFUA_6G09785",
+        motif="+10_-1",
+        motif_score=7.7e-4,
+        predictions_total=79,
+    )
+
+    empty = tmp_path / "X_all_predictions.csv"
+    empty.write_text(PREDICTIONS_HEADER, encoding="utf-8")
+    assert cassis_boundary_from_predictions(empty) is None
+
+    unknown = tmp_path / "Y_all_predictions.csv"
+    unknown.write_text("motif\tscore\n+1_-1\t0.1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unrecognised CASSIS header"):
+        cassis_boundary_from_predictions(unknown)
+
+
+def test_predict_ics_clusters_applies_upstream_borders(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _make_five_gene_record()))
+    cassis = CassisBoundaries(
+        work_dir=tmp_path,
+        method="upstream:cassis@aacb854",
+        annotation=_annotation_rows(gdata),
+        boundaries={"gene3": _boundary("gene3", "gene2", "gene4")},
+        notes={},
+    )
+
+    clusters = predict_ics_clusters(gdata, [_hit(gdata, "gene3")], cassis=cassis)
+
+    assert len(clusters) == 1
+    locus = clusters[0]
+    assert locus.cluster_id == "ics_cluster_01"
+    # gene2 starts at 4000 (0-based) and gene4 ends at 9000: the locus is exactly that span.
+    assert (locus.cluster_start, locus.cluster_end) == (4000, 9000)
+    assert [c.locus_tag for c in locus.genes] == ["gene2", "gene3", "gene4"]
+    assert (locus.start_gene, locus.end_gene) == ("gene2", "gene4")
+    assert locus.boundary_method == "upstream:cassis@aacb854"
+    assert (locus.boundary_motif, locus.boundary_motif_score, locus.cassis_predictions) == (
+        "+3_-1",
+        7.7e-3,
+        12,
+    )
+    assert locus.boundary_note is None
+    assert locus.co_anchors == [] and locus.anchor_locus_tags == ["gene3"]
+    assert locus.method == anchor_method_label()
+
+
+def test_predict_ics_clusters_keeps_anchor_only_loci_with_the_reason(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _make_five_gene_record()))
+    annotation = _annotation_rows(gdata)
+    annotation["other"] = CassisAnnotationRow("other", "contig_2", 1, 500, "+")
+    cassis = CassisBoundaries(
+        work_dir=tmp_path,
+        method="upstream:cassis@aacb854",
+        annotation=annotation,
+        boundaries={"gene3": _boundary("gene3", "gene2", "other")},  # borders on two contigs
+        notes={"gene1": "cassis.pl wrote no prediction table for gene1 (no motif or promoter set; see boundaries/gene1/cassis.log)"},
+    )
+
+    clusters = predict_ics_clusters(
+        gdata, [_hit(gdata, "gene3"), _hit(gdata, "gene1", 1e-20), _hit(gdata, "gene5", 1e-9)], cassis=cassis
+    )
+
+    assert [c.cluster_id for c in clusters] == ["ics_cluster_01", "ics_cluster_02", "ics_cluster_03"]
+    cross, no_table, no_result = clusters
+    for locus in clusters:
+        assert locus.boundary_method == BOUNDARY_NOT_COMPUTED
+        assert locus.genes == [locus.anchor.cds]
+        assert locus.start_gene == locus.end_gene == locus.anchor.cds.locus_tag
+        assert (locus.cluster_start, locus.cluster_end) == (locus.anchor.cds.start, locus.anchor.cds.end)
+    assert "lie on different contigs" in cross.boundary_note and "ContigsDontMatch" in cross.boundary_note
+    assert cross.cassis_predictions == 12 and cross.boundary_motif is None
+    assert no_table.boundary_note.startswith("cassis.pl wrote no prediction table for gene1")
+    assert no_result.boundary_note == "no CASSIS result for gene5"
+
+
+def test_predict_ics_clusters_merges_anchors_with_identical_borders(tmp_path: Path) -> None:
+    """Upstream's ``matchingAnchors``: one cluster when two anchors get the same borders."""
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _make_five_gene_record()))
+    cassis = CassisBoundaries(
+        work_dir=tmp_path,
+        method="upstream:cassis@aacb854",
+        annotation=_annotation_rows(gdata),
+        boundaries={
+            "gene3": _boundary("gene3", "gene2", "gene4"),
+            "gene4": _boundary("gene4", "gene2", "gene4", motif="+2_-2", score=0.5, total=3),
+            "gene1": _boundary("gene1", "gene1", "gene2"),
+        },
+        notes={},
+    )
+    hits = [_hit(gdata, "gene3"), _hit(gdata, "gene4", 1e-20), _hit(gdata, "gene1", 1e-9)]
+
+    clusters = predict_ics_clusters(gdata, hits, cassis=cassis)
+
+    assert [c.cluster_id for c in clusters] == ["ics_cluster_01", "ics_cluster_02"]
+    merged, other = clusters
+    assert merged.anchor_locus_tags == ["gene3", "gene4"]
+    assert merged.co_anchors == [hits[1]]
+    assert (merged.boundary_motif, merged.cassis_predictions) == ("+3_-1", 12)  # the first anchor's
+    assert other.anchor_locus_tags == ["gene1"]
+    assert [c.locus_tag for c in other.genes] == ["gene1", "gene2"]
+
+
+def test_predict_ics_clusters_rejects_borders_absent_from_the_annotation(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _make_five_gene_record()))
+    cassis = CassisBoundaries(
+        work_dir=tmp_path,
+        method="upstream:cassis@aacb854",
+        annotation=_annotation_rows(gdata),
+        boundaries={"gene3": _boundary("gene3", "ghost", "gene4")},
+        notes={},
+    )
+    with pytest.raises(ValueError, match="absent from .*annotation.tsv: ghost"):
+        predict_ics_clusters(gdata, [_hit(gdata, "gene3")], cassis=cassis)
+
+
+def test_predict_ics_clusters_without_cassis_emits_anchor_only_loci(tmp_path: Path) -> None:
+    gdata = parse_genome_inputs(_genome_dir(tmp_path, _make_dummy_genbank_record()))
     anchor = gdata.all_cds[1]
     assert anchor.locus_tag == "gene2"
 
@@ -231,7 +555,7 @@ def test_predict_ics_clusters_emits_single_gene_loci(tmp_path: Path) -> None:
         ICSAnchorHit(cds=anchor, score=250.0, evalue=1e-50),
         ICSAnchorHit(cds=anchor, score=250.0, evalue=1e-50),
     ]
-    clusters = predict_ics_clusters(gdata, hits)
+    clusters = predict_ics_clusters(gdata, hits, boundary_note="CASSIS boundary calling skipped (--skip-cassis)")
 
     assert len(clusters) == 1
     locus = clusters[0]
@@ -242,6 +566,7 @@ def test_predict_ics_clusters_emits_single_gene_loci(tmp_path: Path) -> None:
     assert locus.genes == [anchor]
     assert locus.method == anchor_method_label()
     assert locus.boundary_method == BOUNDARY_NOT_COMPUTED == "not_computed"
+    assert locus.boundary_note == "CASSIS boundary calling skipped (--skip-cassis)"
 
 
 def test_predict_ics_clusters_skips_hits_on_unknown_contigs() -> None:
@@ -265,6 +590,134 @@ def test_boundary_heuristics_are_gone() -> None:
     for token in ("synteny_heuristic", "cassis_motif", "max_intergenic_gap", "gkad513", "Nicholas"):
         assert token not in source, token
     assert "10.1093/nar/gkad573" in source
+
+
+def test_cassis_work_dir_is_never_mistaken_for_a_cassis_tool_run() -> None:
+    """consolidation/etl.py matches tool directories by name (``"cassis" in name``) one level
+    below results/<sample>/<tool>/: the cassis.pl working directory of icsbgc must not match,
+    or its clusters would be ingested a second time as a standalone CASSIS run."""
+    assert CASSIS_WORK_DIR_NAME == "boundaries"
+    assert "cassis" not in CASSIS_WORK_DIR_NAME and CASSIS_WORK_DIR_NAME not in "cassis"
+    assert ICSBGC_CASSIS_PARAMETERS == {
+        "gap_length": 2,
+        "frequency": 14,
+        "meme_evalue": 1.0e5,
+        "fimo_pvalue": 0.00006,
+    }
+
+
+# ------------------------------------------------------------------------------
+# The wrapper call (cassis.pl faked) and the notes it produces
+# ------------------------------------------------------------------------------
+
+
+def test_delimit_anchors_with_cassis_runs_the_wrapper_with_upstream_cut_offs(tmp_path: Path) -> None:
+    rec = _make_dummy_genbank_record()
+    # A CDS without a gene feature: cassis.pl's annotation (gene features) never lists it.
+    rec.features.append(
+        SeqFeature(
+            FeatureLocation(9000, 9600, strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": ["orphan"], "translation": ["M" * 50]},
+        )
+    )
+    genome_dir = _genome_dir(tmp_path, rec)
+    calls: list[dict] = []
+    rows = {"gene2": ["+3_-0\t1.2e-002\t1\t3\tgene1\tgene3\t3\n"]}
+    work_dir = tmp_path / "out" / CASSIS_WORK_DIR_NAME
+
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls, rows)),
+    ):
+        result = delimit_anchors_with_cassis(
+            genome_dir.resolve(),
+            ["gene2", "orphan"],
+            work_dir,
+            "genome",
+            cpus=2,
+            meme_dir="/opt/funsuite-meme/bin",
+        )
+
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["gene2"]
+    cmd = calls[0]["cmd"]
+    assert cmd[:2] == ["/opt/funsuite-cassis/bin/perl", str(tmp_path / "third_party" / "cassis" / "cassis.pl")]
+    assert cmd[cmd.index("--dir") :] == [
+        "--dir",
+        ".",
+        "--anchor",
+        "gene2",
+        "--cluster",
+        "gene2",
+        *UPSTREAM_CASSIS_FLAGS,
+        "--num-cpus",
+        "2",
+        "--verbose",
+    ]
+    assert calls[0]["cwd"] == work_dir.resolve()
+    assert calls[0]["env"]["PATH"].split(os.pathsep)[0] == "/opt/funsuite-meme/bin"
+
+    assert result.work_dir == work_dir
+    assert result.method == "upstream:cassis@aacb854"
+    assert result.boundaries == {"gene2": _boundary("gene2", "gene1", "gene3", "+3_-0", 0.012, 1)}
+    assert set(result.notes) == {"orphan"}
+    assert "not a gene ID of the cassis.pl annotation" in result.notes["orphan"]
+    assert set(result.annotation) == {"gene1", "gene2", "gene3"}
+    assert result.annotation["gene1"] == CassisAnnotationRow("gene1", "contig_1", 1001, 2000, "+")
+
+    manifest = json.loads((work_dir / "genome_cassis_runs.json").read_text(encoding="utf-8"))
+    assert manifest["sample"] == "genome"
+    assert manifest["parameters"] == {
+        "gap_length": 2,
+        "frequency": 14,
+        "meme_evalue": "1.0e+005",
+        "fimo_pvalue": "0.00006",
+        "num_cpus": 2,
+    }
+    assert manifest["runs"][0]["predictions_csv"] == "gene2/CLUSTER/gene2_all_predictions.csv"
+
+
+def test_delimit_anchors_with_cassis_notes_anchors_without_a_prediction(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_dummy_genbank_record())
+    calls: list[dict] = []
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)),
+    ):
+        header_only = delimit_anchors_with_cassis(
+            genome_dir.resolve(), ["gene2"], tmp_path / "a" / CASSIS_WORK_DIR_NAME, "genome"
+        )
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch(
+            "funsuite_bgc_np.cassis.subprocess.run",
+            side_effect=_fake_cassis_run(calls, write_table=False),
+        ),
+    ):
+        no_table = delimit_anchors_with_cassis(
+            genome_dir.resolve(), ["gene2"], tmp_path / "b" / CASSIS_WORK_DIR_NAME, "genome"
+        )
+
+    assert header_only.boundaries == {} and no_table.boundaries == {}
+    assert header_only.notes == {
+        "gene2": "cassis.pl reported no cluster prediction for gene2 (gene2_all_predictions.csv has no rows)"
+    }
+    assert no_table.notes["gene2"].startswith("cassis.pl wrote no prediction table for gene2")
+    assert f"{CASSIS_WORK_DIR_NAME}/gene2/cassis.log" in no_table.notes["gene2"]
+    assert header_only.method == no_table.method == "upstream:cassis@aacb854"
+
+    # No anchor of the annotation at all: cassis.pl is not started.
+    with _ready_cassis_environment(tmp_path), patch("funsuite_bgc_np.cassis.subprocess.run") as run:
+        nothing = delimit_anchors_with_cassis(
+            genome_dir.resolve(), ["orphan"], tmp_path / "c" / CASSIS_WORK_DIR_NAME, "genome"
+        )
+    run.assert_not_called()
+    assert nothing.method == BOUNDARY_NOT_COMPUTED and set(nothing.notes) == {"orphan"}
+
+
+# ------------------------------------------------------------------------------
+# Exports
+# ------------------------------------------------------------------------------
 
 
 def test_annotated_biosynthetic_pfams_uses_pfam_hits_not_product_names() -> None:
@@ -339,6 +792,7 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     gdata.all_cds = gdata.cds_by_contig["contig_1"]
 
     anchor = ICSAnchorHit(cds=gdata.all_cds[1], score=350.0, evalue=1e-80)
+    co_anchor = ICSAnchorHit(cds=gdata.all_cds[2], score=120.0, evalue=1e-30)
     cluster = PredictedCluster(
         cluster_id="ics_cluster_1",
         anchor=anchor,
@@ -348,8 +802,12 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
         start_gene="gene1",
         end_gene="gene3",
         method=anchor_method_label(),
-        boundary_method=BOUNDARY_NOT_COMPUTED,
+        boundary_method="upstream:cassis@aacb854",
         genes=gdata.all_cds,
+        boundary_motif="+4_-0",
+        boundary_motif_score=0.085,
+        cassis_predictions=79,
+        co_anchors=[co_anchor],
     )
 
     out_dir = tmp_path / "artifacts_out"
@@ -379,6 +837,7 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     # Validate GenBank content
     gbk_record = SeqIO.read(gbk_file, "genbank")
     assert gbk_record.id == "sample_test_ics_cluster_1"
+    assert "anchor gene2, gene3" in gbk_record.description
     cds_features = [f for f in gbk_record.features if f.type == "CDS"]
     assert len(cds_features) == 3
 
@@ -388,6 +847,7 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     )
     assert anchor_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
     assert "PF05141" in anchor_cds.qualifiers.get("gene_functions", [""])[0]
+    assert "bitscore: 350.0" in anchor_cds.qualifiers["sec_met_domain"][0]
 
     # Other genes are flagged from Pfam hits in the annotation only, never from names
     gene1_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene1"])
@@ -395,23 +855,49 @@ def test_export_cluster_artifacts(tmp_path: Path) -> None:
     assert gene1_cds.qualifiers["gene_functions"] == [
         "biosynthetic-additional (pfam_biosynthetic.txt) PF00501"
     ]
+    # A co-anchor merged into the locus carries its own PF05141 evidence.
     gene3_cds = next(f for f in cds_features if f.qualifiers.get("locus_tag") == ["gene3"])
-    assert "gene_kind" not in gene3_cds.qualifiers  # "methyltransferase" product, no Pfam hit
+    assert gene3_cds.qualifiers["gene_kind"] == ["biosynthetic"]
+    assert "bitscore: 120.0" in gene3_cds.qualifiers["sec_met_domain"][0]
     region = next(f for f in gbk_record.features if f.type == "region")
-    assert region.qualifiers["boundary_method"] == [BOUNDARY_NOT_COMPUTED]
+    assert region.qualifiers["boundary_method"] == ["upstream:cassis@aacb854"]
+    assert region.qualifiers["boundary_motif"] == ["+4_-0"]
+    assert "boundary_note" not in region.qualifiers
     assert region.qualifiers["anchor_method"] == [anchor_method_label()]
 
-    # Validate TSV summary
+    # Validate TSV summary (1-based inclusive coordinates, list columns comma-joined)
     with open(tsv_file, encoding="utf-8") as fh:
         reader = csv.DictReader(fh, delimiter="\t")
         rows = list(reader)
         assert len(rows) == 1
-        assert rows[0]["cluster_id"] == "ics_cluster_1"
-        assert rows[0]["anchor_locus_tag"] == "gene2"
         assert list(reader.fieldnames or []) == list(SUMMARY_FIELDNAMES)
-        assert "prediction_method" not in rows[0]
-        assert rows[0]["anchor_method"] == anchor_method_label()
-        assert rows[0]["boundary_method"] == "not_computed"
+    row = rows[0]
+    assert row["cluster_id"] == "ics_cluster_1"
+    assert row["anchor_locus_tag"] == "gene2"
+    assert "prediction_method" not in row
+    assert row["anchor_method"] == anchor_method_label()
+    assert (row["start"], row["end"], row["length_bp"]) == ("501", "8000", "7500")
+    assert (row["boundary_start_gene"], row["boundary_end_gene"]) == ("gene1", "gene3")
+    assert row["boundary_method"] == "upstream:cassis@aacb854"
+    assert (row["boundary_motif"], row["boundary_motif_score"], row["cassis_predictions"]) == (
+        "+4_-0",
+        "0.085",
+        "79",
+    )
+    assert row["boundary_note"] == ""
+    assert row["co_anchor_locus_tags"] == "gene3"
+    assert (row["gene_count"], row["gene_locus_tags"]) == ("3", "gene1,gene2,gene3")
+
+    with open(json_file, encoding="utf-8") as fh:
+        json_rows = json.load(fh)
+    assert json_rows[0]["start"] == 501 and json_rows[0]["boundary_note"] is None
+    assert json_rows[0]["gene_locus_tags"] == ["gene1", "gene2", "gene3"]
+    assert json_rows[0]["co_anchor_locus_tags"] == ["gene3"]
+
+
+# ------------------------------------------------------------------------------
+# run_icsbgc
+# ------------------------------------------------------------------------------
 
 
 def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
@@ -430,6 +916,7 @@ def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
     with (
         patch("funsuite_bgc_np.icsbgc.prepare_icsbgc"),
         patch("funsuite_bgc_np.icsbgc.find_ics_anchors", return_value=[]),
+        patch("funsuite_bgc_np.icsbgc.delimit_anchors_with_cassis") as delimit,
     ):
         res = run_icsbgc(genome_dir, output_dir=out_dir)
         assert res == out_dir / "dummy_genome" / "icsbgc"
@@ -438,6 +925,7 @@ def test_run_icsbgc_zero_hits(tmp_path: Path) -> None:
         with open(tsv_file, encoding="utf-8") as fh:
             lines = fh.readlines()
             assert len(lines) == 1  # Header only
+    delimit.assert_not_called()  # nothing to delimit: cassis.pl is not started
 
 
 def test_is_icsbgc_complete(tmp_path: Path) -> None:
@@ -474,6 +962,7 @@ def test_icsbgc_tool_wrapper() -> None:
     assert tool.name == "icsbgc"
     assert tool.step == 1
     assert "isocyanide synthases" in tool.description
+    assert "cassis.pl" in tool.description
 
     with (
         patch("funsuite_bgc_np.icsbgc.verify_icsbgc_dependencies", return_value=[]),
@@ -482,12 +971,174 @@ def test_icsbgc_tool_wrapper() -> None:
         ) as mock_run,
     ):
         assert tool.check_dependencies() is True
-        res = tool.run(input_path="/dummy/in", output_dir="/dummy/out")
+        # discover_bgcs forwards every CLI option to every tool: only icsbgc's own survive.
+        res = tool.run(
+            input_path="/dummy/in",
+            output_dir="/dummy/out",
+            cpus=4,
+            evalue=1e-6,
+            icsbgc_skip_cassis=True,
+            cassis_meme_bin_dir="/opt/funsuite-meme/bin",
+            cassis_anchors_file="/x/anchors.txt",
+            skip_corefinder=True,
+        )
         assert res == Path("/tmp/out")
-        mock_run.assert_called_once()
+        mock_run.assert_called_once_with(
+            "/dummy/in",
+            output_dir="/dummy/out",
+            reporter=None,
+            log_file=None,
+            tool_idx=1,
+            total_tools=1,
+            evalue_threshold=1e-6,
+            skip_cassis=True,
+            meme_dir="/opt/funsuite-meme/bin",
+            cpus=4,
+        )
+
+    assert icsbgc_options_from_kwargs({"skip_cassis": False, "meme_bin_dir": None, "sample_name": "s"}) == {
+        "skip_cassis": False,
+        "sample_name": "s",
+    }
+
+
+def test_run_icsbgc_delimits_each_anchor_with_the_upstream_cassis_pl(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_dummy_genbank_record(), "dummy_genome")
+    calls: list[dict] = []
+    rows = {"gene2": ["+3_-0\t1.2e-002\t1\t3\tgene1\tgene3\t3\n"]}
+
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        anchor = next(c for c in genome_data.all_cds if c.locus_tag == "gene2")
+        return [ICSAnchorHit(cds=anchor, score=300.0, evalue=1e-60)]
+
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        _ready_cassis_environment(tmp_path),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls, rows)),
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
+    ):
+        res = run_icsbgc(
+            genome_dir,
+            output_dir=tmp_path / "results",
+            cpus=2,
+            meme_dir="/opt/funsuite-meme/bin",
+            reporter=reporter,
+        )
+    reporter.close()
+
+    assert res == tmp_path / "results" / "dummy_genome" / "icsbgc"
+    work = res / CASSIS_WORK_DIR_NAME
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["gene2"]
+    assert calls[0]["cmd"][calls[0]["cmd"].index("--prediction") :] == [
+        *UPSTREAM_CASSIS_FLAGS,
+        "--num-cpus",
+        "2",
+        "--verbose",
+    ]
+    assert calls[0]["cwd"] == work
+    assert (work / "annotation.tsv").is_file() and (work / "genome.fasta").is_file()
+    assert (work / "dummy_genome_cassis_runs.json").is_file()
+
+    rows_tsv = _summary_rows(res, "dummy_genome")
+    assert len(rows_tsv) == 1
+    row = rows_tsv[0]
+    assert row["anchor_locus_tag"] == "gene2"
+    assert row["anchor_method"] == anchor_method_label()
+    # gene1 starts at 1001 (1-based) and gene3 ends at 7500: upstream's first/last gene span.
+    assert (row["start"], row["end"], row["length_bp"]) == ("1001", "7500", "6500")
+    assert (row["boundary_start_gene"], row["boundary_end_gene"]) == ("gene1", "gene3")
+    assert row["boundary_method"] == "upstream:cassis@aacb854"
+    assert (row["boundary_motif"], row["boundary_motif_score"], row["cassis_predictions"]) == (
+        "+3_-0",
+        "0.012",
+        "1",
+    )
+    assert row["boundary_note"] == "" and row["co_anchor_locus_tags"] == ""
+    assert (row["gene_count"], row["gene_locus_tags"]) == ("3", "gene1,gene2,gene3")
+
+    rec = SeqIO.read(res / row["gbk_file"], "genbank")
+    assert len(rec.seq) == 6500
+    cds_feats = [f for f in rec.features if f.type == "CDS"]
+    assert [f.qualifiers["locus_tag"][0] for f in cds_feats] == ["gene1", "gene2", "gene3"]
+    assert cds_feats[1].qualifiers["gene_kind"] == ["biosynthetic"]
+    assert "gene_kind" not in cds_feats[0].qualifiers  # no Pfam hit in the input annotation
+    region = next(f for f in rec.features if f.type == "region")
+    assert region.qualifiers["boundary_method"] == ["upstream:cassis@aacb854"]
+    assert region.qualifiers["boundary_motif"] == ["+3_-0"]
+    assert "gkad573" in rec.annotations["source"]
+
+    # Consolidation reads the delimited locus with cassis.pl as the border producer.
+    raw = ICSBGCParser().parse(res, "dummy_genome")
+    assert len(raw) == 1
+    assert (raw[0].start, raw[0].end) == (1001, 7500)
+    assert raw[0].method == "upstream:cassis@aacb854"
+    assert raw[0].core_genes == ["gene2"]
+    assert raw[0].all_genes == ["gene1", "gene2", "gene3"]
+    assert raw[0].metadata["boundary_rule"] == BOUNDARY_RULE
+    assert raw[0].metadata["anchor_method"] == anchor_method_label()
+    assert (raw[0].metadata["boundary_motif"], raw[0].metadata["cassis_predictions"]) == ("+3_-0", 1)
+
+    # A second run reuses the complete output: cassis.pl is not started again.
+    with patch("funsuite_bgc_np.cassis.subprocess.run") as run, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+        assert run_icsbgc(genome_dir, output_dir=tmp_path / "results") == res
+    run.assert_not_called()
+    prep.assert_not_called()
+
+
+def test_run_icsbgc_skip_cassis_writes_anchor_only_loci(tmp_path: Path) -> None:
+    genome_dir = _genome_dir(tmp_path, _make_dummy_genbank_record(), "dummy_genome")
+
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        anchor = next(c for c in genome_data.all_cds if c.locus_tag == "gene2")
+        return [ICSAnchorHit(cds=anchor, score=300.0, evalue=1e-60)]
+
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep,
+        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
+        patch("funsuite_bgc_np.icsbgc.delimit_anchors_with_cassis") as delimit,
+    ):
+        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", skip_cassis=True)
+    prep.assert_called_once_with(reporter=None, skip_cassis=True, meme_dir=None)
+    delimit.assert_not_called()
+    assert not (res / CASSIS_WORK_DIR_NAME).exists()
+
+    rows = _summary_rows(res, "dummy_genome")
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["anchor_locus_tag"] == "gene2"
+    assert row["anchor_method"] == anchor_method_label()
+    assert row["boundary_start_gene"] == row["boundary_end_gene"] == "gene2"
+    assert row["boundary_method"] == "not_computed"
+    assert row["boundary_note"] == "CASSIS boundary calling skipped (--skip-cassis)"
+    assert (row["boundary_motif"], row["cassis_predictions"]) == ("", "")
+    assert (row["start"], row["end"], row["length_bp"], row["gene_count"], row["gene_locus_tags"]) == (
+        "3001",
+        "5000",
+        "2000",
+        "1",
+        "gene2",
+    )
+    with open(res / "dummy_genome_ics_summary.json", encoding="utf-8") as fh:
+        json_rows = json.load(fh)
+    assert [r["boundary_method"] for r in json_rows] == ["not_computed"]
+
+    rec = SeqIO.read(res / row["gbk_file"], "genbank")
+    assert len(rec.seq) == 2000
+    cds_feats = [f for f in rec.features if f.type == "CDS"]
+    assert len(cds_feats) == 1
+    assert cds_feats[0].qualifiers["locus_tag"] == ["gene2"]
+    region = next(f for f in rec.features if f.type == "region")
+    assert region.qualifiers["boundary_note"] == ["CASSIS boundary calling skipped (--skip-cassis)"]
+    assert "gkad573" in rec.annotations["source"]
+    assert not (res / "_temp_work").exists()
+
+    raw = ICSBGCParser().parse(res, "dummy_genome")
+    assert raw[0].method == anchor_method_label()
+    assert raw[0].all_genes == ["gene2"] and raw[0].metadata["boundary_rule"] is None
 
 
 def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
+    """The PF05141 scan on the real A. fumigatus Af293 genome (anchor scan only, fast)."""
     real_genome = Path("data/genomes/GCF_000002655.1")
     if not real_genome.is_dir() or not check_icsbgc_assets():
         pytest.skip(
@@ -495,7 +1146,7 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
         )
 
     out_dir = tmp_path / "integration_results"
-    res = run_icsbgc(real_genome, output_dir=out_dir)
+    res = run_icsbgc(real_genome, output_dir=out_dir, skip_cassis=True)
 
     assert res.is_dir()
     summary_tsv = res / "GCF_000002655.1_ics_summary.tsv"
@@ -510,6 +1161,7 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
         assert "AFUA_5G02660" in anchor_tags
         for row in rows:
             assert row["boundary_method"] == "not_computed"
+            assert row["boundary_note"] == "CASSIS boundary calling skipped (--skip-cassis)"
             assert row["boundary_start_gene"] == row["boundary_end_gene"] == row["anchor_locus_tag"]
             assert row["gene_count"] == "1"
 
@@ -519,6 +1171,44 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
             assert gbk_path.is_file()
             rec = SeqIO.read(gbk_path, "genbank")
             assert len(rec.features) > 1
+
+
+def test_run_icsbgc_real_cassis_on_a_chromosome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real cassis.pl + MEME/FIMO on A. fumigatus Af293 chromosome 5 (xanthocillin anchor AFUA_5G02660).
+
+    Opt-in with FUNSUITE_ICSBGC_REAL_CASSIS=1 (several minutes). Needs the GCF_000002655.1
+    GenBank under data/genomes, the PF05141 assets, and a ready CASSIS stack: perl loading the
+    cassis.pl modules (PATH, or FUNSUITE_CASSIS_TEST_PERL), the third_party/cassis clone and
+    meme/fimo (PATH or FUNSUITE_MEME_DIR).
+    """
+    if os.environ.get("FUNSUITE_ICSBGC_REAL_CASSIS") != "1":
+        pytest.skip("set FUNSUITE_ICSBGC_REAL_CASSIS=1 to run the real cassis.pl (minutes)")
+    gbff = Path("data/genomes/GCF_000002655.1/GCF_000002655.1.gbff")
+    if not gbff.is_file() or not check_icsbgc_assets():
+        pytest.skip("GCF_000002655.1.gbff or the ICS BGC assets are not available")
+    test_perl = os.environ.get("FUNSUITE_CASSIS_TEST_PERL")
+    if test_perl:
+        monkeypatch.setenv("PATH", os.pathsep.join([str(Path(test_perl).parent), os.environ.get("PATH", "")]))
+    missing = verify_icsbgc_dependencies()
+    if missing:
+        pytest.skip("CASSIS stack not ready: " + "; ".join(missing))
+
+    chromosome = next(r for r in SeqIO.parse(gbff, "genbank") if r.id == "NC_007198.1")
+    genome_dir = _genome_dir(tmp_path, chromosome, "NC_007198.1")
+
+    res = run_icsbgc(genome_dir, output_dir=tmp_path / "results", cpus=os.cpu_count() or 2)
+
+    rows = _summary_rows(res, "NC_007198.1")
+    xan = next(r for r in rows if r["anchor_locus_tag"] == "AFUA_5G02660")
+    assert xan["boundary_method"].startswith("upstream:cassis@")
+    assert int(xan["gene_count"]) > 1
+    assert xan["boundary_start_gene"] != xan["boundary_end_gene"]
+    assert xan["boundary_motif"] and int(xan["cassis_predictions"]) >= 1
+    assert int(xan["start"]) <= int(xan["end"])
+    work = res / CASSIS_WORK_DIR_NAME
+    assert (work / "AFUA_5G02660" / "CLUSTER" / "AFUA_5G02660_all_predictions.csv").is_file()
+    manifest = json.loads((work / "NC_007198.1_cassis_runs.json").read_text(encoding="utf-8"))
+    assert all(run["returncode"] == 0 for run in manifest["runs"])
 
 
 def test_predicted_cluster_compatibility_properties() -> None:
@@ -554,49 +1244,13 @@ def test_predicted_cluster_compatibility_properties() -> None:
     assert cluster.start == 100
     assert cluster.end == 5000
     assert cluster.cds_features == [cds]
+    assert cluster.anchor_locus_tags == ["L1"]
+    assert cluster.boundary_note is None and cluster.co_anchors == []
 
 
-def test_run_icsbgc_writes_single_gene_loci(tmp_path: Path) -> None:
-    genome_dir = tmp_path / "dummy_genome"
-    genome_dir.mkdir()
-    with open(genome_dir / "genome.gbk", "w", encoding="utf-8") as fh:
-        SeqIO.write(_make_dummy_genbank_record(), fh, "genbank")
-
-    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
-        anchor = next(c for c in genome_data.all_cds if c.locus_tag == "gene2")
-        return [ICSAnchorHit(cds=anchor, score=300.0, evalue=1e-60)]
-
-    with (
-        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc"),
-        patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
-    ):
-        res = run_icsbgc(genome_dir, output_dir=tmp_path / "results")
-
-    with open(res / "dummy_genome_ics_summary.tsv", encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh, delimiter="\t"))
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["anchor_locus_tag"] == "gene2"
-    assert row["anchor_method"] == anchor_method_label()
-    assert row["boundary_start_gene"] == row["boundary_end_gene"] == "gene2"
-    assert row["boundary_method"] == "not_computed"
-    assert (row["start"], row["end"], row["length_bp"], row["gene_count"]) == (
-        "3000",
-        "5000",
-        "2000",
-        "1",
-    )
-    with open(res / "dummy_genome_ics_summary.json", encoding="utf-8") as fh:
-        json_rows = json.load(fh)
-    assert [r["boundary_method"] for r in json_rows] == ["not_computed"]
-
-    rec = SeqIO.read(res / row["gbk_file"], "genbank")
-    assert len(rec.seq) == 2000
-    cds_feats = [f for f in rec.features if f.type == "CDS"]
-    assert len(cds_feats) == 1
-    assert cds_feats[0].qualifiers["locus_tag"] == ["gene2"]
-    assert "gkad573" in rec.annotations["source"]
-    assert not (res / "_temp_work").exists()
+# ------------------------------------------------------------------------------
+# Consolidation parser
+# ------------------------------------------------------------------------------
 
 
 def test_consolidation_parser_reads_anchor_locus(tmp_path: Path) -> None:
@@ -609,7 +1263,7 @@ def test_consolidation_parser_reads_anchor_locus(tmp_path: Path) -> None:
                     "sample": "s",
                     "cluster_id": "ics_cluster_01",
                     "contig": "contig_1",
-                    "start": 3000,
+                    "start": 3001,
                     "end": 5000,
                     "anchor_locus_tag": "gene2",
                     "anchor_score": 300.0,
@@ -628,6 +1282,74 @@ def test_consolidation_parser_reads_anchor_locus(tmp_path: Path) -> None:
     assert len(raw) == 1
     assert raw[0].core_genes == ["gene2"]
     assert raw[0].all_genes == ["gene2"]  # anchor == both boundary genes, listed once
+    assert raw[0].score == 300.0
+    assert raw[0].method == "upstream:pyhmmer-PF05141@0.0.0"  # the anchor scan produced it
     assert raw[0].metadata["anchor_method"] == "upstream:pyhmmer-PF05141@0.0.0"
     assert raw[0].metadata["boundary_method"] == "not_computed"
+    assert raw[0].metadata["boundary_rule"] is None
+    assert raw[0].metadata["boundary_note"] is None
     assert "prediction_method" not in raw[0].metadata
+
+
+def test_consolidation_parser_reads_a_cassis_delimited_locus(tmp_path: Path) -> None:
+    record = {
+        "sample": "s",
+        "cluster_id": "ics_cluster_01",
+        "contig": "contig_1",
+        "start": 1001,
+        "end": 7500,
+        "length_bp": 6500,
+        "anchor_locus_tag": "gene2",
+        "anchor_protein_id": "prot_gene2",
+        "anchor_score": 300.0,
+        "anchor_evalue": 1e-60,
+        "anchor_method": "upstream:pyhmmer-PF05141@0.0.0",
+        "boundary_start_gene": "gene1",
+        "boundary_end_gene": "gene3",
+        "boundary_method": "upstream:cassis@aacb854",
+        "boundary_motif": "+3_-0",
+        "boundary_motif_score": 0.012,
+        "cassis_predictions": 1,
+        "boundary_note": None,
+        "co_anchor_locus_tags": ["gene3"],
+        "gene_count": 3,
+        "gene_locus_tags": ["gene1", "gene2", "gene3"],
+        "gbk_file": "s_ics_cluster_01.gbk",
+    }
+    json_dir = tmp_path / "json" / "icsbgc"
+    json_dir.mkdir(parents=True)
+    (json_dir / "s_ics_summary.json").write_text(json.dumps([record]), encoding="utf-8")
+
+    tsv_dir = tmp_path / "tsv" / "icsbgc"
+    tsv_dir.mkdir(parents=True)
+    with open(tsv_dir / "s_ics_summary.tsv", "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(SUMMARY_FIELDNAMES), delimiter="\t")
+        writer.writeheader()
+        writer.writerow(
+            {
+                key: ",".join(value) if isinstance(value, list) else ("" if value is None else value)
+                for key, value in record.items()
+            }
+        )
+
+    for tool_dir in (json_dir, tsv_dir):
+        raw = ICSBGCParser().parse(tool_dir, "s")
+        assert len(raw) == 1, tool_dir
+        bgc = raw[0]
+        assert (bgc.start, bgc.end) == (1001, 7500)
+        assert bgc.method == "upstream:cassis@aacb854"
+        assert bgc.core_genes == ["gene2", "gene3"]
+        assert bgc.all_genes == ["gene1", "gene2", "gene3"]
+        assert bgc.raw_class == "Isocyanide" and bgc.score == 300.0
+        meta = bgc.metadata
+        assert meta["boundary_method"] == "upstream:cassis@aacb854"
+        assert meta["boundary_rule"] == BOUNDARY_RULE
+        assert (meta["boundary_start_gene"], meta["boundary_end_gene"]) == ("gene1", "gene3")
+        assert (meta["boundary_motif"], meta["boundary_motif_score"], meta["cassis_predictions"]) == (
+            "+3_-0",
+            0.012,
+            1,
+        )
+        assert meta["boundary_note"] is None
+        assert meta["co_anchor_locus_tags"] == ["gene3"] and meta["gene_count"] == 3
+        assert meta["anchor_evalue"] == 1e-60

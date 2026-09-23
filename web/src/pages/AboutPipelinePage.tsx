@@ -103,10 +103,10 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       name: 'icsbgc (Fungal_ICSBGCs)',
       step: 'Step 1',
       category: 'BGC Identification',
-      methodology: 'PF05141 anchor-gene scan (pyhmmer)',
-      role: 'Isocyanide synthase (PF05141) anchor loci, a class antiSMASH does not detect as a core rule. Each locus spans the anchor gene only.',
-      status: 'heuristic',
-      statusNote: 'Only upstream step 1 (the PF05141 scan) is reproduced; cluster boundaries are not computed until the real CASSIS wrapper lands (T36).',
+      methodology: 'PF05141 anchor-gene scan (pyhmmer) + upstream cassis.pl per anchor (MEME/FIMO)',
+      role: 'Isocyanide synthase (PF05141) clusters, a class antiSMASH does not detect as a core rule: the scan finds the ICS anchor gene and cassis.pl delimits the cluster around it with the Fungal_ICSBGCs cut-offs.',
+      status: 'wrapped',
+      statusNote: 'Upstream steps 1-3: PF05141 scan, one cassis.pl run per anchor, borders from the first row of its prediction table (boundary_method: upstream:cassis@<commit>). Step 4 (BiG-SCAPE --anchorfile) is not wired; --skip-cassis keeps anchor-only loci (not_computed).',
       citation: 'Nickles et al. (2023) Nucleic Acids Res.',
       doi: '10.1093/nar/gkad573',
     },
@@ -321,7 +321,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, boundaries not computed). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> and <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> are disabled until their upstream CLIs are wrapped.
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> and <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> are disabled until their upstream CLIs are wrapped.
               </p>
               <p>
                 Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.

@@ -452,9 +452,9 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         assert health["ready"] is False
         assert len(health["errors"]) >= 1
 
-    # Assets present, nothing on PATH: still ready. Only the PF05141 anchor scan runs, so
-    # MEME/FIMO are not a gate (boundaries are not computed until T36) and `hmmpress` is
-    # informational.
+    # Assets present, nothing on PATH: NOT ready. cassis.pl delimits every anchor (T36), so
+    # the CASSIS stack (clone, perl + modules, meme/fimo) is part of the gate, like for
+    # `cassis`; `hmmpress` stays informational.
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
@@ -462,11 +462,20 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         ),
         patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.upstream_cassis_script", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.upstream_cassis_meme_script", return_value=None),
+        patch(
+            "funsuite_bgc_np.setup_tools.find_meme_binaries",
+            return_value={"meme": None, "fimo": None},
+        ),
     ):
         health = check_tool_health("icsbgc")
-        assert health["ready"] is True
-        assert health["errors"] == []
-        assert health["binaries"] == {"hmmpress": False}
+        assert health["ready"] is False
+        assert health["binaries"] == {"perl": False, "meme": False, "fimo": False, "hmmpress": False}
+        assert health["assets"]["models_and_databases"] is False
+        assert any("CASSIS clone" in e for e in health["errors"])
+        assert any("'perl'" in e for e in health["errors"])
+        assert any("'meme'" in e for e in health["errors"]) and any("'fimo'" in e for e in health["errors"])
 
     # When all present
     with (
@@ -476,10 +485,25 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         ),
         patch("funsuite_bgc_np.setup_tools.check_icsbgc_assets", return_value=True),
         patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
+            return_value=Path("/repo/third_party/cassis/cassis.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
+            return_value=Path("/repo/third_party/cassis/cassis_meme.pl"),
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
+        patch(
+            "funsuite_bgc_np.setup_tools.find_meme_binaries",
+            return_value={"meme": "/bin/meme", "fimo": "/bin/fimo"},
+        ),
     ):
         health = check_tool_health("icsbgc")
         assert health["ready"] is True
-        assert health["binaries"] == {"hmmpress": True}
+        assert health["errors"] == []
+        assert health["binaries"] == {"perl": True, "meme": True, "fimo": True, "hmmpress": True}
+        assert health["assets"]["perl_modules"] is True
 
 
 def test_check_tool_health_toucan(tmp_path: Path) -> None:

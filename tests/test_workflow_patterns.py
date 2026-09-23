@@ -829,6 +829,36 @@ class TestCassisWrapperWiring(unittest.TestCase):
         for module in ("List::AllUtils@0.19", "Roman@1.24", "Sys::CpuAffinity@1.12", "Text::Autoformat@1.75"):
             self.assertIn(module, script, f"cassis.post-deploy.sh does not pin {module}")
 
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_icsbgc_env_carries_the_cassis_perl_stack_with_the_same_pins(self):
+        """T36: icsbgc delimits every anchor with cassis.pl, so its env ships pyhmmer plus the
+        Perl modules of cassis.yaml and its post-deploy script pins the same CPAN releases."""
+        env = yaml.safe_load((ENVS_DIR / "icsbgc.yaml").read_text(encoding="utf-8"))
+        names = {re.split(r"[<>=]", str(d), maxsplit=1)[0] for d in env["dependencies"] if not isinstance(d, dict)}
+        for package in (
+            "pyhmmer",
+            "hmmer",
+            "perl",
+            "perl-bioperl-core",
+            "perl-xml-libxml",
+            "perl-parallel-forkmanager",
+            "perl-file-copy-recursive",
+            "perl-file-which",
+            "perl-ipc-system-simple",
+            "perl-text-csv",
+            "perl-app-cpanminus",
+            "c-compiler",
+            "make",
+        ):
+            self.assertIn(package, names, f"icsbgc.yaml lacks {package}")
+        self.assertNotIn("meme", names, "MEME lives in meme.yaml, not in the rule env")
+        cassis_script = (ENVS_DIR / "cassis.post-deploy.sh").read_text(encoding="utf-8")
+        script = (ENVS_DIR / "icsbgc.post-deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("cpanm", script)
+        for module in ("List::AllUtils@0.19", "Roman@1.24", "Sys::CpuAffinity@1.12", "Text::Autoformat@1.75"):
+            self.assertIn(module, script, f"icsbgc.post-deploy.sh does not pin {module}")
+            self.assertIn(module, cassis_script)
+
 
 if __name__ == "__main__":
     unittest.main()

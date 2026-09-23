@@ -1,4 +1,4 @@
-"""PF05141 anchor-gene scan for isocyanide synthase (ICS) BGCs.
+"""PF05141 anchor-gene scan for isocyanide synthase (ICS) BGCs, delimited by the real CASSIS.
 
 Based on Fungal_ICSBGCs (Nickles, Oestereicher, Keller & Drott, Nucleic Acids Research, 2023,
 51(14):7220-7235, DOI: 10.1093/nar/gkad573; https://github.com/gnick18/Fungal_ICSBGCs).
@@ -11,21 +11,48 @@ What this module does
 * Scans every CDS translation against ``PF05141.hmm`` with pyhmmer (upstream step 1). Each hit
   is an ICS anchor gene; its provenance is ``method = upstream:pyhmmer-PF05141@<pyhmmer version>``
   (:func:`anchor_method_label`).
-* Emits every anchor as a **single-gene locus** (the anchor CDS only) and exports it as
-  GenBank / FASTA / GFF3 plus a summary TSV/JSON (:data:`SUMMARY_FIELDNAMES`).
-* Flags a flanking gene as ``biosynthetic`` only when a Pfam accession present in the *input
-  annotation* appears in upstream's ``pfam_biosynthetic.txt`` list
+* Delimits the cluster around every anchor with the upstream ``cassis.pl`` (upstream step 2,
+  T36). :func:`delimit_anchors_with_cassis` calls the T32 wrapper
+  (:func:`funsuite_bgc_np.cassis.run_cassis`) once for all anchors, with the exact cut-offs of
+  upstream's ``GetAnchor_RunCassis.sh`` (``ReproducipleScripts.md``, "Condensed summary of
+  parameters used with CASSIS")::
+
+      cassis --dir <dir> --annotation <gff> --genome <fna> --meme 1.0e+005 --anchor <anchor>
+          --cluster <anchor> --fimo 0.00006 --frequency 14 --gap-length 2 --prediction
+          --num-cpus 1 --verbose
+
+  The driver works in ``results/<sample>/icsbgc/boundaries/`` (its two inputs, ``PROMOTERS/``,
+  one ``<anchor>/`` tree per anchor and ``<sample>_cassis_runs.json``). The borders are read
+  the way upstream's ``CassisToClusters.py`` reads them (upstream step 3): the **first row** of
+  ``<anchor>/CLUSTER/<anchor>_all_predictions.csv`` ("the best hit"), its ``first gene`` /
+  ``last gene`` reduced to the outer gene when two divergent genes share one promoter
+  (``A+B`` -> ``A`` / ``B``), and the locus running from the first gene's start to the last
+  gene's end in the annotation ``cassis.pl`` read. Anchors whose loci coincide are merged into
+  one locus (upstream's ``matchingAnchors``). Such loci carry
+  ``boundary_method = upstream:cassis@<clone commit>``; nothing here scores a motif, counts a
+  binding site or moves a border.
+* Emits every locus as GenBank / FASTA / GFF3 plus a summary TSV/JSON
+  (:data:`SUMMARY_FIELDNAMES`), flagging a flanking gene as ``biosynthetic`` only when a Pfam
+  accession present in the *input annotation* appears in upstream's ``pfam_biosynthetic.txt``
   (:func:`annotated_biosynthetic_pfams`); nothing is inferred from product names.
 
-What this module does NOT do
-----------------------------
-* Cluster boundaries are **not computed**: every locus carries
-  ``boundary_method = not_computed`` and ``boundary_start_gene == boundary_end_gene ==`` the
-  anchor locus tag. Upstream delimits each anchor with CASSIS (MEME/FIMO promoter-motif
-  islands); the real ``cassis.pl`` wrapper is separate work (docs/remediation/tasks/T36). The
-  former in-house MEME/FIMO re-implementation and the intergenic-distance "synteny heuristic"
-  were removed (T19): neither reproduced upstream and the latter invented boundaries.
-* Upstream step 4 (BiG-SCAPE with ``--anchorfile``) is not wired.
+What stays ``boundary_method = not_computed`` (the locus is then the anchor CDS alone and
+``boundary_note`` says why): ``--skip-cassis`` (an explicit opt-out; otherwise ``cassis.pl``,
+perl and MEME/FIMO are a pre-flight requirement of this tool), an anchor that is not a gene ID
+of the ``cassis.pl`` annotation, an anchor for which ``cassis.pl`` wrote no prediction table or
+an empty one, and borders that lie on different contigs (upstream concatenates the contigs into
+one pseudo-contig, ``ContigsDontMatch``; FunSuite does not).
+
+Not reproduced: upstream step 4 (BiG-SCAPE with ``--anchorfile anchor_domainsNEW.txt``) is not
+wired, and the coordinate filtering of upstream's ``GffFilterer.py`` / ``FastaFilterer.py`` is
+replaced by the CDS features of the input that lie inside the span.
+
+Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
+732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The Docker
+image ``gnick18/cassis2`` used upstream is published for linux/amd64 only (tag ``latest``,
+2021-05-19; Docker Hub manifest checked 2026-09-23): on macOS/arm64 the driver runs from the
+``funsuite-cassis`` Perl environment with a MEME 4.12.0 built from source
+(``tests/fixtures/cassis/README.md``), the containerised path is unverified here.
 
 Mandatory Rule:
 All downloads and configurations must occur during installation and NOT during initialization.
@@ -42,6 +69,7 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -51,20 +79,51 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .cassis import (
+    ANNOTATION_FILE_NAME,
+    find_meme_binaries,
+    load_cassis_manifest,
+    perl_executable,
+    read_cassis_inputs,
+    run_cassis,
+    upstream_cassis_script,
+    verify_cassis_dependencies,
+)
+from .consolidation.parsers.cassis import (
+    CASSIS_PREDICTIONS_SUFFIX,
+    CassisAnnotationRow,
+    cassis_method_label,
+    read_cassis_annotation,
+    read_cassis_predictions,
+)
 from .reporting import PipelineReporter
 
 # Standard constants
 PF05141_ACCESSION = "PF05141"
 DEFAULT_EVALUE_THRESHOLD = 1e-4
 
-#: Boundary provenance of every locus until the real CASSIS wrapper lands (T36).
+#: Boundary provenance of a locus that cassis.pl did not delimit (``boundary_note`` says why).
 BOUNDARY_NOT_COMPUTED = "not_computed"
+
+#: Working directory of cassis.pl under ``results/<sample>/icsbgc/``. Deliberately not named
+#: ``cassis``: consolidation would otherwise read it as a second, standalone CASSIS tool run.
+CASSIS_WORK_DIR_NAME = "boundaries"
+
+#: The cassis.pl cut-offs of upstream's ``GetAnchor_RunCassis.sh`` (``--meme 1.0e+005 --fimo
+#: 0.00006 --frequency 14 --gap-length 2 --prediction``), passed verbatim; not user options.
+ICSBGC_CASSIS_PARAMETERS: dict[str, Any] = {
+    "gap_length": 2,
+    "frequency": 14,
+    "meme_evalue": 1.0e5,
+    "fimo_pvalue": 0.00006,
+}
 
 #: Pfam accession token (``PFxxxxx``) as it appears in ``db_xref`` / ``inference`` /
 #: ``sec_met_domain`` qualifiers of an annotated input genome.
 _PFAM_ACCESSION_RE = re.compile(r"\bPF\d{5}\b")
 
-#: Columns of ``<sample>_ics_summary.tsv`` / ``.json`` (one row per anchor locus).
+#: Columns of ``<sample>_ics_summary.tsv`` / ``.json`` (one row per locus). Coordinates are
+#: 1-based inclusive; list columns are JSON lists and comma-joined in the TSV.
 SUMMARY_FIELDNAMES: tuple[str, ...] = (
     "sample",
     "cluster_id",
@@ -80,7 +139,13 @@ SUMMARY_FIELDNAMES: tuple[str, ...] = (
     "boundary_start_gene",
     "boundary_end_gene",
     "boundary_method",
+    "boundary_motif",
+    "boundary_motif_score",
+    "cassis_predictions",
+    "boundary_note",
+    "co_anchor_locus_tags",
     "gene_count",
+    "gene_locus_tags",
     "gbk_file",
 )
 
@@ -128,10 +193,14 @@ def get_packaged_biosynthetic_file() -> Path | None:
     return None
 
 
-def verify_icsbgc_dependencies() -> list[str]:
-    """Inspect environment for required Python modules and asset files.
+def verify_icsbgc_dependencies(
+    skip_cassis: bool = False, meme_dir: str | Path | None = None
+) -> list[str]:
+    """Inspect environment for required Python modules, asset files and the CASSIS stack.
 
-    Returns a list of error strings; empty if fully satisfied.
+    Returns a list of error strings; empty if fully satisfied. Unless ``skip_cassis`` is set,
+    everything ``cassis.pl`` needs (the upstream clone, perl with its modules, ``meme`` and
+    ``fimo``) is required as well, because the cluster boundaries come from it.
     """
     missing: list[str] = []
     required_modules = {
@@ -154,29 +223,53 @@ def verify_icsbgc_dependencies() -> list[str]:
             "Run 'funsuite setup' or 'funsuite bootstrap-icsbgc' during installation."
         )
 
+    if not skip_cassis:
+        missing.extend(
+            f"CASSIS boundary calling: {problem}"
+            for problem in verify_cassis_dependencies(meme_dir)
+        )
+
     return missing
 
 
-def prepare_icsbgc(reporter: PipelineReporter | None = None) -> None:
+def prepare_icsbgc(
+    reporter: PipelineReporter | None = None,
+    skip_cassis: bool = False,
+    meme_dir: str | Path | None = None,
+) -> None:
     """Pre-flight verification for ICS BGC miner.
 
     Strict rule: no background downloads during initialization or runtime.
     """
-    missing = verify_icsbgc_dependencies()
+    missing = verify_icsbgc_dependencies(skip_cassis=skip_cassis, meme_dir=meme_dir)
     if missing:
         errors = "\n  - ".join(missing)
         raise RuntimeError(
             f"Tool 'icsbgc' failed pre-flight verification:\n  - {errors}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
-            "Please run 'funsuite setup' or 'funsuite bootstrap-icsbgc' before starting the pipeline."
+            "Please run 'funsuite setup' or 'funsuite bootstrap-icsbgc' before starting the pipeline"
+            + (
+                "; --skip-cassis emits anchor-only loci without cluster boundaries "
+                f"(boundary_method={BOUNDARY_NOT_COMPUTED})."
+                if not skip_cassis
+                else "."
+            )
         )
 
     if reporter:
         reporter.initialization(f"icsbgc: verified assets at {icsbgc_assets_dir()}")
-        reporter.initialization(
-            "icsbgc: PF05141 anchor scan only; cluster boundaries are not computed "
-            f"(boundary_method={BOUNDARY_NOT_COMPUTED}) until the real CASSIS wrapper lands (T36)"
-        )
+        if skip_cassis:
+            reporter.initialization(
+                "icsbgc: --skip-cassis: cluster boundaries will not be computed "
+                f"(boundary_method={BOUNDARY_NOT_COMPUTED}); every locus is its anchor CDS"
+            )
+        else:
+            binaries = find_meme_binaries(meme_dir)
+            reporter.initialization(
+                "icsbgc: CASSIS boundary calling verified: "
+                f"cassis.pl={upstream_cassis_script()}, perl={perl_executable()}, "
+                f"meme={binaries['meme']}, fimo={binaries['fimo']}"
+            )
 
 
 def bootstrap_icsbgc(
@@ -334,14 +427,43 @@ class ICSAnchorHit:
     domain: str = PF05141_ACCESSION
 
 
+@dataclass(frozen=True)
+class CassisBoundary:
+    """The borders upstream takes from one ``<anchor>_all_predictions.csv`` (its first row)."""
+
+    anchor: str
+    first_gene: str
+    last_gene: str
+    motif: str
+    motif_score: float | None  # MEME motif E-value, lower is better
+    predictions_total: int
+
+
+@dataclass
+class CassisBoundaries:
+    """What one ``cassis.pl`` run over the anchors of a genome yielded.
+
+    ``annotation`` is the gene table ``cassis.pl`` read (1-based inclusive), ``boundaries``
+    the anchors with a prediction, ``notes`` the anchors without one and why.
+    """
+
+    work_dir: Path
+    method: str  # upstream:cassis@<clone commit>
+    annotation: dict[str, CassisAnnotationRow]
+    boundaries: dict[str, CassisBoundary]
+    notes: dict[str, str]
+
+
 @dataclass
 class PredictedCluster:
-    """An ICS anchor locus.
+    """An ICS locus: one PF05141 anchor (plus ``co_anchors`` sharing the same borders).
 
-    ``method`` is the provenance of the anchor detection (:func:`anchor_method_label`).
-    Until the real CASSIS wrapper lands (T36) every locus is the anchor CDS alone:
-    ``start_gene == end_gene == anchor.cds.locus_tag`` and
-    ``boundary_method == BOUNDARY_NOT_COMPUTED``.
+    ``method`` is the provenance of the anchor detection (:func:`anchor_method_label`);
+    ``boundary_method`` that of the borders: ``upstream:cassis@<commit>`` when ``cassis.pl``
+    delimited the locus (``start_gene`` / ``end_gene`` are then upstream's first / last gene,
+    ``boundary_motif`` the MEME promoter set that predicted them and ``cassis_predictions``
+    the number of rows of its table), or ``BOUNDARY_NOT_COMPUTED`` with the reason in
+    ``boundary_note`` (the locus is then the anchor CDS alone).
     """
 
     cluster_id: str
@@ -354,6 +476,16 @@ class PredictedCluster:
     method: str
     boundary_method: str
     genes: list[CDSAnnotation] = field(default_factory=list)
+    boundary_motif: str | None = None
+    boundary_motif_score: float | None = None
+    cassis_predictions: int | None = None
+    boundary_note: str | None = None
+    co_anchors: list[ICSAnchorHit] = field(default_factory=list)
+
+    @property
+    def anchor_locus_tags(self) -> list[str]:
+        """The anchor and every co-anchor merged into this locus."""
+        return [self.anchor.cds.locus_tag, *(h.cds.locus_tag for h in self.co_anchors)]
 
     @property
     def contig(self) -> str:
@@ -610,45 +742,211 @@ def find_ics_anchors(
     return hits
 
 
+def cassis_boundary_from_predictions(predictions_csv: str | Path) -> CassisBoundary | None:
+    """Upstream's border rule (``CassisToClusters.py``): the first row of the table is the best hit.
+
+    ``first gene`` / ``last gene`` read ``A+B`` when two divergent genes share one promoter;
+    upstream keeps the outer gene (``split('+')[0]`` / ``split('+')[-1]``). A header-only
+    table (no motif passed the frequency filter) yields ``None``. The table itself is read by
+    the T33 reader, pinned to the writer code of ``cassis.pl``.
+    """
+    path = Path(predictions_csv)
+    predictions = read_cassis_predictions(path)
+    if not predictions:
+        return None
+    best = predictions[0]
+    return CassisBoundary(
+        anchor=path.name[: -len(CASSIS_PREDICTIONS_SUFFIX)],
+        first_gene=best.first_gene_name,
+        last_gene=best.last_gene_name,
+        motif=best.motif,
+        motif_score=best.motif_score,
+        predictions_total=len(predictions),
+    )
+
+
+def delimit_anchors_with_cassis(
+    genome_path: Path,
+    anchors: Sequence[str],
+    work_dir: Path,
+    sample_name: str,
+    cpus: int = 1,
+    meme_dir: str | Path | None = None,
+    reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+) -> CassisBoundaries:
+    """Run the upstream ``cassis.pl`` for the anchors (T32 wrapper) and read upstream's borders.
+
+    One driver invocation per anchor with upstream's cut-offs
+    (:data:`ICSBGC_CASSIS_PARAMETERS`), all in ``work_dir``
+    (``results/<sample>/icsbgc/boundaries/``). Anchors that are not gene IDs of the
+    ``cassis.pl`` annotation (``gene`` features, or ``CDS`` when the input has none) are not
+    run and get a note, as do anchors for which the driver wrote no prediction table or an
+    empty one. A driver failure raises (the wrapper reports the exit code and log tail).
+    """
+    inputs = read_cassis_inputs(genome_path, sample_name=sample_name)
+    notes: dict[str, str] = {
+        anchor: (
+            f"anchor {anchor} is not a gene ID of the cassis.pl annotation "
+            f"({inputs.feature_type} features: locus_tag/gene/ID/Name/protein_id); "
+            "cassis.pl was not run for it"
+        )
+        for anchor in anchors
+        if anchor not in inputs.gene_ids
+    }
+    known = [anchor for anchor in anchors if anchor in inputs.gene_ids]
+    if not known:
+        return CassisBoundaries(work_dir, BOUNDARY_NOT_COMPUTED, {}, {}, notes)
+
+    run_cassis(
+        genome_path,
+        reporter=reporter,
+        log_file=log_file,
+        anchors=known,
+        cpus=cpus,
+        meme_dir=meme_dir,
+        sample_name=sample_name,
+        work_dir=work_dir,
+        **ICSBGC_CASSIS_PARAMETERS,
+    )
+    manifest = load_cassis_manifest(work_dir)
+    if not manifest:
+        raise RuntimeError(f"cassis.pl run manifest missing after the run: {work_dir}")
+    runs = {run.get("anchor"): run for run in manifest.get("runs") or []}
+    boundaries: dict[str, CassisBoundary] = {}
+    for anchor in known:
+        run = runs.get(anchor) or {}
+        predictions_rel = run.get("predictions_csv")
+        if not predictions_rel:
+            notes[anchor] = (
+                f"cassis.pl wrote no prediction table for {anchor} (no motif or promoter "
+                f"set; see {work_dir.name}/{run.get('log', anchor + '/cassis.log')})"
+            )
+            continue
+        boundary = cassis_boundary_from_predictions(work_dir / predictions_rel)
+        if boundary is None:
+            notes[anchor] = (
+                f"cassis.pl reported no cluster prediction for {anchor} "
+                f"({Path(predictions_rel).name} has no rows)"
+            )
+        else:
+            boundaries[anchor] = boundary
+    return CassisBoundaries(
+        work_dir=work_dir,
+        method=cassis_method_label(manifest),
+        annotation=read_cassis_annotation(work_dir / ANNOTATION_FILE_NAME),
+        boundaries=boundaries,
+        notes=notes,
+    )
+
+
+def _apply_cassis_boundary(
+    locus: PredictedCluster, genome_data: GenomeData, cassis: CassisBoundaries
+) -> None:
+    """Replace the anchor-only span of ``locus`` by upstream's borders, when it has some."""
+    anchor_tag = locus.anchor.cds.locus_tag
+    boundary = cassis.boundaries.get(anchor_tag)
+    if boundary is None:
+        locus.boundary_note = cassis.notes.get(anchor_tag, f"no CASSIS result for {anchor_tag}")
+        return
+    locus.cassis_predictions = boundary.predictions_total
+    rows = [cassis.annotation.get(g) for g in (boundary.first_gene, boundary.last_gene)]
+    if rows[0] is None or rows[1] is None:
+        raise ValueError(
+            f"{boundary.anchor}{CASSIS_PREDICTIONS_SUFFIX} names gene(s) absent from "
+            f"{cassis.work_dir / ANNOTATION_FILE_NAME}: "
+            f"{', '.join(g for g, row in zip((boundary.first_gene, boundary.last_gene), rows) if row is None)}"
+        )
+    first, last = rows
+    if len({first.contig, last.contig, locus.contig_id}) != 1:
+        locus.boundary_note = (
+            f"CASSIS borders {boundary.first_gene} ({first.contig}) and {boundary.last_gene} "
+            f"({last.contig}) of anchor {anchor_tag} ({locus.contig_id}) lie on different "
+            "contigs; upstream concatenates the contigs (CassisToClusters.py "
+            "ContigsDontMatch), FunSuite keeps the anchor-only locus"
+        )
+        return
+    start0 = min(first.start, last.start) - 1
+    end = max(first.end, last.end)
+    genes = [
+        cds
+        for cds in genome_data.cds_by_contig.get(locus.contig_id, [])
+        if cds.start >= start0 and cds.end <= end
+    ]
+    if not any(cds is locus.anchor.cds for cds in genes):
+        raise ValueError(
+            f"anchor CDS {anchor_tag} ({locus.anchor.cds.start + 1}-{locus.anchor.cds.end}) "
+            f"lies outside the CASSIS span {start0 + 1}-{end} of {boundary.first_gene}.."
+            f"{boundary.last_gene}: the CDS and gene annotations of the input disagree"
+        )
+    locus.cluster_start, locus.cluster_end = start0, end
+    locus.start_gene, locus.end_gene = boundary.first_gene, boundary.last_gene
+    locus.genes = genes
+    locus.boundary_method = cassis.method
+    locus.boundary_motif = boundary.motif
+    locus.boundary_motif_score = boundary.motif_score
+    locus.boundary_note = None
+
+
+def _merge_identical_loci(loci: list[PredictedCluster]) -> list[PredictedCluster]:
+    """Upstream merges anchors whose clusters share contig, start and end (``matchingAnchors``)."""
+    merged: list[PredictedCluster] = []
+    by_span: dict[tuple[str, int, int], PredictedCluster] = {}
+    for locus in loci:
+        key = (locus.contig_id, locus.cluster_start, locus.cluster_end)
+        delimited = locus.boundary_method != BOUNDARY_NOT_COMPUTED
+        if delimited and key in by_span:
+            by_span[key].co_anchors.append(locus.anchor)
+            continue
+        merged.append(locus)
+        if delimited:
+            by_span[key] = locus
+    return merged
+
+
 def predict_ics_clusters(
     genome_data: GenomeData,
     hits: list[ICSAnchorHit],
+    cassis: CassisBoundaries | None = None,
+    boundary_note: str | None = None,
 ) -> list[PredictedCluster]:
-    """Emit one single-gene locus per PF05141 anchor hit.
+    """One locus per PF05141 anchor hit, delimited by ``cassis.pl`` when ``cassis`` holds borders.
 
-    No cluster boundary is computed: the locus spans the anchor CDS only and carries
-    ``boundary_method = BOUNDARY_NOT_COMPUTED``. Upstream delimits each anchor with CASSIS;
-    that wrapper is docs/remediation/tasks/T36.
+    Without ``cassis`` (``--skip-cassis``) every locus is the anchor CDS alone with
+    ``boundary_method = BOUNDARY_NOT_COMPUTED`` and ``boundary_note``. With it, upstream's
+    rule is applied (:func:`cassis_boundary_from_predictions`): the locus runs from the first
+    gene's start to the last gene's end of the annotation ``cassis.pl`` read, holds the CDS
+    features of the input inside that span, and anchors whose loci coincide are merged. An
+    anchor without a usable prediction keeps the anchor-only locus and the reason.
     """
-    clusters: list[PredictedCluster] = []
-    seen_anchors: set[str] = set()
     method = anchor_method_label()
-
+    loci: list[PredictedCluster] = []
+    seen_anchors: set[str] = set()
     for hit in hits:
         anchor_tag = hit.cds.locus_tag
-        if anchor_tag in seen_anchors:
+        if anchor_tag in seen_anchors or hit.cds.contig_id not in genome_data.records:
             continue
         seen_anchors.add(anchor_tag)
-
-        contig_id = hit.cds.contig_id
-        if contig_id not in genome_data.records:
-            continue
-
-        clusters.append(
-            PredictedCluster(
-                cluster_id=f"ics_cluster_{len(clusters) + 1:02d}",
-                anchor=hit,
-                contig_id=contig_id,
-                cluster_start=hit.cds.start,
-                cluster_end=hit.cds.end,
-                start_gene=anchor_tag,
-                end_gene=anchor_tag,
-                method=method,
-                boundary_method=BOUNDARY_NOT_COMPUTED,
-                genes=[hit.cds],
-            )
+        locus = PredictedCluster(
+            cluster_id="",
+            anchor=hit,
+            contig_id=hit.cds.contig_id,
+            cluster_start=hit.cds.start,
+            cluster_end=hit.cds.end,
+            start_gene=anchor_tag,
+            end_gene=anchor_tag,
+            method=method,
+            boundary_method=BOUNDARY_NOT_COMPUTED,
+            genes=[hit.cds],
+            boundary_note=boundary_note,
         )
+        if cassis is not None:
+            _apply_cassis_boundary(locus, genome_data, cassis)
+        loci.append(locus)
 
+    clusters = _merge_identical_loci(loci)
+    for index, locus in enumerate(clusters, start=1):
+        locus.cluster_id = f"ics_cluster_{index:02d}"
     return clusters
 
 
@@ -686,13 +984,14 @@ def export_cluster_artifacts(
         cluster_slice_seq = contig_rec.seq[cluster.cluster_start : cluster.cluster_end]
         record_id = f"{genome_data.sample_name}_{cluster.cluster_id}"
 
+        anchor_hits = {h.cds.locus_tag: h for h in (cluster.anchor, *cluster.co_anchors)}
         cluster_gbk_rec = SeqRecord(
             cluster_slice_seq,
             id=record_id,
             name=cluster.cluster_id[:16],
             description=(
-                f"{genome_data.sample_name} ICS anchor locus {cluster.cluster_id} "
-                f"({cluster.anchor.cds.locus_tag}); boundary_method={cluster.boundary_method}"
+                f"{genome_data.sample_name} ICS locus {cluster.cluster_id} "
+                f"(anchor {', '.join(anchor_hits)}); boundary_method={cluster.boundary_method}"
             ),
         )
         cluster_gbk_rec.annotations["molecule_type"] = "DNA"
@@ -724,6 +1023,10 @@ def export_cluster_artifacts(
                 "boundary_method": [cluster.boundary_method],
             },
         )
+        if cluster.boundary_motif is not None:
+            region_feat.qualifiers["boundary_motif"] = [cluster.boundary_motif]
+        if cluster.boundary_note:
+            region_feat.qualifiers["boundary_note"] = [cluster.boundary_note]
         cluster_gbk_rec.features.append(region_feat)
 
         for cds in cluster.genes:
@@ -748,13 +1051,14 @@ def export_cluster_artifacts(
                 "translation": [cds.protein_seq],
             }
 
-            if cds.locus_tag == cluster.anchor.cds.locus_tag:
+            if cds.locus_tag in anchor_hits:
+                hit = anchor_hits[cds.locus_tag]
                 cds_quals["gene_kind"] = ["biosynthetic"]
                 cds_quals["gene_functions"] = [
                     f"biosynthetic (rule-based-clusters) isocyanide: {PF05141_ACCESSION}"
                 ]
                 cds_quals["sec_met_domain"] = [
-                    f"{PF05141_ACCESSION} (E-value: {cluster.anchor.evalue:.2e}, bitscore: {cluster.anchor.score:.1f})"
+                    f"{PF05141_ACCESSION} (E-value: {hit.evalue:.2e}, bitscore: {hit.score:.1f})"
                 ]
                 cds_quals["product"] = ["isocyanide synthase"]
             else:
@@ -810,7 +1114,7 @@ def export_cluster_artifacts(
                 "sample": genome_data.sample_name,
                 "cluster_id": cluster.cluster_id,
                 "contig": cluster.contig_id,
-                "start": cluster.cluster_start,
+                "start": cluster.cluster_start + 1,  # 1-based inclusive (data contract)
                 "end": cluster.cluster_end,
                 "length_bp": cluster.cluster_end - cluster.cluster_start,
                 "anchor_locus_tag": cluster.anchor.cds.locus_tag,
@@ -821,7 +1125,13 @@ def export_cluster_artifacts(
                 "boundary_start_gene": cluster.start_gene,
                 "boundary_end_gene": cluster.end_gene,
                 "boundary_method": cluster.boundary_method,
+                "boundary_motif": cluster.boundary_motif,
+                "boundary_motif_score": cluster.boundary_motif_score,
+                "cassis_predictions": cluster.cassis_predictions,
+                "boundary_note": cluster.boundary_note,
+                "co_anchor_locus_tags": [h.cds.locus_tag for h in cluster.co_anchors],
                 "gene_count": len(cluster.genes),
+                "gene_locus_tags": [cds.locus_tag for cds in cluster.genes],
                 "gbk_file": gbk_out.name,
             }
         )
@@ -830,7 +1140,13 @@ def export_cluster_artifacts(
     with open(tsv_out, "w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(SUMMARY_FIELDNAMES), delimiter="\t")
         writer.writeheader()
-        writer.writerows(summary_rows)
+        writer.writerows(
+            {
+                key: ",".join(value) if isinstance(value, list) else ("" if value is None else value)
+                for key, value in row.items()
+            }
+            for row in summary_rows
+        )
     generated_files.append(tsv_out)
 
     json_out = output_dir / f"{genome_data.sample_name}_ics_summary.json"
@@ -863,6 +1179,10 @@ def run_icsbgc(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
+    *,
+    skip_cassis: bool = False,
+    cpus: int = 1,
+    meme_dir: str | Path | None = None,
     **kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
@@ -871,8 +1191,9 @@ def run_icsbgc(
     2. Performs pre-flight verification (zero network downloads).
     3. Parses genome contigs and annotations.
     4. Detects PF05141 isocyanide synthase anchor genes (pyhmmer).
-    5. Emits each anchor as a single-gene locus. Cluster boundaries are NOT computed
-       (``boundary_method = not_computed``) until the real CASSIS wrapper lands (T36).
+    5. Delimits every anchor with the upstream ``cassis.pl``
+       (:func:`delimit_anchors_with_cassis`, ``boundaries/``) unless ``skip_cassis`` is set,
+       in which case each locus is its anchor CDS with ``boundary_method = not_computed``.
     6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
@@ -905,7 +1226,7 @@ def run_icsbgc(
         return sample_out
 
     sample_out.mkdir(parents=True, exist_ok=True)
-    prepare_icsbgc(reporter=None)
+    prepare_icsbgc(reporter=None, skip_cassis=skip_cassis, meme_dir=meme_dir)
 
     assets = icsbgc_assets_dir()
     hmm_path = assets / "PF05141.hmm"
@@ -957,13 +1278,38 @@ def run_icsbgc(
                 f"ICS anchor hit: locus_tag={h.cds.locus_tag}, protein_id={h.cds.protein_id}, "
                 f"contig={h.cds.contig_id}, score={h.score:.1f}, evalue={h.evalue:.2e}",
             )
-        reporter.progress(
-            f"Detected {len(hits)} ICS anchor gene(s); emitting single-gene loci "
-            f"(cluster boundaries not computed: boundary_method={BOUNDARY_NOT_COMPUTED})",
+
+    anchors = list(dict.fromkeys(h.cds.locus_tag for h in hits))
+    if skip_cassis:
+        cassis = None
+        note: str | None = "CASSIS boundary calling skipped (--skip-cassis)"
+        if reporter and log_file:
+            reporter.progress(
+                f"Detected {len(hits)} ICS anchor gene(s); --skip-cassis: emitting anchor-only "
+                f"loci (boundary_method={BOUNDARY_NOT_COMPUTED})",
+                log_file=log_file,
+            )
+    else:
+        note = None
+        if reporter and log_file:
+            flags = " ".join(f"{k}={v}" for k, v in ICSBGC_CASSIS_PARAMETERS.items())
+            reporter.progress(
+                f"Detected {len(hits)} ICS anchor gene(s); delimiting each with the upstream "
+                f"cassis.pl ({flags}) in {CASSIS_WORK_DIR_NAME}/",
+                log_file=log_file,
+            )
+        cassis = delimit_anchors_with_cassis(
+            genome_path,
+            anchors,
+            sample_out / CASSIS_WORK_DIR_NAME,
+            sample_name,
+            cpus=cpus,
+            meme_dir=meme_dir,
+            reporter=reporter,
             log_file=log_file,
         )
 
-    clusters = predict_ics_clusters(genome_data, hits=hits)
+    clusters = predict_ics_clusters(genome_data, hits=hits, cassis=cassis, boundary_note=note)
 
     export_cluster_artifacts(
         clusters=clusters,
@@ -977,12 +1323,15 @@ def run_icsbgc(
             reporter.record(
                 log_file,
                 f"ICS locus: id={c.cluster_id}, contig={c.contig}, span={c.start + 1}-{c.end}, "
-                f"anchor_method={c.method}, boundary_method={c.boundary_method}, "
-                f"genes={len(c.cds_features)}",
+                f"anchors={','.join(c.anchor_locus_tags)}, anchor_method={c.method}, "
+                f"boundary_method={c.boundary_method}, genes={len(c.cds_features)}"
+                + (f", note={c.boundary_note}" if c.boundary_note else ""),
             )
+        delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
         reporter.progress(
-            f"ICS-BGC: exported {len(clusters)} anchor locus artifact(s); "
-            "cluster boundaries are not computed until the real CASSIS wrapper lands (T36)",
+            f"ICS-BGC: exported {len(clusters)} locus artifact(s): {delimited} delimited by "
+            f"cassis.pl, {len(clusters) - delimited} anchor-only "
+            f"(boundary_method={BOUNDARY_NOT_COMPUTED})",
             log_file=log_file,
         )
         reporter.progress(
@@ -1001,15 +1350,40 @@ def run_icsbgc(
     return sample_out
 
 
+#: ``discover_bgcs`` forwards every CLI option to every tool; these are the icsbgc ones.
+_ICSBGC_KWARG_MAP: dict[str, str] = {
+    "evalue_threshold": "evalue_threshold",
+    "evalue": "evalue_threshold",
+    "icsbgc_evalue": "evalue_threshold",
+    "skip_cassis": "skip_cassis",
+    "icsbgc_skip_cassis": "skip_cassis",
+    "meme_dir": "meme_dir",
+    "meme_bin_dir": "meme_dir",
+    "cassis_meme_bin_dir": "meme_dir",
+    "icsbgc_meme_bin_dir": "meme_dir",
+    "cpus": "cpus",
+    "sample_name": "sample_name",
+}
+
+
+def icsbgc_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Pick the icsbgc options out of the mixed keyword arguments of ``discover_bgcs``."""
+    options: dict[str, Any] = {}
+    for key, target in _ICSBGC_KWARG_MAP.items():
+        if key in kwargs and kwargs[key] is not None:
+            options[target] = kwargs[key]
+    return options
+
+
 class ICSBGCTool(BaseTool):
-    """Step 1 tool wrapper: PF05141 anchor-gene scan for isocyanide synthase (ICS) BGCs."""
+    """Step 1 tool wrapper: PF05141 anchor scan + cassis.pl borders for ICS BGCs (Fungal_ICSBGCs)."""
 
     name = "icsbgc"
     step = 1
     step_name = "BGC Identification"
     description = (
-        "Anchor-gene scan for isocyanide synthases (PF05141, pyhmmer); cluster boundaries "
-        "are not computed until the real CASSIS wrapper lands"
+        "Anchor-gene scan for isocyanide synthases (PF05141, pyhmmer) with cluster "
+        "boundaries from the upstream cassis.pl run once per anchor, as Fungal_ICSBGCs does"
     )
 
     def check_dependencies(self) -> bool:
@@ -1037,20 +1411,14 @@ class ICSBGCTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        ics_kwargs = dict(kwargs)
-        evalue = ics_kwargs.pop(
-            "evalue_threshold",
-            ics_kwargs.pop("evalue", DEFAULT_EVALUE_THRESHOLD),
-        )
         return run_icsbgc(
             input_path,
             output_dir=output_dir,
-            evalue_threshold=evalue,
             reporter=reporter,
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **ics_kwargs,
+            **icsbgc_options_from_kwargs(kwargs),
         )
 
     def is_complete(self, result_dir: str | Path) -> bool:

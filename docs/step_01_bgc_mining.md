@@ -20,7 +20,7 @@ Step 1 integrates two complementary pillars:
    • FunBGCeX (Curated DB)
    • SMIPS (Anchor Enzymes, upstream smips.pl on InterProScan output)
    • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
-   • icsbgc (Isocyanide Synthases)
+   • icsbgc (Isocyanide Synthases, upstream cassis.pl per PF05141 anchor)
    • Starfish (Mobilome/Starships) — disabled until wrapped
          │
          ▼
@@ -59,7 +59,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` on InterProScan output: the wrapper writes the proteome, runs `interproscan.sh -appl ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam -f tsv -iprlookup -dp` (or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35). InterProScan is linux-64 only, so that step is unverified on macOS; the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
-| **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1). Cluster boundaries are **not computed** (`boundary_method = not_computed`) until the real CASSIS wrapper lands (`docs/remediation/tasks/T36`); the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase anchor loci (single gene each) |
+| **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
 | **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
 
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
@@ -82,6 +82,26 @@ but no `annotation.tsv`, or an anchor missing from it, aborts consolidation inst
 guessing a position. Verified against real `smips.pl` runs in `tests/fixtures/smips` (README
 there): *A. fumigatus* chromosome 6 (gliP, pyr2, fmqA, fmqC, fsqF, …) and a synthetic table
 covering every other anchor type.
+
+#### Reading icsbgc output (`consolidation/parsers/icsbgc.py`)
+
+`funsuite icsbgc` (upstream Fungal_ICSBGCs steps 1–3, T36) writes one row per locus to
+`<sample>_ics_summary.json` / `.tsv` (1-based inclusive coordinates; list columns are JSON arrays,
+comma-joined in the TSV) next to the locus GenBank/FASTA/GFF3 files, and keeps the `cassis.pl`
+working directory in `boundaries/`:
+
+| column / file | origin | what the parser takes |
+| --- | --- | --- |
+| `anchor_locus_tag`, `anchor_score`, `anchor_evalue`, `anchor_method` | the pyhmmer `PF05141` scan (`upstream:pyhmmer-PF05141@<version>`) | `core_genes` (plus `co_anchor_locus_tags`, anchors merged into the same locus), `score`, `metadata.anchor_method` |
+| `boundary_start_gene`, `boundary_end_gene`, `boundary_motif`, `boundary_motif_score`, `cassis_predictions`, `boundary_method` | the first row of `boundaries/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, exactly as upstream's `CassisToClusters.py` reads it (`A+B` promoter names reduced to the outer gene), with coordinates from the gene table `cassis.pl` read (`boundaries/annotation.tsv`) | `start` / `end` of the record, `method = boundary_method = upstream:cassis@<clone commit>`, `metadata.boundary_*` and `metadata.boundary_rule` |
+| `gene_locus_tags`, `gene_count` | the CDS features of the input inside that span | `all_genes` |
+| `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs) | `metadata.boundary_note`; the record is then the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
+| `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit, perl and MEME versions, the exact command per anchor) | the clone commit of `boundary_method` |
+
+`boundaries/` is deliberately not named `cassis`: consolidation matches tool directories by name
+one level below `results/<sample>/<tool>/`, and the CASSIS parser would otherwise ingest the same
+runs a second time as a standalone `CASSIS` evidence (whose borders are `cassis.pl`'s own
+"most abundant" choice, not the first-row rule of Fungal_ICSBGCs).
 
 #### Reading antiSMASH 8 output (`consolidation/parsers/antismash.py`)
 
@@ -263,8 +283,14 @@ funsuite view results/GCA_014839625.1 --port 9000
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
 # `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), `smips`, which needs
 # InterProScan (linux-64; FUNSUITE_INTERPROSCAN_DIR or --smips-interproscan-tsv), and `cassis`, which needs
-# anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight
+# anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight.
+# `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
+# --icsbgc-skip-cassis runs its anchor scan alone.
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,icsbgc
+
+# icsbgc alone: PF05141 anchor scan, then the upstream cassis.pl around every anchor (funsuite-icsbgc env,
+# FUNSUITE_MEME_DIR or --meme-bin-dir pointing at the funsuite-meme bin/); --skip-cassis for the scan alone.
+funsuite icsbgc data/genomes/NC_007198.1 --output-dir results --cpus 8
 
 # CASSIS alone: the upstream cassis.pl around one or more anchor genes (locus tags of the annotation), 2 CPUs.
 # Needs the funsuite-cassis env and FUNSUITE_MEME_DIR (or --meme-bin-dir) pointing at the funsuite-meme bin/.
@@ -329,7 +355,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`) + the clone with both scripts + `meme` and `fimo` (MEME Suite 4.12.0, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`) + `biopython` |
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `interproscan.sh` (on `PATH`, in `FUNSUITE_INTERPROSCAN_DIR` or `--interproscan`; linux-64 only) + `biopython`. `funsuite smips --interproscan-tsv <file>` needs no InterProScan and verifies perl, the clone and the TSV instead |
-| `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`); `hmmpress` is reported, not required. No MEME/FIMO gate: only the anchor scan runs and every locus has `boundary_method = not_computed` until the real CASSIS wrapper lands (T36) |
+| `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh`; `meme`/`fimo` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` (`icsbgc.skip_cassis: true`, honoured by the `onstart` gate) needs only the assets and packages and leaves `boundary_method = not_computed` |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `maspr` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages |

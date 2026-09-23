@@ -1,4 +1,4 @@
-"""Adapter for ICSBGC isocyanide synthase BGC mining tool."""
+"""Adapter for icsbgc (PF05141 anchor scan + upstream cassis.pl borders, Fungal_ICSBGCs)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,15 @@ from .base import ToolAdapter
 
 
 class IcsBgcAdapter(ToolAdapter):
-    """Adapter wrapping ICSBGC CLI invocation."""
+    """Shell out to ``funsuite icsbgc``.
+
+    Config keys (``config/config.yaml`` -> ``icsbgc:``): ``evalue`` (PF05141 pyhmmer
+    threshold); ``skip_cassis`` (true emits anchor-only loci with
+    ``boundary_method = not_computed`` instead of running the upstream ``cassis.pl`` per
+    anchor); ``meme_bin_dir`` when the MEME Suite lives in the ``funsuite-meme`` env rather
+    than on PATH. ``threads`` becomes ``--cpus`` (``cassis.pl --num-cpus``). The cassis.pl
+    cut-offs are upstream's and not configurable. The adapter never imports the package.
+    """
 
     name: str = "icsbgc"
 
@@ -32,8 +40,13 @@ class IcsBgcAdapter(ToolAdapter):
             str(output_dir.parent),
             "--evalue",
             str(evalue),
+            "--cpus",
+            str(threads),
         ]
+        if cfg.get("skip_cassis"):
+            cmd.append("--skip-cassis")
+        if cfg.get("meme_bin_dir"):
+            cmd += ["--meme-bin-dir", str(cfg["meme_bin_dir"])]
 
         self._execute_command(cmd, log_file=log_file)
         return output_dir
-
