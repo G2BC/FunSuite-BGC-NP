@@ -1,0 +1,20 @@
+g01	00000000000000000000000000000001	2000	Pfam	PF00109	Beta-ketoacyl synthase, N-terminal domain	10	300	1.0E-20	T	23-09-2026	IPR014030	Beta-ketoacyl synthase-like, N-terminal domain
+g01	00000000000000000000000000000001	2000	Pfam	PF00698	Acyl transferase domain	400	700	1.0E-20	T	23-09-2026	IPR014043	Acyl transferase domain
+g01	00000000000000000000000000000001	2000	Pfam	PF00550	Phosphopantetheine attachment site	800	870	1.0E-20	T	23-09-2026	IPR009081	Phosphopantetheine binding ACP domain
+g01	00000000000000000000000000000001	2000	Pfam	PF00668	Condensation domain	900	1300	1.0E-20	T	23-09-2026	IPR001242	Condensation domain
+g01	00000000000000000000000000000001	2000	Pfam	PF00501	AMP-binding enzyme	1350	1750	1.0E-20	T	23-09-2026	IPR000873	AMP-dependent synthetase/ligase domain
+g01	00000000000000000000000000000001	2000	Pfam	PF00550	Phosphopantetheine attachment site	1800	1870	1.0E-20	T	23-09-2026	IPR009081	Phosphopantetheine binding ACP domain
+g02	00000000000000000000000000000002	2000	Pfam	PF00109	Beta-ketoacyl synthase, N-terminal domain	10	300	1.0E-20	T	23-09-2026	IPR014030	Beta-ketoacyl synthase-like, N-terminal domain
+g03	00000000000000000000000000000003	2000	Pfam	PF00668	Condensation domain	10	400	1.0E-20	T	23-09-2026	IPR001242	Condensation domain
+g04	00000000000000000000000000000004	2000	Pfam	PF00698	Acyl transferase domain	10	300	1.0E-20	T	23-09-2026	IPR014043	Acyl transferase domain
+g05	00000000000000000000000000000005	2000	Pfam	PF11991	Aromatic prenyltransferase	20	400	1.0E-20	T	23-09-2026	IPR017795	Aromatic prenyltransferase, NscD-like
+g06	00000000000000000000000000000006	2000	Pfam	PF00109	Beta-ketoacyl synthase, N-terminal domain	10	300	1.0E-20	T	23-09-2026	IPR014030	Beta-ketoacyl synthase-like, N-terminal domain
+g06	00000000000000000000000000000006	2000	Pfam	PF08659	KR domain	400	560	1.0E-20	T	23-09-2026	IPR013968	Polyketide synthase-like, ketoreductase domain
+g07	00000000000000000000000000000007	2000	Pfam	PF00109	Beta-ketoacyl synthase, N-terminal domain	10	300	1.0E-20	T	23-09-2026	IPR014030	Beta-ketoacyl synthase-like, N-terminal domain
+g07	00000000000000000000000000000007	2000	Pfam	PF00501	AMP-binding enzyme	400	800	1.0E-20	T	23-09-2026	IPR000873	AMP-dependent synthetase/ligase domain
+g08	00000000000000000000000000000008	2000	Pfam	PF00698	Acyl transferase domain	10	300	1.0E-20	T	23-09-2026	IPR014043	Acyl transferase domain
+g08	00000000000000000000000000000008	2000	Pfam	PF00501	AMP-binding enzyme	400	800	1.0E-20	T	23-09-2026	IPR000873	AMP-dependent synthetase/ligase domain
+g09	00000000000000000000000000000009	2000	Pfam	PF00698	Acyl transferase domain	10	300	1.0E-20	T	23-09-2026	IPR014043	Acyl transferase domain
+g09	00000000000000000000000000000009	2000	Pfam	PF08659	KR domain	400	560	1.0E-20	T	23-09-2026	IPR013968	Polyketide synthase-like, ketoreductase domain
+g10	0000000000000000000000000000000a	2000	Pfam	PF11991	Aromatic prenyltransferase	20	400	1.0E-20	T	23-09-2026	IPR017795	Aromatic prenyltransferase, NscD-like
+g10	0000000000000000000000000000000a	2000	Pfam	PF08659	KR domain	450	600	1.0E-20	T	23-09-2026	IPR013968	Polyketide synthase-like, ketoreductase domain
