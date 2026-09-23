@@ -1,20 +1,37 @@
 """Unit and integration tests for Step 4 Bioactivity and Properties.
 
-Since T11 the only value Step 4 fills is the PIKAChU molecular weight of a predicted
-SMILES. Everything else (logP, TPSA, HBD, HBA, rotatable bonds, QED, Lipinski, the
-five bioactivity scores, predicted targets) must be ``None`` / empty and declared
-``not_computed``; these tests pin that contract.
+Step 4 fills ``molecular_weight`` from PIKAChU and, through the upstream ``admet_predict``
+command (ADMET-AI, T40), ``logp`` / ``tpsa`` / ``hbd`` / ``hba`` / ``qed`` /
+``lipinski_violations``. ``rotatable_bonds``, the five bioactivity scores and
+``predicted_targets`` must stay ``None`` / empty and declared ``not_computed``. The
+``admet_predict`` subprocess is mocked here with a fake that writes a CSV carrying the
+header verified against admet_ai 2.0.1 (a live run is recorded in
+docs/step_04_bioactivity_and_properties.md); the values for Gly-Ala are the ones that live
+run returned.
 """
 
 from __future__ import annotations
 
+import csv
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from funsuite_bgc_np import admet_ai as admet_mod
 from funsuite_bgc_np import step4_bioactivity_properties as step4
+from funsuite_bgc_np.admet_ai import (
+    PHYSCHEM_COLUMNS,
+    AdmetAiError,
+    AdmetAiPrediction,
+    AdmetAiUnavailableError,
+    admet_predict_command,
+    parse_admet_predictions,
+    run_admet_ai_payload,
+    run_admet_predict,
+)
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -23,8 +40,10 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.prediction import predict_bioactivity
 from funsuite_bgc_np.step4_bioactivity_properties import (
+    ADMET_AI_FIELDS,
     BIOACTIVITY_SCORE_FIELDS,
-    NOT_COMPUTED_PHYSCHEM_FIELDS,
+    NEVER_COMPUTED_PHYSCHEM_FIELDS,
+    PHYSCHEM_FIELDS,
     PikachuUnavailableError,
     Step4BioactivityPropertiesPredictor,
     pikachu_method_label,
@@ -32,6 +51,7 @@ from funsuite_bgc_np.step4_bioactivity_properties import (
 
 GLY_ALA_SMILES = "NCC(=O)NC(C)C(=O)O"  # C5H10N2O3, average mass 146.14
 PHE_SMILES = "NC(Cc1ccccc1)C(=O)O"  # C9H11NO2, average mass 165.19
+ADMET_METHOD = "upstream:admet-ai@2.0.1"
 TSV_HEADERS = [
     "bgc_id",
     "predicted_structure_smiles",
@@ -51,18 +71,120 @@ TSV_HEADERS = [
     "predicted_targets",
 ]
 
+# admet_predict output for Gly-Ala, live run of admet_ai 2.0.1 on 2026-09-23 (physchem block
+# verbatim; two of the 41 TDC endpoints and their DrugBank percentiles as representatives).
+ENDPOINT_COLUMNS = ["AMES", "hERG"]
+LIVE_ROWS: dict[str, dict[str, float]] = {
+    GLY_ALA_SMILES: {
+        "molecular_weight": 146.146,
+        "logP": -1.4655999999999998,
+        "hydrogen_bond_acceptors": 3.0,
+        "hydrogen_bond_donors": 3.0,
+        "Lipinski": 4.0,
+        "QED": 0.4531041896404298,
+        "stereo_centers": 1.0,
+        "tpsa": 92.42,
+        "PAINS_alert": 0.0,
+        "BRENK_alert": 0.0,
+        "NIH_alert": 0.0,
+        "AMES": 0.12,
+        "hERG": 0.05,
+        "AMES_drugbank_approved_percentile": 8.5,
+        "hERG_drugbank_approved_percentile": 3.0,
+    },
+    PHE_SMILES: {
+        "molecular_weight": 165.192,
+        "logP": -0.6,
+        "hydrogen_bond_acceptors": 2.0,
+        "hydrogen_bond_donors": 2.0,
+        "Lipinski": 4.0,
+        "QED": 0.55,
+        "stereo_centers": 1.0,
+        "tpsa": 63.32,
+        "PAINS_alert": 0.0,
+        "BRENK_alert": 0.0,
+        "NIH_alert": 0.0,
+        "AMES": 0.2,
+        "hERG": 0.1,
+        "AMES_drugbank_approved_percentile": 20.0,
+        "hERG_drugbank_approved_percentile": 9.0,
+    },
+}
+CSV_HEADER = (
+    ["smiles"]
+    + list(PHYSCHEM_COLUMNS)
+    + ENDPOINT_COLUMNS
+    + [f"{c}_drugbank_approved_percentile" for c in ENDPOINT_COLUMNS]
+)
 
-def _assert_only_molecular_weight_may_be_filled(result: BioactivityProperties) -> None:
-    """Every field except ``molecular_weight`` is null and declared not_computed."""
-    for field in NOT_COMPUTED_PHYSCHEM_FIELDS + BIOACTIVITY_SCORE_FIELDS:
+
+def _write_fake_preds(cmd: list[str]) -> None:
+    """What admet_predict does with the input CSV: one output row per input SMILES, in order;
+    a SMILES RDKit rejects keeps its row with every prediction column empty."""
+    data_path = Path(cmd[cmd.index("--data_path") + 1])
+    save_path = Path(cmd[cmd.index("--save_path") + 1])
+    with open(data_path, encoding="utf-8", newline="") as fh:
+        smiles_in = [row["smiles"] for row in csv.DictReader(fh)]
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(save_path, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(CSV_HEADER)
+        for smiles in smiles_in:
+            values = LIVE_ROWS.get(smiles)
+            writer.writerow([smiles] + ([values[c] for c in CSV_HEADER[1:]] if values else [""] * (len(CSV_HEADER) - 1)))
+
+
+class _FakeProc:
+    def __init__(self, returncode: int = 0) -> None:
+        self.returncode = returncode
+        self.stdout = "Predicting 1/1\n"
+        self.stderr = ""
+
+
+@pytest.fixture
+def fake_admet_predict():
+    """Mock the admet_predict subprocess (binary on PATH, version 2.0.1, CSV written by the fake)."""
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(list(cmd))
+        _write_fake_preds(list(cmd))
+        return _FakeProc(0)
+
+    # The module references are patched (not the global subprocess/shutil modules) so that
+    # nothing else in the process, e.g. the reporter's platform probe, hits the fake.
+    with (
+        patch.object(admet_mod, "shutil") as sh,
+        patch.object(admet_mod, "admet_ai_version", return_value="2.0.1"),
+        patch.object(admet_mod, "subprocess") as sp,
+    ):
+        sh.which.return_value = "/fake/env/bin/admet_predict"
+        sp.run.side_effect = fake_run
+        sp.STDOUT = subprocess.STDOUT
+        yield calls
+
+
+def _assert_not_computed_beyond(result: BioactivityProperties, computed: tuple[str, ...]) -> None:
+    """Every physchem field outside ``computed`` plus the scores/targets is null and declared not_computed."""
+    provenance = result.metadata["provenance"]
+    for field in PHYSCHEM_FIELDS:
+        if field in computed:
+            assert getattr(result, field) is not None, field
+            assert provenance[field] == ADMET_METHOD
+        else:
+            assert getattr(result, field) is None, f"{field} must be None"
+            assert provenance[field] == METHOD_NOT_COMPUTED
+    for field in BIOACTIVITY_SCORE_FIELDS:
         assert getattr(result, field) is None, f"{field} must be None (T11)"
     assert result.predicted_targets == []
-    provenance = result.metadata["provenance"]
-    for field in NOT_COMPUTED_PHYSCHEM_FIELDS:
-        assert provenance[field] == METHOD_NOT_COMPUTED
     assert provenance["bioactivity_scores"] == METHOD_NOT_COMPUTED
     assert provenance["predicted_targets"] == METHOD_NOT_COMPUTED
-    assert provenance["molecular_weight"] == result.method
+
+
+def _assert_only_molecular_weight_may_be_filled(result: BioactivityProperties) -> None:
+    _assert_not_computed_beyond(result, computed=())
+    assert result.metadata["provenance"]["molecular_weight"] == result.method
+    assert result.metadata["admet_ai"] is None
 
 
 def _write_step2(sample_dir: Path, predictions: list[dict]) -> Path:
@@ -73,10 +195,128 @@ def _write_step2(sample_dir: Path, predictions: list[dict]) -> Path:
     return path
 
 
+def _gly_ala_prediction() -> AdmetAiPrediction:
+    row = LIVE_ROWS[GLY_ALA_SMILES]
+    return AdmetAiPrediction(
+        smiles=GLY_ALA_SMILES,
+        method=ADMET_METHOD,
+        physchem={c: row[c] for c in PHYSCHEM_COLUMNS},
+        admet={c: row[c] for c in ENDPOINT_COLUMNS},
+        drugbank_percentiles={f"{c}_drugbank_approved_percentile": row[f"{c}_drugbank_approved_percentile"] for c in ENDPOINT_COLUMNS},
+    )
+
+
+class TestAdmetAiContract:
+    """The wrapper follows the admet_ai 2.0.1 command line and CSV contract; nothing is computed here."""
+
+    def test_command_line_is_the_verified_one(self, tmp_path: Path) -> None:
+        cmd = admet_predict_command(tmp_path / "in.csv", tmp_path / "preds.csv")
+        assert cmd == [
+            "admet_predict",
+            "--data_path",
+            str(tmp_path / "in.csv"),
+            "--save_path",
+            str(tmp_path / "preds.csv"),
+            "--smiles_column",
+            "smiles",
+        ]
+        assert admet_predict_command(tmp_path / "a", tmp_path / "b", num_workers=0)[-2:] == ["--num_workers", "0"]
+
+    def test_parse_live_header_valid_and_invalid_rows(self, tmp_path: Path) -> None:
+        preds = tmp_path / "preds.csv"
+        with open(tmp_path / "in.csv", "w", encoding="utf-8", newline="") as fh:
+            csv.writer(fh).writerows([["smiles"], [GLY_ALA_SMILES], ["not-a-smiles"]])
+        _write_fake_preds(["admet_predict", "--data_path", str(tmp_path / "in.csv"), "--save_path", str(preds)])
+
+        results, failures = parse_admet_predictions(preds, method=ADMET_METHOD)
+        assert list(results) == [GLY_ALA_SMILES]
+        assert list(failures) == ["not-a-smiles"]
+        assert "RDKit could not parse" in failures["not-a-smiles"]
+        pred = results[GLY_ALA_SMILES]
+        assert pred.method == ADMET_METHOD
+        assert pred.physchem["Lipinski"] == 4.0 and pred.physchem["stereo_centers"] == 1.0
+        assert pred.admet == {"AMES": 0.12, "hERG": 0.05}
+        assert pred.drugbank_percentiles == {"AMES_drugbank_approved_percentile": 8.5, "hERG_drugbank_approved_percentile": 3.0}
+        # Field mapping: hba/hbd as ints, lipinski_violations = 4 - satisfied, the rest unchanged.
+        assert pred.bioactivity_fields() == {
+            "logp": -1.4655999999999998,
+            "tpsa": 92.42,
+            "hba": 3,
+            "hbd": 3,
+            "qed": 0.4531041896404298,
+            "lipinski_violations": 0,
+        }
+
+    def test_parse_rejects_a_csv_without_the_physchem_block(self, tmp_path: Path) -> None:
+        preds = tmp_path / "preds.csv"
+        preds.write_text("smiles,AMES\nCCO,0.1\n", encoding="utf-8")
+        with pytest.raises(AdmetAiError, match="physicochemical column"):
+            parse_admet_predictions(preds, method=ADMET_METHOD)
+        preds.write_text("structure,AMES\nCCO,0.1\n", encoding="utf-8")
+        with pytest.raises(AdmetAiError, match="no 'smiles' column"):
+            parse_admet_predictions(preds, method=ADMET_METHOD)
+
+    def test_run_writes_input_csv_invokes_binary_once_and_parses(self, tmp_path: Path, fake_admet_predict) -> None:
+        run = run_admet_predict([GLY_ALA_SMILES, PHE_SMILES, GLY_ALA_SMILES, "not-a-smiles"], tmp_path / "wd")
+        assert fake_admet_predict == [
+            [
+                "/fake/env/bin/admet_predict",
+                "--data_path",
+                str(tmp_path / "wd" / "admet_ai_input.csv"),
+                "--save_path",
+                str(tmp_path / "wd" / "admet_ai_predictions.csv"),
+                "--smiles_column",
+                "smiles",
+            ]
+        ]
+        assert (tmp_path / "wd" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+            PHE_SMILES,
+            "not-a-smiles",
+        ]
+        assert run.version == "2.0.1" and run.method == ADMET_METHOD
+        assert set(run.results) == {GLY_ALA_SMILES, PHE_SMILES}
+        assert list(run.failures) == ["not-a-smiles"]
+        assert run.summary()["smiles_submitted"] == 3 and run.summary()["smiles_predicted"] == 2
+
+    def test_missing_binary_is_loud_and_names_the_env(self, tmp_path: Path) -> None:
+        with patch.object(admet_mod, "shutil") as sh, patch.object(admet_mod, "subprocess") as sp:
+            sh.which.return_value = None
+            with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml") as excinfo:
+                run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
+        assert "--skip-admet-ai" in str(excinfo.value)
+        sp.run.assert_not_called()
+
+    def test_non_zero_exit_and_missing_output_are_errors(self, tmp_path: Path) -> None:
+        with (
+            patch.object(admet_mod, "shutil") as sh,
+            patch.object(admet_mod, "admet_ai_version", return_value="2.0.1"),
+            patch.object(admet_mod, "subprocess") as sp,
+        ):
+            sh.which.return_value = "/fake/env/bin/admet_predict"
+            sp.run.return_value = _FakeProc(1)
+            with pytest.raises(AdmetAiError, match="exited with code 1"):
+                run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
+            sp.run.return_value = _FakeProc(0)  # exit 0 but no CSV written
+            with pytest.raises(AdmetAiError, match="wrote no"):
+                run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
+        with pytest.raises(ValueError, match="no SMILES"):
+            run_admet_predict([], tmp_path / "wd")
+
+    def test_standalone_payload(self, tmp_path: Path, fake_admet_predict) -> None:
+        payload = run_admet_ai_payload([PHE_SMILES, "not-a-smiles"], tmp_path / "wd")
+        assert payload["tool"] == "admet-ai" and payload["version"] == "2.0.1" and payload["method"] == ADMET_METHOD
+        assert [r["smiles"] for r in payload["results"]] == [PHE_SMILES]
+        assert payload["results"][0]["physchem"]["tpsa"] == 63.32
+        assert list(payload["failures"]) == ["not-a-smiles"]
+        assert payload["output_csv"].endswith("admet_ai_predictions.csv")
+
+
 class TestStep4Record:
     """``predict_for_bgc`` never fabricates a value."""
 
-    def test_smiles_gives_pikachu_molecular_weight_only(self) -> None:
+    def test_smiles_without_admet_gives_pikachu_molecular_weight_only(self) -> None:
         result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
             bgc_id="BGC_RAICHU_001",
             consensus_class="NRPS",
@@ -91,6 +331,45 @@ class TestStep4Record:
         assert result.method.startswith("upstream:pikachu-chem@")
         assert result.metadata["chemoinformatics_engine"].startswith("pikachu-chem@")
         assert result.metadata["monomer_count"] == 2
+        _assert_only_molecular_weight_may_be_filled(result)
+
+    def test_admet_row_fills_the_six_fields_with_admet_provenance(self) -> None:
+        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+            bgc_id="BGC_RAICHU_001",
+            consensus_class="NRPS",
+            monomers=["Gly", "Ala"],
+            smiles=GLY_ALA_SMILES,
+            admet=_gly_ala_prediction(),
+        )
+        # PIKAChU still owns molecular_weight; ADMET-AI owns the six drug-likeness fields.
+        assert 146.0 < result.molecular_weight < 146.3
+        assert result.metadata["provenance"]["molecular_weight"] == pikachu_method_label()
+        assert result.method == ADMET_METHOD
+        assert result.logp == -1.4655999999999998
+        assert result.tpsa == 92.42
+        assert result.hbd == 3 and result.hba == 3
+        assert result.qed == 0.4531041896404298
+        assert result.lipinski_violations == 0
+        _assert_not_computed_beyond(result, computed=ADMET_AI_FIELDS)
+        assert NEVER_COMPUTED_PHYSCHEM_FIELDS == ("rotatable_bonds",)
+        admet_meta = result.metadata["admet_ai"]
+        assert admet_meta["method"] == ADMET_METHOD
+        assert admet_meta["physchem"]["molecular_weight"] == 146.146  # ADMET-AI's own MolWt, kept raw
+        assert admet_meta["physchem"]["PAINS_alert"] == 0.0
+        assert admet_meta["admet"] == {"AMES": 0.12, "hERG": 0.05}
+        assert admet_meta["drugbank_percentiles"]["hERG_drugbank_approved_percentile"] == 3.0
+        assert "admet_ai_error" not in result.metadata
+
+    def test_admet_failure_leaves_fields_null_with_the_reason(self) -> None:
+        result = Step4BioactivityPropertiesPredictor().predict_for_bgc(
+            bgc_id="BGC_X",
+            consensus_class="NRPS",
+            smiles=GLY_ALA_SMILES,
+            admet_error="ADMET-AI returned no prediction for this SMILES",
+        )
+        assert result.molecular_weight is not None
+        assert result.method == pikachu_method_label()
+        assert result.metadata["admet_ai_error"].startswith("ADMET-AI returned no prediction")
         _assert_only_molecular_weight_may_be_filled(result)
 
     @pytest.mark.parametrize(
@@ -150,7 +429,7 @@ class TestStep4Record:
 
 
 class TestStep4ProcessSample:
-    def test_process_sample_end_to_end(self, tmp_path: Path) -> None:
+    def test_process_sample_end_to_end_with_admet_ai(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_02"
         _write_step2(
             sample_dir,
@@ -167,32 +446,64 @@ class TestStep4ProcessSample:
                     "predicted_monomer_sequence": [],
                     "predicted_structure_smiles": None,
                 },
+                {
+                    "bgc_id": "BGC_012",
+                    "consensus_class": "NRPS",
+                    "predicted_monomer_sequence": ["Gly", "Ala"],
+                    "predicted_structure_smiles": GLY_ALA_SMILES,  # duplicate SMILES: submitted once
+                },
+                {
+                    "bgc_id": "BGC_013",
+                    "consensus_class": "NRPS",
+                    "predicted_monomer_sequence": [],
+                    "predicted_structure_smiles": "not-a-smiles",
+                },
             ],
         )
 
         report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert isinstance(report, Step4BioactivityReport)
-        assert report.total_evaluated_bgcs == 2
-        assert report.metadata["raichu_structures_profiled"] == 1
-        assert report.metadata["molecular_weights_computed"] == 1
+        assert report.total_evaluated_bgcs == 4
+        assert report.metadata["raichu_structures_profiled"] == 3
+        assert report.metadata["molecular_weights_computed"] == 2
+        assert report.metadata["admet_ai_profiles"] == 2
         assert report.metadata["chemoinformatics_engine"].startswith("pikachu-chem@")
-        assert "qed" in report.metadata["not_computed"]
-        assert "antibacterial_score" in report.metadata["not_computed"]
+        admet_meta = report.metadata["admet_ai"]
+        assert admet_meta["enabled"] is True
+        assert admet_meta["version"] == "2.0.1" and admet_meta["method"] == ADMET_METHOD
+        assert admet_meta["smiles_submitted"] == 2 and admet_meta["smiles_predicted"] == 1
+        assert list(admet_meta["failures"]) == ["not-a-smiles"]
+        assert admet_meta["output_csv"] == str(sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv")
+        assert "--data_path" in admet_meta["command"]
+        # One admet_predict run per sample, over the unique SMILES only.
+        assert len(fake_admet_predict) == 1
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+            "not-a-smiles",
+        ]
+        assert report.metadata["not_computed"] == ["rotatable_bonds", *BIOACTIVITY_SCORE_FIELDS, "predicted_targets"]
 
-        with_mw, without_mw = report.predictions
-        assert with_mw.molecular_weight is not None and with_mw.method.startswith("upstream:pikachu-chem@")
-        assert without_mw.molecular_weight is None and without_mw.method == METHOD_NOT_COMPUTED
-        for record in report.predictions:
-            _assert_only_molecular_weight_may_be_filled(record)
+        rec_010, rec_011, rec_012, rec_013 = report.predictions
+        for rec in (rec_010, rec_012):
+            assert rec.method == ADMET_METHOD and rec.qed == 0.4531041896404298 and rec.lipinski_violations == 0
+            _assert_not_computed_beyond(rec, computed=ADMET_AI_FIELDS)
+        assert rec_011.molecular_weight is None and rec_011.method == METHOD_NOT_COMPUTED
+        _assert_only_molecular_weight_may_be_filled(rec_011)
+        assert rec_013.molecular_weight is None and rec_013.qed is None
+        assert "RDKit could not parse" in rec_013.metadata["admet_ai_error"]
+        _assert_only_molecular_weight_may_be_filled(rec_013)
 
-        # JSON output round-trips through the model (lipinski_violations is nullable since T11).
+        # JSON output round-trips through the model.
         out_json = sample_dir / "bioactivity" / "step4_bioactivity.json"
         assert out_json.is_file()
         reloaded = Step4BioactivityReport.model_validate(json.loads(out_json.read_text(encoding="utf-8")))
-        assert reloaded.predictions[0].lipinski_violations is None
-        assert reloaded.predictions[0].metadata["provenance"]["qed"] == METHOD_NOT_COMPUTED
+        assert reloaded.predictions[0].lipinski_violations == 0
+        assert reloaded.predictions[0].metadata["provenance"]["qed"] == ADMET_METHOD
+        assert reloaded.predictions[0].metadata["provenance"]["rotatable_bonds"] == METHOD_NOT_COMPUTED
+        assert reloaded.predictions[1].metadata["provenance"]["qed"] == METHOD_NOT_COMPUTED
 
-        # TSV keeps the 16-column contract; every value Step 4 does not compute is N/A.
+        # TSV keeps the 16-column contract: ADMET-AI columns filled, the rest N/A.
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
         assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
@@ -200,11 +511,53 @@ class TestStep4ProcessSample:
         row = dict(zip(rows[0], rows[1]))
         assert row["predicted_structure_smiles"] == GLY_ALA_SMILES
         assert row["molecular_weight"] == "146.15"
-        for column in TSV_HEADERS[3:]:
+        assert row["logp"] == "-1.47" and row["tpsa"] == "92.4" and row["hbd"] == "3" and row["hba"] == "3"
+        assert row["qed"] == "0.45" and row["lipinski_violations"] == "0"
+        assert row["rotatable_bonds"] == "N/A"
+        for column in TSV_HEADERS[10:]:
             assert row[column] == "N/A", column
-        assert rows[2][2] == "N/A"  # no SMILES → no molecular weight
+        assert rows[2][2:] == ["N/A"] * 14  # no SMILES → nothing
 
-    def test_process_sample_from_step3_classification(self, tmp_path: Path) -> None:
+    def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_skip"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        with patch.object(admet_mod, "subprocess") as sp, patch.object(admet_mod, "shutil") as sh:
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        sp.run.assert_not_called()
+        sh.which.assert_not_called()
+        assert report.metadata["admet_ai"]["enabled"] is False
+        assert "skipped" in report.metadata["admet_ai"]["reason"]
+        assert report.metadata["admet_ai_profiles"] == 0
+        assert report.metadata["not_computed"][: len(PHYSCHEM_FIELDS)] == list(PHYSCHEM_FIELDS)
+        record = report.predictions[0]
+        assert record.method.startswith("upstream:pikachu-chem@")
+        _assert_only_molecular_weight_may_be_filled(record)
+        assert not (sample_dir / "bioactivity" / "admet_ai").exists()
+
+    def test_no_smiles_means_no_admet_run(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_nosmiles"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "Terpene", "predicted_structure_smiles": None}])
+        with patch.object(admet_mod, "subprocess") as sp:
+            report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        sp.run.assert_not_called()
+        assert report.metadata["admet_ai"] == {
+            "enabled": True,
+            "smiles_submitted": 0,
+            "smiles_predicted": 0,
+            "failures": {},
+            "reason": "no predicted SMILES to submit",
+        }
+
+    def test_missing_admet_predict_is_a_loud_failure_not_an_empty_result(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_missing"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        with patch.object(admet_mod, "shutil") as sh:
+            sh.which.return_value = None
+            with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml"):
+                Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+
+    def test_process_sample_from_step3_classification(self, tmp_path: Path, fake_admet_predict) -> None:
         """Step 4 can ingest the Step 3 classification report directly."""
         sample_dir = tmp_path / "sample_step3"
         classif_dir = sample_dir / "classification"
@@ -216,8 +569,8 @@ class TestStep4ProcessSample:
                     "bgc_id": "BGC_CYCLIC_001",
                     "funsuite_rule_based_class": "NRP",
                     "method": "funsuite-heuristic:class-rule",
-                    "predicted_structure_smiles": "O=C1NCC(=O)N1",
-                    "metadata": {"consensus_class": "NRPS", "monomers": ["Gly", "Gly"]},
+                    "predicted_structure_smiles": PHE_SMILES,
+                    "metadata": {"consensus_class": "NRPS", "monomers": ["Phe"]},
                 }
             ],
         }
@@ -226,14 +579,15 @@ class TestStep4ProcessSample:
         report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert report.total_evaluated_bgcs == 1
         record = report.predictions[0]
-        assert record.predicted_structure_smiles == "O=C1NCC(=O)N1"
-        assert record.molecular_weight is not None
-        assert record.method.startswith("upstream:pikachu-chem@")
+        assert record.predicted_structure_smiles == PHE_SMILES
+        assert 165.0 < record.molecular_weight < 165.4
+        assert record.method == ADMET_METHOD
+        assert record.tpsa == 63.32 and record.hbd == 2 and record.hba == 2
         assert record.metadata["consensus_class"] == "NRPS"
-        assert record.metadata["monomer_count"] == 2
-        _assert_only_molecular_weight_may_be_filled(record)
+        assert record.metadata["monomer_count"] == 1
+        _assert_not_computed_beyond(record, computed=ADMET_AI_FIELDS)
 
-    def test_process_sample_from_step1_consolidated(self, tmp_path: Path) -> None:
+    def test_process_sample_from_step1_consolidated(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_step1"
         consolidated_dir = sample_dir / "consolidated"
         consolidated_dir.mkdir(parents=True)
@@ -256,12 +610,14 @@ class TestStep4ProcessSample:
         report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
         assert [p.bgc_id for p in report.predictions] == ["BGC_001", "BGC_002"]
         assert 165.0 < report.predictions[0].molecular_weight < 165.4
-        assert report.predictions[1].molecular_weight is None
+        assert report.predictions[0].logp == -0.6
+        assert report.predictions[1].molecular_weight is None and report.predictions[1].logp is None
         assert report.metadata["molecular_weights_computed"] == 1
+        assert report.metadata["admet_ai_profiles"] == 1
 
 
 class TestPredictionEntryPoint:
-    def test_json_input_delegates_to_step4(self, tmp_path: Path) -> None:
+    def test_json_input_delegates_to_step4(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_json"
         step2_json = _write_step2(
             sample_dir,
@@ -271,6 +627,17 @@ class TestPredictionEntryPoint:
         assert predict_bioactivity(step2_json, output_path=target) == target
         assert target.is_file()
         assert "146.15" in target.read_text(encoding="utf-8")
+        assert "\t92.4\t" in target.read_text(encoding="utf-8")
+        assert len(fake_admet_predict) == 1
+
+    def test_skip_admet_ai_passthrough(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_json_skip"
+        step2_json = _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
+        target = tmp_path / "out" / "predictions.tsv"
+        with patch.object(admet_mod, "subprocess") as sp:
+            predict_bioactivity(step2_json, output_path=target, skip_admet_ai=True)
+        sp.run.assert_not_called()
+        assert "\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\t" in target.read_text(encoding="utf-8")
 
     def test_non_json_input_raises(self, tmp_path: Path) -> None:
         feature_file = tmp_path / "features.tsv"
@@ -292,6 +659,9 @@ class TestStep4CliIntegration:
         args = parser.parse_args(["bioactivity", "results/sample"])
         assert args.command == "bioactivity"
         assert args.sample_dir_or_input == "results/sample"
+        assert args.skip_admet_ai is False
+        args = parser.parse_args(["bioactivity", "results/sample", "--skip-admet-ai"])
+        assert args.skip_admet_ai is True
 
     def test_cli_parser_aliases(self) -> None:
         parser = build_parser()
@@ -304,7 +674,13 @@ class TestStep4CliIntegration:
         args3 = parser.parse_args(["predict-bioactivity", "results/sample"])
         assert args3.command == "predict-bioactivity"
 
-    def test_cli_execution_end_to_end(self, tmp_path: Path) -> None:
+    def test_cli_parser_admet_ai(self) -> None:
+        parser = build_parser()
+        args = parser.parse_args(["admet-ai", "--smiles", GLY_ALA_SMILES, "-o", "out.json", "--workdir", "wd", "--num-workers", "0"])
+        assert args.command == "admet-ai"
+        assert args.smiles == GLY_ALA_SMILES and args.output == "out.json" and args.workdir == "wd" and args.num_workers == 0
+
+    def test_cli_execution_end_to_end_with_admet_ai(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "test_sample"
         _write_step2(
             sample_dir,
@@ -318,20 +694,74 @@ class TestStep4CliIntegration:
             ],
         )
 
-        # Pre-flight is host-dependent (pikachu-chem); it has its own tests.
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+        # Pre-flight is host-dependent (pikachu-chem, admet_predict); it has its own tests.
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready:
             rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity", "admet_ai"]
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv").is_file()
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
-        assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
         row = dict(zip(rows[0], rows[1]))
         assert row["predicted_structure_smiles"] == PHE_SMILES
         assert row["molecular_weight"] == "165.19"
-        assert row["qed"] == "N/A"
+        assert row["qed"] == "0.55" and row["tpsa"] == "63.3" and row["lipinski_violations"] == "0"
+        assert row["rotatable_bonds"] == "N/A"
         assert row["antibacterial_score"] == "N/A"
         assert row["predicted_targets"] == "N/A"
+
+    def test_cli_skip_admet_ai(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "test_sample_skip"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, patch.object(admet_mod, "subprocess") as sp:
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        sp.run.assert_not_called()
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
+        rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+        row = dict(zip(rows[0], rows[1]))
+        assert row["molecular_weight"] == "165.19" and row["qed"] == "N/A" and row["logp"] == "N/A"
+
+    def test_cli_missing_admet_predict_fails_loudly(self, tmp_path: Path, capsys) -> None:
+        sample_dir = tmp_path / "test_sample_missing"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(admet_mod, "shutil") as sh:
+            sh.which.return_value = None
+            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 1
+        assert "admet_ai.yaml" in capsys.readouterr().err
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+
+    def test_cli_admet_ai_standalone(self, tmp_path: Path, fake_admet_predict, capsys) -> None:
+        out = tmp_path / "admet.json"
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready:
+            rc = main(
+                [
+                    "admet-ai",
+                    "--smiles",
+                    GLY_ALA_SMILES,
+                    "-o",
+                    str(out),
+                    "--workdir",
+                    str(tmp_path / "wd"),
+                    "--log-dir",
+                    str(tmp_path / "logs"),
+                ]
+            )
+        assert rc == 0
+        ready.assert_called_once()
+        assert ready.call_args.args[0] == "admet_ai"
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        assert payload["tool"] == "admet-ai" and payload["method"] == ADMET_METHOD
+        assert payload["results"][0]["physchem"]["QED"] == 0.4531041896404298
+        assert (tmp_path / "wd" / "admet_ai_predictions.csv").is_file()
+        assert "Lipinski 4/4" in capsys.readouterr().out
+
+    def test_cli_admet_ai_all_failed_returns_1(self, tmp_path: Path, fake_admet_predict) -> None:
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"):
+            rc = main(["admet-ai", "--smiles", "not-a-smiles", "-o", str(tmp_path / "o.json"), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 1
 
     def test_cli_rejects_feature_files(self, tmp_path: Path) -> None:
         """The former placeholder 'feature file' branch is gone: the CLI refuses non-JSON inputs."""

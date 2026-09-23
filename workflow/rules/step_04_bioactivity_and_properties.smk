@@ -13,7 +13,7 @@ rule step4_bioactivity_and_properties:
     log:
         "logs/{sample}/bioactivity_prediction.log",
     conda:
-        "funsuite-bgc-np"
+        "../envs/admet_ai.yaml"
     threads: config.get("step4", {}).get("threads", 4)
     resources:
         mem_mb=config.get("step4", {}).get("mem_mb", 8000),
@@ -22,5 +22,8 @@ rule step4_bioactivity_and_properties:
         model=lambda wildcards: config.get(
             "step4_model", config.get("step4", {}).get("model", "ensemble")
         ),
+        # ADMET-AI settings (T40): forwarded to `funsuite bioactivity`; `enabled: false`
+        # passes --skip-admet-ai (only the PIKAChU molecular weight is computed).
+        admet_ai=lambda wildcards: config.get("step4", {}).get("admet_ai", {}),
     script:
         "../scripts/run_bioactivity_prediction.py"

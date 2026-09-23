@@ -17,6 +17,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("run_bioactivity_prediction")
 
 
+def _param(params: object, name: str, default: object) -> object:
+    """Read a rule param from Snakemake's ``params`` (mapping or attribute access)."""
+    if isinstance(params, dict):
+        return params.get(name, default)
+    return getattr(params, name, default)
+
+
 def main_snakemake(smk: object) -> None:
     structures_json = Path(smk.input["structures"])
     classification_json = Path(smk.input["classification"])
@@ -25,11 +32,8 @@ def main_snakemake(smk: object) -> None:
     log_file = Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None
     params = getattr(smk, "params", {})
 
-    model = "ensemble"
-    if isinstance(params, dict):
-        model = params.get("model", "ensemble")
-    elif hasattr(params, "model"):
-        model = params.model
+    model = _param(params, "model", "ensemble")
+    admet_ai_cfg = _param(params, "admet_ai", {}) or {}
 
     strategy = StrategyFactory.get_bioactivity_strategy(model)
     logger.info(f"Executing Step 4 Bioactivity Prediction with strategy: {strategy.name}")
@@ -38,6 +42,7 @@ def main_snakemake(smk: object) -> None:
         classification_json=classification_json,
         output_json=output_json,
         output_tsv=output_tsv,
+        config={"admet_ai": dict(admet_ai_cfg)},
         log_file=log_file,
     )
 
@@ -50,6 +55,11 @@ def main_cli() -> None:
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--model", default="ensemble", choices=StrategyFactory.list_bioactivity_strategies(), help="Prediction model")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
+    parser.add_argument(
+        "--skip-admet-ai",
+        action="store_true",
+        help="Do not run ADMET-AI (logP/TPSA/HBD/HBA/QED/Lipinski stay null; PIKAChU molecular weight only).",
+    )
     args = parser.parse_args()
 
     strategy = StrategyFactory.get_bioactivity_strategy(args.model)
@@ -58,6 +68,7 @@ def main_cli() -> None:
         classification_json=args.classification,
         output_json=args.output,
         output_tsv=args.output_tsv,
+        config={"admet_ai": {"enabled": not args.skip_admet_ai}},
         log_file=args.log,
     )
 

@@ -326,7 +326,7 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 
 ## 9. Step 4 Bioactivity and Properties Entities
 
-Step 4 computes one value per BGC: the PIKAChU average molecular mass of the predicted SMILES (`method` = `upstream:pikachu-chem@<version>`). Every other physicochemical field, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` since T11; the keys stay in the schema so older outputs load and the frontend contract is stable. ADMET-AI (T40) is the planned upstream source for the physicochemical/ADMET columns.
+Step 4 computes, per BGC with a predicted SMILES, the PIKAChU average molecular mass (`metadata.provenance.molecular_weight` = `upstream:pikachu-chem@<version>`) and, through the upstream `admet_predict` command of ADMET-AI (T40), `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` (`upstream:admet-ai@<version>`; the whole upstream row is kept in `metadata.admet_ai`). `rotatable_bonds`, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` (no tool produces them; T11); the ADMET-AI fields are `null` as well when it was skipped (`--skip-admet-ai`) or could not parse the SMILES (`metadata.admet_ai_error`). The keys stay in the schema so older outputs load and the frontend contract is stable.
 
 ### A. Sub-Entity: `BioactivityProperties`
 
@@ -335,21 +335,21 @@ Step 4 computes one value per BGC: the PIKAChU average molecular mass of the pre
 | `bgc_id` | `string` | Yes | Canonical BGC identifier. |
 | `predicted_structure_smiles` | `string \| null` | No | Chemical structure SMILES representation. |
 | `molecular_weight` | `float \| null` | No | Average molecular mass (g/mol, 2 decimals): PIKAChU parses the predicted SMILES with explicit hydrogens and the mass is the sum of its `element_to_amu` table. `null` when there is no SMILES or PIKAChU cannot parse it (reason in `metadata.molecular_weight_error`). |
-| `logp` | `float \| null` | No | Always `null` (`not_computed`) since T11: no logP implementation is wired. |
-| `tpsa` | `float \| null` | No | Always `null` (`not_computed`) since T11. |
-| `hbd` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
-| `hba` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
-| `rotatable_bonds` | `integer \| null` | No | Always `null` (`not_computed`) since T11. |
-| `qed` | `float \| null` | No | Always `null` (`not_computed`) since T11: no QED implementation is wired. |
-| `lipinski_violations` | `integer \| null` | No | Always `null` (`not_computed`) since T11 (was a non-null `integer` defaulting to `0`). |
+| `logp` | `float \| null` | No | ADMET-AI `logP` (RDKit Crippen `MolLogP`) of the predicted SMILES, `upstream:admet-ai@<version>` (T40); `null` (`not_computed`) when ADMET-AI was skipped or could not parse the SMILES (`metadata.admet_ai_error`). |
+| `tpsa` | `float \| null` | No | ADMET-AI `tpsa` (RDKit `CalcTPSA`, Å²); `null` as for `logp`. |
+| `hbd` | `integer \| null` | No | ADMET-AI `hydrogen_bond_donors` (RDKit `CalcNumHBD`) as an integer; `null` as for `logp`. |
+| `hba` | `integer \| null` | No | ADMET-AI `hydrogen_bond_acceptors` (RDKit `CalcNumHBA`) as an integer; `null` as for `logp`. |
+| `rotatable_bonds` | `integer \| null` | No | Always `null` (`not_computed`): ADMET-AI has no rotatable-bonds column and no other tool is wired. |
+| `qed` | `float \| null` | No | ADMET-AI `QED` (RDKit `QED.qed`); `null` as for `logp`. |
+| `lipinski_violations` | `integer \| null` | No | `4 - Lipinski`, ADMET-AI's count of satisfied rule-of-five conditions (MolWt ≤ 500, logP ≤ 5, HBA ≤ 10, HBD ≤ 5); `null` as for `logp` (was a non-null `integer` defaulting to `0` before T11). |
 | `antibacterial_score` | `float \| null` | No | Always `null` since T11: no bioactivity predictor is wired (`metadata.provenance.bioactivity_scores` = `not_computed`). |
 | `antifungal_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `cytotoxic_anticancer_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `antiviral_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `immunosuppressive_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `predicted_targets` | `list[string]` | No | Always `[]` (`not_computed`) since T11. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:pikachu-chem@<version>` when `molecular_weight` was computed (the only value Step 4 fills), else `not_computed`. |
-| `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `consensus_class`, `monomer_count`, `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `bioactivity_scores`, `predicted_targets`) and, on parse failure, `molecular_weight_error`. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:admet-ai@<version>` when ADMET-AI predicted the SMILES, else `upstream:pikachu-chem@<version>` when only `molecular_weight` was computed, else `not_computed`. |
+| `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `admet_ai` (the raw ADMET-AI row: `method`, `physchem` = the 11 upstream physicochemical columns incl. `stereo_centers` and the PAINS/BRENK/NIH alert counts, `admet` = the 41 TDC endpoint predictions, `drugbank_percentiles`; `null` when ADMET-AI did not predict the SMILES), `consensus_class`, `monomer_count`, `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `bioactivity_scores`, `predicted_targets`) and, on failure, `molecular_weight_error` / `admet_ai_error`. |
 
 ### B. Top-Level Entity: `Step4BioactivityReport`
 
@@ -362,7 +362,7 @@ Container for Step 4 results (`step4_bioactivity.json`):
 | `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
 | `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
 | `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
-| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `raichu_structures_profiled` (records with a SMILES), `molecular_weights_computed`, and `not_computed` (the field names Step 4 never fills). |
+| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `admet_ai` (`enabled`, `version`, `method`, `command`, `input_csv`, `output_csv`, `smiles_submitted`, `smiles_predicted`, `failures` {SMILES: reason}; or `reason` when skipped / no SMILES), `raichu_structures_profiled` (records with a SMILES), `molecular_weights_computed`, `admet_ai_profiles`, and `not_computed` (the field names this run never filled). |
 
 ### C. Tabular Deliverable: `bioactivity_predictions.tsv`
 

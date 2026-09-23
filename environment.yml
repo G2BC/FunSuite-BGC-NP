@@ -1,6 +1,6 @@
 # Root FunSuite environment and the only root-level spec (T05). It serves development,
-# the CLI, the web server and the Snakemake rules `bgc_consolidation` and
-# `step4_bioactivity_and_properties`, which reference it by name (`conda: "funsuite-bgc-np"`).
+# the CLI, the web server and the Snakemake rule `bgc_consolidation`, which references it by
+# name (`conda: "funsuite-bgc-np"`). Step 4 runs in workflow/envs/admet_ai.yaml since T40.
 # Create it once with `mamba env create -f environment.yml`; the pip section installs the
 # package in editable mode with the `ml`, `bgcmac`, `structure`, `web` and `dev` extras
 # (pyproject.toml); `bgcmac` is what the upstream BGC-MAC/BGC-MAP code imports (T43).
@@ -11,7 +11,8 @@
 # cannot coexist with these never enter this environment and live only in their own
 # `workflow/envs/` spec: raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1
 # (biopython>=1.85, tensorflow) -> funbgcex.yaml, CoreFinder (transformers) ->
-# corefinder.yaml, ADMET-AI (torch>=2.8, chemprop, rdkit) -> its own env once wired.
+# corefinder.yaml, ADMET-AI 2.0.1 (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml
+# (T40; the pipeline's Step 4 runs there).
 # Nothing is pip-installed at run time: `funsuite setup` only downloads assets.
 name: funsuite-bgc-np
 channels:

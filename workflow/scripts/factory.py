@@ -13,6 +13,7 @@ from typing import Type
 
 try:
     from .adapters import (
+        AdmetAiAdapter,
         AntiSmashAdapter,
         BgcMacMapAdapter,
         BigScapeAdapter,
@@ -43,6 +44,7 @@ try:
     )
 except (ImportError, ValueError):
     from adapters import (
+        AdmetAiAdapter,
         AntiSmashAdapter,
         BgcMacMapAdapter,
         BigScapeAdapter,
@@ -79,6 +81,11 @@ class ToolAdapterFactory:
     """Factory for instantiating external bioinformatics tool adapters."""
 
     _adapters: dict[str, Type[ToolAdapter]] = {
+        # ADMET-AI (T40): `funsuite admet-ai`, the upstream `admet_predict` command over the unique
+        # SMILES of any Step 1/2/3 report (workflow/envs/admet_ai.yaml). Step 4 itself
+        # (`funsuite bioactivity`) runs the same command in-process; this adapter is the
+        # standalone tool for any SMILES list.
+        "admet_ai": AdmetAiAdapter,
         "antismash": AntiSmashAdapter,
         # BGC-MAC / BGC-MAP (T43): `funsuite bgc-mac` / `funsuite bgc-map`, in-process upstream
         # code or the unmodified experiment/predict_new.py with config {"upstream_cli": True}.

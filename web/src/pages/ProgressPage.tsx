@@ -167,8 +167,9 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'classification/chemical_classification.tsv',
   },
 
-  // STEP 4: only PIKAChU runs (molecular weight from the predicted SMILES). No ADMET-AI,
-  // Deep-PK or Riedling predictor is wired, so no card may claim they ran (T11).
+  // STEP 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the
+  // upstream admet_predict command per unique SMILES). No Deep-PK or Riedling predictor is
+  // wired, so no card may claim they ran (T11).
   {
     id: 'pikachu',
     name: 'PIKAChU (molecular weight from SMILES)',
@@ -176,6 +177,14 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     stageName: 'Step 4: Bioactivity & Properties',
     status: 'pending',
     outputArtifact: 'bioactivity/step4_bioactivity.tsv',
+  },
+  {
+    id: 'admet_ai',
+    name: 'ADMET-AI (physicochemical & ADMET endpoints from SMILES)',
+    step: 4,
+    stageName: 'Step 4: Bioactivity & Properties',
+    status: 'pending',
+    outputArtifact: 'bioactivity/admet_ai/admet_ai_predictions.csv',
   },
 ];
 
@@ -380,7 +389,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 4,
       title: 'Bioactivity & Properties',
       badge: 'Step 4',
-      tools: 'PIKAChU molecular weight from predicted SMILES (no ADMET or bioactivity predictor is wired)',
+      tools: 'ADMET-AI physicochemical & ADMET profile, PIKAChU molecular weight (no bioactivity-propensity predictor is wired)',
       color: 'amber',
     },
   ];

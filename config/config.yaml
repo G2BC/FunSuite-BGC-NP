@@ -244,4 +244,12 @@ step4:
   threads: 2
   mem_mb: 8000
   time_min: 60
+  # ADMET-AI (T40, Swanson et al. 2024): the upstream `admet_predict` command profiles every
+  # unique Step 2 SMILES (RDKit logP, TPSA, HBD/HBA, QED, Lipinski, stereo centres, PAINS/BRENK/
+  # NIH alerts and the TDC ADMET endpoints). It runs in workflow/envs/admet_ai.yaml, where the
+  # weights ship inside the admet-ai wheel; a missing `admet_predict` fails the pre-flight.
+  # `enabled: false` passes --skip-admet-ai: those fields stay null (not_computed) and only
+  # the PIKAChU molecular weight is computed.
+  admet_ai:
+    enabled: true
 

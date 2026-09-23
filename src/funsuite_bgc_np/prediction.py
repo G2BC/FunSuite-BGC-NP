@@ -3,7 +3,8 @@
 Thin wrapper around :class:`Step4BioactivityPropertiesPredictor`. Step 4 only reads
 the JSON reports of Steps 1-3 (or a sample results directory containing them); there
 is no "feature file" mode, so any other input raises instead of writing a placeholder
-table (T11).
+table (T11). ADMET-AI (T40) runs unless ``skip_admet_ai=True``; a missing
+``admet_predict`` raises :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
 def predict_bioactivity(
     input_file: str | Path,
     output_path: str | Path = "results/predictions/predictions.tsv",
+    *,
+    skip_admet_ai: bool = False,
 ) -> Path:
     """Run Step 4 on a sample directory or step JSON report and return the TSV path.
 
@@ -33,5 +36,7 @@ def predict_bioactivity(
 
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    Step4BioactivityPropertiesPredictor().process_sample(input_path=source, output_tsv=target)
+    Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai).process_sample(
+        input_path=source, output_tsv=target
+    )
     return target
