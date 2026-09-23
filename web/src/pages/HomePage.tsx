@@ -60,7 +60,7 @@ const PIPELINE_STEPS = [
     title: 'Chemical Classification',
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
-    desc: 'BGC-MAC 6-class attention ensemble, NPClassifier taxonomy of predicted SMILES (GNPS2 REST), MIBiG-hit class & FunSuite rule-based class (ClassyFire is not integrated).',
+    desc: 'BGC-MAC 6-class attention ensemble, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class & FunSuite rule-based class.',
   },
   {
     step: 'Step 4',

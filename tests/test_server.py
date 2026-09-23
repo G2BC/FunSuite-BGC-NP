@@ -77,14 +77,14 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 18
+        assert len(job.tools) == 19
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
-        # NPClassifier is a real REST call since T38 and gets a card; no ClassyFire service is
-        # wired, so no card may claim it ran.
+        # NPClassifier (T38) and ClassyFire (T39) are real REST calls and get a card each.
         assert "npclassifier" in job.tools
         assert job.tools["npclassifier"].step == 3
-        assert "classyfire" not in job.tools
+        assert "classyfire" in job.tools
+        assert job.tools["classyfire"].step == 3
         # Step 4 runs PIKAChU only; no ADMET-AI / Deep-PK / Riedling predictor is wired (T11).
         assert "pikachu" in job.tools
         assert "admet" not in job.tools

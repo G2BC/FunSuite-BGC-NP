@@ -17,6 +17,7 @@ try:
         BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
+        ClassyFireAdapter,
         CoreFinderAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
@@ -46,6 +47,7 @@ except (ImportError, ValueError):
         BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
+        ClassyFireAdapter,
         CoreFinderAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
@@ -84,6 +86,11 @@ class ToolAdapterFactory:
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,
         "smips": SmipsAdapter,
+        # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
+        # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3
+        # itself (`funsuite classify`) calls the service in-process; this adapter is the standalone
+        # tool for any SMILES list.
+        "classyfire": ClassyFireAdapter,
         "corefinder": CoreFinderAdapter,
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,

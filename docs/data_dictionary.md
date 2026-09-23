@@ -67,7 +67,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Ranked by the FunSuite synteny heuristic when FunSuite ran the DIAMOND search, or taken verbatim from antiSMASH / FunBGCeX when the hit came with the tool's own output (see §5). |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
-| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class of the predicted SMILES (REST service), MIBiG-hit class and FunSuite rule-based class. The ClassyFire slots are `null` (`not_computed`) until that service adapter exists. |
+| `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class and ClassyFire ChemOnt kingdom/superclass/class/subclass of the predicted SMILES (both REST services), MIBiG-hit class and FunSuite rule-based class. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). Provenance of the consolidated record itself: always `funsuite-heuristic:consensus-sweep`, written by the FunSuite Consensus Merger (`consolidation/merger.py`); no upstream consolidation tool runs. |
 | `metadata` | `dict[string, any]` | No | Extra cluster metadata, tool counts, and cross-references. |
@@ -262,7 +262,7 @@ Exported to `<sample_dir>/structures/stachelhaus_nn_predictions.tsv` on every ex
 
 ## 8. Step 3 Chemical Classification Entities
 
-Step 3 attaches four kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the NPClassifier natural-product taxonomy of the predicted SMILES (one REST call per unique SMILES to `https://npclassifier.gnps2.org`, cached on disk), the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. No ClassyFire service is called; those slots stay `null` and are declared `not_computed` in `metadata.provenance` (see [Step 3 guide](step_03_chemical_classification.md)).
+Step 3 attaches five kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the NPClassifier natural-product taxonomy of the predicted SMILES (one REST call per unique SMILES to `https://npclassifier.gnps2.org`, cached on disk), the ClassyFire ChemOnt taxonomy of the same SMILES (RDKit InChIKey, one lookup per unique SMILES on `https://cfb.fiehnlab.ucdavis.edu` then `http://classyfire.wishartlab.com`, query submission on a miss, cached on disk), the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. Each service's slots stay `null` and are declared `not_computed` in `metadata.provenance` whenever that service was not called or gave no answer (see [Step 3 guide](step_03_chemical_classification.md)).
 
 ### A. Sub-Entity: `ChemicalClassification`
 
@@ -270,10 +270,10 @@ Step 3 attaches four kinds of class labels to each BGC: the BGC-MAC ensemble pre
 | :--- | :--- | :--- | :--- |
 | `bgc_id` | `string` | Yes | Canonical BGC identifier. |
 | `predicted_structure_smiles` | `string \| null` | No | Putative or resolved SMILES string if available. |
-| `classyfire_kingdom` | `string \| null` | No | ClassyFire Kingdom. Always `null`: no ClassyFire call is made (`metadata.provenance.classyfire = not_computed`). |
-| `classyfire_superclass` | `string \| null` | No | ClassyFire Superclass. Always `null` (see `classyfire_kingdom`). |
-| `classyfire_class` | `string \| null` | No | ClassyFire Class. Always `null` (see `classyfire_kingdom`). |
-| `classyfire_subclass` | `string \| null` | No | ClassyFire Subclass. Always `null` (see `classyfire_kingdom`). |
+| `classyfire_kingdom` | `string \| null` | No | ChemOnt Kingdom name of `predicted_structure_smiles` as returned by the ClassyFire REST service (Djoumbou Feunang et al. 2016) for its standard InChIKey (RDKit). `metadata.provenance.classyfire = upstream:classyfire@<classification_version>` (`upstream:classyfire@2.1` today) and the verbatim answer, with the `chemont_id` of this and every other level, is in `metadata.classyfire`. `null` with provenance `not_computed` when the BGC has no SMILES, with `--skip-classyfire`, when RDKit cannot parse the SMILES, when ClassyFire holds no classification for the structure (mirror and origin miss without a successful query submission) or when the service failed after bounded retries (reason in the report's `metadata.classyfire_warnings`). Never derived from the consensus class. |
+| `classyfire_superclass` | `string \| null` | No | ChemOnt Superclass name (`metadata.classyfire.superclass.chemont_id`); same provenance and `null` rules as `classyfire_kingdom`, and `null` when ClassyFire stops above this level. |
+| `classyfire_class` | `string \| null` | No | ChemOnt Class name (`metadata.classyfire.class.chemont_id`); idem. |
+| `classyfire_subclass` | `string \| null` | No | ChemOnt Subclass name (`metadata.classyfire.subclass.chemont_id`); idem. The most specific label, `direct_parent`, is only in `metadata.classyfire`. |
 | `npclassifier_pathway` | `string \| null` | No | NPClassifier Pathway of `predicted_structure_smiles`, as returned by the REST service (Kim et al. 2021): the `pathway_results` list joined with `"; "` (a hybrid compound can have two). `metadata.provenance.npclassifier = upstream:npclassifier@<YYYY-MM-DD>` (the date the service answered; the API exposes no version) and the verbatim answer is in `metadata.npclassifier`. `null` with provenance `not_computed` when the BGC has no SMILES, with `--skip-npclassifier`, when the service failed after bounded retries (reason in the report's `metadata.npclassifier_warnings`), or when the returned list is empty. Never derived from the consensus class. |
 | `npclassifier_superclass` | `string \| null` | No | NPClassifier Superclass (`superclass_results` joined with `"; "`); same provenance and `null` rules as `npclassifier_pathway`. |
 | `npclassifier_class` | `string \| null` | No | NPClassifier Class (`class_results` joined with `"; "`); same provenance and `null` rules as `npclassifier_pathway`. |
@@ -284,7 +284,7 @@ Step 3 attaches four kinds of class labels to each BGC: the BGC-MAC ensemble pre
 | `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by the upstream BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`); `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`. `null` with provenance `not_computed` whenever upstream produced no value (skipped, no region GenBank, assets missing, upstream error, no CDS translation); the reason is one entry of the Step 3 report's `metadata.bgc_mac_warnings` (`{stage: "bgc-mac", bgc_id, message}`). Never a placeholder `Other`. |
 | `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Ensemble-mean sigmoid probability per class from the upstream BGC-MAC ensemble, four decimals (upstream's own CSV rounds to two). `null` together with `bgc_mac_prediction`. |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:class-rule` when `funsuite_rule_based_class` is set, otherwise `not_computed`. |
-| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`, `bgc_mac`) using the §0 vocabulary, and, when the service answered, `npclassifier`: the verbatim answer `{smiles, pathway_results, superclass_results, class_results, isglycoside, endpoint, retrieved_at, from_cache, method}`. |
+| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`, `bgc_mac`) using the §0 vocabulary, and, when the services answered, `npclassifier`: the verbatim answer `{smiles, pathway_results, superclass_results, class_results, isglycoside, endpoint, retrieved_at, from_cache, method}`, and `classyfire`: `{smiles, inchikey, classification_version, kingdom, superclass, class, subclass, direct_parent (each {name, chemont_id} or null), intermediate_nodes, alternative_parents (lists of {name, chemont_id}), molecular_framework, substituents, description, entity_smiles, source (host that answered), via ("entity" lookup or "query" submission), retrieved_at, from_cache, method}`. |
 
 ### B. Top-Level Entity: `Step3ClassificationReport`
 
@@ -297,7 +297,7 @@ Container for Step 3 results (`step3_classification.json`):
 | `total_classified_bgcs` | `integer` | Yes | Count of classified BGC natural products. |
 | `classifications` | `list[ChemicalClassification]` | Yes | Array of cluster chemical classification records. |
 | `classification_tsv_path` | `string \| null` | No | Path to exported `chemical_classification.tsv`. |
-| `metadata` | `dict[string, any]` | No | Runtime metadata: `source_file`, `raichu_structures_classified`, `bgc_mac_method`, `bgc_mac_classified`, `bgc_mac_skipped`, `bgc_mac_warnings`, and the NPClassifier run summary `npclassifier_endpoint` (`null` when no request was made), `npclassifier_skipped`, `npclassifier_unique_smiles`, `npclassifier_classified` (records that received an answer), `npclassifier_requests_sent`, `npclassifier_cache_hits`, `npclassifier_warnings` (`[{stage: "npclassifier", smiles, message, attempts, http_status}]`, one per SMILES the service could not classify). |
+| `metadata` | `dict[string, any]` | No | Runtime metadata: `source_file`, `raichu_structures_classified`, `bgc_mac_method`, `bgc_mac_classified`, `bgc_mac_skipped`, `bgc_mac_warnings`, and the NPClassifier run summary `npclassifier_endpoint` (`null` when no request was made), `npclassifier_skipped`, `npclassifier_unique_smiles`, `npclassifier_classified` (records that received an answer), `npclassifier_requests_sent`, `npclassifier_cache_hits`, `npclassifier_warnings` (`[{stage: "npclassifier", smiles, message, attempts, http_status}]`, one per SMILES the service could not classify), and the ClassyFire run summary `classyfire_mirror` / `classyfire_endpoint` (`null` when no request was made or the host is disabled), `classyfire_submit_queries`, `classyfire_skipped`, `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted`, `classyfire_cache_hits`, `classyfire_warnings` (`[{stage: "classyfire", smiles, inchikey, message, attempts, http_status}]`, one per SMILES ClassyFire could not classify or was not asked about). |
 
 ### C. Tabular Deliverable: `chemical_classification.tsv`
 
@@ -307,10 +307,10 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 | :--- | :--- | :--- |
 | `bgc_id` | `string` | Consensus cluster identifier (e.g. `BGC_013_WIWV01000006.1`). |
 | `predicted_structure_smiles` | `string` | Synthesized SMILES string from RAIChU or `N/A`. |
-| `classyfire_kingdom` | `string` | Always `N/A` (ClassyFire not called). |
-| `classyfire_superclass` | `string` | Always `N/A`. |
-| `classyfire_class` | `string` | Always `N/A`. |
-| `classyfire_subclass` | `string` | Always `N/A`. |
+| `classyfire_kingdom` | `string` | ChemOnt Kingdom name from ClassyFire, or `N/A` (no SMILES, skipped, unclassified, service failure); the `chemont_id` is in the JSON record's `metadata.classyfire`. |
+| `classyfire_superclass` | `string` | ChemOnt Superclass name, or `N/A`. |
+| `classyfire_class` | `string` | ChemOnt Class name, or `N/A`. |
+| `classyfire_subclass` | `string` | ChemOnt Subclass name, or `N/A`. |
 | `npclassifier_pathway` | `string` | NPClassifier pathway(s) of the predicted SMILES, `"; "`-joined, or `N/A` (no SMILES, skipped, service failure). |
 | `npclassifier_superclass` | `string` | NPClassifier superclass(es), `"; "`-joined, or `N/A`. |
 | `npclassifier_class` | `string` | NPClassifier class(es), `"; "`-joined, or `N/A`. |

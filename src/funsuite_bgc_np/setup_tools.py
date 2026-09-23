@@ -121,6 +121,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "bgc_map",
         "bgc_annotation",
         "npclassifier",
+        "classyfire",
     }
 )
 
@@ -137,6 +138,7 @@ def required_tools_for_step(
     skip_bgc_map: bool = False,
     skip_bgc_mac: bool = False,
     skip_npclassifier: bool = False,
+    skip_classyfire: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -157,6 +159,8 @@ def required_tools_for_step(
         tools = [] if skip_bgc_mac else ["bgc_mac_map"]
         if not skip_npclassifier:
             tools.append("npclassifier")
+        if not skip_classyfire:
+            tools.append("classyfire")
         return tools
     if step == 4:
         return ["bioactivity"]
@@ -510,7 +514,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
 
     elif name == "classify":
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights, plus the
-        # NPClassifier REST adapter (endpoint URL and cache directory; no local assets).
+        # NPClassifier and ClassyFire REST adapters (endpoint URLs, cache directories and, for
+        # ClassyFire, the rdkit package; no local assets).
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
@@ -532,6 +537,14 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         from .npclassifier import check_npclassifier_health
 
         return check_npclassifier_health()
+
+    elif name == "classyfire":
+        # REST service (T39): nothing is installed locally beyond rdkit (InChIKeys). The check
+        # validates the package, the host URLs and the cache directory without touching the
+        # network; reachability is probed once by `funsuite setup` and known at run time.
+        from .classyfire import check_classyfire_health
+
+        return check_classyfire_health()
 
     else:
         status["ready"] = False
@@ -628,9 +641,34 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         # packages come from environment.yml (NPClassifier uses only the stdlib).
         _report_no_assets(name, reporter=reporter)
         return True
+    elif name == "classyfire":
+        # REST adapter (T39): nothing to download (rdkit comes from environment.yml). Installation
+        # is the one moment network access is allowed, so both hosts are probed once with a
+        # known InChIKey and the answer is reported; check_tool_health never touches the network.
+        _report_no_assets(name, reporter=reporter)
+        _report_classyfire_reachability(reporter=reporter)
+        return True
     raise ValueError(
         f"Cannot bootstrap unknown tool '{tool_name}'. Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
     )
+
+
+def _report_classyfire_reachability(reporter: PipelineReporter | None = None) -> None:
+    """Setup-time probe of the ClassyFire hosts (one entity GET each); informational only.
+
+    An unreachable host is reported, not treated as an installation failure: the run-time
+    call leaves the ``classyfire_*`` fields ``null`` with the reason in the report, and
+    ``--skip-classyfire`` / ``classyfire.enabled: false`` avoid the requests on offline hosts.
+    """
+    from .classyfire import check_classyfire_reachability
+
+    for host, info in check_classyfire_reachability().items():
+        state = "reachable" if info["reachable"] else "UNREACHABLE"
+        msg = f"classyfire: {host} {state}: {info['message']}"
+        if reporter:
+            reporter.initialization(msg)
+        else:
+            print(f"  ➜ {msg}")
 
 
 def _report_no_assets(name: str, reporter: PipelineReporter | None = None) -> None:
@@ -751,6 +789,7 @@ def setup_all_tools(
         "raichu",
         "bgc_mac_map",
         "npclassifier",
+        "classyfire",
     ]
 
     # Configure tool assets (databases, models, code); packages are never installed here.

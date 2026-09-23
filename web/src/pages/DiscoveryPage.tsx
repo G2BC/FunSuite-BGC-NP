@@ -201,7 +201,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                   Step 3 &bull; Chemical Classification
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  BGC-MAC attention scoring, NPClassifier taxonomy of predicted SMILES (REST), MIBiG-hit class &amp; FunSuite rule-based class (ClassyFire is not integrated)
+                  BGC-MAC attention scoring, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class &amp; FunSuite rule-based class
                 </p>
               </div>
             </div>

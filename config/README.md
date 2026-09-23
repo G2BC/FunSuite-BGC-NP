@@ -60,7 +60,7 @@ Chemical structure prediction strategy:
 - `maspr`: Stachelhaus-NN code matching only for A domains (a FunSuite heuristic; no deep-learning predictor is wired, see `docs/step_02_structure_prediction.md` §4.2). The id is kept until task T68 renames it.
 
 ### `step3.method`
-Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble, the NPClassifier REST taxonomy of each predicted SMILES, and the MIBiG-hit and FunSuite rule-based class labels; no ClassyFire service is called). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices. NPClassifier is not a strategy but a service the `bgc_mac` strategy calls; it is configured by the `npclassifier` section below.
+Chemical classification strategy. The only registered value is `bgc_mac`, which runs `funsuite classify` (BGC-MAC multi-attention ensemble, the NPClassifier and ClassyFire REST taxonomies of each predicted SMILES, and the MIBiG-hit and FunSuite rule-based class labels). The former `npclassifier` and `chemont` names were aliases of the same code and were removed: any name other than `bgc_mac` now aborts the run with a `ValueError` listing the valid choices. NPClassifier and ClassyFire are not strategies but services the `bgc_mac` strategy calls; they are configured by the `npclassifier` and `classyfire` sections below.
 
 ### `npclassifier`
 Settings of the NPClassifier REST adapter (Step 3, T38; Kim et al. 2021, [10.1021/acs.jnatprod.1c00399](https://doi.org/10.1021/acs.jnatprod.1c00399)). The `step3_chemical_classification` rule forwards them to `funsuite classify` as `--npclassifier-*` flags; nothing is installed locally, and a failed call leaves the `npclassifier_*` fields `null` with the reason in the report's `metadata.npclassifier_warnings`.
@@ -75,6 +75,24 @@ Settings of the NPClassifier REST adapter (Step 3, T38; Kim et al. 2021, [10.102
 | `cache_dir` | `~/.funsuite/npclassifier/cache` | On-disk cache of answers, one JSON file per `(endpoint, SMILES)`, written atomically so concurrent jobs can share it; a SMILES is sent once across samples and runs. Must be writable (pre-flight). |
 
 The integration config (`.tests/integration/config/config.yaml`) sets `enabled: false` so the test workflow never touches the network.
+
+### `classyfire`
+Settings of the ClassyFire REST adapter (Step 3, T39; Djoumbou Feunang et al. 2016, [10.1186/s13321-016-0174-y](https://doi.org/10.1186/s13321-016-0174-y)). The `step3_chemical_classification` rule forwards them to `funsuite classify` as `--classyfire-*` flags; nothing is installed locally beyond RDKit (InChIKeys), and a structure ClassyFire does not hold or a failed call leaves the `classyfire_*` fields `null` with the reason in the report's `metadata.classyfire_warnings`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` passes `--skip-classyfire`: no request is made (air-gapped clusters). |
+| `mirror` | `https://cfb.fiehnlab.ucdavis.edu` | Fiehn lab HTTPS cache of ClassyFire entities, asked first (`GET {mirror}/entities/{InChIKey}.json`; a miss is HTTP 200 with an `error: Not Found` body). `""` skips it. |
+| `endpoint` | `http://classyfire.wishartlab.com` | ClassyFire origin (HTTP only: it refuses HTTPS): entity fallback (`404` on a miss) and the only host that accepts query submissions (`POST {endpoint}/queries.json`, polled through `GET {endpoint}/queries/{id}.json`). `""` skips it (then `submit_queries` must be `false`). |
+| `submit_queries` | `true` | `false` passes `--classyfire-lookup-only`: a structure neither host holds is reported as unclassified instead of being submitted. Useful while the origin refuses submissions (it answered HTTP 500 to every submission on 2026-09-23); after a submission fails with `5xx` the client stops submitting for the rest of the run anyway. |
+| `timeout_s` | `30` | Per-request timeout in seconds. |
+| `max_retries` | `3` | Total attempts per request (transport errors, `5xx`, `429` and non-JSON `200` bodies are retried with 1 s / 2 s / 4 s back-off; other `4xx` answers and unexpected shapes are not). |
+| `requests_per_second` | `1.0` | FunSuite's own spacing between requests (`0` = none), a tenth of the limit ClassyFire states in its own `429` answer (10 GET requests per second, 12 POST requests per minute; seen 2026-09-23). Two query submissions are additionally 5 s apart; a `429` is retried with back-off. |
+| `poll_interval_s` | `10` | Seconds between two polls of a submitted query. |
+| `poll_timeout_s` | `600` | Seconds after which a submitted query is given up (the structure stays unclassified). |
+| `cache_dir` | `~/.funsuite/classyfire/cache` | On-disk cache of answers, one JSON file per InChIKey, written atomically so concurrent jobs can share it; a structure is looked up once across samples and runs. Must be writable (pre-flight). |
+
+The integration config sets `enabled: false` as well.
 
 ### `step4.model`
 Bioactivity prediction strategy. The only registered value is `ensemble`, which runs `funsuite bioactivity` (PIKAChU molecular weight; no bioactivity or ADMET model is wired). The former `chemprop` name was an alias of the same code and was removed: any name other than `ensemble` now aborts the run with a `ValueError` listing the valid choices.

@@ -29,6 +29,18 @@ from .cassis import (
     run_cassis,
     run_smips,
 )
+from .classyfire import (
+    DEFAULT_ENDPOINT as CLASSYFIRE_DEFAULT_ENDPOINT,
+)
+from .classyfire import (
+    DEFAULT_MIRROR as CLASSYFIRE_DEFAULT_MIRROR,
+)
+from .classyfire import (
+    ClassyFireClient,
+    ClassyFireConfig,
+    check_classyfire_health,
+    run_classyfire,
+)
 from .consolidation import consolidate_sample
 from .corefinder import (
     annotate_with_corefinder,
@@ -163,6 +175,109 @@ def _ensure_npclassifier_ready(config: NPClassifierConfig) -> None:
             f"Tool 'npclassifier' failed pre-flight verification:\n  - {errors_str}\n\n"
             "Fix the --npclassifier-* flags (or the npclassifier: section of config/config.yaml), "
             "or pass --skip-npclassifier to make no request."
+        )
+
+
+def _add_classyfire_options(parser: argparse.ArgumentParser, prefix: str) -> None:
+    """ClassyFire REST options of ``funsuite classify`` (``--classyfire-*``) and ``funsuite classyfire`` (``--*``)."""
+    group = parser.add_argument_group(
+        "ClassyFire REST service (Djoumbou Feunang et al. 2016; entity lookup by RDKit InChIKey "
+        "on the Fiehn HTTPS mirror, then the Wishart origin, then a query submission)"
+    )
+    group.add_argument(
+        f"{prefix}mirror",
+        dest="classyfire_mirror",
+        default=None,
+        help=f"HTTPS mirror asked first for entities (default {CLASSYFIRE_DEFAULT_MIRROR}); "
+        'pass "" to skip it.',
+    )
+    group.add_argument(
+        f"{prefix}endpoint",
+        dest="classyfire_endpoint",
+        default=None,
+        help=f"ClassyFire origin (default {CLASSYFIRE_DEFAULT_ENDPOINT}; HTTP only, it refuses HTTPS): "
+        'entity fallback and the only host that accepts query submissions; pass "" to skip it.',
+    )
+    group.add_argument(
+        f"{prefix}lookup-only",
+        dest="classyfire_lookup_only",
+        action="store_true",
+        default=False,
+        help="Never submit a query: a structure neither host holds is reported as unclassified "
+        "(fields stay null).",
+    )
+    group.add_argument(
+        f"{prefix}timeout",
+        dest="classyfire_timeout",
+        type=float,
+        default=None,
+        help="Per-request timeout in seconds (default 30).",
+    )
+    group.add_argument(
+        f"{prefix}retries",
+        dest="classyfire_retries",
+        type=int,
+        default=None,
+        help="Total attempts per request before it is reported as failed (default 3).",
+    )
+    group.add_argument(
+        f"{prefix}rate",
+        dest="classyfire_rate",
+        type=float,
+        default=None,
+        help="Maximum requests per second (default 1; 0 = no spacing). ClassyFire allows 10 GET/s "
+        "and 12 POST/min (its own 429 message); query submissions are 5 s apart on top.",
+    )
+    group.add_argument(
+        f"{prefix}poll-interval",
+        dest="classyfire_poll_interval",
+        type=float,
+        default=None,
+        help="Seconds between two polls of a submitted query (default 10).",
+    )
+    group.add_argument(
+        f"{prefix}poll-timeout",
+        dest="classyfire_poll_timeout",
+        type=float,
+        default=None,
+        help="Seconds after which a submitted query is given up (default 600).",
+    )
+    group.add_argument(
+        f"{prefix}cache-dir",
+        dest="classyfire_cache_dir",
+        default=None,
+        help="On-disk cache of service answers keyed by InChIKey (default "
+        "~/.funsuite/classyfire/cache): a structure is looked up once across samples and runs.",
+    )
+
+
+def _classyfire_config_from_args(args: argparse.Namespace) -> ClassyFireConfig:
+    """``ClassyFireConfig`` from the ``_add_classyfire_options`` flags (unset flags keep the defaults)."""
+    lookup_only = getattr(args, "classyfire_lookup_only", False)
+    return ClassyFireConfig.from_mapping(
+        {
+            "mirror": getattr(args, "classyfire_mirror", None),
+            "endpoint": getattr(args, "classyfire_endpoint", None),
+            "submit_queries": False if lookup_only else None,
+            "timeout_s": getattr(args, "classyfire_timeout", None),
+            "max_retries": getattr(args, "classyfire_retries", None),
+            "requests_per_second": getattr(args, "classyfire_rate", None),
+            "poll_interval_s": getattr(args, "classyfire_poll_interval", None),
+            "poll_timeout_s": getattr(args, "classyfire_poll_timeout", None),
+            "cache_dir": getattr(args, "classyfire_cache_dir", None),
+        }
+    )
+
+
+def _ensure_classyfire_ready(config: ClassyFireConfig) -> None:
+    """Pre-flight of the ClassyFire REST adapter with the settings actually given (no network)."""
+    health = check_classyfire_health(config)
+    if not health["ready"]:
+        errors_str = "\n  - ".join(health["errors"])
+        raise RuntimeError(
+            f"Tool 'classyfire' failed pre-flight verification:\n  - {errors_str}\n\n"
+            "Fix the --classyfire-* flags (or the classyfire: section of config/config.yaml), "
+            "or pass --skip-classyfire to make no request."
         )
 
 
@@ -1024,7 +1139,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class of the predicted SMILES (GNPS2 REST service), MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1065,6 +1180,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Make no NPClassifier request (offline hosts); the npclassifier_* fields stay null.",
     )
     _add_npclassifier_options(classify_parser, prefix="--npclassifier-")
+    classify_parser.add_argument(
+        "--skip-classyfire",
+        action="store_true",
+        default=False,
+        help="Make no ClassyFire request (offline hosts); the classyfire_* fields stay null.",
+    )
+    _add_classyfire_options(classify_parser, prefix="--classyfire-")
     classify_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1330,6 +1452,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_npclassifier_options(np_parser, prefix="--")
     np_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # ClassyFire Standalone Command (T39)
+    cf_parser = subparsers.add_parser(
+        "classyfire",
+        help="ClassyFire: ChemOnt kingdom/superclass/class/subclass of SMILES from the ClassyFire REST "
+        "service (Djoumbou Feunang et al. 2016): RDKit InChIKey, entity lookup on the Fiehn HTTPS "
+        "mirror then the Wishart origin, query submission on a miss; cached on disk.",
+    )
+    cf_parser.add_argument(
+        "--smiles",
+        default=None,
+        help="One SMILES string to classify.",
+    )
+    cf_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        "with one SMILES per line (first token; '#' lines ignored).",
+    )
+    cf_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (results + failures). Defaults to stdout.",
+    )
+    _add_classyfire_options(cf_parser, prefix="--")
+    cf_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1940,25 +2093,29 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
+        skip_classyfire = getattr(args, "skip_classyfire", False)
         try:
             np_config = _npclassifier_config_from_args(args)
+            cf_config = _classyfire_config_from_args(args)
         except ValueError as exc:
             parser.error(str(exc))
-        # Pre-flight: BGC-MAC assets and the NPClassifier settings are verified before any work
-        # starts (no downloads at runtime). The REST adapter is checked with the flags given
-        # here rather than with the package defaults.
+        # Pre-flight: BGC-MAC assets and the NPClassifier / ClassyFire settings are verified
+        # before any work starts (no downloads at runtime). The REST adapters are checked with
+        # the flags given here rather than with the package defaults.
         for tool in required_tools_for_step(
-            3, skip_bgc_mac=skip_bgc_mac, skip_npclassifier=skip_npclassifier
+            3, skip_bgc_mac=skip_bgc_mac, skip_npclassifier=skip_npclassifier, skip_classyfire=skip_classyfire
         ):
             if tool == "npclassifier":
                 _ensure_npclassifier_ready(np_config)
+            elif tool == "classyfire":
+                _ensure_classyfire_ready(cf_config)
             else:
                 ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        tool_label = "Chemical Classification (BGC-MAC / NPClassifier / FunSuite class rule)"
+        tool_label = "Chemical Classification (BGC-MAC / NPClassifier / ClassyFire / FunSuite class rule)"
         log = reporter.start_tool(3, 1, 1, tool_label)
         reporter.progress(
-            f"Assigning BGC-MAC, NPClassifier, MIBiG-hit and rule-based class labels for {in_p.name}...",
+            f"Assigning BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}...",
             log_file=log,
         )
 
@@ -1971,6 +2128,8 @@ def main(argv: list[str] | None = None) -> int:
             skip_bgc_mac=skip_bgc_mac,
             skip_npclassifier=skip_npclassifier,
             npclassifier_client=None if skip_npclassifier else NPClassifierClient(np_config),
+            skip_classyfire=skip_classyfire,
+            classyfire_client=None if skip_classyfire else ClassyFireClient(cf_config),
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
@@ -1988,6 +2147,15 @@ def main(argv: list[str] | None = None) -> int:
             step3_msg += (
                 f" ({np_failed} NPClassifier failure(s): fields left null, see "
                 "metadata.npclassifier_warnings)"
+            )
+        cf_count = int(report.metadata.get("classyfire_classified", 0) or 0)
+        cf_failed = len(report.metadata.get("classyfire_warnings", []) or [])
+        if cf_count > 0:
+            step3_msg += f" ({cf_count} ClassyFire classified)"
+        if cf_failed > 0:
+            step3_msg += (
+                f" ({cf_failed} ClassyFire miss(es)/failure(s): fields left null, see "
+                "metadata.classyfire_warnings)"
             )
         reporter.progress(
             step3_msg,
@@ -2144,6 +2312,75 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.close()
         if smiles_list and n_ok == 0:
+            return 1
+
+    elif args.command == "classyfire":
+        cf_smiles: list[str] = []
+        if getattr(args, "smiles", None):
+            cf_smiles = [args.smiles.strip()]
+        elif getattr(args, "input_path", None):
+            in_file = Path(args.input_path).expanduser().resolve()
+            if not in_file.is_file():
+                parser.error(f"Input file does not exist: {in_file}")
+            try:
+                cf_smiles = smiles_from_input(in_file)
+            except (ValueError, json.JSONDecodeError) as exc:
+                parser.error(f"Cannot read SMILES from {in_file}: {exc}")
+        else:
+            parser.error("Either --smiles or --input must be provided for classyfire.")
+        try:
+            cf_config = _classyfire_config_from_args(args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        _ensure_classyfire_ready(cf_config)
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(3, 1, 1, "ClassyFire (REST service)")
+        reporter.progress(
+            f"Looking up {len(cf_smiles)} unique SMILES on {', '.join(cf_config.hosts())} "
+            f"(query submission {'on' if cf_config.submit_queries else 'off'}, cache {cf_config.cache_dir})...",
+            log_file=log,
+        )
+        cf_client = ClassyFireClient(cf_config)
+        cf_payload = run_classyfire(cf_smiles, cf_client)
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(cf_payload, jf, indent=2)
+            for r in cf_payload["results"]:
+                cached = ", cached" if r["from_cache"] else ""
+                levels = " > ".join(
+                    f"{r[level]['name']} [{r[level]['chemont_id']}]"
+                    for level in ("kingdom", "superclass", "class", "subclass")
+                    if r[level]
+                )
+                parent = r["direct_parent"]
+                parent_txt = f"{parent['name']} [{parent['chemont_id']}]" if parent else "none"
+                print(
+                    f"[{r['smiles']}] {r['inchikey']}: {levels or 'no level'} | direct parent: "
+                    f"{parent_txt} ({r['method']}, via {r['via']}{cached})"
+                )
+            for f_rec in cf_payload["failures"]:
+                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+            reporter.progress(f"Saved ClassyFire results to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(cf_payload, indent=2))
+
+        n_ok, n_failed = len(cf_payload["results"]), len(cf_payload["failures"])
+        reporter.complete_tool(
+            3,
+            1,
+            1,
+            "ClassyFire (REST service)",
+            details=f"{n_ok} classified, {n_failed} failed, {cf_payload['requests_sent']} request(s), "
+            f"{cf_payload['queries_submitted']} quer(y/ies) submitted, {cf_payload['cache_hits']} cache hit(s)",
+        )
+        reporter.close()
+        if cf_smiles and n_ok == 0:
             return 1
 
     elif args.command == "bgc-mac":

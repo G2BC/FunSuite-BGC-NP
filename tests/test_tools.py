@@ -678,14 +678,22 @@ def test_check_tool_health_unknown_tool_is_not_ready() -> None:
 
 def test_npclassifier_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> None:
     """The REST adapter is gated on its settings (URL, writable cache), never on the network."""
-    from funsuite_bgc_np.npclassifier import NPClassifierConfig, check_npclassifier_health
-    from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, check_tool_health, required_tools_for_step
+    from funsuite_bgc_np.npclassifier import (
+        NPClassifierConfig,
+        check_npclassifier_health,
+    )
+    from funsuite_bgc_np.setup_tools import (
+        KNOWN_TOOLS,
+        check_tool_health,
+        required_tools_for_step,
+    )
 
     assert "npclassifier" in KNOWN_TOOLS
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier"]
-    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier"]
-    assert required_tools_for_step(3, skip_npclassifier=True) == ["bgc_mac_map"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == []
+    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
 
     with patch("funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network in pre-flight")):
         ok = check_tool_health("npclassifier")
@@ -699,6 +707,49 @@ def test_npclassifier_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> 
         bad_cache = check_npclassifier_health(NPClassifierConfig(cache_dir=blocker / "cache"))
         assert bad_cache["ready"] is False
         assert "cache directory" in bad_cache["errors"][0]
+
+
+def test_classyfire_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> None:
+    """The ClassyFire adapter is gated on rdkit, the host URLs and a writable cache, never on the network."""
+    pytest.importorskip("rdkit")
+    from funsuite_bgc_np.classyfire import ClassyFireConfig, check_classyfire_health
+    from funsuite_bgc_np.setup_tools import (
+        KNOWN_TOOLS,
+        bootstrap_tool,
+        check_tool_health,
+    )
+
+    assert "classyfire" in KNOWN_TOOLS
+    with patch("funsuite_bgc_np.classyfire.urllib_transport", side_effect=AssertionError("no network in pre-flight")):
+        ok = check_tool_health("classyfire")
+        assert ok["ready"] is True, ok["errors"]
+        assert ok["packages"] == {"rdkit": True}
+        assert ok["assets"] == {"mirror": True, "endpoint": True, "cache_dir": True}
+        bad_url = check_classyfire_health(ClassyFireConfig(endpoint="ftp://nowhere", cache_dir=tmp_path))
+        assert bad_url["ready"] is False
+        assert "classyfire.endpoint" in bad_url["errors"][0]
+        no_mirror = check_classyfire_health(ClassyFireConfig(mirror="", cache_dir=tmp_path))
+        assert no_mirror["ready"] is True and no_mirror["assets"]["mirror"] is None
+        blocker = tmp_path / "not-a-dir"
+        blocker.write_text("x")
+        bad_cache = check_classyfire_health(ClassyFireConfig(cache_dir=blocker / "cache"))
+        assert bad_cache["ready"] is False
+        assert "cache directory" in bad_cache["errors"][0]
+        with patch("funsuite_bgc_np.classyfire.importlib.util.find_spec", return_value=None):
+            no_rdkit = check_classyfire_health(ClassyFireConfig(cache_dir=tmp_path))
+        assert no_rdkit["ready"] is False and no_rdkit["packages"] == {"rdkit": False}
+        assert "rdkit" in no_rdkit["errors"][0]
+
+    # Setup probes reachability once (network allowed at installation); nothing is downloaded.
+    probe_calls: list[str] = []
+
+    def fake_probe(config=None, *, transport=None, timeout_s=15.0):
+        probe_calls.append("probe")
+        return {"https://cfb.fiehnlab.ucdavis.edu": {"reachable": False, "status": None, "message": "unreachable: offline"}}
+
+    with patch("funsuite_bgc_np.classyfire.check_classyfire_reachability", side_effect=fake_probe):
+        assert bootstrap_tool("classyfire") is True
+    assert probe_calls == ["probe"]
 
 
 def test_pipeline_step_names_are_known_and_checkable() -> None:
@@ -757,9 +808,10 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step(2, engine="raichu") == ["raichu", "bgc_mac_map"]
     assert required_tools_for_step(2, engine="antismash", skip_bgc_map=True) == []
     assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["maspr"]
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier"]
-    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == []
+    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
     assert required_tools_for_step(4) == ["bioactivity"]
     with pytest.raises(ValueError):
         required_tools_for_step(1)
@@ -922,8 +974,8 @@ def test_setup_all_tools_runs_all_bootstraps() -> None:
     ):
         setup_all_tools(check_only=False)
         assert (
-            mock_boot.call_count == 14
-        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map, npclassifier
+            mock_boot.call_count == 15
+        )  # antismash, corefinder, fbgm, funbgcex, icsbgc, toucan, cassis, starfish, bigscape, mibig_blast, maspr, raichu, bgc_mac_map, npclassifier, classyfire
 
 
 def _health(name: str, **overrides: object) -> dict:

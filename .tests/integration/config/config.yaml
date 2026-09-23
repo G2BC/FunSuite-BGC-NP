@@ -134,3 +134,8 @@ step4:
 # network, so no request is made and the npclassifier_* fields stay null.
 npclassifier:
   enabled: false
+
+# ClassyFire (T39) is a remote REST service as well: disabled here for the same reason, so the
+# classyfire_* fields stay null.
+classyfire:
+  enabled: false

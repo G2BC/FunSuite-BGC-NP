@@ -1,0 +1,22 @@
+# Environment of the standalone `classyfire` tool adapter (`funsuite classyfire`, T39): RDKit
+# computes the standard InChIKey of each SMILES and the client talks to the ClassyFire REST
+# services with the standard library (no HTTP client package is needed). Step 3 itself
+# (`funsuite classify`) runs in bgc_mac_map.yaml, whose `bgcmac` extra already provides rdkit.
+# `-e ../..` installs the funsuite package (editable) from the repository root; conda runs the
+# pip section from this file's directory (workflow/envs/) and Snakemake copies the file into
+# <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root. Nothing is
+# downloaded at run time: ClassyFire holds the ontology, this environment only calls it.
+name: funsuite-classyfire
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.10
+  - rdkit>=2024.3
+  - biopython>=1.78,<1.82
+  - numpy>=1.26
+  - pandas>=2.0
+  - pydantic>=2.0
+  - pip
+  - pip:
+      - "-e ../.."

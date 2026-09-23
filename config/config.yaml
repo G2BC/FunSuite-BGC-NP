@@ -208,6 +208,34 @@ npclassifier:
   requests_per_second: 1.0
   cache_dir: "~/.funsuite/npclassifier/cache"
 
+# ClassyFire REST service (Step 3, T39; Djoumbou Feunang et al. 2016, doi:10.1186/s13321-016-0174-y).
+# `funsuite classify` computes the standard InChIKey of each unique Step 2 SMILES with RDKit,
+# asks GET {mirror}/entities/{InChIKey}.json (Fiehn lab HTTPS cache of ClassyFire), then
+# GET {endpoint}/entities/{InChIKey}.json (Wishart origin, HTTP only), and, when neither holds
+# the structure, POSTs a STRUCTURE query to {endpoint}/queries.json and polls
+# GET {endpoint}/queries/{id}.json until "Done" (bounded by poll_timeout_s). It fills
+# classyfire_kingdom/superclass/class/subclass with the ChemOnt labels and keeps every
+# chemont_id and the classification_version in metadata.classyfire (method
+# upstream:classyfire@<classification_version>, 2.1 today). Nothing is installed locally; every
+# answer is cached under `cache_dir` by InChIKey, and a structure ClassyFire does not hold or
+# cannot classify leaves the fields null with the reason in the report's
+# metadata.classyfire_warnings. ClassyFire's own 429 answer states its limit (10 GET/s and
+# 12 POST/min, seen 2026-09-23): `requests_per_second` (0 = none) stays well under it and two
+# submissions are 5 s apart on top. On 2026-09-23 the origin answered HTTP 500 to
+# every submission, so `submit_queries: false` (lookup only) avoids waiting through the retries
+# on hosts where that is still the case. `enabled: false` passes --skip-classyfire (no request).
+classyfire:
+  enabled: true
+  mirror: "https://cfb.fiehnlab.ucdavis.edu"
+  endpoint: "http://classyfire.wishartlab.com"
+  submit_queries: true
+  timeout_s: 30
+  max_retries: 3
+  requests_per_second: 1.0
+  poll_interval_s: 10
+  poll_timeout_s: 600
+  cache_dir: "~/.funsuite/classyfire/cache"
+
 # ------------------------------------------------------------------------------
 # Step 4: Bioactivity & ADMET Properties
 # ------------------------------------------------------------------------------
