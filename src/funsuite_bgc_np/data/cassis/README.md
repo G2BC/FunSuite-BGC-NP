@@ -9,8 +9,11 @@ DOI [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv71
 Holds only the `ipr_to_domain` table: the InterPro accession → SMIPS domain label mapping
 (`%iprs` hash) of the upstream `smips.pl`, lines 72–142 of the `lu-p-us/smips` clone
 `cfbd7fc`, transcribed one-to-one (44 entries; `tests/test_cassis.py` compares it against
-the clone when `third_party/smips` is present). It is reference data for the SMIPS wrapper
-and parser (`docs/remediation/tasks/T35`); no code path reads it today.
+the clone when `third_party/smips` is present). It is reference data only: the wrapper
+(`src/funsuite_bgc_np/cassis.py`, T35) runs the real `smips.pl`, whose own table decides,
+and no code path reads this file. Three of its accessions (`IPR020801`, `IPR020842`,
+`IPR013624`) no longer exist in InterPro (checked against the InterPro API on 2026-09-23),
+so current InterProScan releases never emit them; `smips.pl` simply never sees those hits.
 
 ## Removed in T18
 
@@ -23,5 +26,5 @@ and parser (`docs/remediation/tasks/T35`); no code path reads it today.
 - The invented `domains` block of `smips_domains.json` (label → Pfam accession lists),
   which existed only to drive that substitute scan.
 
-Both tools are disabled until their upstream CLIs are wrapped (`T32` for `cassis.pl`,
-`T35` for `smips.pl`); see `src/funsuite_bgc_np/cassis.py`.
+Both upstream CLIs are wrapped (`T32` for `cassis.pl`, `T35` for `smips.pl`); see
+`src/funsuite_bgc_np/cassis.py`.

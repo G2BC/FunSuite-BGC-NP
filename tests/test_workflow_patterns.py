@@ -320,6 +320,9 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "meme.yaml": set(),
     "mibig_blast.yaml": set(),
     "raichu.yaml": {"ml", "structure", "bgcmac"},
+    # T35: perl < 5.24 + the smips.pl modules (Text::Autoformat via smips.post-deploy.sh);
+    # InterProScan is installed separately (linux-64 only).
+    "smips.yaml": set(),
     "starfish.yaml": set(),
     "toucan.yaml": set(),
 }

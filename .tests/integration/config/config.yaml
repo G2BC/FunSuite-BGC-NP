@@ -28,7 +28,8 @@ tools:
     - "toucan"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" and "smips" are disabled until their upstream wrappers land (T32, T35).
+    # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan, linux-64 only) are
+    # wrapped (T32, T35) but not part of the integration dry run.
     # "starfish" is disabled until its upstream wrapper lands (T30).
     - "corefinder"
     - "mibig_blast"

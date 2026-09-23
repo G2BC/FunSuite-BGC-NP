@@ -61,9 +61,17 @@ from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_predictions,
     read_cassis_promoter_positions,
 )
+from funsuite_bgc_np.consolidation.parsers.smips import (
+    SMIPS_ANCHOR_DOMAINS_HEADER,
+    SMIPSParser,
+    parse_smips_domain_cell,
+    read_smips_anchor_domains,
+    read_smips_anchor_genes,
+)
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
+SMIPS_FIXTURES = Path(__file__).parent / "fixtures" / "smips"
 
 
 def _random_dna(length: int, seed: int) -> str:
@@ -1889,3 +1897,178 @@ class TestCASSISParser:
         mutate(tool_dir)
         with pytest.raises(ValueError, match=message):
             CASSISParser().parse(tool_dir, "sample")
+
+
+#: The six anchor genes of the real run in fixtures/smips, in smips.pl's natural sort order.
+SMIPS_REAL_ANCHORS = ["AFUA_6G03480", "AFUA_6G09610", "AFUA_6G09660", "AFUA_6G12050", "AFUA_6G12080", "AFUA_6G13930"]
+
+
+class TestSMIPSParser:
+    """The smips.pl output parser against the real runs in fixtures/smips (README there)."""
+
+    def test_reads_the_real_chromosome_6_run(self):
+        parser = SMIPSParser()
+        assert parser.can_parse(SMIPS_FIXTURES) is True
+        assert parser.can_parse(SMIPS_FIXTURES / "upstream_types") is True
+        assert parser.can_parse(CASSIS_FIXTURES) is False
+
+        results = parser.parse(SMIPS_FIXTURES, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert [bgc.original_id for bgc in results] == SMIPS_REAL_ANCHORS  # smips.pl's natural sort
+        by_id = {bgc.original_id: bgc for bgc in results}
+
+        glip = by_id["AFUA_6G09660"]
+        assert glip.tool_name == "SMIPS"
+        # annotation.tsv: the CDS outer span of gliP, minus strand.
+        assert (glip.scaffold, glip.start, glip.end) == ("NC_007199.1", 2352620, 2359124)
+        assert glip.method == "upstream:smips@cfbd7fc"
+        # The anchor type is the upstream label verbatim; SMIPS reports no score.
+        assert (glip.raw_class, glip.standardized_class, glip.score) == ("NRPS", "NRPS", None)
+        assert glip.core_genes == ["AFUA_6G09660"] and glip.all_genes == ["AFUA_6G09660"]
+        assert [d["name"] for d in glip.domains] == ["A", "PP", "C", "A", "PP", "C"]
+        assert glip.domains[0] == {
+            "name": "A",
+            "type": "NRPS",
+            "start": 45,
+            "stop": 555,
+            "ipr": ["IPR000873", "IPR010071", "IPR020845", "IPR025110"],
+            "annotation": [
+                "AMP-binding enzyme, C-terminal domain",
+                "AMP-binding, conserved site",
+                "AMP-dependent synthetase/ligase domain",
+                "Amino acid adenylation domain",
+            ],
+        }
+        meta = glip.metadata
+        assert (meta["anchor"], meta["anchor_type"], meta["domain_arrangement"]) == (
+            "AFUA_6G09660",
+            "NRPS",
+            "A-PP-C-A-PP-C",
+        )
+        assert (meta["strand"], meta["domain_count"]) == (-1, 6)
+        assert len(meta["domain_instances"]) == 12  # the unmerged hits of the domains table
+        assert meta["domain_instances"][0] == {
+            "domain": "A",
+            "start": 45,
+            "stop": 470,
+            "ipr": "IPR010071",
+            "type": "NRPS",
+            "annotation": "Amino acid adenylation domain",
+        }
+        assert meta["boundary_method"] == "not_computed"
+        assert meta["cassis_anchor_candidate"] is True
+        assert meta["source_file"] == "proteins.fasta.tsv.anchor_genes.csv"
+        assert meta["interproscan"]["mode"] == "supplied"
+        assert meta["tool_version"]["smips_commit"].startswith("cfbd7fc")
+        assert meta["tool_version"]["perl"] == "v5.22.2"
+        assert "10.1093/bioinformatics/btv713" in meta["citation"]
+
+        pks = by_id["AFUA_6G13930"]
+        assert (pks.raw_class, pks.standardized_class) == ("PKS", "PKS")
+        assert (pks.start, pks.end, pks.metadata["strand"]) == (3551104, 3558495, -1)
+        assert pks.metadata["domain_arrangement"] == "KS-AT-PP-PP-TE"
+        assert pks.domains[0]["ipr"] == ["IPR014030", "IPR014031", "IPR020841"]  # three hits merged
+        assert (pks.domains[0]["start"], pks.domains[0]["stop"]) == (375, 935)
+        assert pks.domains[1]["ipr"] == ["IPR014043", "IPR016036"]
+        assert [(d["name"], d["start"]) for d in pks.domains[2:4]] == [("PP", 1620), ("PP", 1720)]
+        assert len(pks.metadata["domain_instances"]) == 10
+
+        fsqf = by_id["AFUA_6G03480"]
+        assert (fsqf.raw_class, fsqf.standardized_class) == ("NRPS-like*", "NRPS")
+        assert fsqf.metadata["domain_arrangement"] == "A:PP-TE"  # overlapping A and PP
+        assert (fsqf.start, fsqf.end, fsqf.metadata["strand"]) == (748395, 753511, 1)
+        assert by_id["AFUA_6G09610"].raw_class == "NRPS-like"
+        assert by_id["AFUA_6G12050"].raw_class == "NRPS-like*"
+        assert by_id["AFUA_6G12080"].metadata["domain_arrangement"] == "A-PP-C-A-PP-C-A-PP-C"
+        # gliM carries an MT domain but no anchor type: domains table only, no record.
+        assert "AFUA_6G09680" not in by_id
+
+        # Every evidence record keeps the anchor and its domains.
+        evidence = glip.to_evidence()
+        assert evidence.method == "upstream:smips@cfbd7fc" and evidence.metadata["core_genes"] == ["AFUA_6G09660"]
+
+    def test_matches_the_wrapper_manifest_and_anchors_file(self):
+        results = SMIPSParser().parse(SMIPS_FIXTURES, "NC_007199.1")
+        manifest = json.loads((SMIPS_FIXTURES / "NC_007199.1_smips_runs.json").read_text(encoding="utf-8"))
+        counts = {}
+        for bgc in results:
+            counts[bgc.raw_class] = counts.get(bgc.raw_class, 0) + 1
+        assert counts == manifest["results"]["anchor_types"]
+        assert len(results) == manifest["results"]["anchor_genes"]
+        listed = (SMIPS_FIXTURES / "NC_007199.1_smips_anchors.txt").read_text(encoding="utf-8").split()
+        assert listed == [bgc.original_id for bgc in results if bgc.metadata["cassis_anchor_candidate"]]
+        assert len(listed) == manifest["results"]["cassis_anchors"]
+
+    def test_reads_every_upstream_anchor_type(self, caplog):
+        with caplog.at_level(logging.WARNING, logger="funsuite_bgc_np.consolidation.parsers.smips"):
+            results = SMIPSParser().parse(SMIPS_FIXTURES / "upstream_types", "synthetic")
+        assert {bgc.original_id: bgc.raw_class for bgc in results} == {
+            "g01": "NRPS-PKS hybrid",
+            "g02": "KS-only",
+            "g03": "C-only",
+            "g04": "trans-AT",
+            "g05": "DMATS",
+            "g06": "PKS-like",
+            "g07": "NRPS-PKS hybrid-like",
+            "g08": "NRPS-PKS hybrid-like*",
+            "g09": "PKS-like*",
+        }
+        by_id = {bgc.original_id: bgc for bgc in results}
+        assert by_id["g01"].standardized_class == "Hybrid PKS-NRPS"
+        assert by_id["g05"].standardized_class == "Alkaloid"
+        assert by_id["g02"].standardized_class == "Other"
+        assert {gid for gid, bgc in by_id.items() if bgc.metadata["cassis_anchor_candidate"]} == {
+            "g01", "g05", "g06", "g08", "g09"
+        }
+        assert (by_id["g01"].scaffold, by_id["g01"].start, by_id["g01"].end) == ("ctg1", 1000, 7002)
+        assert by_id["g02"].metadata["strand"] == -1
+        assert by_id["g01"].metadata["domain_arrangement"] == "KS-AT-PP-C-A-PP"
+        # No run manifest: the label carries no commit and the parser says so.
+        assert all(bgc.method == "upstream:smips@unknown" for bgc in results)
+        assert all(bgc.metadata["tool_version"] is None for bgc in results)
+        assert "no _smips_runs.json manifest" in caplog.text
+        # g10 (Prenyltransferase + KR) is in the domains table but gets no type upstream.
+        instances = read_smips_anchor_domains(
+            SMIPS_FIXTURES / "upstream_types" / "proteins.fasta.tsv.anchor_gene_domains.csv"
+        )
+        assert set(instances) == {f"g{i:02d}" for i in range(1, 11)}
+        assert "g10" not in by_id
+
+    def test_domain_cells_keep_the_commas_of_annotations(self):
+        cell = (
+            "name=KS, type=PKS, start=375, stop=935, ipr=IPR014030|IPR014031|IPR020841, "
+            "annotation=Beta-ketoacyl synthase, C-terminal domain | Beta-ketoacyl synthase-like, "
+            "N-terminal domain | Polyketide synthase, beta-ketoacyl synthase domain"
+        )
+        domain = parse_smips_domain_cell(cell)
+        assert (domain.name, domain.domain_type, domain.start, domain.stop) == ("KS", "PKS", 375, 935)
+        assert domain.iprs == ("IPR014030", "IPR014031", "IPR020841")
+        assert domain.annotations == (
+            "Beta-ketoacyl synthase, C-terminal domain",
+            "Beta-ketoacyl synthase-like, N-terminal domain",
+            "Polyketide synthase, beta-ketoacyl synthase domain",
+        )
+        with pytest.raises(ValueError, match="unrecognised smips.pl domain cell"):
+            parse_smips_domain_cell("name=KS type=PKS")
+        anchors = read_smips_anchor_genes(SMIPS_FIXTURES / "proteins.fasta.tsv.anchor_genes.csv")
+        assert [a.gene_id for a in anchors] == SMIPS_REAL_ANCHORS
+        assert anchors[0].domain_arrangement == "A:PP-TE"
+
+    def test_inconsistent_directories_fail_loudly(self, tmp_path):
+        tool_dir = tmp_path / "smips"
+        tool_dir.mkdir()
+        assert SMIPSParser().can_parse(tool_dir) is False
+        assert SMIPSParser().parse(tool_dir, "sample") == []
+        for name in ("proteins.fasta.tsv.anchor_genes.csv", "proteins.fasta.tsv.anchor_gene_domains.csv"):
+            shutil.copy(SMIPS_FIXTURES / "upstream_types" / name, tool_dir / name)
+        assert SMIPSParser().can_parse(tool_dir) is True
+        with pytest.raises(FileNotFoundError, match="no annotation.tsv"):
+            SMIPSParser().parse(tool_dir, "sample")
+        (tool_dir / "annotation.tsv").write_text("# gene\tcontig\tstart\tstop\tstrand\ng01\tctg1\t1\t900\t+\n")
+        with pytest.raises(ValueError, match="'g02' .* is not listed in annotation.tsv"):
+            SMIPSParser().parse(tool_dir, "sample")
+        (tool_dir / "proteins.fasta.tsv.anchor_gene_domains.csv").write_text(
+            "ID\tDomain\tStart\tStop\tIPR\tType\tAnnotation\ng01\tKS\t1\t2\tIPR014030\tPKS\tx\n"
+        )
+        with pytest.raises(ValueError, match="is not the smips.pl header"):
+            read_smips_anchor_domains(tool_dir / "proteins.fasta.tsv.anchor_gene_domains.csv")
+        assert SMIPS_ANCHOR_DOMAINS_HEADER[0] == "# ID"

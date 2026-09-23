@@ -7,7 +7,7 @@ from .antismash import AntiSmashAdapter
 from .base import ToolAdapter
 from .bgc_mac_map import BgcMacMapAdapter
 from .bigscape import BigScapeAdapter
-from .cassis import CassisAdapter, SmipsAdapter
+from .cassis import CassisAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
 from .fbgm import FbgmAdapter
@@ -15,6 +15,7 @@ from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
 from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
+from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
 from .toucan import ToucanAdapter
 
