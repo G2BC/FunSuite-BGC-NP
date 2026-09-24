@@ -6,13 +6,13 @@ AGPL-3.0). The conda package ``egluckthaler::starfish`` 1.1.0 (linux-64, python 
 ``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools``. FunSuite never installs it into
 its own environments; ``workflow/containers/starfish.def`` builds it into an image.
 
-**UNVERIFIED pending a Linux run.** The package is linux-64 only, so no command below has run
-on the development host (macOS/arm64); the unit tests mock ``subprocess.run``. The command
-lines, file names and failure modes come from the upstream source (clone ``37a0544``) and the
-step-by-step tutorial (wiki commit ``1bc06f1``). Open until a Linux run: flag parity between
-that clone and the published 1.1.0 package; whether ``sketch`` accepts the GFF ``annotate``
-writes for a genome without gene models; the version probes (``starfish version``,
-``conda-meta/starfish-*.json``, ``metaeuk version``).
+**Verified in a linux/amd64 container** (Rosetta-emulated on the macOS/arm64 development host;
+no native Linux host yet). The command lines, file names and failure modes come from the
+upstream source (clone ``37a0544``) and the step-by-step tutorial (wiki commit ``1bc06f1``).
+On 2026-09-24 the chain ran with the 1.1.0 package (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools
+2.30.0) on *A. fumigatus* Af293, once with its gene models and once from the FASTA alone
+(``tests/fixtures/starfish``, T31). Every flag was accepted, ``sketch`` accepted annotate's
+``.filt.gff`` and every version probe answered. The unit tests mock ``subprocess.run``.
 
 Scope: one genome (board decision 7, 2026-09-24). FunSuite has no comparison genomes, and
 starfish delimits a *Starship* by finding the same site empty in another genome (``insert``
@@ -799,7 +799,7 @@ def _probe(cmd: Sequence[str], pattern: str | None = None) -> str | None:
 
 
 def starfish_tool_versions() -> dict[str, Any]:
-    """Versions of the programs the chain runs (UNVERIFIED sources until a Linux run).
+    """Versions of the programs the chain runs (probes checked against the 1.1.0 package, T31).
 
     ``starfish_package`` is read from ``conda-meta/starfish-*.json`` of the environment that
     holds ``starfish``; ``starfish`` is what ``starfish version`` prints (``bin/starfish:69``).
@@ -971,7 +971,7 @@ def run_starfish(
                 raise
             raise StarfishPreconditionError(
                 "starfish sketch did not accept the GFF that annotate wrote for this genome, "
-                "which has no gene models (whether it does is unverified upstream behaviour). "
+                "which has no gene models (it did for Af293 with starfish 1.1.0). "
                 "Provide an annotated genome: a GenBank file with CDS features, or a FASTA with "
                 f"a GFF3 of its gene models.\n{exc}"
             ) from exc
