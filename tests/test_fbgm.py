@@ -1,12 +1,32 @@
 """Tests for f-BGM integration."""
 
+import csv
+import hashlib
+import io
+import subprocess
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+import funsuite_bgc_np.fbgm as fbgm_module
+from funsuite_bgc_np.consolidation.parsers.fbgm import (
+    FBGM_CSV_COLUMNS,
+    FBGMParser,
+    latest_fbgm_run_dir,
+)
 from funsuite_bgc_np.fbgm import (
+    FBGM_COMMIT,
+    FBGM_EXTERNAL_FILES,
+    FBGM_MODEL_FILES,
+    FBGMTool,
+    _download_and_extract_figshare_zip,
+    _find_augustus_config_path,
+    _patch_fbgm_compat,
+    _pending_fbgm_patches,
     bootstrap_fbgm,
+    fbgm_asset_problems,
     fbgm_assets_dir,
     find_fbgm_script,
     is_fbgm_complete,
@@ -14,10 +34,84 @@ from funsuite_bgc_np.fbgm import (
     verify_fbgm_dependencies,
 )
 
+#: One row shaped like the real f-BGM 1d5430b output on Af293 chromosome 1 (numpy 2 repr
+#: for the core-enzyme labels, Pfam names in pfam_description).
+ROW = [
+    "BGC_1",
+    "NC_007194.1",
+    "1201",
+    "9800",
+    "3",
+    "['g1', 'g2', 'g3']",
+    "{'g2': [np.str_('PKS')]}",
+    "{'g1': ['MFS_1'], 'g2': ['ketoacyl-synt', 'Ketoacyl-synt_C', 'Acyl_transf_1']}",
+    "0.9412",
+    "0.9987",
+]
+
+UPSTREAM_PRECHECK = (
+    "def checkFASTAFile(file,sequence_type):\n"
+    "    set_alphabet_nucleotide={'A','C','G','T','a','c','g','t','N'}\n"
+    "def checkGenBankFile(file):\n"
+    "    set_alphabet_nucleotide={'A','C','G','T','a','c','g','t','N'}\n"
+)
+UPSTREAM_PFAM = (
+    "        for hits in hmmscan(l_query_record,target,E=e_threshold,cpus=n_thread):\n"
+    + fbgm_module._PYHMMER_OLD
+    + "\n                evalue=hit.evalue\n"
+)
+
 
 def touch_files(folder: Path, *names: str) -> None:
     for name in names:
         (folder / name).touch()
+
+
+def write_run(tool_dir: Path, stamp: str, rows: list[list[str]] | None = None, header=None) -> Path:
+    """A prediction_result/<stamp>/ run; rows=None leaves it without putative_BGC.csv."""
+    run_dir = tool_dir / "prediction_result" / stamp
+    (run_dir / "putative_BGC_detail").mkdir(parents=True, exist_ok=True)
+    if rows is not None:
+        with (run_dir / "putative_BGC.csv").open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(header or FBGM_CSV_COLUMNS)
+            writer.writerows(rows)
+    return run_dir
+
+
+def make_source(source_dir: Path) -> Path:
+    """A pinned-looking f-BGM checkout with upstream text and Figshare files beside it."""
+    (source_dir / "src" / "input_processing").mkdir(parents=True)
+    (source_dir / "f-bgm.py").touch()
+    (source_dir / "src" / "input_processing" / "precheck.py").write_text(UPSTREAM_PRECHECK)
+    (source_dir / "src" / "input_processing" / "generate_pfam_annotation.py").write_text(
+        UPSTREAM_PFAM
+    )
+    model = source_dir / "model" / "f-BGM"
+    model.mkdir(parents=True)
+    touch_files(model, *FBGM_MODEL_FILES)
+    for index in range(16):
+        (model / str(index)).mkdir()
+    external = source_dir / "external_file"
+    external.mkdir()
+    touch_files(external, *FBGM_EXTERNAL_FILES)
+    return source_dir / "f-bgm.py"
+
+
+def fake_fbgm(stdout: str = "", write_csv: bool = True, stamp: str = "1790000000"):
+    """subprocess.run stand-in for f-bgm.py: writes one timestamped run, exits 0."""
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess:
+        out = Path(command[command.index("-p") + 1])
+        write_run(out, stamp, [ROW] if write_csv else None)
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+    return run
+
+
+# ---------------------------------------------------------------------------------------------
+# Locating the script: no runtime clone
+# ---------------------------------------------------------------------------------------------
 
 
 def test_fbgm_assets_dir_environment_override(
@@ -43,15 +137,44 @@ def test_find_fbgm_script_environment_override(
     assert find_fbgm_script() == script.resolve()
 
 
-def test_is_fbgm_complete(tmp_path: Path) -> None:
-    assert not is_fbgm_complete(tmp_path)
+def test_find_fbgm_script_never_clones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FUNSUITE_FBGM_DIR", str(tmp_path / "empty"))
+    monkeypatch.delenv("FBGM_SCRIPT", raising=False)
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run") as run,
+        pytest.raises(RuntimeError, match="funsuite setup"),
+    ):
+        find_fbgm_script()
+    run.assert_not_called()
+    assert not (tmp_path / "empty" / "source").exists()
 
-    pred_dir = tmp_path / "prediction_result" / "12345"
-    pred_dir.mkdir(parents=True)
-    assert not is_fbgm_complete(tmp_path)
 
-    (pred_dir / "putative_BGC.csv").touch()
+def test_find_fbgm_script_rejects_missing_explicit_path(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="does not exist"):
+        find_fbgm_script(tmp_path / "nowhere" / "f-bgm.py")
+
+
+# ---------------------------------------------------------------------------------------------
+# Newest-run semantics
+# ---------------------------------------------------------------------------------------------
+
+
+def test_is_fbgm_complete_reads_only_the_newest_run(tmp_path: Path) -> None:
+    assert not is_fbgm_complete(tmp_path)
+    write_run(tmp_path, "1700000000", [ROW])
     assert is_fbgm_complete(tmp_path)
+    # A newer run that failed (upstream exits 0) must not be masked by the older CSV.
+    write_run(tmp_path, "1800000000", None)
+    assert not is_fbgm_complete(tmp_path)
+    # Numeric, not lexicographic, order; non-numeric entries are not runs.
+    write_run(tmp_path, "999999999", [ROW])
+    (tmp_path / "prediction_result" / "notes").mkdir()
+    assert latest_fbgm_run_dir(tmp_path).name == "1800000000"
+
+
+# ---------------------------------------------------------------------------------------------
+# run_fbgm
+# ---------------------------------------------------------------------------------------------
 
 
 def test_run_fbgm_constructs_genbank_command(tmp_path: Path) -> None:
@@ -60,24 +183,17 @@ def test_run_fbgm_constructs_genbank_command(tmp_path: Path) -> None:
     script.touch()
     output_dir = tmp_path / "results"
 
-    def mock_run(command: list[str], **_: object) -> None:
-        p_idx = command.index("-p")
-        out = Path(command[p_idx + 1])
-        csv_dir = out / "prediction_result" / "task1"
-        csv_dir.mkdir(parents=True, exist_ok=True)
-        (csv_dir / "putative_BGC.csv").touch()
-
-    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_run) as run:
-        result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
+    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm()) as run:
+        result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script, threads=6)
 
     assert result == (output_dir / tmp_path.name / "fbgm").resolve()
     cmd = run.call_args.args[0]
     assert cmd[1] == str(script.resolve())
-    assert "-s" in cmd
-    assert str((tmp_path / "sample.gbff").resolve()) in cmd
+    assert cmd[cmd.index("-s") + 1] == str((tmp_path / "sample.gbff").resolve())
     assert "-a" not in cmd
-    assert "--pred_score_top_ratio" in cmd
-    assert "0.01" in cmd
+    assert cmd[cmd.index("--pred_score_top_ratio") + 1] == "0.01"
+    assert cmd[cmd.index("--n_thread_hmmer") + 1] == "6"
+    assert cmd[cmd.index("--n_thread_augustus") + 1] == "6"
 
 
 def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
@@ -86,14 +202,7 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
     script.touch()
     output_dir = tmp_path / "results"
 
-    def mock_run(command: list[str], **_: object) -> None:
-        p_idx = command.index("-p")
-        out = Path(command[p_idx + 1])
-        csv_dir = out / "prediction_result" / "task1"
-        csv_dir.mkdir(parents=True, exist_ok=True)
-        (csv_dir / "putative_BGC.csv").touch()
-
-    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_run) as run:
+    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm()) as run:
         result = run_fbgm(
             tmp_path,
             output_dir=output_dir,
@@ -104,23 +213,92 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
 
     assert result == (output_dir / tmp_path.name / "fbgm").resolve()
     cmd = run.call_args.args[0]
-    assert "-s" in cmd
-    assert str((tmp_path / "sample.fna").resolve()) in cmd
-    assert "-a" in cmd
-    assert str((tmp_path / "sample.gff3").resolve()) in cmd
-    assert "--pred_score_threshold" in cmd
-    assert "0.85" in cmd
-    assert "--n_submodel" in cmd
-    assert "8" in cmd
+    assert cmd[cmd.index("-s") + 1] == str((tmp_path / "sample.fna").resolve())
+    assert cmd[cmd.index("-a") + 1] == str((tmp_path / "sample.gff3").resolve())
+    assert cmd[cmd.index("--pred_score_threshold") + 1] == "0.85"
+    assert "--pred_score_top_ratio" not in cmd
+    assert cmd[cmd.index("--n_submodel") + 1] == "8"
+    assert cmd[cmd.index("--n_thread_hmmer") + 1] == "1"
+
+
+def test_run_fbgm_rejects_suffix_upstream_refuses(tmp_path: Path) -> None:
+    # resolve_genome_inputs accepts .genbank; f-bgm.py only gbk/gb/gbff (src/static.py).
+    touch_files(tmp_path, "sample.genbank")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run") as run,
+        pytest.raises(ValueError, match="does not accept sample.genbank"),
+    ):
+        run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=script)
+    run.assert_not_called()
+
+
+def test_run_fbgm_writes_manifest_and_links_newest_run(tmp_path: Path) -> None:
+    touch_files(tmp_path, "sample.gbk")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    output_dir = tmp_path / "results"
+    sample_out = (output_dir / tmp_path.name / "fbgm").resolve()
+    # An older, failed run is left behind by upstream; the new run is newer.
+    write_run(sample_out, "1700000000", None)
+
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm(stamp="1790000000")),
+        patch("funsuite_bgc_np.fbgm.fbgm_source_commit", return_value=FBGM_COMMIT),
+    ):
+        run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script, threads=3)
+
+    import json
+
+    manifest = json.loads((sample_out / "fbgm_manifest.json").read_text())
+    assert manifest["tool"] == "f-bgm"
+    assert manifest["source_commit"] == FBGM_COMMIT
+    assert manifest["run_dir"] == "prediction_result/1790000000"
+    assert manifest["parameters"]["n_thread_hmmer"] == 3
+    assert manifest["putative_bgc_count"] == 1
+    assert manifest["figshare_md5"]["model.zip"] == "845fc143111f71503a3e7e3f8e2cc499"
+    top = sample_out / "putative_BGC.csv"
+    assert top.resolve() == (sample_out / "prediction_result" / "1790000000" / "putative_BGC.csv")
+
+
+def test_run_fbgm_fails_when_upstream_swallowed_an_exception(tmp_path: Path) -> None:
+    touch_files(tmp_path, "sample.gbk")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    output_dir = tmp_path / "results"
+    sample_out = (output_dir / tmp_path.name / "fbgm").resolve()
+    write_run(sample_out, "1700000000", [ROW])  # stale success: must not be reused
+    (sample_out / "prediction_result" / "1700000000" / "putative_BGC.csv").rename(
+        sample_out / "old.csv"
+    )
+
+    fake = fake_fbgm(stdout="Exception: No BGC identified.\n", write_csv=False)
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake),
+        pytest.raises(RuntimeError, match="No BGC identified"),
+    ):
+        run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
+
+
+def test_run_fbgm_fails_on_exception_even_with_a_csv(tmp_path: Path) -> None:
+    # genPredictionDetail runs after the CSV is written; its failure is still a failure.
+    touch_files(tmp_path, "sample.gbk")
+    script = tmp_path / "f-bgm.py"
+    script.touch()
+    fake = fake_fbgm(stdout="Exception: [Errno 2] No such file or directory\n")
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake),
+        pytest.raises(RuntimeError, match="Errno 2"),
+    ):
+        run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=script)
 
 
 def test_run_fbgm_reuses_complete_results(tmp_path: Path) -> None:
     touch_files(tmp_path, "sample.gbff")
     output_dir = tmp_path / "results"
     sample_out = output_dir / tmp_path.name / "fbgm"
-    csv_dir = sample_out / "prediction_result" / "task1"
-    csv_dir.mkdir(parents=True)
-    (csv_dir / "putative_BGC.csv").touch()
+    write_run(sample_out, "1700000000", [ROW])
 
     with patch("funsuite_bgc_np.fbgm.subprocess.run") as run:
         result = run_fbgm(
@@ -131,6 +309,19 @@ def test_run_fbgm_reuses_complete_results(tmp_path: Path) -> None:
     run.assert_not_called()
 
 
+def test_fbgm_tool_passes_cpus_as_threads(tmp_path: Path) -> None:
+    with patch("funsuite_bgc_np.fbgm.run_fbgm") as run:
+        FBGMTool().run(tmp_path, output_dir=tmp_path, cpus=12, n_submodel=4)
+    assert run.call_args.kwargs["threads"] == 12
+    assert run.call_args.kwargs["n_submodel"] == 4
+    assert "cpus" not in run.call_args.kwargs
+
+
+# ---------------------------------------------------------------------------------------------
+# Pre-flight
+# ---------------------------------------------------------------------------------------------
+
+
 def test_verify_fbgm_dependencies_reports_missing() -> None:
     with (
         patch("importlib.util.find_spec", return_value=None),
@@ -139,20 +330,232 @@ def test_verify_fbgm_dependencies_reports_missing() -> None:
         verify_fbgm_dependencies()
 
 
-def test_bootstrap_fbgm_clones_source(tmp_path: Path) -> None:
-    source_dir = tmp_path / "source"
+def test_asset_problems_ready_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = make_source(tmp_path / "source")
+    _patch_fbgm_compat(script.parent)
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: FBGM_COMMIT)
+    monkeypatch.setattr(fbgm_module, "_find_augustus_config_path", lambda: "/aug/config")
+    assert fbgm_asset_problems(script) == {
+        "source": [],
+        "model": [],
+        "external_file": [],
+        "augustus_config": [],
+    }
 
-    def mock_clone(command: list[str], **_: object) -> None:
-        dest = Path(command[-1])
-        dest.mkdir(parents=True, exist_ok=True)
-        (dest / "f-bgm.py").touch()
 
-    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_clone) as run:
-        script, model_dir, ext_dir = bootstrap_fbgm(
-            assets_dir=tmp_path, download_models=False
-        )
+def test_asset_problems_report_commit_edits_and_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = make_source(tmp_path / "source")
+    (script.parent / "model" / "f-BGM" / "esm.pkl").unlink()
+    (script.parent / "external_file" / "Pfam-A.hmm.h3m").unlink()
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: "0" * 40)
+    monkeypatch.setattr(fbgm_module, "_find_augustus_config_path", lambda: None)
+    problems = fbgm_asset_problems(script)
+    assert "not the pinned" in problems["source"][0]
+    assert "compatibility edits are not applied" in problems["source"][1]
+    assert "esm.pkl" in problems["model"][0]
+    assert "Pfam-A.hmm.h3m" in problems["external_file"][0]
+    assert "AUGUSTUS" in problems["augustus_config"][0]
 
-    assert script == source_dir / "f-bgm.py"
+
+def test_prepare_fbgm_fails_before_any_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fbgm_module, "verify_fbgm_dependencies", lambda: None)
+    monkeypatch.setenv("FUNSUITE_FBGM_DIR", str(tmp_path))
+    monkeypatch.delenv("FBGM_SCRIPT", raising=False)
+    with pytest.raises(RuntimeError, match="f-BGM is not ready"):
+        fbgm_module.prepare_fbgm()
+
+
+def test_augustus_config_has_no_fallback_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FUNSUITE_FBGM_DIR", str(tmp_path / "assets"))
+    monkeypatch.setattr(fbgm_module.sys, "prefix", str(tmp_path / "prefix"))
+    monkeypatch.delenv("AUGUSTUS_CONFIG_PATH", raising=False)
+    assert _find_augustus_config_path() is None
+    assert not (tmp_path / "assets").exists()
+
+    monkeypatch.setenv("AUGUSTUS_CONFIG_PATH", str(tmp_path / "not-a-config"))
+    assert _find_augustus_config_path() is None
+
+    config = tmp_path / "prefix" / "config"
+    (config / "species").mkdir(parents=True)
+    monkeypatch.delenv("AUGUSTUS_CONFIG_PATH")
+    assert _find_augustus_config_path() == str(config)
+
+
+# ---------------------------------------------------------------------------------------------
+# Installation: pinned clone, compatibility edits, md5-verified Figshare files
+# ---------------------------------------------------------------------------------------------
+
+
+def test_patch_fbgm_compat_applies_both_edits(tmp_path: Path) -> None:
+    script = make_source(tmp_path / "source")
+    assert len(_pending_fbgm_patches(script.parent)) == 2
+    _patch_fbgm_compat(script.parent)
+    assert _pending_fbgm_patches(script.parent) == []
+    precheck = (script.parent / "src" / "input_processing" / "precheck.py").read_text()
+    assert precheck.count("'R','Y','S','W'") == 2
+    _patch_fbgm_compat(script.parent)  # idempotent
+    assert _pending_fbgm_patches(script.parent) == []
+
+
+def test_patch_fbgm_compat_refuses_changed_upstream_text(tmp_path: Path) -> None:
+    script = make_source(tmp_path / "source")
+    (script.parent / "src" / "input_processing" / "precheck.py").write_text("rewritten\n")
+    with pytest.raises(RuntimeError, match="no longer applies"):
+        _patch_fbgm_compat(script.parent)
+
+
+def test_bootstrap_fbgm_clones_and_pins_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commits = iter([None, FBGM_COMMIT])
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: next(commits))
+    calls: list[list[str]] = []
+
+    def mock_git(command: list[str], **_: object) -> None:
+        calls.append(command)
+        if command[1] == "clone":
+            make_source(Path(command[-1]))
+
+    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=mock_git):
+        script, model_dir, ext_dir = bootstrap_fbgm(assets_dir=tmp_path, download_models=False)
+
+    assert script == tmp_path / "source" / "f-bgm.py"
     assert model_dir == tmp_path / "model"
     assert ext_dir == tmp_path / "external_file"
-    run.assert_called_once()
+    assert calls[0][:2] == ["git", "clone"]
+    assert calls[-1][-3:] == ["--quiet", "--detach", FBGM_COMMIT]
+    assert _pending_fbgm_patches(tmp_path / "source") == []
+
+
+def test_bootstrap_fbgm_refuses_unpinned_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_source(tmp_path / "source")
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: "f" * 40)
+    with (
+        patch("funsuite_bgc_np.fbgm.subprocess.run"),
+        pytest.raises(RuntimeError, match="not the pinned"),
+    ):
+        bootstrap_fbgm(assets_dir=tmp_path, download_models=False)
+
+
+def _zip_bytes() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("external_file/Pfam-A.hmm.dat", "# STOCKHOLM 1.0\n")
+    return buffer.getvalue()
+
+
+def test_figshare_download_verifies_md5(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = _zip_bytes()
+    target = tmp_path / "external_file"
+    monkeypatch.setattr(
+        fbgm_module,
+        "FBGM_FIGSHARE_FILES",
+        {"external_file.zip": ("https://example.invalid/1", hashlib.md5(payload).hexdigest())},
+    )
+    with patch("funsuite_bgc_np.fbgm.urllib.request.urlopen", return_value=io.BytesIO(payload)):
+        _download_and_extract_figshare_zip("external_file.zip", target)
+    assert (target / "Pfam-A.hmm.dat").is_file()  # nested root folder flattened
+    assert not (tmp_path / "external_file.zip.part").exists()
+
+
+def test_figshare_download_rejects_md5_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "external_file"
+    monkeypatch.setattr(
+        fbgm_module,
+        "FBGM_FIGSHARE_FILES",
+        {"external_file.zip": ("https://example.invalid/1", "7537632b8fa5d3a6cdee9b37552200e0")},
+    )
+    with (
+        patch("funsuite_bgc_np.fbgm.urllib.request.urlopen", return_value=io.BytesIO(_zip_bytes())),
+        pytest.raises(RuntimeError, match="expected 7537632b8fa5d3a6cdee9b37552200e0"),
+    ):
+        _download_and_extract_figshare_zip("external_file.zip", target)
+    assert not target.exists()
+    assert not (tmp_path / "external_file.zip.part").exists()
+
+
+def test_figshare_md5s_match_the_published_record() -> None:
+    # Values published by https://api.figshare.com/v2/articles/29396423 (v1).
+    assert fbgm_module.FBGM_FIGSHARE_FILES["model.zip"][1] == "845fc143111f71503a3e7e3f8e2cc499"
+    assert (
+        fbgm_module.FBGM_FIGSHARE_FILES["external_file.zip"][1]
+        == "7537632b8fa5d3a6cdee9b37552200e0"
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# Parser
+# ---------------------------------------------------------------------------------------------
+
+
+def test_parser_reads_newest_run_with_upstream_method(tmp_path: Path) -> None:
+    write_run(tmp_path, "1700000000", [["BGC_9", "old", "1", "2", "1", "['x']", "{}", "{}", "0.5", "0.5"]])
+    write_run(tmp_path, "1790000000", [ROW])
+    (tmp_path / "fbgm_manifest.json").write_text(f'{{"source_commit": "{FBGM_COMMIT}"}}')
+
+    parser = FBGMParser()
+    assert parser.can_parse(tmp_path)
+    [bgc] = parser.parse(tmp_path, "sample")
+
+    assert bgc.original_id == "BGC_1"
+    assert (bgc.start, bgc.end) == (1201, 9800)
+    assert bgc.method == "upstream:f-bgm@1d5430b"
+    assert bgc.score == 0.9412
+    assert bgc.metadata["confidence_score_max"] == 0.9987
+    assert bgc.metadata["run_dir"] == "prediction_result/1790000000"
+    assert bgc.core_genes == ["g2"]
+    assert bgc.raw_class == "PKS"
+    assert bgc.all_genes == ["g1", "g2", "g3"]
+    assert [(d["locus_tag"], d["domain"]) for d in bgc.domains] == [
+        ("g1", "MFS_1"),
+        ("g2", "ketoacyl-synt"),
+        ("g2", "Ketoacyl-synt_C"),
+        ("g2", "Acyl_transf_1"),
+    ]
+
+
+def test_parser_without_manifest_labels_unknown_commit(tmp_path: Path) -> None:
+    write_run(tmp_path, "1790000000", [ROW])
+    [bgc] = FBGMParser().parse(tmp_path, "sample")
+    assert bgc.method == "upstream:f-bgm@unknown"
+
+
+def test_parser_fails_on_unexpected_header(tmp_path: Path) -> None:
+    header = ["BGC_id", "contig", "start", "end", "classes", "confidence_score"]
+    write_run(tmp_path, "1790000000", [ROW[:6]], header=header)
+    with pytest.raises(ValueError, match="unexpected f-BGM header"):
+        FBGMParser().parse(tmp_path, "sample")
+
+
+def test_parser_does_not_fall_back_to_an_older_run(tmp_path: Path) -> None:
+    write_run(tmp_path, "1700000000", [ROW])
+    write_run(tmp_path, "1790000000", None)
+    with pytest.raises(FileNotFoundError, match="newest f-BGM run"):
+        FBGMParser().parse(tmp_path, "sample")
+
+
+def test_parser_fails_on_malformed_cell(tmp_path: Path) -> None:
+    write_run(tmp_path, "1790000000", [ROW[:5] + ["[g1, g2"] + ROW[6:]])
+    with pytest.raises(ValueError, match="Python literal"):
+        FBGMParser().parse(tmp_path, "sample")
+
+
+def test_parser_fails_on_cell_of_the_wrong_type(tmp_path: Path) -> None:
+    write_run(tmp_path, "1790000000", [ROW[:5] + ["{'g1': 1}"] + ROW[6:]])
+    with pytest.raises(TypeError, match="expected a list"):
+        FBGMParser().parse(tmp_path, "sample")
+
+
+def test_parser_ignores_loose_top_level_csv(tmp_path: Path) -> None:
+    (tmp_path / "putative_BGC.csv").write_text("BGC_id,contig\n")
+    parser = FBGMParser()
+    assert not parser.can_parse(tmp_path)
+    assert parser.parse(tmp_path, "sample") == []

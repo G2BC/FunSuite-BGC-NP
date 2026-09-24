@@ -153,13 +153,17 @@ class TestParserResilience:
         assert parser.parse(corrupted_dir, "sample1") == []
 
     def test_fbgm_valid_mock(self, tmp_path: Path):
+        # Upstream layout: f-bgm.py writes prediction_result/<unix time>/putative_BGC.csv.
         tool_dir = tmp_path / "fbgm_valid"
-        tool_dir.mkdir()
+        run_dir = tool_dir / "prediction_result" / "1790000000"
+        run_dir.mkdir(parents=True)
         csv_content = (
-            "BGC_id,contig,start,end,classes,putative_core_enzyme,pep_id,confidence_score\n"
-            "BGC_01,scaffold_1,5000,18000,PKS,\"{'GENE_03': ['PKS']}\",\"['GENE_03', 'GENE_04']\",0.94\n"
+            "BGC_id,contig,start,end,#pep,pep_id,putative_core_enzyme,pfam_description,"
+            "confidence_score (mean),confidence_score (max)\n"
+            "BGC_01,scaffold_1,5000,18000,2,\"['GENE_03', 'GENE_04']\",\"{'GENE_03': ['PKS']}\","
+            "\"{'GENE_03': ['Beta-ketoacyl synthase, N-terminal domain']}\",0.94,0.99\n"
         )
-        (tool_dir / "putative_BGC.csv").write_text(csv_content, encoding="utf-8")
+        (run_dir / "putative_BGC.csv").write_text(csv_content, encoding="utf-8")
 
         parser = FBGMParser()
         assert parser.can_parse(tool_dir) is True

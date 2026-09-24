@@ -9,7 +9,10 @@ from .base import ToolAdapter
 
 
 class FbgmAdapter(ToolAdapter):
-    """Adapter wrapping f-BGM CLI invocation."""
+    """Adapter wrapping f-BGM CLI invocation.
+
+    The rule's ``threads`` become ``--cpus``, which f-BGM uses for HMMER and AUGUSTUS.
+    """
 
     name: str = "fbgm"
 
@@ -36,6 +39,8 @@ class FbgmAdapter(ToolAdapter):
             str(top_ratio),
             "--n-submodel",
             str(n_submodel),
+            "--cpus",
+            str(threads),
         ]
 
         if script_path:
