@@ -1,10 +1,11 @@
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.mining import (
+    AntiSMASHTool,
     GenomeInputs,
     check_antismash_databases,
     discover_bgcs,
@@ -567,3 +568,58 @@ def test_discover_bgcs_filters_non_mining_tools(tmp_path: Path) -> None:
         registry._tools.pop("mockmining", None)
 
 
+
+
+def _fake_antismash_run(self, genome, output_dir, **kwargs):
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def test_discover_bgcs_raises_when_consolidation_fails(tmp_path: Path) -> None:
+    """A consolidation error (here BiG-SCAPE) fails the run instead of ending as a warning."""
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+    reporter = MagicMock()
+
+    with (
+        patch.object(AntiSMASHTool, "run", _fake_antismash_run),
+        patch(
+            "funsuite_bgc_np.consolidation.consolidate_sample",
+            side_effect=RuntimeError("BiG-SCAPE exited with status 1"),
+        ),
+        pytest.raises(RuntimeError, match="sample sample_01: BiG-SCAPE exited with status 1"),
+    ):
+        discover_bgcs(
+            [sample_dir], output_dir=tmp_path / "results", tools=["antismash"], reporter=reporter
+        )
+
+    reporter.warn.assert_called_once()
+    assert "sample_01" in reporter.warn.call_args.args[0]
+
+
+def test_discover_bgcs_consolidates_every_genome_before_raising(tmp_path: Path) -> None:
+    """Every genome is still consolidated; the error then names all failed samples."""
+    genomes = []
+    for name in ("sample_a", "sample_b"):
+        genome_dir = tmp_path / name
+        genome_dir.mkdir()
+        touch_files(genome_dir, "genome.gbff")
+        genomes.append(genome_dir)
+
+    def fail(sample_dir, **kwargs):
+        raise ValueError(f"unparseable output in {Path(sample_dir).name}")
+
+    with (
+        patch.object(AntiSMASHTool, "run", _fake_antismash_run),
+        patch("funsuite_bgc_np.consolidation.consolidate_sample", side_effect=fail) as consolidate,
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        discover_bgcs(genomes, output_dir=tmp_path / "results", tools=["antismash"])
+
+    assert consolidate.call_count == 2
+    message = str(excinfo.value)
+    assert "sample sample_a: unparseable output in sample_a" in message
+    assert "sample sample_b: unparseable output in sample_b" in message
+    assert isinstance(excinfo.value.__cause__, ValueError)

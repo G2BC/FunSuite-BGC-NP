@@ -18,7 +18,6 @@ try:
 except Exception:
     pass
 
-from ..base import extract_sample_name
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
 from ..setup_tools import ensure_tool_ready, required_tools_for_step
@@ -353,6 +352,15 @@ def _preflight(
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
 
 
+def _file_signature(path: Path) -> tuple[int, int, int] | None:
+    """``(inode, size, mtime_ns)`` of ``path``, or ``None`` when it does not exist."""
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return None
+    return (st.st_ino, st.st_size, st.st_mtime_ns)
+
+
 def run_pipeline_worker(
     job_id: str,
     sample_name: str,
@@ -368,7 +376,8 @@ def run_pipeline_worker(
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread."""
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
-    sample_out_dir = out_root / sample_name
+    # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
+    sample_out_dir = out_root if out_root.name == sample_name else out_root / sample_name
 
     # Guarantee headless non-GUI backend in worker thread
     os.environ["MPLBACKEND"] = "Agg"
@@ -411,7 +420,12 @@ def run_pipeline_worker(
         for t_id in mining_tools_list:
             job_manager.update_tool_status(job_id, t_id, "running")
 
-        # Execute Step 1 discovery & consolidation
+        # Only the dataset this job's consolidation writes is accepted: snapshot any older
+        # one so an unchanged file left by a previous run is refused after Step 1.
+        consolidated_json = sample_out_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        stale_signature = _file_signature(consolidated_json)
+
+        # Execute Step 1 discovery & consolidation; a consolidation failure raises here.
         discover_bgcs(
             [str(input_p)],
             output_dir=out_root,
@@ -430,30 +444,12 @@ def run_pipeline_worker(
             job_manager.append_log(job_id, "Pipeline aborted after Step 1.")
             return
 
-        consolidated_json = sample_out_dir / "consolidated" / "fungi_bgc_consolidated.json"
-        if not consolidated_json.is_file():
-            candidates = [
-                sample_out_dir / "fungi_bgc_consolidated.json",
-                out_root / extract_sample_name(input_p) / "consolidated" / "fungi_bgc_consolidated.json",
-                out_root / extract_sample_name(input_p) / "fungi_bgc_consolidated.json",
-                out_root / f"{sample_name}_sequence" / "consolidated" / "fungi_bgc_consolidated.json",
-            ]
-            for fc in candidates:
-                if fc.is_file():
-                    consolidated_json = fc
-                    sample_out_dir = fc.parent.parent if fc.parent.name == "consolidated" else fc.parent
-                    break
-            else:
-                fresh_matches = list(out_root.glob("*/consolidated/fungi_bgc_consolidated.json"))
-                if fresh_matches:
-                    fresh_matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-                    consolidated_json = fresh_matches[0]
-                    sample_out_dir = consolidated_json.parent.parent
-                else:
-                    raise FileNotFoundError(f"Consolidated dataset not produced at {consolidated_json}")
-
-        if job and sample_out_dir.name != job.sample_name:
-            job.sample_name = sample_out_dir.name
+        new_signature = _file_signature(consolidated_json)
+        if new_signature is None or new_signature == stale_signature:
+            raise RuntimeError(
+                f"Step 1 consolidation did not write {consolidated_json} for this job; "
+                "an older or another sample's dataset is never used in its place."
+            )
 
         # Mark Step 1 tools as completed or bypassed
         for t in ["antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc"]:
