@@ -1,0 +1,138 @@
+{
+  "tool": "starfish",
+  "method": "upstream:starfish@1.1.0",
+  "citation": "Gluck-Thaler E, Vogan AA (2024) Systematic identification of cargo-mobilizing genetic elements reveals new dimensions of eukaryotic diversity. Nucleic Acids Research 52(10):5496-5513. doi:10.1093/nar/gkae327",
+  "scope": "single-genome",
+  "element_finder": "not run: starfish delimits elements from empty insertion sites in other genomes; FunSuite has one genome",
+  "sample": "GCF_000002655.1",
+  "genome_id": "GCF0000026551",
+  "separator": "_",
+  "input": {
+    "genbank": null,
+    "fasta": "/work/fastaonly/GCF_000002655.1/GCF_000002655.1_ASM265v1_genomic.fna",
+    "gff": null,
+    "ignored": []
+  },
+  "annotation": {
+    "gene_models": false,
+    "contigs": 8,
+    "genes": 0,
+    "notes": [
+      "assembly: GCF_000002655.1_ASM265v1_genomic.fna; no gene-model file",
+      "no gene models: annotate runs without -g and consolidate is skipped"
+    ]
+  },
+  "files": {
+    "assembly": "input/GCF0000026551.fasta",
+    "gff": null,
+    "ome2assembly": "input/ome2assembly.txt",
+    "ome2gff": null,
+    "sketch_gff_table": "input/ome2filtGFF.txt",
+    "contig_map": "input/contig_map.tsv",
+    "gene_map": "input/gene_map.tsv"
+  },
+  "parameters": {
+    "sketch_merge_bp": 10000
+  },
+  "threads": 8,
+  "db_dir": "/repo/src/funsuite_bgc_np/data/starfish",
+  "tool_version": {
+    "starfish_package": "1.1.0",
+    "starfish": "1.1.0",
+    "metaeuk": "6.a5d39d9",
+    "hmmer": "3.3.2",
+    "bedtools": "2.30.0",
+    "executables": {
+      "starfish": "/opt/conda/envs/starfish/bin/starfish",
+      "metaeuk": "/opt/conda/envs/starfish/bin/metaeuk",
+      "hmmsearch": "/opt/conda/envs/starfish/bin/hmmsearch",
+      "bedtools": "/opt/conda/envs/starfish/bin/bedtools"
+    }
+  },
+  "commands": [
+    {
+      "step": "annotate",
+      "argv": [
+        "starfish",
+        "annotate",
+        "-T",
+        "8",
+        "-x",
+        "GCF0000026551_tyr",
+        "-a",
+        "input/ome2assembly.txt",
+        "-p",
+        "/repo/src/funsuite_bgc_np/data/starfish/YRsuperfams.p1-512.hmm",
+        "-P",
+        "/repo/src/funsuite_bgc_np/data/starfish/YRsuperfamRefs.faa",
+        "-i",
+        "tyr",
+        "-o",
+        "geneFinder/"
+      ],
+      "returncode": 0,
+      "started": "2026-09-24T13:10:39.745452+00:00",
+      "finished": "2026-09-24T13:11:15.415765+00:00"
+    },
+    {
+      "step": "sketch",
+      "argv": [
+        "starfish",
+        "sketch",
+        "-m",
+        "10000",
+        "-q",
+        "geneFinder/GCF0000026551_tyr.filt.ids",
+        "-g",
+        "input/ome2filtGFF.txt",
+        "-i",
+        "s",
+        "-x",
+        "GCF0000026551",
+        "-o",
+        "geneFinder/"
+      ],
+      "returncode": 0,
+      "started": "2026-09-24T13:11:15.417385+00:00",
+      "finished": "2026-09-24T13:11:15.583817+00:00"
+    },
+    {
+      "step": "hmmsearch",
+      "argv": [
+        "hmmsearch",
+        "--noali",
+        "--notextw",
+        "-E",
+        "0.001",
+        "--max",
+        "--cpu",
+        "8",
+        "--tblout",
+        "geneFinder/GCF0000026551_tyr_vs_YRsuperfams.out",
+        "/repo/src/funsuite_bgc_np/data/starfish/YRsuperfams.p1-512.hmm",
+        "geneFinder/GCF0000026551_tyr.filt.fas"
+      ],
+      "returncode": 0,
+      "started": "2026-09-24T13:11:15.584496+00:00",
+      "finished": "2026-09-24T13:11:16.299134+00:00"
+    }
+  ],
+  "skipped": [
+    {
+      "step": "consolidate",
+      "reason": "the genome has no gene models"
+    }
+  ],
+  "outputs": {
+    "annotate_set": "filt",
+    "gff": "geneFinder/GCF0000026551_tyr.filt.gff",
+    "fas": "geneFinder/GCF0000026551_tyr.filt.fas",
+    "ids": "geneFinder/GCF0000026551_tyr.filt.ids",
+    "consolidated_gff": null,
+    "sketch_bed": "geneFinder/GCF0000026551.bed",
+    "sketch_mat": "geneFinder/GCF0000026551.mat",
+    "family_tblout": "geneFinder/GCF0000026551_tyr_vs_YRsuperfams.out"
+  },
+  "candidate_captains": 15,
+  "log": "/work/fastaonly_run/logs/run-20260924T131039Z-988/step_01_bgc_mining/tool_01_starfish_gcf_000002655_1.log"
+}
