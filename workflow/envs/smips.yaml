@@ -8,17 +8,22 @@
 # installs it from CPAN, version-pinned, when the environment is created and never at run
 # time. The pre-flight (`funsuite setup --check-only`, every command) verifies afterwards
 # that every module loads and that `perl -c smips.pl` compiles.
-# InterProScan is deliberately NOT here: it is distributed for linux-64 only, with a
-# database of its own that is downloaded during installation (see
-# workflow/containers/interproscan.def and the README); the wrapper finds `interproscan.sh`
-# on PATH, in FUNSUITE_INTERPROSCAN_DIR or at `smips.interproscan`, or reads a TSV computed
-# elsewhere (`smips.interproscan_tsv`).
+# InterProScan itself is NOT a package here: it ships for linux-64 only, as the EBI tarball
+# with its data, which `funsuite setup` installs into third_party/interproscan-5.78-109.0/
+# (T34); the wrapper finds `interproscan.sh` at `smips.interproscan`, in
+# FUNSUITE_INTERPROSCAN_DIR, in that install or on PATH, or reads a TSV computed elsewhere
+# (`smips.interproscan_tsv`). The Java it runs on IS here: interproscan.sh starts the `java`
+# on PATH (`type -p java`) and exits below major version 11 ("Java version 11 is required to
+# run InterProScan"; InstallationRequirements: Java JDK/JRE 11), so openjdk is pinned to 11.
+# InterProScan's other requirements, Perl 5 and Python >= 3.8, are the perl and python below.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 # Solved for linux-64 in a dry run on 2026-09-23 (perl 5.22.0.1, perl-bioperl-core 1.6.924,
 # perl-text-csv 1.33, perl-file-which 1.20, perl-ipc-system-simple 1.25,
-# perl-sort-naturally 1.03, perl-app-cpanminus 1.7043, python 3.11, biopython 1.81).
+# perl-sort-naturally 1.03, perl-app-cpanminus 1.7043, python 3.11, biopython 1.81) and
+# re-solved with openjdk on 2026-09-24 (openjdk 11.0.23 from conda-forge; every other
+# version above unchanged; 234 packages).
 name: funsuite-smips
 channels:
   - conda-forge
@@ -35,6 +40,7 @@ dependencies:
   - perl-text-csv
   - perl-app-cpanminus
   - make
+  - openjdk=11
   - pip
   - pip:
       - "-e ../.."

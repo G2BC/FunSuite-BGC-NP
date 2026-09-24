@@ -168,12 +168,15 @@ cassis:
   time_min: 120
 
 smips:
-  # interproscan.sh, or its directory, when InterProScan is neither on PATH nor in
-  # FUNSUITE_INTERPROSCAN_DIR (installed during installation; linux-64 only, see README).
+  # interproscan.sh, or its directory, of another InterProScan 5.78-109.0 install. Leave
+  # empty to use FUNSUITE_INTERPROSCAN_DIR, else the install `funsuite setup` makes in
+  # third_party/interproscan-5.78-109.0/ (linux-64 only, about 7.0 GB), else PATH. The
+  # Snakemake pre-flight (onstart) exports it as FUNSUITE_INTERPROSCAN_DIR.
   interproscan: ""
   # An InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags of
   # the annotation, e.g. from proteins.fasta of a previous run): the InterProScan step is
-  # skipped and smips.pl runs on that file. Leave empty to run InterProScan.
+  # skipped and smips.pl runs on that file, so InterProScan, its data and Java are not
+  # required (also at onstart); the only route on macOS. Leave empty to run InterProScan.
   interproscan_tsv: ""
   # InterProScan member databases (-appl). Default: the set smips.pl uses (its line 305 names
   # them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan 5.19-5.33; these are

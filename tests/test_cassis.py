@@ -11,12 +11,17 @@ inputs and one the real ``smips.pl`` on the fixture TSV (byte-for-byte against
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import stat
 import subprocess
+import tarfile
+import urllib.request
+import zipfile
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
@@ -32,7 +37,12 @@ from funsuite_bgc_np.cassis import (
     ANNOTATION_FILE_NAME,
     CASSIS_PERL_MODULES,
     GENOME_FILE_NAME,
+    INTERPROSCAN_APPLICATION_DATA,
     INTERPROSCAN_APPLICATIONS,
+    INTERPROSCAN_TARBALL,
+    INTERPROSCAN_TARBALL_MD5,
+    INTERPROSCAN_URL,
+    INTERPROSCAN_VERSION,
     SMIPS_ANCHORS_FILE_SUFFIX,
     SMIPS_INTERPROSCAN_TSV,
     SMIPS_PERL_MODULES,
@@ -42,6 +52,7 @@ from funsuite_bgc_np.cassis import (
     SmipsProtein,
     SMIPSTool,
     bootstrap_cassis,
+    bootstrap_interproscan,
     build_cassis_command,
     build_interproscan_command,
     build_smips_command,
@@ -49,6 +60,7 @@ from funsuite_bgc_np.cassis import (
     cassis_manifest_path,
     check_cassis_assets,
     check_cassis_perl_modules,
+    check_interproscan,
     classify_smips_anchor,
     find_interproscan,
     find_meme_binaries,
@@ -56,12 +68,20 @@ from funsuite_bgc_np.cassis import (
     format_meme_evalue,
     frequency_cutoff_percent,
     get_packaged_cassis_dir,
+    interproscan_data_problems,
     interproscan_dir,
+    interproscan_host_supported,
+    interproscan_installed_version,
+    interproscan_java_problem,
+    interproscan_properties,
     interproscan_tsv_ids,
+    interproscan_version_problem,
     is_cassis_complete,
     is_smips_complete,
+    java_major_version,
     load_cassis_manifest,
     load_smips_manifest,
+    managed_interproscan_dir,
     meme_bin_dir,
     normalise_interproscan_applications,
     perl_executable,
@@ -360,6 +380,9 @@ def _ready_smips_environment(tmp_path: Path, interproscan: str | None = FAKE_INT
     stack.enter_context(patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=[]))
     stack.enter_context(patch("funsuite_bgc_np.cassis.smips_pl_compile_error", return_value=None))
     stack.enter_context(patch("funsuite_bgc_np.cassis.find_interproscan", return_value=interproscan))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_version_problem", return_value=None))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_data_problems", return_value=[]))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_java_problem", return_value=None))
     return stack
 
 
@@ -382,12 +405,29 @@ def test_verify_smips_dependencies_reports_each_missing_piece(tmp_path: Path) ->
         patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=None),
         patch("funsuite_bgc_np.cassis.perl_executable", return_value=None),
         patch("funsuite_bgc_np.cassis.find_interproscan", return_value=None),
+        patch("funsuite_bgc_np.cassis.interproscan_java_problem", return_value="no java"),
     ):
         missing = verify_smips_dependencies()
-    assert len(missing) == 3
+    assert len(missing) == 4
     assert "Upstream SMIPS clone missing" in missing[0]
     assert "'perl'" in missing[1] and "smips.yaml" in missing[1] and "5.24" in missing[1]
     assert "interproscan.sh" in missing[2] and "--interproscan-tsv" in missing[2]
+    assert missing[3] == "no java"
+
+    # InterProScan present: its release, its data and Java are each reported
+    with _ready_smips_environment(tmp_path), ExitStack() as stack:
+        stack.enter_context(
+            patch("funsuite_bgc_np.cassis.interproscan_version_problem", return_value="release 5.59-91.0")
+        )
+        stack.enter_context(
+            patch("funsuite_bgc_np.cassis.interproscan_data_problems", return_value=["data missing"])
+        )
+        stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_java_problem", return_value="java 8"))
+        assert verify_smips_dependencies() == ["release 5.59-91.0", "data missing", "java 8"]
+        # ... and none of it matters with a supplied TSV
+        tsv = tmp_path / "given.tsv"
+        tsv.write_text("G1\tmd5\t10\tPfam\tPF00109\tKS\t1\t9\t1e-5\tT\t23-09-2026\tIPR014030\tKS\n")
+        assert verify_smips_dependencies(interproscan_tsv=tsv) == []
 
     # perl present but modules missing: they are named and the compile probe is not reached
     with _ready_smips_environment(tmp_path), patch(
@@ -452,7 +492,12 @@ def test_smips_pl_compile_error_reports_the_perl_diagnostic(tmp_path: Path) -> N
 
 def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
-    assert interproscan_dir() is None
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: third_party)
+    # T34: the default is the install of `funsuite setup`
+    managed = third_party / f"interproscan-{INTERPROSCAN_VERSION}"
+    assert managed_interproscan_dir() == managed
+    assert interproscan_dir() == managed
     install = tmp_path / "interproscan-5.78-109.0"
     install.mkdir()
     exe = install / "interproscan.sh"
@@ -461,7 +506,7 @@ def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert find_interproscan(exe) == str(exe.resolve())
     assert find_interproscan(install) == str(exe.resolve())
     assert find_interproscan(tmp_path / "nowhere") is None
-    # FUNSUITE_INTERPROSCAN_DIR, then PATH
+    # FUNSUITE_INTERPROSCAN_DIR, then the managed install, then PATH
     with patch("funsuite_bgc_np.cassis.shutil.which", return_value=None):
         assert find_interproscan() is None
         monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
@@ -469,9 +514,465 @@ def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path:
         assert find_interproscan() == str(install.resolve() / "interproscan.sh")
         monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "empty"))
         assert find_interproscan() is None
-    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR")
+        monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR")
+        managed.mkdir(parents=True)
+        (managed / "interproscan.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+        assert find_interproscan() == str(managed / "interproscan.sh")
+        # the variable still overrides the managed install
+        monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+        assert find_interproscan() == str(install.resolve() / "interproscan.sh")
+        monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR")
+    # the managed install beats PATH; without it PATH is used
     with patch("funsuite_bgc_np.cassis.shutil.which", return_value="/usr/local/bin/interproscan.sh"):
+        assert find_interproscan() == str(managed / "interproscan.sh")
+        shutil.rmtree(managed)
         assert find_interproscan() == "/usr/local/bin/interproscan.sh"
+
+
+# ------------------------------------------------------------------------------
+# InterProScan install (T34): release, data layout, Java, installer
+# ------------------------------------------------------------------------------
+
+#: Excerpt of ``application-default.properties`` in ``interproscan-5.jar`` 5.78-109.0 (the
+#: keys the SMIPS member databases read, verbatim from the EBI core tarball, 2026-09-24).
+IPR_DEFAULT_PROPERTIES = """\
+data.directory=data
+bin.directory=bin
+binary.hmmer3.path=${bin.directory}/hmmer/hmmer3/3.3
+prosite.patterns.models.path=${data.directory}/prosite/2026_01/prosite_patterns.dat
+prosite.evaluator.models.path=${data.directory}/prosite/2026_01/evaluator.dat
+superfamily.hmm.path=${data.directory}/superfamily/1.75/hmmlib_1.75
+superfamily.self.hits.path=${data.directory}/superfamily/1.75/self_hits.tab
+superfamily.cla.path=${data.directory}/superfamily/1.75/dir.cla.scop.txt_1.75
+superfamily.model.tab.path=${data.directory}/superfamily/1.75/model.tab
+superfamily.pdbj95d.path=${data.directory}/superfamily/1.75/pdbj95d
+pfam-a.hmm.path=${data.directory}/pfam/38.2/pfam_a.hmm
+pfam-a.dat.path=${data.directory}/pfam/38.2/pfam_a.dat
+smart.hmm.path=${data.directory}/smart/9.0/smart.HMMs
+smart.hmm.bin.path=${data.directory}/smart/9.0/smart.HMMs.bin
+ncbifam.hmm.path=${data.directory}/ncbifam/19.0/ncbifam.hmm
+"""
+
+#: Every data file of the five member databases, relative to the install, and the three HMM
+#: files the upstream ``setup.py`` indexes (``hmmpress``: .h3m/.h3i/.h3f/.h3p).
+IPR_DATA_FILES = (
+    "data/prosite/2026_01/prosite_patterns.dat",
+    "data/prosite/2026_01/evaluator.dat",
+    "data/superfamily/1.75/hmmlib_1.75",
+    "data/superfamily/1.75/self_hits.tab",
+    "data/superfamily/1.75/dir.cla.scop.txt_1.75",
+    "data/superfamily/1.75/model.tab",
+    "data/superfamily/1.75/pdbj95d",
+    "data/pfam/38.2/pfam_a.hmm",
+    "data/pfam/38.2/pfam_a.dat",
+    "data/smart/9.0/smart.HMMs.bin",
+    "data/ncbifam/19.0/ncbifam.hmm",
+)
+IPR_PRESSED = (
+    "data/superfamily/1.75/hmmlib_1.75",
+    "data/pfam/38.2/pfam_a.hmm",
+    "data/ncbifam/19.0/ncbifam.hmm",
+)
+
+#: A stand-in for the upstream ``setup.py``: indexes the HMM files it would ``hmmpress``.
+IPR_FAKE_SETUP_PY = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "assert sys.argv[1:] == ['-f', 'interproscan.properties'], sys.argv\n"
+    f"for hmm in {IPR_PRESSED!r}:\n"
+    "    for suffix in ('.h3m', '.h3i', '.h3f', '.h3p'):\n"
+    "        Path(hmm + suffix).touch()\n"
+)
+
+
+def _ipr_jar(path: Path, version: str = INTERPROSCAN_VERSION) -> None:
+    with zipfile.ZipFile(path, "w") as jar:
+        jar.writestr(
+            "META-INF/maven/uk.ac.ebi.interpro.scan/jms-implementation/pom.properties",
+            f"groupId=uk.ac.ebi.interpro.scan\nartifactId=jms-implementation\nversion={version}\n",
+        )
+        jar.writestr("application-default.properties", IPR_DEFAULT_PROPERTIES)
+
+
+def _fake_interproscan_install(
+    root: Path,
+    version: str = INTERPROSCAN_VERSION,
+    data: bool = True,
+    indexed: bool = True,
+) -> Path:
+    """An install in the 5.78-109.0 layout (jar, properties, script; data files are empty)."""
+    install = root / f"interproscan-{version}"
+    install.mkdir(parents=True, exist_ok=True)
+    _ipr_jar(install / "interproscan-5.jar", version)
+    (install / "interproscan.properties").write_text(
+        "data.directory=data\nbin.directory=bin\n", encoding="utf-8"
+    )
+    script = install / "interproscan.sh"
+    script.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    script.chmod(0o755)
+    if data:
+        for rel in IPR_DATA_FILES:
+            (install / rel).parent.mkdir(parents=True, exist_ok=True)
+            (install / rel).touch()
+    if data and indexed:
+        for rel in IPR_PRESSED:
+            for suffix in (".h3m", ".h3i", ".h3f", ".h3p"):
+                (install / f"{rel}{suffix}").touch()
+    return install
+
+
+def test_application_data_covers_every_smips_member_database() -> None:
+    assert set(INTERPROSCAN_APPLICATION_DATA) == set(INTERPROSCAN_APPLICATIONS)
+
+
+def test_interproscan_release_and_data_of_a_complete_install(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    install = _fake_interproscan_install(tmp_path)
+    assert interproscan_installed_version(install) == INTERPROSCAN_VERSION
+    assert interproscan_version_problem(install) is None
+    properties = interproscan_properties(install)
+    assert properties["pfam-a.hmm.path"] == "data/pfam/38.2/pfam_a.hmm"
+    assert properties["binary.hmmer3.path"] == "bin/hmmer/hmmer3/3.3"
+    assert interproscan_data_problems(install) == []
+    # -appl names are case-insensitive; a database outside the SMIPS set is not checked
+    assert interproscan_data_problems(install, ["pfam", "PANTHER"]) == []
+
+
+def test_interproscan_version_problem_names_the_release_found(tmp_path: Path) -> None:
+    old = _fake_interproscan_install(tmp_path, version="5.59-91.0")
+    problem = interproscan_version_problem(old)
+    assert "release 5.59-91.0" in problem and INTERPROSCAN_VERSION in problem
+    assert "funsuite setup" in problem
+    (old / "interproscan-5.jar").unlink()
+    assert interproscan_installed_version(old) is None
+    assert "no readable release" in interproscan_version_problem(old)
+    (old / "interproscan-5.jar").write_text("not a zip", encoding="utf-8")
+    assert interproscan_installed_version(old) is None
+
+
+def test_interproscan_data_problems_name_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    # the code-only tarball: no data directory at all
+    bare = _fake_interproscan_install(tmp_path / "bare", data=False)
+    [problem] = interproscan_data_problems(bare)
+    assert "data directory missing" in problem and str(bare / "data") in problem
+    assert "--interproscan-tsv" in problem
+
+    # one file of Pfam and one of SMART missing: each named with its database
+    install = _fake_interproscan_install(tmp_path / "partial")
+    (install / "data/pfam/38.2/pfam_a.dat").unlink()
+    (install / "data/smart/9.0/smart.HMMs.bin").unlink()
+    [problem] = interproscan_data_problems(install)
+    assert "Pfam: " in problem and "pfam_a.dat" in problem
+    assert "SMART: " in problem and "smart.HMMs.bin" in problem
+    assert interproscan_data_problems(install, ["NCBIfam"]) == []
+
+    # data present but setup.py never ran: the three HMM files lack their hmmpress indices
+    unindexed = _fake_interproscan_install(tmp_path / "unindexed", indexed=False)
+    [problem] = interproscan_data_problems(unindexed)
+    assert "not indexed" in problem and "setup.py -f interproscan.properties" in problem
+    for rel in IPR_PRESSED:
+        assert str(unindexed / rel) in problem
+    assert "smart.HMMs" not in problem  # setup.py leaves SMART alone
+
+
+def test_interproscan_properties_follow_the_upstream_override_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Jar defaults < interproscan.properties < ~/.interproscan-5 < $INTERPROSCAN_CONF."""
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    install = _fake_interproscan_install(tmp_path, data=False)
+    shared = tmp_path / "shared_data"
+    for rel in IPR_DATA_FILES + tuple(f"{p}{s}" for p in IPR_PRESSED for s in (".h3m", ".h3i", ".h3f", ".h3p")):
+        target = shared / rel.removeprefix("data/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    (install / "interproscan.properties").write_text(f"data.directory={shared}\n", encoding="utf-8")
+    assert interproscan_properties(install)["pfam-a.hmm.path"] == f"{shared}/pfam/38.2/pfam_a.hmm"
+    assert interproscan_data_problems(install) == []
+
+    (home / ".interproscan-5").mkdir(parents=True)
+    (home / ".interproscan-5" / "interproscan.properties").write_text(
+        f"data.directory={tmp_path / 'home_data'}\n", encoding="utf-8"
+    )
+    assert "home_data" in interproscan_data_problems(install)[0]
+
+    conf = tmp_path / "conf.properties"
+    conf.write_text(f"data.directory={shared}\n", encoding="utf-8")
+    monkeypatch.setenv("INTERPROSCAN_CONF", str(conf))
+    assert interproscan_data_problems(install) == []
+
+
+def _fake_java(tmp_path: Path, output: str, status: int = 0) -> str:
+    java = tmp_path / "java"
+    java.parent.mkdir(parents=True, exist_ok=True)
+    java.write_text(f"#!/bin/sh\ncat >&2 <<'EOF'\n{output}\nEOF\nexit {status}\n", encoding="utf-8")
+    java.chmod(0o755)
+    return str(java)
+
+
+@pytest.mark.parametrize(
+    ("output", "major"),
+    [
+        ('openjdk version "11.0.23" 2024-04-16\nOpenJDK Runtime Environment (build 11.0.23+9)', 11),
+        ('openjdk version "17" 2021-09-14', 17),
+        ('openjdk version "21.0.4" 2024-07-16 LTS', 21),
+        ('java version "1.8.0_392"\nJava(TM) SE Runtime Environment (build 1.8.0_392-b08)', 1),
+        ("The operation couldn't be completed. Unable to locate a Java Runtime.", None),
+    ],
+)
+def test_java_major_version_reads_it_as_interproscan_sh_does(
+    tmp_path: Path, output: str, major: int | None
+) -> None:
+    assert java_major_version(_fake_java(tmp_path, output)) == major
+
+
+def test_java_major_version_handles_an_unrunnable_java(tmp_path: Path) -> None:
+    assert java_major_version(str(tmp_path / "missing-java")) is None
+
+
+def test_interproscan_java_problem(tmp_path: Path) -> None:
+    with patch("funsuite_bgc_np.cassis.shutil.which", return_value=None):
+        problem = interproscan_java_problem()
+    assert "'java'" in problem and "smips.yaml" in problem and ">= 11" in problem
+    cases = {
+        'openjdk version "11.0.23" 2024-04-16': None,
+        'java version "1.8.0_392"': "is Java 1",
+        "Unable to locate a Java Runtime.": "reports no Java version",
+    }
+    for i, (output, expected) in enumerate(cases.items()):
+        java = _fake_java(tmp_path / str(i), output)
+        with patch("funsuite_bgc_np.cassis.shutil.which", return_value=java):
+            problem = interproscan_java_problem()
+        if expected is None:
+            assert problem is None
+        else:
+            assert expected in problem and "openjdk 11" in problem
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "supported"),
+    [("linux", "x86_64", True), ("linux", "aarch64", False), ("darwin", "arm64", False), ("win32", "AMD64", False)],
+)
+def test_interproscan_host_supported(system: str, machine: str, supported: bool) -> None:
+    with (
+        patch("funsuite_bgc_np.cassis.sys.platform", system),
+        patch("funsuite_bgc_np.cassis.platform.machine", return_value=machine),
+    ):
+        assert interproscan_host_supported() is supported
+
+
+def test_check_interproscan_items(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.cassis.interproscan_java_problem", lambda: None)
+    managed = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
+
+    with patch("funsuite_bgc_np.cassis.shutil.which", return_value=None):
+        # missing on a host InterProScan does not support: the routes that remain
+        with patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=False):
+            checks = check_interproscan()
+        [problem] = checks["interproscan.sh"]
+        assert "linux-64 only; not installable here" in problem
+        assert str(managed / "data") in problem and "--interproscan-tsv" in problem
+        assert checks["interproscan_version"] == checks["interproscan_data"] == checks["java"] == []
+        # missing on linux-64: funsuite setup installs it
+        with patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=True):
+            [problem] = check_interproscan()["interproscan.sh"]
+        assert "Run 'funsuite setup'" in problem and "7.0 GB" in problem
+        [problem] = check_interproscan(tmp_path / "elsewhere" / "interproscan.sh")["interproscan.sh"]
+        assert f"at {tmp_path / 'elsewhere' / 'interproscan.sh'}" in problem
+        assert str(tmp_path / "elsewhere" / "data") in problem
+
+    # a complete managed install is ready
+    _fake_interproscan_install(tmp_path / "third_party")
+    assert all(problems == [] for problems in check_interproscan().values())
+    # an interproscan.sh on PATH that is a symlink (bioconda's bin/) is checked against the
+    # install it points to, the directory interproscan.sh itself changes to
+    bin_dir = tmp_path / "prefix" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "interproscan.sh").symlink_to(managed / "interproscan.sh")
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(tmp_path / "empty"))
+    with patch("funsuite_bgc_np.cassis.shutil.which", return_value=str(bin_dir / "interproscan.sh")):
+        assert all(problems == [] for problems in check_interproscan().values())
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR")
+    # and the release and data of the install are each reported
+    (managed / "data/ncbifam/19.0/ncbifam.hmm").unlink()
+    _ipr_jar(managed / "interproscan-5.jar", "5.77-108.0")
+    checks = check_interproscan()
+    assert checks["interproscan.sh"] == []
+    assert "release 5.77-108.0" in checks["interproscan_version"][0]
+    assert "NCBIfam: " in checks["interproscan_data"][0]
+
+
+# --- bootstrap_interproscan: every download is mocked; nothing touches the network ---
+
+
+def _fake_tarball() -> tuple[bytes, str]:
+    """A tar.gz in the layout of the EBI tarball (``interproscan-5.78-109.0/``, data, setup.py)."""
+    buffer = io.BytesIO()
+    root = f"interproscan-{INTERPROSCAN_VERSION}"
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+
+        def add(name: str, content: bytes, mode: int = 0o644) -> None:
+            info = tarfile.TarInfo(f"{root}/{name}")
+            info.size = len(content)
+            info.mode = mode
+            tar.addfile(info, io.BytesIO(content))
+
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, "w") as zf:
+            zf.writestr(
+                "META-INF/maven/uk.ac.ebi.interpro.scan/jms-implementation/pom.properties",
+                f"version={INTERPROSCAN_VERSION}\n",
+            )
+            zf.writestr("application-default.properties", IPR_DEFAULT_PROPERTIES)
+        add("interproscan-5.jar", jar.getvalue())
+        add("interproscan.properties", b"data.directory=data\nbin.directory=bin\n")
+        add("interproscan.sh", b"#!/usr/bin/env bash\n", 0o755)
+        add("setup.py", IPR_FAKE_SETUP_PY.encode())
+        for rel in IPR_DATA_FILES:
+            add(rel, b"")
+    payload = buffer.getvalue()
+    return payload, hashlib.md5(payload).hexdigest()
+
+
+def _fake_ebi(payload: bytes, published_md5: str, calls: list[str]):
+    def urlopen(request: urllib.request.Request, timeout: float | None = None) -> io.BytesIO:
+        calls.append(request.full_url)
+        if request.full_url == f"{INTERPROSCAN_URL}.md5":
+            return io.BytesIO(f"{published_md5}  {INTERPROSCAN_TARBALL}\n".encode())
+        assert request.full_url == INTERPROSCAN_URL
+        return io.BytesIO(payload)
+
+    return urlopen
+
+
+def test_bootstrap_interproscan_downloads_nothing_on_an_unsupported_host(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    with (
+        patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=False),
+        patch("funsuite_bgc_np.cassis.urllib.request.urlopen") as urlopen,
+        patch("funsuite_bgc_np.cassis.subprocess.run") as run,
+    ):
+        assert bootstrap_interproscan() is None
+    urlopen.assert_not_called()
+    run.assert_not_called()
+    assert not (tmp_path / "third_party").exists()
+    out = capsys.readouterr().out
+    assert "linux-64 only; not installable here" in out and "T76" in out
+
+
+def test_bootstrap_interproscan_installs_the_pinned_tarball(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: third_party)
+    payload, md5 = _fake_tarball()
+    calls: list[str] = []
+    real_run = subprocess.run
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(list(command))
+        return real_run(command, **kwargs)
+
+    with (
+        patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=True),
+        patch("funsuite_bgc_np.cassis.INTERPROSCAN_TARBALL_MD5", md5),
+        patch("funsuite_bgc_np.cassis.urllib.request.urlopen", side_effect=_fake_ebi(payload, md5, calls)),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=run),
+    ):
+        install = bootstrap_interproscan()
+        assert install == third_party / f"interproscan-{INTERPROSCAN_VERSION}"
+        # the upstream sequence: md5, tarball, tar -pxzf into third_party/, setup.py -f
+        assert calls == [f"{INTERPROSCAN_URL}.md5", INTERPROSCAN_URL]
+        assert commands[0] == ["tar", "-pxzf", str(third_party / INTERPROSCAN_TARBALL), "-C", str(third_party)]
+        assert commands[1][1:] == ["setup.py", "-f", "interproscan.properties"]
+        assert not (third_party / INTERPROSCAN_TARBALL).exists()
+        assert not list(third_party.glob("*.part"))
+        assert interproscan_version_problem(install) is None
+        assert interproscan_data_problems(install) == []
+        out = capsys.readouterr().out
+        assert "about 7.0 GB (7,037,746,512 bytes)" in out
+
+        # idempotent: a complete install is left alone, nothing is fetched or run again
+        calls.clear()
+        commands.clear()
+        assert bootstrap_interproscan() == install
+        assert calls == [] and commands == []
+        assert "already installed" in capsys.readouterr().out
+
+
+def test_bootstrap_interproscan_refuses_a_tarball_with_another_md5(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: third_party)
+    payload, _ = _fake_tarball()
+    calls: list[str] = []
+    with (
+        patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=True),
+        patch(
+            "funsuite_bgc_np.cassis.urllib.request.urlopen",
+            side_effect=_fake_ebi(payload, INTERPROSCAN_TARBALL_MD5, calls),
+        ),
+        patch("funsuite_bgc_np.cassis.subprocess.run") as run,
+        pytest.raises(RuntimeError, match="download was deleted and nothing was extracted"),
+    ):
+        bootstrap_interproscan()
+    run.assert_not_called()
+    assert sorted(p.name for p in third_party.iterdir()) == []
+
+
+def test_bootstrap_interproscan_refuses_a_changed_published_md5(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    calls: list[str] = []
+    with (
+        patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=True),
+        patch("funsuite_bgc_np.cassis.urllib.request.urlopen", side_effect=_fake_ebi(b"", "0" * 32, calls)),
+        pytest.raises(RuntimeError, match="not the pinned md5"),
+    ):
+        bootstrap_interproscan()
+    assert calls == [f"{INTERPROSCAN_URL}.md5"]  # the tarball itself was never requested
+
+
+def test_bootstrap_interproscan_reuses_a_verified_tarball(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An extraction interrupted after the download restarts from the kept, md5-checked tarball."""
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    third_party = tmp_path / "third_party"
+    third_party.mkdir()
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: third_party)
+    payload, md5 = _fake_tarball()
+    (third_party / INTERPROSCAN_TARBALL).write_bytes(payload)
+    with (
+        patch("funsuite_bgc_np.cassis.interproscan_host_supported", return_value=True),
+        patch("funsuite_bgc_np.cassis.INTERPROSCAN_TARBALL_MD5", md5),
+        patch("funsuite_bgc_np.cassis.urllib.request.urlopen") as urlopen,
+    ):
+        install = bootstrap_interproscan()
+    urlopen.assert_not_called()
+    assert interproscan_data_problems(install) == []
+    assert not (third_party / INTERPROSCAN_TARBALL).exists()
 
 
 def test_prepare_cassis_zero_download_enforcement() -> None:
@@ -626,28 +1127,42 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
     assert any("cassis_meme.pl" in err and "funsuite bootstrap-cassis" in err for err in health["errors"])
 
 
-def test_check_tool_health_smips_gate() -> None:
-    """The shared gate (details in tests/test_tools.py): perl compiling smips.pl + interproscan.sh."""
+def _only_perl(name: str, *args: object, **kwargs: object) -> str | None:
+    """``shutil.which`` answering only for perl (it is patched module-wide)."""
+    return "/opt/perl/bin/perl" if name == "perl" else None
+
+
+def test_check_tool_health_smips_gate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The shared gate (details in tests/test_tools.py): perl compiling smips.pl + InterProScan
+    (T34: the script, its release, its data and Java >= 11)."""
+    monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
+    monkeypatch.delenv("INTERPROSCAN_CONF", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.cassis.interproscan_java_problem", lambda: None)
+    _fake_interproscan_install(tmp_path / "third_party")
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=_only_perl),
         patch("funsuite_bgc_np.setup_tools.upstream_smips_script", return_value=Path("/opt/smips/smips.pl")),
         patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
         patch("funsuite_bgc_np.setup_tools.smips_pl_compile_error", return_value=None),
-        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=FAKE_INTERPROSCAN),
     ):
         health = check_tool_health("smips")
-    assert health["ready"] is True
-    assert health["binaries"] == {"perl": True, "interproscan.sh": True}
+    assert health["ready"] is True, health["errors"]
+    assert health["binaries"] == {"perl": True, "interproscan.sh": True, "java": True}
+    assert health["assets"]["interproscan_version"] is True
+    assert health["assets"]["interproscan_data"] is True
+    shutil.rmtree(tmp_path / "third_party")
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/opt/perl/bin/perl"),
+        patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=_only_perl),
         patch("funsuite_bgc_np.setup_tools.upstream_smips_script", return_value=None),
         patch("funsuite_bgc_np.setup_tools.check_cassis_perl_modules", return_value=[]),
-        patch("funsuite_bgc_np.setup_tools.find_interproscan", return_value=None),
     ):
         health = check_tool_health("smips")
     assert health["ready"] is False
     assert any("third_party/smips/smips.pl" in err for err in health["errors"])
     assert any("interproscan.sh" in err for err in health["errors"])
+    assert "interproscan_data" not in health["assets"]  # not evaluated without an install
 
 
 def test_cli_cassis_parser() -> None:
@@ -1378,6 +1893,11 @@ def _smips_run_environment(tmp_path: Path, perl: Path) -> ExitStack:
     stack = ExitStack()
     stack.enter_context(patch("funsuite_bgc_np.cassis.upstream_smips_script", return_value=smips))
     stack.enter_context(patch("funsuite_bgc_np.cassis.perl_executable", return_value=str(perl)))
+    # The stand-in interproscan.sh has no jar, data or Java behind it; the install checks are
+    # covered by the T34 tests above.
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_version_problem", return_value=None))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_data_problems", return_value=[]))
+    stack.enter_context(patch("funsuite_bgc_np.cassis.interproscan_java_problem", return_value=None))
     return stack
 
 
