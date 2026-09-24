@@ -11,14 +11,15 @@ from .base import ToolAdapter
 class SmipsAdapter(ToolAdapter):
     """Shell out to ``funsuite smips``, which runs InterProScan and then the upstream ``smips.pl``.
 
-    Config keys (``config/config.yaml`` -> ``smips:``): ``interproscan`` (path to
-    ``interproscan.sh`` or its directory when InterProScan is neither on PATH nor in
-    ``FUNSUITE_INTERPROSCAN_DIR``), ``interproscan_tsv`` (an InterProScan TSV computed elsewhere
-    for this genome's proteins; the InterProScan step is then skipped), ``applications`` (list
-    or comma-separated string of InterProScan member databases; default: the set ``smips.pl``
-    uses) and ``precalc_lookup`` (``true`` re-enables InterProScan's online precalculated-match
-    lookup, off by default so a run stays local). ``threads`` becomes ``--cpus`` (InterProScan
-    ``-cpu``). The adapter never imports the package: validation happens in the CLI.
+    Config keys (``config/config.yaml`` -> ``smips:``): ``interproscan`` (the InterProScan 6
+    install directory made by ``funsuite setup``, when it is neither ``FUNSUITE_INTERPROSCAN_DIR``
+    nor the default ``third_party/interproscan-6.0.2.2``), ``interproscan_tsv`` (an InterProScan
+    TSV computed elsewhere for this genome's proteins; the InterProScan step is then skipped),
+    ``applications`` (list or comma-separated string of InterProScan member databases; default:
+    the set ``smips.pl`` uses) and ``precalc_lookup`` (``true`` re-enables InterProScan's online
+    Matches API lookup, off by default so a run stays local). ``threads`` becomes ``--cpus``
+    (InterProScan ``--max-workers``). The adapter never imports the package: validation happens
+    in the CLI.
     """
 
     name: str = "smips"

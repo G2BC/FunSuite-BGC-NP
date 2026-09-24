@@ -136,8 +136,6 @@ rule smips_mining:
         "logs/{sample}/smips.log",
     conda:
         "../envs/smips.yaml"
-    container:
-        get_container("smips")
     threads: config.get("smips", {}).get("threads", 2)
     resources:
         mem_mb=config.get("smips", {}).get("mem_mb", 4000),

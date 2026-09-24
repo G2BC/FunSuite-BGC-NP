@@ -438,7 +438,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--smips-interproscan",
         default=None,
-        help="Path to interproscan.sh (or its directory) for the SMIPS tool when InterProScan is not on PATH. Default: $FUNSUITE_INTERPROSCAN_DIR/interproscan.sh, then PATH.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json) for the SMIPS tool. Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
     )
     mine_parser.add_argument(
         "--smips-interproscan-tsv",
@@ -947,7 +947,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     smips_parser = subparsers.add_parser(
         "smips",
-        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan output (funsuite-smips env; InterProScan on PATH, in FUNSUITE_INTERPROSCAN_DIR or via --interproscan, or a TSV computed elsewhere via --interproscan-tsv).",
+        help="Step 1: secondary metabolite anchor genes (PKS, NRPS, DMATS, hybrids) with the upstream smips.pl on InterProScan 6 output (funsuite-smips env: Nextflow + a container engine; the install of 'funsuite setup', FUNSUITE_INTERPROSCAN_DIR or --interproscan, or a TSV computed elsewhere via --interproscan-tsv).",
     )
     smips_parser.add_argument(
         "genome_folder",
@@ -959,7 +959,7 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--interproscan",
         default=None,
-        help="Path to interproscan.sh (or its directory) when InterProScan is not on PATH. Default: $FUNSUITE_INTERPROSCAN_DIR/interproscan.sh, then PATH.",
+        help="InterProScan 6 install directory made by 'funsuite setup' (holding pipeline/, data/ and funsuite_install.json). Default: $FUNSUITE_INTERPROSCAN_DIR, else third_party/interproscan-6.0.2.2.",
     )
     smips_parser.add_argument(
         "--interproscan-tsv",
@@ -969,15 +969,15 @@ def build_parser() -> argparse.ArgumentParser:
     smips_parser.add_argument(
         "--applications",
         default=",".join(INTERPROSCAN_APPLICATIONS),
-        help="Comma-separated InterProScan member databases (-appl). Default: the smips.pl set, %(default)s.",
+        help="Comma-separated InterProScan member databases (--applications; InterProScan 5 spellings are accepted). Only the smips.pl set is installed by 'funsuite setup': %(default)s.",
     )
     smips_parser.add_argument(
         "--precalc-lookup",
         action="store_true",
-        help="Allow InterProScan's online precalculated-match lookup (default: off, -dp, fully local).",
+        help="Allow InterProScan's online Matches API lookup of precalculated matches (default: off, --no-matches-api, fully local).",
     )
     smips_parser.add_argument(
-        "--cpus", type=int, default=1, help="CPUs for InterProScan (-cpu). Default: 1."
+        "--cpus", type=int, default=1, help="Maximum InterProScan tasks run in parallel (--max-workers). Default: 1."
     )
     smips_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1857,13 +1857,11 @@ def _resolve_consolidated_input(
 def _apply_interproscan(value: str | None) -> None:
     """Make ``--interproscan`` visible to the shared health gate and the SMIPS wrapper.
 
-    Both resolve InterProScan through ``FUNSUITE_INTERPROSCAN_DIR`` (the directory of
-    ``interproscan.sh``), so the flag is exported into the environment of this process only;
-    nothing is installed or downloaded.
+    Both resolve the InterProScan 6 install through ``FUNSUITE_INTERPROSCAN_DIR``, so the flag is
+    exported into the environment of this process only; nothing is installed or downloaded.
     """
     if value:
-        path = Path(value).expanduser().resolve()
-        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(path if path.is_dir() else path.parent)
+        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(Path(value).expanduser().resolve())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2164,6 +2162,7 @@ def main(argv: list[str] | None = None) -> int:
             reporter=reporter,
             interproscan=args.interproscan,
             interproscan_tsv=args.interproscan_tsv,
+            applications=args.applications,
         )
         reporter.complete_initialization()
         run_smips(

@@ -1,5 +1,7 @@
 # T76 · Container route for `smips_mining`: a usable InterProScan image, data bind-mount, container-aware pre-flight (split from T34)
 
+> **Superseded by T80 (2026-09-24).** SMIPS moved to InterProScan 6, a Nextflow pipeline that starts every member tool in its own container. There is no single InterProScan image to run the rule in any more, so `smips_mining` runs on its conda env (`workflow/envs/smips.yaml`, with Nextflow) and drives the host's container engine. `workflow/containers/interproscan.def` and the `containers.smips` entries were removed. The one part of this card that still applies to other tools is step 4, the container-aware `onstart` gate for `starfish`, `cassis` and `icsbgc`. The text below is kept as the record of the InterProScan 5 plan.
+
 Phase 3 · effort M · depends on: T34, T06 · spec: C2.3 / C0.5
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.

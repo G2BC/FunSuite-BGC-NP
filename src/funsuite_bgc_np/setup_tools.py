@@ -13,8 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from .cassis import (
-    INTERPROSCAN_EXECUTABLE,
-    INTERPROSCAN_VERSION,
     MEME_SUPPORTED_VERSION,
     SMIPS_PERL_MAX_VERSION,
     SMIPS_PERL_MODULES,
@@ -22,8 +20,8 @@ from .cassis import (
     bootstrap_interproscan,
     check_cassis_perl_modules,
     check_interproscan,
+    detect_container_engine,
     find_meme_binaries,
-    interproscan_host_supported,
     smips_pl_compile_error,
     upstream_cassis_meme_script,
     upstream_cassis_script,
@@ -75,7 +73,7 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     # (only `flank`) and `blastn` (only `insert`/`extend`) are out of the single-genome scope.
     "starfish": REQUIRED_STARFISH_BINARIES,
     "cassis": ("perl", "meme", "fimo"),
-    "smips": ("perl", "interproscan.sh", "java"),
+    "smips": ("perl", "nextflow"),
     "mibig_blast": ("diamond",),
 }
 
@@ -98,13 +96,10 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
     "diamond": "DIAMOND (conda install -c bioconda diamond)",
-    "interproscan.sh": (
-        f"InterProScan {INTERPROSCAN_VERSION} with its data ('funsuite setup' installs it into "
-        f"third_party/interproscan-{INTERPROSCAN_VERSION}/ on linux-64, the only platform it ships "
-        "for; FUNSUITE_INTERPROSCAN_DIR or smips.interproscan name another install; elsewhere use "
-        "a Linux/HPC host, the container route of T76 or smips.interproscan_tsv)"
+    "nextflow": (
+        "Nextflow >= 25.10.4 on Java 17, which runs the InterProScan 6 pipeline (nextflow 26.04.3 + "
+        "openjdk 17 in workflow/envs/smips.yaml, conda env 'funsuite-smips')"
     ),
-    "java": "Java >= 11 for interproscan.sh (openjdk 11 in workflow/envs/smips.yaml, conda env 'funsuite-smips')",
 }
 
 #: Root environment spec (repository root). Every tool not listed in
@@ -137,21 +132,22 @@ HELPER_ENV_TOOLS: dict[str, tuple[str, str, str]] = {
 
 #: Rule environments (T34) that carry the funsuite package plus a non-Python runtime: the
 #: ``check_tool_health`` keys that environment provides (``smips``: perl < 5.24 with the
-#: ``smips.pl`` modules, and the Java 11 ``interproscan.sh`` runs). ``funsuite setup`` defers
-#: those keys to ``conda run -n <env> funsuite setup --check-only``, exactly as for
+#: ``smips.pl`` modules, and the Nextflow + Java 17 that run InterProScan 6). ``funsuite setup``
+#: defers those keys to ``conda run -n <env> funsuite setup --check-only``, exactly as for
 #: ``DEDICATED_ENV_TOOLS``; any other missing key still aborts.
 RULE_ENV_TOOLS: dict[str, tuple[str, str, frozenset[str]]] = {
     "smips": (
         "workflow/envs/smips.yaml",
         "funsuite-smips",
-        frozenset({"perl", "perl_modules", "smips_pl_compiles", "java"}),
+        frozenset({"perl", "perl_modules", "smips_pl_compiles", "nextflow"}),
     ),
 }
 
-#: ``smips`` keys only an InterProScan install provides. InterProScan ships for linux-64 only:
-#: on any other host ``funsuite setup`` reports them (not installable here) instead of aborting.
+#: ``smips`` keys only an InterProScan install provides. InterProScan 6 runs its member tools in
+#: containers: on a host without a usable container engine ``funsuite setup`` installs nothing
+#: and reports them instead of aborting (T80).
 INTERPROSCAN_HEALTH_KEYS = frozenset(
-    {INTERPROSCAN_EXECUTABLE, "interproscan_version", "interproscan_data"}
+    {"interproscan_pipeline", "interproscan_data", "interproscan_containers"}
 )
 
 #: Console scripts that a pip package installs: when that package is absent the binary is
@@ -545,10 +541,10 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
         # TSV: ready only with biopython, the smips.pl clone, a perl that loads the modules
         # smips.pl imports and compiles it (perl < 5.24, workflow/envs/smips.yaml), and
-        # InterProScan (T34): interproscan.sh (FUNSUITE_INTERPROSCAN_DIR, the funsuite setup
-        # install, then PATH), release 5.78-109.0, the data of the member databases SMIPS runs,
-        # and Java >= 11 on PATH. A TSV computed elsewhere (--interproscan-tsv) is verified by
-        # prepare_smips instead.
+        # InterProScan 6 (T80): the install of FUNSUITE_INTERPROSCAN_DIR or funsuite setup at
+        # release 6.0.2.2, every data directory and image a run would otherwise download, and
+        # Nextflow >= 25.10.4 on a Java its launcher accepts. A TSV computed elsewhere
+        # (--interproscan-tsv) is verified by prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
         smips_script = upstream_smips_script()
@@ -593,11 +589,12 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     )
 
         interproscan = check_interproscan()
-        status["binaries"][INTERPROSCAN_EXECUTABLE] = not interproscan[INTERPROSCAN_EXECUTABLE]
-        status["binaries"]["java"] = not interproscan["java"]
-        if not interproscan[INTERPROSCAN_EXECUTABLE]:
-            status["assets"]["interproscan_version"] = not interproscan["interproscan_version"]
-            status["assets"]["interproscan_data"] = not interproscan["interproscan_data"]
+        status["binaries"]["nextflow"] = not interproscan["nextflow"]
+        status["assets"]["interproscan_pipeline"] = not interproscan["interproscan_pipeline"]
+        for key in ("interproscan_data", "interproscan_containers"):
+            # evaluated only when an install was found; a reported problem always counts
+            if not interproscan["interproscan_pipeline"] or interproscan[key]:
+                status["assets"][key] = not interproscan[key]
         for problems in interproscan.values():
             if problems:
                 status["ready"] = False
@@ -825,7 +822,8 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         bootstrap_cassis(reporter=reporter)
         return True
     elif name == "smips":
-        # The smips.pl clone, then InterProScan with its data (linux-64 only; T34).
+        # The smips.pl clone, then InterProScan 6 with its data and images (T80; needs a
+        # container engine, otherwise nothing is downloaded).
         bootstrap_cassis(reporter=reporter)
         bootstrap_interproscan(reporter=reporter)
         return True
@@ -982,9 +980,9 @@ def _missing_health_keys(health: dict[str, Any]) -> set[str]:
 
 def _only_rule_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
     """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides or,
-    on a host InterProScan does not support, one only InterProScan provides."""
+    on a host without a container engine for InterProScan, one only InterProScan provides."""
     allowed = set(RULE_ENV_TOOLS[tool][2])
-    if not interproscan_host_supported():
+    if detect_container_engine() is None:
         allowed |= INTERPROSCAN_HEALTH_KEYS
     missing = _missing_health_keys(health)
     return bool(missing) and missing <= allowed
@@ -1012,7 +1010,7 @@ def _print_health(tool: str, health: dict[str, Any]) -> None:
     elif tool in RULE_ENV_TOOLS:
         env_file, env_name, _ = RULE_ENV_TOOLS[tool]
         print(
-            f"    (its perl and java come from {env_file}; run this check inside conda env "
+            f"    (its perl and Nextflow come from {env_file}; run this check inside conda env "
             f"'{env_name}')"
         )
 
@@ -1097,12 +1095,12 @@ def setup_all_tools(
                 deferred.append(tool)
                 if missing & INTERPROSCAN_HEALTH_KEYS:
                     print(
-                        f"  ○ {tool}: stays not ready on this host: InterProScan is linux-64 "
-                        "only (routes above)."
+                        f"  ○ {tool}: stays not ready on this host: InterProScan 6 needs a "
+                        "container engine (routes above)."
                     )
                 if missing & env_keys:
                     print(
-                        f"  ○ {tool}: its perl and java are not part of this environment; they "
+                        f"  ○ {tool}: its perl and Nextflow are not part of this environment; they "
                         f"are installed when {env_file} is created (mamba env create -f {env_file})."
                     )
                 print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")

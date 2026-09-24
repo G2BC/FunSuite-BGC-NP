@@ -265,10 +265,11 @@ TOOL_NAME_RE = re.compile(r'tool_name="(\w+)"')
 
 
 #: Rule name -> `containers:` key of every rule that may run inside a container (T06).
+#: `smips_mining` is not one (T80): InterProScan 6 starts its member tools in their own
+#: containers, so the rule runs on its conda env and drives the host's container engine.
 CONTAINERIZED_RULES = {
     "starfish_mining": "starfish",
     "cassis_mining": "cassis",
-    "smips_mining": "smips",
     "icsbgc_mining": "icsbgc",
 }
 
@@ -739,7 +740,7 @@ class TestContainerSupport(unittest.TestCase):
 
     def test_container_definitions_exist_for_the_configured_images(self):
         definitions = {p.name for p in (REPO_ROOT / "workflow" / "containers").glob("*.def")}
-        self.assertEqual(definitions, {"starfish.def", "cassis2.def", "interproscan.def"})
+        self.assertEqual(definitions, {"starfish.def", "cassis2.def"})
 
     def test_containers_are_off_unless_use_container_is_set(self):
         namespace = self._container_namespace({"containers": {"starfish": "containers/starfish.sif"}})

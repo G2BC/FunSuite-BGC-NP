@@ -62,9 +62,11 @@ def get_sample_metadata(wildcards):
 # ------------------------------------------------------------------------------
 # Containers for the linux-only tools (T06)
 # ------------------------------------------------------------------------------
-# starfish (conda channel `egluckthaler`, linux-64 only), CASSIS (`gnick18/cassis2`,
-# linux/amd64 only) and InterProScan, which `smips` needs, have no macOS build, so the
-# rules below can only run in a Linux/HPC environment or inside a container.
+# starfish (conda channel `egluckthaler`, linux-64 only) and CASSIS (`gnick18/cassis2`,
+# linux/amd64 only) have no macOS build, so the rules below can only run in a Linux/HPC
+# environment or inside a container. `smips` is not one of them (T80): InterProScan 6 is
+# a Nextflow pipeline that starts every member tool in its own container itself, so the
+# rule runs on its conda env and drives the host's container engine.
 #
 # `use_container: true` in the config attaches the image configured under `containers:`
 # to those rules; the default (false) leaves every rule on its conda env alone and the
@@ -76,7 +78,7 @@ USE_CONTAINER = bool(config.get("use_container", False))
 CONTAINER_IMAGES = config.get("containers", {}) or {}
 
 #: Rules that accept a `container:` directive, keyed by their `tools.step1` name.
-CONTAINERIZED_TOOLS = ("starfish", "cassis", "smips", "icsbgc")
+CONTAINERIZED_TOOLS = ("starfish", "cassis", "icsbgc")
 
 
 def get_container(tool):

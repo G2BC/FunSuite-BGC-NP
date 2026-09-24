@@ -94,8 +94,8 @@ class ToolAdapterFactory:
         "bgc_mac_map": BgcMacMapAdapter,
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,
-        # SMIPS (T35): `funsuite smips`, InterProScan on the proteome then the upstream
-        # smips.pl on its TSV (workflow/envs/smips.yaml; InterProScan is linux-64 only).
+        # SMIPS (T35): `funsuite smips`, InterProScan 6 on the proteome then the upstream
+        # smips.pl on its TSV (workflow/envs/smips.yaml; T80: Nextflow + a container engine).
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
         # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3

@@ -634,21 +634,24 @@ def test_check_tool_health_cassis(tmp_path: Path) -> None:
 #: ``check_interproscan`` results for the SMIPS gate tests (the checks themselves are covered in
 #: tests/test_cassis.py).
 _IPR_READY: dict[str, list[str]] = {
-    "interproscan.sh": [],
-    "interproscan_version": [],
+    "interproscan_pipeline": [],
     "interproscan_data": [],
-    "java": [],
+    "interproscan_containers": [],
+    "nextflow": [],
 }
 _IPR_MISSING: dict[str, list[str]] = {
     **_IPR_READY,
-    "interproscan.sh": [
-        "InterProScan 5.78-109.0 ('interproscan.sh') not found ... (--interproscan-tsv)"
+    "interproscan_pipeline": [
+        (
+            "InterProScan 6.0.2.2 not installed in /repo/third_party/interproscan-6.0.2.2 ... "
+            "(--interproscan-tsv)"
+        )
     ],
 }
 
 
 def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> None:
-    """T35: the SMIPS gate is perl (< 5.24) loading and compiling smips.pl, plus interproscan.sh."""
+    """T35/T80: the SMIPS gate is perl (< 5.24) loading and compiling smips.pl, plus InterProScan 6."""
     from funsuite_bgc_np.setup_tools import check_tool_health
 
     # Nothing on PATH, no clone: every piece reported, none silently skipped
@@ -663,11 +666,13 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
     ):
         health = check_tool_health("smips")
     assert health["ready"] is False
-    assert health["binaries"] == {"perl": False, "interproscan.sh": False, "java": True}
+    assert health["binaries"] == {"perl": False, "nextflow": True}
     assert health["assets"]["models_and_databases"] is False
+    assert health["assets"]["interproscan_pipeline"] is False
+    assert "interproscan_data" not in health["assets"]  # not evaluated without an install
     assert any("third_party/smips/smips.pl" in err for err in health["errors"])
     assert any("'perl'" in err and "smips.yaml" in err for err in health["errors"])
-    assert any("'interproscan.sh'" in err and "--interproscan-tsv" in err for err in health["errors"])
+    assert any("InterProScan 6.0.2.2 not installed" in err and "--interproscan-tsv" in err for err in health["errors"])
 
     # perl present but too new for smips.pl: the compile diagnostic is the error
     with (
@@ -689,11 +694,11 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
     ):
         health = check_tool_health("smips")
     assert health["ready"] is False
-    assert health["binaries"] == {"perl": True, "interproscan.sh": True, "java": True}
+    assert health["binaries"] == {"perl": True, "nextflow": True}
     assert health["assets"]["smips_pl_compiles"] is False
     assert any("keys on scalar" in err and "5.24" in err for err in health["errors"])
 
-    # Missing modules are named, and interproscan.sh is required for readiness
+    # Missing modules are named, and InterProScan is required for readiness
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
@@ -733,16 +738,17 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
         health = check_tool_health("smips")
     assert health["ready"] is True
     assert health["errors"] == []
-    assert health["binaries"] == {"perl": True, "interproscan.sh": True, "java": True}
+    assert health["binaries"] == {"perl": True, "nextflow": True}
     assert health["assets"] == {
         "models_and_databases": True,
         "perl_modules": True,
         "smips_pl_compiles": True,
-        "interproscan_version": True,
+        "interproscan_pipeline": True,
         "interproscan_data": True,
+        "interproscan_containers": True,
     }
 
-    # T34: the release, the data and Java of the install are each part of the gate
+    # T80: the release, the data, the images and Nextflow are each part of the gate
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
@@ -758,22 +764,24 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
         patch(
             "funsuite_bgc_np.setup_tools.check_interproscan",
             return_value={
-                "interproscan.sh": [],
-                "interproscan_version": ["InterProScan in /opt/ipr is release 5.59-91.0"],
-                "interproscan_data": ["InterProScan data directory missing: /opt/ipr/data"],
-                "java": ["'/usr/bin/java' is Java 8"],
+                "interproscan_pipeline": ["The InterProScan pipeline in /opt/ipr has release 6.0.1"],
+                "interproscan_data": ["InterPro 110.0 data missing (/opt/ipr/data/...)"],
+                "interproscan_containers": ["InterProScan images missing: interpro/hmmer:3.3"],
+                "nextflow": ["'/usr/bin/nextflow' is Nextflow 24.10.5"],
             },
         ),
     ):
         health = check_tool_health("smips")
     assert health["ready"] is False
-    assert health["binaries"] == {"perl": True, "interproscan.sh": True, "java": False}
-    assert health["assets"]["interproscan_version"] is False
+    assert health["binaries"] == {"perl": True, "nextflow": False}
+    assert health["assets"]["interproscan_pipeline"] is False
     assert health["assets"]["interproscan_data"] is False
+    assert health["assets"]["interproscan_containers"] is False
     assert health["errors"] == [
-        "InterProScan in /opt/ipr is release 5.59-91.0",
-        "InterProScan data directory missing: /opt/ipr/data",
-        "'/usr/bin/java' is Java 8",
+        "The InterProScan pipeline in /opt/ipr has release 6.0.1",
+        "InterPro 110.0 data missing (/opt/ipr/data/...)",
+        "InterProScan images missing: interpro/hmmer:3.3",
+        "'/usr/bin/nextflow' is Nextflow 24.10.5",
     ]
 
 
@@ -1286,13 +1294,14 @@ def test_setup_all_tools_still_aborts_on_missing_assets_of_dedicated_env_tools()
 
 def _smips_health(**missing: bool) -> dict:
     """``check_tool_health('smips')`` with every key present except those passed as False."""
-    binaries = {"perl": True, "interproscan.sh": True, "java": True}
+    binaries = {"perl": True, "nextflow": True}
     assets = {
         "models_and_databases": True,
         "perl_modules": True,
         "smips_pl_compiles": True,
-        "interproscan_version": True,
+        "interproscan_pipeline": True,
         "interproscan_data": True,
+        "interproscan_containers": True,
     }
     for key, present in missing.items():
         (binaries if key in binaries else assets)[key] = present
@@ -1301,7 +1310,7 @@ def _smips_health(**missing: bool) -> dict:
     return _health("smips", ready=ready, binaries=binaries, assets=assets, errors=errors)
 
 
-def _setup_with_smips(smips_health: dict, *, linux: bool):
+def _setup_with_smips(smips_health: dict, *, engine: str | None):
     from funsuite_bgc_np.setup_tools import setup_all_tools
 
     def health(name: str) -> dict:
@@ -1310,49 +1319,49 @@ def _setup_with_smips(smips_health: dict, *, linux: bool):
     with (
         patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool"),
-        patch("funsuite_bgc_np.setup_tools.interproscan_host_supported", return_value=linux),
+        patch("funsuite_bgc_np.setup_tools.detect_container_engine", return_value=engine),
     ):
         setup_all_tools(check_only=False)
 
 
 def test_setup_all_tools_defers_the_smips_rule_env_runtime(capsys) -> None:
-    """T34: perl, its modules, the perl -c check and java come from workflow/envs/smips.yaml;
-    missing from the setup environment, they are deferred to that env, not an abort."""
-    _setup_with_smips(_smips_health(perl_modules=False, java=False), linux=True)
+    """T34/T80: perl, its modules, the perl -c check and Nextflow come from
+    workflow/envs/smips.yaml; missing from the setup environment, they are deferred to that
+    env, not an abort."""
+    _setup_with_smips(_smips_health(perl_modules=False, nextflow=False), engine="docker")
     out = capsys.readouterr().out
-    assert "workflow/envs/smips.yaml" in out
+    assert "workflow/envs/smips.yaml" in out and "perl and Nextflow" in out
     assert "conda run -n funsuite-smips funsuite setup --check-only" in out
     assert "except: smips" in out
-    assert "linux-64 only" not in out
+    assert "container engine" not in out
 
 
-def test_setup_all_tools_reports_interproscan_off_linux_without_aborting(capsys) -> None:
+def test_setup_all_tools_reports_interproscan_without_a_container_engine(capsys) -> None:
     _setup_with_smips(
-        _smips_health(**{"interproscan.sh": False, "perl_modules": False}), linux=False
+        _smips_health(interproscan_pipeline=False, perl_modules=False), engine=None
     )
     out = capsys.readouterr().out
-    assert "InterProScan is linux-64" in out and "except: smips" in out
+    assert "InterProScan 6 needs a container engine" in out and "except: smips" in out
     assert "conda run -n funsuite-smips funsuite setup --check-only" in out
 
 
-def test_setup_all_tools_aborts_when_interproscan_is_missing_on_linux() -> None:
-    with pytest.raises(RuntimeError, match="smips"):
-        _setup_with_smips(_smips_health(**{"interproscan.sh": False}), linux=True)
-    with pytest.raises(RuntimeError, match="smips"):
-        _setup_with_smips(_smips_health(interproscan_data=False), linux=True)
+def test_setup_all_tools_aborts_when_interproscan_is_incomplete_with_an_engine() -> None:
+    for missing in ("interproscan_pipeline", "interproscan_data", "interproscan_containers"):
+        with pytest.raises(RuntimeError, match="smips"):
+            _setup_with_smips(_smips_health(**{missing: False}), engine="docker")
 
 
 def test_setup_all_tools_aborts_when_the_smips_clone_is_missing_anywhere() -> None:
     with pytest.raises(RuntimeError, match="smips"):
         _setup_with_smips(
-            _smips_health(models_and_databases=False, **{"interproscan.sh": False}), linux=False
+            _smips_health(models_and_databases=False, interproscan_pipeline=False), engine=None
         )
 
 
 def test_setup_check_only_prints_the_smips_block(capsys) -> None:
     from funsuite_bgc_np.setup_tools import setup_all_tools
 
-    smips = _smips_health(**{"interproscan.sh": False, "java": False})
+    smips = _smips_health(interproscan_pipeline=False, nextflow=False)
 
     def health(name: str) -> dict:
         return smips if name == "smips" else _health(name)
@@ -1366,7 +1375,7 @@ def test_setup_check_only_prints_the_smips_block(capsys) -> None:
     out = capsys.readouterr().out
     block = out.split("[Tool: smips]")[1].split("[Tool:")[0]
     assert "✗ smips: NOT ready" in block
-    assert "interproscan.sh missing" in block and "java missing" in block
+    assert "interproscan_pipeline missing" in block and "nextflow missing" in block
     assert "conda env 'funsuite-smips'" in block
 
 

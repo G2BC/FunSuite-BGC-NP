@@ -18,7 +18,6 @@ use_container: false
 containers:
   starfish: "containers/starfish.sif"
   cassis: "containers/cassis2.sif"
-  smips: "containers/interproscan.sif"
   icsbgc: "containers/cassis2.sif"
 
 tools:

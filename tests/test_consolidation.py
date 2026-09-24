@@ -2020,6 +2020,32 @@ class TestSMIPSParser:
         evidence = glip.to_evidence()
         assert evidence.method == "upstream:smips@cfbd7fc" and evidence.metadata["core_genes"] == ["AFUA_6G09660"]
 
+    def test_reads_the_real_interproscan6_run(self):
+        """InterProScan 6.0.2.2 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80)."""
+        fixture = SMIPS_FIXTURES / "interproscan6"
+        results = SMIPSParser().parse(fixture, "NC_007199.1", known_scaffolds={"NC_007199.1"})
+        assert [bgc.original_id for bgc in results] == [
+            "AFUA_6G03480", "AFUA_6G07240", "AFUA_6G08560", "AFUA_6G09610", "AFUA_6G09660",
+            "AFUA_6G12050", "AFUA_6G12080", "AFUA_6G13820", "AFUA_6G13930", "AFUA_6G13980",
+        ]
+        by_id = {bgc.original_id: bgc for bgc in results}
+        glip = by_id["AFUA_6G09660"]
+        assert (glip.scaffold, glip.start, glip.end) == ("NC_007199.1", 2352620, 2359124)
+        assert (glip.raw_class, glip.method, glip.score) == ("NRPS", "upstream:smips@cfbd7fc", None)
+        assert glip.metadata["domain_arrangement"] == "A-PP-C-A-PP-C-PP"
+        assert glip.domains[0]["ipr"] == ["IPR000873", "IPR020845"]
+        # The InterProScan release and data behind the anchor travel with every record.
+        assert glip.metadata["interproscan"] == {
+            "mode": "run", "tsv": None, "release": "6.0.2.2", "interpro": "110.0",
+        }
+        assert glip.metadata["tool_version"]["interproscan"] == "6.0.2.2"
+        assert glip.metadata["tool_version"]["member_databases"]["SMART"] == "9.0"
+        pyr2 = by_id["AFUA_6G13930"]
+        assert (pyr2.raw_class, pyr2.metadata["domain_arrangement"]) == ("PKS", "KS-AT-DH-MT-KR-PP")
+        assert (by_id["AFUA_6G13980"].raw_class, by_id["AFUA_6G13980"].standardized_class) == ("DMATS", "Alkaloid")
+        trans_at = by_id["AFUA_6G13820"]
+        assert (trans_at.raw_class, trans_at.metadata["cassis_anchor_candidate"]) == ("trans-AT", False)
+
     def test_matches_the_wrapper_manifest_and_anchors_file(self):
         results = SMIPSParser().parse(SMIPS_FIXTURES, "NC_007199.1")
         manifest = json.loads((SMIPS_FIXTURES / "NC_007199.1_smips_runs.json").read_text(encoding="utf-8"))

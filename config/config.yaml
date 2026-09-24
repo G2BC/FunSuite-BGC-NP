@@ -34,7 +34,9 @@ dirs:
 #
 #   apptainer build containers/starfish.sif      workflow/containers/starfish.def
 #   apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
-#   apptainer build containers/interproscan.sif  workflow/containers/interproscan.def
+#
+# `smips` has no entry: InterProScan 6 starts its member tools in their own containers
+# (images pulled by `funsuite setup`), so `smips_mining` always runs on its conda env.
 use_container: false
 
 containers:
@@ -43,9 +45,6 @@ containers:
   # workflow/containers/cassis2.def wraps docker.io/gnick18/cassis2, pinned by digest
   # (tag `latest`, pushed 2021-05-19, linux/amd64 only).
   cassis: "containers/cassis2.sif"
-  # SMIPS consumes InterProScan output (interpro/interproscan:5.78-109.0); its data
-  # directory is bind-mounted separately, see workflow/containers/interproscan.def.
-  smips: "containers/interproscan.sif"
   # icsbgc delimits every PF05141 anchor with cassis.pl (T36): the same image as `cassis`.
   # Set it to "" together with `icsbgc.skip_cassis: true` to run the pyhmmer anchor scan
   # alone on the host (every locus then has boundary_method = not_computed).
@@ -61,9 +60,10 @@ tools:
     - "icsbgc"
     # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
     # reports since T33) is not listed by default because it needs anchor gene IDs
-    # (`cassis.anchors` below). "smips" (the upstream smips.pl on InterProScan output, T35)
-    # is not listed by default because InterProScan is linux-64 only and must be installed
-    # separately (`smips` below); its `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
+    # (`cassis.anchors` below). "smips" (the upstream smips.pl on InterProScan 6 output, T35,
+    # T80) is not listed by default because InterProScan 6 needs a container engine on the
+    # host and about 1.9 GB of data that `funsuite setup` installs (`smips` below); its
+    # `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
     # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
     # listed by default because egluckthaler::starfish is linux-64 only and this rule cannot
     # reach it from its own env yet (T79): run `funsuite starfish` / `funsuite mine` with the
@@ -140,10 +140,13 @@ icsbgc:
   time_min: 120
 
 # SMIPS: the upstream smips.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) on
-# InterProScan output (T35). The wrapper writes the proteome and runs
-# `interproscan.sh -i proteins.fasta -f tsv -o proteins.fasta.tsv -appl <applications>
-# -iprlookup -cpu <threads> -T <tmp> -dp`, then `perl third_party/smips/smips.pl
-# proteins.fasta.tsv`; anchor genes come only from the tables smips.pl writes, which the
+# InterProScan 6 output (T35, T80). The wrapper writes the proteome and runs the
+# InterProScan 6.0.2.2 Nextflow pipeline that `funsuite setup` installed, offline
+# (`nextflow run <install>/pipeline/main.nf -profile <engine> --input proteins.fasta
+# --datadir <install>/data --interpro 110.0 --skip-interpro-version-check --applications
+# <applications> --formats tsv --outprefix proteins.fasta --max-workers <threads>
+# --no-matches-api`), then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor
+# genes come only from the tables smips.pl writes, which the
 # consolidation parser reads into single-gene loci (`boundary_method: not_computed`). See
 # the `smips:` block below for the keys.
 # CASSIS: the upstream cassis.pl (Wolf et al. 2016, doi:10.1093/bioinformatics/btv713) run
@@ -172,21 +175,26 @@ cassis:
   time_min: 120
 
 smips:
-  # interproscan.sh, or its directory, of another InterProScan 5.78-109.0 install. Leave
-  # empty to use FUNSUITE_INTERPROSCAN_DIR, else the install `funsuite setup` makes in
-  # third_party/interproscan-5.78-109.0/ (linux-64 only, about 7.0 GB), else PATH. The
-  # Snakemake pre-flight (onstart) exports it as FUNSUITE_INTERPROSCAN_DIR.
+  # InterProScan 6.0.2.2 install directory made by `funsuite setup` (pipeline/, data/,
+  # funsuite_install.json). Leave empty to use FUNSUITE_INTERPROSCAN_DIR, else
+  # third_party/interproscan-6.0.2.2/. The Snakemake pre-flight (onstart) exports it as
+  # FUNSUITE_INTERPROSCAN_DIR. InterProScan 6 needs a container engine (Docker, Podman,
+  # Apptainer or SingularityCE) on the host; Nextflow comes from workflow/envs/smips.yaml.
   interproscan: ""
   # An InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags of
-  # the annotation, e.g. from proteins.fasta of a previous run): the InterProScan step is
-  # skipped and smips.pl runs on that file, so InterProScan, its data and Java are not
-  # required (also at onstart); the only route on macOS. Leave empty to run InterProScan.
+  # the annotation, e.g. from proteins.fasta of a previous run; InterProScan 5 and 6 TSVs
+  # both work): the InterProScan step is skipped and smips.pl runs on that file, so
+  # InterProScan, Nextflow and a container engine are not required (also at onstart).
+  # Leave empty to run InterProScan.
   interproscan_tsv: ""
-  # InterProScan member databases (-appl). Default: the set smips.pl uses (its line 305 names
-  # them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan 5.19-5.33; these are
-  # the InterProScan 5.78 spellings, NCBIfam having absorbed TIGRFAM).
-  applications: ["ProSitePatterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIfam"]
-  # true re-enables InterProScan's online precalculated-match lookup (default off: -dp, local).
+  # InterProScan member databases (--applications). Default: the set smips.pl uses (its line
+  # 305 names them PrositePatterns,SuperFamily,PfamA,SMART,TIGRFAM for InterProScan
+  # 5.19-5.33), in the InterProScan 6 spellings (NCBIFAM includes TIGRFAMs). `funsuite setup`
+  # installs the data and images of this set only; other databases are refused at pre-flight
+  # because InterProScan 6 would download their data at run time.
+  applications: ["PROSITE-patterns", "SUPERFAMILY", "Pfam", "SMART", "NCBIFAM"]
+  # true re-enables InterProScan's online Matches API lookup of precalculated matches
+  # (default off: --no-matches-api, every analysis runs locally).
   precalc_lookup: false
   threads: 2
   mem_mb: 4000

@@ -1,0 +1,147 @@
+{
+  "tool": "smips",
+  "method": "smips",
+  "citation": "Wolf T, Shelest V, Nath N, Shelest E. CASSIS and SMIPS: promoter-based prediction of secondary metabolite gene clusters in eukaryotic genomes. Bioinformatics. 2016;32(8):1138-1143. doi:10.1093/bioinformatics/btv713",
+  "tool_version": {
+    "smips_script": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+    "smips_commit": "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478",
+    "perl": "v5.22.0",
+    "interproscan_install": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2",
+    "interproscan": "6.0.2.2",
+    "interproscan_commit": "d431542d5583393669fba1c32dcdf1eac00c9d73",
+    "interpro": "110.0",
+    "member_databases": {
+      "SFLD": "4",
+      "PRINTS": "42.0",
+      "Pfam": "38.2",
+      "InterPro": "110.0",
+      "CDD": "3.21",
+      "PROSITE profiles": "2026_01",
+      "NCBIFAM": "20.0",
+      "PROSITE patterns": "2026_01",
+      "HAMAP": "2026_01",
+      "SMART": "9.0",
+      "PIRSF": "3.10",
+      "PANTHER": "19.0",
+      "CATH-Gene3D": "4.3.0",
+      "SUPERFAMILY": "1.75",
+      "AntiFam": "8.0",
+      "CATH-FunFam": "4.3.0",
+      "MobiDB Lite": "4.0",
+      "InterPro-N": "105.0",
+      "Phobius": "1.01",
+      "SignalP_Euk": "6.0i",
+      "TMbed": "1.0.2",
+      "SignalP_Prok": "6.0i",
+      "COILS": "2.2.1",
+      "PIRSR": "2025_05"
+    },
+    "container_engine": "docker",
+    "nextflow": "26.04.3",
+    "interproscan_citation": "Blum M, Hobbs E, Florentino L, Bateman A. InterProScan 6: a modern large-scale protein function annotation pipeline. Bioinform Adv. 2026;6(1):vbag141. doi:10.1093/bioadv/vbag141"
+  },
+  "sample": "NC_007199.1",
+  "input": "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/data/genomes/NC_007199.1",
+  "proteins_file": "proteins.fasta",
+  "annotation_file": "annotation.tsv",
+  "interproscan_tsv": "proteins.fasta.tsv",
+  "annotation": {
+    "feature_type": "CDS",
+    "features": 1248,
+    "proteins": 1248,
+    "contigs": 1,
+    "notes": [
+      "proteins: GenBank CDS features of NC_007199.1.gbk"
+    ]
+  },
+  "parameters": {
+    "applications": [
+      "PROSITE-patterns",
+      "SUPERFAMILY",
+      "Pfam",
+      "SMART",
+      "NCBIFAM"
+    ],
+    "cpus": 8,
+    "precalc_lookup": false,
+    "interproscan": {
+      "mode": "run",
+      "tsv": null,
+      "release": "6.0.2.2",
+      "interpro": "110.0"
+    }
+  },
+  "runs": [
+    {
+      "step": "interproscan",
+      "mode": "run",
+      "command": [
+        "nextflow",
+        "-log",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/interproscan_nextflow.log",
+        "run",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2/pipeline/main.nf",
+        "-profile",
+        "docker",
+        "-work-dir",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/interproscan_work",
+        "--input",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/proteins.fasta",
+        "--datadir",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/interproscan-6.0.2.2/data",
+        "--interpro",
+        "110.0",
+        "--skip-interpro-version-check",
+        "--applications",
+        "PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM",
+        "--formats",
+        "tsv",
+        "--outdir",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips",
+        "--outprefix",
+        "proteins.fasta",
+        "--max-workers",
+        "8",
+        "--no-matches-api"
+      ],
+      "returncode": 0,
+      "started": "2026-09-24T14:33:56.776133+00:00",
+      "finished": "2026-09-24T14:43:07.922398+00:00",
+      "log": "interproscan.log",
+      "nextflow_log": "interproscan_nextflow.log",
+      "output": "proteins.fasta.tsv"
+    },
+    {
+      "step": "smips",
+      "command": [
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/smips-env/bin/perl",
+        "/Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/smips/smips.pl",
+        "/private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/2f47217c-9661-44e7-8f4f-6814859ffdcf/scratchpad/results/NC_007199.1/smips/proteins.fasta.tsv"
+      ],
+      "returncode": 0,
+      "started": "2026-09-24T14:43:07.931577+00:00",
+      "finished": "2026-09-24T14:43:08.316029+00:00",
+      "log": "smips.log",
+      "outputs": [
+        "proteins.fasta.tsv.anchor_gene_domains.csv",
+        "proteins.fasta.tsv.anchor_genes.csv"
+      ]
+    }
+  ],
+  "results": {
+    "anchor_genes": 10,
+    "anchor_types": {
+      "DMATS": 2,
+      "NRPS": 4,
+      "NRPS-like*": 2,
+      "PKS": 1,
+      "trans-AT": 1
+    },
+    "cassis_anchors": 9,
+    "anchors_file": "NC_007199.1_smips_anchors.txt",
+    "tables": [
+      "proteins.fasta.tsv.anchor_gene_domains.csv",
+      "proteins.fasta.tsv.anchor_genes.csv"
+    ]
+  }
+}
