@@ -14,7 +14,7 @@ Step 1 integrates two complementary pillars:
          ┌────────────────┴────────────────┐
          ▼                                 ▼
    [Identification: 8 Mining Tools]  [Pre-Consolidation Homology & Clustering]
-   • antiSMASH 8                     • MIBiG DIAMOND search (FunSuite scoring)
+   • antiSMASH 8                     • MIBiG DIAMOND search (KnownClusterBlast scoring)
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
    • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
@@ -132,10 +132,10 @@ exact command and what was trimmed.
 
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
-1. **MIBiG DIAMOND search (FunSuite synteny scoring)**:
-   - Evaluates protein homology against the entire MIBiG reference database shipped with the antiSMASH databases.
-   - Ranks the reference clusters with FunSuite's own gene-overlap heuristic (`funsuite_synteny_score`, `funsuite_jaccard_score`, `funsuite_ranking_score`, all stamped `method: funsuite-heuristic:mibig-synteny`), plus query cluster coverage, reference coverage, cumulative bitscore and minimum e-values. **This is not antiSMASH's KnownClusterBlast module** — only DIAMOND and the database are shared with antiSMASH (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334)). Porting antiSMASH's published scoring algorithm is task T41.
-   - `--evalue`, `--cpus` and `--mibig-dir` on `funsuite mibig-blast` are forwarded to DIAMOND (or the blastp fallback) and to the database lookup.
+1. **MIBiG DIAMOND search (antiSMASH KnownClusterBlast scoring)**:
+   - Searches the proteins of every candidate BGC that its own tool left without a MIBiG hit (antiSMASH regions keep antiSMASH's own KnownClusterBlast hit) against antiSMASH's KnownClusterBlast MIBiG database, with the real DIAMOND blastp and antiSMASH's options.
+   - Ranks the reference clusters with antiSMASH 8.0.4's KnownClusterBlast scoring, ported line by line (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334)); every hit carries `method: upstream:antismash-kcb-algorithm@8.0.4`. See [§5](#5-mibig-knownclusterblast-scoring).
+   - `--evalue` (default 1e-5, antiSMASH's value), `--cpus` and `--mibig-dir` on `funsuite mibig-blast` are forwarded to DIAMOND and to the database lookup.
 2. **BiG-SCAPE 2 (Gene Cluster Family Clustering)**:
    - Groups candidate BGCs into sytenic GCF families using Pfam domain distance matrices at a default cutoff of $c \le 0.30$.
 
@@ -207,31 +207,26 @@ Consensus clusters are cross-referenced with Starfish mobilome elements:
 
 ---
 
-## 5. FunSuite MIBiG Synteny Scoring (heuristic)
+## 5. MIBiG KnownClusterBlast Scoring
 
-Everything in this section is computed by FunSuite (`src/funsuite_bgc_np/mibig_blast.py`), not by antiSMASH. Every hit it produces carries `method: funsuite-heuristic:mibig-synteny` and `funsuite_`-prefixed field names so that no consumer reports it as a KnownClusterBlast similarity. Task T41 replaces these formulas with antiSMASH's published algorithm.
+`src/funsuite_bgc_np/mibig_blast.py` runs the real DIAMOND and reimplements only antiSMASH's KnownClusterBlast **scoring**, line by line from antiSMASH 8.0.4 (`antismash/modules/clusterblast/core.py` and `data_structures.py`; the module docstring cites the line ranges). Every hit it writes carries `method: upstream:antismash-kcb-algorithm@8.0.4`: it names the upstream algorithm, not an antiSMASH run, whose hits read from antiSMASH's JSON carry `upstream:antiSMASH@<version>`. Both carry the same fields ([`docs/data_dictionary.md` §5](data_dictionary.md#5-sub-entity-mibighit)).
 
-To prevent misleading 100% scores when a small 2-gene MIBiG entry matches 2 genes of a 20-gene query cluster, FunSuite calculates **bidirectional gene-overlap metrics**:
+**Database.** The KnownClusterBlast directory (`proteins.dmnd`, `clusters.txt`) that `download-antismash-databases` installs, looked up in `--mibig-dir`, then `FUNSUITE_MIBIG_DIR`, then `~/.funsuite/mibig`, then antiSMASH's own database root when antiSMASH is installed in the running environment. Each location may be the version directory itself or an antiSMASH `--databases` root, in which case the newest `knownclusterblast/<X.Y>` is used, as antiSMASH does. The version is recorded in every hit as `data_version`. The `funsuite-mibig-blast` rule environment has no antiSMASH, so there the directory must come from `FUNSUITE_MIBIG_DIR` (task T73 forwards it from the workflow config).
 
-1. **Query Cluster Coverage** (`query_coverage`):
-   $$\text{Query Coverage} = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}}} \times 100\%$$
-2. **Reference Cluster Coverage** (`reference_coverage`):
-   $$\text{Reference Coverage} = \frac{N_{\text{matched MIBiG proteins}}}{N_{\text{total MIBiG proteins}}} \times 100\%$$
-3. **Bidirectional Synteny Score** (`funsuite_synteny_score`):
-   $$S_{\text{synteny}} = \frac{N_{\text{matched query genes}}}{\max(N_{\text{total query genes}}, N_{\text{total MIBiG proteins}})} \times 100\%$$
-4. **Jaccard Gene Overlap** (`funsuite_jaccard_score`):
-   $$J = \frac{N_{\text{matched query genes}}}{N_{\text{total query genes}} + N_{\text{total MIBiG proteins}} - N_{\text{matched query genes}}} \times 100\%$$
-5. **Ranking Score** (`funsuite_ranking_score`, orders the hit list; not a percentage):
-   $$R = 10 N_{\text{matched query genes}} + 15 N_{\text{tag matches}} + 0.5\,S_{\text{synteny}} + 0.01\,B_{\text{bitscore}}$$
+**Search.** `diamond blastp --compress 0 --max-target-seqs 10000 --evalue 1e-05 --outfmt 6 --ignore-warnings`, with `--threads` from `--cpus`. A missing `diamond` is an error; there is no NCBI blastp fallback, since another aligner would find other hits.
 
-`N_tag matches` counts matched MIBiG proteins that also appear in column 5 of antiSMASH's `clusters.txt`. That column is the reference entry's **tag** list, not a core-protein list; the earlier `core_proteins` name mislabelled it and the derived count is reported as `funsuite_tag_matches`, never as "core genes matched".
+**Scoring.** `clusters.txt` columns are `accession, description, cluster_label, type, tags, proteins`: `tags` lists the reference locus tags that DIAMOND subjects name, `proteins` the protein ids. Subject ids read `ACCESSION|cN|start-end|strand|locus_tag|annotation|name`, with an optional `linearised<start>-<end>` field that shifts the later fields by one (`no_locus_tag` takes the name instead). Then, per candidate BGC:
 
-*Example*: If a query cluster of 20 genes matches all 2 genes of a 2-protein MIBiG cluster:
-- Reference coverage: $2 / 2 = 100.0\%$
-- Query coverage: $2 / 20 = 10.0\%$
-- **`funsuite_synteny_score`**: $2 / \max(20, 2) = 10.0\%$ (transparent and biologically accurate).
+1. Of several DIAMOND rows for one query/subject pair, only the first is kept; it counts if its identity, rounded to an integer, is above 45 and its alignment covers more than 40 % of the query.
+2. Per reference cluster, each query gene hitting a reference gene listed in `tags` is a hit; `blast_score` sums the rounded bit scores of the scored pairs, `core_gene_hits` counts the hits on the tool's own core genes, and
+   $$\text{similarity} = \left\lfloor 100 \times \frac{N_{\text{reference genes hit}}}{N_{\text{tags}}} \right\rfloor$$
+3. `synteny_score` walks the scored pairs in order: two consecutive pairs whose query and reference positions both step by the same distance (< 2) add 1, and 1 more if either is a core gene; each query and each reference gene is scored once. Query positions count only the query genes with a hit.
+4. $$\text{score} = \text{hits} + \text{core\_bonus} + \text{core\_gene\_hits} + \text{synteny\_score}, \qquad \text{core\_bonus} = 3 \text{ if core\_gene\_hits} > 0$$
+5. A reference is kept only with more than one hit on two different reference genes, unless it holds a single protein. References are ranked by `(score, blast_score)`, highest first; ties keep the order in which DIAMOND first reported them.
 
-Hits that arrive with an upstream tool's own percentage (antiSMASH KnownClusterBlast via its JSON, or the FunBGCeX `Similarity score` column) keep that value in `similarity` and carry none of the `funsuite_` fields. See [`docs/data_dictionary.md` §5](data_dictionary.md#5-sub-entity-mibighit).
+*Example* (the gliotoxin region of *A. fumigatus* Af293, `tests/fixtures/mibig/`): BGC0002162.3 is hit by 2 query genes, one of them core, adjacent in both clusters: `score` = 2 + 3 + 1 + 2 = 8 and `similarity` = ⌊100 × 2/2⌋ = 100. BGC0001609.4 has 7 hits but no core gene and no synteny: `score` = 7, so it ranks third, behind BGC0002272.2 (8).
+
+**Verification.** On the same DIAMOND hits the scores equal antiSMASH's. `tests/test_mibig_blast.py` compares the gliotoxin region with antiSMASH 8.0.4's own recorded ranking (all 10 references, every score part and every scored pair) and runs antiSMASH's own functions on that region and on synthetic edge cases. Run end to end on all 44 antiSMASH regions of Af293 (GCF_000002655.1), with real DIAMOND 2.2.6 and KnownClusterBlast 4.0, it reproduced antiSMASH's ranking for every region. The one input that can differ from an antiSMASH run is the core-gene list of a non-antiSMASH tool, which is that tool's own call.
 
 ---
 

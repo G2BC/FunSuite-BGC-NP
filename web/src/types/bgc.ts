@@ -91,36 +91,55 @@ export interface MobilomeContext {
 export interface MibigHit {
   accession: string;
   description: string;
+  /** KnownClusterBlast reference cluster label (`c1`). */
+  cluster_label?: string;
   /**
-   * Percentage reported by the upstream tool that found the hit (antiSMASH
-   * KnownClusterBlast, or the FunBGCeX "Similarity score" column). Absent on hits
-   * scored by FunSuite's own DIAMOND search - read `funsuite_synteny_score` there.
+   * KnownClusterBlast similarity, `int(100 * reference genes hit / reference genes)`:
+   * antiSMASH's own value (`method: upstream:antiSMASH@<version>`) or the same algorithm
+   * run by `mibig_blast.py` (`upstream:antismash-kcb-algorithm@8.0.4`); on FunBGCeX hits,
+   * its "Similarity score" column. Read it through `mibigHitScore()` from `utils/mibigScore`.
    */
   similarity?: number; // 0 - 100 percentage
-  /**
-   * FunSuite bidirectional gene-overlap heuristic, `matched / max(query, reference)`
-   * (`method: funsuite-heuristic:mibig-synteny`). Never an antiSMASH KnownClusterBlast
-   * similarity. Use `mibigHitScore()` from `utils/mibigScore` rather than reading the
-   * two percentage fields directly.
-   */
-  funsuite_synteny_score?: number; // 0 - 100 percentage
   compound?: string;
-  query_coverage?: number;
-  reference_coverage?: number;
-  /** FunSuite Jaccard gene overlap, part of the same heuristic. */
-  funsuite_jaccard_score?: number;
-  /** FunSuite weighted ranking sum used to order the hit list. Not a percentage. */
-  funsuite_ranking_score?: number;
-  matched_genes_count?: number;
-  matched_mibig_count?: number;
-  total_query_genes?: number;
-  total_mibig_genes?: number;
+  /**
+   * KnownClusterBlast score parts (antiSMASH `Score`): `score = hits + core_bonus +
+   * core_gene_hits + synteny_score`, the ranking key together with `blast_score`.
+   */
+  score?: number;
+  /** Query genes with a hit in the reference cluster. */
+  hits?: number;
+  /** Query core genes among `hits`. */
+  core_gene_hits?: number;
+  /** 3 when any core gene hits, else 0. */
+  core_bonus?: number;
+  /** Conserved-synteny gene pairs, doubled when a core gene is involved. */
+  synteny_score?: number;
+  /** Cumulative DIAMOND bit score of the scored pairs. */
+  blast_score?: number;
+  /** KnownClusterBlast database version (`4.0`). */
+  data_version?: string | null;
+  /** The query/reference gene pairs KnownClusterBlast scored, with percent identity. */
   synteny_genes?: Array<{
     source_locus: string;
     target_locus: string;
     identity: number; // 0 - 100
   }>;
   method?: MethodLabel | null;
+  /**
+   * Legacy, written before T41 by the retired FunSuite gene-overlap heuristic
+   * (`method: funsuite-heuristic:mibig-synteny`); no longer produced. Never a
+   * KnownClusterBlast similarity: `mibigHitScore()` keeps the two apart.
+   */
+  funsuite_synteny_score?: number; // 0 - 100 percentage
+  /** Legacy (pre-T41) FunSuite heuristic fields; no longer produced. */
+  funsuite_jaccard_score?: number;
+  funsuite_ranking_score?: number;
+  query_coverage?: number;
+  reference_coverage?: number;
+  matched_genes_count?: number;
+  matched_mibig_count?: number;
+  total_query_genes?: number;
+  total_mibig_genes?: number;
 }
 
 export interface AlternativeSubstrate {

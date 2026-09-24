@@ -1528,9 +1528,9 @@ def build_parser() -> argparse.ArgumentParser:
     mibig_parser = subparsers.add_parser(
         "mibig-blast",
         help=(
-            "DIAMOND blastp of candidate BGCs against the MIBiG database, ranked by the "
-            "FunSuite synteny heuristic (funsuite-heuristic:mibig-synteny, not antiSMASH "
-            "KnownClusterBlast scoring)."
+            "DIAMOND blastp of candidate BGCs against antiSMASH's KnownClusterBlast MIBiG "
+            "database, ranked with antiSMASH 8.0.4's KnownClusterBlast scoring "
+            "(upstream:antismash-kcb-algorithm@8.0.4)."
         ),
     )
     mibig_parser.add_argument(
@@ -1545,7 +1545,12 @@ def build_parser() -> argparse.ArgumentParser:
     mibig_parser.add_argument(
         "--mibig-dir",
         default=None,
-        help="Path to custom MIBiG database directory (containing proteins.dmnd and clusters.txt).",
+        help=(
+            "KnownClusterBlast database: the directory holding proteins.dmnd and clusters.txt, "
+            "or an antiSMASH database root (antiSMASH's --databases; the newest "
+            "knownclusterblast/<version> is used). Default: FUNSUITE_MIBIG_DIR, then antiSMASH's "
+            "own database root."
+        ),
     )
     mibig_parser.add_argument(
         "--cpus",
@@ -1557,7 +1562,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--evalue",
         type=float,
         default=1e-5,
-        help="E-value threshold for DIAMOND BLAST (default: 1e-5).",
+        help=(
+            "E-value threshold for DIAMOND BLAST (default: 1e-5, antiSMASH's fixed value; "
+            "another value makes the ranking differ from antiSMASH's)."
+        ),
     )
     mibig_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1827,6 +1835,17 @@ def _apply_maspr_env(value: str | None) -> None:
     """
     if value:
         os.environ[MASPR_ENV_VAR] = str(Path(value).expanduser().resolve())
+
+
+def _apply_mibig_dir(value: str | None) -> None:
+    """Make ``--mibig-dir`` visible to the shared health gate and the MIBiG search.
+
+    Both resolve the KnownClusterBlast database through ``FUNSUITE_MIBIG_DIR``, so the
+    flag is exported into the environment of this process only; nothing is installed or
+    downloaded.
+    """
+    if value:
+        os.environ["FUNSUITE_MIBIG_DIR"] = str(Path(value).expanduser().resolve())
 
 
 def _resolve_consolidated_input(
@@ -2315,6 +2334,7 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "mibig-blast":
         reporter = PipelineReporter(args.log_dir)
+        _apply_mibig_dir(args.mibig_dir)
         ensure_tool_ready("mibig_blast", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         in_p = Path(args.input_path).expanduser().resolve()
@@ -2323,7 +2343,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.output_dir
             else in_p / "mibig_blast"
         )
-        log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (FunSuite synteny scoring)")
+        log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
         from .consolidation import ConsolidationEngine
 
         engine = ConsolidationEngine()
@@ -2340,7 +2360,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_corefinder=True,
         )
         reporter.complete_tool(
-            1, 1, 1, "MIBiG DIAMOND search (FunSuite synteny scoring)", details=str(out_dir)
+            1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(out_dir)
         )
         reporter.complete_step(1)
         reporter.close()

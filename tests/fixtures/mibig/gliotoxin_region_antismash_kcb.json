@@ -1,0 +1,286 @@
+{
+ "antismash_version": "8.0.4",
+ "record_id": "NC_007199.1",
+ "region_number": 4,
+ "region_start_0based": 2309537,
+ "region_end_exclusive": 2410042,
+ "data_version": "4.0",
+ "total_hits": 10,
+ "ranking": [
+  {
+   "accession": "BGC0002162.3",
+   "cluster_label": "c1",
+   "description": "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8",
+   "cluster_type": "terpene",
+   "hits": 2,
+   "core_gene_hits": 1,
+   "core_bonus": 3,
+   "synteny_score": 2,
+   "blast_score": 2059.0,
+   "similarity": 100,
+   "pairings": [
+    [
+     "AFUA_6G09760",
+     12,
+     "NFIA_055490"
+    ],
+    [
+     "AFUA_6G09770",
+     13,
+     "NFIA_055500"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0002272.2",
+   "cluster_label": "c1",
+   "description": "asterrelenin/epi-aszonalenin A",
+   "cluster_type": "NRPS:Type I",
+   "hits": 2,
+   "core_gene_hits": 1,
+   "core_bonus": 3,
+   "synteny_score": 2,
+   "blast_score": 1803.0,
+   "similarity": 33,
+   "pairings": [
+    [
+     "AFUA_6G09610",
+     0,
+     "ATEG_10305"
+    ],
+    [
+     "AFUA_6G09620",
+     1,
+     "ATEG_10304"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0001609.4",
+   "cluster_label": "c1",
+   "description": "gliovirin",
+   "cluster_type": "NRPS:Type I",
+   "hits": 7,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 2807.0,
+   "similarity": 87,
+   "pairings": [
+    [
+     "AFUA_6G09640",
+     2,
+     "TRIVIDRAFT_53497"
+    ],
+    [
+     "AFUA_6G09670",
+     4,
+     "TRIVIDRAFT_216161"
+    ],
+    [
+     "AFUA_6G09680",
+     5,
+     "TRIVIDRAFT_216154"
+    ],
+    [
+     "AFUA_6G09690",
+     6,
+     "TRIVIDRAFT_216157"
+    ],
+    [
+     "AFUA_6G09700",
+     7,
+     "TRIVIDRAFT_151379"
+    ],
+    [
+     "AFUA_6G09720",
+     9,
+     "TRIVIDRAFT_91355"
+    ],
+    [
+     "AFUA_6G09730",
+     10,
+     "TRIVIDRAFT_91346"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0000293.3",
+   "cluster_label": "c1",
+   "description": "acetylaszonalenin",
+   "cluster_type": "NRPS:Type I",
+   "hits": 2,
+   "core_gene_hits": 1,
+   "core_bonus": 3,
+   "synteny_score": 0,
+   "blast_score": 2175.0,
+   "similarity": 66,
+   "pairings": [
+    [
+     "AFUA_6G09610",
+     0,
+     "NFIA_055290"
+    ],
+    [
+     "AFUA_6G09620",
+     1,
+     "NFIA_055310"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0001820.3",
+   "cluster_label": "c1",
+   "description": "verticillin",
+   "cluster_type": "NRPS:Type I",
+   "hits": 3,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 815.0,
+   "similarity": 23,
+   "pairings": [
+    [
+     "AFUA_6G09650",
+     3,
+     "AQZ42165.1"
+    ],
+    [
+     "AFUA_6G09680",
+     5,
+     "AQZ42159.1"
+    ],
+    [
+     "AFUA_6G09700",
+     7,
+     "AQZ42164.1"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0001123.5",
+   "cluster_label": "c1",
+   "description": "aspirochlorine",
+   "cluster_type": "NRPS:Type I",
+   "hits": 3,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 808.0,
+   "similarity": 13,
+   "pairings": [
+    [
+     "AFUA_6G09650",
+     3,
+     "AO090001000042"
+    ],
+    [
+     "AFUA_6G09690",
+     6,
+     "AO090001000040"
+    ],
+    [
+     "AFUA_6G09740",
+     11,
+     "AO090001000037"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0000292.4",
+   "cluster_label": "c1",
+   "description": "acetylaranotin",
+   "cluster_type": "NRPS:Type I",
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 861.0,
+   "similarity": 20,
+   "pairings": [
+    [
+     "AFUA_6G09650",
+     3,
+     "ATEG_03473"
+    ],
+    [
+     "AFUA_6G09730",
+     10,
+     "ATEG_03471"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0001044.4",
+   "cluster_label": "c1",
+   "description": "sirodesmin PL",
+   "cluster_type": "NRPS:Type I",
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 602.0,
+   "similarity": 11,
+   "pairings": [
+    [
+     "AFUA_6G09650",
+     3,
+     "AAS92542.1"
+    ],
+    [
+     "AFUA_6G09690",
+     6,
+     "AAS92546.1"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0002501.3",
+   "cluster_label": "c1",
+   "description": "penigainamide A/penigainamide B/penigainamide C/adametizine A/FA2097/outovirin A/outovirin C/pretrichodermamide C",
+   "cluster_type": "other:other",
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 589.0,
+   "similarity": 7,
+   "pairings": [
+    [
+     "AFUA_6G09650",
+     3,
+     "QPP19386.1"
+    ],
+    [
+     "AFUA_6G09740",
+     11,
+     "QPP19380.1"
+    ]
+   ]
+  },
+  {
+   "accession": "BGC0002438.2",
+   "cluster_label": "c1",
+   "description": "sporidesmin A",
+   "cluster_type": "other:other",
+   "hits": 2,
+   "core_gene_hits": 0,
+   "core_bonus": 0,
+   "synteny_score": 0,
+   "blast_score": 543.0,
+   "similarity": 9,
+   "pairings": [
+    [
+     "AFUA_6G09680",
+     5,
+     "QVK45124.1"
+    ],
+    [
+     "AFUA_6G09690",
+     6,
+     "QVK45108.1"
+    ]
+   ]
+  }
+ ]
+}

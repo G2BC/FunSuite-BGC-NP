@@ -1,16 +1,37 @@
-"""FunSuite MIBiG DIAMOND search and synteny scoring for candidate BGCs.
+"""antiSMASH KnownClusterBlast scoring of candidate BGCs over real DIAMOND hits.
 
-Executes DIAMOND blastp (or NCBI blastp fallback) against the local MIBiG
-protein database shipped with the antiSMASH databases, then ranks the reference
-clusters with FunSuite's own gene-overlap heuristic.
+Runs the real DIAMOND blastp, with the options antiSMASH uses, against the
+KnownClusterBlast MIBiG database that ``download-antismash-databases`` installs, then
+ranks the reference clusters with antiSMASH's own KnownClusterBlast scoring algorithm.
+The scoring is ported line by line from antiSMASH 8.0.4
+(``antismash/modules/clusterblast/core.py`` and ``data_structures.py``; Blin et al.,
+*Nucleic Acids Research*, 2025, 53(W1): W32-W38, DOI 10.1093/nar/gkaf334):
 
-**This is not antiSMASH's KnownClusterBlast module.** Only the DIAMOND search and
-the MIBiG database are shared with antiSMASH (Blin et al., *Nucleic Acids
-Research*, 2025, 53(W1): W32-W38, DOI 10.1093/nar/gkaf334); every score emitted
-here is computed by FunSuite and carries
-``method: funsuite-heuristic:mibig-synteny`` so that no consumer mistakes it for
-an upstream KnownClusterBlast similarity. Replacing this heuristic with
-antiSMASH's published scoring algorithm is tracked as task T41.
+- ``clusters.txt`` columns ``accession, description, cluster_label, type, tags,
+  proteins``; ``tags`` holds the reference locus tags that DIAMOND subjects name and
+  ``proteins`` the protein ids (``_load_cluster_data``, core.py:86-113).
+- DIAMOND search options (``run_diamond_on_all_regions``, core.py:74-79, plus the
+  ``--ignore-warnings`` default of ``common/subprocessing/diamond.py:52-60``).
+- Subject id layout ``ACCESSION|cN|start-end|strand|locus_tag|annotation|name``, with an
+  optional ``linearised<start>-<end>`` field that shifts the later fields by one
+  (``parse_subject``, core.py:272-314).
+- One hit per query/subject pair, the first DIAMOND reports (``remove_duplicate_hits``,
+  core.py:247-269), then the exclusive thresholds ``perc_ident > 45`` and
+  ``perc_coverage > 40`` on rounded identity (``parse_all_clusters``, core.py:317-383,
+  called with those limits at known.py:119-121).
+- ``similarity = int(100 * |reference hits| / |tags|)`` (``parse_clusterblast_dict``,
+  core.py:492-541) and the synteny score (``calculate_synteny_score``, core.py:560-595).
+- ``score = hits + core_bonus + core_gene_hits + synteny_score`` with ``core_bonus = 3``
+  when any core gene hits (``Score.score``, data_structures.py:195-200); a reference
+  needs more than one hit unless it holds a single protein; ranking by
+  ``(score, blast_score)`` (``score_clusterblast_output``, core.py:598-645).
+
+Only the scoring is reimplemented: the search is the real DIAMOND binary. Every hit
+therefore carries ``method: upstream:antismash-kcb-algorithm@8.0.4``, naming the
+upstream algorithm it reproduces; hits read from antiSMASH's own JSON carry
+``upstream:antiSMASH@<version>`` instead. The query-side core genes are the tool's own
+``core_genes`` (antiSMASH: its rule-defining CDSs). ``--evalue`` defaults to antiSMASH's
+1e-5; another value makes the search, and hence the ranking, differ from antiSMASH's.
 
 Rule:
 All database lookups check local disk only. If the required database files are
@@ -20,45 +41,141 @@ missing, fails upfront with diagnostic instructions to run 'funsuite setup'.
 from __future__ import annotations
 
 import csv
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from Bio import SeqIO
-from Bio.Seq import Seq
-from Bio.SeqFeature import SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .reporting import PipelineReporter
 
-#: Provenance label stamped on every hit scored by this module (see
-#: ``docs/data_dictionary.md`` section 0). The DIAMOND search is real; the
-#: ranking metrics below are FunSuite heuristics, not antiSMASH output.
-FUNSUITE_MIBIG_METHOD = "funsuite-heuristic:mibig-synteny"
+#: antiSMASH release whose KnownClusterBlast scoring this module ports.
+KCB_ALGORITHM_VERSION = "8.0.4"
+#: Provenance label stamped on every hit scored here (``docs/data_dictionary.md`` §0).
+KCB_METHOD = f"upstream:antismash-kcb-algorithm@{KCB_ALGORITHM_VERSION}"
+#: Exclusive lower bounds antiSMASH applies to KnownClusterBlast hits (known.py:119-121).
+KCB_MIN_PERC_IDENTITY = 45
+KCB_MIN_SEQ_COVERAGE = 40.0
+#: antiSMASH's fixed DIAMOND E-value and target limit (core.py:74-79).
+KCB_EVALUE = 1e-5
+KCB_MAX_TARGET_SEQS = 10000
+#: Reference clusters kept per BGC in ``metadata["mibig_hits"]``.
+KCB_HITS_KEPT = 10
+#: Separator between the BGC key and the CDS name in DIAMOND query ids.
+QUERY_ID_SEPARATOR = "___"
+#: Score columns of the ``<sample>_mibig_blast.tsv`` summary, in order.
+KCB_SUMMARY_SCORE_FIELDS = (
+    "similarity",
+    "score",
+    "hits",
+    "core_gene_hits",
+    "core_bonus",
+    "synteny_score",
+    "blast_score",
+    "data_version",
+)
 
 
 @dataclass
 class MibigClusterDef:
-    """Parsed MIBiG reference cluster definition from antiSMASH ``clusters.txt``.
+    """One reference cluster of antiSMASH's KnownClusterBlast ``clusters.txt``.
 
-    The file is tab-separated with the columns ``accession``, ``description``,
-    ``cluster_label``, ``type``, ``tags`` and ``proteins``. Column 5 holds free-text
-    tags for the reference entry, **not** a list of core protein identifiers; the
-    earlier ``core_proteins`` name mislabelled it.
+    The file is tab-separated: ``accession``, ``description``, ``cluster_label``,
+    ``type``, ``tags`` and ``proteins``. ``tags`` lists the reference locus tags in
+    cluster order (the names DIAMOND subjects carry, and the similarity denominator);
+    ``proteins`` lists the protein ids.
     """
 
     accession: str
     description: str
-    cluster_number: str
+    cluster_label: str
     cluster_type: str
     tags: list[str] = field(default_factory=list)
-    all_proteins: list[str] = field(default_factory=list)
+    proteins: list[str] = field(default_factory=list)
+
+    @property
+    def name(self) -> str:
+        """antiSMASH's ``ReferenceCluster.get_name()``: ``<accession>_<cluster_label>``."""
+        return f"{self.accession}_{self.cluster_label}"
+
+
+@dataclass
+class KcbSubject:
+    """One DIAMOND subject, as antiSMASH's ``parse_subject`` builds it (core.py:272-314)."""
+
+    name: str
+    genecluster: str
+    start: int
+    end: int
+    strand: str
+    annotation: str
+    perc_ident: int
+    blastscore: int
+    perc_coverage: float
+    evalue: float
+    locus_tag: str
+
+
+class KcbQuery:
+    """antiSMASH's ``Query`` (data_structures.py:142-164) over FunSuite query ids.
+
+    A query id is ``<bgc_key>___<cds name>``: the BGC key plays the part of antiSMASH's
+    region number and the CDS name that of its ``Query.id``.
+    """
+
+    def __init__(self, entry: str, index: int) -> None:
+        self.bgc_key, self.id = split_query_id(entry)
+        self.entry = entry
+        self.index = index
+        self.subjects: dict[str, KcbSubject] = {}
+        self.cluster_name_to_subjects: dict[str, list[KcbSubject]] = {}
+
+    def add_subject(self, subject: KcbSubject) -> None:
+        self.subjects[subject.name] = subject
+        self.cluster_name_to_subjects.setdefault(subject.genecluster, []).append(subject)
+
+    def get_subjects_by_cluster(self, cluster_name: str) -> list[KcbSubject]:
+        return self.cluster_name_to_subjects.get(cluster_name, [])
+
+
+@dataclass
+class KcbScore:
+    """antiSMASH's multi-part ``Score`` (data_structures.py:167-206)."""
+
+    hits: int = 0
+    core_gene_hits: int = 0
+    blast_score: float = 0.0
+    synteny_score: int = 0
+    similarity: int = -1
+    scored_pairings: list[tuple[KcbQuery, KcbSubject]] = field(default_factory=list)
+
+    @property
+    def core_bonus(self) -> int:
+        return 3 if self.core_gene_hits else 0
+
+    @property
+    def score(self) -> int:
+        return self.hits + self.core_bonus + self.core_gene_hits + self.synteny_score
+
+    def sort_score(self) -> tuple[int, float]:
+        return (self.score, self.blast_score)
+
+
+def split_query_id(query_id: str) -> tuple[str, str]:
+    """Split a ``<bgc_key>___<cds name>`` DIAMOND query id into its two parts."""
+    bgc_key, sep, cds_name = query_id.partition(QUERY_ID_SEPARATOR)
+    if not sep:
+        raise ValueError(f"DIAMOND query id {query_id!r} lacks the '{QUERY_ID_SEPARATOR}' separator")
+    return bgc_key, cds_name
 
 
 def resolve_binary(binary_name: str) -> str | None:
@@ -70,8 +187,61 @@ def resolve_binary(binary_name: str) -> str | None:
     return shutil.which(binary_name)
 
 
+def latest_database_version(database_dir: Path) -> str | None:
+    """Newest ``X.Y`` version sub-directory, as antiSMASH's ``find_latest_database_version``.
+
+    Mirrors ``antismash/common/path.py:109-141`` except that names not in version form are
+    ignored rather than raised on. Returns ``None`` when there is no version directory.
+    """
+    versions: list[tuple[tuple[float, ...], str]] = []
+    if not database_dir.is_dir():
+        return None
+    for child in database_dir.iterdir():
+        if not child.is_dir() or not any(child.iterdir()):
+            continue
+        try:
+            versions.append((tuple(map(float, child.name.split("."))), child.name))
+        except ValueError:
+            continue
+    return max(versions)[1] if versions else None
+
+
+def antismash_default_database_dir() -> Path | None:
+    """antiSMASH's default ``--databases`` root (``antismash/config/args.py:531-537``).
+
+    Located without importing antiSMASH; ``None`` when antiSMASH is not installed in the
+    running environment (e.g. the ``funsuite-mibig-blast`` rule env).
+    """
+    spec = importlib.util.find_spec("antismash")
+    if spec is None or not spec.origin:
+        return None
+    return Path(spec.origin).parent / "databases"
+
+
+def _knownclusterblast_dir(candidate: Path) -> Path | None:
+    """Directory holding ``proteins.dmnd`` and ``clusters.txt`` under ``candidate``.
+
+    ``candidate`` may be that directory itself, antiSMASH's ``knownclusterblast`` folder
+    or an antiSMASH ``--databases`` root; the newest version directory is taken, as
+    antiSMASH does (``_get_datafile_path``, known.py:28-40).
+    """
+    for root in (candidate, candidate / "knownclusterblast"):
+        if (root / "proteins.dmnd").is_file() and (root / "clusters.txt").is_file():
+            return root
+        version = latest_database_version(root)
+        if version:
+            versioned = root / version
+            if (versioned / "proteins.dmnd").is_file() and (versioned / "clusters.txt").is_file():
+                return versioned
+    return None
+
+
 def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Path]:
-    """Locate local MIBiG DIAMOND database, FASTA, and cluster definitions.
+    """Locate the KnownClusterBlast DIAMOND database, FASTA and cluster definitions.
+
+    Searched in order: ``custom_dir`` (``--mibig-dir``), ``FUNSUITE_MIBIG_DIR`` /
+    ``MIBIG_DB_DIR``, ``~/.funsuite/mibig`` and antiSMASH's default database root. Each
+    may name the KnownClusterBlast version directory or an antiSMASH ``--databases`` root.
 
     Returns:
         tuple[Path, Path, Path]: (proteins.dmnd, proteins.fasta, clusters.txt)
@@ -82,71 +252,65 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
     candidates: list[Path] = []
     if custom_dir:
         candidates.append(Path(custom_dir))
-
-    # Environment variable override
     env_db = os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")
     if env_db:
         candidates.append(Path(env_db))
-
-    # ~/.funsuite/mibig
     candidates.append(Path.home() / ".funsuite" / "mibig")
+    antismash_root = antismash_default_database_dir()
+    if antismash_root:
+        candidates.append(antismash_root)
 
-    # antiSMASH databases directory
-    as_db_root = Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages" / "antismash" / "databases" / "knownclusterblast"
-    if as_db_root.is_dir():
-        for v in sorted(as_db_root.iterdir(), reverse=True):
-            if v.is_dir():
-                candidates.append(v)
+    for candidate in candidates:
+        kcb_dir = _knownclusterblast_dir(candidate)
+        if kcb_dir:
+            return kcb_dir / "proteins.dmnd", kcb_dir / "proteins.fasta", kcb_dir / "clusters.txt"
 
-    # Fallback to general antismash root
-    candidates.append(as_db_root)
-
-    for d in candidates:
-        dmnd = d / "proteins.dmnd"
-        fasta = d / "proteins.fasta"
-        clusters = d / "clusters.txt"
-        if dmnd.is_file() and clusters.is_file():
-            return dmnd, fasta if fasta.is_file() else dmnd, clusters
-
-    err_msg = (
-        "MIBiG KnownClusterBlast database not found on local disk. "
-        "FunSuite enforces that all databases must be configured during installation.\n"
-        "Please run 'funsuite setup' or 'download-antismash-databases' to initialize MIBiG assets."
+    searched = ", ".join(str(c) for c in candidates)
+    raise FileNotFoundError(
+        "MIBiG KnownClusterBlast database not found on local disk "
+        f"(searched: {searched}). FunSuite enforces that all databases must be configured "
+        "during installation.\nPlease run 'funsuite setup' or 'download-antismash-databases' "
+        "to initialize MIBiG assets, and point --mibig-dir or FUNSUITE_MIBIG_DIR at the "
+        "antiSMASH database root (antiSMASH's --databases) when antiSMASH is not installed "
+        "in this environment."
     )
-    raise FileNotFoundError(err_msg)
+
+
+def kcb_data_version(clusters_file: Path) -> str | None:
+    """KnownClusterBlast database version (antiSMASH's ``data_version``), e.g. ``"4.0"``."""
+    name = Path(clusters_file).parent.name
+    try:
+        tuple(map(float, name.split(".")))
+    except ValueError:
+        return None
+    return name
 
 
 def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
-    """Parse antiSMASH clusters.txt into a dictionary of MibigClusterDef."""
-    clusters: dict[str, MibigClusterDef] = {}
-    with open(clusters_file, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line or "\t" not in line:
-                continue
-            parts = line.split("\t")
-            if len(parts) < 6:
-                continue
-            accession = parts[0].strip()
-            description = parts[1].strip()
-            cluster_num = parts[2].strip()
-            cluster_type = parts[3].strip()
-            tags = [p.strip() for p in parts[4].split(";") if p.strip()]
-            all_prots = [p.strip() for p in parts[5].split(";") if p.strip()]
+    """Parse ``clusters.txt`` as antiSMASH's ``_load_cluster_data`` (core.py:86-113).
 
-            cdef = MibigClusterDef(
-                accession=accession,
-                description=description,
-                cluster_number=cluster_num,
-                cluster_type=cluster_type,
-                tags=tags,
-                all_proteins=all_prots,
-            )
-            clusters[accession] = cdef
-            # Also key by prefix if accession has version (e.g. BGC0000004 for BGC0000004.3)
-            base_acc = accession.split(".")[0]
-            if base_acc not in clusters:
-                clusters[base_acc] = cdef
+    Keyed by ``<accession>_<cluster_label>``, the name DIAMOND subjects resolve to.
+    """
+    clusters: dict[str, MibigClusterDef] = {}
+    text = Path(clusters_file).read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if "\t" not in line:
+            continue
+        tabs = line.split("\t")
+        if len(tabs) < 6:
+            raise ValueError(f"{clusters_file}: expected 6 tab-separated columns, got {len(tabs)}: {line!r}")
+        proteins = tabs[5].split(";")
+        if not proteins[-1]:
+            proteins.pop(-1)
+        cdef = MibigClusterDef(
+            accession=tabs[0],
+            description=tabs[1],
+            cluster_label=tabs[2],
+            cluster_type=tabs[3],
+            tags=tabs[4].split(";"),
+            proteins=proteins,
+        )
+        clusters[cdef.name] = cdef
     return clusters
 
 
@@ -155,8 +319,27 @@ def extract_bgc_cds_proteins(
     raw_bgc: Any,
     assembly_records: dict[str, SeqRecord] | None = None,
 ) -> list[tuple[str, str]]:
-    """Extract (query_id, translation_seq) tuples for all CDS in a candidate BGC."""
+    """Extract (query_id, translation_seq) tuples for all CDS in a candidate BGC.
+
+    CDS names follow antiSMASH's ``CDSFeature.get_name()`` order (locus_tag, gene,
+    protein_id) so that they match the tools' ``core_genes``; a name seen twice in one
+    BGC is kept once.
+    """
     cds_list: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(name: str, translation: str) -> None:
+        query_id = f"{bgc_id}{QUERY_ID_SEPARATOR}{name}"
+        if translation and len(translation) >= 10 and query_id not in seen:
+            seen.add(query_id)
+            cds_list.append((query_id, translation))
+
+    def _cds_name(feat: Any) -> str | None:
+        for key in ("locus_tag", "gene", "protein_id"):
+            value = feat.qualifiers.get(key, [None])[0]
+            if value:
+                return value
+        return None
 
     # 1. If raw_bgc has an associated .gbk file, read features directly
     gbk_path = getattr(raw_bgc, "gbk_path", None)
@@ -165,9 +348,7 @@ def extract_bgc_cds_proteins(
             for rec in SeqIO.parse(str(gbk_path), "genbank"):
                 for feat in rec.features:
                     if feat.type == "CDS":
-                        lt = feat.qualifiers.get("locus_tag", [None])[0] or feat.qualifiers.get("gene", [None])[0]
-                        if not lt:
-                            lt = f"{bgc_id}_cds_{len(cds_list)+1}"
+                        lt = _cds_name(feat) or f"{bgc_id}_cds_{len(cds_list)+1}"
                         trans = feat.qualifiers.get("translation", [None])[0]
                         if not trans and feat.location:
                             try:
@@ -175,8 +356,7 @@ def extract_bgc_cds_proteins(
                                 trans = str(subseq.translate(to_stop=True))
                             except Exception:
                                 trans = ""
-                        if trans and len(trans) >= 10:
-                            cds_list.append((f"{bgc_id}___{lt}", trans))
+                        _add(lt, trans or "")
             if cds_list:
                 return cds_list
         except Exception:
@@ -193,9 +373,7 @@ def extract_bgc_cds_proteins(
                 f_start = int(feat.location.start) + 1
                 f_end = int(feat.location.end)
                 if f_start <= end and f_end >= start:
-                    lt = feat.qualifiers.get("locus_tag", [None])[0] or feat.qualifiers.get("gene", [None])[0]
-                    if not lt:
-                        lt = f"{scaffold}_{f_start}_{f_end}"
+                    lt = _cds_name(feat) or f"{scaffold}_{f_start}_{f_end}"
                     trans = feat.qualifiers.get("translation", [None])[0]
                     if not trans:
                         try:
@@ -203,126 +381,89 @@ def extract_bgc_cds_proteins(
                             trans = str(subseq.translate(to_stop=True))
                         except Exception:
                             trans = ""
-                    if trans and len(trans) >= 10:
-                        cds_list.append((f"{bgc_id}___{lt}", trans))
+                    _add(lt, trans or "")
         if cds_list:
             return cds_list
 
     # 3. Fallback to gene annotations if translations were parsed
     gene_annotations = getattr(raw_bgc, "gene_annotations", {})
     for lt, ann in gene_annotations.items():
-        trans = ann.get("translation")
-        if trans and len(trans) >= 10:
-            cds_list.append((f"{bgc_id}___{lt}", trans))
+        _add(lt, ann.get("translation") or "")
 
     return cds_list
+
+
+def diamond_command(
+    diamond_bin: str,
+    query_fasta: Path,
+    dmnd_path: Path,
+    out_path: Path,
+    tmp_dir: Path,
+    evalue: float = KCB_EVALUE,
+    threads: int = 4,
+) -> list[str]:
+    """The DIAMOND blastp invocation antiSMASH's KnownClusterBlast makes (core.py:74-82).
+
+    ``--outfmt 6`` is BLAST tabular output with its 12 default columns; ``--out`` and
+    ``--quiet`` only redirect output.
+    """
+    return [
+        diamond_bin,
+        "blastp",
+        "--db",
+        str(dmnd_path),
+        "--query",
+        str(query_fasta),
+        "--compress",
+        "0",
+        "--max-target-seqs",
+        str(KCB_MAX_TARGET_SEQS),
+        "--evalue",
+        str(evalue),
+        "--outfmt",
+        "6",
+        "--threads",
+        str(threads),
+        "--tmpdir",
+        str(tmp_dir),
+        "--ignore-warnings",
+        "--out",
+        str(out_path),
+        "--quiet",
+    ]
 
 
 def run_diamond_search(
     query_fasta: Path,
     dmnd_path: Path,
-    evalue: float = 1e-5,
-    max_target_seqs: int = 10000,
+    evalue: float = KCB_EVALUE,
     threads: int = 4,
 ) -> list[dict[str, Any]]:
-    """Run DIAMOND blastp against MIBiG proteins.dmnd and parse tabular results."""
+    """Run DIAMOND blastp against the KnownClusterBlast database; hits in output order.
+
+    Raises:
+        RuntimeError: If ``diamond`` is not installed or exits with an error. There is no
+            NCBI blastp fallback: antiSMASH searches with DIAMOND, and another aligner would
+            yield other hits.
+    """
     diamond_bin = resolve_binary("diamond")
     if not diamond_bin:
-        # Check blastp fallback
-        return run_blastp_fallback(
-            query_fasta,
-            dmnd_path,
-            evalue=evalue,
-            max_target_seqs=max_target_seqs,
-            threads=threads,
+        raise RuntimeError(
+            "DIAMOND ('diamond') was not found in this environment. KnownClusterBlast scoring "
+            "needs it; create the environment from workflow/envs/mibig_blast.yaml or "
+            "environment.yml."
         )
-
-    with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as tmp_out:
-        out_tsv = tmp_out.name
-
-    cmd = [
-        diamond_bin,
-        "blastp",
-        "--query",
-        str(query_fasta),
-        "--db",
-        str(dmnd_path),
-        "--evalue",
-        str(evalue),
-        "--max-target-seqs",
-        str(max_target_seqs),
-        "--threads",
-        str(threads),
-        "--outfmt",
-        "6",
-        "qseqid",
-        "sseqid",
-        "pident",
-        "length",
-        "mismatch",
-        "gapopen",
-        "qstart",
-        "qend",
-        "sstart",
-        "send",
-        "evalue",
-        "bitscore",
-        "--out",
-        out_tsv,
-        "--quiet",
-    ]
-
-    try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
-        return parse_blast_tabular(Path(out_tsv))
-    finally:
-        if os.path.exists(out_tsv):
-            os.unlink(out_tsv)
-
-
-def run_blastp_fallback(
-    query_fasta: Path,
-    dmnd_or_fasta_path: Path,
-    evalue: float = 1e-5,
-    max_target_seqs: int = 10000,
-    threads: int = 4,
-) -> list[dict[str, Any]]:
-    """Fallback runner using NCBI blastp if diamond is absent."""
-    blastp_bin = resolve_binary("blastp")
-    if not blastp_bin:
-        raise RuntimeError("Neither 'diamond' nor 'blastp' binary was found on PATH.")
-
-    fasta_path = dmnd_or_fasta_path.with_suffix(".fasta")
-    if not fasta_path.is_file():
-        raise FileNotFoundError(f"BLAST fasta database missing: {fasta_path}")
-
-    with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as tmp_out:
-        out_tsv = tmp_out.name
-
-    cmd = [
-        blastp_bin,
-        "-query",
-        str(query_fasta),
-        "-db",
-        str(fasta_path),
-        "-evalue",
-        str(evalue),
-        "-max_target_seqs",
-        str(max_target_seqs),
-        "-num_threads",
-        str(threads),
-        "-outfmt",
-        "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore",
-        "-out",
-        out_tsv,
-    ]
-
-    try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
-        return parse_blast_tabular(Path(out_tsv))
-    finally:
-        if os.path.exists(out_tsv):
-            os.unlink(out_tsv)
+    with tempfile.TemporaryDirectory() as tmp:
+        out_path = Path(tmp) / "hits.m8"
+        cmd = diamond_command(
+            diamond_bin, query_fasta, dmnd_path, out_path, Path(tmp), evalue=evalue, threads=threads
+        )
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"DIAMOND blastp failed (exit {result.returncode}): {result.stderr.strip()[-500:]}"
+            )
+        return parse_blast_tabular(out_path)
 
 
 def parse_blast_tabular(tsv_path: Path) -> list[dict[str, Any]]:
@@ -355,175 +496,261 @@ def parse_blast_tabular(tsv_path: Path) -> list[dict[str, Any]]:
     return hits
 
 
-def score_mibig_synteny_hits(
-    blast_hits: list[dict[str, Any]],
-    clusters_dict: dict[str, MibigClusterDef],
-    query_gene_counts: dict[str, int] | None = None,
-    min_identity: float = 30.0,
-    max_evalue: float = 1e-5,
-) -> dict[str, list[dict[str, Any]]]:
-    """Rank MIBiG reference clusters per candidate BGC with the FunSuite synteny heuristic.
+def parse_kcb_subject(hit: dict[str, Any], query_length: int) -> KcbSubject:
+    """Build a :class:`KcbSubject` from one DIAMOND row (``parse_subject``, core.py:272-314).
 
-    None of the metrics produced here come from antiSMASH: ``funsuite_synteny_score``
-    is a bidirectional gene-overlap ratio and ``funsuite_ranking_score`` is an
-    in-house weighted sum, both stamped with :data:`FUNSUITE_MIBIG_METHOD`. They must
-    never be reported as a KnownClusterBlast similarity. Task T41 replaces this
-    function with antiSMASH's published scoring algorithm.
-
-    Returns:
-        dict[bgc_id, list[hit_dict]] sorted by ``funsuite_ranking_score`` descending.
+    Identity and bit score are rounded half up to integers; coverage is the alignment
+    length over the query length. The subject id splits on every ``|``, so an annotation
+    that itself contains ``|`` shifts the trailing name exactly as it does in antiSMASH.
     """
-    bgc_mibig_hits: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    subject_parts = str(hit["sseqid"]).split("|")
+    shift = 1 if subject_parts[4].startswith("linearised") else 0
+    subject = subject_parts[4 + shift]
+    if subject == "no_locus_tag":
+        subject = subject_parts[6 + shift]
+    locus_tag = subject_parts[6 + shift] if len(subject_parts) > 6 + shift else ""
+    start, end = subject_parts[2].split("-")[:2]
+    return KcbSubject(
+        name=subject,
+        genecluster=f"{subject_parts[0]}_{subject_parts[1]}",
+        start=int(start),
+        end=int(end),
+        strand=subject_parts[3],
+        annotation=subject_parts[5 + shift],
+        perc_ident=int(float(hit["pident"]) + 0.5),
+        blastscore=int(float(hit["bitscore"]) + 0.5),
+        perc_coverage=(float(hit["length"]) / query_length) * 100,
+        evalue=float(hit["evalue"]),
+        locus_tag=locus_tag,
+    )
 
-    # Build reverse lookup: protein ID -> cluster accession
-    prot_to_cluster: dict[str, str] = {}
-    for acc, cdef in clusters_dict.items():
-        for p in cdef.all_proteins:
-            prot_to_cluster[p] = cdef.accession
 
-    for h in blast_hits:
-        if h["pident"] < min_identity or h["evalue"] > max_evalue:
+def remove_duplicate_hits(blast_hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the first row of every query/subject pair (``remove_duplicate_hits``, core.py:247-269)."""
+    seen: set[tuple[str, str]] = set()
+    deduplicated = []
+    for hit in blast_hits:
+        pair = (hit["qseqid"], hit["sseqid"])
+        if pair not in seen:
+            seen.add(pair)
+            deduplicated.append(hit)
+    return deduplicated
+
+
+def group_hits_by_bgc(
+    blast_hits: list[dict[str, Any]],
+    query_lengths: dict[str, int],
+    min_perc_identity: float = KCB_MIN_PERC_IDENTITY,
+    min_seq_coverage: float = KCB_MIN_SEQ_COVERAGE,
+) -> dict[str, dict[str, list[KcbQuery]]]:
+    """Group filtered hits per BGC and reference cluster (``parse_all_clusters``, core.py:317-383).
+
+    Query indices count the queries with a passing hit, from 0 within each BGC, in
+    DIAMOND output order; the synteny score is computed over these indices. A query is
+    appended to a reference cluster's list once per subject it hits there, as upstream.
+    """
+    queries: dict[str, KcbQuery] = {}
+    clusters: dict[str, list[KcbQuery]] = {}
+    current_query: KcbQuery | None = None
+    clusters_by_bgc: dict[str, dict[str, list[KcbQuery]]] = {}
+
+    for hit in remove_duplicate_hits(blast_hits):
+        query = hit["qseqid"]
+        if query not in query_lengths:
+            raise KeyError(f"DIAMOND reported query {query!r}, which was not in the query FASTA")
+        subject = parse_kcb_subject(hit, query_lengths[query])
+        if subject.perc_ident <= min_perc_identity or subject.perc_coverage <= min_seq_coverage:
             continue
 
-        qseqid = h.get("qseqid") or h.get("query") or ""
-        if "___" in qseqid:
-            bgc_id, locus_tag = qseqid.split("___", 1)
-        else:
-            bgc_id, locus_tag = qseqid, qseqid
+        if query not in queries:
+            current_query = KcbQuery(query, len(queries))
+            if current_query.bgc_key not in clusters_by_bgc:
+                queries = {}
+                clusters = {}
+                current_query.index = 0
+                clusters_by_bgc[current_query.bgc_key] = clusters
+            queries[query] = current_query
 
-        sseqid = h.get("sseqid") or h.get("target") or ""
-        # Format of sseqid in antismash MIBiG: BGC0000001.5|c1|1-1083|+|AEK75490.1|...
-        mibig_acc = sseqid.split("|")[0].strip() if "|" in sseqid else sseqid.split(".")[0].strip()
-        prot_id = ""
-        if "|" in sseqid:
-            fields = sseqid.split("|")
-            if len(fields) >= 5:
-                prot_id = fields[4].strip()
-        if not prot_id:
-            prot_id = sseqid
+        assert current_query is not None
+        clusters.setdefault(subject.genecluster, []).append(current_query)
+        current_query.add_subject(subject)
 
-        # Fallback: if mibig_acc is not directly recognized, resolve via protein membership
-        if mibig_acc not in clusters_dict and prot_id in prot_to_cluster:
-            mibig_acc = prot_to_cluster[prot_id]
+    return clusters_by_bgc
 
-        if bgc_id not in bgc_mibig_hits:
-            bgc_mibig_hits[bgc_id] = {}
-        if mibig_acc not in bgc_mibig_hits[bgc_id]:
-            bgc_mibig_hits[bgc_id][mibig_acc] = []
 
-        h_copy = dict(h)
-        h_copy["locus_tag"] = locus_tag
-        h_copy["mibig_protein"] = prot_id
-        bgc_mibig_hits[bgc_id][mibig_acc].append(h_copy)
+def score_reference_cluster(
+    queries: list[KcbQuery],
+    reference: MibigClusterDef,
+    core_genes: set[str],
+) -> tuple[KcbScore, list[tuple[int, int]], list[bool]]:
+    """Score one reference cluster (``parse_clusterblast_dict``, core.py:492-541)."""
+    result = KcbScore()
+    hitpositions: list[tuple[int, int]] = []
+    hitposcorelist: list[bool] = []
+    cluster_locii = reference.tags
+    reference_hits: set[str] = set()
+    for query in queries:
+        querynrhits = 0
+        for subject in query.get_subjects_by_cluster(reference.name):
+            reference_hits.add(subject.name)
+            if subject.name not in cluster_locii:
+                continue
+            index_pair = (query.index, cluster_locii.index(subject.name))
+            if index_pair in hitpositions:
+                continue
+            querynrhits += 1
+            result.blast_score += subject.blastscore
+            result.scored_pairings.append((query, subject))
+            hitpositions.append(index_pair)
+        if querynrhits:
+            result.hits += 1
+            hit_value = False
+            if query.id in core_genes:
+                result.core_gene_hits += 1
+                hit_value = True
+            hitposcorelist.extend([hit_value] * querynrhits)
+    similarity = int(100 * len(reference_hits) / len(cluster_locii))
+    if not 0 <= similarity <= 100:
+        raise ValueError(f"Similarity ({similarity}) out of bounds (0-100) for {reference.name}")
+    result.similarity = similarity
+    return result, hitpositions, hitposcorelist
 
-    results: dict[str, list[dict[str, Any]]] = {}
 
-    for bgc_id, mibig_map in bgc_mibig_hits.items():
-        cluster_scores: list[dict[str, Any]] = []
-        total_query_genes = (
-            query_gene_counts.get(bgc_id, 0)
-            if query_gene_counts
-            else 0
+def calculate_synteny_score(
+    hitgroups: dict[int, list[int]],
+    hitpositions: list[tuple[int, int]],
+    core_genes_found: list[bool],
+) -> int:
+    """Synteny score of one ranking (``calculate_synteny_score``, core.py:560-595).
+
+    Each consecutive pair of scored hits whose query and subject indices both step by the
+    same distance (< 2) adds 1, and 1 more when either hit is a core gene; each query and
+    each subject is scored at most once.
+    """
+    scored_queries: set[int] = set()
+    scored_hits: set[int] = set()
+    synteny_score = 0
+    for i, pos in enumerate(hitpositions[:-1]):
+        query, subject = pos
+        next_query, next_subject = hitpositions[i + 1]
+        if subject in hitgroups[next_query] or query in scored_queries or subject in scored_hits:
+            continue
+        if (abs(query - next_query) < 2) and abs(query - next_query) == abs(subject - next_subject):
+            synteny_score += 1
+            if core_genes_found[i] or core_genes_found[i + 1]:
+                synteny_score += 1
+            scored_queries.add(query)
+            scored_hits.add(subject)
+    return synteny_score
+
+
+def rank_reference_clusters(
+    clusters: dict[str, MibigClusterDef],
+    core_genes: set[str],
+    cluster_names_to_queries: dict[str, list[KcbQuery]],
+) -> list[tuple[MibigClusterDef, KcbScore]]:
+    """Rank the reference clusters one BGC hit (``score_clusterblast_output``, core.py:598-645).
+
+    A reference needs more than one hit and two distinct subjects, unless it holds a
+    single protein. Sorted by ``(score, blast_score)`` descending; ties keep the order in
+    which DIAMOND first reported the reference, as upstream's stable sort does.
+    """
+    results: dict[str, tuple[MibigClusterDef, KcbScore]] = {}
+    for cluster_label, queries in cluster_names_to_queries.items():
+        reference = clusters.get(cluster_label)
+        if reference is None:
+            raise ValueError(
+                f"DIAMOND subject cluster {cluster_label!r} is absent from clusters.txt: "
+                "proteins.dmnd and clusters.txt come from different database versions."
+            )
+        single_gene_reference = len(reference.proteins) == 1
+        result, hitpositions, hitposcorelist = score_reference_cluster(queries, reference, core_genes)
+        if not result.hits:
+            continue
+        if not single_gene_reference and result.hits <= 1:
+            continue
+        hitgroups: dict[int, list[int]] = defaultdict(list)
+        for query_index, subject_index in hitpositions:
+            hitgroups[query_index].append(subject_index)
+        result.synteny_score = calculate_synteny_score(hitgroups, hitpositions, hitposcorelist)
+        initial = hitpositions[0][1]
+        if single_gene_reference and len(hitpositions) == 1:
+            results[cluster_label] = (reference, result)
+        for _, subject in hitpositions[1:]:
+            if subject != initial:
+                results[cluster_label] = (reference, result)
+                break
+    return sorted(results.values(), reverse=True, key=lambda pair: pair[1].sort_score())
+
+
+def kcb_hit_record(
+    reference: MibigClusterDef, score: KcbScore, data_version: str | None = None
+) -> dict[str, Any]:
+    """Serialise one ranked reference as a ``MibigHit`` record (docs/data_dictionary.md §5)."""
+    return {
+        "accession": reference.accession,
+        "cluster_label": reference.cluster_label,
+        "description": reference.description,
+        "compound": reference.description,
+        "cluster_type": reference.cluster_type,
+        "similarity": score.similarity,
+        "score": score.score,
+        "hits": score.hits,
+        "core_gene_hits": score.core_gene_hits,
+        "core_bonus": score.core_bonus,
+        "synteny_score": score.synteny_score,
+        "blast_score": score.blast_score,
+        "synteny_genes": [
+            {"source_locus": query.id, "target_locus": subject.name, "identity": subject.perc_ident}
+            for query, subject in score.scored_pairings
+        ],
+        "data_version": data_version,
+        "method": KCB_METHOD,
+    }
+
+
+def score_knownclusterblast_hits(
+    blast_hits: list[dict[str, Any]],
+    clusters: dict[str, MibigClusterDef],
+    query_lengths: dict[str, int],
+    core_genes: dict[str, set[str]] | None = None,
+    data_version: str | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Rank MIBiG reference clusters per candidate BGC with antiSMASH's KnownClusterBlast scoring.
+
+    Args:
+        blast_hits: DIAMOND outfmt 6 rows in output order (:func:`parse_blast_tabular`).
+        clusters: ``clusters.txt`` keyed by ``<accession>_<cluster_label>``.
+        query_lengths: translation length of every query id, for the coverage filter.
+        core_genes: per BGC key, the CDS names the tool reports as core genes.
+        data_version: KnownClusterBlast database version, recorded in every hit.
+
+    Returns:
+        dict[bgc_key, list[hit_dict]] in antiSMASH's ranking order.
+    """
+    core_genes = core_genes or {}
+    ranked: dict[str, list[dict[str, Any]]] = {}
+    for bgc_key, cluster_names_to_queries in group_hits_by_bgc(blast_hits, query_lengths).items():
+        ranking = rank_reference_clusters(
+            clusters, core_genes.get(bgc_key, set()), cluster_names_to_queries
         )
+        if ranking:
+            ranked[bgc_key] = [kcb_hit_record(ref, score, data_version) for ref, score in ranking]
+    return ranked
 
-        for mibig_acc, hits in mibig_map.items():
-            cdef = clusters_dict.get(mibig_acc)
-            if not cdef:
-                base_acc = mibig_acc.split(".")[0]
-                cdef = clusters_dict.get(base_acc)
 
-            total_prots = len(cdef.all_proteins) if cdef and cdef.all_proteins else 1
-            # Column 5 of clusters.txt is a free-text tag list, not a core-protein
-            # list; matching MIBiG protein IDs against it is a FunSuite heuristic.
-            ref_tags = set(cdef.tags) if cdef else set()
+def bgc_query_key(bgc: Any, index: int, taken: set[str] | dict[str, Any]) -> str:
+    """A key naming one candidate BGC in DIAMOND query ids, unique within a run.
 
-            matched_mibig_prots: set[str] = set()
-            matched_query_genes: set[str] = set()
-            best_evalue = 1.0
-
-            prot_best_bits: dict[str, float] = {}
-            best_gene_pairs: dict[tuple[str, str], float] = {}
-
-            for hit in hits:
-                mprot = hit["mibig_protein"]
-                qlocus = hit["locus_tag"]
-                matched_mibig_prots.add(mprot)
-                matched_query_genes.add(qlocus)
-                bs = hit["bitscore"]
-                pident = float(hit.get("pident", 0.0))
-
-                pair_key = (qlocus, mprot)
-                if pair_key not in best_gene_pairs or pident > best_gene_pairs[pair_key]:
-                    best_gene_pairs[pair_key] = pident
-
-                if mprot not in prot_best_bits or bs > prot_best_bits[mprot]:
-                    prot_best_bits[mprot] = bs
-                if hit["evalue"] < best_evalue:
-                    best_evalue = hit["evalue"]
-
-            total_bitscore = sum(prot_best_bits.values())
-            matched_query_count = len(matched_query_genes)
-            matched_mibig_count = len(matched_mibig_prots)
-
-            # Determine query cluster size (at least matched_query_count)
-            eff_query_genes = max(total_query_genes, matched_query_count, 1)
-
-            # FunSuite bidirectional gene-overlap heuristic (not antiSMASH's formula)
-            query_coverage = round((matched_query_count / eff_query_genes) * 100.0, 1)
-            reference_coverage = round((matched_mibig_count / total_prots) * 100.0, 1)
-            funsuite_synteny_score = round(
-                (matched_query_count / max(eff_query_genes, total_prots)) * 100.0, 1
-            )
-            funsuite_jaccard_score = round(
-                (matched_query_count / (eff_query_genes + total_prots - matched_query_count)) * 100.0, 1
-            )
-
-            tag_matches = len(matched_mibig_prots.intersection(ref_tags))
-            funsuite_ranking_score = (
-                (matched_query_count * 10.0)
-                + (tag_matches * 15.0)
-                + (funsuite_synteny_score * 0.5)
-                + (total_bitscore * 0.01)
-            )
-
-            synteny_pairs = [
-                {"source_locus": q, "target_locus": m, "identity": round(ident, 1)}
-                for (q, m), ident in sorted(best_gene_pairs.items(), key=lambda x: x[1], reverse=True)
-            ]
-
-            entry = {
-                "accession": cdef.accession if cdef else mibig_acc,
-                "description": cdef.description if cdef else "Unknown compound",
-                "cluster_type": cdef.cluster_type if cdef else "Other",
-                "funsuite_synteny_score": funsuite_synteny_score,
-                "query_coverage": query_coverage,
-                "reference_coverage": reference_coverage,
-                "funsuite_jaccard_score": funsuite_jaccard_score,
-                "matched_genes_count": matched_query_count,
-                "matched_mibig_count": matched_mibig_count,
-                "total_query_genes": eff_query_genes,
-                "total_mibig_genes": total_prots,
-                "funsuite_tag_matches": tag_matches,
-                "bitscore": round(total_bitscore, 1),
-                "evalue": best_evalue,
-                "funsuite_ranking_score": round(funsuite_ranking_score, 2),
-                "matched_genes": sorted(list(matched_query_genes)),
-                "synteny_genes": synteny_pairs,
-                "method": FUNSUITE_MIBIG_METHOD,
-            }
-            cluster_scores.append(entry)
-
-        cluster_scores.sort(
-            key=lambda x: (
-                x["funsuite_ranking_score"],
-                x["funsuite_synteny_score"],
-                x["bitscore"],
-            ),
-            reverse=True,
-        )
-        results[bgc_id] = cluster_scores
-
-    return results
+    ``<tool>_<scaffold>_<original id>``: antiSMASH numbers regions per record, so the
+    original id alone repeats across scaffolds.
+    """
+    tool_name = getattr(bgc, "tool_name", "tool")
+    scaffold = getattr(bgc, "scaffold", "")
+    orig_id = getattr(bgc, "original_id", f"bgc_{index + 1}")
+    key = "_".join(p for p in (tool_name, scaffold, orig_id) if p)
+    key = "".join(c if not c.isspace() else "_" for c in key).replace(QUERY_ID_SEPARATOR, "__")
+    return key if key not in taken else f"{key}_{index + 1}"
 
 
 def annotate_raw_bgcs_with_mibig(
@@ -533,14 +760,15 @@ def annotate_raw_bgcs_with_mibig(
     sample_name: str = "sample",
     reporter: PipelineReporter | None = None,
     custom_db_dir: Path | None = None,
-    evalue: float = 1e-5,
+    evalue: float = KCB_EVALUE,
     threads: int = 4,
 ) -> int:
-    """Run DIAMOND blastp against MIBiG for all candidate BGCs and decorate RawBGC instances.
+    """Run DIAMOND against MIBiG for all candidate BGCs and decorate RawBGC instances.
 
-    ``evalue`` and ``threads`` are forwarded to DIAMOND (or to the blastp fallback) and
-    to the hit filter; ``custom_db_dir`` overrides MIBiG database discovery. All three
-    are exposed as ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``.
+    ``evalue`` and ``threads`` are forwarded to DIAMOND; ``custom_db_dir`` overrides the
+    database discovery of :func:`find_mibig_database`. All three are exposed as
+    ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. BGCs that already carry a
+    MIBiG hit from their own tool (antiSMASH's KnownClusterBlast) are not searched again.
 
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
@@ -549,35 +777,31 @@ def annotate_raw_bgcs_with_mibig(
         return 0
 
     try:
-        dmnd_path, fasta_path, clusters_path = find_mibig_database(custom_db_dir)
+        dmnd_path, _fasta_path, clusters_path = find_mibig_database(custom_db_dir)
     except FileNotFoundError as err:
         if reporter:
             reporter.warning(f"Skipping MIBiG BLAST: {err}")
         return 0
 
-    clusters_dict = parse_mibig_clusters_txt(clusters_path)
+    clusters = parse_mibig_clusters_txt(clusters_path)
+    data_version = kcb_data_version(clusters_path)
 
     # 1. Collect all CDS proteins across candidate BGCs
     all_queries: list[tuple[str, str]] = []
     bgc_id_map: dict[str, Any] = {}
-    query_gene_counts: dict[str, int] = {}
+    core_genes: dict[str, set[str]] = {}
 
     for idx, bgc in enumerate(raw_bgcs):
-        tool_name = getattr(bgc, "tool_name", "tool")
-        orig_id = getattr(bgc, "original_id", f"bgc_{idx+1}")
-        bgc_key = f"{tool_name}_{orig_id}".replace(" ", "_")
+        bgc_key = bgc_query_key(bgc, idx, bgc_id_map)
         bgc_id_map[bgc_key] = bgc
-
-        queries = extract_bgc_cds_proteins(bgc_key, bgc, assembly_records)
-        total_genes = len(getattr(bgc, "all_genes", []))
-        query_gene_counts[bgc_key] = max(total_genes, len(queries), 1)
 
         # If antiSMASH already has a verified top hit, we can preserve it
         existing_hit = getattr(bgc, "mibig_top_hit", None)
         if existing_hit and isinstance(existing_hit, dict) and existing_hit.get("accession"):
             continue
 
-        all_queries.extend(queries)
+        all_queries.extend(extract_bgc_cds_proteins(bgc_key, bgc, assembly_records))
+        core_genes[bgc_key] = set(getattr(bgc, "core_genes", None) or [])
 
     if not all_queries:
         return sum(1 for b in raw_bgcs if getattr(b, "mibig_top_hit", None))
@@ -585,7 +809,8 @@ def annotate_raw_bgcs_with_mibig(
     if reporter:
         reporter.progress(
             f"Running DIAMOND against MIBiG for {len(all_queries)} proteins across candidate BGCs "
-            f"(E-value {evalue}, {threads} thread(s); FunSuite synteny scoring, not antiSMASH KnownClusterBlast)..."
+            f"(E-value {evalue}, {threads} thread(s); antiSMASH KnownClusterBlast scoring, "
+            f"database {data_version or 'unversioned'})..."
         )
 
     # 2. Write queries to temporary FASTA
@@ -595,14 +820,13 @@ def annotate_raw_bgcs_with_mibig(
             qf.write(f">{qid}\n{seq}\n")
 
     try:
-        blast_hits = run_diamond_search(
-            query_fasta, dmnd_path, evalue=evalue, threads=threads
-        )
-        ranked_results = score_mibig_synteny_hits(
+        blast_hits = run_diamond_search(query_fasta, dmnd_path, evalue=evalue, threads=threads)
+        ranked_results = score_knownclusterblast_hits(
             blast_hits,
-            clusters_dict,
-            query_gene_counts=query_gene_counts,
-            max_evalue=evalue,
+            clusters,
+            {qid: len(seq) for qid, seq in all_queries},
+            core_genes=core_genes,
+            data_version=data_version,
         )
     finally:
         if query_fasta.is_file():
@@ -616,28 +840,8 @@ def annotate_raw_bgcs_with_mibig(
         ranking = ranked_results.get(bgc_key, [])
         if ranking:
             top_hit = ranking[0]
-            hit_payload = {
-                "accession": top_hit["accession"],
-                "description": top_hit["description"],
-                "compound": top_hit["description"],
-                "cluster_type": top_hit["cluster_type"],
-                "funsuite_synteny_score": top_hit["funsuite_synteny_score"],
-                "query_coverage": top_hit["query_coverage"],
-                "reference_coverage": top_hit["reference_coverage"],
-                "funsuite_jaccard_score": top_hit["funsuite_jaccard_score"],
-                "funsuite_ranking_score": top_hit["funsuite_ranking_score"],
-                "matched_genes_count": top_hit["matched_genes_count"],
-                "matched_mibig_count": top_hit["matched_mibig_count"],
-                "total_query_genes": top_hit["total_query_genes"],
-                "total_mibig_genes": top_hit["total_mibig_genes"],
-                "matched_genes": top_hit["matched_genes"],
-                "synteny_genes": top_hit.get("synteny_genes", []),
-                "bitscore": top_hit["bitscore"],
-                "evalue": top_hit["evalue"],
-                "method": FUNSUITE_MIBIG_METHOD,
-            }
-            bgc.mibig_top_hit = hit_payload
-            bgc.metadata["mibig_hits"] = ranking[:10]
+            bgc.mibig_top_hit = dict(top_hit)
+            bgc.metadata["mibig_hits"] = ranking[:KCB_HITS_KEPT]
             annotated_count += 1
 
             all_summary_rows.append(
@@ -650,15 +854,8 @@ def annotate_raw_bgcs_with_mibig(
                     "top_mibig_accession": top_hit["accession"],
                     "top_mibig_compound": top_hit["description"],
                     "top_mibig_type": top_hit["cluster_type"],
-                    "funsuite_synteny_score": top_hit["funsuite_synteny_score"],
-                    "query_coverage": top_hit["query_coverage"],
-                    "reference_coverage": top_hit["reference_coverage"],
-                    "matched_genes_count": top_hit["matched_genes_count"],
-                    "total_query_genes": top_hit["total_query_genes"],
-                    "total_mibig_genes": top_hit["total_mibig_genes"],
-                    "bitscore": top_hit["bitscore"],
-                    "evalue": top_hit["evalue"],
-                    "method": FUNSUITE_MIBIG_METHOD,
+                    **{key: top_hit[key] for key in KCB_SUMMARY_SCORE_FIELDS},
+                    "method": KCB_METHOD,
                 }
             )
 
@@ -679,14 +876,7 @@ def annotate_raw_bgcs_with_mibig(
                 "top_mibig_accession",
                 "top_mibig_compound",
                 "top_mibig_type",
-                "funsuite_synteny_score",
-                "query_coverage",
-                "reference_coverage",
-                "matched_genes_count",
-                "total_query_genes",
-                "total_mibig_genes",
-                "bitscore",
-                "evalue",
+                *KCB_SUMMARY_SCORE_FIELDS,
                 "method",
             ]
             writer = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t", extrasaction="ignore")
@@ -696,6 +886,16 @@ def annotate_raw_bgcs_with_mibig(
 
         summary_json = mibig_out_dir / f"{sample_name}_mibig_blast.json"
         with open(summary_json, "w", encoding="utf-8") as fh:
-            json.dump({"sample": sample_name, "bgcs": ranked_results}, fh, indent=2)
+            json.dump(
+                {
+                    "sample": sample_name,
+                    "method": KCB_METHOD,
+                    "data_version": data_version,
+                    "bgcs": ranked_results,
+                },
+                fh,
+                indent=2,
+            )
 
     return annotated_count
+

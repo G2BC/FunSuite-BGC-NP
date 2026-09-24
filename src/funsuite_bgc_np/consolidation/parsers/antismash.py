@@ -17,6 +17,46 @@ from .base import BaseParser, RawBGC, safe_read_json
 # `gene_kind` and `sec_met_domain` qualifiers).
 _CORE_GENE_KIND = "biosynthetic"
 _TAILORING_GENE_KIND = "biosynthetic-additional"
+_KCB_SCORE_FIELDS = ("hits", "core_gene_hits", "core_bonus", "synteny_score", "blast_score")
+
+
+def _kcb_top_hit(
+    reference: dict[str, Any], scoring: Any, data_version: str | None = None
+) -> dict[str, Any]:
+    """A ``MibigHit`` record from one antiSMASH KnownClusterBlast ranking entry.
+
+    antiSMASH 8 serialises each entry as ``(reference cluster, score parts)``, the parts
+    being ``hits``, ``core_gene_hits``, ``blast_score``, ``synteny_score``,
+    ``core_bonus``, ``similarity`` and ``pairings`` (``RegionResult.to_json``,
+    ``antismash/modules/clusterblast/results.py:120-133``). They are carried through
+    verbatim, in the shape ``mibig_blast.py`` emits; ``score`` is not serialised, so it is
+    rebuilt with antiSMASH's formula (``Score.score``, ``data_structures.py:195-200``).
+    """
+    parts = scoring if isinstance(scoring, dict) else {}
+    record: dict[str, Any] = {
+        "accession": reference.get("accession"),
+        "cluster_label": reference.get("cluster_label"),
+        "description": reference.get("description"),
+        "compound": reference.get("description"),
+        "cluster_type": reference.get("cluster_type"),
+        "similarity": parts.get("similarity"),
+    }
+    record.update({key: parts.get(key) for key in _KCB_SCORE_FIELDS})
+    score_parts = [parts.get(k) for k in ("hits", "core_bonus", "core_gene_hits", "synteny_score")]
+    record["score"] = sum(score_parts) if all(isinstance(v, int) for v in score_parts) else None
+    # Each pairing is (query entry "input|c<N>|<loc>|<strand>|<cds name>|<product>",
+    # query index, subject fields).
+    record["synteny_genes"] = [
+        {
+            "source_locus": str(entry).split("|")[4],
+            "target_locus": subject.get("name"),
+            "identity": subject.get("perc_ident"),
+        }
+        for entry, _index, subject in parts.get("pairings", [])
+        if len(str(entry).split("|")) > 4 and isinstance(subject, dict)
+    ]
+    record["data_version"] = data_version
+    return record
 
 
 class AntiSMASHParser(BaseParser):
@@ -74,11 +114,9 @@ class AntiSMASHParser(BaseParser):
             record_id = str(record.get("id") or sample_name)
             scaffold = standardize_scaffold_name(record_id, known_scaffolds)
             modules = record.get("modules", {})
-            kc_results = (
-                modules.get("antismash.modules.clusterblast", {})
-                .get("knowncluster", {})
-                .get("results", [])
-            )
+            knowncluster = modules.get("antismash.modules.clusterblast", {}).get("knowncluster", {})
+            kc_results = knowncluster.get("results", [])
+            kc_version = knowncluster.get("data_version")
 
             areas = record.get("areas", [])
             for idx, area in enumerate(areas):
@@ -105,28 +143,9 @@ class AntiSMASHParser(BaseParser):
                 # Top MIBiG hit from KnownClusterBlast
                 top_mibig: dict[str, Any] | None = None
                 if idx < len(kc_results):
-                    res = kc_results[idx]
-                    ranking = res.get("ranking", [])
+                    ranking = kc_results[idx].get("ranking", [])
                     if ranking:
-                        top_hit_data, _score = ranking[0]
-                        sim_val = None
-                        if isinstance(_score, dict):
-                            sim_val = _score.get("similarity") or _score.get("blast_score")
-                        elif _score is not None:
-                            try:
-                                sim_val = float(_score)
-                            except (ValueError, TypeError):
-                                sim_val = None
-
-                        # antiSMASH's own KnownClusterBlast similarity, carried through
-                        # verbatim. Never mixed with the FunSuite `funsuite_synteny_score`
-                        # produced by mibig_blast.py.
-                        top_mibig = {
-                            "accession": top_hit_data.get("accession"),
-                            "description": top_hit_data.get("description"),
-                            "cluster_type": top_hit_data.get("cluster_type"),
-                            "similarity": float(sim_val) if sim_val is not None else None,
-                        }
+                        top_mibig = _kcb_top_hit(*ranking[0], data_version=kc_version)
                         if mibig_method:
                             top_mibig["method"] = mibig_method
 
