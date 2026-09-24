@@ -65,7 +65,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements (§4). Always unlinked today, see §4. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID assigned by BiG-SCAPE 2. |
-| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Ranked by the FunSuite synteny heuristic when FunSuite ran the DIAMOND search, or taken verbatim from antiSMASH / FunBGCeX when the hit came with the tool's own output (see §5). |
+| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Taken from antiSMASH / FunBGCeX when the hit came with the tool's own output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class and ClassyFire ChemOnt kingdom/superclass/class/subclass of the predicted SMILES (both REST services), MIBiG-hit class and FunSuite rule-based class. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
@@ -122,34 +122,33 @@ Details spatial and functional association with Starfish Starship giant mobile e
 
 ## 5. Sub-Entity: `MibigHit`
 
-A match against the MIBiG reference database. A record comes from exactly one of two producers, and the `method` field says which:
+A match against the MIBiG reference database. A record comes from one of three producers, and the `method` field says which:
 
-- **FunSuite MIBiG DIAMOND search** (`src/funsuite_bgc_np/mibig_blast.py`, `method: funsuite-heuristic:mibig-synteny`). DIAMOND blastp against antiSMASH's MIBiG protein database, ranked by FunSuite's own gene-overlap heuristic. The scores are **not** antiSMASH KnownClusterBlast values and are named `funsuite_*` so they cannot be mistaken for them. Replacing the heuristic with antiSMASH's published algorithm is task T41.
-- **An upstream tool's own hit**, carried through by its parser: antiSMASH KnownClusterBlast (`consolidation/parsers/antismash.py`, labelled `upstream:antiSMASH@<version>` from the version antiSMASH writes into its own JSON) or the FunBGCeX `Similarity score` column (unlabelled: that TSV carries no version). These records populate `similarity` and leave every `funsuite_*` field absent.
+- **antiSMASH KnownClusterBlast**, carried through by `consolidation/parsers/antismash.py` and labelled `upstream:antiSMASH@<version>` from the version antiSMASH writes into its own JSON. Every field is antiSMASH's serialised value (`RegionResult.to_json`, `antismash/modules/clusterblast/results.py`) except `score`, which antiSMASH does not serialise and FunSuite rebuilds with antiSMASH's own formula.
+- **FunSuite MIBiG DIAMOND search** (`src/funsuite_bgc_np/mibig_blast.py`, `method: upstream:antismash-kcb-algorithm@8.0.4`), for candidate BGCs whose tool left no MIBiG hit. The real DIAMOND blastp runs with antiSMASH's options against antiSMASH's KnownClusterBlast database, and the hits are ranked with antiSMASH 8.0.4's KnownClusterBlast scoring, ported line by line from `antismash/modules/clusterblast/core.py` (Blin et al., *Nucleic Acids Research*, 2025, DOI 10.1093/nar/gkaf334). The fields are the same as antiSMASH's, and on the same hits the values are equal: `tests/test_mibig_blast.py` checks this against antiSMASH's recorded ranking of a real region and against antiSMASH's own functions. The query-side core genes are the tool's own `core_genes`.
+- **FunBGCeX** `Similarity score` column: `accession`, `description`, `similarity` only, unlabelled (that TSV carries no version).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `accession` | `string` | Yes | MIBiG reference cluster accession (e.g., `BGC0000001`). |
+| `accession` | `string` | Yes | MIBiG reference cluster accession with its version (e.g., `BGC0002162.3`). |
+| `cluster_label` | `string` | No | KnownClusterBlast reference cluster label (`c1`); `accession` + `_` + `cluster_label` names the reference in `clusters.txt`. |
 | `description` | `string` | Yes | Compound or secondary metabolite name (e.g., `gliotoxin`, `penicillin`). |
-| `compound` | `string` | No | Synonymous compound name. FunSuite-scored hits copy `description`. |
-| `cluster_type` | `string` | No | MIBiG biosynthetic class (e.g., `NRP`, `Polyketide`, `Terpene`). |
-| `similarity` | `float \| null` | No | Percentage reported by the **upstream** tool that found the hit (antiSMASH KnownClusterBlast, or the FunBGCeX `Similarity score`). Absent on FunSuite-scored hits. |
-| `funsuite_synteny_score` | `float` | No | **FunSuite heuristic.** Bidirectional gene-overlap percentage: $\frac{N_{\text{matched}}}{\max(N_{\text{query}}, N_{\text{mibig}})} \times 100$. Avoids false 100% hits when a small reference cluster matches a fraction of a large query cluster. Present only on FunSuite-scored hits. |
-| `query_coverage` | `float` | No | Percentage of query cluster genes matched: $\frac{N_{\text{matched}}}{N_{\text{query}}} \times 100$. FunSuite-scored hits only. |
-| `reference_coverage` | `float` | No | Percentage of MIBiG reference cluster genes matched: $\frac{N_{\text{matched}}}{N_{\text{mibig}}} \times 100$. FunSuite-scored hits only. |
-| `funsuite_jaccard_score` | `float` | No | **FunSuite heuristic.** Jaccard gene overlap percentage: $\frac{N_{\text{matched}}}{N_{\text{query}} + N_{\text{mibig}} - N_{\text{matched}}} \times 100$. |
-| `funsuite_ranking_score` | `float` | No | **FunSuite heuristic.** Weighted sum used to order the hit list, not a percentage: $10 N_{\text{matched}} + 15 N_{\text{tag}} + 0.5\,S_{\text{synteny}} + 0.01\,B$, where $N_{\text{tag}}$ counts matched MIBiG proteins that also appear in the reference entry's `clusters.txt` tag column and $B$ is `bitscore`. |
-| `matched_genes_count` | `integer` | No | Number of distinct query cluster genes matching MIBiG reference genes ($N_{\text{matched}}$). |
-| `matched_mibig_count` | `integer` | No | Number of distinct MIBiG reference genes matched by query genes. |
-| `total_query_genes` | `integer` | No | Total count of CDS features in the query BGC ($N_{\text{query}}$). |
-| `total_mibig_genes` | `integer` | No | Total count of CDS features in the MIBiG entry ($N_{\text{mibig}}$). |
-| `matched_genes` | `list[string]` | No | List of query cluster locus tags with significant homology to the MIBiG entry. |
-| `synteny_genes` | `list[object]` | No | Detailed list of matched query-reference gene pairs containing `source_locus`, `target_locus`, and pairwise `identity` percentage. |
-| `bitscore` | `float` | No | Sum of BLAST bitscores across all matched genes. |
-| `evalue` | `float` | No | Lowest (most significant) BLAST E-value among matched pairs. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:mibig-synteny` for FunSuite-scored hits, `upstream:antiSMASH@<version>` for hits read from antiSMASH's JSON, absent for FunBGCeX hits (no version is available in its TSV). |
+| `compound` | `string` | No | Copy of `description`. |
+| `cluster_type` | `string` | No | MIBiG biosynthetic class as the KnownClusterBlast database writes it (e.g., `NRPS:Type I`, `terpene`). |
+| `similarity` | `integer \| float \| null` | No | KnownClusterBlast similarity: $\lfloor 100 \times N_{\text{ref hit}} / N_{\text{tags}} \rfloor$, where $N_{\text{ref hit}}$ counts the reference genes any query gene hits and $N_{\text{tags}}$ is the length of the reference's `clusters.txt` tag (locus tag) list. On FunBGCeX hits, its `Similarity score`. |
+| `score` | `integer` | No | KnownClusterBlast score, the first ranking key: `hits + core_bonus + core_gene_hits + synteny_score`. |
+| `hits` | `integer` | No | Query genes with at least one scored hit in the reference. A reference is ranked only with more than one hit on two different reference genes, unless it holds a single protein. |
+| `core_gene_hits` | `integer` | No | Query core genes among `hits`. |
+| `core_bonus` | `integer` | No | `3` when `core_gene_hits > 0`, else `0`. |
+| `synteny_score` | `integer` | No | Consecutive scored pairs whose query and reference positions step by the same distance (< 2), plus one more for each such pair involving a core gene. |
+| `blast_score` | `float` | No | Sum of the rounded DIAMOND bit scores of the scored pairs; the second ranking key. |
+| `synteny_genes` | `list[object]` | No | The query/reference gene pairs KnownClusterBlast scored, in scoring order: `source_locus` (query CDS), `target_locus` (reference locus tag) and `identity` (DIAMOND percent identity, rounded to an integer). |
+| `data_version` | `string \| null` | No | KnownClusterBlast database version (the `knownclusterblast/<version>` directory, e.g. `4.0`). |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field): `upstream:antiSMASH@<version>`, `upstream:antismash-kcb-algorithm@8.0.4`, or absent on FunBGCeX hits. |
 
-Consumers must never read `similarity` and `funsuite_synteny_score` interchangeably: the frontend resolves the comparable value through `mibigHitScore()` in `web/src/utils/mibigScore.ts`, the backend through `mibig_hit_score()` in `consolidation/merger.py`. Records written before this rename keep their old keys and load unchanged.
+A hit counts only if DIAMOND's percent identity, rounded to an integer, is above 45 and the alignment covers more than 40 % of the query protein; of several rows for one query/reference-gene pair, only the first DIAMOND reports is used.
+
+**Legacy fields.** Records written before T41 by the retired FunSuite gene-overlap heuristic (`method: funsuite-heuristic:mibig-synteny`) carry `funsuite_synteny_score`, `funsuite_jaccard_score`, `funsuite_ranking_score`, `query_coverage`, `reference_coverage`, `matched_genes_count`, `matched_mibig_count`, `total_query_genes`, `total_mibig_genes`, `matched_genes`, `bitscore` and `evalue` instead of the KnownClusterBlast fields. They are no longer produced and still load; `funsuite_synteny_score` is never a KnownClusterBlast similarity, so consumers read the comparable percentage through `mibigHitScore()` (`web/src/utils/mibigScore.ts`) and never mix the two.
 
 ---
 

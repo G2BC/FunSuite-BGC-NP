@@ -304,14 +304,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  // T23: the local MIBiG ranking metrics are FunSuite heuristics, not antiSMASH
-  // KnownClusterBlast output, and carry `funsuite_` names plus a `method` label.
-  it('should declare the renamed FunSuite MIBiG metrics in the MibigHit type', () => {
+  // T41: FunSuite's MIBiG search now ranks with antiSMASH's KnownClusterBlast scoring, so
+  // both producers emit antiSMASH's score parts; the pre-T41 `funsuite_` heuristic fields
+  // stay declared only so older result files still load (data dictionary section 0).
+  it('should declare the KnownClusterBlast score parts and the legacy heuristic fields in the MibigHit type', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
     const block = types.slice(types.indexOf('export interface MibigHit'));
     const iface = block.slice(0, block.indexOf('\n}'));
-    for (const field of ['funsuite_synteny_score', 'funsuite_jaccard_score', 'funsuite_ranking_score']) {
-      assert.ok(iface.includes(field), `MibigHit must declare ${field}`);
+    for (const field of [
+      'similarity', 'score', 'hits', 'core_gene_hits', 'core_bonus', 'synteny_score', 'blast_score',
+      'cluster_label', 'data_version',
+      'funsuite_synteny_score', 'funsuite_jaccard_score', 'funsuite_ranking_score',
+    ]) {
+      assert.match(iface, new RegExp(`(?<![A-Za-z_])${field}\\?:`), `MibigHit must declare ${field}`);
     }
     for (const stale of ['jaccard_similarity', 'ranking_score', 'core_proteins', 'core_genes_matched']) {
       assert.doesNotMatch(
@@ -357,6 +362,21 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         hit.method,
         'funsuite-heuristic:mibig-synteny',
         `${bgc.consolidated_id}.mibig_top_hit carries a FunSuite score without its method label`
+      );
+    }
+  });
+
+  // A hit carrying KnownClusterBlast score parts came from antiSMASH itself or from
+  // mibig_blast.py's port of its scoring; nothing else may present them.
+  it('should label every KnownClusterBlast-scored MIBiG hit with one of its two producers', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const hit = bgc.mibig_top_hit;
+      if (!hit || !('synteny_score' in hit)) continue;
+      assert.match(
+        String(hit.method),
+        /^upstream:(?:antiSMASH|antismash-kcb-algorithm)@\S+$/,
+        `${bgc.consolidated_id}.mibig_top_hit carries KnownClusterBlast scores without a KnownClusterBlast method label`
       );
     }
   });

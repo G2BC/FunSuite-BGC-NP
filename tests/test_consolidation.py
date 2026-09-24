@@ -383,16 +383,41 @@ class TestParsers:
             for d in bgc.domains
         )
 
-        # KnownClusterBlast top hit, labelled with the version antiSMASH stamped itself.
+        # KnownClusterBlast top hit, labelled with the version antiSMASH stamped itself; the
+        # score parts are antiSMASH's serialised values, `score` its Score.score formula.
+        description = "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8"
         assert bgc.mibig_top_hit == {
             "accession": "BGC0002162.3",
-            "description": (
-                "sesterfisherol/sesterfisheric acid/compound 6/compound 7a/compound 5/compound 8"
-            ),
+            "cluster_label": "c1",
+            "description": description,
+            "compound": description,
             "cluster_type": "terpene",
-            "similarity": 100.0,
+            "similarity": 100,
+            "hits": 2,
+            "core_gene_hits": 1,
+            "core_bonus": 3,
+            "synteny_score": 2,
+            "blast_score": 2059.0,
+            "score": 8,
+            "synteny_genes": [
+                {"source_locus": "AFUA_6G09760", "target_locus": "NFIA_055490", "identity": 76},
+                {"source_locus": "AFUA_6G09770", "target_locus": "NFIA_055500", "identity": 87},
+            ],
+            "data_version": "4.0",
             "method": "upstream:antiSMASH@8.0.4",
         }
+
+    def test_antismash_similarity_zero_is_not_replaced_by_blast_score(self):
+        """A 0 % similarity is a value, not a gap to fill with the cumulative bit score."""
+        from funsuite_bgc_np.consolidation.parsers.antismash import _kcb_top_hit
+
+        hit = _kcb_top_hit(
+            {"accession": "BGC0000001.5", "cluster_label": "c1", "description": "x", "cluster_type": "PKS"},
+            {"hits": 1, "core_gene_hits": 0, "core_bonus": 0, "synteny_score": 0,
+             "blast_score": 1929.0, "similarity": 0, "pairings": []},
+        )
+        assert hit["similarity"] == 0
+        assert hit["blast_score"] == 1929.0
 
     def test_antismash_json_protoclusters_hold_no_core_genes(self):
         """antiSMASH 8 never serialises gene membership into the JSON areas.
@@ -1462,10 +1487,10 @@ class TestPostConsolidationCoreFinder:
                     "accession": "BGC0000001",
                     "description": "Aflatoxin B1",
                     "cluster_type": "Polyketide",
-                    "similarity": 75.0,
-                    "matched_genes": ["GENE_E1"],
-                    "bitscore": 450.0,
-                    "evalue": 1e-45,
+                    "similarity": 75,
+                    "hits": 2,
+                    "blast_score": 450.0,
+                    "method": "upstream:antismash-kcb-algorithm@8.0.4",
                 }
             return len(raw_bgcs)
 

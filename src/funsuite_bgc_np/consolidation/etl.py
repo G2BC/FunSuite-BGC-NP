@@ -197,7 +197,7 @@ class ConsolidationEngine:
                     )
 
         # 2.5 Pre-Consolidation Enrichment:
-        # A. MIBiG DIAMOND search + FunSuite synteny scoring across all raw_bgcs
+        # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
         if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
             try:
                 mibig_count = annotate_raw_bgcs_with_mibig(
@@ -212,8 +212,8 @@ class ConsolidationEngine:
                 )
                 if reporter and mibig_count > 0:
                     reporter.progress(
-                        f"Enriched candidate BGCs with MIBiG DIAMOND hits scored by the "
-                        f"FunSuite synteny heuristic ({mibig_count} hit(s))",
+                        f"Enriched candidate BGCs with MIBiG DIAMOND hits ranked by "
+                        f"antiSMASH KnownClusterBlast scoring ({mibig_count} hit(s))",
                         log_file=log_file,
                     )
             except Exception as err:
