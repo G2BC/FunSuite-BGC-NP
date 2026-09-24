@@ -86,6 +86,13 @@ Done when: the web shows candidate captains and their families, every missing el
 
 Commit: `feat(web): show starfish candidate captains with single-genome empty states`
 
+## Hand-off from T30
+
+T30 wrapped the single-genome chain, but two texts outside the files above still say starfish is not wrapped. Update them with the launcher unlock:
+
+- `src/funsuite_bgc_np/server/job_manager.py`: the comment above the tool list and the label `"Starfish (Mobilome/HGT — disabled: wrapper pending)"`.
+- `web/src/pages/ProgressPage.tsx`: the Step 1 tool summary ("CASSIS & SMIPS and Starfish are disabled until their wrappers land").
+
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.

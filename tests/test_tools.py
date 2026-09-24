@@ -791,14 +791,14 @@ def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:
         health = check_tool_health("starfish")
         assert health["ready"] is False
         assert health["binaries"]["starfish"] is False
-        assert health["binaries"]["cnef"] is False
-        # accessory binaries are reported but do not gate
-        assert set(health["binaries"]) == {"starfish", "cnef", "metaeuk", "blastn", "bedtools"}
-        assert sum("Required binary" in err for err in health["errors"]) == 2
+        # T30: the binaries starfish annotate checks for (main/annotate:85) all gate;
+        # cnef (flank) and blastn (insert/extend) are out of the single-genome scope.
+        assert set(health["binaries"]) == {"starfish", "metaeuk", "hmmsearch", "bedtools"}
+        assert sum("Required binary" in err for err in health["errors"]) == 4
 
-    # Only the accessory binaries missing: still ready
+    # Only the out-of-scope binaries missing: still ready
     def which_core_only(binary: str) -> str | None:
-        return "/bin/" + binary if binary in ("starfish", "cnef") else None
+        return "/bin/" + binary if binary in ("starfish", "metaeuk", "hmmsearch", "bedtools") else None
 
     with (
         patch(
@@ -810,7 +810,7 @@ def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:
     ):
         health = check_tool_health("starfish")
         assert health["ready"] is True
-        assert health["binaries"]["bedtools"] is False
+        assert "cnef" not in health["binaries"] and "blastn" not in health["binaries"]
 
 
 def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:

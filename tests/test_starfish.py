@@ -1,38 +1,653 @@
-"""Starfish: the tool is disabled until the upstream CLI is wrapped (T17 / T30).
+"""starfish: the single-genome Gene Finder chain (T30).
 
-Only the installation and pre-flight shell remains in ``funsuite_bgc_np.starfish``. These
-tests pin that ``run_starfish`` fails after the pre-flight, that stale outputs of the
-removed heuristic engine are never reused, and that the engine itself is gone.
+``funsuite_bgc_np.starfish`` formats one genome for starfish and runs ``annotate →
+consolidate → sketch`` plus the tutorial's captain-family ``hmmsearch`` through
+``subprocess.run``. These unit tests mock ``subprocess.run`` with a fake that writes the
+files each upstream command writes (``main/annotate``, ``main/consolidate``, ``main/sketch``
+of clone ``37a0544``); only the integration test at the end runs the real binaries.
 """
 
 from __future__ import annotations
 
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from funsuite_bgc_np.base import registry
-from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.setup_tools import check_tool_health
 from funsuite_bgc_np.starfish import (
-    REQUIRED_STARFISH_HMMS,
-    STARFISH_NOT_WRAPPED_MESSAGE,
+    REQUIRED_STARFISH_ASSETS,
+    REQUIRED_STARFISH_BINARIES,
+    STARFISH_ELEMENT_FINDER_NOTE,
+    STARFISH_MANIFEST,
+    STARFISH_NEVER_RUN,
+    StarfishCommandError,
+    StarfishPreconditionError,
     StarfishTool,
+    _assert_in_scope,
     bootstrap_starfish,
+    build_starfish_inputs,
     check_starfish_assets,
     get_packaged_starfish_dir,
     get_starfish_db_dir,
+    load_starfish_manifest,
     prepare_starfish,
     run_starfish,
+    select_starfish_genome,
     starfish_assets_dir,
+    starfish_feature_id,
+    starfish_genome_id,
+    starfish_options_from_kwargs,
+    validate_sketch_merge_bp,
     verify_starfish_dependencies,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT / "workflow" / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "workflow" / "scripts"))
+from adapters.starfish import StarfishAdapter
+
+SAMPLE = "GCF_000002655.1"
+OME = "GCF0000026551"
+
+#: The command lines of the T30 card / module docstring (tutorial, wiki commit 1bc06f1).
+DOCUMENTED_CHAIN = """\
+starfish annotate -T {threads} -x {ome}_tyr -a input/ome2assembly.txt -g input/ome2gff.txt -p {db}/YRsuperfams.p1-512.hmm -P {db}/YRsuperfamRefs.faa -i tyr -o geneFinder/
+starfish consolidate -o ./ -g input/{ome}.gff3 -G geneFinder/{ome}_tyr.filt_intersect.gff
+starfish sketch -m {sketch_merge_bp} -q geneFinder/{ome}_tyr.filt_intersect.ids -g input/ome2consolidatedGFF.txt -i s -x {ome} -o geneFinder/
+hmmsearch --noali --notextw -E 0.001 --max --cpu {threads} --tblout geneFinder/{ome}_tyr_vs_YRsuperfams.out {db}/YRsuperfams.p1-512.hmm geneFinder/{ome}_tyr.filt_intersect.fas"""
+
+_SEQUENCE = ("ATGAAACCCGGGTTTAAACCCGGGTTTTAG" * 12)[:300]
+_GFF = """\
+##gff-version 3
+NC_000001.1\tRefSeq\tgene\t10\t99\t.\t+\t.\tID=gene-1;locus_tag=AFUA_1G00010
+NC_000001.1\tRefSeq\tmRNA\t10\t99\t.\t+\t.\tID=rna-1;Parent=gene-1;locus_tag=AFUA_1G00010
+NC_000001.1\tRefSeq\tCDS\t10\t99\t.\t+\t0\tID=cds-1;Parent=rna-1;locus_tag=AFUA_1G00010
+NC_000001.1\tRefSeq\tgene\t110\t220\t.\t-\t.\tID=gene-2;locus_tag=AFUA_1G00020
+NC_000001.1\tRefSeq\tmRNA\t110\t220\t.\t-\t.\tID=rna-2;Parent=gene-2;locus_tag=AFUA_1G00020
+NC_000001.1\tRefSeq\tCDS\t170\t220\t.\t-\t0\tID=cds-2;Parent=rna-2;locus_tag=AFUA_1G00020
+NC_000001.1\tRefSeq\tCDS\t110\t150\t.\t-\t0\tID=cds-2;Parent=rna-2;locus_tag=AFUA_1G00020
+scaffold_2\tRefSeq\tgene\t5\t94\t.\t+\t.\tID=gene-3;locus_tag=AFUA_2G00010
+scaffold_2\tRefSeq\tmRNA\t5\t94\t.\t+\t.\tID=rna-3;Parent=gene-3;locus_tag=AFUA_2G00010
+scaffold_2\tRefSeq\tCDS\t5\t94\t.\t+\t0\tID=cds-3;Parent=rna-3;locus_tag=AFUA_2G00010
+"""
+
+_VERSION_OUTPUT = {
+    ("starfish", "version"): "[Thu Sep 24 10:00:00 2026] starfish version 1.1.0\n",
+    ("metaeuk", "version"): "6.a5d39d9\n",
+    ("hmmsearch", "-h"): "# hmmsearch :: search profile(s) against a sequence database\n"
+    "# HMMER 3.3.2 (Nov 2020); http://hmmer.org/\n",
+    ("bedtools", "--version"): "bedtools v2.30.0\n",
+}
+
+
+def _write_genome(folder: Path, *, gff: bool = True) -> Path:
+    """A two-contig FASTA (+ GFF3 with three genes, one of them two-exon, minus strand)."""
+    folder.mkdir(parents=True)
+    (folder / "genome.fna").write_text(
+        f">NC_000001.1 chromosome 1\n{_SEQUENCE}\n>scaffold_2\n{_SEQUENCE}\n", encoding="utf-8"
+    )
+    if gff:
+        (folder / "genome.gff3").write_text(_GFF, encoding="utf-8")
+    return folder
+
+
+class FakeChain:
+    """Stand-in for ``subprocess.run`` writing the outputs of each upstream command.
+
+    ``intersect``: annotate writes ``.filt_intersect.*`` when given ``-g`` (a YR gene
+    overlapped an existing gene model); ``captains``: rows of the ``.ids`` file; ``fail``:
+    the step exits non-zero; ``silent``: the step exits 0 without its ``done`` line (what
+    ``bin/starfish`` does when the subcommand died); ``annotate_writes``: False leaves no
+    ``.filt*`` set at all.
+    """
+
+    def __init__(
+        self,
+        *,
+        intersect: bool = True,
+        captains: int = 2,
+        fail: str | None = None,
+        silent: str | None = None,
+        annotate_writes: bool = True,
+    ) -> None:
+        self.intersect = intersect
+        self.captains = captains
+        self.fail = fail
+        self.silent = silent
+        self.annotate_writes = annotate_writes
+        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    @property
+    def chain(self) -> list[tuple[list[str], dict[str, Any]]]:
+        """The chain commands (version probes excluded)."""
+        return [(cmd, kw) for cmd, kw in self.calls if not kw.get("capture_output")]
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+        cmd = [str(c) for c in cmd]
+        self.calls.append((cmd, kwargs))
+        if kwargs.get("capture_output"):
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=_VERSION_OUTPUT.get(tuple(cmd[:2]), ""), stderr=""
+            )
+        cwd, out = Path(kwargs["cwd"]), kwargs["stdout"]
+        step = cmd[1] if cmd[0] == "starfish" else cmd[0]
+        out.write(f"[Thu Sep 24 10:00:00 2026] executing command: {' '.join(cmd)}\n")
+        if step == self.fail:
+            out.write(f"[Thu Sep 24 10:00:01 2026] error: simulated {step} failure\n")
+            raise subprocess.CalledProcessError(1, cmd)
+        getattr(self, f"_{step}")(cmd, cwd)
+        if cmd[0] == "starfish" and step != self.silent:
+            out.write("[Thu Sep 24 10:00:02 2026] done\n")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    def _annotate(self, cmd: list[str], cwd: Path) -> None:
+        if not self.annotate_writes:
+            return
+        prefix = cmd[cmd.index("-x") + 1]
+        ome = prefix.rsplit("_", 1)[0]
+        names = [f"{ome}_tyr{i}" for i in range(1, self.captains + 1)]
+        sets = ["filt"] + (["filt_intersect"] if self.intersect and "-g" in cmd else [])
+        for suffix in sets:
+            base = cwd / "geneFinder" / f"{prefix}.{suffix}"
+            base.with_name(base.name + ".gff").write_text(
+                "".join(
+                    f"{ome}_NC000001.1\tMetaEuk\tmRNA\t{20 * i}\t{20 * i + 9}\t9\t+\t.\t"
+                    f"Target_ID=ref;Name={name}\n"
+                    for i, name in enumerate(names, 1)
+                )
+            )
+            base.with_name(base.name + ".fas").write_text("".join(f">{n}\nMKVL\n" for n in names))
+            base.with_name(base.name + ".ids").write_text("".join(f"{n}\ttyr\n" for n in names))
+
+    def _consolidate(self, cmd: list[str], cwd: Path) -> None:
+        new_gff = Path(cmd[cmd.index("-G") + 1])
+        (cwd / f"{new_gff.name[: -len('.gff')]}.consolidated.gff").write_text("consolidated\n")
+
+    def _sketch(self, cmd: list[str], cwd: Path) -> None:
+        ome = cmd[cmd.index("-x") + 1]
+        (cwd / "geneFinder" / f"{ome}.bed").write_text("bed\n")
+        (cwd / "geneFinder" / f"{ome}.mat").write_text("neighborhoodID\ttyr\n")
+
+    def _hmmsearch(self, cmd: list[str], cwd: Path) -> None:
+        (cwd / cmd[cmd.index("--tblout") + 1]).write_text("# tblout\n")
+
+
+@contextmanager
+def _chain(fake: FakeChain) -> Iterator[FakeChain]:
+    """Every chain binary "on PATH" and ``subprocess.run`` replaced by ``fake``."""
+    with (
+        patch("funsuite_bgc_np.starfish.shutil.which", side_effect=lambda b: f"/opt/sf/bin/{b}"),
+        patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake),
+    ):
+        yield fake
+
+
+def _run(tmp_path: Path, fake: FakeChain, *, gff: bool = True, **kwargs: Any) -> Path:
+    genome = tmp_path / "genomes" / SAMPLE
+    if not genome.exists():
+        _write_genome(genome, gff=gff)
+    with _chain(fake):
+        return run_starfish(genome, output_dir=tmp_path / "results", **kwargs)
+
+
 # ------------------------------------------------------------------------------
-# Assets, pre-flight and bootstrap (kept: installation-time plumbing)
+# Command chain
 # ------------------------------------------------------------------------------
+
+
+def test_chain_runs_the_documented_command_lines_in_order(tmp_path: Path) -> None:
+    fake = FakeChain()
+    out = _run(tmp_path, fake, threads=8)
+
+    db = get_starfish_db_dir()
+    expected = [
+        line.split()
+        for line in DOCUMENTED_CHAIN.format(threads=8, ome=OME, db=db, sketch_merge_bp=10000).splitlines()
+    ]
+    assert [cmd for cmd, _ in fake.chain] == expected
+    assert out == (tmp_path / "results" / SAMPLE / "starfish").resolve()
+    for _, kwargs in fake.chain:
+        assert kwargs["check"] is True
+        assert Path(kwargs["cwd"]) == out
+        assert kwargs["stderr"] == subprocess.STDOUT
+    # sketch reads the consolidated GFF through a two-column control file.
+    table = (out / "input" / "ome2consolidatedGFF.txt").read_text().split("\t")
+    assert table == [OME, f"{out / f'{OME}_tyr.filt_intersect.consolidated.gff'}\n"]
+
+
+def test_sketch_merge_bp_and_threads_reach_the_argv(tmp_path: Path) -> None:
+    fake = FakeChain()
+    _run(tmp_path, fake, threads=3, sketch_merge_bp=2500)
+    annotate, _, sketch, family = (cmd for cmd, _ in fake.chain)
+    assert annotate[annotate.index("-T") + 1] == "3"
+    assert sketch[sketch.index("-m") + 1] == "2500"
+    assert family[family.index("--cpu") + 1] == "3"
+
+
+def test_filt_set_is_used_when_no_yr_gene_overlapped_a_gene_model(tmp_path: Path) -> None:
+    fake = FakeChain(intersect=False)
+    out = _run(tmp_path, fake)
+    _, consolidate, sketch, family = (cmd for cmd, _ in fake.chain)
+    assert consolidate[-1] == f"geneFinder/{OME}_tyr.filt.gff"
+    assert sketch[sketch.index("-q") + 1] == f"geneFinder/{OME}_tyr.filt.ids"
+    assert family[-1] == f"geneFinder/{OME}_tyr.filt.fas"
+    manifest = load_starfish_manifest(out)
+    assert manifest["outputs"]["annotate_set"] == "filt"
+    assert manifest["outputs"]["consolidated_gff"] == f"{OME}_tyr.filt.consolidated.gff"
+
+
+def test_neither_annotate_set_fails_loudly(tmp_path: Path) -> None:
+    fake = FakeChain(annotate_writes=False)
+    with pytest.raises(RuntimeError, match=r"wrote neither .*filt_intersect.*nor .*\.filt\."):
+        _run(tmp_path, fake)
+    out = tmp_path / "results" / SAMPLE / "starfish"
+    assert not (out / STARFISH_MANIFEST).exists()
+    assert [cmd[1] for cmd, _ in fake.chain] == ["annotate"]
+
+
+def test_genome_without_gene_models_skips_consolidate(tmp_path: Path) -> None:
+    fake = FakeChain()
+    out = _run(tmp_path, fake, gff=False)
+    annotate, sketch, family = (cmd for cmd, _ in fake.chain)
+    assert "-g" not in annotate
+    assert sketch[sketch.index("-q") + 1] == f"geneFinder/{OME}_tyr.filt.ids"
+    assert sketch[sketch.index("-g") + 1] == "input/ome2filtGFF.txt"
+    assert family[-1] == f"geneFinder/{OME}_tyr.filt.fas"
+    assert (out / "input" / "ome2filtGFF.txt").read_text() == (
+        f"{OME}\t{out / 'geneFinder' / f'{OME}_tyr.filt.gff'}\n"
+    )
+    manifest = load_starfish_manifest(out)
+    assert manifest["annotation"]["gene_models"] is False
+    assert manifest["files"]["gff"] is None
+    assert {"step": "consolidate", "reason": "the genome has no gene models"} in manifest["skipped"]
+
+
+def test_sketch_rejecting_metaeuk_gff_asks_for_an_annotated_genome(tmp_path: Path) -> None:
+    fake = FakeChain(silent="sketch")
+    with pytest.raises(StarfishPreconditionError, match="Provide an annotated genome"):
+        _run(tmp_path, fake, gff=False)
+    assert not (tmp_path / "results" / SAMPLE / "starfish" / STARFISH_MANIFEST).exists()
+
+
+def test_zero_candidate_captains_is_a_valid_result(tmp_path: Path) -> None:
+    fake = FakeChain(captains=0, intersect=False)
+    out = _run(tmp_path, fake)
+    assert [cmd[1] for cmd, _ in fake.chain] == ["annotate", "consolidate"]
+    manifest = load_starfish_manifest(out)
+    assert manifest["candidate_captains"] == 0
+    assert [s["step"] for s in manifest["skipped"]] == ["sketch", "hmmsearch"]
+    assert manifest["outputs"]["sketch_bed"] is None
+    assert manifest["outputs"]["family_tblout"] is None
+
+
+# ------------------------------------------------------------------------------
+# Failures: nothing is marked complete
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("step", ["annotate", "consolidate", "sketch", "hmmsearch"])
+def test_failing_command_propagates_with_the_log_and_writes_no_manifest(
+    tmp_path: Path, step: str
+) -> None:
+    fake = FakeChain(fail=step)
+    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+        _run(tmp_path, fake)
+    out = tmp_path / "results" / SAMPLE / "starfish"
+    error = excinfo.value
+    assert isinstance(error, StarfishCommandError)
+    assert error.log == out / "starfish.log"
+    assert str(out / "starfish.log") in str(error)
+    assert f"simulated {step} failure" in str(error)
+    assert not (out / STARFISH_MANIFEST).exists()
+    assert registry.get("starfish").is_complete(out) is False
+
+
+@pytest.mark.parametrize("step", ["annotate", "consolidate", "sketch"])
+def test_starfish_step_exiting_zero_without_done_line_fails(tmp_path: Path, step: str) -> None:
+    # bin/starfish discards the status of its subcommands, so a step that died exits 0.
+    fake = FakeChain(silent=step)
+    with pytest.raises(RuntimeError, match=rf"starfish {step} failed although it exited 0"):
+        _run(tmp_path, fake)
+    assert not (tmp_path / "results" / SAMPLE / "starfish" / STARFISH_MANIFEST).exists()
+
+
+def test_preflight_failure_comes_first_and_writes_nothing(tmp_path: Path) -> None:
+    genome = _write_genome(tmp_path / SAMPLE)
+    with (
+        patch("funsuite_bgc_np.starfish.shutil.which", return_value=None),
+        pytest.raises(RuntimeError, match="starfish requires starfish, metaeuk, hmmsearch, bedtools"),
+    ):
+        run_starfish(genome, output_dir=tmp_path / "results")
+    assert not (tmp_path / "results").exists()
+
+
+def test_shell_unsafe_output_path_is_refused(tmp_path: Path) -> None:
+    genome = _write_genome(tmp_path / SAMPLE)
+    with _chain(FakeChain()) as fake, pytest.raises(StarfishPreconditionError, match="shell"):
+        run_starfish(genome, output_dir=tmp_path / "my results")
+    assert fake.chain == []
+
+
+# ------------------------------------------------------------------------------
+# Manifest and completeness
+# ------------------------------------------------------------------------------
+
+
+def test_manifest_records_scope_reason_argv_and_versions(tmp_path: Path) -> None:
+    fake = FakeChain()
+    out = _run(tmp_path, fake)
+    manifest = json.loads((out / STARFISH_MANIFEST).read_text())
+    assert manifest["scope"] == "single-genome"
+    assert manifest["element_finder"] == STARFISH_ELEMENT_FINDER_NOTE
+    assert manifest["element_finder"].startswith("not run: starfish delimits elements")
+    assert [c["argv"] for c in manifest["commands"]] == [cmd for cmd, _ in fake.chain]
+    assert [c["step"] for c in manifest["commands"]] == ["annotate", "consolidate", "sketch", "hmmsearch"]
+    assert manifest["genome_id"] == OME
+    assert manifest["candidate_captains"] == 2
+    for key in ("contig_map", "gene_map", "ome2assembly", "ome2gff", "assembly", "gff"):
+        assert (out / manifest["files"][key]).is_file(), key
+    assert manifest["tool_version"]["starfish"] == "1.1.0"
+    assert manifest["tool_version"]["hmmer"] == "3.3.2"
+    assert manifest["tool_version"]["bedtools"] == "2.30.0"
+    assert manifest["method"] == "upstream:starfish@1.1.0"
+    assert manifest["parameters"] == {"sketch_merge_bp": 10000}
+
+
+def test_is_complete_only_with_a_manifest(tmp_path: Path) -> None:
+    tool = registry.get("starfish")
+    stale = tmp_path / "results" / SAMPLE / "starfish"
+    stale.mkdir(parents=True)
+    # Files of the heuristic engine removed in T17 never count as a completed run.
+    (stale / "starfish_elements.tsv").write_text("sample\telement_id\n", encoding="utf-8")
+    (stale / "starfish_summary.json").write_text("{}", encoding="utf-8")
+    assert tool.is_complete(stale) is False
+
+    out = _run(tmp_path, FakeChain())
+    assert out == stale.resolve()
+    assert tool.is_complete(out) is True
+
+
+def test_completed_run_is_reused_only_with_the_same_parameters(tmp_path: Path) -> None:
+    _run(tmp_path, FakeChain())
+    again = FakeChain()
+    _run(tmp_path, again)
+    assert again.calls == []
+
+    changed = FakeChain()
+    out = _run(tmp_path, changed, sketch_merge_bp=5000)
+    assert [cmd[1] for cmd, _ in changed.chain][:3] == ["annotate", "consolidate", "sketch"]
+    assert load_starfish_manifest(out)["parameters"] == {"sketch_merge_bp": 5000}
+
+
+# ------------------------------------------------------------------------------
+# Scope guard (decision 7)
+# ------------------------------------------------------------------------------
+
+
+def test_full_run_never_invokes_an_out_of_scope_command(tmp_path: Path) -> None:
+    fake = FakeChain()
+    _run(tmp_path, fake, gff=True)
+    fake_unannotated = FakeChain()
+    _run(tmp_path / "unannotated", fake_unannotated, gff=False)
+    for cmd, _ in fake.calls + fake_unannotated.calls:
+        assert not set(cmd) & set(STARFISH_NEVER_RUN), cmd
+        assert Path(cmd[0]).name in REQUIRED_STARFISH_BINARIES, cmd
+        assert "--noCheck" not in cmd and "--nocheck" not in cmd, cmd
+
+
+@pytest.mark.parametrize("command", [c for c in STARFISH_NEVER_RUN if c not in ("makeblastdb", "easy-cluster")])
+def test_out_of_scope_starfish_commands_are_refused(command: str) -> None:
+    with pytest.raises(ValueError, match="outside the single-genome starfish scope"):
+        _assert_in_scope(["starfish", command, "-h"])
+
+
+@pytest.mark.parametrize(
+    "cmd", [["makeblastdb", "-in", "x.fna"], ["mmseqs", "easy-cluster", "a", "b", "tmp"], ["starfish", "format"]]
+)
+def test_comparison_helpers_are_refused(cmd: list[str]) -> None:
+    with pytest.raises(ValueError, match="outside the single-genome starfish scope"):
+        _assert_in_scope(cmd)
+
+
+def _subparser(name: str) -> argparse.ArgumentParser:
+    parser = build_parser()
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    return action.choices[name]
+
+
+def _option_strings(parser: argparse.ArgumentParser) -> set[str]:
+    return {s for action in parser._actions for s in action.option_strings}
+
+
+_FORBIDDEN_FLAG = re.compile(
+    r"blast|genomes|insert|flank|summar|element|extend|dereplicate|navis|haplotype|evalue|window|-dr\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("command", ["starfish", "mine"])
+def test_help_exposes_no_comparison_or_element_finder_flag(
+    command: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main([command, "-h"])
+    assert excinfo.value.code == 0
+    flags = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", capsys.readouterr().out))
+    starfish_flags = flags if command == "starfish" else {f for f in flags if "starfish" in f}
+    assert not {f for f in starfish_flags if _FORBIDDEN_FLAG.search(f)}
+
+
+def test_cli_options_are_exactly_the_single_genome_ones() -> None:
+    assert _option_strings(_subparser("starfish")) == {
+        "-h",
+        "--help",
+        "--output-dir",
+        "--threads",
+        "--sketch-merge-bp",
+        "--log-dir",
+    }
+    assert {s for s in _option_strings(_subparser("mine")) if "starfish" in s} == {
+        "--starfish-sketch-merge-bp"
+    }
+    args = build_parser().parse_args(
+        ["starfish", "data/genomes/GCF_000002655.1", "--threads", "8", "--sketch-merge-bp", "20000"]
+    )
+    assert (args.genome_folder, args.threads, args.sketch_merge_bp) == (
+        "data/genomes/GCF_000002655.1",
+        8,
+        20000,
+    )
+    mine = build_parser().parse_args(["mine", "data/genomes/X", "--tools", "starfish"])
+    assert mine.starfish_sketch_merge_bp == 10000
+
+
+def test_genome_folder_with_two_assemblies_is_refused(tmp_path: Path) -> None:
+    two_gbk = tmp_path / "two_gbk"
+    two_gbk.mkdir()
+    (two_gbk / "a.gbff").write_text("")
+    (two_gbk / "b.gbk").write_text("")
+    two_fasta = tmp_path / "two_fasta"
+    two_fasta.mkdir()
+    (two_fasta / "a.fna").write_text(">c1\nACGT\n")
+    (two_fasta / "b.fasta").write_text(">c1\nACGT\n")
+    for folder in (two_gbk, two_fasta):
+        with pytest.raises(StarfishPreconditionError, match="FunSuite runs starfish on one genome"):
+            select_starfish_genome(folder)
+        with _chain(FakeChain()) as fake, pytest.raises(StarfishPreconditionError):
+            run_starfish(folder, output_dir=tmp_path / "results")
+        assert fake.chain == []
+    assert not (tmp_path / "results").exists()
+
+
+def test_legacy_and_unknown_starfish_options_are_refused(tmp_path: Path) -> None:
+    assert starfish_options_from_kwargs(
+        {"cpus": 8, "starfish_sketch_merge_bp": 5000, "cassis_anchors": ["X"], "funbgcex_mode": "all"}
+    ) == {"threads": 8, "sketch_merge_bp": 5000}
+    for legacy in ("starfish_evalue", "starfish_window_size", "starfish_min_dr", "starfish_max_dr"):
+        with pytest.raises(TypeError, match="unknown starfish option"):
+            StarfishTool().run(tmp_path, output_dir=tmp_path / "results", **{legacy: 1})
+    for value in (-1, 1.5, True, "ten"):
+        with pytest.raises(ValueError, match="sketch_merge_bp"):
+            validate_sketch_merge_bp(value)
+    assert validate_sketch_merge_bp(0) == 0
+
+
+def test_adapter_builds_the_single_genome_command(tmp_path: Path) -> None:
+    adapter = StarfishAdapter()
+    captured: dict[str, Any] = {}
+    output_dir = tmp_path / "results" / SAMPLE / "starfish"
+    with patch.object(adapter, "_execute_command", side_effect=lambda cmd, log_file=None: captured.update(cmd=cmd)):
+        result = adapter.run(
+            Path("data/genomes") / SAMPLE,
+            output_dir,
+            config={"sketch_merge_bp": 20000, "threads": 6, "mem_mb": 8000, "time_min": 120},
+            threads=6,
+        )
+    assert result == output_dir
+    assert captured["cmd"] == [
+        "funsuite",
+        "starfish",
+        f"data/genomes/{SAMPLE}",
+        "--output-dir",
+        str(output_dir.parent),
+        "--threads",
+        "6",
+        "--sketch-merge-bp",
+        "20000",
+    ]
+    for legacy in ("evalue", "window_size", "min_dr", "max_dr", "genomes", "blast_db"):
+        with pytest.raises(ValueError, match="Unknown starfish config key"):
+            adapter.run(Path("g"), output_dir, config={legacy: 1})
+
+
+# ------------------------------------------------------------------------------
+# Input builder (FunSuite-side formatting only)
+# ------------------------------------------------------------------------------
+
+
+def test_genome_id_and_feature_ids_follow_the_formatting_requirements() -> None:
+    assert starfish_genome_id("GCF_000002655.1") == "GCF0000026551"
+    assert "_" not in starfish_genome_id("Palbidus_MPD161")
+    assert starfish_feature_id(OME, "NC_007194.1") == f"{OME}_NC007194.1"
+    assert starfish_feature_id(OME, "AFUA_1G00010") == f"{OME}_AFUA1G00010"
+    assert starfish_feature_id(OME, "a|b:c;d") == f"{OME}_abcd"
+    with pytest.raises(StarfishPreconditionError):
+        starfish_genome_id("___")
+    with pytest.raises(StarfishPreconditionError):
+        starfish_feature_id(OME, "_:|")
+
+
+def _read_map(path: Path) -> dict[str, list[str]]:
+    lines = path.read_text().splitlines()
+    return {row.split("\t")[0]: row.split("\t")[1:] for row in lines[1:]}
+
+
+def test_inputs_carry_the_genome_prefix_and_maps_round_trip(tmp_path: Path) -> None:
+    genome = select_starfish_genome(_write_genome(tmp_path / SAMPLE))
+    inputs = build_starfish_inputs(genome, tmp_path / "input", starfish_genome_id(SAMPLE))
+
+    headers = [l[1:] for l in inputs.assembly.read_text().splitlines() if l.startswith(">")]
+    assert headers == [f"{OME}_NC000001.1", f"{OME}_scaffold2"]
+    gff_rows = [l.split("\t") for l in inputs.gff.read_text().splitlines() if not l.startswith("#")]
+    names = [re.search(r"Name=([^;]+)", row[8]).group(1) for row in gff_rows]
+    assert {row[2] for row in gff_rows} == {"mRNA"}
+    for identifier in headers + names + [row[0] for row in gff_rows]:
+        # exactly <genomeID><separator><featureID>, which the upstream format checks require
+        assert identifier.split("_")[0] == OME and len(identifier.split("_")) == 2, identifier
+
+    contigs = _read_map(inputs.contig_map)
+    assert {new: old[0] for new, old in contigs.items()} == {
+        f"{OME}_NC000001.1": "NC_000001.1",
+        f"{OME}_scaffold2": "scaffold_2",
+    }
+    genes = _read_map(inputs.gene_map)
+    assert {name: genes[name][0] for name in names} == {
+        f"{OME}_AFUA1G00010": "AFUA_1G00010",
+        f"{OME}_AFUA1G00020": "AFUA_1G00020",
+        f"{OME}_AFUA2G00010": "AFUA_2G00010",
+    }
+    for new, (old, contig, start, end, strand) in genes.items():
+        assert starfish_feature_id(OME, old) == new
+        assert contig in {c[0] for c in contigs.values()}
+    # The two-exon minus-strand gene spans its outer CDS coordinates (1-based inclusive).
+    assert genes[f"{OME}_AFUA1G00020"][2:] == ["110", "220", "-"]
+    assert gff_rows[1][:7] == [f"{OME}_NC000001.1", "input-annotation", "mRNA", "110", "220", ".", "-"]
+    assert inputs.ome2assembly.read_text() == f"{OME}\t{inputs.assembly.resolve()}\n"
+    assert inputs.ome2gff.read_text() == f"{OME}\t{inputs.gff.resolve()}\n"
+
+
+def test_genbank_is_authoritative_and_side_files_are_reported(tmp_path: Path) -> None:
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    folder = _write_genome(tmp_path / SAMPLE)  # same assembly as FASTA + GFF3 next to it
+    record = SeqRecord(Seq(_SEQUENCE), id="NC_000001.1", name="NC_000001", description="chr1")
+    record.annotations["molecule_type"] = "DNA"
+    record.features = [
+        SeqFeature(FeatureLocation(9, 99, strand=1), type="CDS", qualifiers={"locus_tag": ["AFUA_1G00010"]})
+    ]
+    SeqIO.write([record], folder / f"{SAMPLE}.gbff", "genbank")
+
+    genome = select_starfish_genome(folder)
+    assert genome.genbank == (folder / f"{SAMPLE}.gbff").resolve()
+    assert {p.name for p in genome.ignored} == {"genome.fna", "genome.gff3"}
+    inputs = build_starfish_inputs(genome, tmp_path / "input", OME)
+    assert (inputs.contigs, inputs.genes) == (1, 1)
+    assert any("ignored next to the GenBank file" in note for note in inputs.notes)
+
+
+def test_id_collisions_after_renaming_are_refused(tmp_path: Path) -> None:
+    folder = tmp_path / SAMPLE
+    folder.mkdir()
+    (folder / "genome.fna").write_text(f">chr_1\n{_SEQUENCE}\n>chr1\n{_SEQUENCE}\n")
+    with pytest.raises(StarfishPreconditionError, match="both become"):
+        build_starfish_inputs(select_starfish_genome(folder), tmp_path / "input", OME)
+
+
+# ------------------------------------------------------------------------------
+# Pre-flight, assets and bootstrap (installation-time plumbing)
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("missing", REQUIRED_STARFISH_BINARIES)
+def test_preflight_requires_every_chain_binary(missing: str) -> None:
+    def which(binary: str) -> str | None:
+        return None if binary == missing else f"/usr/bin/{binary}"
+
+    with patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=which):
+        health = check_tool_health("starfish")
+    assert health["ready"] is False
+    assert health["binaries"][missing] is False
+    assert any(f"'{missing}'" in err for err in health["errors"])
+
+
+@pytest.mark.parametrize("absent", ["cnef", "blastn"])
+def test_out_of_scope_binaries_do_not_change_readiness(absent: str) -> None:
+    def which(binary: str) -> str | None:
+        return None if binary == absent else f"/usr/bin/{binary}"
+
+    with patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=which):
+        health = check_tool_health("starfish")
+    assert health["ready"] is True
+    assert absent not in health["binaries"]
+    assert set(health["binaries"]) == set(REQUIRED_STARFISH_BINARIES)
+    assert set(health["packages"]) == {"biopython"}
+    assert health["assets"]["models_and_databases"] is True
 
 
 def test_starfish_assets_dir_environment_override(
@@ -46,9 +661,9 @@ def test_starfish_assets_dir_environment_override(
 def test_packaged_starfish_dir_exists() -> None:
     pkg_dir = get_packaged_starfish_dir()
     assert pkg_dir is not None
-    for name in REQUIRED_STARFISH_HMMS:
+    assert REQUIRED_STARFISH_ASSETS == ("YRsuperfams.p1-512.hmm", "YRsuperfamRefs.faa")
+    for name in (*REQUIRED_STARFISH_ASSETS, "duf3723.hmm", "fre.hmm", "nlr.hmm", "plp.hmm", "myb.hmm"):
         assert (pkg_dir / name).is_file(), name
-    assert (pkg_dir / "YRsuperfamRefs.faa").is_file()
     # Attribution note for the upstream (AGPL-3.0) profile HMMs.
     assert (pkg_dir / "README.md").is_file()
 
@@ -83,13 +698,10 @@ def test_verify_starfish_dependencies_raises_when_assets_missing(
         verify_starfish_dependencies()
 
 
-def test_verify_starfish_dependencies_raises_when_package_missing() -> None:
+def test_verify_starfish_dependencies_names_missing_binaries() -> None:
     with (
-        patch("importlib.util.find_spec", return_value=None),
-        pytest.raises(
-            RuntimeError,
-            match="Starfish requires the following missing Python packages",
-        ),
+        patch("funsuite_bgc_np.starfish.shutil.which", side_effect=lambda b: None if b == "metaeuk" else b),
+        pytest.raises(RuntimeError, match=r"starfish requires metaeuk on PATH.*egluckthaler::starfish 1\.1\.0"),
     ):
         verify_starfish_dependencies()
 
@@ -100,9 +712,17 @@ def test_bootstrap_starfish_copies_assets(tmp_path: Path) -> None:
     target = tmp_path / "bootstrapped_starfish"
     out_dir = bootstrap_starfish(assets_dir=target)
     assert out_dir == target
-    db_dir = target / "db"
-    assert (db_dir / "YRsuperfams.p1-512.hmm").is_file()
-    assert (db_dir / "duf3723.hmm").is_file()
+    for name in REQUIRED_STARFISH_ASSETS:
+        assert (target / "db" / name).is_file()
+
+
+def test_bootstrap_starfish_no_longer_builds_cnefinder() -> None:
+    import inspect
+
+    import funsuite_bgc_np.starfish as starfish_module
+
+    source = inspect.getsource(starfish_module.bootstrap_starfish)
+    assert "CNEFinder" not in source and "cnef" not in source
 
 
 def test_get_starfish_db_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -122,28 +742,21 @@ def test_get_starfish_db_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
 
 
 def test_prepare_starfish(tmp_path: Path) -> None:
-    # prepare_starfish performs pre-flight verification without download
-    prepare_starfish()
-
-    # with PipelineReporter
-    reporter = PipelineReporter(tmp_path)
-    prepare_starfish(reporter=reporter)
+    with patch("funsuite_bgc_np.starfish.shutil.which", side_effect=lambda b: f"/opt/sf/bin/{b}"):
+        prepare_starfish()
+        reporter = PipelineReporter(tmp_path)
+        prepare_starfish(reporter=reporter)
 
 
 @pytest.mark.integration
 def test_bundled_hmms_are_byte_identical_upstream_copies() -> None:
     pkg_dir = get_packaged_starfish_dir()
     assert pkg_dir is not None
-    upstream_db = Path(__file__).resolve().parents[1] / "third_party" / "starfish" / "db"
+    upstream_db = REPO_ROOT / "third_party" / "starfish" / "db"
     if not upstream_db.is_dir():
         pytest.skip("third_party/starfish clone not present (run `funsuite bootstrap-starfish`)")
-    for name in (*REQUIRED_STARFISH_HMMS, "YRsuperfamRefs.faa"):
+    for name in (*REQUIRED_STARFISH_ASSETS, "duf3723.hmm", "fre.hmm", "nlr.hmm", "plp.hmm", "myb.hmm"):
         assert (pkg_dir / name).read_bytes() == (upstream_db / name).read_bytes(), name
-
-
-# ------------------------------------------------------------------------------
-# Registry, health gate and CLI surface (kept)
-# ------------------------------------------------------------------------------
 
 
 def test_starfish_tool_registry() -> None:
@@ -152,154 +765,10 @@ def test_starfish_tool_registry() -> None:
     assert tool.name == "starfish"
     assert tool.step == 1
     assert tool.step_name == "BGC Identification"
-    assert "disabled" in tool.description
-    assert "T30" in tool.description
-    assert tool.check_dependencies() is True
-
-
-def test_check_tool_health_starfish() -> None:
-    # Ready only with the upstream starfish toolkit (starfish + cnef) on PATH.
-    with patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/usr/bin/tool"):
-        health = check_tool_health("starfish")
-    assert health["name"] == "starfish"
-    assert health["ready"] is True
-    assert health["packages"]["pyhmmer"] is True
-    assert health["packages"]["biopython"] is True
-    assert health["assets"]["models_and_databases"] is True
-    assert health["binaries"]["starfish"] is True
-    assert health["binaries"]["cnef"] is True
-
-    with patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None):
-        health = check_tool_health("starfish")
-    assert health["ready"] is False
-    assert health["binaries"]["starfish"] is False
-
-
-def test_cli_parser_starfish() -> None:
-    parser = build_parser()
-
-    args_starfish = parser.parse_args(
-        [
-            "starfish",
-            "data/genomes/GCF_000002655.1",
-            "--output-dir",
-            "results/starfish",
-            "--evalue",
-            "1e-5",
-            "--window-size",
-            "120000",
-            "--min-dr",
-            "6",
-            "--max-dr",
-            "30",
-        ]
-    )
-    assert args_starfish.command == "starfish"
-    assert args_starfish.genome_folder == "data/genomes/GCF_000002655.1"
-    assert args_starfish.evalue == 1e-5
-    assert args_starfish.window_size == 120000
-    assert args_starfish.min_dr == 6
-    assert args_starfish.max_dr == 30
-
-    args_bootstrap = parser.parse_args(
-        [
-            "bootstrap-starfish",
-            "--assets-dir",
-            "/tmp/starfish",
-        ]
-    )
-    assert args_bootstrap.command == "bootstrap-starfish"
-    assert args_bootstrap.assets_dir == "/tmp/starfish"
-
-    args_mine = parser.parse_args(
-        [
-            "mine",
-            "data/genomes/GCF_000002655.1",
-            "--tools",
-            "antismash,starfish",
-            "--starfish-evalue",
-            "1e-6",
-            "--starfish-window-size",
-            "80000",
-        ]
-    )
-    assert args_mine.command == "mine"
-    assert "starfish" in args_mine.tools
-    assert args_mine.starfish_evalue == 1e-6
-    assert args_mine.starfish_window_size == 80000
-
-
-# ------------------------------------------------------------------------------
-# Disabled tool: pre-flight first, then a loud failure; nothing is emitted (T17)
-# ------------------------------------------------------------------------------
-
-
-def test_run_starfish_fails_after_preflight(tmp_path: Path) -> None:
-    genome_dir = tmp_path / "sample"
-    genome_dir.mkdir()
-    out_dir = tmp_path / "results"
-
-    assert STARFISH_NOT_WRAPPED_MESSAGE.startswith(
-        "starfish wrapper not yet implemented; see docs/remediation/tasks/T30"
-    )
-    with pytest.raises(
-        RuntimeError,
-        match=r"starfish wrapper not yet implemented; see docs/remediation/tasks/T30",
-    ):
-        run_starfish(
-            genome_dir,
-            output_dir=out_dir,
-            evalue=1e-4,
-            cargo_window=100000,
-            min_dr=4,
-            max_dr=40,
-        )
-    # No output directory or file is written.
-    assert not out_dir.exists()
-
-
-def test_run_starfish_preflight_failure_comes_first(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    empty_dir = tmp_path / "empty_starfish"
-    empty_dir.mkdir()
-    monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(empty_dir))
-    with (
-        patch("funsuite_bgc_np.starfish.get_packaged_starfish_dir", return_value=None),
-        pytest.raises(RuntimeError) as excinfo,
-    ):
-        run_starfish(tmp_path, output_dir=tmp_path / "results")
-    message = str(excinfo.value)
-    assert "Rule: All downloads and configurations must occur during installation" in message
-    assert "not yet implemented" not in message
-
-
-def test_starfish_tool_run_raises_and_never_reuses_stale_output(tmp_path: Path) -> None:
-    tool = registry.get("starfish")
-
-    # Output of the removed heuristic engine must never count as a completed run.
-    stale = tmp_path / "results" / "sample" / "starfish"
-    stale.mkdir(parents=True)
-    (stale / "starfish_elements.tsv").write_text("sample\telement_id\n", encoding="utf-8")
-    (stale / "starfish_summary.json").write_text("{}", encoding="utf-8")
-    assert tool.is_complete(stale) is False
-
-    reporter = PipelineReporter(tmp_path / "logs")
-    with pytest.raises(RuntimeError, match="starfish wrapper not yet implemented"):
-        tool.run(
-            tmp_path / "results" / "sample",
-            output_dir=tmp_path / "results",
-            reporter=reporter,
-            evalue=1e-4,
-            window_size=100000,
-            min_dr=4,
-            max_dr=40,
-        )
-    reporter.close()
-    assert sorted(p.name for p in stale.iterdir()) == [
-        "starfish_elements.tsv",
-        "starfish_summary.json",
-    ]
+    assert "no element boundaries" in tool.description
+    assert "disabled" not in tool.description
+    with patch("funsuite_bgc_np.starfish.shutil.which", side_effect=lambda b: f"/opt/sf/bin/{b}"):
+        assert tool.check_dependencies() is True
 
 
 def test_heuristic_engine_removed() -> None:
@@ -330,3 +799,30 @@ def test_heuristic_engine_removed() -> None:
     source = Path(starfish_module.__file__).read_text(encoding="utf-8")
     assert "import pyhmmer" not in source
     assert "from Bio" not in source
+
+
+# ------------------------------------------------------------------------------
+# The real chain (Linux x86-64 with egluckthaler::starfish 1.1.0 on PATH)
+# ------------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_real_starfish_chain_on_a_small_genome(tmp_path: Path) -> None:
+    missing = [b for b in REQUIRED_STARFISH_BINARIES if shutil.which(b) is None]
+    if missing:
+        pytest.skip(
+            f"not on PATH: {', '.join(missing)} (egluckthaler::starfish 1.1.0, linux-64 only)"
+        )
+    genome = REPO_ROOT / "data" / "genomes" / "NC_007194.1"
+    if not genome.is_dir():
+        pytest.skip("data/genomes/NC_007194.1 is not present")
+    out = run_starfish(genome, output_dir=tmp_path / "results", threads=4)
+    manifest = load_starfish_manifest(out)
+    assert manifest is not None
+    assert manifest["scope"] == "single-genome"
+    assert manifest["commands"][0]["step"] == "annotate"
+    for command in manifest["commands"]:
+        assert not set(command["argv"]) & set(STARFISH_NEVER_RUN)
+    if manifest["candidate_captains"]:
+        assert (out / manifest["outputs"]["sketch_bed"]).is_file()
+        assert (out / manifest["outputs"]["family_tblout"]).is_file()

@@ -79,7 +79,12 @@ from .setup_tools import (
     required_tools_for_step,
     setup_all_tools,
 )
-from .starfish import bootstrap_starfish, prepare_starfish, run_starfish
+from .starfish import (
+    STARFISH_DEFAULT_SKETCH_MERGE_BP,
+    bootstrap_starfish,
+    prepare_starfish,
+    run_starfish,
+)
 from .step2_structure_predictor import (
     MasprRunner,
     Step2StructurePredictor,
@@ -441,28 +446,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="InterProScan TSV computed elsewhere for this genome's proteins (IDs = locus tags); SMIPS then runs smips.pl on it without InterProScan.",
     )
     mine_parser.add_argument(
-        "--starfish-evalue",
-        type=float,
-        default=1e-4,
-        help="Starfish Captain & accessory HMM evalue threshold (default: 1e-4).",
-    )
-    mine_parser.add_argument(
-        "--starfish-window-size",
+        "--starfish-sketch-merge-bp",
         type=int,
-        default=100000,
-        help="Starfish cargo window search size in bp (default: 100000).",
-    )
-    mine_parser.add_argument(
-        "--starfish-min-dr",
-        type=int,
-        default=4,
-        help="Starfish minimum direct repeat length in bp (default: 4).",
-    )
-    mine_parser.add_argument(
-        "--starfish-max-dr",
-        type=int,
-        default=40,
-        help="Starfish maximum direct repeat length in bp (default: 40).",
+        default=STARFISH_DEFAULT_SKETCH_MERGE_BP,
+        help=f"starfish sketch -m: candidate captains closer than this many bp form one neighbourhood (default: {STARFISH_DEFAULT_SKETCH_MERGE_BP}, the upstream tutorial value). A neighbourhood is not an element boundary; starfish uses --cpus threads.",
     )
     mine_parser.add_argument(
         "--pred-score-top-ratio",
@@ -998,46 +985,28 @@ def build_parser() -> argparse.ArgumentParser:
 
     starfish_parser = subparsers.add_parser(
         "starfish",
-        help="Step 1: identify giant fungal mobile elements (Starships) and cargo BGCs with Starfish.",
+        help="Step 1: candidate Starship captains (YR genes), their family and sketch neighbourhoods in one genome with the upstream starfish Gene Finder chain (annotate -> consolidate -> sketch + family hmmsearch); no element boundaries.",
     )
     starfish_parser.add_argument(
         "genome_folder",
-        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
+        help="Folder holding one genome: a GenBank file (.gbk/.gbff), or one FASTA (.fna/.fa/.fasta) with an optional GFF3 (.gff3/.gff) of its gene models. More than one assembly is refused.",
     )
     starfish_parser.add_argument(
         "--output-dir",
         default="results",
-        help="Directory for Starfish output.",
+        help="Root output directory; starfish writes to <output-dir>/<sample>/starfish/.",
     )
     starfish_parser.add_argument(
-        "--evalue",
-        type=float,
-        default=1e-4,
-        help="HMM evalue threshold for Captain YR and accessory domain hits (default: 1e-4).",
-    )
-    starfish_parser.add_argument(
-        "--window-size",
-        type=int,
-        default=100000,
-        help="Cargo search window size downstream/surrounding the Captain in bp (default: 100000).",
-    )
-    starfish_parser.add_argument(
-        "--min-dr",
+        "--threads",
         type=int,
         default=4,
-        help="Minimum direct repeat length in bp (default: 4).",
+        help="Threads for starfish annotate (-T) and the family hmmsearch (--cpu). Default: 4.",
     )
     starfish_parser.add_argument(
-        "--max-dr",
+        "--sketch-merge-bp",
         type=int,
-        default=40,
-        help="Maximum direct repeat length in bp (default: 40).",
-    )
-    starfish_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=4,
-        help="CPU count for processing (default: 4).",
+        default=STARFISH_DEFAULT_SKETCH_MERGE_BP,
+        help=f"starfish sketch -m: candidate captains closer than this many bp form one neighbourhood (default: {STARFISH_DEFAULT_SKETCH_MERGE_BP}, the upstream tutorial value). A neighbourhood is not an element boundary.",
     )
     starfish_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1045,7 +1014,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bootstrap_starfish_parser = subparsers.add_parser(
         "bootstrap-starfish",
-        help="Download, clone, and configure Starfish HMM databases and upstream tools.",
+        help="Install the starfish db/ assets (YR profile HMMs and references) and clone the upstream repository; the starfish binaries come from the egluckthaler::starfish conda package or its container.",
     )
     bootstrap_starfish_parser.add_argument(
         "--assets-dir", help="Directory for Starfish managed assets."
@@ -1976,10 +1945,9 @@ def main(argv: list[str] | None = None) -> int:
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             smips_interproscan=getattr(args, "smips_interproscan", None),
             smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
-            starfish_evalue=getattr(args, "starfish_evalue", 1e-4),
-            starfish_window_size=getattr(args, "starfish_window_size", 100000),
-            starfish_min_dr=getattr(args, "starfish_min_dr", 4),
-            starfish_max_dr=getattr(args, "starfish_max_dr", 40),
+            starfish_sketch_merge_bp=getattr(
+                args, "starfish_sketch_merge_bp", STARFISH_DEFAULT_SKETCH_MERGE_BP
+            ),
             pred_score_top_ratio=args.pred_score_top_ratio,
             pred_score_threshold=args.pred_score_threshold,
             n_submodel=args.n_submodel,
@@ -2219,10 +2187,8 @@ def main(argv: list[str] | None = None) -> int:
         run_starfish(
             args.genome_folder,
             output_dir=Path(args.output_dir),
-            evalue=args.evalue,
-            cargo_window=args.window_size,
-            min_dr=args.min_dr,
-            max_dr=args.max_dr,
+            threads=args.threads,
+            sketch_merge_bp=args.sketch_merge_bp,
             reporter=reporter,
         )
         reporter.complete_step(1)
