@@ -206,7 +206,7 @@ results/
      ├── cassis/                # CASSIS: annotation.tsv + genome.fasta (cassis.pl inputs), PROMOTERS/ and <anchor>/{meme,fimo,CLUSTER}/ (written by cassis.pl), <sample>_cassis_runs.json
      ├── icsbgc/                # icsbgc: locus GenBank/FASTA/GFF3 + <sample>_ics_summary.{tsv,json}; boundaries/ = the cassis.pl working directory (annotation.tsv, genome.fasta, PROMOTERS/, <anchor>/CLUSTER/, <sample>_cassis_runs.json)
      ├── starfish/              # Starfish mobile elements, captain & cargo BGC records
-     ├── bigscape/              # BiG-SCAPE 2 GCF clustering results, networks, and output.db
+     ├── bigscape/              # BiG-SCAPE 2: bigscape.db, output_files/<label>_<timestamp>_c<cutoff>/<bin>/ (clustering TSV + network), funsuite_runs/ (cache manifests)
      └── mibig_blast/           # MIBiG DIAMOND TSV and JSON summaries (FunSuite synteny scores)
 ```
 
@@ -429,7 +429,8 @@ funsuite cassis data/genomes/NC_007194.1 --output-dir results --anchor AFUA_1G09
 # via FUNSUITE_MEME_DIR or --meme-bin-dir); --skip-cassis runs the anchor scan alone (boundary_method = not_computed)
 funsuite icsbgc data/genomes/NC_007194.1 --output-dir results --cpus 8
 # funsuite starfish data/genomes/NC_007194.1 --output-dir results   # disabled: fails after pre-flight until the upstream wrapper lands (T30)
-funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape
+funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape \
+  --cutoff 0.30 --classify category --label funsuite   # python -m big_scape cluster (BiG-SCAPE 2.0.3)
 funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_blast \
   --evalue 1e-10 --cpus 8            # --mibig-dir <dir> overrides the MIBiG database location
 ```
@@ -438,7 +439,7 @@ funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_
 
 The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
 1. **Pre-Consolidation MIBiG DIAMOND search**: Runs DIAMOND blastp, with antiSMASH's options, against antiSMASH's KnownClusterBlast MIBiG database for every candidate BGC whose own tool reported no MIBiG hit, then ranks the reference clusters with antiSMASH 8.0.4's KnownClusterBlast scoring (`similarity`, `score`, `hits`, `core_gene_hits`, `synteny_score`, `blast_score`; `method: upstream:antismash-kcb-algorithm@8.0.4`), reimplemented line by line — see [docs/step_01_bgc_mining.md §5](docs/step_01_bgc_mining.md#5-mibig-knownclusterblast-scoring).
-2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Standardizes candidate BGCs into BiG-SCAPE compliant GenBank files with `/gene_kind="biosynthetic"` and LOCUS tags $\le 16$ characters, executing BiG-SCAPE 2 (`cutoff=0.30`) to cluster BGCs into Gene Cluster Families (GCFs).
+2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Stages every candidate BGC as `predicted_bgcs/<tool>_<scaffold>_<original id>.gbk` (LOCUS $\le 16$ characters, only CDS with a `/translation`, `/gene_kind` only where the source annotation declares it) and runs the upstream BiG-SCAPE 2.0.3 (`python -m big_scape cluster --label funsuite_candidates --classify category --gcf-cutoffs 0.3`). GCFs and below-cutoff distances are read from that run only (`output_files/funsuite_candidates_<timestamp>_c0.3/<bin>/`) and recorded in `metadata.bigscape` (`method: upstream:big-scape@2.0.3`); a BiG-SCAPE failure fails the consolidation (use `--skip-bigscape` to consolidate without it). See [docs/step_01_bgc_mining.md](docs/step_01_bgc_mining.md) (BiG-SCAPE 2 bullet).
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
 4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 

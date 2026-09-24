@@ -23,6 +23,7 @@ class BigScapeAdapter(ToolAdapter):
     ) -> Path:
         cfg = config or {}
         cutoff = cfg.get("cutoff", 0.30)
+        classify = cfg.get("classify", "category")
 
         cmd = [
             "funsuite",
@@ -34,6 +35,8 @@ class BigScapeAdapter(ToolAdapter):
             str(threads),
             "--cutoff",
             str(cutoff),
+            "--classify",
+            str(classify),
         ]
 
         self._execute_command(cmd, log_file=log_file)

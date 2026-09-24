@@ -1,33 +1,78 @@
-"""Unit tests for BiG-SCAPE 2 integration engine."""
+"""Tests for the BiG-SCAPE 2 wrapper: staging, command, cache, failures and output parsing.
+
+Parsing is checked against ``tests/fixtures/bigscape``: the database and per-bin output
+files of four real BiG-SCAPE 2.0.3 runs sharing one output directory (see its README).
+"""
 
 from __future__ import annotations
 
+import importlib.util
+import shutil
 import sqlite3
+import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
+import yaml
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from funsuite_bgc_np import bigscape
 from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
+    bigscape_run_completed,
     find_bigscape_db,
     find_pfam_database,
+    find_run_labels,
     parse_bigscape_results,
     run_bigscape,
     sanitize_locus_tag,
     stage_predicted_bgcs,
+    staged_record_stem,
     verify_bigscape_dependencies,
 )
 from funsuite_bgc_np.consolidation.merger import RawBGC
 
+REPO = Path(__file__).resolve().parents[1]
+FIXTURE = REPO / "tests" / "fixtures" / "bigscape"
+RUN_C03 = "funsuite_candidates_2026-09-24_11-15-30"
+RUN_C07 = "funsuite_candidates_2026-09-24_11-15-34"
+RUN_MIX = "funsuite_mix_2026-09-24_11-15-36"
+RUN_C03_SUBSET = "funsuite_candidates_2026-09-24_11-15-39"
+ISO_AF = "antiSMASH_8_NC_007197.1_region002"
+ISO_PU = "antiSMASH_8_WIWV01000194.1_region001"
+XAN_AF = "antiSMASH_8_NC_007198.1_region004"
+XAN_SLICE = "assembly_slice_NC_007198.1_666714_729049"
+CODING = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"
 
-class TestBigscape:
-    """Test BiG-SCAPE 2 integration and staging."""
 
+def _db_families(run_label: str, cutoff: float, mix: bool) -> dict[str, str]:
+    """Independent oracle: family rows filtered on ``run_id``, ``cutoff`` and ``bin_label``."""
+    bin_filter = "f.bin_label = 'mix'" if mix else "f.bin_label != 'mix'"
+    with sqlite3.connect(FIXTURE / "bigscape.db") as conn:
+        rows = conn.execute(
+            f"""
+            SELECT g.path, f.id FROM bgc_record_family brf
+            JOIN family f ON f.id = brf.family_id
+            JOIN run ON run.id = f.run_id
+            JOIN bgc_record r ON r.id = brf.record_id
+            JOIN gbk g ON g.id = r.gbk_id
+            WHERE run.label = ? AND f.cutoff = ? AND {bin_filter}
+            """,
+            (run_label, cutoff),
+        ).fetchall()
+    return {Path(path).stem: f"FAM_{fam:05d}" for path, fam in rows}
+
+
+def _raw(tool: str, original_id: str, scaffold: str = "scaffold_1", start: int = 1, end: int = 45, **kw) -> RawBGC:
+    return RawBGC(tool_name=tool, original_id=original_id, scaffold=scaffold, start=start, end=end, raw_class="NRPS", **kw)
+
+
+class TestStaging:
     def test_sanitize_locus_tag(self):
         assert sanitize_locus_tag("antismash_region01") == "antismash_region"
         assert len(sanitize_locus_tag("antismash_region01")) <= 16
@@ -35,64 +80,58 @@ class TestBigscape:
         assert sanitize_locus_tag("id with spaces!@#") == "id_with_spaces__"
 
     def test_find_pfam_database(self, tmp_path: Path):
-        # When custom path exists
         fake_pfam = tmp_path / "Pfam-A.hmm"
         fake_pfam.write_text("HMMER3/f")
-        res = find_pfam_database(custom_path=fake_pfam)
-        assert res == fake_pfam
-
-        # When missing
-        with pytest.raises(FileNotFoundError) as exc:
+        assert find_pfam_database(custom_path=fake_pfam) == fake_pfam
+        with pytest.raises(FileNotFoundError, match="Pfam-A.hmm database file was not found"):
             find_pfam_database(custom_path=tmp_path / "nonexistent.hmm")
-        assert "Pfam-A.hmm database file was not found" in str(exc.value)
 
-    def test_stage_predicted_bgcs(self, tmp_path: Path):
-        # Create assembly record with CDS
-        seq = Seq("ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA")
-        rec = SeqRecord(seq, id="scaffold_1")
-        cds = SeqFeature(
-            FeatureLocation(0, 45, strand=1),
-            type="CDS",
-            qualifiers={"locus_tag": ["GENE_001"]},
-        )
-        rec.features.append(cds)
+    def test_staged_record_stem_includes_scaffold(self):
+        # antiSMASH numbers regions per record, so the original ID alone is not unique.
+        assert staged_record_stem("antiSMASH_8", "NC_007194.1", "region001") == "antiSMASH_8_NC_007194.1_region001"
+        assert staged_record_stem("antiSMASH_8", "NC_007195.1", "region001") == "antiSMASH_8_NC_007195.1_region001"
+        assert staged_record_stem("my tool", "gi|1|ref", "a/b") == "my_tool_gi_1_ref_a_b"
 
-        raw_bgc = RawBGC(
-            tool_name="fbgm",
-            original_id="bgc_01",
-            scaffold="scaffold_1",
-            start=1,
-            end=45,
-            raw_class="NRPS",
-        )
+    def test_stage_slice_adds_no_gene_kind_and_keeps_source_date(self, tmp_path: Path):
+        rec = SeqRecord(Seq(CODING), id="scaffold_1", annotations={"date": "11-DEC-2025"})
+        rec.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_001"]}))
+        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged")
 
-        staging_dir = tmp_path / "staged"
-        staged_files = stage_predicted_bgcs(
-            raw_bgcs=[raw_bgc],
-            assembly_records={"scaffold_1": rec},
-            staging_dir=staging_dir,
-        )
-
-        assert len(staged_files) == 1
-        staged = staged_files[0]
-        assert staged.is_file()
-
-        # Parse staged file
-        recs = list(SeqIO.parse(str(staged), "genbank"))
-        assert len(recs) == 1
-        parsed = recs[0]
+        assert [p.name for p in staged] == ["fbgm_scaffold_1_bgc_01.gbk"]
+        parsed = SeqIO.read(str(staged[0]), "genbank")
         assert len(parsed.name) <= 16
+        assert parsed.annotations["date"] == "11-DEC-2025"
+        (cds,) = [f for f in parsed.features if f.type == "CDS"]
+        assert "translation" in cds.qualifiers
+        # BiG-SCAPE reads gene_kind="biosynthetic" as a core gene: FunSuite never invents it.
+        assert "gene_kind" not in cds.qualifiers
 
-        cds_feats = [f for f in parsed.features if f.type == "CDS"]
-        assert len(cds_feats) == 1
-        assert "gene_kind" in cds_feats[0].qualifiers
-        assert cds_feats[0].qualifiers["gene_kind"] == ["biosynthetic"]
-        assert "translation" in cds_feats[0].qualifiers
+    def test_stage_slice_of_undated_record_does_not_invent_a_date(self, tmp_path: Path):
+        rec = SeqRecord(Seq(CODING), id="scaffold_1")
+        rec.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"]}))
+        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged")
+        assert "01-JAN-2026" not in staged[0].read_text()
 
-    def test_stage_predicted_bgcs_excludes_pseudo_and_untranslatable_cds(self, tmp_path: Path):
+    def test_stage_keeps_declared_gene_kind_only(self, tmp_path: Path):
+        rec = SeqRecord(Seq(CODING + CODING), id="scaffold_1", annotations={"molecule_type": "DNA"})
+        rec.features = [
+            SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["CORE"], "gene_kind": ["biosynthetic"]}),
+            SeqFeature(FeatureLocation(45, 90, strand=1), type="CDS", qualifiers={"locus_tag": ["OTHER"]}),
+        ]
+        region_gbk = tmp_path / "region.gbk"
+        SeqIO.write(rec, str(region_gbk), "genbank")
+        raw_from_file = _raw("antiSMASH_8", "region001", end=90, gbk_path=region_gbk)
+        raw_slice = _raw("fbgm", "bgc_01", end=90)
+
+        staged = stage_predicted_bgcs([raw_from_file, raw_slice], {"scaffold_1": rec}, tmp_path / "staged")
+        for path in staged:
+            cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(path), "genbank").features if f.type == "CDS"}
+            assert cds["CORE"].qualifiers["gene_kind"] == ["biosynthetic"], path.name
+            assert "gene_kind" not in cds["OTHER"].qualifiers, path.name
+
+    def test_stage_excludes_pseudo_and_untranslatable_cds(self, tmp_path: Path):
         """BiG-SCAPE reads /translation: CDS flagged /pseudo or without a protein are left out."""
-        coding = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"
-        rec = SeqRecord(Seq(coding + "N" * 45 + coding), id="scaffold_1")
+        rec = SeqRecord(Seq(CODING + "N" * 45 + CODING), id="scaffold_1")
         rec.features = [
             SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GOOD"]}),
             SeqFeature(
@@ -102,136 +141,400 @@ class TestBigscape:
             ),
             SeqFeature(FeatureLocation(90, 135, strand=1), type="CDS", qualifiers={"locus_tag": ["UPSTREAM"], "translation": ["MKVLVLGSGGIGSR"]}),
         ]
-        raw_bgc = RawBGC(tool_name="fbgm", original_id="bgc_02", scaffold="scaffold_1", start=1, end=135, raw_class="NRPS")
-        staged_files = stage_predicted_bgcs(raw_bgcs=[raw_bgc], assembly_records={"scaffold_1": rec}, staging_dir=tmp_path / "staged")
-        parsed = SeqIO.read(str(staged_files[0]), "genbank")
+        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_02", end=135)], {"scaffold_1": rec}, tmp_path / "staged")
+        parsed = SeqIO.read(str(staged[0]), "genbank")
         cds = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
         assert set(cds) == {"GOOD", "UPSTREAM"}
         assert all("translation" in f.qualifiers and "pseudo" not in f.qualifiers for f in cds.values())
         assert cds["UPSTREAM"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
 
-    def test_parse_bigscape_tsv_results(self, tmp_path: Path):
-        # Mock BiG-SCAPE TSV output
-        output_files = tmp_path / "output_files"
-        output_files.mkdir(parents=True)
-        tsv_file = output_files / "mix_clustering_c0.30.tsv"
-        tsv_file.write_text(
-            "Record\tFamily\tCutoff\n"
-            "antismash_region01\tFAM_00001\tc0.30\n"
-            "fbgm_bgc_01\tFAM_00002\tc0.30\n"
-        )
+    def test_stage_same_region_number_on_two_scaffolds_gives_two_records(self, tmp_path: Path):
+        records = {}
+        for name in ("scaffold_1", "scaffold_2"):
+            records[name] = SeqRecord(Seq(CODING), id=name)
+            records[name].features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": [f"{name}_g1"]}))
+        raws = [_raw("antiSMASH_8", "region001", scaffold="scaffold_1"), _raw("antiSMASH_8", "region001", scaffold="scaffold_2")]
+        staged = stage_predicted_bgcs(raws, records, tmp_path / "staged")
+        assert len({p.name for p in staged}) == 2
 
-        gcf_map, edges = parse_bigscape_results(tmp_path)
-        assert "antismash_region01" in gcf_map
-        assert gcf_map["antismash_region01"] == "FAM_00001"
-        assert "fbgm_bgc_01" in gcf_map
-        assert gcf_map["fbgm_bgc_01"] == "FAM_00002"
+        gcf_map = {"antiSMASH_8_scaffold_1_region001": "FAM_00001", "antiSMASH_8_scaffold_2_region001": "FAM_00002"}
+        assert annotate_raw_bgcs_with_bigscape(raws, gcf_map) == 2
+        assert [r.metadata["gcf_id"] for r in raws] == ["FAM_00001", "FAM_00002"]
 
-    def test_parse_bigscape_sqlite_results(self, tmp_path: Path):
-        # Mock BiG-SCAPE SQLite DB output
-        db_file = tmp_path / "output.db"
-        conn = sqlite3.connect(str(db_file))
-        cur = conn.cursor()
-        cur.execute("CREATE TABLE gbk (id INTEGER PRIMARY KEY, path TEXT)")
-        cur.execute("CREATE TABLE family (id INTEGER PRIMARY KEY, name TEXT)")
-        cur.execute("CREATE TABLE bgc_record (id INTEGER PRIMARY KEY, gbk_id INTEGER)")
-        cur.execute("CREATE TABLE bgc_record_family (record_id INTEGER, family_id INTEGER)")
+    def test_stage_refuses_duplicate_record_names(self, tmp_path: Path):
+        rec = SeqRecord(Seq(CODING), id="scaffold_1")
+        with pytest.raises(ValueError, match="share the BiG-SCAPE record name"):
+            stage_predicted_bgcs([_raw("fbgm", "bgc_01"), _raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged")
 
-        cur.execute("INSERT INTO gbk VALUES (1, 'antismash_region01.gbk')")
-        cur.execute("INSERT INTO family VALUES (42, 'Family 42')")
-        cur.execute("INSERT INTO bgc_record VALUES (10, 1)")
-        cur.execute("INSERT INTO bgc_record_family VALUES (10, 42)")
-        conn.commit()
-        conn.close()
+    def test_annotate_matches_the_staged_stem_only(self):
+        raw_bgc = _raw("antiSMASH_8", "region001", scaffold="NC_007194.1")
+        # Neither the bare original ID nor the scaffold name identifies the staged record.
+        assert annotate_raw_bgcs_with_bigscape([raw_bgc], {"region001": "FAM_1", "NC_007194.1": "FAM_2"}) == 0
+        assert "gcf_id" not in raw_bgc.metadata
+        assert annotate_raw_bgcs_with_bigscape([raw_bgc], {"antiSMASH_8_NC_007194.1_region001": "FAM_00100"}) == 1
+        assert raw_bgc.metadata["gcf_id"] == "FAM_00100"
 
-        gcf_map, edges = parse_bigscape_results(tmp_path)
-        assert "antismash_region01" in gcf_map
-        assert gcf_map["antismash_region01"] == "FAM_00042"
 
-    def test_annotate_raw_bgcs_with_bigscape(self):
-        raw_bgc1 = RawBGC(
-            tool_name="antismash",
-            original_id="region01",
-            scaffold="scaffold_1",
-            start=1000,
-            end=5000,
-            raw_class="PKS",
-        )
-        raw_bgc2 = RawBGC(
-            tool_name="fbgm",
-            original_id="bgc_02",
-            scaffold="scaffold_2",
-            start=2000,
-            end=6000,
-            raw_class="NRPS",
-        )
+class TestParseRealOutput:
+    """Four real BiG-SCAPE 2.0.3 runs in one output directory and one database."""
 
-        gcf_map = {
-            "antismash_region01": "FAM_00100",
-            "fbgm_bgc_02": "FAM_00200",
+    def test_find_bigscape_db_uses_the_upstream_default_name(self, tmp_path: Path):
+        assert find_bigscape_db(FIXTURE) == FIXTURE / "bigscape.db"
+        (tmp_path / "output.db").write_text("")  # not <dir name>.db: BiG-SCAPE never writes it
+        assert find_bigscape_db(tmp_path) is None
+
+    def test_find_run_labels_by_cutoff_and_label(self):
+        assert find_run_labels(FIXTURE, 0.3, "funsuite_candidates") == [RUN_C03, RUN_C03_SUBSET]
+        assert find_run_labels(FIXTURE, 0.3) == [RUN_C03, RUN_MIX, RUN_C03_SUBSET]
+        assert find_run_labels(FIXTURE, 0.30) == find_run_labels(FIXTURE, 0.3)
+        assert find_run_labels(FIXTURE, 0.7) == [RUN_C07]
+        assert find_run_labels(FIXTURE, 0.3, "funsuite") == []  # a prefix of another label
+        assert find_run_labels(FIXTURE, 0.5) == []
+
+    def test_run_completion_comes_from_the_run_table(self):
+        for run_label in (RUN_C03, RUN_C07, RUN_MIX, RUN_C03_SUBSET):
+            assert bigscape_run_completed(FIXTURE, run_label)
+        assert not bigscape_run_completed(FIXTURE, "funsuite_candidates_2020-01-01_00-00-00")
+
+    @pytest.mark.parametrize(
+        ("run_label", "cutoff", "mix"),
+        [(RUN_C03, 0.3, False), (RUN_C07, 0.7, False), (RUN_MIX, 0.3, True), (RUN_C03_SUBSET, 0.3, False)],
+    )
+    def test_parse_matches_the_database_filtered_by_run_cutoff_and_bin(self, run_label, cutoff, mix):
+        gcf_map, _ = parse_bigscape_results(FIXTURE, cutoff=cutoff, run_label=run_label, mix=mix)
+        assert gcf_map
+        assert gcf_map == _db_families(run_label, cutoff, mix)
+
+    def test_one_record_has_a_family_per_run_so_unfiltered_reads_are_wrong(self):
+        with sqlite3.connect(FIXTURE / "bigscape.db") as conn:
+            families = conn.execute(
+                "SELECT DISTINCT brf.family_id FROM bgc_record_family brf "
+                "JOIN bgc_record r ON r.id = brf.record_id JOIN gbk g ON g.id = r.gbk_id WHERE g.path LIKE ?",
+                (f"%{ISO_AF}.gbk",),
+            ).fetchall()
+        assert len(families) == 4
+
+    def test_parse_first_run_at_cutoff_03(self):
+        gcf_map, edges = parse_bigscape_results(FIXTURE, cutoff=0.3, run_label=RUN_C03)
+        assert gcf_map == {ISO_AF: "FAM_00001", ISO_PU: "FAM_00001"}
+        assert edges == [
+            {"source": ISO_AF, "target": ISO_PU, "distance": 0.26, "jaccard": 0.82, "adjacency": 0.57, "dss": 0.73, "bin": "other"}
+        ]
+
+    def test_parse_defaults_to_the_newest_run(self):
+        assert parse_bigscape_results(FIXTURE, cutoff=0.3, label="funsuite_candidates")[0] == {ISO_AF: "FAM_00007", ISO_PU: "FAM_00007"}
+        assert parse_bigscape_results(FIXTURE, cutoff=0.3)[0] == {ISO_AF: "FAM_00007", ISO_PU: "FAM_00007"}
+
+    def test_parse_cutoff_07_reads_every_classification_bin(self):
+        gcf_map, edges = parse_bigscape_results(FIXTURE, cutoff=0.7)
+        assert gcf_map == {
+            XAN_AF: "FAM_00003",
+            "antiSMASH_8_WIWV01000053.1_region001": "FAM_00003",
+            ISO_AF: "FAM_00004",
+            ISO_PU: "FAM_00004",
+            "antiSMASH_8_NC_007194.1_region004": "FAM_00002",
+            "antiSMASH_8_WIWV01000232.1_region001": "FAM_00002",
         }
+        assert {e["bin"] for e in edges} == {"other", "terpene"}
+        assert sorted(e["distance"] for e in edges) == [0.26, 0.39, 0.68]
+        assert all(e["distance"] < 0.7 for e in edges)
 
-        count = annotate_raw_bgcs_with_bigscape([raw_bgc1, raw_bgc2], gcf_map)
-        assert count == 2
-        assert raw_bgc1.metadata["gcf_id"] == "FAM_00100"
-        assert raw_bgc2.metadata["gcf_id"] == "FAM_00200"
+    def test_parse_mix_bin_joins_the_slice_and_the_region_of_the_same_locus(self):
+        gcf_map, edges = parse_bigscape_results(FIXTURE, cutoff=0.3, label="funsuite_mix", mix=True)
+        assert gcf_map[XAN_SLICE] == gcf_map[XAN_AF] == "FAM_00006"
+        assert {"source": XAN_AF, "target": XAN_SLICE, "distance": 0.0, "jaccard": 1.0, "adjacency": 1.0, "dss": 1.0, "bin": "mix"} in edges
+        # The mix run has no classification bin.
+        assert parse_bigscape_results(FIXTURE, cutoff=0.3, label="funsuite_mix", mix=False) == ({}, [])
 
-    def test_find_bigscape_db(self, tmp_path: Path):
-        bs_dir = tmp_path / "bigscape"
-        bs_dir.mkdir()
-        assert find_bigscape_db(bs_dir) is None
+    def test_parse_missing_run_or_cutoff_raises(self):
+        with pytest.raises(FileNotFoundError, match="No BiG-SCAPE run with cutoff 0.5"):
+            parse_bigscape_results(FIXTURE, cutoff=0.5)
+        with pytest.raises(FileNotFoundError, match="run output not found"):
+            parse_bigscape_results(FIXTURE, cutoff=0.3, run_label=RUN_C07)
 
-        # BiG-SCAPE 2 default name: <dirname>.db
-        db_file = bs_dir / "bigscape.db"
-        db_file.write_text("sqlite")
-        assert find_bigscape_db(bs_dir) == db_file
+    def test_parse_missing_clustering_file_raises(self, tmp_path: Path):
+        copy = tmp_path / "bigscape"
+        shutil.copytree(FIXTURE / "output_files", copy / "output_files")
+        (copy / "output_files" / f"{RUN_C07}_c0.7" / "terpene" / "terpene_clustering_c0.7.tsv").unlink()
+        with pytest.raises(FileNotFoundError, match="terpene_clustering_c0.7.tsv"):
+            parse_bigscape_results(copy, cutoff=0.7, run_label=RUN_C07)
 
-    def test_run_bigscape_command_generation(self, tmp_path: Path, monkeypatch):
-        in_dir = tmp_path / "input_gbks"
-        in_dir.mkdir()
-        out_dir = tmp_path / "output_bs"
 
-        fake_pfam = tmp_path / "Pfam-A.hmm"
-        fake_pfam.write_text("HMMER3/f")
+class _FakeBigscape:
+    """Stands in for ``subprocess.run``: writes what BiG-SCAPE 2.0.3 writes for a run."""
 
+    def __init__(self, returncode: int = 0, write_output: bool = True, stderr: str = ""):
+        self.calls: list[list[str]] = []
+        self.returncode = returncode
+        self.write_output = write_output
+        self.stderr = stderr
+        self._clock = datetime(2026, 9, 24, 12, 0, 0, tzinfo=UTC)
+
+    def __call__(self, cmd, *args, **kwargs):
+        self.calls.append(list(cmd))
+        if self.returncode == 0 and self.write_output:
+            out = Path(cmd[cmd.index("-o") + 1])
+            self._clock += timedelta(seconds=1)
+            run_label = f"{cmd[cmd.index('--label') + 1]}_{self._clock:%Y-%m-%d_%H-%M-%S}"
+            cutoff = float(cmd[cmd.index("--gcf-cutoffs") + 1])
+            (out / "output_files" / f"{run_label}_c{cutoff}").mkdir(parents=True)
+            with sqlite3.connect(out / f"{out.name}.db") as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, end_time TEXT)")
+                conn.execute("INSERT INTO run (label, end_time) VALUES (?, ?)", (run_label, f"{self._clock}"))
+        res = MagicMock()
+        res.returncode = self.returncode
+        res.stdout = ""
+        res.stderr = self.stderr
+        return res
+
+
+@pytest.fixture
+def fake_env(tmp_path: Path, monkeypatch):
+    """An input directory with one GenBank file, a fake Pfam and no real BiG-SCAPE."""
+    in_dir = tmp_path / "predicted_bgcs"
+    in_dir.mkdir()
+    (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
+    pfam = tmp_path / "Pfam-A.hmm"
+    pfam.write_text("HMMER3/f")
+    monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda: None)
+    monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+    monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+    return in_dir, tmp_path / "bigscape", pfam
+
+
+class TestRunBigscape:
+    def test_command_line(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+
+        run = run_bigscape(input_dir=in_dir, output_dir=out_dir, pfam_path=pfam, cutoff=0.30, cores=2)
+
+        (cmd,) = fake.calls
+        assert cmd[:4] == [sys.executable, "-m", "big_scape", "cluster"]
+        assert cmd[cmd.index("-i") + 1] == str(in_dir)
+        assert cmd[cmd.index("-o") + 1] == str(out_dir)
+        assert cmd[cmd.index("-p") + 1] == str(pfam)
+        assert cmd[cmd.index("--label") + 1] == "funsuite"
+        assert cmd[cmd.index("--classify") + 1] == "category"
+        assert cmd[cmd.index("--gcf-cutoffs") + 1] == "0.3"
+        assert cmd[cmd.index("--include-gbk") + 1] == "*"
+        assert cmd[cmd.index("--cores") + 1] == "2"
+        assert "--cutoffs" not in cmd
+        assert {"--no-trees", "--force-gbk", "--quiet"} <= set(cmd)
+        assert "--mix" not in cmd and "--include-singletons" not in cmd
+
+        assert run.run_label == "funsuite_2026-09-24_12-00-01"
+        assert run.cutoff_dir == out_dir / "output_files" / "funsuite_2026-09-24_12-00-01_c0.3"
+        assert (run.reused, run.version, run.classify) == (False, "2.0.3", "category")
+        (manifest,) = (out_dir / "funsuite_runs").glob("*.json")
+        assert '"run_label": "funsuite_2026-09-24_12-00-01"' in manifest.read_text()
+
+    def test_mix_classify_and_label_options(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, classify="none", mix=True, include_singletons=True, label="sampleA")
+        (cmd,) = fake.calls
+        assert cmd[cmd.index("--classify") + 1] == "none"
+        assert cmd[cmd.index("--label") + 1] == "sampleA"
+        assert "--mix" in cmd and "--include-singletons" in cmd
+
+    def test_cache_is_keyed_on_label_cutoff_and_input_content(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+
+        first = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
+        again = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
+        assert len(fake.calls) == 1
+        assert again.reused and again.run_label == first.run_label
+
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.5)
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3, label="other_label")
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3, classify="class")
+        assert len(fake.calls) == 4
+
+        (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS changed\n//\n")
+        changed = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
+        assert len(fake.calls) == 5 and not changed.reused and changed.run_label != first.run_label
+
+    def test_cache_ignores_a_run_the_database_does_not_record_as_finished(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        first = run_bigscape(in_dir, out_dir, pfam_path=pfam)
+        with sqlite3.connect(out_dir / "bigscape.db") as conn:
+            conn.execute("UPDATE run SET end_time = NULL WHERE label = ?", (first.run_label,))
+        assert not run_bigscape(in_dir, out_dir, pfam_path=pfam).reused
+        assert len(fake.calls) == 2
+
+    def test_nonzero_exit_raises_with_upstream_message(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        monkeypatch.setattr(bigscape.subprocess, "run", _FakeBigscape(returncode=1, stderr="InvalidGBKError: boom"))
+        with pytest.raises(RuntimeError, match="exit 1.*InvalidGBKError: boom"):
+            run_bigscape(in_dir, out_dir, pfam_path=pfam)
+        assert not (out_dir / "funsuite_runs").exists()
+
+    def test_exit_zero_without_run_output_raises(self, fake_env, monkeypatch):
+        in_dir, out_dir, pfam = fake_env
+        monkeypatch.setattr(bigscape.subprocess, "run", _FakeBigscape(write_output=False))
+        with pytest.raises(RuntimeError, match="wrote no output_files/funsuite_<timestamp>_c0.3"):
+            run_bigscape(in_dir, out_dir, pfam_path=pfam)
+
+    def test_invalid_options_and_empty_input_raise_before_running(self, fake_env, monkeypatch, tmp_path: Path):
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        with pytest.raises(ValueError, match="needs mix=True"):
+            run_bigscape(in_dir, out_dir, pfam_path=pfam, classify="none")
+        with pytest.raises(ValueError, match="--classify"):
+            run_bigscape(in_dir, out_dir, pfam_path=pfam, classify="families")
+        with pytest.raises(ValueError, match="label"):
+            run_bigscape(in_dir, out_dir, pfam_path=pfam, label="../escape")
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        with pytest.raises(RuntimeError, match="No .gbk input"):
+            run_bigscape(empty, out_dir, pfam_path=pfam)
+        assert fake.calls == []
+
+
+class TestPreflight:
+    def test_requires_the_big_scape_package_in_this_interpreter(self, monkeypatch):
+        real_find_spec = importlib.util.find_spec
         monkeypatch.setattr(
-            "funsuite_bgc_np.bigscape.verify_bigscape_dependencies",
-            lambda: None,
+            bigscape.importlib.util, "find_spec", lambda name, *a: None if name == "big_scape" else real_find_spec(name, *a)
         )
-        monkeypatch.setattr(
-            "funsuite_bgc_np.bigscape.find_pfam_database",
-            lambda *args, **kwargs: fake_pfam,
+        with pytest.raises(RuntimeError, match="workflow/envs/bigscape.yaml"):
+            verify_bigscape_dependencies()
+
+    def test_refuses_a_bigscape_that_is_not_version_2(self, monkeypatch):
+        monkeypatch.setattr(bigscape.importlib.util, "find_spec", lambda name, *a: object())
+        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "1.1.9")
+        with pytest.raises(RuntimeError, match="BiG-SCAPE 1.1.9"):
+            verify_bigscape_dependencies()
+
+    def test_env_spec_pins_python_311_and_bigscape_203(self):
+        deps = yaml.safe_load((REPO / "workflow" / "envs" / "bigscape.yaml").read_text())["dependencies"]
+        assert "python>=3.11" in deps  # big-scape 2.0.3 declares Requires-Python >=3.11
+        assert "bigscape=2.0.3" in deps
+
+
+def _real_bigscape_available() -> bool:
+    if importlib.util.find_spec("big_scape") is None:
+        return False
+    try:
+        find_pfam_database()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(not _real_bigscape_available(), reason="needs big_scape 2 and Pfam-A.hmm (funsuite setup)")
+def test_real_bigscape_run_parse_and_reuse(tmp_path: Path):
+    """Real ``python -m big_scape cluster``: two tools calling the same antiSMASH region form one GCF."""
+    region = REPO / "tests" / "fixtures" / "bgc_mac" / "KV441386.1.region001.gbk"
+    raws = [
+        _raw(tool, "region001", scaffold="KV441386.1", start=1, end=len(SeqIO.read(region, "genbank")), gbk_path=region)
+        for tool in ("tool_a", "tool_b")
+    ]
+    staged = stage_predicted_bgcs(raws, None, tmp_path / "predicted_bgcs")
+    assert len(staged) == 2
+
+    run = run_bigscape(tmp_path / "predicted_bgcs", tmp_path / "bigscape", cores=2, label="funsuite_candidates")
+    assert run.version.startswith("2.") and not run.reused and bigscape_run_completed(run.output_dir, run.run_label)
+
+    gcf_map, edges = parse_bigscape_results(run.output_dir, cutoff=run.cutoff, run_label=run.run_label)
+    assert annotate_raw_bgcs_with_bigscape(raws, gcf_map) == 2
+    assert raws[0].metadata["gcf_id"] == raws[1].metadata["gcf_id"]
+    assert [e["distance"] for e in edges] == [0.0]
+
+    assert run_bigscape(tmp_path / "predicted_bgcs", tmp_path / "bigscape", cores=2, label="funsuite_candidates").reused
+
+
+def _sample_with_one_antismash_region(tmp_path: Path) -> tuple[Path, Path]:
+    sample_dir = tmp_path / "SAMPLE_BS"
+    (sample_dir / "antismash").mkdir(parents=True)
+    seq = Seq((CODING + "TAG") * 20)
+    genome = SeqRecord(seq, id="scaffold_1", name="scaffold_1", annotations={"molecule_type": "DNA"})
+    genome.features.append(SeqFeature(FeatureLocation(0, 60, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_E1"], "translation": ["MKVLVLGSGGIGSR"]}))
+    SeqIO.write(genome, str(sample_dir / "genome.gbk"), "genbank")
+    region = SeqRecord(seq[:100], id="as_bgc1", name="as_bgc1", annotations={"molecule_type": "DNA"})
+    region.features.append(SeqFeature(FeatureLocation(0, 100), type="region", qualifiers={"product": ["NRPS"]}))
+    region.features.append(SeqFeature(FeatureLocation(0, 60), type="CDS", qualifiers={"locus_tag": ["GENE_E1"]}))
+    SeqIO.write(region, str(sample_dir / "antismash" / "sample.region001.gbk"), "genbank")
+    return sample_dir, sample_dir / "genome.gbk"
+
+
+class TestConsolidationIntegration:
+    def test_bigscape_failure_fails_the_consolidation(self, tmp_path: Path, monkeypatch):
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        sample_dir, genome = _sample_with_one_antismash_region(tmp_path)
+
+        def failing_run(**kwargs):
+            raise RuntimeError("BiG-SCAPE execution failed (exit 1): InvalidGBKError")
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", failing_run)
+        with pytest.raises(RuntimeError, match="InvalidGBKError"):
+            consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=False)
+        assert not (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").exists()
+
+    def test_run_is_recorded_and_edges_are_linked_to_consolidated_bgcs(self, tmp_path: Path, monkeypatch):
+        from funsuite_bgc_np.bigscape import BigscapeRun
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        sample_dir, genome = _sample_with_one_antismash_region(tmp_path)
+        seen: dict[str, object] = {}
+
+        def fake_run(input_dir, output_dir, **kwargs):
+            seen["stems"] = sorted(p.stem for p in Path(input_dir).glob("*.gbk"))
+            seen["kwargs"] = kwargs
+            return BigscapeRun(
+                output_dir=Path(output_dir),
+                run_label="funsuite_candidates_2026-09-24_12-00-00",
+                label=kwargs["label"],
+                cutoff=kwargs["cutoff"],
+                classify=kwargs["classify"],
+                mix=False,
+                version="2.0.3",
+                reused=False,
+            )
+
+        def fake_parse(bs_dir, cutoff, run_label, mix):
+            (stem,) = seen["stems"]
+            edge = {"source": stem, "target": "fbgm_scaffold_9_bgc_1", "distance": 0.2, "jaccard": 0.9, "adjacency": 0.5, "dss": 0.8, "bin": "NRPS"}
+            return {stem: "FAM_00001"}, [edge]
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", fake_run)
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.parse_bigscape_results", fake_parse)
+        report = consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=False)
+
+        assert seen["kwargs"]["label"] == "funsuite_candidates"
+        assert seen["kwargs"]["classify"] == "category" and seen["kwargs"]["cutoff"] == 0.30
+        (bgc,) = report.bgcs
+        assert bgc.gcf_id == "FAM_00001"
+        meta = report.metadata["bigscape"]
+        assert meta["status"] == "completed" and meta["method"] == "upstream:big-scape@2.0.3"
+        assert (meta["run_label"], meta["records_staged"], meta["records_in_gcfs"], meta["gcf_count"]) == (
+            "funsuite_candidates_2026-09-24_12-00-00",
+            1,
+            1,
+            1,
         )
+        (edge,) = meta["edges"]
+        assert edge["source_bgc"] == bgc.consolidated_id
+        assert edge["target_bgc"] is None  # no consolidated BGC holds that record
+        saved = (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text()
+        assert '"source_bgc"' in saved and "upstream:big-scape@2.0.3" in saved
 
-        recorded_cmd = []
+    def test_no_candidate_records_a_skip(self, tmp_path: Path, monkeypatch):
+        from funsuite_bgc_np.consolidation import consolidate_sample
 
-        def mock_run(cmd, *args, **kwargs):
-            nonlocal recorded_cmd
-            recorded_cmd = list(cmd)
-            res = MagicMock()
-            res.returncode = 0
-            res.stdout = ""
-            res.stderr = ""
-            return res
-
-        monkeypatch.setattr("subprocess.run", mock_run)
-
-        run_bigscape(
-            input_dir=in_dir,
-            output_dir=out_dir,
-            pfam_path=fake_pfam,
-            cutoff=0.30,
-            cores=2,
-        )
-
-        assert "--cutoffs" not in recorded_cmd
-        assert "--gcf-cutoffs" in recorded_cmd
-        cutoff_idx = recorded_cmd.index("--gcf-cutoffs")
-        assert recorded_cmd[cutoff_idx + 1] == "0.3"
-        assert "--no-trees" in recorded_cmd
-        assert "--force-gbk" in recorded_cmd
-        assert "--include-gbk" in recorded_cmd
-        assert "--mix" not in recorded_cmd
-        assert "--include-singletons" not in recorded_cmd
-
-
+        sample_dir = tmp_path / "EMPTY"
+        sample_dir.mkdir()
+        genome = SeqRecord(Seq(CODING), id="scaffold_1", annotations={"molecule_type": "DNA"})
+        SeqIO.write(genome, str(sample_dir / "genome.gbk"), "genbank")
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", lambda **kw: pytest.fail("must not run"))
+        report = consolidate_sample(sample_dir=sample_dir, assembly_path=sample_dir / "genome.gbk", run_mibig_blast=False)
+        assert report.metadata["bigscape"] == {"status": "skipped", "reason": "no candidate BGCs to cluster"}

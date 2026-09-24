@@ -462,17 +462,38 @@ def run_pipeline_worker(
             else:
                 job_manager.update_tool_status(job_id, t, "bypassed", f"{t} not selected")
 
-        bigscape_tsv = sample_out_dir / "bigscape" / "Network_Annotations_Full.tsv"
+        try:
+            consolidated_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {})
+        except (OSError, ValueError):
+            consolidated_meta = {}
+
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
         else:
-            job_manager.update_tool_status(
-                job_id,
-                "bigscape",
-                "completed",
-                "BiG-SCAPE GCF networking completed",
-                str(bigscape_tsv) if bigscape_tsv.is_file() else "",
-            )
+            # Consolidation records the run in metadata.bigscape (a BiG-SCAPE failure fails
+            # the consolidation itself); the artifact is that run's cutoff directory.
+            bs_meta = consolidated_meta.get("bigscape", {})
+            bs_status = bs_meta.get("status")
+            if bs_status == "completed":
+                bs_dir = Path(bs_meta.get("output_dir", ""))
+                cutoff_dir = bs_dir / "output_files" / f"{bs_meta.get('run_label')}_c{bs_meta.get('cutoff')}"
+                job_manager.update_tool_status(
+                    job_id,
+                    "bigscape",
+                    "completed",
+                    f"{bs_meta.get('records_in_gcfs', 0)}/{bs_meta.get('records_staged', 0)} candidate BGC(s) "
+                    f"in {bs_meta.get('gcf_count', 0)} GCF(s) at cutoff {bs_meta.get('cutoff')} "
+                    f"({bs_meta.get('method', 'BiG-SCAPE')}, classify {bs_meta.get('classify')})",
+                    str(cutoff_dir) if cutoff_dir.is_dir() else "",
+                )
+            elif bs_status == "skipped":
+                job_manager.update_tool_status(
+                    job_id, "bigscape", "bypassed", f"BiG-SCAPE skipped: {bs_meta.get('reason', 'no input')}"
+                )
+            else:
+                job_manager.update_tool_status(
+                    job_id, "bigscape", "failed", "BiG-SCAPE produced no result; see the Step 1 log"
+                )
 
         if skip_corefinder:
             job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
@@ -480,10 +501,7 @@ def run_pipeline_worker(
             # Consolidation records the real outcome in metadata.corefinder (T42); the
             # summary TSV is <sample>_corefinder_summary.tsv, never a "tokens" file.
             cf_dir = sample_out_dir / "corefinder"
-            try:
-                cf_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {}).get("corefinder", {})
-            except (OSError, ValueError):
-                cf_meta = {}
+            cf_meta = consolidated_meta.get("corefinder", {})
             cf_status = cf_meta.get("status")
             cf_summary = next(iter(sorted(cf_dir.glob("*_corefinder_summary.tsv"))), None)
             if cf_status == "completed":

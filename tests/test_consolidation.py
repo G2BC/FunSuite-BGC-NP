@@ -1504,7 +1504,7 @@ class TestPostConsolidationCoreFinder:
         def mock_bigscape(self_engine, raw_bgcs, **kwargs):
             for b in raw_bgcs:
                 b.metadata["gcf_id"] = "FAM_00777"
-            return {"as_bgc1": "FAM_00777"}, []
+            return {"status": "completed", "gcf_count": 1, "edges": []}
 
         monkeypatch.setattr(ConsolidationEngine, "run_and_integrate_bigscape", mock_bigscape)
 

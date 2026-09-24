@@ -10,10 +10,12 @@ from typing import Any
 
 from ..base import extract_sample_name
 from ..bigscape import (
+    CANDIDATES_LABEL,
     annotate_raw_bgcs_with_bigscape,
     parse_bigscape_results,
     run_bigscape,
     stage_predicted_bgcs,
+    staged_record_stem,
 )
 from ..mibig_blast import annotate_raw_bgcs_with_mibig
 from ..reporting import PipelineReporter
@@ -39,6 +41,23 @@ from .parsers import (
     SMIPSParser,
     StarfishParser,
 )
+
+
+def link_bigscape_edges(bgcs: list[ConsolidatedBGC], edges: list[dict[str, Any]]) -> None:
+    """Add ``source_bgc`` / ``target_bgc``: the consolidated BGC holding each edge end.
+
+    An edge end is the staged record of one tool prediction (``staged_record_stem``); it
+    maps to the consolidated BGC whose ``tool_predictions`` include that prediction, or
+    ``None`` when no consolidated BGC does.
+    """
+    owner = {
+        staged_record_stem(ev.tool_name, bgc.scaffold, ev.original_id): bgc.consolidated_id
+        for bgc in bgcs
+        for ev in bgc.tool_predictions
+    }
+    for edge in edges:
+        edge["source_bgc"] = owner.get(edge["source"])
+        edge["target_bgc"] = owner.get(edge["target"])
 
 
 class ConsolidationEngine:
@@ -220,10 +239,13 @@ class ConsolidationEngine:
                 if reporter:
                     reporter.warning(f"MIBiG BLAST evaluation encountered error: {err}")
 
-        # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs
-        if run_bigscape and not skip_bigscape and raw_bgcs:
-            try:
-                self.run_and_integrate_bigscape(
+        # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs. Its failures propagate:
+        # the GCFs were asked for, so consolidation stops rather than writing a dataset
+        # without them (``skip_bigscape`` consolidates without BiG-SCAPE).
+        bigscape_meta: dict[str, Any] | None = None
+        if run_bigscape and not skip_bigscape:
+            if raw_bgcs:
+                bigscape_meta = self.run_and_integrate_bigscape(
                     sample_dir=sample_dir,
                     raw_bgcs=raw_bgcs,
                     assembly_records=assembly_recs,
@@ -232,9 +254,8 @@ class ConsolidationEngine:
                     log_file=log_file,
                     **kwargs,
                 )
-            except Exception as err:
-                if reporter:
-                    reporter.warning(f"BiG-SCAPE clustering encountered error: {err}")
+            else:
+                bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
 
         # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep)
         consolidated = self.merger.merge(
@@ -280,6 +301,10 @@ class ConsolidationEngine:
                 b.organism = report.organism
             if report.strain and (explicit.get("strain") or not b.strain):
                 b.strain = report.strain
+
+        if bigscape_meta is not None:
+            link_bigscape_edges(report.bgcs, bigscape_meta.get("edges", []))
+            report.metadata["bigscape"] = bigscape_meta
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs
         if run_corefinder and not skip_corefinder and len(report.bgcs) > 0:
@@ -458,9 +483,16 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         bigscape_cores: int = 4,
         bigscape_cutoff: float = 0.30,
+        bigscape_classify: str = "category",
         **kwargs: Any,
-    ) -> int:
-        """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs."""
+    ) -> dict[str, Any]:
+        """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
+
+        Returns the ``report.metadata["bigscape"]`` record: ``status: "completed"`` with the
+        run (label, cutoff, classify mode, version), the family count and the below-cutoff
+        edges of the run's network files, or ``status: "skipped"`` with a reason when no
+        candidate could be staged. Errors of BiG-SCAPE or of its output contract propagate.
+        """
         staging_dir = sample_dir / "predicted_bgcs"
         staged_files = stage_predicted_bgcs(
             raw_bgcs=raw_bgcs,
@@ -468,31 +500,46 @@ class ConsolidationEngine:
             staging_dir=staging_dir,
         )
         if not staged_files:
-            return 0
+            reason = "no candidate BGC has a GenBank file or an assembly scaffold to stage"
+            if reporter:
+                reporter.warning(f"BiG-SCAPE skipped: {reason}.", log_file=log_file)
+            return {"status": "skipped", "reason": reason}
 
-        out_bigscape = sample_dir / "bigscape"
-        try:
-            run_bigscape(
-                input_dir=staging_dir,
-                output_dir=out_bigscape,
-                cores=bigscape_cores,
-                cutoff=bigscape_cutoff,
-                reporter=reporter,
+        run = run_bigscape(
+            input_dir=staging_dir,
+            output_dir=sample_dir / "bigscape",
+            cores=bigscape_cores,
+            cutoff=bigscape_cutoff,
+            classify=bigscape_classify,
+            label=CANDIDATES_LABEL,
+            reporter=reporter,
+            log_file=log_file,
+        )
+        gcf_map, edges = parse_bigscape_results(
+            run.output_dir, cutoff=run.cutoff, run_label=run.run_label, mix=run.mix
+        )
+        annotated = annotate_raw_bgcs_with_bigscape(raw_bgcs, gcf_map)
+        gcf_count = len(set(gcf_map.values()))
+        if reporter:
+            reporter.progress(
+                f"BiG-SCAPE {run.version} placed {annotated} of {len(staged_files)} candidate BGC(s) "
+                f"in {gcf_count} GCF(s) at cutoff {run.cutoff}; the rest are singletons",
                 log_file=log_file,
             )
-            gcf_map, _edges = parse_bigscape_results(out_bigscape)
-            annotated = annotate_raw_bgcs_with_bigscape(raw_bgcs, gcf_map)
-            unique_gcfs = len(set(gcf_map.values()))
-            if reporter:
-                reporter.progress(
-                    f"BiG-SCAPE clustered {len(staged_files)} candidate BGC(s) into {unique_gcfs} GCF(s)",
-                    log_file=log_file,
-                )
-            return annotated
-        except Exception as err:
-            if reporter:
-                reporter.warning(f"BiG-SCAPE execution failed: {err}")
-            return 0
+        return {
+            "status": "completed",
+            "method": f"upstream:big-scape@{run.version}",
+            "reused": run.reused,
+            "output_dir": str(run.output_dir),
+            "run_label": run.run_label,
+            "cutoff": run.cutoff,
+            "classify": run.classify,
+            "mix": run.mix,
+            "records_staged": len(staged_files),
+            "records_in_gcfs": annotated,
+            "gcf_count": gcf_count,
+            "edges": edges,
+        }
 
     def run_and_integrate_corefinder(
         self,

@@ -1,0 +1,2 @@
+Record_a	GBK_a	Record_Type_a	Record_Number_a	ORF_coords_a	Record_b	GBK_b	Record_Type_b	Record_Number_b	ORF_coords_b	distance	jaccard	adjacency	dss	weights	alignment_mode	extend_strategy
+antiSMASH_8_WIWV01000232.1_region001.gbk_region_1	antiSMASH_8_WIWV01000232.1_region001	region	1	0:5	antiSMASH_8_NC_007194.1_region004.gbk_region_4	antiSMASH_8_NC_007194.1_region004	region	4	3:7	0.39	0.75	0.50	0.58	mix	GLOCAL	LEGACY
