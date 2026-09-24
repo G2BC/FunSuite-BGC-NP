@@ -21,6 +21,7 @@ except Exception:
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
 from ..setup_tools import ensure_tool_ready, required_tools_for_step
+from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
 from ..step2_structure_predictor import Step2StructurePredictor
 from ..step3_chemical_classifier import Step3ChemicalClassifier
 from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
@@ -371,6 +372,7 @@ def run_pipeline_worker(
     skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
+    starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread."""
@@ -437,6 +439,7 @@ def run_pipeline_worker(
             skip_corefinder=skip_corefinder,
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
+            starfish_sketch_merge_bp=starfish_sketch_merge_bp,
         )
 
         job = job_manager.get_job(job_id)
@@ -691,6 +694,7 @@ def launch_pipeline_async(
     skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
+    starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread."""
@@ -716,6 +720,7 @@ def launch_pipeline_async(
             "skip_corefinder": skip_corefinder,
             "skip_bigscape": skip_bigscape,
             "skip_mibig_blast": skip_mibig_blast,
+            "starfish_sketch_merge_bp": starfish_sketch_merge_bp,
             "job_manager": job_manager,
         },
         daemon=True,

@@ -21,7 +21,7 @@ Step 1 integrates two complementary pillars:
    • SMIPS (Anchor Enzymes, upstream smips.pl on InterProScan output)
    • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
    • icsbgc (Isocyanide Synthases, upstream cassis.pl per PF05141 anchor)
-   • Starfish (Mobilome/Starships) — disabled until wrapped
+   • starfish (candidate Starship captains, one genome; no element boundaries)
          │
          ▼
    [Annotation & Consolidation (FunSuite Consensus Merger)]
@@ -60,7 +60,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **SMIPS** | Upstream `smips.pl` on InterProScan output: the wrapper writes the proteome, runs `interproscan.sh -appl ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam -f tsv -iprlookup -dp` (or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35). InterProScan is linux-64 only, so that step is unverified on macOS; the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
-| **Starfish** | Upstream starfish toolkit. **Disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`), and the former in-house HMM/repeat heuristic was removed. Planned **single-genome scope**: only `annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch`. `insert`/`flank`/`summarize` need other genomes and will never run (§4.3) | Candidate Starship captains (YR genes) and their captain family; **no element boundaries** |
+| **Starfish** | Upstream starfish toolkit (`egluckthaler::starfish` 1.1.0, linux-64 only), **single-genome scope** (T30): FunSuite formats the one genome (genomeID = sample name without non-alphanumerics, `_` separator, `mRNA` GFF3 of the gene models, ID maps in `input/`) and runs `starfish annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch` from `results/<sample>/starfish/`, each with `check=True`; because `bin/starfish` drops its subcommands' exit status, every step must also print its `done` line and leave its outputs. `funsuite_starfish_run.json` (written last) records `scope: single-genome`, every argv and the tool versions. `insert`/`flank`/`summarize` need other genomes and never run (§4.3). Unverified pending a Linux run; the output parser is T31, so consolidation does not read it yet | Candidate Starship captains (YR genes), their captain family and `sketch` neighbourhoods; **no element boundaries** |
 
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
 
@@ -206,7 +206,7 @@ Each consensus cluster is assigned an agreement tier based on multi-tool consens
 - **Low Tier**: Detected by only $1$ tool (singleton / tool-specific candidate).
 
 ### 4.3 Mobilome & Starship Linking
-**Code today.** `link_starship_elements` (`consolidation/consolidator.py`) marks a consensus cluster `is_starship_linked: true` when a Starship *element* record lies within `starship_cutoff` bp (default $50{,}000$) on the same scaffold. It records the element ID, the captain locus, the element's start–end in `tir_boundaries`, and the distance. No element record is ever produced: the starfish wrapper (`T30`) and its parser (`T31`) are pending. So every consolidated BGC carries `is_starship_linked: false`, `distance_to_bgc: -1` and empty mobilome fields. Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read.
+**Code today.** `link_starship_elements` (`consolidation/consolidator.py`) marks a consensus cluster `is_starship_linked: true` when a Starship *element* record lies within `starship_cutoff` bp (default $50{,}000$) on the same scaffold. It records the element ID, the captain locus, the element's start–end in `tir_boundaries`, and the distance. No element record is ever produced: the starfish wrapper (`T30`) runs only the single-genome Gene Finder chain, which delimits no element, and its parser (`T31`) is pending. So every consolidated BGC carries `is_starship_linked: false`, `distance_to_bgc: -1` and empty mobilome fields. Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read.
 
 **Planned (T30, T31, T77): single genome, no element linking.**
 
@@ -292,7 +292,7 @@ funsuite view results/GCA_014839625.1 --port 9000
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
-# `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), `smips`, which needs
+# `--tools all` includes `starfish`, which needs the linux-64 egluckthaler::starfish package on PATH (T30), `smips`, which needs
 # InterProScan (linux-64, installed by `funsuite setup`; or --smips-interproscan-tsv), and `cassis`, which needs
 # anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight.
 # `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
@@ -315,6 +315,16 @@ funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-tsv tests/fixtures/smips/NC_007199.1_interproscan.tsv
 # SMIPS anchors -> CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
 funsuite cassis data/genomes/NC_007199.1 --anchors-file results/NC_007199.1/smips/NC_007199.1_smips_anchors.txt --cpus 8
+
+# starfish alone (linux-64): candidate Starship captains, their family hmmsearch and sketch neighbourhoods in one
+# genome; no element boundaries. The egluckthaler::starfish 1.1.0 env's bin/ must be on PATH.
+conda create -y -n starfish -c egluckthaler -c conda-forge -c bioconda python=3.8 starfish=1.1.0
+PATH="$(conda info --base)/envs/starfish/bin:$PATH" funsuite starfish data/genomes/GCF_000002655.1 \
+  --output-dir results --threads 8 --sketch-merge-bp 10000
+jq '.scope, .element_finder, .candidate_captains' results/GCF_000002655.1/starfish/funsuite_starfish_run.json
+# ... or inside `mine` (threads from --cpus)
+PATH="$(conda info --base)/envs/starfish/bin:$PATH" funsuite mine data/genomes/GCF_000002655.1 \
+  --tools antismash,starfish --cpus 8 --starfish-sketch-merge-bp 10000
 
 # Enable optional CoreFinder post-consolidation analysis
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --run-corefinder
@@ -363,7 +373,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 
 | Tool / step name | Ready only when |
 |---|---|
-| `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
+| `starfish` | `starfish`, `metaeuk`, `hmmsearch` and `bedtools` on `PATH` (what `starfish annotate` checks for, `main/annotate:85`; all from the `egluckthaler::starfish` 1.1.0 package, linux-64 only) + `YRsuperfams.p1-512.hmm` and `YRsuperfamRefs.faa` + `biopython`. `cnef` (only `flank`) and `blastn` (only `insert`/`extend`) are not checked: those commands are out of the single-genome scope |
 | `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`) + the clone with both scripts + `meme` and `fimo` (MEME Suite 4.12.0, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`) + `biopython` |
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `biopython` + InterProScan (T34): `interproscan.sh` (`--interproscan` / `smips.interproscan`, then `FUNSUITE_INTERPROSCAN_DIR`, then the `funsuite setup` install in `third_party/interproscan-5.78-109.0/`, then `PATH`), release **5.78-109.0** (read from `interproscan-5.jar`), the data files of the five member databases SMIPS runs (ProSitePatterns, SUPERFAMILY, Pfam, SMART, NCBIfam; paths read from the install's own properties) with the `hmmpress` indices upstream's `setup.py` writes, and `java` >= 11 on `PATH` (openjdk 11 in `workflow/envs/smips.yaml`). On a non-linux-64 host the gate reports "InterProScan is linux-64 only; not installable here". `funsuite smips --interproscan-tsv <file>` (or `smips.interproscan_tsv`) needs no InterProScan, data or Java: its pre-flight verifies perl, the clone and the TSV instead |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh`; `meme`/`fimo` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` (`icsbgc.skip_cassis: true`, honoured by the `onstart` gate) needs only the assets and packages and leaves `boundary_method = not_computed` |

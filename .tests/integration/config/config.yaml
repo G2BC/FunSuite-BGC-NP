@@ -30,7 +30,8 @@ tools:
     - "icsbgc"
     # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan, linux-64 only) are
     # wrapped (T32, T35) but not part of the integration dry run.
-    # "starfish" is disabled until its upstream wrapper lands (T30).
+    # "starfish" (T30) needs the linux-64 egluckthaler::starfish package, which the rule
+    # cannot reach yet (T79); it is not part of the integration dry run.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"

@@ -1,34 +1,61 @@
-"""Starfish: giant fungal mobile element (Starship) mining — pre-flight and bootstrap shell.
+"""starfish: candidate Starship captains in one genome, via the upstream Gene Finder chain.
 
 Upstream tool: ``starfish`` (Gluck-Thaler & Vogan, *Nucleic Acids Research* 2024,
 52(10):5496–5513, DOI 10.1093/nar/gkae327; https://github.com/egluckthaler/starfish;
-AGPL-3.0).
+AGPL-3.0). The conda package ``egluckthaler::starfish`` 1.1.0 (linux-64, python 3.8) provides
+``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools``. FunSuite never installs it into
+its own environments; ``workflow/containers/starfish.def`` builds it into an image.
 
-**Status: disabled.** The upstream ``starfish`` CLI is not yet wrapped; see
-``docs/remediation/tasks/T30``. The planned scope is **one genome**: only the per-genome
-Gene Finder commands (``annotate → consolidate → sketch``) plus the upstream tutorial's
-captain-family ``hmmsearch``, which find candidate captains and classify them by family.
-Element boundaries are out of scope. ``insert``, ``flank`` and ``summarize`` delimit a
-Starship against the same site left empty in *another* genome, and ``insert`` never uses
-the captain's own genome for that (upstream ``main/insert:1455-1458``). FunSuite has no
-comparison genomes, so those commands will never run and boundaries will stay ``null``.
-The Python reimplementation that used to live in this module (pyhmmer captain/accessory
-screening, k-mer direct-repeat search, product-keyword cargo classification and
-GenBank/GFF3/TSV export) was deleted: it was not starfish, and the Starship calls it
-emitted were never produced by the upstream tool. ``run_starfish`` therefore performs the
-pre-flight checks and then raises ``RuntimeError``. Nothing in this module can emit a
-Starship call.
+**UNVERIFIED pending a Linux run.** The package is linux-64 only, so no command below has run
+on the development host (macOS/arm64); the unit tests mock ``subprocess.run``. The command
+lines, file names and failure modes come from the upstream source (clone ``37a0544``) and the
+step-by-step tutorial (wiki commit ``1bc06f1``). Open until a Linux run: flag parity between
+that clone and the published 1.1.0 package; whether ``sketch`` accepts the GFF ``annotate``
+writes for a genome without gene models; the version probes (``starfish version``,
+``conda-meta/starfish-*.json``, ``metaeuk version``).
 
-What remains is installation and pre-flight plumbing only:
+Scope: one genome (board decision 7, 2026-09-24). FunSuite has no comparison genomes, and
+starfish delimits a *Starship* by finding the same site empty in another genome (``insert``
+skips the captain's own genome, ``main/insert:1455-1458``). So only the per-genome steps run:
 
-* ``bootstrap_starfish`` (``funsuite setup`` / ``funsuite bootstrap-starfish``) copies the
-  bundled profile HMMs into the managed assets directory, clones the upstream repository
-  into ``third_party/starfish`` and attempts to build ``cnef``. Downloads happen here and
-  only here.
-* ``verify_starfish_dependencies`` / ``prepare_starfish`` are the zero-download pre-flight.
-* The profile HMMs bundled in ``funsuite_bgc_np/data/starfish/`` are byte-identical copies
-  of the upstream ``db/`` directory (see the ``README.md`` next to them). They are
-  authentic starfish assets and will be consumed by the real wrapper.
+* **Find** candidate captains: tyrosine-recombinase (YR) genes that metaeuk predicts and the
+  starfish YR profile HMMs confirm (``annotate`` → ``consolidate``), grouped by ``sketch``
+  into neighbourhoods of genes within ``sketch_merge_bp`` of each other.
+* **Classify** them by family: the tutorial's ``hmmsearch`` against the 14 profiles of
+  ``YRsuperfams.p1-512.hmm``. The best hit is picked by the parser (T31), not here.
+* **Delimit**: nothing. The commands in :data:`STARFISH_NEVER_RUN` compare genomes and are
+  never run, so element boundaries stay ``null``. A candidate captain is not proof that an
+  element exists (starfish calls a captain without one "unaffiliated"), and a neighbourhood
+  is not an element.
+
+Command chain, run from ``results/<sample>/starfish/`` (``{ome}`` = genomeID, ``{db}`` =
+:func:`get_starfish_db_dir`)::
+
+    starfish annotate -T {threads} -x {ome}_tyr -a input/ome2assembly.txt -g input/ome2gff.txt
+        -p {db}/YRsuperfams.p1-512.hmm -P {db}/YRsuperfamRefs.faa -i tyr -o geneFinder/
+    starfish consolidate -o ./ -g input/{ome}.gff3 -G geneFinder/{ome}_tyr.filt_intersect.gff
+    starfish sketch -m {sketch_merge_bp} -q geneFinder/{ome}_tyr.filt_intersect.ids
+        -g input/ome2consolidatedGFF.txt -i s -x {ome} -o geneFinder/
+    hmmsearch --noali --notextw -E 0.001 --max --cpu {threads}
+        --tblout geneFinder/{ome}_tyr_vs_YRsuperfams.out {db}/YRsuperfams.p1-512.hmm
+        geneFinder/{ome}_tyr.filt_intersect.fas
+
+``annotate`` writes ``.filt_intersect.*`` only when a GFF was given and at least one YR gene
+overlapped an existing gene model (``main/annotate:235-240``), ``.filt.*`` otherwise; the
+chain uses whichever set exists. A genome without gene models runs ``annotate`` without
+``-g``, skips ``consolidate`` and hands ``.filt.gff`` to ``sketch``. With zero candidate
+captains ``sketch`` and ``hmmsearch`` are skipped: ``sketch`` stops on a GFF without ``mRNA``
+features (``lib/Fishtank/Utils.pm:74``) and ``hmmsearch`` would get an empty FASTA.
+
+``bin/starfish`` runs each subcommand through Perl ``system()`` and discards its status
+(``bin/starfish:142-153``), so a subcommand that dies still exits 0. Besides ``check=True``,
+every starfish step must therefore print its closing ``[<date>] done`` line (``annotate:253``,
+``consolidate:141``, ``sketch:168``) and leave its outputs, or the run fails. ``bin/starfish``
+also re-joins its arguments with spaces into a shell command (``bin/starfish:75``), so the
+output and database paths must be free of whitespace and shell metacharacters.
+
+The run manifest :data:`STARFISH_MANIFEST` is written last, only after every command
+succeeded; :meth:`StarfishTool.is_complete` is true only when it exists.
 
 Mandatory Rule: all downloads and configurations occur during installation and NOT during
 initialization or pipeline execution.
@@ -36,62 +63,157 @@ initialization or pipeline execution.
 
 from __future__ import annotations
 
-import importlib.util
+import json
 import logging
 import os
+import re
 import shutil
 import subprocess
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry
+from .base import BaseTool, registry, resolve_tool_output_dir
+from .consolidation.genome_io import (
+    FASTA_EXTS,
+    GENBANK_EXTS,
+    GFF_EXTS,
+    GenomeSources,
+    load_or_synthesize_genome_records,
+)
+from .consolidation.models import upstream_method
 from .reporting import PipelineReporter
 
 logger = logging.getLogger(__name__)
 
 UPSTREAM_STARFISH_REPO = "https://github.com/egluckthaler/starfish.git"
-
-#: Profile HMMs shipped by the upstream ``db/`` directory that the pre-flight requires.
-REQUIRED_STARFISH_HMMS: tuple[str, ...] = (
-    "YRsuperfams.p1-512.hmm",
-    "duf3723.hmm",
-    "fre.hmm",
-    "nlr.hmm",
-    "plp.hmm",
-    "myb.hmm",
+STARFISH_CITATION = (
+    "Gluck-Thaler E, Vogan AA (2024) Systematic identification of cargo-mobilizing genetic "
+    "elements reveals new dimensions of eukaryotic diversity. Nucleic Acids Research "
+    "52(10):5496-5513. doi:10.1093/nar/gkae327"
 )
 
-#: Raised by :func:`run_starfish` after the pre-flight succeeds.
-STARFISH_NOT_WRAPPED_MESSAGE = (
-    "starfish wrapper not yet implemented; see docs/remediation/tasks/T30. "
-    "The upstream starfish CLI is not wired into FunSuite yet (planned: the single-genome "
-    "Gene Finder chain annotate → consolidate → sketch, no element boundaries), and the "
-    "former Python reimplementation was removed because it was not starfish. Remove "
-    "'starfish' from the requested tools."
+STARFISH_YR_HMM = "YRsuperfams.p1-512.hmm"
+STARFISH_YR_REFS = "YRsuperfamRefs.faa"
+#: Assets the chain reads (``annotate -p/-P`` and the family ``hmmsearch``). The accessory
+#: HMMs of the upstream ``db/`` (duf3723, fre, nlr, plp, myb) stay bundled but are unused.
+REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
+#: The dispatcher plus the binaries ``annotate`` checks for (``main/annotate:85``).
+REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
+
+#: The only starfish subcommands this wrapper runs.
+STARFISH_CHAIN_COMMANDS: tuple[str, ...] = ("annotate", "consolidate", "sketch")
+#: Commands that compare genomes or build what only a comparison needs: never run, exposed
+#: or imitated (element finder, region finder, similarity/grouping, visualisation, the BLAST
+#: database of ``insert``, navis clustering of captains).
+STARFISH_NEVER_RUN: tuple[str, ...] = (
+    "insert",
+    "flank",
+    "summarize",
+    "extend",
+    "dereplicate",
+    "dereplicate-hood",
+    "sim",
+    "group",
+    "cargo",
+    "pair-viz",
+    "locus-viz",
+    "genome-viz",
+    "makeblastdb",
+    "easy-cluster",
 )
+
+STARFISH_SCOPE = "single-genome"
+STARFISH_ELEMENT_FINDER_NOTE = (
+    "not run: starfish delimits elements from empty insertion sites in other genomes; "
+    "FunSuite has one genome"
+)
+#: ``starfish`` separator between genomeID and featureID. The Manual forbids ``:``, ``;``, ``|``.
+STARFISH_SEPARATOR = "_"
+#: ``annotate -i``: tag of the predicted YR genes (``<genomeID>_tyr<N>``) and of ``-x``.
+STARFISH_GENE_TAG = "tyr"
+#: ``sketch -i``: neighbourhood tag (``<genomeID>_s<NNNNN>``), as in the tutorial.
+STARFISH_NEIGHBOURHOOD_TAG = "s"
+#: ``sketch -m`` of the tutorial, in bp.
+STARFISH_DEFAULT_SKETCH_MERGE_BP = 10000
+#: Options of the family ``hmmsearch`` before ``--cpu`` (tutorial, wiki commit ``1bc06f1``).
+STARFISH_FAMILY_HMMSEARCH_OPTIONS: tuple[str, ...] = ("--noali", "--notextw", "-E", "0.001", "--max")
+
+STARFISH_MANIFEST = "funsuite_starfish_run.json"
+STARFISH_INPUT_DIR = "input"
+STARFISH_GENE_FINDER_DIR = "geneFinder"
+STARFISH_LOG = "starfish.log"
+
+#: Qualifiers naming a gene model, in order of preference (same rule as CASSIS/SMIPS).
+_GENE_ID_QUALIFIERS: tuple[str, ...] = ("locus_tag", "gene", "ID", "Name", "protein_id")
+#: Removed from contig and gene names: the separator, plus what ``starfish format`` strips
+#: (Manual § format: ``:`` is reserved by ``annotate``, ``;`` and ``|`` break GFF parsing and
+#: system calls), plus whitespace, which ends a FASTA ID.
+_FEATURE_ID_DROP = re.compile(r"[_:;|\s]")
+#: Characters a path may hold when ``bin/starfish`` re-joins it into a shell command.
+_SHELL_SAFE_PATH = re.compile(r"^[A-Za-z0-9_./+@=,-]+$")
+#: Closing line of ``annotate``, ``consolidate`` and ``sketch``: ``[<localtime>] done``.
+_STARFISH_DONE = re.compile(r"^\[[^\]]*\] done\s*$", re.MULTILINE)
 
 __all__ = [
-    "REQUIRED_STARFISH_HMMS",
-    "STARFISH_NOT_WRAPPED_MESSAGE",
+    "REQUIRED_STARFISH_ASSETS",
+    "REQUIRED_STARFISH_BINARIES",
+    "STARFISH_CHAIN_COMMANDS",
+    "STARFISH_DEFAULT_SKETCH_MERGE_BP",
+    "STARFISH_ELEMENT_FINDER_NOTE",
+    "STARFISH_MANIFEST",
+    "STARFISH_NEVER_RUN",
+    "STARFISH_SCOPE",
+    "StarfishCommandError",
+    "StarfishGenome",
+    "StarfishInputs",
+    "StarfishPreconditionError",
     "StarfishTool",
     "bootstrap_starfish",
+    "build_starfish_inputs",
     "check_starfish_assets",
     "get_packaged_starfish_dir",
     "get_starfish_db_dir",
+    "is_starfish_run_complete",
+    "load_starfish_manifest",
     "prepare_starfish",
     "run_starfish",
+    "select_starfish_genome",
     "starfish_assets_dir",
+    "starfish_feature_id",
+    "starfish_genome_id",
+    "starfish_options_from_kwargs",
+    "starfish_tool_versions",
+    "validate_sketch_merge_bp",
     "verify_starfish_dependencies",
 ]
 
 
+class StarfishPreconditionError(ValueError):
+    """The input cannot go through the single-genome chain (FunSuite-side check)."""
+
+
+class StarfishCommandError(subprocess.CalledProcessError):
+    """A chain command exited non-zero; ``log`` holds its stdout and stderr."""
+
+    def __init__(self, returncode: int, cmd: Sequence[str], log: Path) -> None:
+        super().__init__(returncode, list(cmd))
+        self.log = log
+        self.log_tail = _log_tail(log)
+
+    def __str__(self) -> str:
+        return f"{super().__str__()} Log: {self.log}\n{self.log_tail}"
+
+
 # ==============================================================================
-# Asset Management & Pre-Flight Verification (Mandatory Zero-Download Rule)
+# Assets and pre-flight (Mandatory Zero-Download Rule)
 # ==============================================================================
 
 
 def starfish_assets_dir() -> Path:
-    """Directory where managed Starfish assets (HMMs, indices) are stored."""
+    """Directory where managed starfish assets (the upstream ``db/`` files) are stored."""
     override = os.environ.get("FUNSUITE_STARFISH_DIR")
     if override:
         return Path(override).expanduser().resolve()
@@ -99,82 +221,67 @@ def starfish_assets_dir() -> Path:
 
 
 def get_packaged_starfish_dir() -> Path | None:
-    """Return the packaged Starfish data directory inside funsuite_bgc_np, if present."""
+    """Return the packaged starfish data directory inside funsuite_bgc_np, if present."""
     pkg_dir = Path(__file__).parent / "data" / "starfish"
-    if (pkg_dir / "YRsuperfams.p1-512.hmm").is_file():
+    if (pkg_dir / STARFISH_YR_HMM).is_file():
         return pkg_dir.resolve()
     return None
 
 
 def get_starfish_db_dir() -> Path:
-    """Return the directory containing Starfish HMM databases.
+    """Return the directory containing the starfish profile HMMs and YR references.
 
-    Checks:
-    1. FUNSUITE_STARFISH_DIR environment variable
-    2. Bundled package data in funsuite_bgc_np/data/starfish
-    3. Managed assets directory in ~/.funsuite/starfish/db
+    Checks, in order: the bundled package data in ``funsuite_bgc_np/data/starfish``, then
+    ``$FUNSUITE_STARFISH_DIR/db`` (default ``~/.funsuite/starfish/db``), then
+    ``$FUNSUITE_STARFISH_DIR`` itself.
     """
     pkg_dir = get_packaged_starfish_dir()
-    if pkg_dir and (pkg_dir / "YRsuperfams.p1-512.hmm").is_file():
+    if pkg_dir and (pkg_dir / STARFISH_YR_HMM).is_file():
         return pkg_dir
 
     managed = starfish_assets_dir() / "db"
-    if (managed / "YRsuperfams.p1-512.hmm").is_file():
+    if (managed / STARFISH_YR_HMM).is_file():
         return managed
 
     root_managed = starfish_assets_dir()
-    if (root_managed / "YRsuperfams.p1-512.hmm").is_file():
+    if (root_managed / STARFISH_YR_HMM).is_file():
         return root_managed
 
     return pkg_dir or managed
 
 
 def check_starfish_assets() -> bool:
-    """Check whether required Starfish HMM profiles and references are present on disk."""
+    """Whether ``YRsuperfams.p1-512.hmm`` and ``YRsuperfamRefs.faa`` are present and non-empty."""
     db_dir = get_starfish_db_dir()
     if not db_dir.is_dir():
         return False
-
-    for fname in REQUIRED_STARFISH_HMMS:
-        fpath = db_dir / fname
-        if not (fpath.is_file() and fpath.stat().st_size > 0):
-            return False
-
-    return True
+    return all(
+        (db_dir / name).is_file() and (db_dir / name).stat().st_size > 0
+        for name in REQUIRED_STARFISH_ASSETS
+    )
 
 
 def verify_starfish_dependencies() -> None:
-    """Pre-flight check: ensure required Python modules and asset files are ready.
+    """Pre-flight: the two YR assets and the four binaries of the chain, nothing downloaded.
 
-    Mandatory Rule:
-    All downloads and configurations must occur during installation and NOT during initialization.
-    If any dependency or asset is missing, halts immediately with instructions to run 'funsuite setup'.
+    Mandatory Rule: all downloads and configurations must occur during installation and
+    NOT during initialization. A missing asset or binary halts immediately.
     """
-    required_modules = {
-        "pyhmmer": "pyhmmer",
-        "Bio": "biopython",
-        "pandas": "pandas",
-        "numpy": "numpy",
-    }
-    missing_pkgs: list[str] = []
-    for mod, pkg in required_modules.items():
-        if importlib.util.find_spec(mod) is None:
-            missing_pkgs.append(pkg)
-
-    if missing_pkgs:
-        raise RuntimeError(
-            f"Starfish requires the following missing Python packages: {', '.join(missing_pkgs)}\n"
-            "They are installed when the environment is created from environment.yml or "
-            "workflow/envs/starfish.yaml; nothing is installed at run time."
-        )
-
     if not check_starfish_assets():
         db_dir = get_starfish_db_dir()
         raise RuntimeError(
-            f"Starfish HMM database assets ({', '.join(REQUIRED_STARFISH_HMMS)}) "
-            f"were not found in {db_dir}.\n\n"
+            f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) were not found in {db_dir}.\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup' or 'funsuite bootstrap-starfish' during installation."
+        )
+    missing = [binary for binary in REQUIRED_STARFISH_BINARIES if shutil.which(binary) is None]
+    if missing:
+        raise RuntimeError(
+            f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
+            "package egluckthaler::starfish 1.1.0 (linux-64 only: 'conda create -n starfish -c "
+            "egluckthaler -c conda-forge -c bioconda python=3.8 starfish=1.1.0', then put that "
+            "env's bin/ on PATH) or from the image built from workflow/containers/starfish.def. "
+            "Nothing is installed at run time."
         )
 
 
@@ -182,9 +289,12 @@ def bootstrap_starfish(
     reporter: PipelineReporter | None = None,
     assets_dir: str | Path | None = None,
 ) -> Path:
-    """Download, clone, and configure Starfish assets during installation.
+    """Install the starfish ``db/`` assets and the upstream clone (installation time only).
 
-    Guarantees that after completion, the pipeline runs completely offline.
+    Copies the bundled profile HMMs and YR references into ``<assets>/db``, clones the
+    upstream repository into ``third_party/starfish`` when it is missing and fills in any
+    ``db/`` file the bundle lacks. The ``starfish`` binaries come from the conda package or
+    the container, never from here.
     """
     target_dir = (
         Path(assets_dir).expanduser().resolve() if assets_dir else starfish_assets_dir()
@@ -193,9 +303,8 @@ def bootstrap_starfish(
     db_target.mkdir(parents=True, exist_ok=True)
 
     if reporter:
-        reporter.initialization(f"Bootstrapping Starfish assets into {target_dir}")
+        reporter.initialization(f"Bootstrapping starfish assets into {target_dir}")
 
-    # 1. Copy bundled HMM databases if present
     pkg_dir = get_packaged_starfish_dir()
     if pkg_dir and pkg_dir.is_dir():
         for item in pkg_dir.iterdir():
@@ -204,11 +313,8 @@ def bootstrap_starfish(
                 if not dst.is_file():
                     shutil.copy2(item, dst)
         if reporter:
-            reporter.initialization(
-                f"Copied bundled Starfish HMM databases to {db_target}"
-            )
+            reporter.initialization(f"Copied bundled starfish db/ files to {db_target}")
 
-    # 2. Clone upstream Starfish repository into third_party/ if missing
     project_root = Path(__file__).parent.parent.parent
     tp_dir = project_root / "third_party"
     tp_dir.mkdir(exist_ok=True)
@@ -217,30 +323,20 @@ def bootstrap_starfish(
     if not starfish_tp.is_dir():
         if reporter:
             reporter.initialization(
-                f"Cloning Starfish upstream repository from {UPSTREAM_STARFISH_REPO}..."
+                f"Cloning the starfish repository from {UPSTREAM_STARFISH_REPO}..."
             )
         try:
             subprocess.run(
-                [
-                    "git",
-                    "clone",
-                    "--depth",
-                    "1",
-                    UPSTREAM_STARFISH_REPO,
-                    str(starfish_tp),
-                ],
+                ["git", "clone", "--depth", "1", UPSTREAM_STARFISH_REPO, str(starfish_tp)],
                 check=True,
                 capture_output=True,
                 text=True,
             )
             if reporter:
-                reporter.initialization(
-                    f"Successfully cloned Starfish into {starfish_tp}"
-                )
+                reporter.initialization(f"Cloned starfish into {starfish_tp}")
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            logger.warning("Could not clone Starfish repository: %s", e)
+            logger.warning("Could not clone the starfish repository: %s", e)
 
-    # 3. If upstream repo has db files and db_target is missing any, copy them
     if starfish_tp.is_dir() and (starfish_tp / "db").is_dir():
         for item in (starfish_tp / "db").iterdir():
             if item.is_file():
@@ -248,50 +344,516 @@ def bootstrap_starfish(
                 if not dst.is_file():
                     shutil.copy2(item, dst)
 
-    # 4. Attempt compiling CNEFinder (cnef) if make is available and cnef not yet built
-    cnef_bin = starfish_tp / "bin" / "cnef"
-    cnef_src = starfish_tp / "CNEFinder"
-    if (
-        starfish_tp.is_dir()
-        and cnef_src.is_dir()
-        and not cnef_bin.is_file()
-        and shutil.which("make")
-    ):
-        try:
-            if reporter:
-                reporter.initialization("Attempting to compile CNEFinder (cnef)...")
-            pre_sh = cnef_src / "pre-install.sh"
-            if pre_sh.is_file():
-                subprocess.run(
-                    ["bash", str(pre_sh)],
-                    cwd=str(cnef_src),
-                    check=True,
-                    capture_output=True,
-                )
-            subprocess.run(["make"], cwd=str(cnef_src), check=True, capture_output=True)
-            (starfish_tp / "bin").mkdir(exist_ok=True)
-            if (cnef_src / "cnef").is_file():
-                shutil.move(str(cnef_src / "cnef"), str(cnef_bin))
-                if reporter:
-                    reporter.initialization("Successfully compiled CNEFinder (cnef)")
-        except (subprocess.CalledProcessError, OSError, shutil.Error) as exc:
-            logger.debug("CNEFinder compilation skipped or failed: %s", exc)
-
     return target_dir
 
 
 def prepare_starfish(reporter: PipelineReporter | None = None) -> None:
-    """Verify that Starfish is configured and ready for offline execution."""
+    """Verify that starfish is configured and ready for offline execution."""
     verify_starfish_dependencies()
     if reporter:
         reporter.initialization(
-            "Starfish pre-flight verification: verified ready (offline mode)."
+            "starfish pre-flight verification: verified ready (offline mode, single-genome "
+            "Gene Finder chain; no element boundaries)."
         )
 
 
 # ==============================================================================
-# Pipeline Execution Entry Point (disabled until the upstream CLI is wrapped)
+# Inputs (FunSuite-side formatting only; the Manual's "Formatting requirements")
 # ==============================================================================
+
+
+def starfish_genome_id(sample_name: str) -> str:
+    """genomeID: the sample name with every non-alphanumeric character removed.
+
+    ``GCF_000002655.1`` → ``GCF0000026551``; it never contains the separator.
+    """
+    genome_id = re.sub(r"[^A-Za-z0-9]", "", sample_name)
+    if not genome_id:
+        raise StarfishPreconditionError(
+            f"Sample name {sample_name!r} has no alphanumeric character, so no starfish "
+            "genomeID can be derived from it; rename the genome folder."
+        )
+    return genome_id
+
+
+def starfish_feature_id(genome_id: str, name: str) -> str:
+    """``<genomeID>_<name>`` with the separator, ``:``, ``;``, ``|`` and whitespace removed.
+
+    This is the renaming ``starfish format`` applies (Manual § format; ``Format_name`` in
+    ``lib/Fishtank/Utils.pm``), so every header and gene name splits into exactly two
+    fields on the separator, which the format checks and the ID lift-over expect.
+    """
+    feature = _FEATURE_ID_DROP.sub("", name)
+    if not feature:
+        raise StarfishPreconditionError(
+            f"Identifier {name!r} is empty once the characters starfish reserves are removed."
+        )
+    return f"{genome_id}{STARFISH_SEPARATOR}{feature}"
+
+
+@dataclass(frozen=True)
+class StarfishGenome:
+    """The single assembly of a sample and the file holding its gene models, if any."""
+
+    genbank: Path | None = None
+    fasta: Path | None = None
+    gff: Path | None = None
+    ignored: tuple[Path, ...] = ()
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "genbank": str(self.genbank) if self.genbank else None,
+            "fasta": str(self.fasta) if self.fasta else None,
+            "gff": str(self.gff) if self.gff else None,
+            "ignored": [str(p) for p in self.ignored],
+        }
+
+
+def select_starfish_genome(input_path: str | Path) -> StarfishGenome:
+    """Pick the one genome of a folder: a GenBank file, or a FASTA with an optional GFF3.
+
+    A GenBank file is authoritative and FASTA/GFF3 files next to it are ignored (and
+    reported), as for antiSMASH. More than one GenBank file, or without one more than one
+    FASTA or GFF3, is refused: FunSuite runs starfish on one genome.
+    """
+    path = Path(input_path).expanduser().resolve()
+    if path.is_file():
+        files = [path]
+    elif path.is_dir():
+        files = sorted(f for f in path.iterdir() if f.is_file() and not f.name.startswith("."))
+    else:
+        raise FileNotFoundError(f"starfish input not found: {path}")
+
+    def _with(extensions: tuple[str, ...]) -> list[Path]:
+        return [f for f in files if f.suffix.lower() in extensions and ".region" not in f.name]
+
+    genbank, fasta, gff = _with(GENBANK_EXTS), _with(FASTA_EXTS), _with(GFF_EXTS)
+    if len(genbank) > 1:
+        ambiguous = genbank
+    elif not genbank and (len(fasta) > 1 or len(gff) > 1):
+        ambiguous = fasta + gff
+    else:
+        ambiguous = []
+    if ambiguous:
+        raise StarfishPreconditionError(
+            f"FunSuite runs starfish on one genome, but {path} holds more than one assembly "
+            f"or annotation: {', '.join(f.name for f in ambiguous)}. Keep one genome per folder "
+            "(one GenBank file, or one FASTA with at most one GFF3)."
+        )
+    if genbank:
+        return StarfishGenome(genbank=genbank[0], ignored=tuple(fasta + gff))
+    if not fasta:
+        raise StarfishPreconditionError(
+            f"{path} holds no assembly: expected one GenBank file ({', '.join(GENBANK_EXTS)}) "
+            f"or one FASTA file ({', '.join(FASTA_EXTS)}) with an optional GFF3 "
+            f"({', '.join(GFF_EXTS)})."
+        )
+    return StarfishGenome(fasta=fasta[0], gff=gff[0] if gff else None)
+
+
+@dataclass
+class StarfishInputs:
+    """The files written under ``input/`` in the layout the starfish Manual requires."""
+
+    genome_id: str
+    assembly: Path
+    ome2assembly: Path
+    contig_map: Path
+    gene_map: Path
+    gff: Path | None = None
+    ome2gff: Path | None = None
+    contigs: int = 0
+    genes: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def has_gene_models(self) -> bool:
+        return self.gff is not None
+
+
+class _IdMap:
+    """Original ID → starfish ID, refusing duplicates and collisions after renaming."""
+
+    def __init__(self, genome_id: str, kind: str) -> None:
+        self.genome_id = genome_id
+        self.kind = kind
+        self.forward: dict[str, str] = {}
+        self._reverse: dict[str, str] = {}
+
+    def add(self, original: str) -> str:
+        if original in self.forward:
+            raise StarfishPreconditionError(f"{self.kind} ID {original!r} occurs twice in the input.")
+        new = starfish_feature_id(self.genome_id, original)
+        clash = self._reverse.get(new)
+        if clash is not None:
+            raise StarfishPreconditionError(
+                f"{self.kind} IDs {clash!r} and {original!r} both become {new!r} once the "
+                "characters starfish reserves are removed; rename one of them."
+            )
+        self.forward[original] = new
+        self._reverse[new] = original
+        return new
+
+
+def _write_renamed_fasta(source: Path, target: Path, contigs: _IdMap) -> None:
+    """Copy an assembly FASTA, renaming each header to ``<genomeID>_<contig>``."""
+    with open(source, encoding="utf-8", errors="replace") as src, open(
+        target, "w", encoding="utf-8"
+    ) as dst:
+        for line in src:
+            if line.startswith(">"):
+                fields = line[1:].split(maxsplit=1)
+                if not fields:
+                    raise StarfishPreconditionError(f"{source} has a FASTA header without an ID.")
+                dst.write(f">{contigs.add(fields[0])}\n")
+            elif line.strip():
+                dst.write(line.strip() + "\n")
+    if not contigs.forward:
+        raise StarfishPreconditionError(f"{source} holds no FASTA record.")
+
+
+def _write_records_fasta(records: Sequence[Any], source: Path, target: Path, contigs: _IdMap) -> None:
+    """Write the sequences of GenBank / FASTA+GFF3 records as ``<genomeID>_<contig>``."""
+    with open(target, "w", encoding="utf-8") as dst:
+        for rec in records:
+            seq = rec.seq
+            if seq is None or len(seq) == 0 or getattr(seq, "defined", True) is False:
+                raise StarfishPreconditionError(
+                    f"Record {rec.id} of {source} has no sequence (e.g. a GenBank record without "
+                    "ORIGIN); starfish annotate needs the assembly."
+                )
+            dst.write(f">{contigs.add(rec.id)}\n")
+            text = str(seq)
+            dst.writelines(text[i : i + 80] + "\n" for i in range(0, len(text), 80))
+    if not contigs.forward:
+        raise StarfishPreconditionError(f"{source} holds no sequence record.")
+
+
+def _gene_id(qualifiers: dict[str, Any]) -> str | None:
+    for key in _GENE_ID_QUALIFIERS:
+        values = qualifiers.get(key)
+        if isinstance(values, (list, tuple)):
+            values = values[0] if values else None
+        if values is not None and str(values).strip():
+            return str(values).strip()
+    return None
+
+
+def _gene_models(records: Sequence[Any], notes: list[str]) -> list[tuple[str, str, int, int, str]]:
+    """One model per gene ID: its contig and the outer CDS span (1-based inclusive)."""
+    spans: dict[str, list[Any]] = {}
+    contig_order = {rec.id: i for i, rec in enumerate(records)}
+    unnamed = elsewhere = 0
+    for rec in records:
+        for feat in rec.features:
+            if feat.type != "CDS":
+                continue
+            gene_id = _gene_id(feat.qualifiers)
+            if gene_id is None:
+                unnamed += 1
+                continue
+            start, end = int(feat.location.start) + 1, int(feat.location.end)
+            strand = {1: "+", -1: "-"}.get(feat.location.strand, ".")
+            span = spans.get(gene_id)
+            if span is None:
+                spans[gene_id] = [rec.id, start, end, strand]
+            elif span[0] != rec.id:
+                elsewhere += 1
+            else:
+                span[1], span[2] = min(span[1], start), max(span[2], end)
+    if unnamed:
+        notes.append(f"{unnamed} CDS feature(s) without an identifier were left out of the GFF3")
+    if elsewhere:
+        notes.append(
+            f"{elsewhere} CDS feature(s) reuse a gene ID already seen on another contig; the "
+            "first contig was kept"
+        )
+    rows = [(gene_id, *span) for gene_id, span in spans.items()]
+    rows.sort(key=lambda r: (contig_order[r[1]], r[2], r[3], r[0]))
+    return rows
+
+
+def _write_table(path: Path, header: Sequence[str] | None, rows: Iterable[Sequence[Any]]) -> None:
+    with open(path, "w", encoding="utf-8") as handle:
+        if header:
+            handle.write("\t".join(header) + "\n")
+        handle.writelines("\t".join(str(v) for v in row) + "\n" for row in rows)
+
+
+def build_starfish_inputs(genome: StarfishGenome, input_dir: Path, genome_id: str) -> StarfishInputs:
+    """Write the assembly, the gene-model GFF3, the control files and the ID maps.
+
+    ``<genomeID>.fasta`` has headers ``<genomeID>_<contig>``; ``<genomeID>.gff3`` has one
+    ``mRNA`` line per gene model named ``Name=<genomeID>_<locus_tag>`` (``annotate``,
+    ``consolidate`` and ``sketch`` read ``mRNA`` by default); ``ome2assembly.txt`` and
+    ``ome2gff.txt`` are the two-column control files; ``contig_map.tsv`` and ``gene_map.tsv``
+    map the starfish IDs back to the input's. Gene models are read through
+    ``consolidation/genome_io.py``. A genome without any gene model gets no GFF3.
+    """
+    input_dir.mkdir(parents=True, exist_ok=True)
+    assembly = input_dir / f"{genome_id}.fasta"
+    contigs = _IdMap(genome_id, "Contig")
+    notes: list[str] = []
+
+    if genome.genbank is None and genome.gff is None:
+        assert genome.fasta is not None
+        _write_renamed_fasta(genome.fasta, assembly, contigs)
+        models: list[tuple[str, str, int, int, str]] = []
+        notes.append(f"assembly: {genome.fasta.name}; no gene-model file")
+    else:
+        sources = GenomeSources(
+            sample_name=genome_id,
+            gbk_path=genome.genbank,
+            fasta_path=genome.fasta,
+            gff_path=genome.gff,
+        )
+        by_id, _, _ = load_or_synthesize_genome_records(sources)
+        records = list({id(rec): rec for rec in by_id.values()}.values())
+        source = genome.genbank or genome.fasta
+        assert source is not None
+        _write_records_fasta(records, source, assembly, contigs)
+        models = _gene_models(records, notes)
+        origin = genome.genbank.name if genome.genbank else f"{genome.fasta.name} + {genome.gff.name}"
+        notes.append(f"assembly and gene models: {origin}")
+    if genome.ignored:
+        notes.append(
+            "ignored next to the GenBank file: " + ", ".join(p.name for p in genome.ignored)
+        )
+
+    genes = _IdMap(genome_id, "Gene")
+    gene_rows = [
+        (genes.add(gene_id), gene_id, contig, start, end, strand)
+        for gene_id, contig, start, end, strand in models
+    ]
+
+    contig_map = input_dir / "contig_map.tsv"
+    gene_map = input_dir / "gene_map.tsv"
+    ome2assembly = input_dir / "ome2assembly.txt"
+    _write_table(
+        contig_map, ("starfish_contig", "contig"), ((new, old) for old, new in contigs.forward.items())
+    )
+    _write_table(
+        gene_map, ("starfish_gene", "gene_id", "contig", "start", "end", "strand"), gene_rows
+    )
+    _write_table(ome2assembly, None, [(genome_id, assembly.resolve())])
+
+    inputs = StarfishInputs(
+        genome_id=genome_id,
+        assembly=assembly,
+        ome2assembly=ome2assembly,
+        contig_map=contig_map,
+        gene_map=gene_map,
+        contigs=len(contigs.forward),
+        genes=len(gene_rows),
+        notes=notes,
+    )
+    if not gene_rows:
+        notes.append("no gene models: annotate runs without -g and consolidate is skipped")
+        return inputs
+
+    gff = input_dir / f"{genome_id}.gff3"
+    with open(gff, "w", encoding="utf-8") as handle:
+        handle.write("##gff-version 3\n")
+        for new_id, _, contig, start, end, strand in gene_rows:
+            handle.write(
+                f"{contigs.forward[contig]}\tinput-annotation\tmRNA\t{start}\t{end}\t.\t{strand}\t."
+                f"\tID={new_id};Name={new_id}\n"
+            )
+    inputs.gff = gff
+    inputs.ome2gff = input_dir / "ome2gff.txt"
+    _write_table(inputs.ome2gff, None, [(genome_id, gff.resolve())])
+    return inputs
+
+
+# ==============================================================================
+# Command chain
+# ==============================================================================
+
+
+def validate_sketch_merge_bp(value: Any) -> int:
+    """``sketch -m``: a non-negative integer number of bp (``main/sketch:393``)."""
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ValueError(f"starfish sketch_merge_bp must be an integer >= 0, got {value!r}")
+    try:
+        merge = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"starfish sketch_merge_bp must be an integer >= 0, got {value!r}") from exc
+    if merge < 0:
+        raise ValueError(f"starfish sketch_merge_bp must be an integer >= 0, got {value!r}")
+    return merge
+
+
+def _require_shell_safe(path: Path, what: str) -> None:
+    if not _SHELL_SAFE_PATH.match(str(path)):
+        raise StarfishPreconditionError(
+            f"The {what} {path} contains whitespace or a shell metacharacter. bin/starfish "
+            "re-joins its arguments with spaces into a shell command, and annotate passes the "
+            "assembly path to metaeuk the same way, so the path would be split or expanded. "
+            "Use a path made of letters, digits and ._/+@=,- only."
+        )
+
+
+def _assert_in_scope(cmd: Sequence[str]) -> None:
+    """Refuse any command outside the single-genome chain (scope guard, decision 7)."""
+    program = Path(str(cmd[0])).name
+    if program == "starfish" and len(cmd) > 1 and cmd[1] in STARFISH_CHAIN_COMMANDS:
+        return
+    if program == "hmmsearch":
+        return
+    raise ValueError(
+        f"refusing to run {' '.join(str(c) for c in cmd)!r}: outside the single-genome starfish "
+        f"scope (only starfish {'/'.join(STARFISH_CHAIN_COMMANDS)} and the family hmmsearch run)"
+    )
+
+
+def _log_tail(path: Path, lines: int = 15) -> str:
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    return "\n".join(content[-lines:])
+
+
+def _run_step(
+    step: str,
+    cmd: list[str],
+    cwd: Path,
+    log: Path,
+    runs: list[dict[str, Any]],
+    expect: Sequence[str] = (),
+) -> None:
+    """Run one chain command with ``check=True``, output appended to ``log``.
+
+    A starfish step must also print its closing ``done`` line and every ``expect`` file
+    (relative to ``cwd``) must exist: ``bin/starfish`` exits 0 even when the step died.
+    """
+    _assert_in_scope(cmd)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    offset = log.stat().st_size if log.is_file() else 0
+    started = datetime.now(UTC).isoformat()
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write(f"$ {' '.join(cmd)}\n")
+        handle.flush()
+        try:
+            subprocess.run(cmd, cwd=cwd, stdout=handle, stderr=subprocess.STDOUT, check=True)
+        except subprocess.CalledProcessError as exc:
+            handle.flush()
+            raise StarfishCommandError(exc.returncode, cmd, log) from exc
+    runs.append(
+        {
+            "step": step,
+            "argv": list(cmd),
+            "returncode": 0,
+            "started": started,
+            "finished": datetime.now(UTC).isoformat(),
+        }
+    )
+    problems: list[str] = []
+    if cmd[0] == "starfish":
+        with open(log, "rb") as handle:
+            handle.seek(offset)
+            output = handle.read().decode("utf-8", errors="replace")
+        if not _STARFISH_DONE.search(output):
+            problems.append("it never printed its closing '[<date>] done' line")
+    missing = [name for name in expect if not (cwd / name).is_file()]
+    if missing:
+        problems.append(f"it did not write {', '.join(missing)}")
+    if problems:
+        raise RuntimeError(
+            f"starfish {step} failed although it exited 0 (bin/starfish does not pass on the "
+            f"status of its subcommands): {'; '.join(problems)}.\n"
+            f"Command: {' '.join(cmd)}\nLog: {log}\n{_log_tail(log)}"
+        )
+
+
+def _annotate_output_set(gene_finder: Path, prefix: str) -> str:
+    """``filt_intersect`` when that trio exists, else ``filt``; neither is a failure."""
+    for suffix in ("filt_intersect", "filt"):
+        if all((gene_finder / f"{prefix}.{suffix}.{ext}").is_file() for ext in ("gff", "fas", "ids")):
+            return suffix
+    raise RuntimeError(
+        f"starfish annotate wrote neither {prefix}.filt_intersect.{{gff,fas,ids}} nor "
+        f"{prefix}.filt.{{gff,fas,ids}} in {gene_finder}; see the log for the metaeuk, hmmsearch "
+        "or bedtools step that failed."
+    )
+
+
+def _count_ids(path: Path) -> int:
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return sum(1 for line in handle if line.strip() and not line.startswith("#"))
+
+
+def _probe(cmd: Sequence[str], pattern: str | None = None) -> str | None:
+    """Informational version probe: never fails the run."""
+    try:
+        proc = subprocess.run(
+            list(cmd), capture_output=True, text=True, check=False, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    if pattern:
+        match = re.search(pattern, text)
+        return match.group(1) if match else None
+    return next((line.strip() for line in text.splitlines() if line.strip()), None)
+
+
+def starfish_tool_versions() -> dict[str, Any]:
+    """Versions of the programs the chain runs (UNVERIFIED sources until a Linux run).
+
+    ``starfish_package`` is read from ``conda-meta/starfish-*.json`` of the environment that
+    holds ``starfish``; ``starfish`` is what ``starfish version`` prints (``bin/starfish:69``).
+    """
+    executables = {binary: shutil.which(binary) for binary in REQUIRED_STARFISH_BINARIES}
+    package_version = None
+    if executables["starfish"]:
+        conda_meta = Path(executables["starfish"]).parent.parent / "conda-meta"
+        for meta in sorted(conda_meta.glob("starfish-*.json")):
+            try:
+                data = json.loads(meta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if data.get("name") == "starfish":
+                package_version = data.get("version")
+                break
+    return {
+        "starfish_package": package_version,
+        "starfish": _probe(["starfish", "version"], r"starfish version (\S+)"),
+        "metaeuk": _probe(["metaeuk", "version"]),
+        "hmmer": _probe(["hmmsearch", "-h"], r"#\s*HMMER\s+(\S+)"),
+        "bedtools": _probe(["bedtools", "--version"], r"bedtools v?(\S+)"),
+        "executables": executables,
+    }
+
+
+def load_starfish_manifest(result_dir: str | Path) -> dict[str, Any] | None:
+    """The run manifest of a completed single-genome run, or ``None``."""
+    path = Path(result_dir) / STARFISH_MANIFEST
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("scope") != STARFISH_SCOPE:
+        return None
+    return data
+
+
+def is_starfish_run_complete(result_dir: str | Path, parameters: dict[str, Any] | None = None) -> bool:
+    """True only when the run manifest exists (and records ``parameters``, when given)."""
+    manifest = load_starfish_manifest(result_dir)
+    if manifest is None:
+        return False
+    return parameters is None or manifest.get("parameters") == parameters
+
+
+def _clear_previous_run(out_dir: Path) -> None:
+    """Remove what an earlier run left: ``annotate`` skips steps whose outputs exist."""
+    (out_dir / STARFISH_MANIFEST).unlink(missing_ok=True)
+    (out_dir / STARFISH_LOG).unlink(missing_ok=True)
+    for name in (STARFISH_INPUT_DIR, STARFISH_GENE_FINDER_DIR):
+        shutil.rmtree(out_dir / name, ignore_errors=True)
+    for stale in out_dir.glob("*.consolidated.gff"):
+        stale.unlink()
 
 
 def run_starfish(
@@ -301,21 +863,176 @@ def run_starfish(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
-    **kwargs: Any,
+    *,
+    threads: int = 4,
+    sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
+    sample_name: str | None = None,
 ) -> Path:
-    """Run the pre-flight, then fail: the upstream starfish CLI is not wrapped yet (T30).
+    """Run ``annotate → consolidate → sketch`` and the family ``hmmsearch`` on one genome.
 
-    No output directory is created and no file is written. The legacy keyword arguments
-    of the deleted reimplementation (``evalue``, ``cargo_window`` / ``window_size``,
-    ``min_dr``, ``max_dr``) are accepted and ignored so that ``funsuite starfish``,
-    ``funsuite mine`` and the Snakemake adapter keep parsing until T30 replaces them with
-    the real starfish options.
+    Output layout (``<output_dir>/<sample>/starfish/``): ``input/`` (the formatted assembly,
+    GFF3, control files and ID maps), ``geneFinder/`` (``annotate``, ``sketch`` and
+    ``hmmsearch`` outputs), ``<genomeID>_tyr.<set>.consolidated.gff`` and
+    :data:`STARFISH_MANIFEST`. Command output is appended to ``log_file`` (the reporter's
+    tool log) or to ``starfish.log`` in the output directory. A directory is reused only when
+    its manifest records the same ``sketch_merge_bp``.
     """
     verify_starfish_dependencies()
-    raise RuntimeError(
-        f"{STARFISH_NOT_WRAPPED_MESSAGE} Input {Path(input_path)} was not processed; "
-        f"no output was written under {Path(output_dir)}."
+    merge = validate_sketch_merge_bp(sketch_merge_bp)
+    threads = max(1, int(threads))
+    genome_path = Path(input_path).expanduser().resolve()
+    genome = select_starfish_genome(genome_path)
+
+    out_dir = resolve_tool_output_dir(genome_path, output_dir, "starfish", sample_name=sample_name)
+    sample = out_dir.parent.name
+    genome_id = starfish_genome_id(sample)
+    db_dir = get_starfish_db_dir()
+    _require_shell_safe(out_dir, "starfish output directory")
+    _require_shell_safe(db_dir, "starfish database directory")
+    parameters = {"sketch_merge_bp": merge}
+    display_name = f"starfish ({sample})"
+
+    own_tool_lifecycle = False
+    if log_file is None and reporter is not None:
+        log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
+        own_tool_lifecycle = True
+
+    def _progress(message: str) -> None:
+        if reporter:
+            reporter.progress(message, log_file=log_file)
+        else:
+            logger.info(message)
+
+    if is_starfish_run_complete(out_dir, parameters):
+        _progress(f"Reused completed starfish output: {out_dir}")
+        if reporter and own_tool_lifecycle:
+            reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+        return out_dir
+
+    _clear_previous_run(out_dir)
+    command_log = log_file if log_file is not None else out_dir / STARFISH_LOG
+    inputs = build_starfish_inputs(genome, out_dir / STARFISH_INPUT_DIR, genome_id)
+    _progress(
+        f"starfish input: genomeID {genome_id}, {inputs.contigs} contig(s), {inputs.genes} gene "
+        f"model(s) (log: {command_log})"
     )
+    versions = starfish_tool_versions()
+
+    gene_finder = out_dir / STARFISH_GENE_FINDER_DIR
+    gene_finder.mkdir(parents=True, exist_ok=True)  # annotate/sketch -o must exist
+    ome = genome_id
+    prefix = f"{ome}_{STARFISH_GENE_TAG}"
+    yr_hmm = str(db_dir / STARFISH_YR_HMM)
+    runs: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+
+    annotate = ["starfish", "annotate", "-T", str(threads), "-x", prefix]
+    annotate += ["-a", f"{STARFISH_INPUT_DIR}/ome2assembly.txt"]
+    if inputs.has_gene_models:
+        annotate += ["-g", f"{STARFISH_INPUT_DIR}/ome2gff.txt"]
+    annotate += ["-p", yr_hmm, "-P", str(db_dir / STARFISH_YR_REFS)]
+    annotate += ["-i", STARFISH_GENE_TAG, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
+    _progress("starfish annotate (metaeuk → hmmsearch → bedtools)")
+    _run_step("annotate", annotate, out_dir, command_log, runs)
+    gene_set = _annotate_output_set(gene_finder, prefix)
+    gene_set_prefix = f"{STARFISH_GENE_FINDER_DIR}/{prefix}.{gene_set}"
+
+    if inputs.has_gene_models:
+        consolidated = f"{prefix}.{gene_set}.consolidated.gff"
+        _progress("starfish consolidate")
+        consolidate = ["starfish", "consolidate", "-o", "./"]
+        consolidate += ["-g", f"{STARFISH_INPUT_DIR}/{ome}.gff3", "-G", f"{gene_set_prefix}.gff"]
+        _run_step("consolidate", consolidate, out_dir, command_log, runs, expect=(consolidated,))
+        sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2consolidatedGFF.txt"
+        _write_table(sketch_gff_table, None, [(ome, (out_dir / consolidated).resolve())])
+    else:
+        consolidated = None
+        skipped.append({"step": "consolidate", "reason": "the genome has no gene models"})
+        sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2filtGFF.txt"
+        _write_table(sketch_gff_table, None, [(ome, (out_dir / f"{gene_set_prefix}.gff").resolve())])
+
+    captains = _count_ids(out_dir / f"{gene_set_prefix}.ids")
+    bed = mat = tblout = None
+    if captains == 0:
+        reason = "0 candidate captains: annotate confirmed no YR gene"
+        skipped += [{"step": "sketch", "reason": reason}, {"step": "hmmsearch", "reason": reason}]
+        _progress("0 candidate captains; sketch and the family hmmsearch are skipped")
+    else:
+        bed = f"{STARFISH_GENE_FINDER_DIR}/{ome}.bed"
+        mat = f"{STARFISH_GENE_FINDER_DIR}/{ome}.mat"
+        sketch = ["starfish", "sketch", "-m", str(merge), "-q", f"{gene_set_prefix}.ids"]
+        sketch += ["-g", f"{STARFISH_INPUT_DIR}/{sketch_gff_table.name}"]
+        sketch += ["-i", STARFISH_NEIGHBOURHOOD_TAG, "-x", ome, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
+        _progress(f"starfish sketch on {captains} candidate captain(s) (-m {merge})")
+        try:
+            _run_step("sketch", sketch, out_dir, command_log, runs, expect=(bed, mat))
+        except (RuntimeError, subprocess.CalledProcessError) as exc:
+            if inputs.has_gene_models:
+                raise
+            raise StarfishPreconditionError(
+                "starfish sketch did not accept the GFF that annotate wrote for this genome, "
+                "which has no gene models (whether it does is unverified upstream behaviour). "
+                "Provide an annotated genome: a GenBank file with CDS features, or a FASTA with "
+                f"a GFF3 of its gene models.\n{exc}"
+            ) from exc
+
+        tblout = f"{STARFISH_GENE_FINDER_DIR}/{prefix}_vs_YRsuperfams.out"
+        family = ["hmmsearch", *STARFISH_FAMILY_HMMSEARCH_OPTIONS, "--cpu", str(threads)]
+        family += ["--tblout", tblout, yr_hmm, f"{gene_set_prefix}.fas"]
+        _progress("hmmsearch of the candidate captains against the YR family profiles")
+        _run_step("hmmsearch", family, out_dir, command_log, runs, expect=(tblout,))
+
+    version = versions.get("starfish_package") or versions.get("starfish") or "unknown"
+    manifest = {
+        "tool": "starfish",
+        "method": upstream_method("starfish", str(version)),
+        "citation": STARFISH_CITATION,
+        "scope": STARFISH_SCOPE,
+        "element_finder": STARFISH_ELEMENT_FINDER_NOTE,
+        "sample": sample,
+        "genome_id": ome,
+        "separator": STARFISH_SEPARATOR,
+        "input": genome.describe(),
+        "annotation": {
+            "gene_models": inputs.has_gene_models,
+            "contigs": inputs.contigs,
+            "genes": inputs.genes,
+            "notes": inputs.notes,
+        },
+        "files": {
+            "assembly": f"{STARFISH_INPUT_DIR}/{inputs.assembly.name}",
+            "gff": f"{STARFISH_INPUT_DIR}/{inputs.gff.name}" if inputs.gff else None,
+            "ome2assembly": f"{STARFISH_INPUT_DIR}/{inputs.ome2assembly.name}",
+            "ome2gff": f"{STARFISH_INPUT_DIR}/{inputs.ome2gff.name}" if inputs.ome2gff else None,
+            "sketch_gff_table": f"{STARFISH_INPUT_DIR}/{sketch_gff_table.name}",
+            "contig_map": f"{STARFISH_INPUT_DIR}/{inputs.contig_map.name}",
+            "gene_map": f"{STARFISH_INPUT_DIR}/{inputs.gene_map.name}",
+        },
+        "parameters": parameters,
+        "threads": threads,
+        "db_dir": str(db_dir),
+        "tool_version": versions,
+        "commands": runs,
+        "skipped": skipped,
+        "outputs": {
+            "annotate_set": gene_set,
+            "gff": f"{gene_set_prefix}.gff",
+            "fas": f"{gene_set_prefix}.fas",
+            "ids": f"{gene_set_prefix}.ids",
+            "consolidated_gff": consolidated,
+            "sketch_bed": bed,
+            "sketch_mat": mat,
+            "family_tblout": tblout,
+        },
+        "candidate_captains": captains,
+        "log": str(command_log),
+    }
+    (out_dir / STARFISH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    _progress(f"{captains} candidate captain(s); manifest {out_dir / STARFISH_MANIFEST}")
+
+    if reporter and own_tool_lifecycle:
+        reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
+    return out_dir
 
 
 # ==============================================================================
@@ -323,20 +1040,40 @@ def run_starfish(
 # ==============================================================================
 
 
-class StarfishTool(BaseTool):
-    """Giant fungal mobile element (Starship) mining with the upstream starfish toolkit.
+def starfish_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The ``run_starfish`` options among the tool-agnostic kwargs of ``discover_bgcs``.
 
-    Disabled: ``run`` raises after the pre-flight because the real CLI is not yet wrapped
-    (``docs/remediation/tasks/T30``). ``is_complete`` is always ``False`` so that output
-    directories left behind by the deleted reimplementation are never reused.
+    Other tools' options are ignored; an unknown ``starfish_*`` option (for instance the
+    removed ``starfish_evalue`` / ``starfish_window_size`` / ``starfish_min_dr`` /
+    ``starfish_max_dr``) raises instead of being dropped silently.
     """
+    unknown = sorted(k for k in kwargs if k.startswith("starfish_") and k != "starfish_sketch_merge_bp")
+    if unknown:
+        raise TypeError(
+            f"unknown starfish option(s) {', '.join(unknown)}: the single-genome wrapper accepts "
+            "only starfish_sketch_merge_bp (and the thread count)"
+        )
+    options: dict[str, Any] = {}
+    if kwargs.get("starfish_sketch_merge_bp") is not None:
+        options["sketch_merge_bp"] = kwargs["starfish_sketch_merge_bp"]
+    threads = kwargs.get("threads", kwargs.get("cpus"))
+    if threads is not None:
+        options["threads"] = threads
+    if kwargs.get("sample_name"):
+        options["sample_name"] = kwargs["sample_name"]
+    return options
+
+
+class StarfishTool(BaseTool):
+    """Candidate Starship captains in one genome with the upstream starfish Gene Finder chain."""
 
     name = "starfish"
     step = 1
     step_name = "BGC Identification"
     description = (
-        "Giant fungal mobile element (Starship) mining with the upstream starfish toolkit "
-        "— disabled: the real CLI is not yet wrapped (docs/remediation/tasks/T30)"
+        "Candidate Starship captains (YR genes), their family and sketch neighbourhoods in one "
+        "genome with the upstream starfish Gene Finder chain (annotate → consolidate → sketch "
+        "+ family hmmsearch); no element boundaries"
     )
 
     def check_dependencies(self) -> bool:
@@ -363,13 +1100,13 @@ class StarfishTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **starfish_options_from_kwargs(kwargs),
         )
 
     def is_complete(self, result_dir: str | Path) -> bool:
-        # Never reuse: any existing results/<sample>/starfish/ directory was written by the
-        # deleted heuristic engine, not by starfish.
-        return False
+        # Only a run manifest counts: files left by the removed heuristic engine
+        # (starfish_elements.tsv, starfish_summary.json) never do.
+        return is_starfish_run_complete(result_dir)
 
 
 registry.register(StarfishTool())

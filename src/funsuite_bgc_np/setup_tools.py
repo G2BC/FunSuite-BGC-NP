@@ -53,7 +53,13 @@ from .mining import (
     setup_antismash,
 )
 from .reporting import PipelineReporter
-from .starfish import bootstrap_starfish, check_starfish_assets, starfish_assets_dir
+from .starfish import (
+    REQUIRED_STARFISH_ASSETS,
+    REQUIRED_STARFISH_BINARIES,
+    bootstrap_starfish,
+    check_starfish_assets,
+    get_starfish_db_dir,
+)
 from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
 # ---------------------------------------------------------------------------
@@ -65,7 +71,9 @@ from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 #: and a missing one sets ``ready=False``.
 REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
-    "starfish": ("starfish", "cnef"),
+    # What `starfish annotate` checks for (main/annotate:85) plus the dispatcher. `cnef`
+    # (only `flank`) and `blastn` (only `insert`/`extend`) are out of the single-genome scope.
+    "starfish": REQUIRED_STARFISH_BINARIES,
     "cassis": ("perl", "meme", "fimo"),
     "smips": ("perl", "interproscan.sh", "java"),
     "mibig_blast": ("diamond",),
@@ -73,15 +81,19 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
 
 #: Binaries recorded for information only; their absence never changes readiness.
 OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
-    "starfish": ("metaeuk", "blastn", "bedtools"),
     "icsbgc": ("hmmpress",),
     "mibig_blast": ("blastp",),
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
     "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
-    "starfish": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
-    "cnef": "the starfish toolkit (https://github.com/egluckthaler/starfish)",
+    "starfish": (
+        "the starfish conda package egluckthaler::starfish 1.1.0 (linux-64 only; its env's bin/ on "
+        "PATH) or the image of workflow/containers/starfish.def"
+    ),
+    "metaeuk": "metaeuk from the egluckthaler::starfish 1.1.0 package (pins metaeuk=6.a5d39d9)",
+    "hmmsearch": "HMMER from the egluckthaler::starfish 1.1.0 package (pins hmmer=3.3.2)",
+    "bedtools": "bedtools from the egluckthaler::starfish 1.1.0 package (pins bedtools=2.30.0)",
     "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
@@ -592,25 +604,19 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 status["errors"].extend(problems)
 
     elif name == "starfish":
-        starfish_modules = {
-            "pyhmmer": "pyhmmer",
-            "Bio": "biopython",
-            "pandas": "pandas",
-            "numpy": "numpy",
-        }
-        _check_packages(status, starfish_modules)
+        # biopython reads the gene models through consolidation/genome_io.py.
+        _check_packages(status, {"Bio": "biopython"})
 
-        assets = starfish_assets_dir()
         assets_ready = check_starfish_assets()
         status["assets"]["models_and_databases"] = assets_ready
         if not assets_ready:
             status["ready"] = False
             status["errors"].append(
-                f"Starfish assets (YRsuperfams.p1-512.hmm and accessory HMMs) missing in {assets} or package data. "
-                "Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
+                f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) missing in "
+                f"{get_starfish_db_dir()}. Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
             )
 
-        # The upstream starfish toolkit (starfish + cnef) is the tool: required.
+        # The single-genome chain (annotate -> consolidate -> sketch + family hmmsearch).
         _check_binaries(status, "starfish")
 
     elif name == "bigscape":
