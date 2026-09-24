@@ -54,9 +54,14 @@ from .reporting import PipelineReporter
 from .starfish import (
     REQUIRED_STARFISH_ASSETS,
     REQUIRED_STARFISH_BINARIES,
+    STARFISH_ENV_VAR,
+    STARFISH_TOOLKIT_ENV_FILE,
+    STARFISH_TOOLKIT_ENV_NAME,
     bootstrap_starfish,
     check_starfish_assets,
+    find_starfish_binaries,
     get_starfish_db_dir,
+    starfish_binaries_problem,
 )
 from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
@@ -69,9 +74,6 @@ from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 #: and a missing one sets ``ready=False``.
 REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
-    # What `starfish annotate` checks for (main/annotate:85) plus the dispatcher. `cnef`
-    # (only `flank`) and `blastn` (only `insert`/`extend`) are out of the single-genome scope.
-    "starfish": REQUIRED_STARFISH_BINARIES,
     "cassis": ("perl", "meme", "fimo"),
     "smips": ("perl", "nextflow"),
     "mibig_blast": ("diamond",),
@@ -85,13 +87,6 @@ OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
     "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
-    "starfish": (
-        "the starfish conda package egluckthaler::starfish 1.1.0 (linux-64 only; its env's bin/ on "
-        "PATH) or the image of workflow/containers/starfish.def"
-    ),
-    "metaeuk": "metaeuk from the egluckthaler::starfish 1.1.0 package (pins metaeuk=6.a5d39d9)",
-    "hmmsearch": "HMMER from the egluckthaler::starfish 1.1.0 package (pins hmmer=3.3.2)",
-    "bedtools": "bedtools from the egluckthaler::starfish 1.1.0 package (pins bedtools=2.30.0)",
     "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
@@ -122,12 +117,19 @@ DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
     "raichu": ("workflow/envs/raichu.yaml", "funsuite-raichu"),
 }
 
-#: Helper environments (T32 MEME, T37 MASPR): a tool's runtime that lives in a conda env
-#: *without* the funsuite package, reached through an environment variable that names it.
-#: ``funsuite setup`` configures the tool's assets from any environment and defers the
-#: runtime check to that env, exactly as for ``DEDICATED_ENV_TOOLS``.
+#: Helper environments (T32 MEME, T37 MASPR, T79 starfish): a tool's runtime that lives in a
+#: conda env *without* the funsuite package, reached through an environment variable that
+#: names it. ``funsuite setup`` configures the tool's assets from any environment and defers
+#: the runtime check to that env, exactly as for ``DEDICATED_ENV_TOOLS``.
 HELPER_ENV_TOOLS: dict[str, tuple[str, str, str]] = {
     "maspr": ("workflow/envs/maspr.yaml", "funsuite-maspr", "FUNSUITE_MASPR_ENV"),
+    "starfish": (STARFISH_TOOLKIT_ENV_FILE, STARFISH_TOOLKIT_ENV_NAME, STARFISH_ENV_VAR),
+}
+
+#: Health keys a helper environment provides that are not Python packages: the binaries of
+#: the starfish toolkit. MASPR's helper env provides packages only (``PACKAGE_BINARIES``).
+HELPER_ENV_BINARIES: dict[str, frozenset[str]] = {
+    "starfish": frozenset(REQUIRED_STARFISH_BINARIES),
 }
 
 #: Rule environments (T34) that carry the funsuite package plus a non-Python runtime: the
@@ -613,8 +615,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"{get_starfish_db_dir()}. Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
             )
 
-        # The single-genome chain (annotate -> consolidate -> sketch + family hmmsearch).
-        _check_binaries(status, "starfish")
+        # The single-genome chain (annotate -> consolidate -> sketch + family hmmsearch): what
+        # `starfish annotate` checks for (main/annotate:85) plus the dispatcher, all in the
+        # FUNSUITE_STARFISH_ENV toolkit when it is set, else on PATH (T79). `cnef` (only
+        # `flank`) and `blastn` (only `insert`/`extend`) are out of the single-genome scope.
+        found = find_starfish_binaries()
+        status["binaries"].update({binary: path is not None for binary, path in found.items()})
+        problem = starfish_binaries_problem(found)
+        if problem:
+            status["ready"] = False
+            status["errors"].append(problem)
 
     elif name == "bigscape":
         has_module = importlib.util.find_spec("big_scape") is not None
@@ -978,6 +988,15 @@ def _missing_health_keys(health: dict[str, Any]) -> set[str]:
     }
 
 
+def _only_helper_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
+    """True when every missing key of a ``HELPER_ENV_TOOLS`` tool is one its helper env provides."""
+    binaries = HELPER_ENV_BINARIES.get(tool)
+    if binaries is None:
+        return _only_packages_missing(health)
+    missing = _missing_health_keys(health)
+    return bool(missing) and missing <= binaries
+
+
 def _only_rule_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
     """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides or,
     on a host without a container engine for InterProScan, one only InterProScan provides."""
@@ -1078,7 +1097,7 @@ def setup_all_tools(
                     f"(mamba env create -f {env_file});"
                 )
                 print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
-            elif tool in HELPER_ENV_TOOLS and _only_packages_missing(health):
+            elif tool in HELPER_ENV_TOOLS and _only_helper_env_parts_missing(tool, health):
                 env_file, env_name, env_var = HELPER_ENV_TOOLS[tool]
                 deferred.append(tool)
                 print(

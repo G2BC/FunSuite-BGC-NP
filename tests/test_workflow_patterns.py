@@ -327,6 +327,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     # InterProScan is installed separately (linux-64 only).
     "smips.yaml": set(),
     "starfish.yaml": set(),
+    "starfish_toolkit.yaml": set(),  # helper env of the starfish toolkit (T79)
     "toucan.yaml": set(),
 }
 #: Packages that must never be base dependencies (they belong to ml / structure / web).
@@ -354,7 +355,7 @@ ROOT_ENV_EXCLUDED = {"raichu", "funbgcex", "tensorflow", "transformers", "admet-
 #: share an environment with the funsuite package).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime, whose numpy/pandas/scikit-learn pins exclude the package (T37).
-HELPER_ENVS = {"meme.yaml", "maspr.yaml"}
+HELPER_ENVS = {"meme.yaml", "maspr.yaml", "starfish_toolkit.yaml"}
 
 
 def _load_pyproject() -> dict:

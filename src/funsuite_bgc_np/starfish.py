@@ -4,7 +4,16 @@ Upstream tool: ``starfish`` (Gluck-Thaler & Vogan, *Nucleic Acids Research* 2024
 52(10):5496–5513, DOI 10.1093/nar/gkae327; https://github.com/egluckthaler/starfish;
 AGPL-3.0). The conda package ``egluckthaler::starfish`` 1.1.0 (linux-64, python 3.8) provides
 ``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools``. FunSuite never installs it into
-its own environments; ``workflow/containers/starfish.def`` builds it into an image.
+its own environments: it lives in the helper env ``workflow/envs/starfish_toolkit.yaml`` or in
+the image of ``workflow/containers/starfish.def``.
+
+Toolkit lookup (T79): ``FUNSUITE_STARFISH_ENV`` names that env's prefix or its ``bin/``. When
+it is set, the four binaries must all be there (``PATH`` is not searched, so no other
+``hmmsearch`` or ``bedtools`` can stand in for the package's pins) and every chain command
+runs with that ``bin/`` first on ``PATH``: ``annotate`` calls ``metaeuk``, ``hmmsearch`` and
+``bedtools`` by name (``main/annotate:85``) and ``bin/starfish`` is ``#!/usr/bin/env perl``.
+Unset, the binaries are looked up on ``PATH``. The variable is what lets the
+``starfish_mining`` rule reach the toolkit: its adapter rebuilds ``PATH`` from the rule env.
 
 **Verified in a linux/amd64 container** (Rosetta-emulated on the macOS/arm64 development host;
 no native Linux host yet). The command lines, file names and failure modes come from the
@@ -12,7 +21,9 @@ upstream source (clone ``37a0544``) and the step-by-step tutorial (wiki commit `
 On 2026-09-24 the chain ran with the 1.1.0 package (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools
 2.30.0) on *A. fumigatus* Af293, once with its gene models and once from the FASTA alone
 (``tests/fixtures/starfish``, T31). Every flag was accepted, ``sketch`` accepted annotate's
-``.filt.gff`` and every version probe answered. The unit tests mock ``subprocess.run``.
+``.filt.gff`` and every version probe answered. The same day the ``starfish_mining`` rule ran
+the chain through ``FUNSUITE_STARFISH_ENV`` in the same kind of container (T79; 15 candidate
+captains, as before). The unit tests mock ``subprocess.run``.
 
 Scope: one genome (board decision 7, 2026-09-24). FunSuite has no comparison genomes, and
 starfish delimits a *Starship* by finding the same site empty in another genome (``insert``
@@ -102,6 +113,10 @@ STARFISH_YR_REFS = "YRsuperfamRefs.faa"
 REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
 #: The dispatcher plus the binaries ``annotate`` checks for (``main/annotate:85``).
 REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
+#: Helper env holding the published package (T79), and the variable naming its prefix or ``bin/``.
+STARFISH_TOOLKIT_ENV_FILE = "workflow/envs/starfish_toolkit.yaml"
+STARFISH_TOOLKIT_ENV_NAME = "funsuite-starfish-toolkit"
+STARFISH_ENV_VAR = "FUNSUITE_STARFISH_ENV"
 
 #: The only starfish subcommands this wrapper runs.
 STARFISH_CHAIN_COMMANDS: tuple[str, ...] = ("annotate", "consolidate", "sketch")
@@ -163,9 +178,12 @@ __all__ = [
     "STARFISH_CHAIN_COMMANDS",
     "STARFISH_DEFAULT_SKETCH_MERGE_BP",
     "STARFISH_ELEMENT_FINDER_NOTE",
+    "STARFISH_ENV_VAR",
     "STARFISH_MANIFEST",
     "STARFISH_NEVER_RUN",
     "STARFISH_SCOPE",
+    "STARFISH_TOOLKIT_ENV_FILE",
+    "STARFISH_TOOLKIT_ENV_NAME",
     "StarfishCommandError",
     "StarfishGenome",
     "StarfishInputs",
@@ -174,6 +192,7 @@ __all__ = [
     "bootstrap_starfish",
     "build_starfish_inputs",
     "check_starfish_assets",
+    "find_starfish_binaries",
     "get_packaged_starfish_dir",
     "get_starfish_db_dir",
     "is_starfish_run_complete",
@@ -182,10 +201,12 @@ __all__ = [
     "run_starfish",
     "select_starfish_genome",
     "starfish_assets_dir",
+    "starfish_binaries_problem",
     "starfish_feature_id",
     "starfish_genome_id",
     "starfish_options_from_kwargs",
     "starfish_tool_versions",
+    "starfish_toolkit_bin",
     "validate_sketch_merge_bp",
     "verify_starfish_dependencies",
 ]
@@ -261,6 +282,59 @@ def check_starfish_assets() -> bool:
     )
 
 
+def starfish_toolkit_bin() -> Path | None:
+    """``bin/`` of the toolkit env named by ``FUNSUITE_STARFISH_ENV``, or ``None`` (PATH lookup).
+
+    The variable may name the environment prefix or its ``bin/`` directory, as
+    ``FUNSUITE_MASPR_ENV`` does.
+    """
+    raw = os.environ.get(STARFISH_ENV_VAR)
+    if not raw:
+        return None
+    base = Path(raw).expanduser().resolve()
+    return base / "bin" if (base / "bin").is_dir() else base
+
+
+def find_starfish_binaries() -> dict[str, str | None]:
+    """Resolve the chain's binaries in :func:`starfish_toolkit_bin` only when it is set, else on PATH."""
+    toolkit = starfish_toolkit_bin()
+    if toolkit is None:
+        return {binary: shutil.which(binary) for binary in REQUIRED_STARFISH_BINARIES}
+    return {binary: shutil.which(binary, path=str(toolkit)) for binary in REQUIRED_STARFISH_BINARIES}
+
+
+def starfish_binaries_problem(found: dict[str, str | None] | None = None) -> str | None:
+    """Pre-flight diagnostic for the chain's binaries (:func:`find_starfish_binaries`), or ``None``."""
+    found = find_starfish_binaries() if found is None else found
+    missing = [binary for binary, path in found.items() if path is None]
+    if not missing:
+        return None
+    toolkit = starfish_toolkit_bin()
+    if toolkit is not None:
+        return (
+            f"{STARFISH_ENV_VAR} names {toolkit}, which lacks {', '.join(missing)}. Point it at "
+            f"the prefix (or bin/) of the conda env '{STARFISH_TOOLKIT_ENV_NAME}' created from "
+            f"{STARFISH_TOOLKIT_ENV_FILE} (egluckthaler::starfish 1.1.0, linux-64 only), which "
+            "holds all four, or unset it to look them up on PATH. Nothing is installed at run time."
+        )
+    return (
+        f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
+        f"package egluckthaler::starfish 1.1.0 (linux-64 only): create {STARFISH_TOOLKIT_ENV_FILE} "
+        f"(conda env '{STARFISH_TOOLKIT_ENV_NAME}') during installation and point "
+        f"{STARFISH_ENV_VAR} at it, or put that env's bin/ on PATH, or run the image built from "
+        "workflow/containers/starfish.def. Nothing is installed at run time."
+    )
+
+
+def _chain_env(toolkit: Path | None) -> dict[str, str] | None:
+    """Environment of the chain commands: ``toolkit`` first on PATH, or ``None`` to inherit."""
+    if toolkit is None:
+        return None
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(p for p in (str(toolkit), env.get("PATH", "")) if p)
+    return env
+
+
 def verify_starfish_dependencies() -> None:
     """Pre-flight: the two YR assets and the four binaries of the chain, nothing downloaded.
 
@@ -274,15 +348,9 @@ def verify_starfish_dependencies() -> None:
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup' or 'funsuite bootstrap-starfish' during installation."
         )
-    missing = [binary for binary in REQUIRED_STARFISH_BINARIES if shutil.which(binary) is None]
-    if missing:
-        raise RuntimeError(
-            f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
-            "package egluckthaler::starfish 1.1.0 (linux-64 only: 'conda create -n starfish -c "
-            "egluckthaler -c conda-forge -c bioconda python=3.8 starfish=1.1.0', then put that "
-            "env's bin/ on PATH) or from the image built from workflow/containers/starfish.def. "
-            "Nothing is installed at run time."
-        )
+    problem = starfish_binaries_problem()
+    if problem:
+        raise RuntimeError(problem)
 
 
 def bootstrap_starfish(
@@ -721,11 +789,13 @@ def _run_step(
     log: Path,
     runs: list[dict[str, Any]],
     expect: Sequence[str] = (),
+    env: dict[str, str] | None = None,
 ) -> None:
     """Run one chain command with ``check=True``, output appended to ``log``.
 
     A starfish step must also print its closing ``done`` line and every ``expect`` file
     (relative to ``cwd``) must exist: ``bin/starfish`` exits 0 even when the step died.
+    ``env`` is :func:`_chain_env` (``None`` inherits the caller's environment).
     """
     _assert_in_scope(cmd)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -735,7 +805,9 @@ def _run_step(
         handle.write(f"$ {' '.join(cmd)}\n")
         handle.flush()
         try:
-            subprocess.run(cmd, cwd=cwd, stdout=handle, stderr=subprocess.STDOUT, check=True)
+            subprocess.run(
+                cmd, cwd=cwd, stdout=handle, stderr=subprocess.STDOUT, check=True, env=env
+            )
         except subprocess.CalledProcessError as exc:
             handle.flush()
             raise StarfishCommandError(exc.returncode, cmd, log) from exc
@@ -783,11 +855,13 @@ def _count_ids(path: Path) -> int:
         return sum(1 for line in handle if line.strip() and not line.startswith("#"))
 
 
-def _probe(cmd: Sequence[str], pattern: str | None = None) -> str | None:
+def _probe(
+    cmd: Sequence[str], pattern: str | None = None, env: dict[str, str] | None = None
+) -> str | None:
     """Informational version probe: never fails the run."""
     try:
         proc = subprocess.run(
-            list(cmd), capture_output=True, text=True, check=False, timeout=60
+            list(cmd), capture_output=True, text=True, check=False, timeout=60, env=env
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -798,13 +872,14 @@ def _probe(cmd: Sequence[str], pattern: str | None = None) -> str | None:
     return next((line.strip() for line in text.splitlines() if line.strip()), None)
 
 
-def starfish_tool_versions() -> dict[str, Any]:
+def starfish_tool_versions(env: dict[str, str] | None = None) -> dict[str, Any]:
     """Versions of the programs the chain runs (probes checked against the 1.1.0 package, T31).
 
     ``starfish_package`` is read from ``conda-meta/starfish-*.json`` of the environment that
     holds ``starfish``; ``starfish`` is what ``starfish version`` prints (``bin/starfish:69``).
+    ``env`` is the chain's :func:`_chain_env`, so the probes run what the chain runs.
     """
-    executables = {binary: shutil.which(binary) for binary in REQUIRED_STARFISH_BINARIES}
+    executables = find_starfish_binaries()
     package_version = None
     if executables["starfish"]:
         conda_meta = Path(executables["starfish"]).parent.parent / "conda-meta"
@@ -818,10 +893,10 @@ def starfish_tool_versions() -> dict[str, Any]:
                 break
     return {
         "starfish_package": package_version,
-        "starfish": _probe(["starfish", "version"], r"starfish version (\S+)"),
-        "metaeuk": _probe(["metaeuk", "version"]),
-        "hmmer": _probe(["hmmsearch", "-h"], r"#\s*HMMER\s+(\S+)"),
-        "bedtools": _probe(["bedtools", "--version"], r"bedtools v?(\S+)"),
+        "starfish": _probe(["starfish", "version"], r"starfish version (\S+)", env),
+        "metaeuk": _probe(["metaeuk", "version"], env=env),
+        "hmmer": _probe(["hmmsearch", "-h"], r"#\s*HMMER\s+(\S+)", env),
+        "bedtools": _probe(["bedtools", "--version"], r"bedtools v?(\S+)", env),
         "executables": executables,
     }
 
@@ -916,7 +991,9 @@ def run_starfish(
         f"starfish input: genomeID {genome_id}, {inputs.contigs} contig(s), {inputs.genes} gene "
         f"model(s) (log: {command_log})"
     )
-    versions = starfish_tool_versions()
+    toolkit = starfish_toolkit_bin()
+    env = _chain_env(toolkit)
+    versions = starfish_tool_versions(env)
 
     gene_finder = out_dir / STARFISH_GENE_FINDER_DIR
     gene_finder.mkdir(parents=True, exist_ok=True)  # annotate/sketch -o must exist
@@ -933,7 +1010,7 @@ def run_starfish(
     annotate += ["-p", yr_hmm, "-P", str(db_dir / STARFISH_YR_REFS)]
     annotate += ["-i", STARFISH_GENE_TAG, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
     _progress("starfish annotate (metaeuk → hmmsearch → bedtools)")
-    _run_step("annotate", annotate, out_dir, command_log, runs)
+    _run_step("annotate", annotate, out_dir, command_log, runs, env=env)
     gene_set = _annotate_output_set(gene_finder, prefix)
     gene_set_prefix = f"{STARFISH_GENE_FINDER_DIR}/{prefix}.{gene_set}"
 
@@ -942,7 +1019,9 @@ def run_starfish(
         _progress("starfish consolidate")
         consolidate = ["starfish", "consolidate", "-o", "./"]
         consolidate += ["-g", f"{STARFISH_INPUT_DIR}/{ome}.gff3", "-G", f"{gene_set_prefix}.gff"]
-        _run_step("consolidate", consolidate, out_dir, command_log, runs, expect=(consolidated,))
+        _run_step(
+            "consolidate", consolidate, out_dir, command_log, runs, expect=(consolidated,), env=env
+        )
         sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2consolidatedGFF.txt"
         _write_table(sketch_gff_table, None, [(ome, (out_dir / consolidated).resolve())])
     else:
@@ -965,7 +1044,7 @@ def run_starfish(
         sketch += ["-i", STARFISH_NEIGHBOURHOOD_TAG, "-x", ome, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
         _progress(f"starfish sketch on {captains} candidate captain(s) (-m {merge})")
         try:
-            _run_step("sketch", sketch, out_dir, command_log, runs, expect=(bed, mat))
+            _run_step("sketch", sketch, out_dir, command_log, runs, expect=(bed, mat), env=env)
         except (RuntimeError, subprocess.CalledProcessError) as exc:
             if inputs.has_gene_models:
                 raise
@@ -980,7 +1059,7 @@ def run_starfish(
         family = ["hmmsearch", *STARFISH_FAMILY_HMMSEARCH_OPTIONS, "--cpu", str(threads)]
         family += ["--tblout", tblout, yr_hmm, f"{gene_set_prefix}.fas"]
         _progress("hmmsearch of the candidate captains against the YR family profiles")
-        _run_step("hmmsearch", family, out_dir, command_log, runs, expect=(tblout,))
+        _run_step("hmmsearch", family, out_dir, command_log, runs, expect=(tblout,), env=env)
 
     version = versions.get("starfish_package") or versions.get("starfish") or "unknown"
     manifest = {
@@ -1011,6 +1090,11 @@ def run_starfish(
         "parameters": parameters,
         "threads": threads,
         "db_dir": str(db_dir),
+        # Where the chain's binaries came from: the FUNSUITE_STARFISH_ENV toolkit or PATH.
+        "toolkit": {
+            "source": STARFISH_ENV_VAR if toolkit is not None else "PATH",
+            "bin": str(toolkit or Path(str(versions["executables"]["starfish"])).parent),
+        },
         "tool_version": versions,
         "commands": runs,
         "skipped": skipped,

@@ -2,8 +2,10 @@
 # formats the inputs and runs the chain. The starfish toolkit itself is NOT here and never
 # will be: `egluckthaler::starfish` 1.1.0 is linux-64 only and pins python 3.8 (the package
 # needs >=3.10), and bioconda's `starfish` is an unrelated tool. `starfish`, `metaeuk`,
-# `hmmsearch` and `bedtools` come from that conda package on Linux/HPC or from the image
-# of workflow/containers/starfish.def (see `funsuite setup` and the README). hmmer, bedtools
+# `hmmsearch` and `bedtools` come from that conda package, in the helper env
+# workflow/envs/starfish_toolkit.yaml or in the image of workflow/containers/starfish.def,
+# reached through FUNSUITE_STARFISH_ENV (T79; the wrapper puts its bin/ first on PATH for
+# the chain). hmmer, bedtools
 # and perl are deliberately absent too: the adapter puts this env's bin/ first on PATH, so
 # a copy here would shadow the package's pinned hmmer=3.3.2 / bedtools=2.30.0 and the perl
 # that carries starfish's modules.

@@ -1,21 +1,22 @@
-"""starfish: the single-genome Gene Finder chain (T30).
+"""starfish: the single-genome Gene Finder chain (T30) and its toolkit env lookup (T79).
 
 ``funsuite_bgc_np.starfish`` formats one genome for starfish and runs ``annotate →
 consolidate → sketch`` plus the tutorial's captain-family ``hmmsearch`` through
 ``subprocess.run``. These unit tests mock ``subprocess.run`` with a fake that writes the
 files each upstream command writes (``main/annotate``, ``main/consolidate``, ``main/sketch``
-of clone ``37a0544``); only the integration test at the end runs the real binaries.
+of clone ``37a0544``); only the integration test at the end runs the real binaries. The T79
+tests point ``FUNSUITE_STARFISH_ENV`` at a directory of executable stubs.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
-import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -26,11 +27,16 @@ import pytest
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.reporting import PipelineReporter
-from funsuite_bgc_np.setup_tools import check_tool_health
+from funsuite_bgc_np.setup_tools import (
+    HELPER_ENV_TOOLS,
+    _only_helper_env_parts_missing,
+    check_tool_health,
+)
 from funsuite_bgc_np.starfish import (
     REQUIRED_STARFISH_ASSETS,
     REQUIRED_STARFISH_BINARIES,
     STARFISH_ELEMENT_FINDER_NOTE,
+    STARFISH_ENV_VAR,
     STARFISH_MANIFEST,
     STARFISH_NEVER_RUN,
     StarfishCommandError,
@@ -40,6 +46,7 @@ from funsuite_bgc_np.starfish import (
     bootstrap_starfish,
     build_starfish_inputs,
     check_starfish_assets,
+    find_starfish_binaries,
     get_packaged_starfish_dir,
     get_starfish_db_dir,
     load_starfish_manifest,
@@ -50,6 +57,7 @@ from funsuite_bgc_np.starfish import (
     starfish_feature_id,
     starfish_genome_id,
     starfish_options_from_kwargs,
+    starfish_toolkit_bin,
     validate_sketch_merge_bp,
     verify_starfish_dependencies,
 )
@@ -91,6 +99,12 @@ _VERSION_OUTPUT = {
     "# HMMER 3.3.2 (Nov 2020); http://hmmer.org/\n",
     ("bedtools", "--version"): "bedtools v2.30.0\n",
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_toolkit_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test starts without FUNSUITE_STARFISH_ENV, whatever the developer's shell exports."""
+    monkeypatch.delenv(STARFISH_ENV_VAR, raising=False)
 
 
 def _write_genome(folder: Path, *, gff: bool = True) -> Path:
@@ -223,6 +237,7 @@ def test_chain_runs_the_documented_command_lines_in_order(tmp_path: Path) -> Non
         assert kwargs["check"] is True
         assert Path(kwargs["cwd"]) == out
         assert kwargs["stderr"] == subprocess.STDOUT
+        assert kwargs["env"] is None  # no FUNSUITE_STARFISH_ENV: PATH is inherited (T30)
     # sketch reads the consolidated GFF through a two-column control file.
     table = (out / "input" / "ome2consolidatedGFF.txt").read_text().split("\t")
     assert table == [OME, f"{out / f'{OME}_tyr.filt_intersect.consolidated.gff'}\n"]
@@ -364,6 +379,7 @@ def test_manifest_records_scope_reason_argv_and_versions(tmp_path: Path) -> None
     assert manifest["tool_version"]["bedtools"] == "2.30.0"
     assert manifest["method"] == "upstream:starfish@1.1.0"
     assert manifest["parameters"] == {"sketch_merge_bp": 10000}
+    assert manifest["toolkit"] == {"source": "PATH", "bin": "/opt/sf/bin"}
 
 
 def test_is_complete_only_with_a_manifest(tmp_path: Path) -> None:
@@ -633,7 +649,7 @@ def test_preflight_requires_every_chain_binary(missing: str) -> None:
         health = check_tool_health("starfish")
     assert health["ready"] is False
     assert health["binaries"][missing] is False
-    assert any(f"'{missing}'" in err for err in health["errors"])
+    assert any(f"starfish requires {missing} on PATH" in err for err in health["errors"])
 
 
 @pytest.mark.parametrize("absent", ["cnef", "blastn"])
@@ -802,16 +818,166 @@ def test_heuristic_engine_removed() -> None:
 
 
 # ------------------------------------------------------------------------------
-# The real chain (Linux x86-64 with egluckthaler::starfish 1.1.0 on PATH)
+# Toolkit env: FUNSUITE_STARFISH_ENV (T79)
+# ------------------------------------------------------------------------------
+
+
+def _toolkit(root: Path, binaries: Sequence[str] = REQUIRED_STARFISH_BINARIES) -> Path:
+    """A conda-like prefix whose ``bin/`` holds executable stubs of ``binaries``."""
+    bin_dir = root / "bin"
+    bin_dir.mkdir(parents=True)
+    for binary in binaries:
+        stub = bin_dir / binary
+        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        stub.chmod(0o755)
+    return root
+
+
+def _empty_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """PATH reduced to one empty directory: nothing of the chain can come from it."""
+    empty = tmp_path / "empty_path"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    return empty
+
+
+@pytest.mark.parametrize("point_at", ["prefix", "bin"])
+def test_toolkit_env_alone_passes_preflight_and_leads_every_chain_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, point_at: str
+) -> None:
+    bin_dir = _toolkit(tmp_path / "env") / "bin"
+    empty = _empty_path(tmp_path, monkeypatch)
+    monkeypatch.setenv(STARFISH_ENV_VAR, str(bin_dir.parent if point_at == "prefix" else bin_dir))
+    assert starfish_toolkit_bin() == bin_dir
+
+    fake = FakeChain()
+    genome = _write_genome(tmp_path / "genomes" / SAMPLE)
+    with patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake):
+        out = run_starfish(genome, output_dir=tmp_path / "results")
+
+    assert [cmd[1] if cmd[0] == "starfish" else cmd[0] for cmd, _ in fake.chain] == [
+        "annotate",
+        "consolidate",
+        "sketch",
+        "hmmsearch",
+    ]
+    # annotate calls metaeuk/hmmsearch/bedtools by name and bin/starfish is
+    # `#!/usr/bin/env perl`: the toolkit bin/ comes first for the chain and the probes alike.
+    for cmd, kwargs in fake.calls:
+        assert kwargs["env"]["PATH"].split(os.pathsep) == [str(bin_dir), str(empty)], cmd
+    manifest = load_starfish_manifest(out)
+    assert manifest["toolkit"] == {"source": STARFISH_ENV_VAR, "bin": str(bin_dir)}
+    assert manifest["tool_version"]["executables"] == {
+        binary: str(bin_dir / binary) for binary in REQUIRED_STARFISH_BINARIES
+    }
+    assert manifest["tool_version"]["starfish"] == "1.1.0"
+
+
+@pytest.mark.parametrize("toolkit", ["empty", "partial"])
+def test_toolkit_env_without_the_binaries_fails_and_names_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, toolkit: str
+) -> None:
+    present = ("starfish", "metaeuk") if toolkit == "partial" else ()
+    if toolkit == "empty":
+        named = tmp_path / "env"
+        named.mkdir()
+    else:
+        named = _toolkit(tmp_path / "env", present) / "bin"
+    missing = [binary for binary in REQUIRED_STARFISH_BINARIES if binary not in present]
+    # The four binaries on PATH are no fallback: the variable names the only toolkit.
+    monkeypatch.setenv("PATH", str(_toolkit(tmp_path / "host") / "bin"))
+    monkeypatch.setenv(STARFISH_ENV_VAR, str(tmp_path / "env"))
+
+    fake = FakeChain()
+    genome = _write_genome(tmp_path / "genomes" / SAMPLE)
+    with (
+        patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake),
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        run_starfish(genome, output_dir=tmp_path / "results")
+    assert str(excinfo.value).startswith(
+        f"{STARFISH_ENV_VAR} names {named}, which lacks {', '.join(missing)}."
+    )
+    assert "workflow/envs/starfish_toolkit.yaml" in str(excinfo.value)
+    assert fake.calls == []
+    assert not (tmp_path / "results").exists()
+
+    health = check_tool_health("starfish")
+    assert health["ready"] is False
+    assert health["binaries"] == {b: b in present for b in REQUIRED_STARFISH_BINARIES}
+    assert any(err.startswith(f"{STARFISH_ENV_VAR} names {named}") for err in health["errors"])
+
+
+def test_health_is_ready_from_the_toolkit_env_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _empty_path(tmp_path, monkeypatch)
+    monkeypatch.setenv(STARFISH_ENV_VAR, str(_toolkit(tmp_path / "env")))
+    health = check_tool_health("starfish")
+    assert health["ready"] is True, health["errors"]
+    assert health["binaries"] == dict.fromkeys(REQUIRED_STARFISH_BINARIES, True)
+    prepare_starfish()  # the CLI/web pre-flight agrees
+
+
+def test_setup_defers_the_toolkit_binaries_to_the_helper_env() -> None:
+    assert HELPER_ENV_TOOLS["starfish"] == (
+        "workflow/envs/starfish_toolkit.yaml",
+        "funsuite-starfish-toolkit",
+        "FUNSUITE_STARFISH_ENV",
+    )
+    with patch("funsuite_bgc_np.starfish.shutil.which", return_value=None):
+        health = check_tool_health("starfish")
+    assert health["ready"] is False
+    assert _only_helper_env_parts_missing("starfish", health)
+    # Only the toolkit's binaries are deferred: a missing asset still aborts `funsuite setup`.
+    health["assets"]["models_and_databases"] = False
+    assert not _only_helper_env_parts_missing("starfish", health)
+
+
+def test_toolkit_env_file_holds_exactly_the_published_package() -> None:
+    import yaml
+
+    spec = yaml.safe_load((REPO_ROOT / "workflow" / "envs" / "starfish_toolkit.yaml").read_text())
+    assert spec["name"] == "funsuite-starfish-toolkit"
+    assert spec["channels"] == ["egluckthaler", "conda-forge", "bioconda"]
+    # No pip section, no funsuite package: python 3.8 cannot hold it.
+    assert spec["dependencies"] == ["python=3.8", "starfish=1.1.0"]
+    definition = (REPO_ROOT / "workflow" / "containers" / "starfish.def").read_text()
+    environment = definition.split("%environment", 1)[1].split("%labels", 1)[0]
+    assert "export FUNSUITE_STARFISH_ENV=/opt/conda/envs/starfish" in environment
+
+
+def test_rule_adapter_passes_the_variable_through_its_path_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The rule's adapter rebuilds PATH from the rule env, which drops the toolkit; the
+    # variable survives, and `funsuite starfish` puts the toolkit bin/ back in front.
+    monkeypatch.setenv(STARFISH_ENV_VAR, "/opt/conda/envs/starfish")
+    captured: dict[str, Any] = {}
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+        captured.update(cmd=cmd, env=kwargs["env"])
+        return subprocess.CompletedProcess(cmd, 0)
+
+    with patch("adapters.base.subprocess.run", side_effect=fake_run):
+        StarfishAdapter().run(Path("data/genomes") / SAMPLE, tmp_path / SAMPLE / "starfish")
+    assert captured["cmd"][:2] == ["funsuite", "starfish"]
+    assert captured["env"][STARFISH_ENV_VAR] == "/opt/conda/envs/starfish"
+    assert "/opt/conda/envs/starfish" not in captured["env"]["PATH"]
+
+
+# ------------------------------------------------------------------------------
+# The real chain (Linux x86-64 with egluckthaler::starfish 1.1.0 in FUNSUITE_STARFISH_ENV or on PATH)
 # ------------------------------------------------------------------------------
 
 
 @pytest.mark.integration
 def test_real_starfish_chain_on_a_small_genome(tmp_path: Path) -> None:
-    missing = [b for b in REQUIRED_STARFISH_BINARIES if shutil.which(b) is None]
+    missing = [b for b, path in find_starfish_binaries().items() if path is None]
     if missing:
+        where = starfish_toolkit_bin() or "PATH"
         pytest.skip(
-            f"not on PATH: {', '.join(missing)} (egluckthaler::starfish 1.1.0, linux-64 only)"
+            f"not in {where}: {', '.join(missing)} (egluckthaler::starfish 1.1.0, linux-64 only)"
         )
     genome = REPO_ROOT / "data" / "genomes" / "NC_007194.1"
     if not genome.is_dir():
