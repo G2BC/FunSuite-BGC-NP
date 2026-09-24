@@ -24,10 +24,15 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 4. **Step 3/4 (T10/T11 now; T38–T40 later):** recommendation: ship nulls immediately, wire the real services afterwards.
 5. **Demo data (T07):** recommendation: delete from git now.
 6. **T04 approach:** recommendation: optional extras + `pip: -e .` per env (keeps the `funsuite <tool>` contract intact) rather than rewriting all 12 adapters.
+7. **starfish scope (T30, T31, T77, T78): one genome only.** **Decided by the user on 2026-09-24**; this is not a recommendation. FunSuite analyses one genome per sample and will not have comparison genomes. starfish delimits a *Starship* by aligning its flanks against the same site left empty in another genome, and `insert` skips the captain's own genome (`main/insert:1455-1458`, clone `37a0544`). So FunSuite runs only `annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch`.
+   - **In scope:** candidate captains (find) and captain family (classify).
+   - **Out of scope, never approximated:** element boundaries (delimit), DRs, TIRs, target sites, cargo, naves, haplotypes and regions. `insert`, `flank`, `summarize`, `extend`, `dereplicate`, `sim`, `group` and `cargo` are never run.
+   - This supersedes the audit's C1.1 chain and its "single-genome runs raise a precondition error".
+   - Not planned: delimiting by homology to a curated element collection (e.g. starbase, FungAGE). That is a different tool and would need its own verified card.
 
 ## Recommended order
 
-T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T67 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T31 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T75 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
+T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T67 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T31 → T77 → T78 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T75 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
 
 ## Tasks
 
@@ -55,8 +60,8 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T21 | Citations and claims (DOIs, README/About/Help/Discovery, docs) | 2 | M | — | C4.2 | done (t21-citations-and-claims) | [T21-citations-and-claims.md](tasks/T21-citations-and-claims.md) |
 | T22 | RiPP engine: relabel as hypothesis; fix Pfam IDs/cyclisation | 2 | M | T01 | C3.5 | in-progress (t22-ripp-hypothesis) | [T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md](tasks/T22-ripp-engine-relabel-as-hypothesis-fix-pfam-ids-c.md) |
 | T23 | KnownClusterBlast: relabel invented metrics; wire CLI args | 2 | S | T01 | C3.2 | in-progress (t23-mibig-relabel) | [T23-knownclusterblast-relabel-invented-metrics-wire.md](tasks/T23-knownclusterblast-relabel-invented-metrics-wire.md) |
-| T30 | starfish wrapper (env/container, preflight, subcommand chain) | 3 | L | T02,T04,T06,T17 | C1.1 | todo | [T30-starfish-wrapper.md](tasks/T30-starfish-wrapper.md) |
-| T31 | starfish parser + real fixture + tests | 3 | M | T30 | C1.1 | todo | [T31-starfish-parser-real-fixture-tests.md](tasks/T31-starfish-parser-real-fixture-tests.md) |
+| T30 | starfish wrapper, **single-genome scope** (decision 7): `annotate → consolidate → sketch` + captain-family `hmmsearch`; no element finder (re-scoped 2026-09-24) | 3 | L | T02,T04,T06,T17 | C1.1 (amended) | todo (live run needs a linux-64 host) | [T30-starfish-wrapper.md](tasks/T30-starfish-wrapper.md) |
+| T31 | starfish parser + real fixture, **single-genome scope**: candidate captains, families, neighbourhoods; boundaries always `null` (re-scoped 2026-09-24) | 3 | M | T30 | C1.1 (amended) | todo (fixture needs the T30 linux-64 run) | [T31-starfish-parser-real-fixture-tests.md](tasks/T31-starfish-parser-real-fixture-tests.md) |
 | T32 | CASSIS env + wrapper (`cassis.pl` per anchor) | 3 | L | T02,T04,T18 | C1.3 | done (t32-cassis-env-wrapper) | [T32-cassis-env-wrapper.md](tasks/T32-cassis-env-wrapper.md) |
 | T33 | CASSIS parser + real fixture + tests | 3 | M | T32 | C1.3 | done (t33-cassis-parser) | [T33-cassis-parser-real-fixture-tests.md](tasks/T33-cassis-parser-real-fixture-tests.md) |
 | T34 | InterProScan installer + pre-flight completion (re-scoped 2026-09-24 after T35; container route split to T76) | 3 | M | T02,T06 | C2.3 | done (t34-interproscan-installer; the live linux-64 install, its size on disk and the InterProScan runtime are unverified pending a linux-64 host) | [T34-interproscan-integration.md](tasks/T34-interproscan-integration.md) |
@@ -96,3 +101,5 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T74 | FunBGCeX: drop the unused source clone; surface worker crashes (split from T47) | 3 | S | T47 | C3.7 | todo | [T74-funbgcex-drop-source-clone-surface-worker-crashes.md](tasks/T74-funbgcex-drop-source-clone-surface-worker-crashes.md) |
 | T75 | Surface consolidation failures in `discover_bgcs` and the web runner (split from T48) | 3 | S | T48 | C3.7 | done (t75-surface-consolidation-failures) | [T75-surface-consolidation-failures-in-mine-and-web.md](tasks/T75-surface-consolidation-failures-in-mine-and-web.md) |
 | T76 | Container route for `smips_mining`: InterProScan image usable with `--use-conda`, data bind-mount, container-aware `onstart` gate (split from T34) | 3 | M | T34,T06 | C2.3/C0.5 | todo (needs a Linux host with Apptainer for the live part) | [T76-interproscan-container-route.md](tasks/T76-interproscan-container-route.md) |
+| T77 | Data contract + consolidation for single-genome starfish records: `starfish_captains`, `nearest_captain` labelled `funsuite-heuristic:captain-proximity`; element fields stay empty (split from T31, decision 7) | 3 | M | T01,T31 | C1.1 (amended) | todo | [T77-starfish-single-genome-data-contract.md](tasks/T77-starfish-single-genome-data-contract.md) |
+| T78 | Web: starfish candidate captains + single-genome empty states; unlock `starfish` in the launcher (split from T31, decision 7) | 4 | M | T30,T77 | C1.1 (amended) | todo | [T78-web-starfish-single-genome-views.md](tasks/T78-web-starfish-single-genome-views.md) |

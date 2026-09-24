@@ -10,6 +10,12 @@ against a real run, so no parser exists yet: ``can_parse`` recognises a director
 holds real ``starfish`` element files and ``parse`` / ``parse_starships`` then fail
 loudly instead of guessing (see ``docs/remediation/tasks/T31``).
 
+Planned scope (T30/T31, one genome): FunSuite will never produce those element files,
+because ``insert`` delimits elements only against empty sites in *other* genomes. T31
+replaces this parser with one that reads the per-genome outputs: ``annotate``'s
+``.filt_intersect.*``, ``sketch``'s ``<prefix>.bed`` and the captain-family ``hmmsearch``
+table. Those give candidate captains and their family, with boundaries always ``null``.
+
 The previous parser read ``starfish_elements.tsv`` / ``starfish_summary.json``, an
 invented schema written by the Python reimplementation deleted in T17. Those files are no
 longer recognised, so stale heuristic Starship calls can never enter consolidation.

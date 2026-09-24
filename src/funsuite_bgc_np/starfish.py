@@ -4,8 +4,14 @@ Upstream tool: ``starfish`` (Gluck-Thaler & Vogan, *Nucleic Acids Research* 2024
 52(10):5496–5513, DOI 10.1093/nar/gkae327; https://github.com/egluckthaler/starfish;
 AGPL-3.0).
 
-**Status: disabled.** The upstream ``starfish`` CLI (``annotate → consolidate → sketch →
-insert → flank → summarize``) is not yet wrapped; see ``docs/remediation/tasks/T30``.
+**Status: disabled.** The upstream ``starfish`` CLI is not yet wrapped; see
+``docs/remediation/tasks/T30``. The planned scope is **one genome**: only the per-genome
+Gene Finder commands (``annotate → consolidate → sketch``) plus the upstream tutorial's
+captain-family ``hmmsearch``, which find candidate captains and classify them by family.
+Element boundaries are out of scope. ``insert``, ``flank`` and ``summarize`` delimit a
+Starship against the same site left empty in *another* genome, and ``insert`` never uses
+the captain's own genome for that (upstream ``main/insert:1455-1458``). FunSuite has no
+comparison genomes, so those commands will never run and boundaries will stay ``null``.
 The Python reimplementation that used to live in this module (pyhmmer captain/accessory
 screening, k-mer direct-repeat search, product-keyword cargo classification and
 GenBank/GFF3/TSV export) was deleted: it was not starfish, and the Starship calls it
@@ -58,9 +64,10 @@ REQUIRED_STARFISH_HMMS: tuple[str, ...] = (
 #: Raised by :func:`run_starfish` after the pre-flight succeeds.
 STARFISH_NOT_WRAPPED_MESSAGE = (
     "starfish wrapper not yet implemented; see docs/remediation/tasks/T30. "
-    "The upstream starfish CLI (annotate → consolidate → sketch → insert → flank → "
-    "summarize) is not wired into FunSuite yet, and the former Python reimplementation "
-    "was removed because it was not starfish. Remove 'starfish' from the requested tools."
+    "The upstream starfish CLI is not wired into FunSuite yet (planned: the single-genome "
+    "Gene Finder chain annotate → consolidate → sketch, no element boundaries), and the "
+    "former Python reimplementation was removed because it was not starfish. Remove "
+    "'starfish' from the requested tools."
 )
 
 __all__ = [

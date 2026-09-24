@@ -60,7 +60,7 @@ These 8 tools identify candidate biosynthetic gene clusters directly from whole-
 | **SMIPS** | Upstream `smips.pl` on InterProScan output: the wrapper writes the proteome, runs `interproscan.sh -appl ProSitePatterns,SUPERFAMILY,Pfam,SMART,NCBIfam -f tsv -iprlookup -dp` (or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35). InterProScan is linux-64 only, so that step is unverified on macOS; the former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
 | **icsbgc** | PyHMMER `PF05141` anchor-gene scan (upstream Fungal_ICSBGCs step 1), then the upstream `cassis.pl` once per anchor with upstream's cut-offs (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2`, steps 2–3, T36) in `results/<sample>/icsbgc/boundaries/`; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them (`boundary_method = upstream:cassis@<commit>`). `--skip-cassis`, an anchor absent from the `cassis.pl` annotation, an empty prediction or borders on two contigs leave a single-gene locus with `boundary_method = not_computed` and the reason in `boundary_note`; the former MEME/FIMO re-implementation and synteny heuristic were removed (T19) | PF05141 isocyanide synthase clusters (xanthocillin-type ICS BGCs) |
-| **Starfish** | Upstream starfish toolkit — **disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`); the former in-house HMM/repeat heuristic was removed | Giant mobile elements (Starships) & cargo BGCs |
+| **Starfish** | Upstream starfish toolkit. **Disabled**: the real CLI is not yet wrapped (`docs/remediation/tasks/T30`), and the former in-house HMM/repeat heuristic was removed. Planned **single-genome scope**: only `annotate → consolidate → sketch` plus the tutorial's captain-family `hmmsearch`. `insert`/`flank`/`summarize` need other genomes and will never run (§4.3) | Candidate Starship captains (YR genes) and their captain family; **no element boundaries** |
 
 #### Reading SMIPS output (`consolidation/parsers/smips.py`)
 
@@ -206,10 +206,14 @@ Each consensus cluster is assigned an agreement tier based on multi-tool consens
 - **Low Tier**: Detected by only $1$ tool (singleton / tool-specific candidate).
 
 ### 4.3 Mobilome & Starship Linking
-Consensus clusters are cross-referenced with Starfish mobilome elements:
-- If a cluster falls within a Starship transposon or within $10\text{ kb}$ of a tyrosine recombinase (captain gene), it is flagged as **Starship-linked** (`is_starship_linked: true`).
-- Captures the Starship element ID, captain gene locus, TIR boundary coordinates, and distance in base pairs.
-- **Current status**: no Starship elements are produced because the starfish wrapper (`T30`) and its output parser (`T31`) are pending, so every consolidated BGC carries `is_starship_linked: false` and empty mobilome fields. Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read.
+**Code today.** `link_starship_elements` (`consolidation/consolidator.py`) marks a consensus cluster `is_starship_linked: true` when a Starship *element* record lies within `starship_cutoff` bp (default $50{,}000$) on the same scaffold. It records the element ID, the captain locus, the element's start–end in `tir_boundaries`, and the distance. No element record is ever produced: the starfish wrapper (`T30`) and its parser (`T31`) are pending. So every consolidated BGC carries `is_starship_linked: false`, `distance_to_bgc: -1` and empty mobilome fields. Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read.
+
+**Planned (T30, T31, T77): single genome, no element linking.**
+
+- starfish delimits an element by aligning its flanks against the same site left empty in another genome. FunSuite has one genome per sample, so element records will stay empty and `is_starship_linked` will stay `false`.
+- What will exist are **candidate captains** with their captain family (upstream starfish values).
+- Each BGC will get `nearest_captain`: the distance to the nearest candidate captain on the same contig and whether the BGC lies on the captain's 3′ side (where starfish expects cargo) or its 5′ side. The field is labelled `funsuite-heuristic:captain-proximity`.
+- The distance comes with no cutoff and no "linked" verdict, because the element's extent is unknown.
 
 ---
 
