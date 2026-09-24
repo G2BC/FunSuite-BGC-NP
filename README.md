@@ -199,7 +199,7 @@ results/
      │       └── ...
      ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
      ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries (across all consolidated BGCs)
-     ├── fbgm/                  # f-BGM deep learning predictions & putative_BGC.csv
+     ├── fbgm/                  # f-BGM runs in prediction_result/<unix time>/ (putative_BGC.csv, putative_BGC_detail/), newest linked at the root, fbgm_manifest.json
      ├── toucan/                # Pfam-window classifier loci (funsuite-pfamwin) & cluster GenBank records
      ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
      ├── smips/                 # SMIPS: proteins.fasta + annotation.tsv (inputs), proteins.fasta.tsv (InterProScan), the two smips.pl tables, <sample>_smips_anchors.txt, <sample>_smips_runs.json
@@ -263,7 +263,7 @@ HF_HOME=$PWD/third_party/corefinder/huggingface HF_HUB_OFFLINE=1 conda run -n fu
 - Verifies all Python packages and system binaries. It never pip-installs anything: packages come from `environment.yml` or, for RAIChU, FunBGCeX and CoreFinder, from their own `workflow/envs/<tool>.yaml`. There the `*.post-deploy.sh` scripts install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked with `pip install --no-deps --require-hashes`, because their biopython pins (`==1.76` and `>=1.85`) cannot be resolved together with antiSMASH's `==1.81`. For those three tools `funsuite setup` downloads the assets and reports which environment provides the packages instead of failing; `funsuite setup --check-only` inside that environment completes the verification.
 - Configures antiSMASH databases via `download-antismash-databases`.
 - Clones CoreFinder (BGC-Finder), downloads its classifier checkpoint (`KangHuggingface/BGC-Finder`, pinned commit) and prefetches the ESM-2 embedder it hard-codes (`facebook/esm2_t33_650M_UR50D`, pinned commit) into `third_party/corefinder/` (`source/`, `model/`, `huggingface/`); runs are offline.
-- Clones and configures f-BGM and downloads its Figshare models & Pfam files into `third_party/fbgm/`.
+- Clones f-BGM at the pinned commit `1d5430b` into `third_party/fbgm/source/`, applies its two compatibility edits (IUPAC codes in `precheck.py`, pyhmmer ≥ 0.10.15 API in `generate_pfam_annotation.py`), downloads the Figshare `model.zip` / `external_file.zip`, refuses either archive whose md5 differs from the published one, and links `model/` and `external_file/` next to `f-bgm.py`.
 - Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
 - Builds the Pfam-window classifier (`funsuite-pfamwin`) assets in `~/.funsuite/toucan/`: downloads the pinned `pos50neg50` benchmark corpus (SHA-256 verified), extracts its Pfam profiles from a full `Pfam-A.hmm`, trains the Random Forest / MLP / Logistic Regression classifiers and records their held-out metrics in `pfamwin_model_card.json`. No model is bundled with the package.
@@ -416,7 +416,7 @@ funsuite mine data/genomes/NC_007194.1 --tools all --no-consolidate
 # Or run tools individually (each writes to results/<sample>/<tool>/ and does not consolidate)
 funsuite antismash data/genomes/NC_007194.1 --output-dir results
 funsuite corefinder results/NC_007194.1 --output-dir results
-funsuite fbgm data/genomes/NC_007194.1 --output-dir results
+funsuite fbgm data/genomes/NC_007194.1 --output-dir results --cpus 8
 funsuite toucan data/genomes/NC_007194.1 --output-dir results
 funsuite funbgcex data/genomes/NC_007194.1 --output-dir results
 # SMIPS: InterProScan on the proteome, then the upstream smips.pl (funsuite-smips env; interproscan.sh on PATH,
@@ -825,17 +825,22 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 ### f-BGM
 [f-BGM](https://github.com/bingozhyr/f-BGM) (Zhou et al., *bioRxiv* 2025, *f-BGM enables fungi-specific genome mining in high accuracy and interpretability*, DOI: [10.1101/2025.07.08.662937](https://doi.org/10.1101/2025.07.08.662937)) is a deep learning framework designed specifically for fungal genomes. It leverages a self-attention pretrained model (f-DLC) capturing inter-domain co-occurrence relationships and protein language model embeddings (f-ESM2).
 
-- **Inputs**: GenBank file or FASTA + GFF3 pair. When only a FASTA file is supplied, f-BGM executes Augustus for *de novo* gene prediction.
-- **Source**: Cloned automatically into `third_party/fbgm/source/`.
-- **Models & Pfam data**: Figshare repository ([10.6084/m9.figshare.29396423.v1](https://doi.org/10.6084/m9.figshare.29396423.v1)). `funsuite setup` or `funsuite bootstrap-fbgm` fetches `model.zip` and `external_file.zip` automatically into `third_party/fbgm/model/` and `third_party/fbgm/external_file/`.
+- **Inputs**: a GenBank file (`.gbk`, `.gb`, `.gbff`) or a FASTA (`.fa`, `.fasta`, `.fna`) + GFF (`.gff`, `.gff3`) pair, the suffixes `f-bgm.py` accepts; a `.genbank` file is refused before the run. FunSuite always hands f-BGM a gene annotation, so f-BGM's own AUGUSTUS gene prediction is not used; pygustus is still imported at start-up and needs `AUGUSTUS_CONFIG_PATH` (set by the bioconda `augustus` package, checked by the pre-flight).
+- **Source**: `funsuite setup` / `funsuite bootstrap-fbgm` clones [bingozhyr/f-BGM](https://github.com/bingozhyr/f-BGM) into `third_party/fbgm/source/` and checks out the pinned commit `1d5430b`. Two edits are applied there at installation, never at run time: `precheck.py` also accepts the IUPAC ambiguity codes (`n`, `RYSWKMBDHV`) that upstream rejects, and `generate_pfam_annotation.py` reads `TopHits.query` / `str` names of pyhmmer ≥ 0.10.15 as well as the `query_name` / `bytes` of upstream's pinned 0.8.1.
+- **Models & Pfam data**: Figshare record [10.6084/m9.figshare.29396423.v1](https://doi.org/10.6084/m9.figshare.29396423.v1): `model.zip` (md5 `845fc143111f71503a3e7e3f8e2cc499`) and `external_file.zip` (md5 `7537632b8fa5d3a6cdee9b37552200e0`), downloaded into `third_party/fbgm/model/` and `third_party/fbgm/external_file/` and linked beside `f-bgm.py`. An archive with another md5 is deleted and nothing is extracted.
+- **Pre-flight** (no downloads): clone at `1d5430b` with both edits, the model files (`model/f-BGM/` configs and submodels `0`–`15`), the pressed Pfam-A files and the AUGUSTUS config. Any gap fails before the run with the `funsuite setup` hint.
 - **Key Options**:
   - `--pred-score-top-ratio`: Ratio of top-scoring candidate loci retained as putative BGCs (default: `0.01`).
   - `--pred-score-threshold`: Absolute probability score threshold (overrides top-ratio if set).
   - `--n-submodel`: Number of ensemble submodels evaluated (default: `16`).
-  - `--fbgm-script`: Custom path to `f-bgm.py`.
-- **Outputs**:
-  - `putative_BGC.csv`: Summary of predicted BGC boundaries, constituent ORFs, core enzymes, Pfam domains, and confidence metrics.
+  - `--cpus`: CPUs for f-BGM's HMMER and AUGUSTUS steps (`--n_thread_hmmer` / `--n_thread_augustus`; default `1`). `funsuite mine --cpus` and the Snakemake rule's `threads` (`fbgm.threads`) are passed the same way.
+  - `--fbgm-script`: Custom path to `f-bgm.py` (it must be a checkout at `1d5430b` with the edits applied and `model/` / `external_file/` beside it).
+- **Outputs**: `f-bgm.py` writes every run to `results/<sample>/fbgm/prediction_result/<unix time>/`, and a re-run adds a newer directory. FunSuite reads only the newest one:
+  - `putative_BGC.csv`: columns `BGC_id, contig, start, end, #pep, pep_id, putative_core_enzyme, pfam_description, confidence_score (mean), confidence_score (max)` (1-based inclusive coordinates). The parser refuses any other header.
   - `putative_BGC_detail/`: BGC nucleotide FASTA, Pfam JSON, and interactive attention weight HTML visualizers.
+  - `putative_BGC.csv` and `putative_BGC_detail` at `results/<sample>/fbgm/` link to the run the wrapper last completed, and `fbgm_manifest.json` records that run: clone commit, Figshare DOI and md5s, run directory, command and parameters. `pfam_description` holds the Pfam names (for example `ketoacyl-synt`) of each member gene.
+  - `f-bgm.py` catches its own exceptions and exits 0 (for example "No BGC identified", or a failure after the CSV was written). FunSuite fails the run when the newest run directory has no `putative_BGC.csv` or the output contains an `Exception:` line, and never falls back to an older run.
+  - Consolidated evidence carries `method: upstream:f-bgm@<clone commit>` (`upstream:f-bgm@1d5430b`), `score` = `confidence_score (mean)` and `metadata.confidence_score_max`.
 
 ### FunBGCeX
 [FunBGCeX](https://github.com/ydmatsd/funbgcex) (*Fungal Biosynthetic Gene Cluster eXtractor*, Tang & Matsuda, *Nat. Commun.* 2024, DOI: [10.1038/s41467-024-48771-7](https://doi.org/10.1038/s41467-024-48771-7)) detects biosynthetic proteins and clusters using profile HMMs and DIAMOND alignments against the manually curated [FunBGCs](http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs.html) fungal natural product BGC database.

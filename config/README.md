@@ -27,6 +27,19 @@ Each name maps to a **wrapped** upstream tool, a **FunSuite heuristic** that sta
 
 Options of the upstream `cassis.pl` (Wolf et al. 2016), passed verbatim by the `cassis_mining` rule through `funsuite cassis`; every value defaults to the upstream default. `anchors` (list of gene IDs as in the annotation, e.g. locus tags) and/or `anchors_file` (one ID per line; `#` comments) are **required**: `cassis.pl` predicts the cluster around one anchor gene per run and has no genome-wide mode, so an empty list makes the rule fail after pre-flight. `gap_length` is `--gap-length` (0–5), `frequency` is `--frequency` (integer percentage of promoters, 1–99; the former fraction key `max_frequency` is still accepted and converted), `meme_evalue` is `--meme` and `fimo_pvalue` is `--fimo`. `meme_bin_dir` names the `bin/` directory of the `funsuite-meme` environment (`workflow/envs/meme.yaml`, MEME Suite 4.12.0) when `meme`/`fimo` are not on `PATH`; it is the same setting as `FUNSUITE_MEME_DIR`. `threads` becomes `--num-cpus`. Runtime is about 40 min per anchor with 2 CPUs upstream. Consolidation (`funsuite consolidate`, the `bgc_consolidation` rule) reads the cluster `cassis.pl` reported for each anchor (`results/<sample>/cassis/<anchor>/CLUSTER/<first>_to_<last>/`) into `cassis_boundaries` and a `CASSIS` evidence record (T33).
 
+### `fbgm`
+
+Options of the upstream `f-bgm.py` (f-BGM, Zhou et al. 2025; clone pinned at `1d5430b` by `funsuite setup`, `T46`), passed by the `fbgm_mining` rule through `funsuite fbgm`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `pred_score_top_ratio` | `0.01` | `--pred_score_top_ratio`: peptides ranking in this top ratio are BGC members. |
+| `n_submodel` | `16` | `--n_submodel` (1–16). |
+| `fbgm_script` | `""` | Path to another `f-bgm.py` checkout (it must be at `1d5430b` with the setup edits and `model/` / `external_file/` beside it); empty uses `third_party/fbgm/source/`. |
+| `threads` | `4` | Rule threads, passed as `--cpus` and from there to `--n_thread_hmmer` and `--n_thread_augustus`. |
+
+The rule runs in `workflow/envs/fbgm.yaml` (`funsuite-fbgm`). Only the newest `results/<sample>/fbgm/prediction_result/<unix time>/putative_BGC.csv` is consolidated; see the f-BGM section of the root `README.md`.
+
 ### `icsbgc`
 
 The PF05141 anchor scan followed by the upstream `cassis.pl` around every anchor (Fungal_ICSBGCs, Nickles et al. 2023; `T36`), through `funsuite icsbgc`. The `cassis.pl` cut-offs are upstream's (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --prediction`) and are not configurable; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them.

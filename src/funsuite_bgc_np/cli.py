@@ -633,6 +633,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--n-submodel", type=int, default=16, help="Submodel number for prediction."
     )
     fbgm_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=1,
+        help="CPUs for f-BGM's HMMER and AUGUSTUS steps (--n_thread_hmmer / --n_thread_augustus). Default: 1.",
+    )
+    fbgm_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -2018,7 +2024,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "fbgm":
         reporter = PipelineReporter(args.log_dir)
         ensure_tool_ready("fbgm", reporter=reporter, auto_download=False)
-        prepare_fbgm(reporter=reporter)
+        prepare_fbgm(reporter=reporter, script=args.fbgm_script)
         reporter.complete_initialization()
         run_fbgm(
             args.genome_folder,
@@ -2027,6 +2033,7 @@ def main(argv: list[str] | None = None) -> int:
             pred_score_top_ratio=args.pred_score_top_ratio,
             pred_score_threshold=args.pred_score_threshold,
             n_submodel=args.n_submodel,
+            threads=args.cpus,
             reporter=reporter,
         )
         reporter.complete_step(1)

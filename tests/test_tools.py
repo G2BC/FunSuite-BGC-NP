@@ -378,36 +378,50 @@ def test_check_tool_health_corefinder(tmp_path: Path) -> None:
         assert any("pinned to transformers<5" in err for err in health["errors"])
 
 
-def test_check_tool_health_fbgm(tmp_path: Path) -> None:
+def test_check_tool_health_fbgm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import funsuite_bgc_np.fbgm as fbgm_module
     from funsuite_bgc_np.setup_tools import check_tool_health
 
-    with (
-        patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
-        ),
-    ):
-        health = check_tool_health("fbgm")
-        assert health["ready"] is False
+    monkeypatch.setenv("FUNSUITE_FBGM_DIR", str(tmp_path))
+    monkeypatch.delenv("FBGM_SCRIPT", raising=False)
+    monkeypatch.setattr(fbgm_module, "_find_augustus_config_path", lambda: "/aug/config")
+    find_spec = patch(
+        "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()
+    )
 
-    # Complete fbgm assets
-    (tmp_path / "source" / "f-bgm.py").parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "source" / "f-bgm.py").touch()
-    (tmp_path / "model" / "weights.pt").parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "model" / "weights.pt").touch()
-    (tmp_path / "external_file" / "pfam.hmm").parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "external_file" / "pfam.hmm").touch()
-
-    with (
-        patch("funsuite_bgc_np.setup_tools.fbgm_assets_dir", return_value=tmp_path),
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
-        ),
-    ):
+    with find_spec:
         health = check_tool_health("fbgm")
-        assert health["ready"] is True
+    assert health["ready"] is False
+    assert health["assets"]["source"] is False
+
+    # The layout `funsuite bootstrap-fbgm` leaves: pinned clone with the compatibility edits,
+    # Figshare model and Pfam files linked beside f-bgm.py.
+    source = tmp_path / "source"
+    (source / "src" / "input_processing").mkdir(parents=True)
+    (source / "f-bgm.py").touch()
+    for relative, _old, new in fbgm_module.FBGM_COMPAT_PATCHES:
+        (source / relative).write_text(new, encoding="utf-8")
+    model = source / "model" / "f-BGM"
+    model.mkdir(parents=True)
+    for name in fbgm_module.FBGM_MODEL_FILES:
+        (model / name).touch()
+    for index in range(fbgm_module.FBGM_SUBMODELS):
+        (model / str(index)).mkdir()
+    (source / "external_file").mkdir()
+    for name in fbgm_module.FBGM_EXTERNAL_FILES:
+        (source / "external_file" / name).touch()
+
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: "0" * 40)
+    with find_spec:
+        health = check_tool_health("fbgm")
+    assert health["ready"] is False  # clone not at the pinned commit
+    assert health["assets"]["model"] is True
+    assert any("not the pinned" in error for error in health["errors"])
+
+    monkeypatch.setattr(fbgm_module, "fbgm_source_commit", lambda _d: fbgm_module.FBGM_COMMIT)
+    with find_spec:
+        health = check_tool_health("fbgm")
+    assert health["ready"] is True
 
 
 def test_check_tool_health_funbgcex(tmp_path: Path) -> None:

@@ -33,7 +33,7 @@ from .corefinder import (
     missing_model_files,
     transformers_pin_error,
 )
-from .fbgm import bootstrap_fbgm, fbgm_assets_dir
+from .fbgm import bootstrap_fbgm, fbgm_asset_problems
 from .funbgcex import (
     FUNBGCEX_RUNTIME_BINARIES,
     FUNBGCEX_RUNTIME_MODULES,
@@ -416,20 +416,12 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         }
         _check_packages(status, fbgm_modules)
 
-        assets = fbgm_assets_dir()
-        source_ready = (assets / "source" / "f-bgm.py").is_file()
-        model_ready = (assets / "model").is_dir() and any((assets / "model").iterdir())
-        external_ready = (assets / "external_file").is_dir() and any(
-            (assets / "external_file").iterdir()
-        )
-        status["assets"]["source"] = source_ready
-        status["assets"]["model"] = model_ready
-        status["assets"]["external_file"] = external_ready
-        if not source_ready or not model_ready or not external_ready:
-            status["ready"] = False
-            status["errors"].append(
-                f"f-BGM source repository or Figshare model/Pfam files missing in {assets}. Run 'funsuite setup' during installation."
-            )
+        # Clone at the pinned commit with its edits, Figshare files, AUGUSTUS config.
+        for key, problems in fbgm_asset_problems().items():
+            status["assets"][key] = not problems
+            if problems:
+                status["ready"] = False
+                status["errors"].extend(problems)
 
     elif name == "funbgcex":
         for binary in FUNBGCEX_RUNTIME_BINARIES:

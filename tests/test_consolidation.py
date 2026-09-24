@@ -497,19 +497,23 @@ class TestParsers:
 
     def test_fbgm_parser(self, tmp_path):
         fbgm_dir = tmp_path / "fbgm"
-        fbgm_dir.mkdir()
+        run_dir = fbgm_dir / "prediction_result" / "1790000000"
+        run_dir.mkdir(parents=True)
         csv_content = (
-            "BGC_id,contig,start,end,confidence_score,classes,core_genes\n"
-            "BGC_1,contig_1,5000,25000,0.92,terpene,gene_t1\n"
+            "BGC_id,contig,start,end,#pep,pep_id,putative_core_enzyme,pfam_description,"
+            "confidence_score (mean),confidence_score (max)\n"
+            "BGC_1,contig_1,5000,25000,1,['gene_t1'],\"{'gene_t1': [np.str_('TC')]}\",{},0.92,0.97\n"
         )
-        (fbgm_dir / "putative_BGC.csv").write_text(csv_content, encoding="utf-8")
+        (run_dir / "putative_BGC.csv").write_text(csv_content, encoding="utf-8")
         parser = FBGMParser()
         assert parser.can_parse(fbgm_dir) is True
         results = parser.parse(fbgm_dir, "sample")
         assert len(results) == 1
         assert results[0].tool_name == "f-BGM"
-        assert results[0].raw_class == "terpene"
+        assert results[0].raw_class == "TC"
+        assert results[0].core_genes == ["gene_t1"]
         assert results[0].score == 0.92
+        assert results[0].method == "upstream:f-bgm@unknown"  # no wrapper manifest here
 
     def test_starfish_parser_ignores_legacy_heuristic_outputs(self, tmp_path):
         # starfish_elements.tsv / starfish_summary.json were written by the Python
