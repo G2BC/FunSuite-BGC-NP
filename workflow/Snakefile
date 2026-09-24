@@ -120,6 +120,23 @@ onstart:
 
         step1_gate.remove("icsbgc")
         prepare_icsbgc(skip_cassis=True)
+    # `smips.interproscan` names interproscan.sh (or its directory) for the gate, as
+    # `funsuite smips --interproscan` does; the adapter passes it to the rule itself (T34).
+    # `smips.interproscan_tsv` replaces InterProScan: smips is then verified without it,
+    # exactly as `funsuite mine --smips-interproscan-tsv` does.
+    smips_config = config.get("smips") or {}
+    if smips_config.get("interproscan"):
+        interproscan = (
+            Path(str(smips_config["interproscan"])).expanduser().resolve()
+        )
+        os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(
+            interproscan if interproscan.is_dir() else interproscan.parent
+        )
+    if "smips" in step1_gate and smips_config.get("interproscan_tsv"):
+        from funsuite_bgc_np.cassis import prepare_smips
+
+        step1_gate.remove("smips")
+        prepare_smips(interproscan_tsv=smips_config["interproscan_tsv"])
     # Step 2's gate follows `step2.engine` (T37): "maspr" needs the MASPR helper env and
     # assets only (no RAIChU runs, so BGC-MAP has nothing to score); the composite "structure"
     # entry describes the default ensemble engine. `step2.maspr_env` names the helper env

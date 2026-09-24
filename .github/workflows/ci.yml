@@ -1,0 +1,78 @@
+# Continuous integration (T60): the local verification gates of CLAUDE.md / README.md
+# "Running Tests", run on every pull request and on pushes to main.
+#
+# The python job builds the root environment from environment.yml (the only root-level spec,
+# T05), so a spec that no longer solves fails here too. It runs the unit and heuristic test
+# tiers only: integration tests need `funsuite setup` assets, per-tool envs or the network
+# (tests/conftest.py) and are run by hand on a provisioned host.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: pytest, ruff, snakefmt, snakemake -n
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # login shell, so the micromamba activation written by init-shell is sourced
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the root environment (environment.yml)
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: pytest (unit and heuristic tiers)
+        run: python -m pytest -m "not integration" -q
+
+      - name: ruff (blocking subset; syntax errors and undefined names)
+        run: ruff check --select E9,F63,F7,F82 src workflow tests
+
+      - name: ruff (full default rule set; advisory until T63 clears the baseline)
+        continue-on-error: true
+        run: ruff check src workflow tests
+
+      - name: snakefmt
+        run: snakefmt --check workflow Snakefile
+
+      - name: snakemake dry run (integration config)
+        run: snakemake -n --configfile .tests/integration/config/config.yaml
+
+  web:
+    name: npm test, npm run build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      # src/tests/dataIngestion.test.mjs skips its 8 checks of real pipeline output here: a
+      # checkout has no results/<sample>/consolidated/fungi_bgc_consolidated.json and no
+      # FUNSUITE_CONSOLIDATED_JSON points at one.
+      - run: npm test
+      - run: npm run build

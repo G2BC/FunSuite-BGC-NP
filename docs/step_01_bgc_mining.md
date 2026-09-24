@@ -283,7 +283,7 @@ funsuite view results/GCA_014839625.1 --port 9000
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).
 # `--tools all` includes `starfish`, which is disabled until its wrapper lands (T30), `smips`, which needs
-# InterProScan (linux-64; FUNSUITE_INTERPROSCAN_DIR or --smips-interproscan-tsv), and `cassis`, which needs
+# InterProScan (linux-64, installed by `funsuite setup`; or --smips-interproscan-tsv), and `cassis`, which needs
 # anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight.
 # `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
 # --icsbgc-skip-cassis runs its anchor scan alone.
@@ -297,10 +297,10 @@ funsuite icsbgc data/genomes/NC_007198.1 --output-dir results --cpus 8
 # Needs the funsuite-cassis env and FUNSUITE_MEME_DIR (or --meme-bin-dir) pointing at the funsuite-meme bin/.
 funsuite cassis data/genomes/NC_007194.1 --output-dir results --anchor AFUA_1G09560 --cpus 2
 
-# SMIPS alone: InterProScan on the proteome (funsuite-smips env; interproscan.sh on PATH, in
-# FUNSUITE_INTERPROSCAN_DIR or via --interproscan; linux-64 only), then the upstream smips.pl.
-funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8 \
-  --interproscan /opt/interproscan-5.78-109.0/interproscan.sh
+# SMIPS alone: InterProScan on the proteome, then the upstream smips.pl (funsuite-smips env; linux-64 only).
+# The InterProScan 5.78-109.0 that `funsuite setup` installed in third_party/interproscan-5.78-109.0/ is
+# found without a flag; --interproscan (or FUNSUITE_INTERPROSCAN_DIR) names another 5.78-109.0 install.
+funsuite smips data/genomes/NC_007199.1 --output-dir results --cpus 8
 # ... or smips.pl on an InterProScan TSV computed elsewhere for the same proteins (no InterProScan needed)
 funsuite smips data/genomes/NC_007199.1 --output-dir results --interproscan-tsv tests/fixtures/smips/NC_007199.1_interproscan.tsv
 # SMIPS anchors -> CASSIS: the wrapper lists the anchor genes smips2cassis.pl would forward
@@ -355,7 +355,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 |---|---|
 | `starfish` | `starfish` and `cnef` binaries (upstream starfish toolkit) + YR/accessory HMMs + packages |
 | `cassis` | `perl` loading every module `cassis.pl` / `cassis_meme.pl` import (`workflow/envs/cassis.yaml` + `cassis.post-deploy.sh`) + the clone with both scripts + `meme` and `fimo` (MEME Suite 4.12.0, `workflow/envs/meme.yaml`, on `PATH` or in `FUNSUITE_MEME_DIR`) + `biopython` |
-| `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `interproscan.sh` (on `PATH`, in `FUNSUITE_INTERPROSCAN_DIR` or `--interproscan`; linux-64 only) + `biopython`. `funsuite smips --interproscan-tsv <file>` needs no InterProScan and verifies perl, the clone and the TSV instead |
+| `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `biopython` + InterProScan (T34): `interproscan.sh` (`--interproscan` / `smips.interproscan`, then `FUNSUITE_INTERPROSCAN_DIR`, then the `funsuite setup` install in `third_party/interproscan-5.78-109.0/`, then `PATH`), release **5.78-109.0** (read from `interproscan-5.jar`), the data files of the five member databases SMIPS runs (ProSitePatterns, SUPERFAMILY, Pfam, SMART, NCBIfam; paths read from the install's own properties) with the `hmmpress` indices upstream's `setup.py` writes, and `java` >= 11 on `PATH` (openjdk 11 in `workflow/envs/smips.yaml`). On a non-linux-64 host the gate reports "InterProScan is linux-64 only; not installable here". `funsuite smips --interproscan-tsv <file>` (or `smips.interproscan_tsv`) needs no InterProScan, data or Java: its pre-flight verifies perl, the clone and the TSV instead |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh`; `meme`/`fimo` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` (`icsbgc.skip_cassis: true`, honoured by the `onstart` gate) needs only the assets and packages and leaves `boundary_method = not_computed` |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
 | `stachelhaus_nn` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |

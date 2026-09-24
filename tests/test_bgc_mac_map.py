@@ -340,6 +340,7 @@ def test_runner_scores_through_upstream_predictors(tmp_path: Path, monkeypatch: 
     assert runner.match_product(gbk, "CCO")["match_score"] == 0.75
 
 
+@pytest.mark.integration
 @needs_clone
 def test_upstream_featurisation_domains_replace_their_parent_cds(tmp_path: Path) -> None:
     """``Bgc.get_enzyme_list``: a CDS with aSDomains contributes its domains, others their CDS."""
@@ -363,6 +364,7 @@ def test_upstream_featurisation_domains_replace_their_parent_cds(tmp_path: Path)
     assert runner.featurise(FIXTURE_GBK, smiles=["CCO"]).get_info()[0][1] == "CCO"
 
 
+@pytest.mark.integration
 @needs_assets
 def test_in_process_equals_upstream_predict_new_csvs() -> None:
     """FunSuite's probabilities equal the CSVs ``experiment/predict_new.py`` wrote for the same file."""
@@ -381,6 +383,7 @@ def test_in_process_equals_upstream_predict_new_csvs() -> None:
     assert "MAP_default.ckpt" in runner._verified
 
 
+@pytest.mark.integration
 @needs_assets
 @pytest.mark.skipif(
     os.environ.get("FUNSUITE_TEST_UPSTREAM_CLI") != "1",

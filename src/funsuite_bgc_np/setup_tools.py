@@ -14,13 +14,16 @@ from typing import Any
 
 from .cassis import (
     INTERPROSCAN_EXECUTABLE,
+    INTERPROSCAN_VERSION,
     MEME_SUPPORTED_VERSION,
     SMIPS_PERL_MAX_VERSION,
     SMIPS_PERL_MODULES,
     bootstrap_cassis,
+    bootstrap_interproscan,
     check_cassis_perl_modules,
-    find_interproscan,
+    check_interproscan,
     find_meme_binaries,
+    interproscan_host_supported,
     smips_pl_compile_error,
     upstream_cassis_meme_script,
     upstream_cassis_script,
@@ -64,7 +67,7 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
     "starfish": ("starfish", "cnef"),
     "cassis": ("perl", "meme", "fimo"),
-    "smips": ("perl", "interproscan.sh"),
+    "smips": ("perl", "interproscan.sh", "java"),
     "mibig_blast": ("diamond",),
 }
 
@@ -84,10 +87,12 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
     "diamond": "DIAMOND (conda install -c bioconda diamond)",
     "interproscan.sh": (
-        "InterProScan 5 (linux-64 only: the EBI tarball with its data, the bioconda "
-        "'interproscan' package plus its data tarball, or the image of "
-        "workflow/containers/interproscan.def; set FUNSUITE_INTERPROSCAN_DIR to its directory)"
+        f"InterProScan {INTERPROSCAN_VERSION} with its data ('funsuite setup' installs it into "
+        f"third_party/interproscan-{INTERPROSCAN_VERSION}/ on linux-64, the only platform it ships "
+        "for; FUNSUITE_INTERPROSCAN_DIR or smips.interproscan name another install; elsewhere use "
+        "a Linux/HPC host, the container route of T76 or smips.interproscan_tsv)"
     ),
+    "java": "Java >= 11 for interproscan.sh (openjdk 11 in workflow/envs/smips.yaml, conda env 'funsuite-smips')",
 }
 
 #: Root environment spec (repository root). Every tool not listed in
@@ -117,6 +122,25 @@ DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
 HELPER_ENV_TOOLS: dict[str, tuple[str, str, str]] = {
     "maspr": ("workflow/envs/maspr.yaml", "funsuite-maspr", "FUNSUITE_MASPR_ENV"),
 }
+
+#: Rule environments (T34) that carry the funsuite package plus a non-Python runtime: the
+#: ``check_tool_health`` keys that environment provides (``smips``: perl < 5.24 with the
+#: ``smips.pl`` modules, and the Java 11 ``interproscan.sh`` runs). ``funsuite setup`` defers
+#: those keys to ``conda run -n <env> funsuite setup --check-only``, exactly as for
+#: ``DEDICATED_ENV_TOOLS``; any other missing key still aborts.
+RULE_ENV_TOOLS: dict[str, tuple[str, str, frozenset[str]]] = {
+    "smips": (
+        "workflow/envs/smips.yaml",
+        "funsuite-smips",
+        frozenset({"perl", "perl_modules", "smips_pl_compiles", "java"}),
+    ),
+}
+
+#: ``smips`` keys only an InterProScan install provides. InterProScan ships for linux-64 only:
+#: on any other host ``funsuite setup`` reports them (not installable here) instead of aborting.
+INTERPROSCAN_HEALTH_KEYS = frozenset(
+    {INTERPROSCAN_EXECUTABLE, "interproscan_version", "interproscan_data"}
+)
 
 #: Console scripts that a pip package installs: when that package is absent the binary is
 #: absent too, and ``setup_all_tools`` defers both to the tool's dedicated environment
@@ -509,8 +533,10 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
         # TSV: ready only with biopython, the smips.pl clone, a perl that loads the modules
         # smips.pl imports and compiles it (perl < 5.24, workflow/envs/smips.yaml), and
-        # interproscan.sh resolvable (PATH, FUNSUITE_INTERPROSCAN_DIR or --interproscan). A
-        # TSV computed elsewhere (--interproscan-tsv) is verified by prepare_smips instead.
+        # InterProScan (T34): interproscan.sh (FUNSUITE_INTERPROSCAN_DIR, the funsuite setup
+        # install, then PATH), release 5.78-109.0, the data of the member databases SMIPS runs,
+        # and Java >= 11 on PATH. A TSV computed elsewhere (--interproscan-tsv) is verified by
+        # prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
         smips_script = upstream_smips_script()
@@ -554,16 +580,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                         "(conda env 'funsuite-smips')."
                     )
 
-        interproscan = find_interproscan()
-        status["binaries"][INTERPROSCAN_EXECUTABLE] = interproscan is not None
-        if interproscan is None:
-            status["ready"] = False
-            status["errors"].append(
-                f"Required binary '{INTERPROSCAN_EXECUTABLE}' not found on PATH or in "
-                f"FUNSUITE_INTERPROSCAN_DIR: install {_BINARY_INSTALL_HINTS[INTERPROSCAN_EXECUTABLE]} "
-                "during installation, then re-run 'funsuite setup'. A run with a TSV computed "
-                "elsewhere (funsuite smips --interproscan-tsv) does not need it."
-            )
+        interproscan = check_interproscan()
+        status["binaries"][INTERPROSCAN_EXECUTABLE] = not interproscan[INTERPROSCAN_EXECUTABLE]
+        status["binaries"]["java"] = not interproscan["java"]
+        if not interproscan[INTERPROSCAN_EXECUTABLE]:
+            status["assets"]["interproscan_version"] = not interproscan["interproscan_version"]
+            status["assets"]["interproscan_data"] = not interproscan["interproscan_data"]
+        for problems in interproscan.values():
+            if problems:
+                status["ready"] = False
+                status["errors"].extend(problems)
 
     elif name == "starfish":
         starfish_modules = {
@@ -789,8 +815,13 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "toucan":
         bootstrap_toucan(reporter=reporter)
         return True
-    elif name in ("cassis", "smips"):
+    elif name == "cassis":
         bootstrap_cassis(reporter=reporter)
+        return True
+    elif name == "smips":
+        # The smips.pl clone, then InterProScan with its data (linux-64 only; T34).
+        bootstrap_cassis(reporter=reporter)
+        bootstrap_interproscan(reporter=reporter)
         return True
     elif name == "starfish":
         bootstrap_starfish(reporter=reporter)
@@ -934,6 +965,25 @@ def _only_packages_missing(health: dict[str, Any]) -> bool:
     return bool(missing_packages) and not missing_other
 
 
+def _missing_health_keys(health: dict[str, Any]) -> set[str]:
+    return {
+        key
+        for section in ("binaries", "packages", "assets")
+        for key, present in health.get(section, {}).items()
+        if not present
+    }
+
+
+def _only_rule_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
+    """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides or,
+    on a host InterProScan does not support, one only InterProScan provides."""
+    allowed = set(RULE_ENV_TOOLS[tool][2])
+    if not interproscan_host_supported():
+        allowed |= INTERPROSCAN_HEALTH_KEYS
+    missing = _missing_health_keys(health)
+    return bool(missing) and missing <= allowed
+
+
 def _print_health(tool: str, health: dict[str, Any]) -> None:
     if health["ready"]:
         print(f"  ✓ {tool}: ready")
@@ -952,6 +1002,12 @@ def _print_health(tool: str, health: dict[str, Any]) -> None:
         print(
             f"    (its runtime is the helper environment {env_file}, conda env '{env_name}'; "
             f"point {env_var} at it)"
+        )
+    elif tool in RULE_ENV_TOOLS:
+        env_file, env_name, _ = RULE_ENV_TOOLS[tool]
+        print(
+            f"    (its perl and java come from {env_file}; run this check inside conda env "
+            f"'{env_name}')"
         )
 
 
@@ -979,6 +1035,7 @@ def setup_all_tools(
         "icsbgc",
         "toucan",
         "cassis",
+        "smips",
         "starfish",
         "bigscape",
         "mibig_blast",
@@ -1028,6 +1085,21 @@ def setup_all_tools(
                     f"    Create it (conda env create -f {env_file}), point {env_var} at it "
                     "and rerun 'funsuite setup --check-only'."
                 )
+            elif tool in RULE_ENV_TOOLS and _only_rule_env_parts_missing(tool, health):
+                env_file, env_name, env_keys = RULE_ENV_TOOLS[tool]
+                missing = _missing_health_keys(health)
+                deferred.append(tool)
+                if missing & INTERPROSCAN_HEALTH_KEYS:
+                    print(
+                        f"  ○ {tool}: stays not ready on this host: InterProScan is linux-64 "
+                        "only (routes above)."
+                    )
+                if missing & env_keys:
+                    print(
+                        f"  ○ {tool}: its perl and java are not part of this environment; they "
+                        f"are installed when {env_file} is created (mamba env create -f {env_file})."
+                    )
+                print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
             else:
                 print(f"  ✗ {tool}: verification incomplete")
                 for err in health["errors"]:
@@ -1046,8 +1118,8 @@ def setup_all_tools(
             print(
                 "Verified in this environment except: "
                 + ", ".join(deferred)
-                + " (their packages live in their own workflow/envs/ environment; "
-                "verify there)."
+                + " (their packages or runtimes live in their own workflow/envs/ environment, "
+                "or cannot be installed on this host; see the notes above)."
             )
         else:
             print("The pipeline is now fully configured and ready to run.")

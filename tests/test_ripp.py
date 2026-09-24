@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import tempfile
 from pathlib import Path
 
@@ -19,6 +20,16 @@ from funsuite_bgc_np.ripp import (
     predict_ripp_from_genbank,
 )
 from funsuite_bgc_np.step2_structure_predictor import Step2StructurePredictor, TractabilityGate
+
+# The precursor hunter is a FunSuite heuristic (funsuite-heuristic:ripp-hunter, T22).
+pytestmark = pytest.mark.heuristic
+
+# RAIChU is installed only in the funsuite-raichu env (workflow/envs/raichu.yaml, T05), never in
+# the root env of the unit tier: a test that runs it is an integration test (tests/conftest.py).
+needs_raichu = pytest.mark.skipif(
+    importlib.util.find_spec("raichu") is None,
+    reason="RAIChU is installed only in the funsuite-raichu env (workflow/envs/raichu.yaml)",
+)
 
 
 def create_synthetic_ripp_genbank(tmp_dir: Path, include_msdin: bool = True) -> Path:
@@ -147,6 +158,8 @@ def test_hunt_labels_every_candidate_as_a_hypothesis():
             assert isinstance(cand["heuristic_rank_score"], float)
 
 
+@pytest.mark.integration
+@needs_raichu
 def test_raichu_ripp_runner_synthesis_and_svg():
     """Verify linear peptide SMILES generation and SVG drawing; no cyclisation is invented."""
     with tempfile.TemporaryDirectory() as td:
@@ -185,6 +198,8 @@ def test_synthesize_structure_raises_when_raichu_missing(monkeypatch):
         RaichuRippRunner.synthesize_structure(core_peptide="RWGIGCNP")
 
 
+@pytest.mark.integration
+@needs_raichu
 def test_predict_ripp_from_genbank_facade():
     """Verify end-to-end standalone RiPP prediction facade."""
     with tempfile.TemporaryDirectory() as td:
@@ -207,6 +222,8 @@ def test_predict_ripp_from_genbank_facade():
         assert "cleavage_type" not in res
 
 
+@pytest.mark.integration
+@needs_raichu
 def test_step2_routes_ripp_cluster():
     """Verify Step 2 routes RiPP clusters to Tier A and generates structure prediction."""
     with tempfile.TemporaryDirectory() as td:

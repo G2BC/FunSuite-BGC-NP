@@ -1,0 +1,1210 @@
+$ /private/tmp/claude-501/-Users-alexandre-Documents-work-dev-FunSuite-BGC-NP/08fb5a09-599c-40ef-b0bd-b9f350bc0a47/scratchpad/cassis-perl/bin/perl /Users/alexandre/Documents/work/dev/FunSuite-BGC-NP/third_party/cassis/cassis.pl --annotation annotation.tsv --genome genome.fasta --dir . --anchor AFUA_6G09660 --cluster AFUA_6G09660 --prediction --meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --num-cpus 8 --verbose
+(0) Wed Sep 23 12:58:40 2026 - SETTINGS …
+Genome annotation file: annotation.tsv
+Genomic sequence file: genome.fasta
+Working directory: ./
+Anchor gene: AFUA_6G09660
+Cluster name: AFUA_6G09660
+Cluster prediction: yes
+Binding site search with: FIMO, p-value cut-off 6.000000e-05
+Motif prediction with: MEME, e-value cut-off 1.0e+005
+Binding site frequency cut-off: 14 % (default)
+Maximum gap length: 2 (default)
+CPUs to use: 8
+
+Command line summary:
+cassis.pl --annotation annotation.tsv --genome genome.fasta --dir . --anchor AFUA_6G09660 --cluster AFUA_6G09660 --prediction --meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --num-cpus 8 --verbose
+
+(1) Processing genome ANNOTATION …
+"annotation.tsv"
+--> 1277 features
+
+(2) Processing genomic SEQUENCE …
+"genome.fasta"
+--> 1 contigs
+
+(3) Processing PROMOTERS …
+Writing sequences to "./PROMOTERS/all_promoter_sequences.fasta"
+Writing positions to "./PROMOTERS/all_promoter_positions.csv"
+
+[WARNING] Faulty promoters:
+AFUA_6G04460
+AFUA_6G04490+AFUA_6G04470
+AFUA_6G04575
+Afu6tT(AGU)5
+AFUA_6G11460+AFUA_6G11455
+AFUA_6G11630
+AFUA_6G12675
+7 ignored promoter(s) in total, see file "./faulty_promoters"
+--> 963 promoter regions
+
+(4) Predicting overrepresented MOTIFS around the anchor gene …
+Progress: 0/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 1/250Progress: 2/250Progress: 3/250Progress: 4/250Progress: 5/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 6/250Progress: 7/250Progress: 8/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 9/250Progress: 10/250Progress: 11/250Progress: 12/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 13/250Progress: 14/250Progress: 15/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 16/250Progress: 17/250Progress: 18/250Progress: 19/250Progress: 20/250Progress: 21/250Progress: 22/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 23/250Progress: 24/250Progress: 25/250Progress: 26/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 27/250Progress: 28/250Progress: 29/250Progress: 30/250Progress: 31/250Progress: 32/250Progress: 33/250Progress: 34/250Progress: 35/250Progress: 36/250Progress: 37/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 38/250Progress: 39/250Progress: 40/250Progress: 41/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 42/250Progress: 43/250Progress: 44/250Progress: 45/250Progress: 46/250Progress: 47/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 48/250Progress: 49/250Progress: 50/250Progress: 51/250Progress: 52/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 53/250Progress: 54/250Progress: 55/250Progress: 56/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 57/250Progress: 58/250Progress: 59/250Progress: 60/250Progress: 61/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 62/250Progress: 63/250Progress: 64/250Progress: 65/250Progress: 66/250Progress: 67/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 68/250Progress: 69/250Progress: 70/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 71/250Progress: 72/250Progress: 73/250Progress: 74/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 75/250Progress: 76/250Progress: 77/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 78/250Progress: 79/250Progress: 80/250Progress: 81/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 82/250Progress: 83/250Progress: 84/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 85/250Progress: 86/250Progress: 87/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 88/250Progress: 89/250Progress: 90/250Progress: 91/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 92/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 93/250Progress: 94/250Progress: 95/250Progress: 96/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 97/250Progress: 98/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 99/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 100/250Progress: 101/250Progress: 102/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 103/250Progress: 104/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 105/250Progress: 106/250Progress: 107/250Progress: 108/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 109/250Progress: 110/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 111/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 112/250Progress: 113/250Progress: 114/250Progress: 115/250Progress: 116/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 117/250Progress: 118/250Progress: 119/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 120/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 121/250Progress: 122/250Progress: 123/250Progress: 124/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 125/250Progress: 126/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 127/250Progress: 128/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 129/250Progress: 130/250Progress: 131/250Progress: 132/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 133/250Progress: 134/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 135/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 136/250Progress: 137/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 138/250Progress: 139/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 140/250Progress: 141/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 142/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 143/250Progress: 144/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 145/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 146/250Progress: 147/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 148/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 149/250Progress: 150/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 151/250Progress: 152/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 153/250Progress: 154/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 155/250Progress: 156/250Progress: 157/250Progress: 158/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 159/250Progress: 160/250Progress: 161/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 162/250Progress: 163/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 164/250Progress: 165/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 166/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 167/250Progress: 168/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 169/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 170/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 171/250Progress: 172/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 173/250Progress: 174/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 175/250Progress: 176/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 177/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 178/250Progress: 179/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 180/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 181/250Progress: 182/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 183/250Progress: 184/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 185/250Progress: 186/250Progress: 187/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 188/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 189/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 190/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 191/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 192/250Progress: 193/250Progress: 194/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 195/250Progress: 196/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 197/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 198/250Progress: 199/250Progress: 200/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 201/250Progress: 202/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 203/250Progress: 204/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 205/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 206/250Progress: 207/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 208/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 209/250Progress: 210/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 211/250Progress: 212/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 213/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 214/250Progress: 215/250Progress: 216/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 217/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 218/250Progress: 219/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 220/250Progress: 221/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 222/250Progress: 223/250Progress: 224/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 225/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 226/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 227/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 228/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 229/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 230/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 231/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 232/250Progress: 233/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 234/250Progress: 235/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 236/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 237/250Progress: 238/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 239/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 240/250Progress: 241/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 242/250Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Warning: Can not convert EPS file to PNG as no install of Image Magick or Ghostscript is usable.
+Progress: 243/250Progress: 244/250Progress: 245/250Progress: 246/250Progress: 247/250Progress: 248/250Progress: 249/250Progress: 250/250
+
+  motif   e-value (motif score)
+  +0_-3   3.3e+004                
+  +0_-4   1.0e+004                
+  +0_-5   2.4e+002                
+  +0_-6   1.2e+004                
+  +0_-7   exceeds e-value cut-off 
+  +0_-8   exceeds e-value cut-off 
+  +0_-9   1.2e+004                
+ +0_-10   exceeds e-value cut-off 
+ +0_-11   1.0e+004                
+ +0_-12   exceeds e-value cut-off 
+ +0_-13   7.7e+004                
+ +0_-14   exceeds e-value cut-off 
+ +0_-15   exceeds e-value cut-off 
+  +1_-2   1.1e+003                
+  +1_-3   1.1e+003                
+  +1_-4   8.3e+003                
+  +1_-5   2.4e+003                
+  +1_-6   3.7e+004                
+  +1_-7   9.8e+004                
+  +1_-8   exceeds e-value cut-off 
+  +1_-9   exceeds e-value cut-off 
+ +1_-10   exceeds e-value cut-off 
+ +1_-11   1.2e+004                
+ +1_-12   exceeds e-value cut-off 
+ +1_-13   exceeds e-value cut-off 
+ +1_-14   exceeds e-value cut-off 
+ +1_-15   exceeds e-value cut-off 
+  +2_-1   2.1e+002                
+  +2_-2   1.2e+003                
+  +2_-3   2.2e+003                
+  +2_-4   6.3e+003                
+  +2_-5   3.1e+003                
+  +2_-6   exceeds e-value cut-off 
+  +2_-7   exceeds e-value cut-off 
+  +2_-8   exceeds e-value cut-off 
+  +2_-9   exceeds e-value cut-off 
+ +2_-10   exceeds e-value cut-off 
+ +2_-11   2.1e+004                
+ +2_-12   exceeds e-value cut-off 
+ +2_-13   exceeds e-value cut-off 
+ +2_-14   exceeds e-value cut-off 
+ +2_-15   exceeds e-value cut-off 
+  +3_-0   1.3e+001                
+  +3_-1   2.5e+001                
+  +3_-2   1.6e+001                
+  +3_-3   3.8e+001                
+  +3_-4   5.6e+000                
+  +3_-5   1.4e+001                
+  +3_-6   2.6e+002                
+  +3_-7   8.4e+001                
+  +3_-8   3.3e+002                
+  +3_-9   6.8e+002                
+ +3_-10   1.1e+003                
+ +3_-11   5.5e+003                
+ +3_-12   4.1e+004                
+ +3_-13   6.6e+003                
+ +3_-14   exceeds e-value cut-off 
+ +3_-15   exceeds e-value cut-off 
+  +4_-0   8.5e-002                
+  +4_-1   2.6e-001                
+  +4_-2   2.8e-001                
+  +4_-3   6.2e-001                
+  +4_-4   2.8e+001                
+  +4_-5   9.3e+001                
+  +4_-6   9.6e+002                
+  +4_-7   1.9e+002                
+  +4_-8   6.5e+002                
+  +4_-9   6.1e+003                
+ +4_-10   1.3e+004                
+ +4_-11   1.0e+004                
+ +4_-12   6.7e+004                
+ +4_-13   9.6e+004                
+ +4_-14   exceeds e-value cut-off 
+ +4_-15   exceeds e-value cut-off 
+  +5_-0   1.4e-001                
+  +5_-1   2.9e-001                
+  +5_-2   1.6e+000                
+  +5_-3   3.0e+000                
+  +5_-4   5.0e+001                
+  +5_-5   1.8e+002                
+  +5_-6   3.5e+003                
+  +5_-7   2.9e+002                
+  +5_-8   9.2e+002                
+  +5_-9   8.9e+003                
+ +5_-10   1.8e+004                
+ +5_-11   1.2e+004                
+ +5_-12   1.1e+003                
+ +5_-13   1.5e+004                
+ +5_-14   9.0e+003                
+ +5_-15   exceeds e-value cut-off 
+  +6_-0   3.9e-001                
+  +6_-1   8.3e-001                
+  +6_-2   4.6e+000                
+  +6_-3   5.4e+000                
+  +6_-4   4.5e+001                
+  +6_-5   1.3e+002                
+  +6_-6   6.0e+003                
+  +6_-7   5.5e+002                
+  +6_-8   1.4e+003                
+  +6_-9   2.9e+003                
+ +6_-10   7.0e+003                
+ +6_-11   6.7e+003                
+ +6_-12   1.3e+003                
+ +6_-13   1.4e+004                
+ +6_-14   9.4e+004                
+ +6_-15   exceeds e-value cut-off 
+  +7_-0   9.6e+001                
+  +7_-1   2.7e+002                
+  +7_-2   8.9e+001                
+  +7_-3   1.1e+002                
+  +7_-4   4.4e+002                
+  +7_-5   8.2e+002                
+  +7_-6   2.5e+003                
+  +7_-7   1.8e+004                
+  +7_-8   1.1e+004                
+  +7_-9   1.9e+004                
+ +7_-10   3.1e+004                
+ +7_-11   4.3e+004                
+ +7_-12   1.7e+004                
+ +7_-13   4.2e+004                
+ +7_-14   exceeds e-value cut-off 
+ +7_-15   exceeds e-value cut-off 
+  +8_-0   3.7e-005                
+  +8_-1   1.6e-004                
+  +8_-2   2.0e-004                
+  +8_-3   2.1e-004                
+  +8_-4   7.2e-003                
+  +8_-5   8.5e-004                
+  +8_-6   4.3e-005                
+  +8_-7   3.9e-004                
+  +8_-8   3.5e-004                
+  +8_-9   4.8e-004                
+ +8_-10   7.4e-005                
+ +8_-11   2.5e-005                
+ +8_-12   1.3e-004                
+ +8_-13   3.8e-004                
+ +8_-14   1.3e-003                
+ +8_-15   3.0e-003                
+  +9_-0   1.9e-004                
+  +9_-1   2.5e-004                
+  +9_-2   1.8e-003                
+  +9_-3   2.8e-003                
+  +9_-4   2.7e-003                
+  +9_-5   1.1e-003                
+  +9_-6   1.3e-004                
+  +9_-7   2.7e-003                
+  +9_-8   9.8e-003                
+  +9_-9   2.0e-003                
+ +9_-10   1.7e-004                
+ +9_-11   4.7e-005                
+ +9_-12   1.6e-004                
+ +9_-13   5.7e-004                
+ +9_-14   1.8e-002                
+ +9_-15   7.7e-002                
+ +10_-0   2.8e-004                
+ +10_-1   7.7e-004                
+ +10_-2   1.7e-003                
+ +10_-3   3.4e-003                
+ +10_-4   6.1e-003                
+ +10_-5   3.3e-003                
+ +10_-6   2.4e-003                
+ +10_-7   4.4e-003                
+ +10_-8   1.9e-002                
+ +10_-9   2.3e-003                
++10_-10   3.2e-004                
++10_-11   1.0e-004                
++10_-12   3.3e-004                
++10_-13   1.3e-003                
++10_-14   1.8e-002                
++10_-15   2.7e-003                
+ +11_-0   1.1e-003                
+ +11_-1   5.3e-004                
+ +11_-2   2.4e-003                
+ +11_-3   2.8e-003                
+ +11_-4   1.6e-003                
+ +11_-5   8.4e-003                
+ +11_-6   3.8e-003                
+ +11_-7   9.0e-003                
+ +11_-8   3.2e-002                
+ +11_-9   2.9e-003                
++11_-10   4.9e-004                
++11_-11   1.1e-004                
++11_-12   5.2e-004                
++11_-13   2.0e-003                
++11_-14   1.9e-002                
++11_-15   3.5e-003                
+ +12_-0   1.0e-004                
+ +12_-1   2.1e-004                
+ +12_-2   3.3e-003                
+ +12_-3   4.2e-003                
+ +12_-4   3.0e-003                
+ +12_-5   4.9e-003                
+ +12_-6   8.1e-004                
+ +12_-7   1.3e-002                
+ +12_-8   2.8e-002                
+ +12_-9   3.4e-003                
++12_-10   5.6e-004                
++12_-11   1.6e-004                
++12_-12   6.6e-004                
++12_-13   2.7e-003                
++12_-14   2.5e-002                
++12_-15   3.2e-003                
+ +13_-0   1.3e-003                
+ +13_-1   2.9e-004                
+ +13_-2   6.7e-003                
+ +13_-3   2.4e-002                
+ +13_-4   1.8e-002                
+ +13_-5   2.0e-002                
+ +13_-6   2.3e-002                
+ +13_-7   6.1e-002                
+ +13_-8   1.6e-001                
+ +13_-9   1.9e-002                
++13_-10   2.9e-003                
++13_-11   6.4e-004                
++13_-12   2.2e-003                
++13_-13   8.0e-003                
++13_-14   1.0e-001                
++13_-15   1.2e-002                
+ +14_-0   2.0e-002                
+ +14_-1   2.3e-002                
+ +14_-2   1.1e-001                
+ +14_-3   1.5e-001                
+ +14_-4   1.0e-001                
+ +14_-5   2.7e-001                
+ +14_-6   1.1e-001                
+ +14_-7   1.3e-001                
+ +14_-8   2.3e-001                
+ +14_-9   9.7e-002                
++14_-10   1.7e-002                
++14_-11   6.1e-003                
++14_-12   2.3e-002                
++14_-13   4.9e-002                
++14_-14   2.1e-001                
++14_-15   6.5e-002                
+ +15_-0   3.0e-002                
+ +15_-1   1.4e-002                
+ +15_-2   5.1e-002                
+ +15_-3   7.1e-002                
+ +15_-4   2.3e-001                
+ +15_-5   6.5e-002                
+ +15_-6   5.9e-002                
+ +15_-7   1.4e-001                
+ +15_-8   2.4e-001                
+ +15_-9   1.1e-001                
++15_-10   2.4e-002                
++15_-11   6.0e-003                
++15_-12   1.8e-002                
++15_-13   1.4e+000                
++15_-14   6.7e+000                
++15_-15   6.3e-002                
+--> best motif score:      +8_-11   2.5e-005
+--> 2. best motif score:   +8_-0   3.7e-005
+--> 3. best motif score:   +8_-6   4.3e-005
+
+(5) Running FIMO …
+Progress: 1/220Progress: 2/220Progress: 3/220Progress: 4/220Progress: 5/220Progress: 6/220Progress: 7/220Progress: 8/220Progress: 9/220Progress: 10/220Progress: 11/220Progress: 12/220Progress: 13/220Progress: 14/220Progress: 15/220Progress: 16/220Progress: 17/220Progress: 18/220Progress: 19/220Progress: 20/220Progress: 21/220Progress: 22/220Progress: 23/220Progress: 24/220Progress: 25/220Progress: 26/220Progress: 27/220Progress: 28/220Progress: 29/220Progress: 30/220Progress: 31/220Progress: 32/220Progress: 33/220Progress: 34/220Progress: 35/220Progress: 36/220Progress: 37/220Progress: 38/220Progress: 39/220Progress: 40/220Progress: 41/220Progress: 42/220Progress: 43/220Progress: 44/220Progress: 45/220Progress: 46/220Progress: 47/220Progress: 48/220Progress: 49/220Progress: 50/220Progress: 51/220Progress: 52/220Progress: 53/220Progress: 54/220Progress: 55/220Progress: 56/220Progress: 57/220Progress: 58/220Progress: 59/220Progress: 60/220Progress: 61/220Progress: 62/220Progress: 63/220Progress: 64/220Progress: 65/220Progress: 66/220Progress: 67/220Progress: 68/220Progress: 69/220Progress: 70/220Progress: 71/220Progress: 72/220Progress: 73/220Progress: 74/220Progress: 75/220Progress: 76/220Progress: 77/220Progress: 78/220Progress: 79/220Progress: 80/220Progress: 81/220Progress: 82/220Progress: 83/220Progress: 84/220Progress: 85/220Progress: 86/220Progress: 87/220Progress: 88/220Progress: 89/220Progress: 90/220Progress: 91/220Progress: 92/220Progress: 93/220Progress: 94/220Progress: 95/220Progress: 96/220Progress: 97/220Progress: 98/220Progress: 99/220Progress: 100/220Progress: 101/220Progress: 102/220Progress: 103/220Progress: 104/220Progress: 105/220Progress: 106/220Progress: 107/220Progress: 108/220Progress: 109/220Progress: 110/220Progress: 111/220Progress: 112/220Progress: 113/220Progress: 114/220Progress: 115/220Progress: 116/220Progress: 117/220Progress: 118/220Progress: 119/220Progress: 120/220Progress: 121/220Progress: 122/220Progress: 123/220Progress: 124/220Progress: 125/220Progress: 126/220Progress: 127/220Progress: 128/220Progress: 129/220Progress: 130/220Progress: 131/220Progress: 132/220Progress: 133/220Progress: 134/220Progress: 135/220Progress: 136/220Progress: 137/220Progress: 138/220Progress: 139/220Progress: 140/220Progress: 141/220Progress: 142/220Progress: 143/220Progress: 144/220Progress: 145/220Progress: 146/220Progress: 147/220Progress: 148/220Progress: 149/220Progress: 150/220Progress: 151/220Progress: 152/220Progress: 153/220Progress: 154/220Progress: 155/220Progress: 156/220Progress: 157/220Progress: 158/220Progress: 159/220Progress: 160/220Progress: 161/220Progress: 162/220Progress: 163/220Progress: 164/220Progress: 165/220Progress: 166/220Progress: 167/220Progress: 168/220Progress: 169/220Progress: 170/220Progress: 171/220Progress: 172/220Progress: 173/220Progress: 174/220Progress: 175/220Progress: 176/220Progress: 177/220Progress: 178/220Progress: 179/220Progress: 180/220Progress: 181/220Progress: 182/220Progress: 183/220Progress: 184/220Progress: 185/220Progress: 186/220Progress: 187/220Progress: 188/220Progress: 189/220Progress: 190/220Progress: 191/220Progress: 192/220Progress: 193/220Progress: 194/220Progress: 195/220Progress: 196/220Progress: 197/220Progress: 198/220Progress: 199/220Progress: 200/220Progress: 201/220Progress: 202/220Progress: 203/220Progress: 204/220Progress: 205/220Progress: 206/220Progress: 207/220Progress: 208/220Progress: 209/220Progress: 210/220Progress: 211/220Progress: 212/220Progress: 213/220Progress: 214/220Progress: 215/220Progress: 216/220Progress: 217/220Progress: 218/220Progress: 219/220Progress: 220/220
+(6) Counting BINDING SITES per promoter …
+  motif   frequency
+  +0_-3       0 binding sites in      0 promoters   0.00 % of all promoters
+  +0_-4      99 binding sites in     90 promoters   9.35 % of all promoters
+  +0_-5      93 binding sites in     78 promoters   8.10 % of all promoters
+  +0_-6     155 binding sites in    131 promoters   13.60 % of all promoters
+  +0_-9     156 binding sites in    130 promoters   13.50 % of all promoters
+ +0_-11     108 binding sites in     92 promoters   9.55 % of all promoters
+ +0_-13      97 binding sites in     86 promoters   8.93 % of all promoters
+  +1_-2      77 binding sites in     67 promoters   6.96 % of all promoters
+  +1_-3      87 binding sites in     76 promoters   7.89 % of all promoters
+  +1_-4      88 binding sites in     82 promoters   8.52 % of all promoters
+  +1_-5     110 binding sites in     98 promoters   10.18 % of all promoters
+  +1_-6     155 binding sites in    131 promoters   13.60 % of all promoters
+  +1_-7      88 binding sites in     82 promoters   8.52 % of all promoters
+ +1_-11     137 binding sites in    116 promoters   12.05 % of all promoters
+  +2_-1      85 binding sites in     76 promoters   7.89 % of all promoters
+  +2_-2      77 binding sites in     67 promoters   6.96 % of all promoters
+  +2_-3      87 binding sites in     76 promoters   7.89 % of all promoters
+  +2_-4     112 binding sites in    103 promoters   10.70 % of all promoters
+  +2_-5     110 binding sites in     98 promoters   10.18 % of all promoters
+ +2_-11     137 binding sites in    116 promoters   12.05 % of all promoters
+  +3_-0      72 binding sites in     65 promoters   6.75 % of all promoters
+  +3_-1      88 binding sites in     79 promoters   8.20 % of all promoters
+  +3_-2      96 binding sites in     81 promoters   8.41 % of all promoters
+  +3_-3      96 binding sites in     81 promoters   8.41 % of all promoters
+  +3_-4     100 binding sites in     90 promoters   9.35 % of all promoters
+  +3_-5     124 binding sites in    111 promoters   11.53 % of all promoters
+  +3_-6      99 binding sites in     86 promoters   8.93 % of all promoters
+  +3_-7     124 binding sites in    111 promoters   11.53 % of all promoters
+  +3_-8     100 binding sites in     90 promoters   9.35 % of all promoters
+  +3_-9     124 binding sites in    113 promoters   11.73 % of all promoters
+ +3_-10     124 binding sites in    113 promoters   11.73 % of all promoters
+ +3_-11     100 binding sites in     90 promoters   9.35 % of all promoters
+ +3_-12     124 binding sites in    113 promoters   11.73 % of all promoters
+ +3_-13      95 binding sites in     85 promoters   8.83 % of all promoters
+  +4_-0      90 binding sites in     81 promoters   8.41 % of all promoters
+  +4_-1      91 binding sites in     82 promoters   8.52 % of all promoters
+  +4_-2      75 binding sites in     64 promoters   6.65 % of all promoters
+  +4_-3      75 binding sites in     64 promoters   6.65 % of all promoters
+  +4_-4     100 binding sites in     90 promoters   9.35 % of all promoters
+  +4_-5      81 binding sites in     71 promoters   7.37 % of all promoters
+  +4_-6      86 binding sites in     75 promoters   7.79 % of all promoters
+  +4_-7     118 binding sites in    104 promoters   10.80 % of all promoters
+  +4_-8     124 binding sites in    113 promoters   11.73 % of all promoters
+  +4_-9      91 binding sites in     76 promoters   7.89 % of all promoters
+ +4_-10      89 binding sites in     80 promoters   8.31 % of all promoters
+ +4_-11     100 binding sites in     90 promoters   9.35 % of all promoters
+ +4_-12     124 binding sites in    113 promoters   11.73 % of all promoters
+ +4_-13     146 binding sites in    120 promoters   12.46 % of all promoters
+  +5_-0      93 binding sites in     82 promoters   8.52 % of all promoters
+  +5_-1      94 binding sites in     83 promoters   8.62 % of all promoters
+  +5_-2      75 binding sites in     64 promoters   6.65 % of all promoters
+  +5_-3      75 binding sites in     64 promoters   6.65 % of all promoters
+  +5_-4     100 binding sites in     90 promoters   9.35 % of all promoters
+  +5_-5      89 binding sites in     80 promoters   8.31 % of all promoters
+  +5_-6     124 binding sites in    113 promoters   11.73 % of all promoters
+  +5_-7     118 binding sites in    104 promoters   10.80 % of all promoters
+  +5_-8     124 binding sites in    113 promoters   11.73 % of all promoters
+  +5_-9      86 binding sites in     75 promoters   7.79 % of all promoters
+ +5_-10      89 binding sites in     80 promoters   8.31 % of all promoters
+ +5_-11     100 binding sites in     90 promoters   9.35 % of all promoters
+ +5_-12     289 binding sites in    178 promoters   18.48 % of all promoters
+ +5_-13     274 binding sites in    187 promoters   19.42 % of all promoters
+ +5_-14     340 binding sites in    198 promoters   20.56 % of all promoters
+  +6_-0      83 binding sites in     72 promoters   7.48 % of all promoters
+  +6_-1      83 binding sites in     72 promoters   7.48 % of all promoters
+  +6_-2      90 binding sites in     81 promoters   8.41 % of all promoters
+  +6_-3      74 binding sites in     66 promoters   6.85 % of all promoters
+  +6_-4      85 binding sites in     76 promoters   7.89 % of all promoters
+  +6_-5      95 binding sites in     84 promoters   8.72 % of all promoters
+  +6_-6      85 binding sites in     76 promoters   7.89 % of all promoters
+  +6_-7     124 binding sites in    113 promoters   11.73 % of all promoters
+  +6_-8      85 binding sites in     76 promoters   7.89 % of all promoters
+  +6_-9      85 binding sites in     76 promoters   7.89 % of all promoters
+ +6_-10      85 binding sites in     76 promoters   7.89 % of all promoters
+ +6_-11     225 binding sites in    166 promoters   17.24 % of all promoters
+ +6_-12     289 binding sites in    178 promoters   18.48 % of all promoters
+ +6_-13     227 binding sites in    170 promoters   17.65 % of all promoters
+ +6_-14     263 binding sites in    177 promoters   18.38 % of all promoters
+  +7_-0      88 binding sites in     70 promoters   7.27 % of all promoters
+  +7_-1      85 binding sites in     74 promoters   7.68 % of all promoters
+  +7_-2      90 binding sites in     78 promoters   8.10 % of all promoters
+  +7_-3      90 binding sites in     78 promoters   8.10 % of all promoters
+  +7_-4     129 binding sites in    115 promoters   11.94 % of all promoters
+  +7_-5      91 binding sites in     77 promoters   8.00 % of all promoters
+  +7_-6      94 binding sites in     84 promoters   8.72 % of all promoters
+  +7_-7      85 binding sites in     76 promoters   7.89 % of all promoters
+  +7_-8      71 binding sites in     66 promoters   6.85 % of all promoters
+  +7_-9      85 binding sites in     76 promoters   7.89 % of all promoters
+ +7_-10      71 binding sites in     66 promoters   6.85 % of all promoters
+ +7_-11      71 binding sites in     66 promoters   6.85 % of all promoters
+ +7_-12     298 binding sites in    189 promoters   19.63 % of all promoters
+ +7_-13     223 binding sites in    167 promoters   17.34 % of all promoters
+  +8_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+  +8_-1     128 binding sites in    112 promoters   11.63 % of all promoters
+  +8_-2     114 binding sites in     96 promoters   9.97 % of all promoters
+  +8_-3     114 binding sites in     96 promoters   9.97 % of all promoters
+  +8_-4     114 binding sites in     97 promoters   10.07 % of all promoters
+  +8_-5     119 binding sites in    101 promoters   10.49 % of all promoters
+  +8_-6     117 binding sites in     98 promoters   10.18 % of all promoters
+  +8_-7     122 binding sites in    101 promoters   10.49 % of all promoters
+  +8_-8     117 binding sites in     98 promoters   10.18 % of all promoters
+  +8_-9     111 binding sites in     91 promoters   9.45 % of all promoters
+ +8_-10     110 binding sites in     92 promoters   9.55 % of all promoters
+ +8_-11     108 binding sites in     90 promoters   9.35 % of all promoters
+ +8_-12     125 binding sites in    104 promoters   10.80 % of all promoters
+ +8_-13     110 binding sites in     94 promoters   9.76 % of all promoters
+ +8_-14     108 binding sites in     90 promoters   9.35 % of all promoters
+ +8_-15     124 binding sites in    103 promoters   10.70 % of all promoters
+  +9_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+  +9_-1     114 binding sites in     96 promoters   9.97 % of all promoters
+  +9_-2     114 binding sites in     96 promoters   9.97 % of all promoters
+  +9_-3     114 binding sites in     96 promoters   9.97 % of all promoters
+  +9_-4     114 binding sites in     96 promoters   9.97 % of all promoters
+  +9_-5     118 binding sites in    100 promoters   10.38 % of all promoters
+  +9_-6     122 binding sites in    104 promoters   10.80 % of all promoters
+  +9_-7     122 binding sites in    101 promoters   10.49 % of all promoters
+  +9_-8     111 binding sites in     94 promoters   9.76 % of all promoters
+  +9_-9     119 binding sites in     99 promoters   10.28 % of all promoters
+ +9_-10     113 binding sites in     93 promoters   9.66 % of all promoters
+ +9_-11     120 binding sites in     99 promoters   10.28 % of all promoters
+ +9_-12     120 binding sites in     99 promoters   10.28 % of all promoters
+ +9_-13     101 binding sites in     82 promoters   8.52 % of all promoters
+ +9_-14      97 binding sites in     81 promoters   8.41 % of all promoters
+ +9_-15     151 binding sites in    127 promoters   13.19 % of all promoters
+ +10_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+ +10_-1     123 binding sites in    105 promoters   10.90 % of all promoters
+ +10_-2     114 binding sites in     96 promoters   9.97 % of all promoters
+ +10_-3     114 binding sites in     96 promoters   9.97 % of all promoters
+ +10_-4     107 binding sites in     89 promoters   9.24 % of all promoters
+ +10_-5     124 binding sites in    106 promoters   11.01 % of all promoters
+ +10_-6     111 binding sites in     94 promoters   9.76 % of all promoters
+ +10_-7     122 binding sites in    101 promoters   10.49 % of all promoters
+ +10_-8     120 binding sites in    102 promoters   10.59 % of all promoters
+ +10_-9     111 binding sites in     92 promoters   9.55 % of all promoters
++10_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++10_-11     120 binding sites in     99 promoters   10.28 % of all promoters
++10_-12     120 binding sites in     99 promoters   10.28 % of all promoters
++10_-13     101 binding sites in     82 promoters   8.52 % of all promoters
++10_-14     103 binding sites in     85 promoters   8.83 % of all promoters
++10_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+ +11_-0     119 binding sites in    102 promoters   10.59 % of all promoters
+ +11_-1     114 binding sites in     96 promoters   9.97 % of all promoters
+ +11_-2     114 binding sites in     96 promoters   9.97 % of all promoters
+ +11_-3     114 binding sites in     96 promoters   9.97 % of all promoters
+ +11_-4     118 binding sites in    100 promoters   10.38 % of all promoters
+ +11_-5     107 binding sites in     89 promoters   9.24 % of all promoters
+ +11_-6     111 binding sites in     94 promoters   9.76 % of all promoters
+ +11_-7     111 binding sites in     94 promoters   9.76 % of all promoters
+ +11_-8     111 binding sites in     94 promoters   9.76 % of all promoters
+ +11_-9     111 binding sites in     92 promoters   9.55 % of all promoters
++11_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++11_-11     101 binding sites in     82 promoters   8.52 % of all promoters
++11_-12     120 binding sites in     99 promoters   10.28 % of all promoters
++11_-13     101 binding sites in     82 promoters   8.52 % of all promoters
++11_-14     103 binding sites in     85 promoters   8.83 % of all promoters
++11_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+ +12_-0     108 binding sites in     92 promoters   9.55 % of all promoters
+ +12_-1     108 binding sites in     92 promoters   9.55 % of all promoters
+ +12_-2     108 binding sites in     92 promoters   9.55 % of all promoters
+ +12_-3     109 binding sites in     92 promoters   9.55 % of all promoters
+ +12_-4     118 binding sites in    100 promoters   10.38 % of all promoters
+ +12_-5     118 binding sites in    100 promoters   10.38 % of all promoters
+ +12_-6     119 binding sites in     99 promoters   10.28 % of all promoters
+ +12_-7     111 binding sites in     94 promoters   9.76 % of all promoters
+ +12_-8     111 binding sites in     94 promoters   9.76 % of all promoters
+ +12_-9     111 binding sites in     92 promoters   9.55 % of all promoters
++12_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++12_-11     120 binding sites in     99 promoters   10.28 % of all promoters
++12_-12     101 binding sites in     82 promoters   8.52 % of all promoters
++12_-13      94 binding sites in     78 promoters   8.10 % of all promoters
++12_-14     103 binding sites in     85 promoters   8.83 % of all promoters
++12_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+ +13_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+ +13_-1     114 binding sites in     96 promoters   9.97 % of all promoters
+ +13_-2     130 binding sites in    110 promoters   11.42 % of all promoters
+ +13_-3     114 binding sites in     96 promoters   9.97 % of all promoters
+ +13_-4     107 binding sites in     89 promoters   9.24 % of all promoters
+ +13_-5     124 binding sites in    106 promoters   11.01 % of all promoters
+ +13_-6     111 binding sites in     93 promoters   9.66 % of all promoters
+ +13_-7     114 binding sites in     96 promoters   9.97 % of all promoters
+ +13_-8     114 binding sites in     96 promoters   9.97 % of all promoters
+ +13_-9     111 binding sites in     92 promoters   9.55 % of all promoters
++13_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++13_-11     120 binding sites in     99 promoters   10.28 % of all promoters
++13_-12     120 binding sites in     99 promoters   10.28 % of all promoters
++13_-13      94 binding sites in     78 promoters   8.10 % of all promoters
++13_-14      97 binding sites in     81 promoters   8.41 % of all promoters
++13_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+ +14_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+ +14_-1     114 binding sites in     96 promoters   9.97 % of all promoters
+ +14_-2     128 binding sites in    112 promoters   11.63 % of all promoters
+ +14_-3     128 binding sites in    112 promoters   11.63 % of all promoters
+ +14_-4     107 binding sites in     89 promoters   9.24 % of all promoters
+ +14_-5     127 binding sites in    111 promoters   11.53 % of all promoters
+ +14_-6     117 binding sites in     99 promoters   10.28 % of all promoters
+ +14_-7     117 binding sites in     99 promoters   10.28 % of all promoters
+ +14_-8     117 binding sites in    100 promoters   10.38 % of all promoters
+ +14_-9     119 binding sites in     99 promoters   10.28 % of all promoters
++14_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++14_-11     120 binding sites in     99 promoters   10.28 % of all promoters
++14_-12     120 binding sites in     99 promoters   10.28 % of all promoters
++14_-13     120 binding sites in     99 promoters   10.28 % of all promoters
++14_-14     101 binding sites in     82 promoters   8.52 % of all promoters
++14_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+ +15_-0     114 binding sites in     96 promoters   9.97 % of all promoters
+ +15_-1     119 binding sites in    104 promoters   10.80 % of all promoters
+ +15_-2     122 binding sites in    107 promoters   11.11 % of all promoters
+ +15_-3     128 binding sites in    112 promoters   11.63 % of all promoters
+ +15_-4     127 binding sites in    106 promoters   11.01 % of all promoters
+ +15_-5     118 binding sites in    100 promoters   10.38 % of all promoters
+ +15_-6     117 binding sites in    100 promoters   10.38 % of all promoters
+ +15_-7     117 binding sites in    100 promoters   10.38 % of all promoters
+ +15_-8     117 binding sites in    100 promoters   10.38 % of all promoters
+ +15_-9     119 binding sites in     99 promoters   10.28 % of all promoters
++15_-10     113 binding sites in     93 promoters   9.66 % of all promoters
++15_-11     120 binding sites in     99 promoters   10.28 % of all promoters
++15_-12     101 binding sites in     82 promoters   8.52 % of all promoters
++15_-13     113 binding sites in     98 promoters   10.18 % of all promoters
++15_-14     101 binding sites in     89 promoters   9.24 % of all promoters
++15_-15     106 binding sites in     88 promoters   9.14 % of all promoters
+
+(7) Computing CLUSTER PREDICTIONS …
+  motif      score    prediction
+ +10_-1   7.7e-004     589 - 599
+  +4_-0   8.5e-002     588 - 599
+  +5_-0   1.4e-001     590 - 599
+  +4_-1   2.6e-001     588 - 599
+  +4_-2   2.8e-001     588 - 594
+  +5_-1   2.9e-001     590 - 599
+  +6_-0   3.9e-001     590 - 599
+  +4_-3   6.2e-001     588 - 594
+  +6_-1   8.3e-001     590 - 599
+  +5_-2   1.6e+000     588 - 594
+  +5_-3   3.0e+000     588 - 594
+  +6_-2   4.6e+000     588 - 600
+  +6_-3   5.4e+000     588 - 599
+  +3_-4   5.6e+000     583 - 593
+  +3_-0   1.3e+001     588 - 594
+  +3_-5   1.4e+001     583 - 593
+  +3_-2   1.6e+001     588 - 594
+  +3_-1   2.5e+001     588 - 599
+  +4_-4   2.8e+001     583 - 593
+  +3_-3   3.8e+001     588 - 594
+  +6_-4   4.5e+001     588 - 599
+  +5_-4   5.0e+001     583 - 593
+  +3_-7   8.4e+001     583 - 593
+  +7_-2   8.9e+001     588 - 599
+  +4_-5   9.3e+001     588 - 594
+  +7_-0   9.6e+001     590 - 599
+  +7_-3   1.1e+002     588 - 599
+  +6_-5   1.3e+002     586 - 600
+  +5_-5   1.8e+002     586 - 599
+  +4_-7   1.9e+002     583 - 593
+  +2_-1   2.1e+002     589 - 594
+  +0_-5   2.4e+002     573 - 590
+  +7_-1   2.7e+002     590 - 599
+  +5_-7   2.9e+002     583 - 593
+  +3_-8   3.3e+002     583 - 593
+  +7_-4   4.4e+002     583 - 593
+  +6_-7   5.5e+002     583 - 593
+  +4_-8   6.5e+002     583 - 593
+  +3_-9   6.8e+002     583 - 593
+  +7_-5   8.2e+002     586 - 599
+  +5_-8   9.2e+002     583 - 593
+  +4_-6   9.6e+002     588 - 594
+  +1_-2   1.1e+003     588 - 591
+  +1_-3   1.1e+003     588 - 591
+ +3_-10   1.1e+003     583 - 593
+  +2_-2   1.2e+003     588 - 591
+  +6_-8   1.4e+003     588 - 599
+  +2_-3   2.2e+003     588 - 591
+  +7_-6   2.5e+003     586 - 600
+  +6_-9   2.9e+003     588 - 599
+  +5_-6   3.5e+003     583 - 593
+ +3_-11   5.5e+003     583 - 593
+  +6_-6   6.0e+003     588 - 599
+  +4_-9   6.1e+003     588 - 594
+  +2_-4   6.3e+003     583 - 593
+ +3_-13   6.6e+003     583 - 593
+ +6_-10   7.0e+003     588 - 599
+  +1_-4   8.3e+003     583 - 593
+  +5_-9   8.9e+003     588 - 594
+ +0_-11   1.0e+004     587 - 590
+ +4_-11   1.0e+004     583 - 593
+  +7_-8   1.1e+004     590 - 599
+  +0_-6   1.2e+004     573 - 590
+  +0_-9   1.2e+004     573 - 590
+ +1_-11   1.2e+004     579 - 591
+ +5_-11   1.2e+004     583 - 593
+ +4_-10   1.3e+004     586 - 599
+ +5_-10   1.8e+004     586 - 599
+  +7_-7   1.8e+004     588 - 599
+  +7_-9   1.9e+004     588 - 599
+ +2_-11   2.1e+004     579 - 591
+ +7_-10   3.1e+004     590 - 599
+  +1_-6   3.7e+004     573 - 590
+ +3_-12   4.1e+004     583 - 593
+ +7_-11   4.3e+004     590 - 599
+ +4_-12   6.7e+004     583 - 593
+ +0_-13   7.7e+004     587 - 590
+ +4_-13   9.6e+004     588 - 594
+  +1_-7   9.8e+004     583 - 593
+
+  +0_-3   Didn't find any binding sites.
+  +0_-4   Promoter of anchor gene has no binding site.
+  +1_-5   Promoter of anchor gene has no binding site.
+  +2_-5   Promoter of anchor gene has no binding site.
+  +3_-6   Promoter of anchor gene has no binding site.
+ +5_-12   Found too many binding sites. *
+ +5_-13   Found too many binding sites. *
+ +5_-14   Found too many binding sites. *
+ +6_-11   Found too many binding sites. *
+ +6_-12   Found too many binding sites. *
+ +6_-13   Found too many binding sites. *
+ +6_-14   Found too many binding sites. *
+ +7_-12   Found too many binding sites. *
+ +7_-13   Found too many binding sites. *
+  +8_-0   Promoter of anchor gene has no binding site.
+  +8_-1   Promoter of anchor gene has no binding site.
+  +8_-2   Promoter of anchor gene has no binding site.
+  +8_-3   Promoter of anchor gene has no binding site.
+  +8_-4   Promoter of anchor gene has no binding site.
+  +8_-5   Promoter of anchor gene has no binding site.
+  +8_-6   Promoter of anchor gene has no binding site.
+  +8_-7   Promoter of anchor gene has no binding site.
+  +8_-8   Promoter of anchor gene has no binding site.
+  +8_-9   Promoter of anchor gene has no binding site.
+ +8_-10   Promoter of anchor gene has no binding site.
+ +8_-11   Promoter of anchor gene has no binding site.
+ +8_-12   Promoter of anchor gene has no binding site.
+ +8_-13   Promoter of anchor gene has no binding site.
+ +8_-14   Promoter of anchor gene has no binding site.
+ +8_-15   Promoter of anchor gene has no binding site.
+  +9_-0   Promoter of anchor gene has no binding site.
+  +9_-1   Promoter of anchor gene has no binding site.
+  +9_-2   Promoter of anchor gene has no binding site.
+  +9_-3   Promoter of anchor gene has no binding site.
+  +9_-4   Promoter of anchor gene has no binding site.
+  +9_-5   Promoter of anchor gene has no binding site.
+  +9_-6   Promoter of anchor gene has no binding site.
+  +9_-7   Promoter of anchor gene has no binding site.
+  +9_-8   Promoter of anchor gene has no binding site.
+  +9_-9   Promoter of anchor gene has no binding site.
+ +9_-10   Promoter of anchor gene has no binding site.
+ +9_-11   Promoter of anchor gene has no binding site.
+ +9_-12   Promoter of anchor gene has no binding site.
+ +9_-13   Promoter of anchor gene has no binding site.
+ +9_-14   Promoter of anchor gene has no binding site.
+ +9_-15   Promoter of anchor gene has no binding site.
+ +10_-0   Promoter of anchor gene has no binding site.
+ +10_-2   Promoter of anchor gene has no binding site.
+ +10_-3   Promoter of anchor gene has no binding site.
+ +10_-4   Promoter of anchor gene has no binding site.
+ +10_-5   Promoter of anchor gene has no binding site.
+ +10_-6   Promoter of anchor gene has no binding site.
+ +10_-7   Promoter of anchor gene has no binding site.
+ +10_-8   Promoter of anchor gene has no binding site.
+ +10_-9   Promoter of anchor gene has no binding site.
++10_-10   Promoter of anchor gene has no binding site.
++10_-11   Promoter of anchor gene has no binding site.
++10_-12   Promoter of anchor gene has no binding site.
++10_-13   Promoter of anchor gene has no binding site.
++10_-14   Promoter of anchor gene has no binding site.
++10_-15   Promoter of anchor gene has no binding site.
+ +11_-0   Promoter of anchor gene has no binding site.
+ +11_-1   Promoter of anchor gene has no binding site.
+ +11_-2   Promoter of anchor gene has no binding site.
+ +11_-3   Promoter of anchor gene has no binding site.
+ +11_-4   Promoter of anchor gene has no binding site.
+ +11_-5   Promoter of anchor gene has no binding site.
+ +11_-6   Promoter of anchor gene has no binding site.
+ +11_-7   Promoter of anchor gene has no binding site.
+ +11_-8   Promoter of anchor gene has no binding site.
+ +11_-9   Promoter of anchor gene has no binding site.
++11_-10   Promoter of anchor gene has no binding site.
++11_-11   Promoter of anchor gene has no binding site.
++11_-12   Promoter of anchor gene has no binding site.
++11_-13   Promoter of anchor gene has no binding site.
++11_-14   Promoter of anchor gene has no binding site.
++11_-15   Promoter of anchor gene has no binding site.
+ +12_-0   Promoter of anchor gene has no binding site.
+ +12_-1   Promoter of anchor gene has no binding site.
+ +12_-2   Promoter of anchor gene has no binding site.
+ +12_-3   Promoter of anchor gene has no binding site.
+ +12_-4   Promoter of anchor gene has no binding site.
+ +12_-5   Promoter of anchor gene has no binding site.
+ +12_-6   Promoter of anchor gene has no binding site.
+ +12_-7   Promoter of anchor gene has no binding site.
+ +12_-8   Promoter of anchor gene has no binding site.
+ +12_-9   Promoter of anchor gene has no binding site.
++12_-10   Promoter of anchor gene has no binding site.
++12_-11   Promoter of anchor gene has no binding site.
++12_-12   Promoter of anchor gene has no binding site.
++12_-13   Promoter of anchor gene has no binding site.
++12_-14   Promoter of anchor gene has no binding site.
++12_-15   Promoter of anchor gene has no binding site.
+ +13_-0   Promoter of anchor gene has no binding site.
+ +13_-1   Promoter of anchor gene has no binding site.
+ +13_-2   Promoter of anchor gene has no binding site.
+ +13_-3   Promoter of anchor gene has no binding site.
+ +13_-4   Promoter of anchor gene has no binding site.
+ +13_-5   Promoter of anchor gene has no binding site.
+ +13_-6   Promoter of anchor gene has no binding site.
+ +13_-7   Promoter of anchor gene has no binding site.
+ +13_-8   Promoter of anchor gene has no binding site.
+ +13_-9   Promoter of anchor gene has no binding site.
++13_-10   Promoter of anchor gene has no binding site.
++13_-11   Promoter of anchor gene has no binding site.
++13_-12   Promoter of anchor gene has no binding site.
++13_-13   Promoter of anchor gene has no binding site.
++13_-14   Promoter of anchor gene has no binding site.
++13_-15   Promoter of anchor gene has no binding site.
+ +14_-0   Promoter of anchor gene has no binding site.
+ +14_-1   Promoter of anchor gene has no binding site.
+ +14_-2   Promoter of anchor gene has no binding site.
+ +14_-3   Promoter of anchor gene has no binding site.
+ +14_-4   Promoter of anchor gene has no binding site.
+ +14_-5   Promoter of anchor gene has no binding site.
+ +14_-6   Promoter of anchor gene has no binding site.
+ +14_-7   Promoter of anchor gene has no binding site.
+ +14_-8   Promoter of anchor gene has no binding site.
+ +14_-9   Promoter of anchor gene has no binding site.
++14_-10   Promoter of anchor gene has no binding site.
++14_-11   Promoter of anchor gene has no binding site.
++14_-12   Promoter of anchor gene has no binding site.
++14_-13   Promoter of anchor gene has no binding site.
++14_-14   Promoter of anchor gene has no binding site.
++14_-15   Promoter of anchor gene has no binding site.
+ +15_-0   Promoter of anchor gene has no binding site.
+ +15_-1   Promoter of anchor gene has no binding site.
+ +15_-2   Promoter of anchor gene has no binding site.
+ +15_-3   Promoter of anchor gene has no binding site.
+ +15_-4   Promoter of anchor gene has no binding site.
+ +15_-5   Promoter of anchor gene has no binding site.
+ +15_-6   Promoter of anchor gene has no binding site.
+ +15_-7   Promoter of anchor gene has no binding site.
+ +15_-8   Promoter of anchor gene has no binding site.
+ +15_-9   Promoter of anchor gene has no binding site.
++15_-10   Promoter of anchor gene has no binding site.
++15_-11   Promoter of anchor gene has no binding site.
++15_-12   Promoter of anchor gene has no binding site.
++15_-13   Promoter of anchor gene has no binding site.
++15_-14   Promoter of anchor gene has no binding site.
++15_-15   Promoter of anchor gene has no binding site.
+(* occurs in more than 14 % of all promoters in the genome)
+
+(8) RESULTS …
+See file "./AFUA_6G09660/CLUSTER/AFUA_6G09660_all_predictions.csv" for a
+detailed output.
+
+All predictions are given in the form "upstream cluster border (first
+gene) - downstream cluster border (last gene)". Motif scores and
+abundances are given in the form "first/last".
+
+Out of 79 cluster prediction(s) in total, this is/are the best for the
+anchor gene "AFUA_6G09660", promoter #590:
+
+gene names   promoter numbers   length   motif scores*   abundances**
+---------------------------------------------------------------------
+AFUA_6G09630 - AFUA_6G09785   588 - 599   12   8.5e-002/7.7e-004   30/27 of 79
+
+*  the lower, the better
+** the higher, the better
+
+(9) Checking if FAULTY PROMOTERS interfere with cluster prediction(s) …
+no :)
+
+runtime: 2 minute(s) and 55 second(s)

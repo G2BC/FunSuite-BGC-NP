@@ -57,6 +57,9 @@ from funsuite_bgc_np.toucan import (
     write_model_card,
 )
 
+# The Pfam-window classifier is a FunSuite heuristic (funsuite-heuristic:pfamwin, T20).
+pytestmark = pytest.mark.heuristic
+
 POSITIVE_DOMAINS = ["PF00109", "PF02801", "PF00698", "PF00550", "PF00067", "PF08659"]
 NEGATIVE_DOMAINS = ["PF07690", "PF00270", "PF00271", "PF00026", "PF00141", "PF13193"]
 

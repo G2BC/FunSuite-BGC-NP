@@ -602,6 +602,7 @@ class TestParsers:
         assert merged[0].mobilome.distance_to_bgc == 5000  # 35000 - 30000
 
 
+@pytest.mark.integration
 class TestIntegrationRealData:
     """Integration test against real multi-tool results from NC_007194.1."""
 

@@ -78,20 +78,30 @@ initialization or pipeline execution. ``bootstrap_cassis`` (``funsuite setup`` /
 ``funsuite bootstrap-cassis``) clones the two upstream repositories; the Perl modules come
 from ``workflow/envs/cassis.yaml`` / ``workflow/envs/smips.yaml`` (plus their
 ``*.post-deploy.sh`` for the CPAN-only ones) and the MEME Suite from ``workflow/envs/meme.yaml``
-when those environments are created. InterProScan and its database are installed separately
-during installation (``workflow/containers/interproscan.def``, README).
+when those environments are created. ``bootstrap_interproscan`` (``funsuite setup``, T34)
+installs InterProScan 5.78-109.0 with its data into ``third_party/interproscan-5.78-109.0/`` on
+linux-64 (the EBI tarball, about 7.0 GB, md5-pinned) and downloads nothing elsewhere; the Java 11
+that ``interproscan.sh`` runs comes from ``workflow/envs/smips.yaml``. The pre-flight
+(:func:`check_interproscan`) requires ``interproscan.sh``, its release, the data files of the
+member databases SMIPS runs (read from the install's own properties) and Java >= 11. The live
+install and an InterProScan run are **unverified on this host** (macOS/arm64).
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import logging
 import math
 import os
+import platform
 import re
 import shutil
 import subprocess
+import sys
+import urllib.request
+import zipfile
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -230,6 +240,55 @@ INTERPROSCAN_APPLICATIONS: tuple[str, ...] = (
 #: removed from InterProScan and is optional per the upstream README.
 INTERPROSCAN_FORMAT = "tsv"
 
+#: InterProScan release ``bootstrap_interproscan`` installs and the pre-flight requires. "InterProScan
+#: 5.78-109.0 is the final release of InterProScan 5" (HowToDownload, read 2026-09-24); it is also
+#: the release of ``workflow/containers/interproscan.def`` (T06) and of the ``-appl`` spellings above.
+INTERPROSCAN_VERSION = "5.78-109.0"
+
+#: The full EBI tarball (code and data) of https://interproscan-docs.readthedocs.io/en/v5/
+#: HowToDownload.html, with its ``Content-Length`` and published md5 (read 2026-09-24). The md5 is
+#: pinned here so that a replaced file is refused even when its companion ``.md5`` changed with it.
+INTERPROSCAN_TARBALL = f"interproscan-{INTERPROSCAN_VERSION}-64-bit.tar.gz"
+INTERPROSCAN_URL = (
+    f"https://ftp.ebi.ac.uk/pub/software/unix/iprscan/5/{INTERPROSCAN_VERSION}/{INTERPROSCAN_TARBALL}"
+)
+INTERPROSCAN_TARBALL_MD5 = "3bb9a0794e9d69a0418a5298cdb04445"
+INTERPROSCAN_TARBALL_BYTES = 7_037_746_512
+
+#: ``interproscan.sh`` runs the ``java`` on PATH (``type -p java``) and exits below this major
+#: version ("Java version 11 is required to run InterProScan"); InstallationRequirements names
+#: Java JDK/JRE 11.
+INTERPROSCAN_JAVA_MIN_MAJOR = 11
+
+#: Inside ``interproscan-5.jar``: the Maven record of its release (``version=``) and the built-in
+#: property defaults that ``interproscan.properties`` overrides.
+_INTERPROSCAN_JAR = "interproscan-5.jar"
+_INTERPROSCAN_POM = "META-INF/maven/uk.ac.ebi.interpro.scan/jms-implementation/pom.properties"
+_INTERPROSCAN_DEFAULT_PROPERTIES = "application-default.properties"
+
+#: Data files behind each member database of :data:`INTERPROSCAN_APPLICATIONS`: the property keys
+#: its job reads (``spring/jobs/job{PrositePatterns,SuperFamily,Pfam,SMART,NCBIfam}-context.xml``
+#: of ``interproscan-5.jar`` 5.78-109.0, values in ``application-default.properties``, e.g.
+#: ``pfam-a.hmm.path=${data.directory}/pfam/38.2/pfam_a.hmm``).
+INTERPROSCAN_APPLICATION_DATA: dict[str, tuple[str, ...]] = {
+    "ProSitePatterns": ("prosite.patterns.models.path", "prosite.evaluator.models.path"),
+    "SUPERFAMILY": (
+        "superfamily.hmm.path",
+        "superfamily.self.hits.path",
+        "superfamily.cla.path",
+        "superfamily.model.tab.path",
+        "superfamily.pdbj95d.path",
+    ),
+    "Pfam": ("pfam-a.hmm.path", "pfam-a.dat.path"),
+    "SMART": ("smart.hmm.bin.path",),
+    "NCBIfam": ("ncbifam.hmm.path",),
+}
+
+#: The upstream ``setup.py`` runs ``hmmpress`` on every ``*hmm.path`` except these and treats an
+#: HMM file as ready when these four index files exist (``is_ready``).
+_INTERPROSCAN_UNPRESSED_KEYS = frozenset({"binary.tmhmm.path", "funfam.hmm.path", "smart.hmm.path"})
+_HMMPRESS_SUFFIXES = (".h3m", ".h3i", ".h3f", ".h3p")
+
 #: File names inside ``results/<sample>/smips/``. ``smips.pl`` names the InterProScan TSV
 #: after the FASTA (line 309) and writes its two tables next to the TSV (lines 509, 790).
 SMIPS_PROTEINS_FILE = "proteins.fasta"
@@ -264,8 +323,14 @@ __all__ = [
     "CASSIS_REPO_URL",
     "GENOME_FILE_NAME",
     "INTERPROSCAN_APPLICATIONS",
+    "INTERPROSCAN_APPLICATION_DATA",
     "INTERPROSCAN_EXECUTABLE",
     "INTERPROSCAN_FORMAT",
+    "INTERPROSCAN_JAVA_MIN_MAJOR",
+    "INTERPROSCAN_TARBALL_BYTES",
+    "INTERPROSCAN_TARBALL_MD5",
+    "INTERPROSCAN_URL",
+    "INTERPROSCAN_VERSION",
     "MEME_BINARIES",
     "MEME_SUPPORTED_VERSION",
     "RUNS_MANIFEST_SUFFIX",
@@ -286,6 +351,7 @@ __all__ = [
     "SmipsInputs",
     "SmipsProtein",
     "bootstrap_cassis",
+    "bootstrap_interproscan",
     "build_cassis_command",
     "build_interproscan_command",
     "build_smips_command",
@@ -293,6 +359,7 @@ __all__ = [
     "cassis_manifest_path",
     "check_cassis_assets",
     "check_cassis_perl_modules",
+    "check_interproscan",
     "classify_smips_anchor",
     "find_interproscan",
     "find_meme_binaries",
@@ -300,11 +367,20 @@ __all__ = [
     "format_meme_evalue",
     "frequency_cutoff_percent",
     "get_packaged_cassis_dir",
+    "interproscan_data_problems",
     "interproscan_dir",
+    "interproscan_host_supported",
+    "interproscan_installed_version",
+    "interproscan_java_problem",
+    "interproscan_properties",
+    "interproscan_unsupported_host_hint",
+    "interproscan_version_problem",
     "is_cassis_complete",
     "is_smips_complete",
+    "java_major_version",
     "load_cassis_manifest",
     "load_smips_manifest",
+    "managed_interproscan_dir",
     "meme_bin_dir",
     "perl_executable",
     "prepare_cassis",
@@ -453,19 +529,25 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
     return "; ".join(lines[-3:]) or f"perl -c exited with status {proc.returncode}"
 
 
-def interproscan_dir() -> Path | None:
-    """Directory holding ``interproscan.sh`` (``FUNSUITE_INTERPROSCAN_DIR``), or ``None``."""
+def managed_interproscan_dir() -> Path:
+    """Where ``bootstrap_interproscan`` unpacks the EBI tarball (``third_party/interproscan-<v>/``)."""
+    return third_party_dir() / f"interproscan-{INTERPROSCAN_VERSION}"
+
+
+def interproscan_dir() -> Path:
+    """Directory expected to hold ``interproscan.sh``: ``FUNSUITE_INTERPROSCAN_DIR``, else the
+    install of ``funsuite setup`` (:func:`managed_interproscan_dir`)."""
     override = os.environ.get("FUNSUITE_INTERPROSCAN_DIR")
     if override:
         return Path(override).expanduser().resolve()
-    return None
+    return managed_interproscan_dir()
 
 
 def find_interproscan(explicit: str | Path | None = None) -> str | None:
-    """Resolve ``interproscan.sh``: an explicit path, then ``FUNSUITE_INTERPROSCAN_DIR``, then PATH.
+    """Resolve ``interproscan.sh``: an explicit path, then :func:`interproscan_dir`, then PATH.
 
-    ``explicit`` may name the script or its directory. Nothing is installed: InterProScan and
-    its database are set up during installation (``workflow/containers/interproscan.def``).
+    ``explicit`` may name the script or its directory. Nothing is installed here: InterProScan
+    and its data are installed by ``funsuite setup`` (:func:`bootstrap_interproscan`).
     """
     if explicit:
         candidate = Path(explicit).expanduser()
@@ -473,9 +555,265 @@ def find_interproscan(explicit: str | Path | None = None) -> str | None:
             candidate = candidate / INTERPROSCAN_EXECUTABLE
         return str(candidate.resolve()) if candidate.is_file() else None
     directory = interproscan_dir()
-    if directory is not None and (directory / INTERPROSCAN_EXECUTABLE).is_file():
+    if (directory / INTERPROSCAN_EXECUTABLE).is_file():
         return str(directory / INTERPROSCAN_EXECUTABLE)
     return shutil.which(INTERPROSCAN_EXECUTABLE)
+
+
+def interproscan_host_supported() -> bool:
+    """True on linux-64, the only platform InterProScan 5 ships for (InstallationRequirements:
+    64-bit Linux; "There are no versions planned for Windows or Apple (MAC OS X)")."""
+    return sys.platform.startswith("linux") and platform.machine().lower() in {"x86_64", "amd64"}
+
+
+def interproscan_unsupported_host_hint() -> str:
+    """What remains on a host InterProScan does not support: nothing is downloaded there."""
+    return (
+        f"InterProScan is linux-64 only; not installable here ({sys.platform}/{platform.machine()}). "
+        "Run SMIPS on a Linux/HPC host, where 'funsuite setup' installs it; through the InterProScan "
+        "container route (T76); or on an InterProScan TSV computed elsewhere "
+        "(smips.interproscan_tsv / --interproscan-tsv)."
+    )
+
+
+def java_major_version(java: str) -> int | None:
+    """Java major version as ``interproscan.sh`` derives it, or ``None`` when java gives none.
+
+    The script runs ``java -Xms32M -Xmx32M -version``, keeps the quoted string of the line that
+    contains ``version``, cuts it at ``;`` and at the first ``.``: ``"11.0.23"`` is 11, ``"17"``
+    is 17 and ``"1.8.0_392"`` is 1 (below 11, as upstream reads it).
+    """
+    try:
+        proc = subprocess.run(
+            [java, "-Xms32M", "-Xmx32M", "-version"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in (proc.stderr + proc.stdout).splitlines():
+        fields = line.split('"')
+        if "version" in line and len(fields) > 2:
+            major = fields[1].split(";")[0].split(".")[0]
+            return int(major) if major.isdigit() else None
+    return None
+
+
+def interproscan_java_problem() -> str | None:
+    """Why the ``java`` on PATH cannot run ``interproscan.sh``, or ``None`` when it can."""
+    java = shutil.which("java")
+    provider = (
+        "It comes from workflow/envs/smips.yaml (openjdk 11, conda env 'funsuite-smips') when "
+        "that environment is created; nothing is installed at run time."
+    )
+    if java is None:
+        return (
+            f"Required binary 'java' (>= {INTERPROSCAN_JAVA_MIN_MAJOR}) not found on PATH: "
+            f"interproscan.sh runs InterProScan with the java on PATH. {provider}"
+        )
+    major = java_major_version(java)
+    if major is None:
+        return (
+            f"'{java} -version' reports no Java version (no usable Java runtime): interproscan.sh "
+            f"needs Java >= {INTERPROSCAN_JAVA_MIN_MAJOR} on PATH. {provider}"
+        )
+    if major < INTERPROSCAN_JAVA_MIN_MAJOR:
+        return (
+            f"'{java}' is Java {major}: interproscan.sh requires Java "
+            f">= {INTERPROSCAN_JAVA_MIN_MAJOR}. {provider}"
+        )
+    return None
+
+
+def _parse_properties(text: str) -> dict[str, str]:
+    """``key=value`` lines, read as InterProScan's own ``setup.py`` reads them (``load_properties``)."""
+    properties: dict[str, str] = {}
+    for line in map(str.strip, text.splitlines()):
+        if not line or line[0] == "#":
+            continue
+        key, sep, value = line.partition("=")
+        if sep:
+            properties[key.strip()] = value.strip()
+    return properties
+
+
+def _read_jar_entry(install_dir: Path, entry: str) -> str | None:
+    try:
+        with zipfile.ZipFile(install_dir / _INTERPROSCAN_JAR) as jar:
+            return jar.read(entry).decode("utf-8", errors="replace")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+
+
+def interproscan_installed_version(install_dir: Path) -> str | None:
+    """Release recorded in ``interproscan-5.jar`` (its Maven ``pom.properties``), or ``None``."""
+    text = _read_jar_entry(install_dir, _INTERPROSCAN_POM)
+    return _parse_properties(text).get("version") if text is not None else None
+
+
+def interproscan_properties(install_dir: Path) -> dict[str, str]:
+    """Runtime properties of the install in ``install_dir``, resolved as InterProScan resolves them.
+
+    ``spring/spring-properties-context.xml`` of ``interproscan-5.jar`` starts from the jar's
+    ``application-default.properties`` and overrides it with ``interproscan.properties`` (read
+    from the install directory, where ``interproscan.sh`` changes to), then
+    ``~/.interproscan-5/interproscan.properties``, then ``$INTERPROSCAN_CONF`` (passed by
+    ``interproscan.sh`` as ``-Dsystem.interproscan.properties``). ``${key}`` placeholders are
+    expanded; relative paths stay relative to ``install_dir``.
+    """
+    properties = _parse_properties(_read_jar_entry(install_dir, _INTERPROSCAN_DEFAULT_PROPERTIES) or "")
+    overrides = [
+        install_dir / "interproscan.properties",
+        Path.home() / ".interproscan-5" / "interproscan.properties",
+    ]
+    if os.environ.get("INTERPROSCAN_CONF"):
+        overrides.append(Path(os.environ["INTERPROSCAN_CONF"]).expanduser())
+    for path in overrides:
+        if path.is_file():
+            properties.update(_parse_properties(path.read_text(encoding="utf-8", errors="replace")))
+
+    placeholder = re.compile(r"\$\{([^}]+)\}")
+
+    def expand(value: str) -> str:
+        for _ in range(10):  # nested placeholders (bin.directory inside another value)
+            expanded = placeholder.sub(lambda m: properties.get(m.group(1), m.group(0)), value)
+            if expanded == value:
+                break
+            value = expanded
+        return value
+
+    return {key: expand(value) for key, value in properties.items()}
+
+
+def _install_path(install_dir: Path, value: str) -> Path:
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else install_dir / path
+
+
+def interproscan_version_problem(install_dir: Path) -> str | None:
+    """Why the install in ``install_dir`` is not :data:`INTERPROSCAN_VERSION`, or ``None``."""
+    version = interproscan_installed_version(install_dir)
+    if version == INTERPROSCAN_VERSION:
+        return None
+    found = (
+        f"release {version}"
+        if version
+        else f"no readable release ({_INTERPROSCAN_JAR} missing or without {_INTERPROSCAN_POM})"
+    )
+    return (
+        f"InterProScan in {install_dir} is {found}; SMIPS requires {INTERPROSCAN_VERSION}, the "
+        "release its member-database names and data layout are pinned to. Run 'funsuite setup' "
+        f"on linux-64 (installs it into {managed_interproscan_dir()}) or point "
+        f"FUNSUITE_INTERPROSCAN_DIR / smips.interproscan at a {INTERPROSCAN_VERSION} install."
+    )
+
+
+def interproscan_data_problems(
+    install_dir: Path, applications: Sequence[str] = INTERPROSCAN_APPLICATIONS
+) -> list[str]:
+    """What is missing from the data directory of the install in ``install_dir``.
+
+    Checks, for each member database in ``applications``, the files its job reads
+    (:data:`INTERPROSCAN_APPLICATION_DATA`, resolved through :func:`interproscan_properties`),
+    and the ``hmmpress`` indices the upstream ``setup.py`` writes next to the HMM files.
+    """
+    properties = interproscan_properties(install_dir)
+    data_dir = _install_path(install_dir, properties.get("data.directory", "data"))
+    reinstall = (
+        "Its data comes with the full EBI tarball: run 'funsuite setup' on linux-64 (or reinstall "
+        "that install with its data) during installation; a TSV computed elsewhere "
+        "(--interproscan-tsv / smips.interproscan_tsv) needs no InterProScan."
+    )
+    if not data_dir.is_dir():
+        problem = (
+            f"InterProScan data directory missing: {data_dir} (data.directory of "
+            f"{install_dir / INTERPROSCAN_EXECUTABLE}). {reinstall}"
+        )
+        return [problem]
+    by_name = {name.lower(): name for name in INTERPROSCAN_APPLICATION_DATA}
+    missing: list[str] = []
+    unindexed: list[str] = []
+    for application in applications:
+        name = by_name.get(application.lower())
+        for key in INTERPROSCAN_APPLICATION_DATA.get(name or "", ()):
+            value = properties.get(key)
+            if not value:
+                missing.append(f"{name}: property '{key}' is not set")
+                continue
+            path = _install_path(install_dir, value)
+            if not path.exists():
+                missing.append(f"{name}: {path}")
+            elif (
+                "hmm.path" in key
+                and key not in _INTERPROSCAN_UNPRESSED_KEYS
+                and path.is_file()
+                and not all(Path(f"{path}{suffix}").is_file() for suffix in _HMMPRESS_SUFFIXES)
+            ):
+                unindexed.append(str(path))
+    problems: list[str] = []
+    if missing:
+        problems.append(
+            f"InterProScan data incomplete in {data_dir}: {'; '.join(missing)}. {reinstall}"
+        )
+    if unindexed:
+        problems.append(
+            f"InterProScan HMM databases not indexed (no {'/'.join(_HMMPRESS_SUFFIXES)} files): "
+            f"{', '.join(unindexed)}. Run 'python3 setup.py -f interproscan.properties' in "
+            f"{install_dir} during installation ('funsuite setup' does)."
+        )
+    return problems
+
+
+def check_interproscan(explicit: str | Path | None = None) -> dict[str, list[str]]:
+    """InterProScan pre-flight of SMIPS, one problem list per item (all empty: ready).
+
+    Items: ``interproscan.sh`` (resolved by :func:`find_interproscan`), ``interproscan_version``
+    and ``interproscan_data`` of the install it belongs to (its own directory after symlinks,
+    which is where ``interproscan.sh`` changes to), and ``java`` (>= 11 on PATH). The version and
+    data of a missing install are not evaluated. Nothing is downloaded.
+    """
+    checks: dict[str, list[str]] = {
+        INTERPROSCAN_EXECUTABLE: [],
+        "interproscan_version": [],
+        "interproscan_data": [],
+        "java": [],
+    }
+    executable = find_interproscan(explicit)
+    if executable is None:
+        expected = Path(explicit).expanduser() if explicit else interproscan_dir()
+        if expected.name == INTERPROSCAN_EXECUTABLE:
+            expected = expected.parent
+        where = (
+            f"at {explicit}"
+            if explicit
+            else f"in {expected} (FUNSUITE_INTERPROSCAN_DIR, else the 'funsuite setup' install) or on PATH"
+        )
+        action = (
+            interproscan_unsupported_host_hint()
+            if not interproscan_host_supported()
+            else (
+                f"Run 'funsuite setup' during installation (downloads about 7.0 GB and installs it "
+                f"into {managed_interproscan_dir()}), or point FUNSUITE_INTERPROSCAN_DIR / "
+                "smips.interproscan / --interproscan at an install; a TSV computed elsewhere "
+                "(--interproscan-tsv / smips.interproscan_tsv) needs no InterProScan."
+            )
+        )
+        checks[INTERPROSCAN_EXECUTABLE].append(
+            f"InterProScan {INTERPROSCAN_VERSION} ('{INTERPROSCAN_EXECUTABLE}') not found {where}, "
+            f"so its data directory ({expected / 'data'}) cannot be checked either. {action}"
+        )
+    else:
+        install_dir = Path(executable).resolve().parent
+        version_problem = interproscan_version_problem(install_dir)
+        if version_problem:
+            checks["interproscan_version"].append(version_problem)
+        checks["interproscan_data"] = interproscan_data_problems(install_dir)
+    java_problem = interproscan_java_problem()
+    if java_problem:
+        checks["java"].append(java_problem)
+    return checks
 
 
 def meme_bin_dir(explicit: str | Path | None = None) -> Path | None:
@@ -564,7 +902,8 @@ def verify_smips_dependencies(
     interproscan_tsv: str | Path | None = None,
 ) -> list[str]:
     """Pre-flight of the SMIPS wrapper: biopython, the ``smips.pl`` clone, a perl that loads
-    its modules and compiles it, and InterProScan (or the TSV supplied in its place)."""
+    its modules and compiles it, and InterProScan (:func:`check_interproscan`: the script, its
+    release, its data and Java >= 11), or the TSV supplied in its place, which needs none of it."""
     missing: list[str] = []
     if importlib.util.find_spec("Bio") is None:
         missing.append(
@@ -605,15 +944,9 @@ def verify_smips_dependencies(
         tsv = Path(interproscan_tsv).expanduser()
         if not tsv.is_file():
             missing.append(f"InterProScan TSV not found: {tsv}")
-    elif find_interproscan(interproscan) is None:
-        missing.append(
-            f"InterProScan ('{INTERPROSCAN_EXECUTABLE}') not found on PATH, in "
-            "FUNSUITE_INTERPROSCAN_DIR or at --interproscan. Install InterProScan during "
-            "installation (linux-64 only: the EBI tarball with its data, the bioconda "
-            "'interproscan' package plus its data tarball, or the image of "
-            "workflow/containers/interproscan.def), or pass a TSV computed elsewhere with "
-            "--interproscan-tsv."
-        )
+    else:
+        for problems in check_interproscan(interproscan).values():
+            missing.extend(problems)
     return missing
 
 
@@ -716,6 +1049,130 @@ def bootstrap_cassis(
         )
 
     return target_dir
+
+
+def _announce(reporter: PipelineReporter | None, message: str) -> None:
+    if reporter:
+        reporter.initialization(message)
+    else:
+        print(f"  ➜ {message}")
+
+
+def _file_md5(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
+    digest = hashlib.md5()  # integrity against the published EBI md5, not security
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _managed_install_problems(install_dir: Path) -> list[str]:
+    """Why ``install_dir`` is not a complete :data:`INTERPROSCAN_VERSION` install (empty: complete)."""
+    if not (install_dir / INTERPROSCAN_EXECUTABLE).is_file():
+        return [f"{install_dir / INTERPROSCAN_EXECUTABLE} missing"]
+    version_problem = interproscan_version_problem(install_dir)
+    return ([version_problem] if version_problem else []) + interproscan_data_problems(install_dir)
+
+
+def _download_interproscan_tarball(tarball: Path) -> None:
+    """Fetch the pinned tarball through a ``.part`` file; refuse any md5 but the pinned one."""
+    manual = (
+        f"Download {INTERPROSCAN_URL} (md5 {INTERPROSCAN_TARBALL_MD5}) by hand into "
+        f"{tarball.parent} and re-run 'funsuite setup'."
+    )
+    headers = {"User-Agent": "FunSuite-BGC-NP"}
+    try:
+        request = urllib.request.Request(f"{INTERPROSCAN_URL}.md5", headers=headers)
+        with urllib.request.urlopen(request, timeout=60) as response:
+            published = response.read().decode("utf-8", errors="replace").split()
+    except OSError as exc:
+        raise RuntimeError(f"Failed to fetch {INTERPROSCAN_URL}.md5: {exc}. {manual}") from exc
+    if not published or published[0] != INTERPROSCAN_TARBALL_MD5:
+        raise RuntimeError(
+            f"{INTERPROSCAN_URL}.md5 publishes {published[:1]}, not the pinned md5 "
+            f"{INTERPROSCAN_TARBALL_MD5}: the release file changed upstream, so nothing was "
+            "downloaded. Review the pin in src/funsuite_bgc_np/cassis.py."
+        )
+
+    part = tarball.with_name(tarball.name + ".part")
+    try:
+        request = urllib.request.Request(INTERPROSCAN_URL, headers=headers)
+        with urllib.request.urlopen(request, timeout=60) as response, part.open("wb") as out:
+            shutil.copyfileobj(response, out, length=8 * 1024 * 1024)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to download {INTERPROSCAN_URL}: {exc}. {manual}") from exc
+    actual = _file_md5(part)
+    if actual != INTERPROSCAN_TARBALL_MD5:
+        part.unlink()
+        raise RuntimeError(
+            f"{INTERPROSCAN_TARBALL} has md5 {actual}, expected {INTERPROSCAN_TARBALL_MD5}; the "
+            f"download was deleted and nothing was extracted. {manual}"
+        )
+    os.replace(part, tarball)
+
+
+def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | None:
+    """Install InterProScan :data:`INTERPROSCAN_VERSION` with its data during installation.
+
+    The upstream sequence (https://interproscan-docs.readthedocs.io/en/v5/HowToDownload.html):
+    download ``interproscan-5.78-109.0-64-bit.tar.gz`` and check its md5 (here against the md5
+    pinned in :data:`INTERPROSCAN_TARBALL_MD5` as well as the published ``.md5``), ``tar -pxzf``
+    it into ``third_party/`` (it unpacks to ``interproscan-5.78-109.0/``), then run
+    ``python3 setup.py -f interproscan.properties`` there, which ``hmmpress``-es the HMM
+    databases. The tarball is deleted afterwards. A complete install is left untouched; a
+    downloaded tarball that passes the md5 is reused after an interrupted extraction.
+
+    InterProScan ships for linux-64 only: on any other host nothing is downloaded, the routes
+    that remain are reported and ``None`` is returned. The live install is unverified on the
+    macOS/arm64 development host. The local precalculated-match lookup service (">1TB"
+    uncompressed) is never downloaded: runs pass ``-dp`` unless ``smips.precalc_lookup``.
+    """
+    target = managed_interproscan_dir()
+    if not interproscan_host_supported():
+        _announce(reporter, interproscan_unsupported_host_hint())
+        return None
+    if not _managed_install_problems(target):
+        _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} already installed in {target}")
+        return target
+
+    tp_dir = third_party_dir()
+    tp_dir.mkdir(exist_ok=True)
+    tarball = tp_dir / INTERPROSCAN_TARBALL
+    if tarball.is_file() and _file_md5(tarball) == INTERPROSCAN_TARBALL_MD5:
+        _announce(reporter, f"Reusing the verified {tarball}")
+    else:
+        _announce(
+            reporter,
+            f"Downloading InterProScan {INTERPROSCAN_VERSION} with its data: about 7.0 GB "
+            f"({INTERPROSCAN_TARBALL_BYTES:,} bytes) from {INTERPROSCAN_URL}. The size once "
+            "extracted and indexed is unverified; keep several times that free in "
+            f"{tp_dir}.",
+        )
+        _download_interproscan_tarball(tarball)
+
+    _announce(reporter, f"md5 {INTERPROSCAN_TARBALL_MD5} verified; extracting into {tp_dir}")
+    subprocess.run(["tar", "-pxzf", str(tarball), "-C", str(tp_dir)], check=True)
+    if not (target / "setup.py").is_file():
+        raise RuntimeError(
+            f"{INTERPROSCAN_TARBALL} did not unpack to {target} (no setup.py there); the "
+            f"tarball was kept at {tarball}."
+        )
+    # `python3 setup.py -f interproscan.properties` from the install directory, with this
+    # interpreter (setup.py needs Python >= 3.8 and the standard library only).
+    _announce(reporter, "Indexing the HMM databases: python3 setup.py -f interproscan.properties")
+    subprocess.run(
+        [sys.executable, "setup.py", "-f", "interproscan.properties"], cwd=target, check=True
+    )
+    tarball.unlink()
+
+    problems = _managed_install_problems(target)
+    if problems:
+        raise RuntimeError(
+            f"InterProScan install in {target} incomplete after setup: " + " ".join(problems)
+        )
+    _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} installed in {target}")
+    return target
 
 
 # ==============================================================================

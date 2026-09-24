@@ -94,6 +94,8 @@ def test_verify_starfish_dependencies_raises_when_package_missing() -> None:
         verify_starfish_dependencies()
 
 
+# bootstrap_starfish clones the upstream repository into third_party/ when it is absent (network).
+@pytest.mark.integration
 def test_bootstrap_starfish_copies_assets(tmp_path: Path) -> None:
     target = tmp_path / "bootstrapped_starfish"
     out_dir = bootstrap_starfish(assets_dir=target)
@@ -128,6 +130,7 @@ def test_prepare_starfish(tmp_path: Path) -> None:
     prepare_starfish(reporter=reporter)
 
 
+@pytest.mark.integration
 def test_bundled_hmms_are_byte_identical_upstream_copies() -> None:
     pkg_dir = get_packaged_starfish_dir()
     assert pkg_dir is not None

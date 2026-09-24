@@ -1137,6 +1137,7 @@ def test_run_icsbgc_skip_cassis_writes_anchor_only_loci(tmp_path: Path) -> None:
     assert raw[0].all_genes == ["gene2"] and raw[0].metadata["boundary_rule"] is None
 
 
+@pytest.mark.integration
 def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
     """The PF05141 scan on the real A. fumigatus Af293 genome (anchor scan only, fast)."""
     real_genome = Path("data/genomes/GCF_000002655.1")
@@ -1173,6 +1174,7 @@ def test_run_icsbgc_integration_real_genome(tmp_path: Path) -> None:
             assert len(rec.features) > 1
 
 
+@pytest.mark.integration
 def test_run_icsbgc_real_cassis_on_a_chromosome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Real cassis.pl + MEME/FIMO on A. fumigatus Af293 chromosome 5 (xanthocillin anchor AFUA_5G02660).
 

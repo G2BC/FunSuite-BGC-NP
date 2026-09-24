@@ -1,0 +1,47 @@
+# Test fixtures
+
+Real upstream output that the parser and wrapper tests are bound to. Every directory holds files
+a wrapped tool actually wrote, never a hand-written approximation. Its own `README.md` records
+the provenance: tool version or clone commit, input, exact command, run date, and which files
+were left out and why. Synthetic inputs (mock BGCs, generated GenBank records) are built inside
+the tests themselves, not stored here.
+
+| directory | upstream output | tests |
+| --- | --- | --- |
+| [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_step2.py` |
+| [`bgc_mac/`](bgc_mac/README.md) | an antiSMASH region and the BGC-MAC / BGC-MAP CSVs upstream `experiment/predict_new.py` wrote for it | `test_bgc_mac_map.py`, `test_bigscape.py` |
+| [`bigscape/`](bigscape/README.md) | BiG-SCAPE 2.0.3 `bigscape.db` and `output_files/` of four runs sharing one database | `test_bigscape.py` |
+| [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
+| [`mibig/`](mibig/README.md) | DIAMOND hits and antiSMASH KnownClusterBlast rankings for the gliotoxin region | `test_mibig_blast.py` |
+| [`smips/`](smips/README.md) | `smips.pl` tables (`.anchor_genes.csv`, `.anchor_gene_domains.csv`) for nine Af293 proteins | `test_cassis.py`, `test_consolidation.py` |
+
+Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`), FunBGCeX (`allBGCs.csv`) and
+starfish (`.elements.*`). Their tests build the upstream layout in `tmp_path`.
+
+## Adding a fixture
+
+1. Produce it with the real tool through the FunSuite wrapper, and write a `README.md` with the
+   provenance above.
+2. Keep it small: drop the files the parser never reads and list them in the README.
+3. Track it with `git add -f`. `.gitignore` ignores `*.tsv`, `*.csv`, `*.fasta`, `*.log`,
+   `*.gff*` and more everywhere, so a plain `git add` silently leaves those files out. Confirm
+   with `git status --ignored tests/fixtures` that nothing under the directory is still ignored.
+   An untracked fixture passes locally but fails CI, which runs on a fresh checkout.
+
+## Test tiers
+
+`tests/conftest.py` defines three tiers (marks registered in `pyproject.toml`):
+
+- **`unit`** (the default): runs on a fresh checkout in the root `funsuite-bgc-np` env, with
+  git and perl on PATH. It uses no `funsuite setup` assets, `third_party/` clones, per-tool
+  envs, network, or files under `results/` or `data/`.
+- **`heuristic`**: same requirements; pins a FunSuite heuristic (`method:
+  funsuite-heuristic:<name>`).
+- **`integration`**: needs any of the above; skips while naming what is missing.
+
+A skip outside the integration tier fails the run. CI (`.github/workflows/ci.yml`) runs
+`python -m pytest -m "not integration"`, so a test that reads these fixtures belongs to the unit
+or heuristic tier.
+
+The Snakemake dry run reads `.tests/integration/config/samples.tsv`, which is tracked with
+`git add -f` for the same reason.
