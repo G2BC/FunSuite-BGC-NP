@@ -16,6 +16,15 @@
 #   apptainer build containers/starfish.sif workflow/containers/starfish.def
 # then point `containers.starfish` in the config file at that `.sif`.
 #
+# How the rule reaches the toolkit (T79): with `--use-conda --use-apptainer` the rule runs
+# `funsuite starfish` in its own conda env built inside this image, and the adapter rebuilds
+# PATH from that env, which drops /opt/conda/envs/starfish/bin. `%environment` therefore sets
+# FUNSUITE_STARFISH_ENV to the starfish env: the wrapper looks for starfish, metaeuk,
+# hmmsearch and bedtools there only and puts its bin/ first on PATH for every chain command,
+# exactly as the `funsuite-starfish-toolkit` helper env (workflow/envs/starfish_toolkit.yaml)
+# is used outside a container. The host-side `onstart` pre-flight still checks the host, not
+# the image (container-aware gate: T81).
+#
 # UNVERIFIED: this image has not been built or executed here (macOS, no Apptainer).
 # The Miniconda installer is fetched as "latest" by the upstream recipe and is therefore
 # not pinned. Both must be confirmed on a Linux/HPC host before the image is trusted.
@@ -45,6 +54,8 @@ From: quay.io/centos/centos:stream9
 
 %environment
     export PATH="/opt/conda/envs/starfish/bin:/opt/conda/bin:$PATH"
+    # Read by funsuite_bgc_np.starfish (T79): survives the adapter's PATH rebuild.
+    export FUNSUITE_STARFISH_ENV=/opt/conda/envs/starfish
     source activate starfish
 
 %labels
@@ -52,7 +63,7 @@ From: quay.io/centos/centos:stream9
     Upstream_Recipe third_party/starfish/apptainer/starfish.def
     Tool starfish
     Tool_Version 1.1.0
-    FunSuite_Task T06
+    FunSuite_Task T06,T79
 
 %help
     starfish (giant mobile element / Starship mining) for the `starfish_mining` rule.

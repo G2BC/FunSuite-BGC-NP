@@ -65,11 +65,11 @@ tools:
     # host and about 1.9 GB of data that `funsuite setup` installs (`smips` below); its
     # `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
     # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
-    # listed by default because egluckthaler::starfish is linux-64 only and this rule cannot
-    # reach it from its own env yet (T79): run `funsuite starfish` / `funsuite mine` with the
-    # starfish env's bin/ on PATH. Scope is one genome: candidate captains, their family and sketch
-    # neighbourhoods; no element boundaries (they need other genomes). Consolidation does not
-    # read its output until the parser lands (T31).
+    # listed by default because egluckthaler::starfish is linux-64 only: create the helper env
+    # workflow/envs/starfish_toolkit.yaml and point FUNSUITE_STARFISH_ENV at it first (T79).
+    # Scope is one genome: candidate captains, their family and sketch neighbourhoods; no
+    # element boundaries (they need other genomes). Consolidation adds nothing from its
+    # output until T77.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
@@ -208,8 +208,11 @@ smips:
 # genomes or a BLAST database (any other key is refused). `sketch_merge_bp` is `starfish
 # sketch -m`: candidate captains closer than this many bp share a neighbourhood (10000, the
 # tutorial value); a neighbourhood is not an element. `threads` feeds `annotate -T` and
-# `hmmsearch --cpu`. egluckthaler::starfish 1.1.0 is linux-64 only, and the adapter rebuilds
-# PATH from the rule env, which does not hold it: the rule stops at pre-flight until T79.
+# `hmmsearch --cpu`. egluckthaler::starfish 1.1.0 is linux-64 only and lives in the helper env
+# workflow/envs/starfish_toolkit.yaml (conda env funsuite-starfish-toolkit), never in the
+# rule env. The rule reaches it through FUNSUITE_STARFISH_ENV (the env's prefix or bin/),
+# which survives the adapter's PATH rebuild; the image of workflow/containers/starfish.def
+# sets it itself. There is no config key for it: export the variable before `snakemake` (T79).
 starfish:
   sketch_merge_bp: 10000
   threads: 4

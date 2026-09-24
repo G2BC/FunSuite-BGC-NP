@@ -1,0 +1,28 @@
+# Helper environment of the starfish wrapper (T79): the published starfish toolkit that the
+# single-genome chain calls (`starfish annotate/consolidate/sketch` and the family
+# `hmmsearch`). Not a rule environment and, like meme.yaml and maspr.yaml, a spec without the
+# funsuite package: `egluckthaler::starfish` 1.1.0 is built for linux-64 and python 3.8 only,
+# and the package needs python >= 3.10. It pins metaeuk=6.a5d39d9, hmmer=3.3.2 and
+# bedtools=2.30.0 and brings the perl that `bin/starfish` (`#!/usr/bin/env perl`) runs on;
+# none of them is added to the rule env workflow/envs/starfish.yaml, where it could shadow
+# these pins. `funsuite starfish`, `funsuite mine` and the `starfish_mining` rule run in a
+# funsuite environment and put this environment's bin/ first on PATH for every chain
+# command. Create it during installation and point FUNSUITE_STARFISH_ENV at it (its prefix
+# or its bin/):
+#   conda env create -f workflow/envs/starfish_toolkit.yaml
+#   export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
+# The image of workflow/containers/starfish.def sets the variable itself. linux-64 only (no
+# macOS or linux-aarch64 build of the package). The profile HMMs come from `funsuite setup` /
+# `funsuite bootstrap-starfish` (FUNSUITE_STARFISH_DIR), never from here.
+# Verified on 2026-09-24 in a linux/amd64 container (condaforge/miniforge3, emulated on the
+# macOS/arm64 host): the env solved (starfish 1.1.0, metaeuk 6.a5d39d9, hmmer 3.3.2, bedtools
+# 2.30.0, perl 5.32.1) and the starfish_mining rule ran the chain through it. Not yet on a
+# native Linux host.
+name: funsuite-starfish-toolkit
+channels:
+  - egluckthaler
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.8
+  - starfish=1.1.0

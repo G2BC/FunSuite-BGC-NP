@@ -785,9 +785,12 @@ def test_check_tool_health_smips_requires_perl_smips_pl_and_interproscan() -> No
     ]
 
 
-def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:
+def test_check_tool_health_starfish_requires_toolkit_binaries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from funsuite_bgc_np.setup_tools import check_tool_health
 
+    monkeypatch.delenv("FUNSUITE_STARFISH_ENV", raising=False)  # PATH lookup (T79)
     with (
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
@@ -802,7 +805,9 @@ def test_check_tool_health_starfish_requires_toolkit_binaries() -> None:
         # T30: the binaries starfish annotate checks for (main/annotate:85) all gate;
         # cnef (flank) and blastn (insert/extend) are out of the single-genome scope.
         assert set(health["binaries"]) == {"starfish", "metaeuk", "hmmsearch", "bedtools"}
-        assert sum("Required binary" in err for err in health["errors"]) == 4
+        assert [err.split(". ", 1)[0] for err in health["errors"]] == [
+            "starfish requires starfish, metaeuk, hmmsearch, bedtools on PATH"
+        ]
 
     # Only the out-of-scope binaries missing: still ready
     def which_core_only(binary: str) -> str | None:
