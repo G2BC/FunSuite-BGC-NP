@@ -14,9 +14,11 @@ the tests themselves, not stored here.
 | [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
 | [`mibig/`](mibig/README.md) | DIAMOND hits and antiSMASH KnownClusterBlast rankings for the gliotoxin region | `test_mibig_blast.py` |
 | [`smips/`](smips/README.md) | `smips.pl` tables (`.anchor_genes.csv`, `.anchor_gene_domains.csv`) for nine Af293 proteins | `test_cassis.py`, `test_consolidation.py` |
+| [`starfish/`](starfish/README.md) | starfish 1.1.0 single-genome chain on Af293 (`GCF_000002655.1`) via `funsuite starfish` in a linux/amd64 container (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools 2.30.0): `annotate`'s `.filt_intersect.*` and rename tables, `sketch`'s `.bed`/`.mat`, the family `hmmsearch --tblout`, the run manifest and ID maps; `no_gene_models/` is the same assembly without gene models (`.filt.*`) | `test_starfish_parser.py` |
 
-Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`), FunBGCeX (`allBGCs.csv`) and
-starfish (`.elements.*`). Their tests build the upstream layout in `tmp_path`.
+Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`) and FunBGCeX (`allBGCs.csv`).
+Their tests build the upstream layout in `tmp_path`. starfish's element files (`.elements.*`) are
+never produced: FunSuite runs starfish on one genome (decision 7).
 
 ## Adding a fixture
 

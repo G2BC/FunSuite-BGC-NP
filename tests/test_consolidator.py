@@ -195,14 +195,16 @@ class TestParserResilience:
         assert parser.parse_starships(tool_dir, "sample") == []
         assert parser.parse(tool_dir, "sample") == []
 
-    def test_starfish_real_outputs_not_yet_parsed(self, tmp_path: Path):
+    def test_starfish_element_calls_are_out_of_scope(self, tmp_path: Path):
+        # Element files need comparison genomes; without a single-genome manifest they raise.
         tool_dir = tmp_path / "starfish_real"
         tool_dir.mkdir()
         (tool_dir / "sample.elements.bed").write_text("scaffold_1\t39999\t85000\tship_1\n", encoding="utf-8")
 
         parser = StarfishParser()
-        assert parser.can_parse(tool_dir) is True
-        with pytest.raises(NotImplementedError, match="T31"):
+        with pytest.raises(ValueError, match="outside FunSuite's single-genome scope"):
+            parser.can_parse(tool_dir)
+        with pytest.raises(ValueError, match="outside FunSuite's single-genome scope"):
             parser.parse_starships(tool_dir, "sample")
 
     def test_corefinder_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):

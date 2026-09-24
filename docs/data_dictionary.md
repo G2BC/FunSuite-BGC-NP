@@ -108,7 +108,7 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 
 Details spatial and functional association with Starfish Starship giant mobile elements.
 
-**Current status**: the starfish wrapper (T30) runs only the single-genome Gene Finder chain, which delimits no element, and its output parser is pending (T31), so no element is ever produced and every record carries `is_starship_linked: false`, `distance_to_bgc: -1` and `null` for the other fields. No frontend view, dashboard value or export derives anything from a Starship link today.
+**Current status**: the starfish wrapper (T30) runs only the single-genome Gene Finder chain, which delimits no element, and its output parser (T31) reads candidate captains only, so no element is ever produced and every record carries `is_starship_linked: false`, `distance_to_bgc: -1` and `null` for the other fields. No frontend view, dashboard value or export derives anything from a Starship link today.
 
 **Planned single-genome scope (T30, T31, T77)**: starfish finds element boundaries by comparing genomes, and FunSuite has one genome per sample. `is_starship_linked`, `element_id` and `tir_boundaries` therefore stay `false`/`null` after the wrapper lands. T77 will add a separate `nearest_captain` field: the distance and side (3′/5′) of the nearest starfish candidate captain, labelled `funsuite-heuristic:captain-proximity`, with no cutoff and no "linked" verdict.
 

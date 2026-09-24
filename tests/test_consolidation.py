@@ -547,9 +547,9 @@ class TestParsers:
         assert parser.parse(sf_dir, "sample") == []
         assert parser.parse_starships(sf_dir, "sample") == []
 
-    def test_starfish_parser_real_outputs_fail_loudly_until_t31(self, tmp_path):
-        # Real `starfish summarize` element files are recognised, but their column
-        # layout is not pinned yet: parsing must fail loudly, never guess.
+    def test_starfish_element_files_are_outside_the_single_genome_scope(self, tmp_path):
+        # `starfish summarize` element files need comparison genomes (decision 7): without a
+        # single-genome run manifest they stop consolidation instead of being skipped.
         sf_dir = tmp_path / "starfish"
         sf_dir.mkdir()
         (sf_dir / "sample.elements.bed").write_text(
@@ -557,11 +557,15 @@ class TestParsers:
         )
         (sf_dir / "sample.elements.feat").write_text("", encoding="utf-8")
         parser = StarfishParser()
-        assert parser.can_parse(sf_dir) is True
-        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T31"):
+        scope = "multi-genome starfish element calls are outside FunSuite's single-genome scope"
+        with pytest.raises(ValueError, match=scope):
+            parser.can_parse(sf_dir)
+        with pytest.raises(ValueError, match=scope):
             parser.parse(sf_dir, "sample")
-        with pytest.raises(NotImplementedError, match="docs/remediation/tasks/T31"):
+        with pytest.raises(ValueError, match=scope):
             parser.parse_starships(sf_dir, "sample")
+        with pytest.raises(ValueError, match=scope):
+            consolidate_sample(sample_dir=tmp_path, run_mibig_blast=False, run_bigscape=False)
 
     def test_merge_agreement_tiers(self):
         merger = ConsensusMerger(min_overlap_bp=1)
