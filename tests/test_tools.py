@@ -433,11 +433,36 @@ def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
         patch(
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
         ),
+        patch("funsuite_bgc_np.setup_tools.funbgcex_package_problem", return_value=None),
         patch("funsuite_bgc_np.setup_tools.check_funbgcex_assets", return_value=False),
     ):
         health = check_tool_health("funbgcex")
         assert health["ready"] is False
         assert len(health["errors"]) >= 3
+        assert health["assets"]["databases"] is False
+
+    # Package absent (root env): its wheel carries the databases, so only the package is
+    # reported and setup defers the tool to workflow/envs/funbgcex.yaml (T47).
+    from funsuite_bgc_np.setup_tools import _only_packages_missing
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
+        patch(
+            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.funbgcex_package_problem",
+            return_value="FunBGCeX package (funbgcex==1.0.1) is not installed.",
+        ),
+        patch("funsuite_bgc_np.setup_tools.check_funbgcex_assets") as assets_check,
+    ):
+        health = check_tool_health("funbgcex")
+        assert health["ready"] is False
+        assert health["packages"]["funbgcex"] is False
+        assert "databases" not in health["assets"]
+        assets_check.assert_not_called()
+        assert _only_packages_missing(health)
 
     # When all present
     with (
@@ -446,6 +471,7 @@ def test_check_tool_health_funbgcex(tmp_path: Path) -> None:
             "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
             return_value=MagicMock(),
         ),
+        patch("funsuite_bgc_np.setup_tools.funbgcex_package_problem", return_value=None),
         patch("funsuite_bgc_np.setup_tools.check_funbgcex_assets", return_value=True),
     ):
         health = check_tool_health("funbgcex")

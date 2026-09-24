@@ -1,13 +1,31 @@
-"""Parser for FunBGCeX cluster predictions."""
+"""Parser for FunBGCeX ``allBGCs.csv`` (https://github.com/ydmatsd/funbgcex).
+
+``method`` (on the BGC and on its ``Similar BGC`` hit) is ``upstream:funbgcex@<version>``
+from the ``funbgcex_manifest.json`` the wrapper writes after a run of the pinned package.
+"""
 
 from __future__ import annotations
 
 import csv
+import logging
 from pathlib import Path
 from typing import Any
 
+from ..models import upstream_method
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC
+from .base import BaseParser, RawBGC, safe_read_json
+
+logger = logging.getLogger(__name__)
+
+#: Upstream tool name used in ``method`` labels (``upstream:funbgcex@<version>``).
+FUNBGCEX_TOOL = "funbgcex"
+FUNBGCEX_MANIFEST_NAME = "funbgcex_manifest.json"
+
+
+def funbgcex_method_label(manifest: dict[str, Any]) -> str:
+    """``upstream:funbgcex@<version>`` (``unknown`` when the manifest records no version)."""
+    version = manifest.get("version")
+    return upstream_method(FUNBGCEX_TOOL, str(version) if version else "unknown")
 
 
 class FunBGCeXParser(BaseParser):
@@ -29,6 +47,16 @@ class FunBGCeXParser(BaseParser):
         csv_file = tool_dir / "allBGCs.csv"
         if not csv_file.is_file() or csv_file.stat().st_size == 0:
             return []
+
+        manifest = safe_read_json(tool_dir / FUNBGCEX_MANIFEST_NAME)
+        if not isinstance(manifest, dict):
+            logger.warning(
+                "%s: no %s found; the method label carries no FunBGCeX version",
+                tool_dir,
+                FUNBGCEX_MANIFEST_NAME,
+            )
+            manifest = {}
+        method = funbgcex_method_label(manifest)
 
         raw_bgcs: list[RawBGC] = []
         with open(csv_file, encoding="utf-8", errors="replace") as fh:
@@ -65,6 +93,7 @@ class FunBGCeXParser(BaseParser):
                         "accession": similar_bgc,
                         "description": metabolite if metabolite != "-" else "",
                         "similarity": score_val,
+                        "method": method,
                     }
 
                 domains_raw = row.get("Pfam domains", "")
@@ -78,6 +107,7 @@ class FunBGCeXParser(BaseParser):
                         start=start,
                         end=end,
                         raw_class=raw_class,
+                        method=method,
                         core_genes=core_genes,
                         all_genes=all_genes,
                         domains=domains,

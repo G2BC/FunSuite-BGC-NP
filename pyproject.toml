@@ -14,8 +14,10 @@ keywords = ["bioinformatics", "fungi", "biosynthetic-gene-clusters", "machine-le
 # Base runtime: what `funsuite --help`, the CLI dispatcher, Step 1 wrappers that only shell
 # out to a binary, consolidation and the web server need. Heavy stacks live in the extras
 # below so a per-tool conda env (workflow/envs/*.yaml) can install `-e ../..[<extra>]`.
+# biopython has no upper bound here: antiSMASH 8.0.4 pins biopython==1.81 itself and every
+# workflow/envs/*.yaml pins it in conda; funbgcex 1.0.1 needs >=1.85 in its own env (T47).
 dependencies = [
-  "biopython>=1.78,<1.82",
+  "biopython>=1.78",
   "numpy>=1.26",
   "pandas>=2.0",
   "scikit-learn>=1.4",

@@ -1,50 +1,33 @@
-"""FunBGCeX Launcher Wrapper.
+"""FunBGCeX launcher: runtime guards around the installed ``funbgcex`` CLI.
 
-Guards against PyArrow / Protobuf duplicate symbol collisions on macOS Apple Silicon
-and configures Pandas compatibility for FunBGCeX before invoking its CLI main().
+``python -m funsuite_bgc_np.funbgcex_launcher <gbk_dir> <output_dir> [options]`` runs
+``funbgcex.main.main()`` of the installed package (pinned to 1.0.1 by
+``workflow/envs/funbgcex.post-deploy.sh``) with its arguments unchanged. The guards below
+only set state in this process: no upstream file is edited and no upstream function is
+replaced.
+
+1. PyArrow is masked. When pandas imports the pyarrow C extension it links conda-forge's
+   dynamic libprotobuf; TensorFlow then initialises its own static protobuf symbols and the
+   duplicate symbols crash the interpreter (SIGSEGV) on macOS arm64.
+2. pandas string inference stays off. Upstream's RiPP finder creates the ``repeat_count``
+   column from the string ``"none"`` and then assigns an int into it, which the pandas 3
+   string dtype rejects. The env pins ``pandas<3`` (upstream's own requirement), where this
+   option is already off; setting it keeps the column an object column in any case.
 """
 
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-# 1. Mask PyArrow to prevent Protobuf duplicate symbol SIGSEGV on macOS arm64
+# Each guard precedes the import it protects, hence the imports below the statements.
 sys.modules["pyarrow"] = None
 sys.modules["pyarrow.lib"] = None
 
-# 2. Disable infer_string in Pandas 3.0+ to prevent StringDtype repeat_count crashes
-try:
-    import pandas as pd
+import pandas as pd
 
-    if hasattr(pd.options, "future") and hasattr(pd.options.future, "infer_string"):
-        pd.options.future.infer_string = False
-except Exception:
-    pass
+pd.set_option("future.infer_string", False)
 
-# 3. Patch RepeatSeqFinder if needed for string dtype safety
-try:
-    import funbgcex.BGfinder as bgf
-
-    _orig_repeat = bgf.RepeatSeqFinder
-    bgf.RepeatSeqFinder = lambda *a, **k: (
-        lambda r: (r[0], str(r[1]) if r[1] is not None else r[1])
-    )(_orig_repeat(*a, **k))
-except Exception:
-    pass
-
-# 4. Import and execute FunBGCeX main
-try:
-    from funbgcex.main import main
-except ImportError:
-    source_root = Path(__file__).resolve().parents[2] / "third_party" / "funbgcex" / "source"
-    if source_root.is_dir():
-        sys.path.insert(0, str(source_root))
-        from funbgcex.main import main
-    else:
-        raise
-
+from funbgcex.main import main
 
 if __name__ == "__main__":
     sys.exit(main())
-

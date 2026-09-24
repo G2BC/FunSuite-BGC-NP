@@ -35,11 +35,12 @@ from .corefinder import (
 )
 from .fbgm import bootstrap_fbgm, fbgm_asset_problems
 from .funbgcex import (
+    FUNBGCEX_DATA_FILES,
     FUNBGCEX_RUNTIME_BINARIES,
     FUNBGCEX_RUNTIME_MODULES,
     bootstrap_funbgcex,
     check_funbgcex_assets,
-    funbgcex_assets_dir,
+    funbgcex_package_problem,
 )
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
@@ -435,25 +436,22 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
 
         _check_packages(status, FUNBGCEX_RUNTIME_MODULES)
 
-        funbgcex_pkg = importlib.util.find_spec("funbgcex") is not None
-        funbgcex_bin = shutil.which("funbgcex") is not None
-        assets = funbgcex_assets_dir()
-        managed_source = (assets / "source" / "funbgcex" / "main.py").is_file()
-        status["packages"]["funbgcex"] = funbgcex_pkg or funbgcex_bin or managed_source
-        if not (funbgcex_pkg or funbgcex_bin or managed_source):
+        # Only the pinned package runs (T47); its wheel ships the databases, so they are
+        # checked only where the package is installed.
+        package_problem = funbgcex_package_problem()
+        status["packages"]["funbgcex"] = package_problem is None
+        if package_problem:
             status["ready"] = False
-            status["errors"].append(
-                "FunBGCeX package or source not found. Run 'funsuite setup' (clones the upstream "
-                "source) or create workflow/envs/funbgcex.yaml, which installs the funbgcex package."
-            )
-
-        assets_ready = check_funbgcex_assets()
-        status["assets"]["databases"] = assets_ready
-        if not assets_ready:
-            status["ready"] = False
-            status["errors"].append(
-                f"FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex' to clone to {assets}."
-            )
+            status["errors"].append(package_problem)
+        else:
+            assets_ready = check_funbgcex_assets()
+            status["assets"]["databases"] = assets_ready
+            if not assets_ready:
+                status["ready"] = False
+                status["errors"].append(
+                    "FunBGCeX package data incomplete (funbgcex/data lacks one of "
+                    f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
+                )
 
     elif name == "icsbgc":
         ics_modules = {

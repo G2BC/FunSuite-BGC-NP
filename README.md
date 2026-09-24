@@ -260,11 +260,11 @@ HF_HOME=$PWD/third_party/corefinder/huggingface HF_HUB_OFFLINE=1 conda run -n fu
 ```
 
 `funsuite setup` automatically:
-- Verifies all Python packages and system binaries. It never pip-installs anything: packages come from `environment.yml` or, for RAIChU, FunBGCeX and CoreFinder, from their own `workflow/envs/<tool>.yaml`. There the `*.post-deploy.sh` scripts install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked with `pip install --no-deps --require-hashes`, because their biopython pins (`==1.76` and `>=1.85`) cannot be resolved together with antiSMASH's `==1.81`. For those three tools `funsuite setup` downloads the assets and reports which environment provides the packages instead of failing; `funsuite setup --check-only` inside that environment completes the verification.
+- Verifies all Python packages and system binaries. It never pip-installs anything: packages come from `environment.yml` or, for RAIChU, FunBGCeX and CoreFinder, from their own `workflow/envs/<tool>.yaml`. There the `*.post-deploy.sh` scripts install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked (`--require-hashes`), because their biopython pins (`==1.76` and `>=1.85`) cannot be resolved together with antiSMASH's `==1.81`. `raichu` is installed with `--no-deps`; `funbgcex` with its requirements resolved against the env file, which carries upstream's own bounds, followed by `pip check`, so an unmet requirement fails the env creation. For those three tools `funsuite setup` downloads the assets and reports which environment provides the packages instead of failing; `funsuite setup --check-only` inside that environment completes the verification.
 - Configures antiSMASH databases via `download-antismash-databases`.
 - Clones CoreFinder (BGC-Finder), downloads its classifier checkpoint (`KangHuggingface/BGC-Finder`, pinned commit) and prefetches the ESM-2 embedder it hard-codes (`facebook/esm2_t33_650M_UR50D`, pinned commit) into `third_party/corefinder/` (`source/`, `model/`, `huggingface/`); runs are offline.
 - Clones f-BGM at the pinned commit `1d5430b` into `third_party/fbgm/source/`, applies its two compatibility edits (IUPAC codes in `precheck.py`, pyhmmer ≥ 0.10.15 API in `generate_pfam_annotation.py`), downloads the Figshare `model.zip` / `external_file.zip`, refuses either archive whose md5 differs from the published one, and links `model/` and `external_file/` next to `f-bgm.py`.
-- Clones and configures FunBGCeX repository and verifies database assets in `third_party/funbgcex/`.
+- Clones the FunBGCeX repository into `third_party/funbgcex/`. Runs never execute or read this clone (they use the pinned `funbgcex==1.0.1` package, whose wheel ships the databases); its removal is tracked in T74.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
 - Builds the Pfam-window classifier (`funsuite-pfamwin`) assets in `~/.funsuite/toucan/`: downloads the pinned `pos50neg50` benchmark corpus (SHA-256 verified), extracts its Pfam profiles from a full `Pfam-A.hmm`, trains the Random Forest / MLP / Logistic Regression classifiers and records their held-out metrics in `pfamwin_model_card.json`. No model is bundled with the package.
 - Clones the upstream CASSIS and SMIPS repositories (`cassis.pl`, `smips.pl`) into `third_party/cassis/` and `third_party/smips/`. The Perl modules and the MEME Suite that `cassis.pl` needs are not downloaded here: they come from `workflow/envs/cassis.yaml` (+ `cassis.post-deploy.sh`) and `workflow/envs/meme.yaml` when those environments are created; the perl < 5.24 and modules `smips.pl` needs come from `workflow/envs/smips.yaml` (+ `smips.post-deploy.sh`). InterProScan and its database, which `smips.pl` consumes, are installed separately during installation (linux-64 only; see "CASSIS & SMIPS" below and `workflow/containers/interproscan.def`; the installer step is tracked in T34). The former Pfam subset (`smips_pfam.hmm`) that stood in for InterProScan was removed.
@@ -352,8 +352,9 @@ mamba env create -f workflow/envs/bgc_mac_map.yaml
 # Pfam-window classifier environment (scikit-learn, joblib, PyHMMER)
 mamba env create -f workflow/envs/toucan.yaml
 
-# FunBGCeX environment (DIAMOND, HMMER, TensorFlow 2.21.0); Snakemake runs the post-deploy
-# script itself, after a manual create run it once to add funbgcex==1.0.1 (pinned, hashed)
+# FunBGCeX environment (DIAMOND, HMMER, biopython>=1.85, pandas<3, TensorFlow 2.21.0); Snakemake
+# runs the post-deploy script itself, after a manual create run it once to add funbgcex==1.0.1
+# (pinned, hashed, requirements resolved against the env, then `pip check`)
 mamba env create -f workflow/envs/funbgcex.yaml
 conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
 
@@ -745,7 +746,7 @@ funsuite bootstrap-corefinder
 # Pre-download f-BGM source & Figshare model/external files
 funsuite bootstrap-fbgm
 
-# Pre-download FunBGCeX source repository into third_party/funbgcex
+# Clone the FunBGCeX source repository into third_party/funbgcex (runs do not use it; T74)
 funsuite bootstrap-funbgcex
 
 # Pre-download & configure ICS BGC assets (PF05141.hmm & biosynthetic domain list)
@@ -846,8 +847,9 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 [FunBGCeX](https://github.com/ydmatsd/funbgcex) (*Fungal Biosynthetic Gene Cluster eXtractor*, Tang & Matsuda, *Nat. Commun.* 2024, DOI: [10.1038/s41467-024-48771-7](https://doi.org/10.1038/s41467-024-48771-7)) detects biosynthetic proteins and clusters using profile HMMs and DIAMOND alignments against the manually curated [FunBGCs](http://staffweb1.cityu.edu.hk/ymatsuda/funbgcs/funbgcs.html) fungal natural product BGC database.
 
 - **Inputs**: Annotated GenBank file (`.gbff`, `.gbk`, `.genbank`) with CDS features. FunSuite automatically isolates the GenBank file into a clean staging directory to prevent parser collisions.
-- **Source**: Managed clone in `third_party/funbgcex/source/` and/or `funbgcex` Python package.
-- **Execution & Apple Silicon Compatibility**: Launched via a Python entrypoint guard that isolates PyArrow C extensions from TensorFlow, preventing native Protobuf symbol collisions and segfaults on macOS Apple Silicon.
+- **Source**: the `funbgcex==1.0.1` package only, installed in `workflow/envs/funbgcex.yaml` (conda env `funsuite-funbgcex`) by `funbgcex.post-deploy.sh`: PyPI sha256-checked, requirements resolved against the env file, then `pip check`. The env carries upstream's own bounds (biopython ≥ 1.85, < 2; pandas ≥ 2.2.3, < 3; natsort ≥ 8.4, < 9) plus TensorFlow 2.21.0. The DIAMOND databases, HMMs and signal-peptide model ship in the wheel's `funbgcex/data`. The `third_party/funbgcex/` clone that `funsuite setup` still makes is never run or read: its HEAD is newer than 1.0.1 (removal: T74).
+- **Pre-flight**: before every run, including one that reuses an earlier output, the wrapper requires `diamond`, `hmmscan`, `hmmfetch` and `hmmpress` on `PATH`, the installed `funbgcex` at exactly 1.0.1 with every requirement it declares satisfied, and the wheel's data files. Anything missing fails the run and names the env to create; outside `funsuite-funbgcex` (e.g. the root env, biopython 1.81) FunBGCeX is reported as not ready.
+- **Execution**: `python -m funsuite_bgc_np.funbgcex_launcher` runs upstream's `funbgcex.main.main()` with runtime guards only: PyArrow is masked (pandas loading it next to TensorFlow's protobuf crashes macOS arm64) and pandas string inference stays off. No upstream file is patched.
 - **Search Modes** (`-m, --mode`):
   - `all` (default): Comprehensive genome-wide mining across all known fungal BGC classes.
   - `ripps`: Ribosomally synthesized and post-translationally modified peptides.
@@ -868,6 +870,9 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
   - `allBGCs.csv`: Cluster boundary coordinates, core enzymes, duplicated proteins, and Pfam domain annotations.
   - `allBGCs.html`: Interactive, searchable HTML browser displaying gene cluster architectures.
   - `all_clusters/`: Individual GenBank files for each extracted cluster.
+  - `funbgcex_manifest.json`: FunSuite's run record (`version`, `pinned_version`, `command`, `bgc_count`).
+- **Completeness**: a run counts as complete, and is reused, only when `allBGCs.csv` exists and is non-empty; upstream writes it last (header only when no BGC was found), while `all_clusters/` fills earlier. A run that exits without it fails.
+- **Provenance**: consolidated evidence and its `Similar BGC` hit carry `method: upstream:funbgcex@1.0.1`, read from the manifest; an output without a manifest, or from a user-supplied `--funbgcex-script`, is labelled `upstream:funbgcex@unknown`.
 
 ### icsbgc (Fungal_ICSBGCs)
 [Fungal_ICSBGCs](https://github.com/gnick18/Fungal_ICSBGCs) (Nickles, Oestereicher, Keller & Drott, *Nucleic Acids Research*, 2023, 51(14):7220–7235, DOI: [10.1093/nar/gkad573](https://doi.org/10.1093/nar/gkad573)) is a purpose-built pipeline for isocyanide synthase (ICS) BGCs.

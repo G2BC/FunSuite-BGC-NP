@@ -1,8 +1,17 @@
-"""FunBGCeX (Fungal Biosynthetic Gene Cluster eXtractor) orchestration."""
+"""FunBGCeX (Fungal Biosynthetic Gene Cluster eXtractor) orchestration.
+
+Runs only the pinned ``funbgcex`` release (:data:`FUNBGCEX_VERSION`) that
+``workflow/envs/funbgcex.post-deploy.sh`` installs, hash-checked and with its declared
+requirements resolved against ``workflow/envs/funbgcex.yaml``. The wheel ships its DIAMOND
+databases, HMMs and signal-peptide model in ``funbgcex/data``. The run path downloads,
+patches and rewrites nothing: its only runtime guards live in ``funbgcex_launcher``.
+"""
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -13,10 +22,24 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, registry, resolve_tool_output_dir
+from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter
 
 FUNBGCEX_REPOSITORY = "https://github.com/ydmatsd/funbgcex.git"
+#: The only FunBGCeX release the wrapper runs (pinned in funbgcex.post-deploy.sh).
+FUNBGCEX_VERSION = "1.0.1"
+FUNBGCEX_LAUNCHER_MODULE = "funsuite_bgc_np.funbgcex_launcher"
+#: Databases the pinned wheel ships under ``funbgcex/data`` and the run modes read.
+FUNBGCEX_DATA_FILES = (
+    "proteins.csv",
+    "signal_peptide_model.keras",
+    "DIAMOND/fungal_SM_proteins.dmnd",
+    "DIAMOND/AspfumDB.dmnd",
+    "DIAMOND/HumanDB.dmnd",
+    "hmm/core/core.hmm",
+    "hmm/fungalSM/fungalSM.hmm",
+)
 
 FUNBGCEX_RUNTIME_MODULES = {
     "Bio": "biopython",
@@ -42,18 +65,14 @@ def funbgcex_assets_dir() -> Path:
 
 
 def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[str]:
-    """Locate the funbgcex command or Python entrypoint with PyArrow conflict protection.
+    """Locate the FunBGCeX entrypoint.
 
     Search order:
-    1. Explicit path parameter or FUNSUITE_FUNBGCEX_SCRIPT env var.
-    2. Python module execution: uses an inline python launcher with a PyArrow guard.
-       NOTE: Pandas 2.0+ imports the native pyarrow C extension (pyarrow.lib) when installed,
-       which links against Conda-Forge's dynamic libprotobuf.dylib. When TensorFlow subsequently
-       initializes its C++ runtime with internal static protobuf symbols on macOS arm64,
-       the duplicate symbol collision causes an immediate SIGSEGV (signal 11).
-       Masking pyarrow in sys.modules prior to importing funbgcex completely prevents this crash.
-    3. 'main.py' in third_party/funbgcex/source/funbgcex/main.py.
-    4. 'funbgcex' binary on PATH (fallback).
+    1. Explicit path parameter or FUNSUITE_FUNBGCEX_SCRIPT env var: a user-supplied script
+       whose version is not verified, so its output is labelled ``upstream:funbgcex@unknown``.
+    2. The installed ``funbgcex`` package, run through ``funsuite_bgc_np.funbgcex_launcher``
+       (runtime guards only, see that module). The third_party clone is never run: its
+       HEAD is not the pinned release.
     """
     if explicit_path:
         path = Path(explicit_path).expanduser().resolve()
@@ -72,58 +91,82 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
             return [sys.executable, str(path)]
         return [str(path)]
 
-    # 2. Check if funbgcex is available (via package or third_party clone)
-    # We invoke funsuite_bgc_np.funbgcex_launcher to cleanly guard against PyArrow/Protobuf
-    # duplicate symbol collisions and configure Pandas 3.0+ compatibility without polluting CLI logs.
-    launcher_file = Path(__file__).resolve().parent / "funbgcex_launcher.py"
-    if launcher_file.is_file() and (
-        importlib.util.find_spec("funbgcex") is not None
-        or (funbgcex_assets_dir() / "source" / "funbgcex" / "main.py").is_file()
-    ):
-        return [sys.executable, "-m", "funsuite_bgc_np.funbgcex_launcher"]
-
-    # 3. Check third_party source clone fallback directly
-    managed_main = funbgcex_assets_dir() / "source" / "funbgcex" / "main.py"
-    if managed_main.is_file():
-        return [sys.executable, str(managed_main)]
-
-    # 4. Check PATH binary fallback
-    binary = shutil.which("funbgcex")
-    if binary:
-        return [binary]
+    if importlib.util.find_spec("funbgcex") is not None:
+        return [sys.executable, "-m", FUNBGCEX_LAUNCHER_MODULE]
 
     raise FileNotFoundError(
-        "Could not locate FunBGCeX executable or entrypoint.\n"
-        "All tools must be downloaded and configured during installation.\n"
-        "Run 'funsuite bootstrap-funbgcex' or 'funsuite setup' during installation."
+        "Could not locate FunBGCeX executable: the funbgcex package is not installed.\n"
+        "It is installed only when workflow/envs/funbgcex.yaml is created "
+        "(funbgcex.post-deploy.sh); run inside conda env 'funsuite-funbgcex'."
     )
 
 
-def check_funbgcex_assets(assets_dir: Path | None = None) -> bool:
-    """Check whether FunBGCeX package or source assets are present on disk."""
-    # Check if installed package contains data
+def installed_funbgcex_version() -> str | None:
+    """Version of the installed ``funbgcex`` distribution, or ``None`` when it is absent."""
     try:
-        import funbgcex
+        return importlib.metadata.version("funbgcex")
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
-        pkg_dir = Path(funbgcex.__file__).parent
-        data_dir = pkg_dir / "data"
-        if data_dir.is_dir():
-            diamond_db = data_dir / "DIAMOND" / "fungal_SM_proteins.dmnd"
-            hmm_file = data_dir / "hmm" / "fungalSM" / "fungalSM.hmm"
-            if diamond_db.is_file() and hmm_file.is_file():
-                return True
-    except (ImportError, OSError, AttributeError):
-        pass
 
-    # Check third_party clone
-    assets = assets_dir or funbgcex_assets_dir()
-    source_dir = assets / "source"
-    main_py = source_dir / "funbgcex" / "main.py"
-    diamond_db = (
-        source_dir / "funbgcex" / "data" / "DIAMOND" / "fungal_SM_proteins.dmnd"
-    )
-    hmm_file = source_dir / "funbgcex" / "data" / "hmm" / "fungalSM" / "fungalSM.hmm"
-    return main_py.is_file() and diamond_db.is_file() and hmm_file.is_file()
+def funbgcex_package_problem() -> str | None:
+    """Why the pinned FunBGCeX package cannot run here, or ``None`` when it can."""
+    version = installed_funbgcex_version()
+    if version is None:
+        return (
+            f"FunBGCeX package (funbgcex=={FUNBGCEX_VERSION}) is not installed. It is installed "
+            "only when workflow/envs/funbgcex.yaml is created (funbgcex.post-deploy.sh); run "
+            "inside conda env 'funsuite-funbgcex'."
+        )
+    if version != FUNBGCEX_VERSION:
+        return (
+            f"FunBGCeX {version} is installed, but the wrapper runs only the pinned "
+            f"funbgcex=={FUNBGCEX_VERSION}. Recreate workflow/envs/funbgcex.yaml and run "
+            "workflow/envs/funbgcex.post-deploy.sh."
+        )
+    unmet = unmet_funbgcex_requirements()
+    if unmet:
+        return (
+            f"funbgcex=={FUNBGCEX_VERSION} is installed, but requirements it declares are not "
+            f"met here: {'; '.join(unmet)}. It runs only in workflow/envs/funbgcex.yaml "
+            "(conda env 'funsuite-funbgcex')."
+        )
+    return None
+
+
+def unmet_funbgcex_requirements() -> list[str]:
+    """Requirements of the installed ``funbgcex`` that this environment does not satisfy.
+
+    The run-time counterpart of the ``pip check`` in funbgcex.post-deploy.sh. ``packaging``
+    is present wherever funbgcex is properly installed (tensorflow requires it).
+    """
+    try:
+        from packaging.requirements import Requirement
+    except ImportError:
+        return ["packaging (needed to check the requirements; tensorflow installs it)"]
+
+    unmet: list[str] = []
+    for spec in importlib.metadata.requires("funbgcex") or []:
+        requirement = Requirement(spec)
+        if requirement.marker is not None and not requirement.marker.evaluate({"extra": ""}):
+            continue
+        try:
+            installed = importlib.metadata.version(requirement.name)
+        except importlib.metadata.PackageNotFoundError:
+            unmet.append(f"{spec} (not installed)")
+            continue
+        if not requirement.specifier.contains(installed, prereleases=True):
+            unmet.append(f"{spec} (installed {installed})")
+    return unmet
+
+
+def check_funbgcex_assets() -> bool:
+    """True when the installed ``funbgcex`` package carries every file of ``FUNBGCEX_DATA_FILES``."""
+    spec = importlib.util.find_spec("funbgcex")
+    if spec is None or not spec.origin:
+        return False
+    data_dir = Path(spec.origin).parent / "data"
+    return all((data_dir / relative).is_file() for relative in FUNBGCEX_DATA_FILES)
 
 
 def verify_funbgcex_dependencies() -> list[str]:
@@ -145,21 +188,14 @@ def verify_funbgcex_dependencies() -> list[str]:
                 "when that environment is created)"
             )
 
-    # Check funbgcex package or executable
-    funbgcex_installed = importlib.util.find_spec("funbgcex") is not None
-    funbgcex_bin = shutil.which("funbgcex") is not None
-    managed_source = (
-        funbgcex_assets_dir() / "source" / "funbgcex" / "main.py"
-    ).is_file()
-    if not (funbgcex_installed or funbgcex_bin or managed_source):
+    # The pinned package, and the databases its wheel ships
+    package_problem = funbgcex_package_problem()
+    if package_problem:
+        missing.append(package_problem)
+    elif not check_funbgcex_assets():
         missing.append(
-            "FunBGCeX package or source not found. Run 'funsuite setup' (clones the upstream "
-            "source) or create workflow/envs/funbgcex.yaml, which installs the funbgcex package."
-        )
-
-    if not check_funbgcex_assets():
-        missing.append(
-            "FunBGCeX database assets missing. Run 'funsuite setup' or 'funsuite bootstrap-funbgcex'"
+            f"FunBGCeX package data incomplete (funbgcex/data lacks one of "
+            f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
         )
 
     return missing
@@ -170,13 +206,15 @@ def bootstrap_funbgcex(
     reporter: PipelineReporter | None = None,
     clone_repo: bool = True,
 ) -> Path:
-    """Clone the FunBGCeX source repository (database assets) during installation.
+    """Clone the FunBGCeX source repository during installation.
 
     Mandatory Rule:
     All downloads and configurations must occur during installation and NOT during initialization.
     The ``funbgcex`` Python package is never pip-installed here (T05): it comes from
     ``workflow/envs/funbgcex.post-deploy.sh`` (pinned, hash-checked) when that environment
     is created, because its ``biopython>=1.85`` pin cannot coexist with antiSMASH's.
+    Nothing is patched (T47), and the run path neither executes nor reads this clone: it
+    runs the pinned package, whose wheel ships the databases (removal of the clone: T74).
     """
     target = assets_dir or funbgcex_assets_dir()
     source_dir = target / "source"
@@ -200,31 +238,7 @@ def bootstrap_funbgcex(
         else:
             subprocess.run(command, check=True)
 
-    _patch_funbgcex_pandas_compatibility(target)
     return target
-
-
-def _patch_funbgcex_pandas_compatibility(target_dir: Path | None = None) -> None:
-    """Ensure FunBGCeX BGfinder.py safely casts repeat_count to string for Pandas 3.0+ compatibility."""
-    candidates: list[Path] = []
-    if target_dir:
-        candidates.append(target_dir / "funbgcex" / "BGfinder.py")
-        candidates.append(target_dir / "source" / "funbgcex" / "BGfinder.py")
-    spec = importlib.util.find_spec("funbgcex")
-    if spec and spec.origin:
-        candidates.append(Path(spec.origin).parent / "BGfinder.py")
-
-    target_code = 'df.loc[df["locus_tag"] == locus_tag_list[i], "repeat_count"] = count'
-    replacement_code = 'df.loc[df["locus_tag"] == locus_tag_list[i], "repeat_count"] = str(count)'
-
-    for path in candidates:
-        if path.is_file():
-            try:
-                content = path.read_text(encoding="utf-8")
-                if target_code in content:
-                    path.write_text(content.replace(target_code, replacement_code), encoding="utf-8")
-            except OSError:
-                pass
 
 
 def prepare_funbgcex(
@@ -248,15 +262,14 @@ def prepare_funbgcex(
 
 
 def is_funbgcex_complete(output_dir: Path) -> bool:
-    """Check if FunBGCeX output directory contains complete results."""
-    if not output_dir.is_dir():
-        return False
-    # Check for allBGCs.csv (written on completion) or all_clusters directory
+    """True when FunBGCeX wrote its final ``allBGCs.csv``.
+
+    Upstream writes ``allBGCs.csv`` once, after every genome is processed (a header-only
+    file when no BGC was found). ``all_clusters/`` fills up earlier, so it never proves
+    completion.
+    """
     summary_csv = output_dir / "allBGCs.csv"
-    clusters_dir = output_dir / "all_clusters"
-    return summary_csv.is_file() or (
-        clusters_dir.is_dir() and any(clusters_dir.iterdir())
-    )
+    return summary_csv.is_file() and summary_csv.stat().st_size > 0
 
 
 @contextmanager
@@ -332,6 +345,9 @@ def run_funbgcex(
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
+    # Pre-flight check first, so a reused output never skips it (verification only)
+    cmd_base = prepare_funbgcex(reporter=None, explicit_path=funbgcex_script)
+
     if is_funbgcex_complete(sample_out):
         if reporter and log_file:
             reporter.progress(
@@ -347,9 +363,6 @@ def run_funbgcex(
                     details=str(sample_out),
                 )
         return sample_out
-
-    # Pre-flight check: verification only (silent at runtime)
-    cmd_base = prepare_funbgcex(reporter=None, explicit_path=funbgcex_script)
 
     sample_out.mkdir(parents=True, exist_ok=True)
     staging_dir = sample_out / "_staged_gbk"
@@ -407,14 +420,26 @@ def run_funbgcex(
                     cwd=sample_out,
                 )
 
-    bgc_count = 0
     csv_file = sample_out / "allBGCs.csv"
-    if csv_file.is_file():
-        try:
-            with open(csv_file, encoding="utf-8") as fh:
-                bgc_count = max(0, sum(1 for line in fh if line.strip()) - 1)
-        except OSError:
-            bgc_count = 0
+    if not is_funbgcex_complete(sample_out):
+        raise RuntimeError(
+            f"FunBGCeX exited without writing {csv_file}: the run is incomplete (see {cmd_log})."
+        )
+    with open(csv_file, encoding="utf-8") as fh:
+        bgc_count = max(0, sum(1 for line in fh if line.strip()) - 1)
+
+    launched_package = cmd_base[1:] == ["-m", FUNBGCEX_LAUNCHER_MODULE]
+    manifest = {
+        "tool": FUNBGCEX_TOOL,
+        # A user-supplied script is not version-checked, so it records no version.
+        "version": installed_funbgcex_version() if launched_package else None,
+        "pinned_version": FUNBGCEX_VERSION,
+        "command": command,
+        "bgc_count": bgc_count,
+    }
+    (sample_out / FUNBGCEX_MANIFEST_NAME).write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
 
     if reporter and log_file:
         reporter.progress(
