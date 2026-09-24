@@ -72,7 +72,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T44 | RAIChU: honest inputs, version pin | 3 | M | T01 | C3.4 | in-progress (t44-raichu-honest-inputs) | [T44-raichu-honest-inputs-version-pin.md](tasks/T44-raichu-honest-inputs-version-pin.md) |
 | T45 | antiSMASH parser: coordinates, core genes, real fixture | 3 | S | — | C3.6 | in-progress (t45-antismash-parser-fixes) | [T45-antismash-parser-coordinates-core-genes-real-fix.md](tasks/T45-antismash-parser-coordinates-core-genes-real-fix.md) |
 | T46 | f-BGM hardening | 3 | S | T04 | C3.7 | done (t46-fbgm-hardening) | [T46-f-bgm-hardening.md](tasks/T46-f-bgm-hardening.md) |
-| T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | todo | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
+| T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | done (t47-funbgcex-hardening) | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
 | T48 | BiG-SCAPE hardening | 3 | M | T04 | C3.7 | todo | [T48-big-scape-hardening.md](tasks/T48-big-scape-hardening.md) |
 | T49 | TOUCAN real wrapper (only if decision 1 = wrap) | 3 | XL | T06,T20 | C1.2 | todo | [T49-toucan-real-wrapper.md](tasks/T49-toucan-real-wrapper.md) |
 | T50 | BiG-SLiCE integration | 3 | M | T02,T04 | C2.1 | todo | [T50-big-slice-integration.md](tasks/T50-big-slice-integration.md) |
@@ -93,3 +93,4 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T71 | Web launcher: icsbgc boundary-calling options (MEME location, anchors-only toggle; split from T36) | 4 | S | T36,T70 | C1.5 | todo | [T71-web-launcher-icsbgc-cassis-options.md](tasks/T71-web-launcher-icsbgc-cassis-options.md) |
 | T72 | Stachelhaus-NN reference table is `head -892` of the published 2293-row table (split from T37) | 2 | S | T37 | C1.6 | todo | [T72-stachelhaus-reference-table-is-truncated.md](tasks/T72-stachelhaus-reference-table-is-truncated.md) |
 | T73 | `mibig_blast` rule env: forward the KnownClusterBlast database dir (split from T41) | 3 | S | T41 | C3.2 | todo | [T73-mibig-blast-rule-env-database-dir.md](tasks/T73-mibig-blast-rule-env-database-dir.md) |
+| T74 | FunBGCeX: drop the unused source clone; surface worker crashes (split from T47) | 3 | S | T47 | C3.7 | todo | [T74-funbgcex-drop-source-clone-surface-worker-crashes.md](tasks/T74-funbgcex-drop-source-clone-surface-worker-crashes.md) |

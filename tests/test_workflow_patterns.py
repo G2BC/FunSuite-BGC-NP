@@ -425,20 +425,39 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         self.assertNotIn("transformers", {_requirement_name(s) for s in optional["ml"]}, "transformers is CoreFinder-only (T05)")
         self.assertEqual(optional["all"], ["funsuite-bgc-np[ml,structure,web]"])
 
-    def test_conflicting_tool_packages_are_installed_pinned_without_deps(self):
-        """funbgcex (biopython>=1.85) and raichu (biopython==1.76) cannot resolve with the
-        funsuite pin, so each comes from its own env's post-deploy script: pinned,
-        hash-checked, --no-deps, never from the pip section and never at run time (T05)."""
-        for env_name, package, version in (("funbgcex.yaml", "funbgcex", "1.0.1"), ("raichu.yaml", "raichu", "1.0.2")):
-            pip_names = {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / env_name)}
-            self.assertNotIn(package, pip_names, f"{env_name}: {package} must not be in the pip section")
-            script = ENVS_DIR / env_name.replace(".yaml", ".post-deploy.sh")
-            self.assertTrue(script.is_file(), f"missing {script.name}")
-            text = script.read_text(encoding="utf-8")
-            self.assertIn("--no-deps", text)
-            self.assertIn("--require-hashes", text)
-            self.assertIn(f"{package}=={version}", text, f"{script.name} does not pin {package}")
-            self.assertIn("--hash=sha256:", text)
+    def _post_deploy_text(self, env_name: str, package: str, version: str) -> str:
+        """The env's post-deploy script, which alone installs ``package``: pinned and
+        hash-checked, never from the pip section and never at run time (T05)."""
+        pip_names = {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / env_name)}
+        self.assertNotIn(package, pip_names, f"{env_name}: {package} must not be in the pip section")
+        script = ENVS_DIR / env_name.replace(".yaml", ".post-deploy.sh")
+        self.assertTrue(script.is_file(), f"missing {script.name}")
+        text = script.read_text(encoding="utf-8")
+        self.assertIn("--require-hashes", text)
+        self.assertIn(f"{package}=={version}", text, f"{script.name} does not pin {package}")
+        self.assertIn("--hash=sha256:", text)
+        return text
+
+    def test_raichu_is_installed_pinned_without_deps(self):
+        """raichu 1.0.2 pins biopython==1.76, which cannot resolve with antiSMASH's 1.81."""
+        self.assertIn("--no-deps", self._post_deploy_text("raichu.yaml", "raichu", "1.0.2"))
+
+    def test_funbgcex_is_installed_pinned_with_its_requirements_resolved(self):
+        """T47: funbgcex 1.0.1 is installed with dependency resolution on, and the env file
+        carries exactly the bounds upstream declares (PyPI requires_dist of 1.0.1), so pip
+        installs nothing else and `pip check` passes."""
+        text = self._post_deploy_text("funbgcex.yaml", "funbgcex", "1.0.1")
+        self.assertNotIn("--no-deps", text)
+        self.assertIn("pip check", text)
+        env = yaml.safe_load((ENVS_DIR / "funbgcex.yaml").read_text(encoding="utf-8"))
+        conda_specs = [d for d in env["dependencies"] if isinstance(d, str)]
+        for upstream_bound in ("biopython>=1.85,<2", "pandas>=2.2.3,<3", "natsort>=8.4,<9"):
+            self.assertIn(upstream_bound, conda_specs)
+        self.assertIn("tensorflow", {_requirement_name(str(line)) for line in self._pip_section(ENVS_DIR / "funbgcex.yaml")})
+        pyproject = _load_pyproject()
+        if pyproject:
+            base = {_requirement_name(s): s for s in pyproject["project"]["dependencies"]}
+            self.assertNotIn("<", base["biopython"], "an upper biopython bound would exclude funbgcex's >=1.85")
 
     def test_root_environment_is_the_only_root_spec_and_excludes_conflicting_tools(self):
         self.assertTrue(ROOT_ENV_FILE.is_file())
