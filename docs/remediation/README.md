@@ -79,7 +79,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T51 | CHAMOIS integration | 3 | M | T02,T04 | C2.2 | todo | [T51-chamois-integration.md](tasks/T51-chamois-integration.md) |
 | T52 | RDKit as a declared dependency | 3 | S | — | C2.4 | todo | [T52-rdkit-as-a-declared-dependency.md](tasks/T52-rdkit-as-a-declared-dependency.md) |
 | T53 | Chemprop / Riedling / Deep-PK (optional; else delete names) | 3 | M | T11 | C2.5 | todo | [T53-chemprop-riedling-deep-pk.md](tasks/T53-chemprop-riedling-deep-pk.md) |
-| T60 | Test infrastructure: conftest, markers, samples.tsv, CI | 4 | M | — | C4.1 | todo | [T60-test-infrastructure-conftest-markers-samples-tsv.md](tasks/T60-test-infrastructure-conftest-markers-samples-tsv.md) |
+| T60 | Test infrastructure: conftest, markers, samples.tsv, CI | 4 | M | — | C4.1 | done (t60-test-infrastructure) | [T60-test-infrastructure-conftest-markers-samples-tsv.md](tasks/T60-test-infrastructure-conftest-markers-samples-tsv.md) |
 | T61 | Web server security | 4 | S | — | C4.3 | todo | [T61-web-server-security.md](tasks/T61-web-server-security.md) |
 | T62 | Config single-source, asset-root helper, threads, timeouts | 4 | M | — | C4.4 | todo | [T62-config-single-source-asset-root-helper-threads-t.md](tasks/T62-config-single-source-asset-root-helper-threads-t.md) |
 | T63 | ruff cleanup + dead code deletion | 4 | S | T05 | C4.4 | todo | [T63-ruff-cleanup-dead-code-deletion.md](tasks/T63-ruff-cleanup-dead-code-deletion.md) |

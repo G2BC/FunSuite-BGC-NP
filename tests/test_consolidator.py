@@ -375,6 +375,7 @@ class TestParserLookup:
 # =============================================================================
 
 
+@pytest.mark.heuristic  # funsuite-heuristic:consensus-sweep (T14)
 class TestConsensusSweepingLogic:
     """Rigorous tests for interval sweeping window clustering."""
 
@@ -530,6 +531,7 @@ class TestConsensusSweepingLogic:
 # =============================================================================
 
 
+@pytest.mark.heuristic  # funsuite-heuristic:consensus-sweep / class-rule (T14)
 class TestConsensusTierAndClass:
     """Test consensus scoring tier and product class synthesis."""
 
@@ -710,6 +712,7 @@ class TestStarshipMobilomeLinking:
 # =============================================================================
 
 
+@pytest.mark.heuristic  # the consensus sweep's scaling (T14)
 class TestAlgorithmicComplexity:
     """Verify O(N log N) scaling and performance under large interval sets."""
 
@@ -754,6 +757,7 @@ class TestAlgorithmicComplexity:
 # =============================================================================
 
 
+@pytest.mark.heuristic  # funsuite-heuristic:consensus-sweep (T14)
 class TestConsensusMergerProvenance:
     """The FunSuite Consensus Merger labels its output and keeps every raw prediction."""
 

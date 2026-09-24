@@ -7,6 +7,7 @@ extraction and mapping (antiSMASH harvest + Stachelhaus-NN matcher).
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,13 @@ from funsuite_bgc_np.step2_structure_predictor import (
     locate_antismash_region,
     order_domain_features,
     predict_sample_with_maspr,
+)
+
+# RAIChU is installed only in the funsuite-raichu env (workflow/envs/raichu.yaml, T05), never in
+# the root env of the unit tier: a test that runs it is an integration test (tests/conftest.py).
+needs_raichu = pytest.mark.skipif(
+    importlib.util.find_spec("raichu") is None,
+    reason="RAIChU is installed only in the funsuite-raichu env (workflow/envs/raichu.yaml)",
 )
 
 ANTISMASH_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "antismash"
@@ -244,6 +252,8 @@ def mock_hybrid_bgc(mock_mobilome: MobilomeContext) -> ConsolidatedBGC:
 class TestTractabilityGate:
     """Tests evaluating the biological routing logic of the Tractability Gate."""
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_nrps_routes_to_tier_a(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Test 1: Feed mock NRPS cluster; assert it routes to Tier A."""
         eligible, status = TractabilityGate.route_bgc(mock_nrps_bgc)
@@ -280,6 +290,8 @@ class TestTractabilityGate:
             == "Bypassed - Non-tractable assembly line"
         )
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_hybrid_pks_nrps_routes_to_tier_a(
         self, mock_hybrid_bgc: ConsolidatedBGC
     ) -> None:
@@ -345,6 +357,8 @@ class TestSpecificityRunner:
         assert domains[1].start == 5700
         assert domains[1].end == 7000
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_maspr_output_parsing_and_substrate_attachment(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
@@ -379,6 +393,8 @@ class TestSpecificityRunner:
         # Assert assembly of predicted monomer sequence
         assert pred.predicted_monomer_sequence == ["Val", "D-Ala"]
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_maspr_json_output_parsing(
         self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
     ) -> None:
@@ -435,6 +451,8 @@ class TestStrategyPatternExtensibility:
         def parse_output(self, output_path: Path | str) -> dict[str, dict[str, Any]]:
             return {}
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_plugin_registration(self, mock_nrps_bgc: ConsolidatedBGC) -> None:
         """Verify dynamic tool registration and collaborative pipeline execution."""
         predictor = Step2StructurePredictor()
@@ -454,6 +472,8 @@ class TestStrategyPatternExtensibility:
 class TestFullSampleProcessing:
     """End-to-end integration test processing a multi-BGC consolidated sample report."""
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_process_sample_end_to_end(
         self,
         tmp_path: Path,
@@ -600,6 +620,8 @@ class TestStep2CliIntegration:
         assert args.command == "step2"
         assert args.sample_dir_or_json == "results/sample"
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_cli_structure_execution_end_to_end(
         self,
         tmp_path: Path,
@@ -727,6 +749,7 @@ class TestAntiSmashHarvesterAndPksIntegration:
         assert at_dom["tool"] == "antiSMASH_PKSPredictor"
 
 
+@pytest.mark.heuristic  # funsuite-heuristic:stachelhaus-nn (T13)
 class TestStachelhausNearestNeighbour:
     """Tests for the FunSuite Stachelhaus-code nearest-neighbour matcher and its reference table."""
 
@@ -934,9 +957,10 @@ class TestRaichuRunner:
         assert runner.map_substrate(None, is_pks=True) is None
         assert runner.map_substrate("something else", is_pks=True) is None
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_every_mapped_name_is_a_real_raichu_substrate(self):
         """The mapping tables only ever name substrates RAIChU actually knows."""
-        pytest.importorskip("raichu")
         import csv as _csv
         import os as _os
 
@@ -955,8 +979,9 @@ class TestRaichuRunner:
             v.name for v in PksElongationSubstrate
         }
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_version_reports_the_installed_release(self):
-        pytest.importorskip("raichu")
         from importlib import metadata
 
         assert RaichuRunner().version == metadata.version("raichu")
@@ -1000,8 +1025,9 @@ class TestRaichuRunner:
         assert pks_sub == RAICHU_PKS_WILDCARD
         assert pks_prov["substrate_source"] == SUBSTRATE_SOURCE_NONE
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_build_synthetic_cluster_nrps(self, mock_nrps_bgc: ConsolidatedBGC):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -1046,10 +1072,11 @@ class TestRaichuRunner:
             SUBSTRATE_SOURCE_DOMAIN_CALL,
         ]
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_build_synthetic_cluster_keeps_sentinels_for_uncalled_modules(
         self, mock_nrps_bgc: ConsolidatedBGC
     ):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -1081,10 +1108,11 @@ class TestRaichuRunner:
         assert build.module_sources[0]["substrate_source"] == SUBSTRATE_SOURCE_NONE
         assert build.module_sources[1]["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_synthetic_cluster_places_harvested_reduction_domains(
         self, mock_nrps_bgc: ConsolidatedBGC
     ):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -1139,8 +1167,9 @@ class TestRaichuRunner:
         assert RaichuRunner.harvest_module_domains(None) == []
         assert RaichuRunner.harvest_module_domains("does/not/exist.gbk") == []
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_nrps_structure_and_svg_prediction(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -1195,11 +1224,12 @@ class TestRaichuRunner:
         product_content = Path(res["product_svg"]).read_text(encoding="utf-8")
         assert "<svg" in product_content
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_uncalled_substrates_yield_a_wildcard_smiles(
         self, mock_nrps_bgc: ConsolidatedBGC
     ):
         """A module nothing called is drawn with RAIChU's wildcard atom, not with alanine."""
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         domains = [
             ADomainFeature(
@@ -1238,8 +1268,9 @@ class TestRaichuRunner:
         with pytest.raises(RaichuUnavailableError, match="funsuite setup"):
             _require_raichu()
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_step2_ensemble_orchestrator_with_raichu(self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path):
-        pytest.importorskip("raichu")
         predictor = Step2StructurePredictor()
         svg_dir = tmp_path / "svgs"
         pred = predictor.predict_bgc(mock_nrps_bgc, output_svg_dir=svg_dir)
@@ -1457,8 +1488,9 @@ class TestRegionSelection:
 class TestRegionPairing:
     """Step 2 calls fill RAIChU's sentinels by gene and protein position (T44 review, findings 2-3)."""
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_sentinel_modules_are_filled_by_gene_and_protein_order(self):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         bgc = _region_bgc("BGC_GLI", "NC_007199.1", 9537, 110042, "region001")
         # Given in the order the old genomic sort produced for a minus-strand gene
@@ -1483,8 +1515,9 @@ class TestRegionPairing:
         assert all(m["substrate_source"] == SUBSTRATE_SOURCE_DOMAIN_CALL for m in mods)
         assert [m.substrate for m in build.representation.modules] == ["phenylalanine", "serine", "tryptophan"]
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_a_gene_step2_did_not_harvest_keeps_its_sentinel(self):
-        pytest.importorskip("raichu")
         runner = RaichuRunner()
         bgc = _region_bgc("BGC_GLI", "NC_007199.1", 9537, 110042, "region001")
         domains = [_a_domain("SOME_OTHER_GENE", 1, start=100, strand=1, substrate="Val")]
@@ -1494,9 +1527,10 @@ class TestRegionPairing:
         assert nrps and all(m["substrate_source"] == SUBSTRATE_SOURCE_NONE for m in nrps)
         assert all(m["raichu_substrate"] == RAICHU_NRPS_UNKNOWN for m in nrps)
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_a_pks_unknown_sentinel_is_not_reported_as_an_antismash_call(self, monkeypatch: pytest.MonkeyPatch):
         """RAIChU writes **Unknown** for a CAL-loaded PKS starter; it must not become 'antismash-region-gbk'."""
-        pytest.importorskip("raichu")
         import funsuite_bgc_np.step2_structure_predictor as step2
 
         real = step2._require_raichu()
@@ -1538,8 +1572,9 @@ class TestReviewFollowUps:
         assert prov["substrate_tool"] == "antiSMASH_PKSPredictor"
         assert prov["predicted_substrate"] == "pk"
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_synthetic_cluster_appends_an_annotated_release_domain(self, mock_nrps_bgc: ConsolidatedBGC):
-        pytest.importorskip("raichu")
         domains = [
             _a_domain("GENE_1", 1, start=100, strand=1, substrate="Val"),
             _a_domain("GENE_2", 1, start=1000, strand=1, substrate="Leu"),
@@ -1551,10 +1586,11 @@ class TestReviewFollowUps:
         assert build.module_sources[1]["termination_domains"] == ["TE"]
         assert build.module_sources[0]["termination_domains"] is None
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_region_parse_failure_is_recorded_not_hidden(
         self, mock_nrps_bgc: ConsolidatedBGC, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ):
-        pytest.importorskip("raichu")
         import funsuite_bgc_np.step2_structure_predictor as step2
 
         real = step2._require_raichu()
@@ -1578,8 +1614,9 @@ class TestReviewFollowUps:
         assert details["region_parse_error"] == "ValueError: cannot parse region"
         assert details["termination_domain_present"] is False
 
+    @pytest.mark.integration
+    @needs_raichu
     def test_report_tools_list_names_raichu_only_when_it_ran(self, tmp_path: Path):
-        pytest.importorskip("raichu")
         sample = tmp_path / "sample"
         (sample / "consolidated").mkdir(parents=True)
         # An empty sample report is enough: only the metadata is inspected.

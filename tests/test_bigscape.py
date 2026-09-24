@@ -430,6 +430,7 @@ def _real_bigscape_available() -> bool:
     return True
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not _real_bigscape_available(), reason="needs big_scape 2 and Pfam-A.hmm (funsuite setup)")
 def test_real_bigscape_run_parse_and_reuse(tmp_path: Path):
     """Real ``python -m big_scape cluster``: two tools calling the same antiSMASH region form one GCF."""

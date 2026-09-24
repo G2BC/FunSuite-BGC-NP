@@ -228,6 +228,7 @@ def test_packaged_data_holds_only_the_upstream_ipr_table() -> None:
     assert data["ipr_to_domain"]["IPR017795"] == "Prenyltransferase"
 
 
+@pytest.mark.integration
 def test_ipr_table_matches_upstream_smips_pl() -> None:
     if not UPSTREAM_SMIPS.is_file():
         pytest.skip("third_party/smips clone not present (run `funsuite bootstrap-cassis`)")
@@ -1177,6 +1178,7 @@ def test_stale_heuristic_output_is_never_reused(tmp_path: Path) -> None:
     assert is_cassis_complete(stale) is False
 
 
+@pytest.mark.integration
 def test_cassis_pl_accepts_generated_inputs(tmp_path: Path) -> None:
     """Real cassis.pl, steps 0-3 (annotation, sequence, promoters; no MEME/FIMO).
 
@@ -1594,6 +1596,7 @@ def _fixture_dirs() -> list[Path]:
     return [SMIPS_FIXTURES, SMIPS_FIXTURES / "upstream_types"]
 
 
+@pytest.mark.integration
 def test_real_smips_pl_reproduces_the_fixture_tables(tmp_path: Path) -> None:
     """Byte-for-byte reproduction of tests/fixtures/smips by the upstream script."""
     if not UPSTREAM_SMIPS.is_file():

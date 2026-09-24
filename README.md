@@ -29,6 +29,7 @@ FunSuite-BGC-NP/
 │   ├── settings.json           # Pre-approved verification commands (tests, lint, dry-run)
 │   ├── rules/                  # Path-scoped checklists: frontend.md, backend.md, delivery.md
 │   └── skills/                 # Project skills: frontend-mock-data-policy, snakemake-workflow-best-practices
+├── .github/workflows/ci.yml    # CI: pytest (unit + heuristic), ruff, snakefmt, snakemake -n, npm test/build
 ├── .gitignore
 ├── config/                     # Centralized pipeline configuration & sample sheets
 │   ├── config.yaml             # Main configuration (tools, parameters, resources)
@@ -111,6 +112,8 @@ FunSuite-BGC-NP/
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, MIBiG-hit class and rule-based class labels
 │       └── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
 ├── tests/
+│   ├── conftest.py             # Test tiers: unit (default), heuristic, integration
+│   ├── fixtures/               # Real upstream outputs the parser tests read (README.md: provenance)
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
 │   ├── test_step2.py           # Step 2 structure prediction test suite
@@ -314,7 +317,7 @@ The base package (`pip install -e .`) is deliberately light: BioPython, NumPy, p
 | `structure` | `pikachu-chem`, `timeout-decorator` | RAIChU drawing (Step 2), PIKAChU properties (Step 4) |
 | `web` | `bokeh`, `plotly` | the upstream f-BGM plotting scripts |
 | `all` | `ml` + `structure` + `web` | the root environment (`environment.yml`, which also adds `dev`) |
-| `dev` | `pytest`, `ruff`, `snakefmt` | the verification commands |
+| `dev` | `pytest`, `ruff==0.16.7`, `snakefmt==2.0.3` | the verification commands and CI (lint tools pinned so both apply the same rules) |
 
 ```bash
 pip install -e ".[ml]"              # one extra
@@ -1123,11 +1126,26 @@ snakemake -n --config 'tools={"step1": ["antismash", "fbgm", "consolidate"]}'
 Activate the `funsuite-bgc-np` environment (or prefix each command with `conda run -n funsuite-bgc-np`) and run the gates:
 
 ```bash
-python -m pytest tests -q
+python -m pytest -m "not integration" -q   # unit + heuristic tiers (what CI runs)
+python -m pytest tests -q                  # all tiers; integration tests skip, naming what is missing
 ruff check src workflow tests
 snakefmt --check workflow Snakefile
+snakemake -n --configfile .tests/integration/config/config.yaml
 npm --prefix web test
+npm --prefix web run build
 ```
+
+**Test tiers.** Every pytest test is in one tier, defined in `tests/conftest.py` and selected with `-m`:
+
+| tier | runs where | selects |
+| --- | --- | --- |
+| `unit` (default) | a fresh checkout in the root environment, with git and perl on PATH: no `funsuite setup` assets, `third_party/` clones, per-tool envs, network, `results/` or `data/` | `-m unit` |
+| `heuristic` | same as `unit`; pins a FunSuite heuristic (`method: funsuite-heuristic:<name>`) | `-m heuristic` |
+| `integration` | needs an upstream clone, weights or databases from `funsuite setup`, a per-tool env (RAIChU, the CASSIS perl), the network, real genomes or results, or an opt-in variable | `-m integration` |
+
+A skip outside the integration tier fails the run, so a green `-m "not integration"` run means every selected test ran. Parser tests read genuine upstream output from `tests/fixtures/` (see [its README](tests/fixtures/README.md)). Those files and `.tests/integration/config/samples.tsv` are tracked with `git add -f`, because `.gitignore` excludes their extensions.
+
+**CI.** `.github/workflows/ci.yml` runs on every pull request and push to `main`. One job builds the root environment from `environment.yml` and runs the unit and heuristic tiers, ruff, snakefmt and the Snakemake dry run. Ruff blocks on syntax errors and undefined names (`--select E9,F63,F7,F82`) and reports the full rule set as advisory until the T63 cleanup. A second job runs `npm ci`, `npm test` and `npm run build` under Node 24. The integration tier is not run in CI.
 
 ## License
 

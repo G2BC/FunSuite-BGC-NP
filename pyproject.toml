@@ -88,15 +88,30 @@ web = [
 all = [
   "funsuite-bgc-np[ml,structure,web]",
 ]
+# dev: the verification gates. ruff and snakefmt are pinned because their default rule sets
+# change between releases, and CI (.github/workflows/ci.yml) must judge the code exactly as
+# the local commands do.
 dev = [
   "pytest>=8.0",
-  "ruff>=0.5",
-  "snakefmt>=2.0",
+  "ruff==0.16.7",
+  "snakefmt==2.0.3",
 ]
 
 [project.scripts]
 funsuite = "funsuite_bgc_np.cli:main"
 funsuite-bgc-np = "funsuite_bgc_np.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# -ra lists every skip with its reason; --strict-markers rejects a mark not registered below.
+addopts = ["-ra", "--strict-markers"]
+# Test tiers (T60); tests/conftest.py gives every test without heuristic/integration the
+# `unit` mark and fails a skip outside the integration tier. CI runs -m "not integration".
+markers = [
+  "unit: runs on a fresh checkout in the root funsuite-bgc-np env (environment.yml) with git and perl on PATH; no funsuite setup assets, clones, per-tool envs, network, results/ or data/",
+  "heuristic: same requirements as unit; pins a FunSuite heuristic whose values carry method funsuite-heuristic:<name>",
+  "integration: needs an upstream clone, weights or databases from funsuite setup, a per-tool env, the network, real genomes or results, or an opt-in variable; may skip, naming what is missing",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/funsuite_bgc_np"]

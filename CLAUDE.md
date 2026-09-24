@@ -30,7 +30,7 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
 - Backend (Python package, CLI, API server): `src/funsuite_bgc_np/` (`cli.py`, `setup_tools.py`, `server/`, `consolidation/`)
 - Pipeline: `workflow/` (`Snakefile`, `rules/`, `envs/`, `scripts/adapters/`, `scripts/strategies/`, `scripts/factory.py`), `config/`, root `Snakefile` (shim that includes `workflow/Snakefile`)
 - Frontend: `web/`
-- Tests: `tests/` (pytest), `.tests/integration/` (Snakemake), `web/src/tests/` (node:test)
+- Tests: `tests/` (pytest; tiers in `tests/conftest.py`, real upstream fixtures indexed in `tests/fixtures/README.md`), `.tests/integration/` (Snakemake), `web/src/tests/` (node:test); CI in `.github/workflows/ci.yml`
 - Environment specs: root `environment.yml` is the only root-level spec (dev, CLI, web server; the `bgc_consolidation` and `step4` rules reference it by name), and `workflow/envs/*.yaml` is one env per rule, plus two helper envs without the funsuite package: `meme.yaml` (MEME Suite 4.12.0 for `cassis.pl`, reached through `FUNSUITE_MEME_DIR`) and `maspr.yaml` (the upstream `maspr_server.py` runtime pinned from its `requirements.txt`, reached through `FUNSUITE_MASPR_ENV`; T37). RAIChU, FunBGCeX and CoreFinder live only in `workflow/envs/raichu.yaml`, `funbgcex.yaml` and `corefinder.yaml`; the four CPAN-only Perl modules of `cassis.pl` come from `cassis.post-deploy.sh` at env creation; nothing pip-installs at setup or run time. The stale root `rules/` and `envs/` copies were deleted (T05): never recreate them.
 - Runtime, git-ignored: `results/`, `uploads/`, `logs/`, `data/genomes/`, `third_party/` (upstream tool clones).
 
@@ -45,7 +45,8 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
 Python tooling (pytest, ruff, snakemake, snakefmt) lives in the `funsuite-bgc-np` conda env, not in `base`. Either `conda activate funsuite-bgc-np` first or prefix commands with `conda run -n funsuite-bgc-np`.
 
 ```bash
-python -m pytest tests -q
+python -m pytest -m "not integration" -q   # unit + heuristic tiers, what CI runs
+python -m pytest tests -q                  # everything; integration tests skip, naming what is missing
 ruff check src workflow tests
 snakefmt --check workflow Snakefile
 snakemake -n --configfile .tests/integration/config/config.yaml
@@ -53,7 +54,11 @@ npm --prefix web test
 npm --prefix web run build
 ```
 
-There is no CI, no pre-commit and no ruff/snakefmt config: these local commands are the only gate. The frontend tests are static source scans (nothing is rendered), so a UI behaviour change is only verified by building and running the app. If that was not done, say so.
+CI (`.github/workflows/ci.yml`) runs these on every pull request and push to `main`, in an environment built from `environment.yml`. Ruff blocks only on `--select E9,F63,F7,F82` and reports the full rule set as advisory until T63 clears its baseline. There is no pre-commit and no ruff/snakefmt config; `ruff==0.16.7` and `snakefmt==2.0.3` are pinned in the `dev` extra. Packages installed locally outside `environment.yml` can make a local run pass where CI fails.
+
+Test tiers (`tests/conftest.py`; marks registered in `pyproject.toml` under `--strict-markers`): `unit` is the default and runs on a fresh checkout in the root env, with no `funsuite setup` assets, clones, per-tool envs, network, `results/` or `data/`. `heuristic` pins a `funsuite-heuristic:*` value. `integration` needs any of those and may skip. A skip outside `integration` fails the run, so a test that depends on the host is marked `@pytest.mark.integration`.
+
+The frontend tests are static source scans (nothing is rendered), so a UI behaviour change is only verified by building and running the app. If that was not done, say so.
 
 ## Wrapping external bioinformatics tools
 
@@ -96,7 +101,7 @@ Some existing modules predate this rule. `toucan.py` (scikit-learn + pyhmmer eng
 
 ## Gotchas
 
-- `.gitignore` ignores `*.tsv`, `*.csv`, `*.gff*`, `*.fasta`, `*.fa`, `*.bed` and more everywhere. New fixtures or sample sheets of those types need `git add -f`; check with `git status --ignored`.
+- `.gitignore` ignores `*.tsv`, `*.csv`, `*.gff*`, `*.fasta`, `*.fa`, `*.bed`, `*.log` and more everywhere. New fixtures or sample sheets of those types need `git add -f`; check with `git status --ignored`. An untracked fixture passes locally and fails CI.
 - Genomes, GenBank files and result JSONs are large. Never `cat` them into context; use `head`, `jq`, `grep -c`. Never commit them.
 - The server is unauthenticated and binds `0.0.0.0` by default. Use `--host 127.0.0.1` in examples. Every new endpoint keeps the upload allow-list (`is_allowed_step1_file`) and the `basename` + `resolve()` path checks in `server/app.py`.
 - Reproducibility: pin versions in `workflow/envs/*.yaml`, give every stochastic step a fixed seed, and record the tool name and version in outputs.
