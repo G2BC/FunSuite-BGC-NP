@@ -19,4 +19,8 @@ genetic elements reveals new dimensions of eukaryotic diversity. *Nucleic Acids 
 FunSuite ships them so that `funsuite setup` can seed `~/.funsuite/starfish/db` offline.
 They are consumed by the upstream `starfish` CLI once its wrapper lands
 (`docs/remediation/tasks/T30`); FunSuite itself no longer runs any HMM search against
-them (the former Python reimplementation was removed in T17).
+them (the former Python reimplementation was removed in T17). The planned single-genome
+scope uses only `YRsuperfams.p1-512.hmm` and `YRsuperfamRefs.faa` (`starfish annotate -p/-P`
+and the tutorial's captain-family `hmmsearch`). The accessory profiles stay bundled but
+unused. Upstream also pairs them with `*.mycoDB.faa` protein sets, which are not bundled
+here.

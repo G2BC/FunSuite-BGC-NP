@@ -65,7 +65,8 @@ tools:
     # is not listed by default because InterProScan is linux-64 only and must be installed
     # separately (`smips` below); its `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
     # "starfish" is disabled: the upstream starfish CLI is not yet wrapped
-    # (docs/remediation/tasks/T30); listing it fails after pre-flight.
+    # (docs/remediation/tasks/T30); listing it fails after pre-flight. Planned scope is one
+    # genome: candidate captains and their family only; element boundaries need other genomes.
     - "corefinder"
     - "mibig_blast"
     - "bigscape"
@@ -190,7 +191,9 @@ smips:
 
 # starfish is disabled until the upstream CLI is wrapped (docs/remediation/tasks/T30).
 # The former evalue/window_size/min_dr/max_dr keys belonged to the removed heuristic
-# engine; only the scheduling keys of the `starfish_mining` rule remain.
+# engine; only the scheduling keys of the `starfish_mining` rule remain. T30 wraps only the
+# single-genome part of starfish (annotate -> consolidate -> sketch + captain-family
+# hmmsearch); insert/flank/summarize need other genomes and get no config keys.
 starfish:
   threads: 4
   mem_mb: 8000

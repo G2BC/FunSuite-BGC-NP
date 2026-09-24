@@ -41,7 +41,7 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `tier_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by consensus confidence tier (`High`, `Medium`, `Low`). |
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
-| `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. Always empty today: Starfish is disabled until its upstream wrapper lands (T30). |
+| `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. Always empty today: Starfish is disabled until its upstream wrapper lands (T30). It will stay empty after T30 as well: FunSuite runs starfish on one genome, and element boundaries need at least one other genome (planned single-genome scope, `docs/remediation/README.md` decision 7). Candidate captains will get their own field in T77. |
 | `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "output_dir", "bgcs_enriched"}`, `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run: `{"status": "completed", "method": "upstream:big-scape@<version>", "reused", "output_dir", "run_label" (`<label>_<YYYY-MM-DD_HH-MM-SS>`), "cutoff", "classify", "mix", "records_staged", "records_in_gcfs", "gcf_count", "edges"}` or `{"status": "skipped", "reason"}` (no candidate BGC, or none could be staged). `edges` are the run's below-cutoff pairs `{source, target, distance, jaccard, adjacency, dss, bin, source_bgc, target_bgc}`: `source` / `target` are staged records (`<tool>_<scaffold>_<original id>`), `source_bgc` / `target_bgc` the `consolidated_id` holding that record or `null`. A BiG-SCAPE failure fails the consolidation, so there is no `failed` status. |
 
 ---
@@ -109,6 +109,8 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 Details spatial and functional association with Starfish Starship giant mobile elements.
 
 **Current status**: Starfish is disabled until its upstream wrapper lands (T30), so no element is ever produced and every record carries `is_starship_linked: false`, `distance_to_bgc: -1` and `null` for the other fields. No frontend view, dashboard value or export derives anything from a Starship link today.
+
+**Planned single-genome scope (T30, T31, T77)**: starfish finds element boundaries by comparing genomes, and FunSuite has one genome per sample. `is_starship_linked`, `element_id` and `tir_boundaries` therefore stay `false`/`null` after the wrapper lands. T77 will add a separate `nearest_captain` field: the distance and side (3′/5′) of the nearest starfish candidate captain, labelled `funsuite-heuristic:captain-proximity`, with no cutoff and no "linked" verdict.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |

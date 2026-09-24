@@ -167,7 +167,7 @@ Every tool named in this README, on the web About page and in the pipeline tool 
 | FunBGCeX | 1 | wrapped | Tang & Matsuda 2024, *Nat. Commun.*, [10.1038/s41467-024-48771-7](https://doi.org/10.1038/s41467-024-48771-7) |
 | icsbgc (Fungal_ICSBGCs) | 1 | wrapped: pyhmmer `PF05141` scan (upstream step 1) + upstream `cassis.pl` once per anchor with upstream's cut-offs, borders read from the first row of its prediction table as upstream's `CassisToClusters.py` reads them (steps 2–3, T36; `boundary_method: upstream:cassis@<commit>`). Upstream step 4 (BiG-SCAPE `--anchorfile`) is not wired; `--skip-cassis` leaves `boundary_method: not_computed` | Nickles et al. 2023, *Nucleic Acids Res.* 51(14): 7220–7235, [10.1093/nar/gkad573](https://doi.org/10.1093/nar/gkad573) |
 | CASSIS & SMIPS | 1 | both wrapped: upstream `cassis.pl` per anchor gene (T32, parsed since T33) and upstream `smips.pl` on InterProScan output (T35; the InterProScan step is linux-64 only and unverified on macOS) | Wolf et al. 2016, *Bioinformatics* 32(8): 1138–1143, [10.1093/bioinformatics/btv713](https://doi.org/10.1093/bioinformatics/btv713) |
-| Starfish | 1 | not integrated (disabled until T30) | Gluck-Thaler & Vogan 2024, *Nucleic Acids Res.* 52(10): 5496–5513, [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327) |
+| Starfish | 1 | not integrated (disabled until T30). Planned scope: single genome, finding and classifying candidate captains only; element boundaries need other genomes and will not be computed | Gluck-Thaler & Vogan 2024, *Nucleic Acids Res.* 52(10): 5496–5513, [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327) |
 | MIBiG DIAMOND search | 1 | wrapped DIAMOND + ported scoring (`upstream:antismash-kcb-algorithm@8.0.4`): real DIAMOND blastp with antiSMASH's options against its KnownClusterBlast database; the ranking is antiSMASH 8.0.4's KnownClusterBlast scoring reimplemented line by line (T41), equal to antiSMASH's own ranking on all 44 Af293 regions | antiSMASH 8: Blin et al. 2025, *Nucleic Acids Res.* 53(W1): W32–W38, [10.1093/nar/gkaf334](https://doi.org/10.1093/nar/gkaf334) |
 | BiG-SCAPE 2 | 1 | wrapped | Navarro-Muñoz et al. 2020, *Nat. Chem. Biol.* 16: 60–68, [10.1038/s41589-019-0400-9](https://doi.org/10.1038/s41589-019-0400-9) |
 | FunSuite Consensus Merger | 1 | heuristic (`funsuite-heuristic:consensus-sweep`) | — |
@@ -949,13 +949,34 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 ### Starfish
 [Starfish](https://github.com/egluckthaler/starfish) (Gluck-Thaler & Vogan, *Nucleic Acids Research*, 2024, 52(10): 5496–5513, DOI: [10.1093/nar/gkae327](https://doi.org/10.1093/nar/gkae327); AGPL-3.0) is a modular toolkit for annotating giant eukaryotic mobile elements (**Starships**, typically 20 kb to >500 kb) that mobilise secondary metabolite BGCs as **cargo** across fungal lineages.
 
-**Status: disabled — the real starfish CLI is not yet wrapped.** FunSuite previously shipped a Python reimplementation (PyHMMER captain/accessory screening, k-mer direct-repeat search, product-keyword cargo classification) and presented its output as Starfish. That engine was removed: none of its Starship calls were produced by starfish. The wrapper for the upstream subcommand chain (`starfish annotate → consolidate → sketch → insert → flank → summarize`) is tracked in `docs/remediation/tasks/T30` and its output parser in `T31`. Until they land:
+**Status: disabled — the real starfish CLI is not yet wrapped.** FunSuite previously shipped a Python reimplementation (PyHMMER captain/accessory screening, k-mer direct-repeat search, product-keyword cargo classification) and presented its output as Starfish. That engine was removed: none of its Starship calls were produced by starfish. The work is planned in `docs/remediation/tasks/`: the wrapper in `T30`, its output parser in `T31`, the data contract in `T77` and the web views in `T78`.
+
+**Planned scope: one genome.** starfish is a comparative tool. It delimits a Starship by aligning the element's flanks against the same site left *empty* in another genome. The starfish Manual defines an empty/insertion site as "a site that is missing an element in one genome but contains an element in at least 1 other genome", and `starfish insert` never uses the captain's own genome as the comparison. FunSuite analyses one genome per sample and has no comparison genomes, so it will run only the per-genome part of starfish:
+
+| Goal | What FunSuite will report | starfish step |
+|---|---|---|
+| Find | **Candidate captains**: tyrosine-recombinase (YR) genes that metaeuk predicts and the starfish YR profile HMMs confirm, with coordinates and the `sketch` neighbourhood they fall in | `annotate` → `consolidate` → `sketch` |
+| Classify | **Captain family**: the best hit among the 14 profiles of `YRsuperfams.p1-512.hmm` (11 families plus `clade1`–`clade3`), reported by its profile name, or none | the `hmmsearch` step of the upstream tutorial |
+| Delimit | **Nothing.** Element boundaries are `null` with `boundary_method: not_computed` | `insert`, `flank` and `summarize` need at least one other genome and are never run |
+
+A single-genome run never produces element boundaries, direct repeats, TIRs, target sites, cargo gene lists, naves, haplotypes or homologous regions, and FunSuite does not approximate them:
+
+- A `sketch` neighbourhood is a group of genes within 10 kb of each other. It is not an element.
+- A candidate captain does not show that an element exists. starfish calls a captain with no element "unaffiliated".
+- A BGC near a candidate captain will get a distance labelled as a FunSuite heuristic (`funsuite-heuristic:captain-proximity`, T77), not a "Starship-linked" verdict.
+
+Until T30 lands:
 
 - `starfish` is **not** in the default `tools.step1` list and is locked off in the web launcher. Requesting it anyway (`funsuite starfish`, `funsuite mine --tools ...,starfish`, or `config/config.yaml`) runs the pre-flight and then fails with `starfish wrapper not yet implemented; see docs/remediation/tasks/T30`. No output is written, and no consolidation record, mobilome link or dashboard value is derived from Starfish.
 - Stale `results/<sample>/starfish/` directories written by the removed engine (`starfish_elements.tsv`, `starfish_summary.json`, `<sample>_starship_<NNN>.gbk`, …) are ignored by consolidation and never reused as a completed run; delete them.
-- **Pre-flight** (`funsuite setup --check-only`) reports `starfish` ready only with the upstream `starfish` and `cnef` binaries on `PATH` plus the profile HMMs below.
-- **Bundled assets**: `src/funsuite_bgc_np/data/starfish/` holds byte-identical copies of the upstream `db/` profile HMMs (`YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa`, `duf3723.hmm`, `fre.hmm`, `nlr.hmm`, `plp.hmm`, `myb.hmm`; AGPL-3.0, attribution in the `README.md` next to them). `funsuite bootstrap-starfish` copies them into `~/.funsuite/starfish/db` and clones the upstream repository into `third_party/starfish/`; the real wrapper will consume them.
-- **Upstream outputs the wrapper will parse**: `<prefix>.elements.bed/.feat/.fna` (`summarize`), `<prefix>.insert.bed/.stats` (`insert`), `<prefix>.flank.bed/.flank.singleDR.stats` (`flank`). The column layout is pinned against a real run in T31 before any parser is written; consolidation currently fails loudly if such files are present.
+- **Pre-flight** (`funsuite setup --check-only`) reports `starfish` ready only with the upstream `starfish` and `cnef` binaries on `PATH` plus the profile HMMs below. T30 changes this to the binaries the per-genome commands check for: `starfish`, `metaeuk`, `hmmsearch` and `bedtools`. `cnef` is used only by `flank`, which is out of scope.
+- **Bundled assets**: `src/funsuite_bgc_np/data/starfish/` holds byte-identical copies of the upstream `db/` profile HMMs (`YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa`, `duf3723.hmm`, `fre.hmm`, `nlr.hmm`, `plp.hmm`, `myb.hmm`; AGPL-3.0, attribution in the `README.md` next to them). `funsuite bootstrap-starfish` copies them into `~/.funsuite/starfish/db` and clones the upstream repository into `third_party/starfish/`. The single-genome scope uses only `YRsuperfams.p1-512.hmm` and `YRsuperfamRefs.faa`.
+- **Upstream outputs the parser will read (T31)**:
+  - from `annotate`: `<genome>_tyr.filt_intersect.{gff,fas,ids}`, or `.filt.*` when the genome has no gene models;
+  - from `sketch`: `<genome>.bed` and `<genome>.mat`;
+  - from the family `hmmsearch`: its `--tblout` table.
+
+  Their layouts are pinned against a real Linux run before the parser is written. The element files of `summarize`, `insert` and `flank` (`.elements.*`, `.insert.*`, `.flank.*`) are outside the single-genome scope. Consolidation currently fails loudly if such files are present.
 
 ## Step 2 Tools: Chemical Structure Prediction
 
