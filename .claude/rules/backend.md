@@ -20,5 +20,6 @@ Rules are in `AGENTS.md` (Mandatory Rule, Snakemake Best-Practice Workflow Stand
 - New or changed tool → `ToolAdapter` subclass in `workflow/scripts/adapters/`, registration in `workflow/scripts/factory.py`, env file in `workflow/envs/`, preflight check, setup step, test in `tests/` (see the `snakemake-workflow-best-practices` skill).
 - Multi-stage step logic goes in a strategy class under `workflow/scripts/strategies/`, selectable from `config/config.yaml`.
 - Rule scripts in `workflow/scripts/run_*.py` keep dual-mode execution (Snakemake `script:` and standalone CLI).
+- Rule scripts never use `from __future__ import ...`: Snakemake writes its `script:` preamble above the source, so the import is a `SyntaxError` at job start that `snakemake -n` never shows (T82; guarded in `tests/test_workflow_patterns.py`).
 - `ponytail` ladder step 2 here means: check `workflow/scripts/adapters/`, `workflow/scripts/strategies/`, `workflow/scripts/factory.py` and `src/funsuite_bgc_np/` before writing new code; check `pyproject.toml` and `workflow/envs/` before adding a dependency.
 - In the `funsuite-bgc-np` conda env (`conda run -n funsuite-bgc-np ...`), run `python -m pytest tests -q`, `ruff check src workflow tests`, and `snakemake -n --configfile .tests/integration/config/config.yaml`.

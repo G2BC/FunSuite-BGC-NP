@@ -5,8 +5,6 @@ results, generating the authoritative fungi_bgc_consolidated.json artifact.
 Supports both Snakemake rule execution and standalone CLI invocation.
 """
 
-from __future__ import annotations
-
 import argparse
 import logging
 import sys

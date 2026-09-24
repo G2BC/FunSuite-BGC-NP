@@ -537,6 +537,21 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
                 env = yaml.safe_load(env_path.read_text(encoding="utf-8"))
                 self.assertIn("dependencies", env, f"{env_path.name} lists no dependencies")
 
+    def test_every_script_target_compiles_behind_the_snakemake_preamble(self):
+        # T82: `script:` writes its preamble and then the source verbatim
+        # (snakemake/script/__init__.py::PythonScript.write_script), so a script that only
+        # compiles at the top of a file (`from __future__ import ...`) dies at job start.
+        # `snakemake -n` never executes a script, so only this test catches it.
+        scripts = {(RULES_DIR / SCRIPT_RE.search(block).group(1)).resolve() for _smk, block in self.rules.values()}
+        self.assertTrue(scripts, "no script: targets parsed from workflow/rules/*.smk")
+        for script in sorted(scripts):
+            with self.subTest(script=script.name):
+                source = "import sys\n" + script.read_text(encoding="utf-8")
+                try:
+                    compile(source, str(script), "exec")
+                except SyntaxError as exc:
+                    self.fail(f"{script.name} does not compile behind the Snakemake preamble: {exc}")
+
     def test_package_level_rules_use_the_root_environment_by_name(self):
         _smk, block = self.rules["bgc_consolidation"]
         self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, "bgc_consolidation")

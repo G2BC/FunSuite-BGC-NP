@@ -1,7 +1,5 @@
 """Step 4 Bioactivity and Properties Prediction runner using StrategyFactory."""
 
-from __future__ import annotations
-
 import argparse
 import logging
 import sys

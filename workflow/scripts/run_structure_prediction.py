@@ -1,7 +1,5 @@
 """Step 2 Chemical Structure Prediction runner using StrategyFactory."""
 
-from __future__ import annotations
-
 import argparse
 import logging
 import sys

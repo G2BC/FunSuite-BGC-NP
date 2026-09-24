@@ -1,7 +1,5 @@
 """Snakemake rule script to execute MIBiG BLAST+ adapter."""
 
-from __future__ import annotations
-
 import argparse
 import logging
 import sys
