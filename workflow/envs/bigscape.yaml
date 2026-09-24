@@ -1,5 +1,7 @@
-# Environment of the `bigscape_clustering` rule: `funsuite bigscape` shells out to the
-# BiG-SCAPE 2 binary, so only the base funsuite package is needed (no extras).
+# Environment of the `bigscape_clustering` rule: `funsuite bigscape` runs BiG-SCAPE 2 as
+# `python -m big_scape cluster` with this env's interpreter, so only the base funsuite
+# package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output
+# layout, and big-scape 2.0.3 itself requires Python >= 3.11.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -9,8 +11,8 @@ channels:
   - bioconda
   - defaults
 dependencies:
-  - python>=3.10
-  - bigscape>=2.0.3
+  - python>=3.11
+  - bigscape=2.0.3
   - hmmer>=3.4
   - biopython>=1.78,<1.82
   - numpy>=1.26

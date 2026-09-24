@@ -48,6 +48,9 @@ def main_cli() -> None:
     parser.add_argument("input", type=Path, help="Input sample directory")
     parser.add_argument("output", type=Path, help="Output directory")
     parser.add_argument("--cutoff", type=float, default=0.30, help="Distance cutoff")
+    parser.add_argument(
+        "--classify", choices=["category", "class", "legacy"], default="category", help="BiG-SCAPE --classify mode"
+    )
     parser.add_argument("--threads", type=int, default=4, help="Threads")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
@@ -56,7 +59,7 @@ def main_cli() -> None:
     adapter.run(
         input_path=args.input,
         output_dir=args.output,
-        config={"cutoff": args.cutoff},
+        config={"cutoff": args.cutoff, "classify": args.classify},
         threads=args.threads,
         log_file=args.log,
     )

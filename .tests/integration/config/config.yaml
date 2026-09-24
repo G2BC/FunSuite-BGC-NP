@@ -103,6 +103,7 @@ mibig_blast:
 
 bigscape:
   cutoff: 0.30
+  classify: "category"  # BiG-SCAPE --classify: category, class or legacy
   threads: 1
   mem_mb: 2000
   time_min: 10

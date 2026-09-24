@@ -225,6 +225,7 @@ rule bigscape_clustering:
         time_min=config.get("bigscape", {}).get("time_min", 120),
     params:
         cutoff=config.get("bigscape", {}).get("cutoff", 0.30),
+        classify=config.get("bigscape", {}).get("classify", "category"),
     script:
         "../scripts/run_bigscape.py"
 

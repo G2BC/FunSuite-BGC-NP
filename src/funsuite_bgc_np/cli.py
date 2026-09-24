@@ -1520,6 +1520,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Clustering cutoff distance (default: 0.30).",
     )
     bigscape_parser.add_argument(
+        "--classify",
+        choices=["category", "class", "legacy"],
+        default="category",
+        help="BiG-SCAPE --classify binning mode (default: category, the upstream default).",
+    )
+    bigscape_parser.add_argument(
+        "--label",
+        default="funsuite",
+        help=(
+            "BiG-SCAPE run label; the run is written to "
+            "output_files/<label>_<YYYY-MM-DD_HH-MM-SS>_c<cutoff>/ (default: funsuite)."
+        ),
+    )
+    bigscape_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -2321,16 +2335,18 @@ def main(argv: list[str] | None = None) -> int:
             else in_p / "bigscape"
         )
         log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
-        run_bigscape(
+        bs_run = run_bigscape(
             input_dir=in_p,
             output_dir=out_dir,
             pfam_path=Path(args.pfam_path) if args.pfam_path else None,
             cores=args.cpus,
             cutoff=args.cutoff,
+            classify=args.classify,
+            label=args.label,
             reporter=reporter,
             log_file=log,
         )
-        reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(out_dir))
+        reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
         reporter.complete_step(1)
         reporter.close()
 

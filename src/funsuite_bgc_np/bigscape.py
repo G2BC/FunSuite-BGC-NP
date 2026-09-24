@@ -1,8 +1,25 @@
 """BiG-SCAPE 2 Integration for Candidate BGC Clustering.
 
-Executes BiG-SCAPE 2 (v2.0.3) across candidate BGCs prior to consensus
-consolidation, calculating pairwise distance networks and assigning Gene Cluster
-Families (GCFs).
+Runs the upstream BiG-SCAPE 2 CLI (``python -m big_scape cluster``; pinned to 2.0.3 in
+``environment.yml`` and ``workflow/envs/bigscape.yaml``) across candidate BGCs prior to
+consensus consolidation, and reads the Gene Cluster Families (GCFs) and pairwise
+distances it writes. Nothing here computes a distance or a family.
+
+Output contract of BiG-SCAPE 2.0.3 (``big_scape/output/legacy_output.py``,
+``big_scape/cli/cli_validations.py``), verified against the installed package:
+
+- ``--label L`` names a run ``L_<YYYY-MM-DD_HH-MM-SS>`` (the start time is appended).
+- Each cutoff gets ``output_files/<run label>_c<cutoff>/``; each bin that keeps records
+  after singleton culling gets a sub-directory ``<bin>/`` holding
+  ``<bin>_clustering_c<cutoff>.tsv`` (``Record``, ``GBK``, ``Record_Type``,
+  ``Record_Number``, ``CC``, ``Family``) and ``<bin>_c<cutoff>.network`` (the edges with
+  ``distance < cutoff``).
+- ``<output dir>/<output dir name>.db`` is shared by every run in the directory; the
+  ``run`` table records each run's label and ``end_time``, and ``family`` rows are
+  keyed on ``cutoff``, ``bin_label`` and ``run_id``.
+
+Several runs may share one output directory, so results are always read from one run
+and one cutoff, never by globbing the whole directory.
 
 Rule:
 All dependencies (bigscape, hmmer) and databases (Pfam-A.hmm, MIBiG references)
@@ -13,45 +30,86 @@ pre-flight only with NO background downloads.
 from __future__ import annotations
 
 import csv
+import glob
+import hashlib
+import importlib.metadata
 import importlib.util
+import json
 import os
-import shutil
+import re
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from Bio import SeqIO
-from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .reporting import PipelineReporter
 
+#: Run label FunSuite passes to ``--label`` unless told otherwise.
+DEFAULT_LABEL = "funsuite"
+#: Label of the pre-consolidation run over staged candidate BGCs.
+CANDIDATES_LABEL = "funsuite_candidates"
+#: ``--classify`` choices of BiG-SCAPE 2.0.3 (upstream default: ``category``).
+CLASSIFY_MODES = ("none", "class", "category", "legacy")
+#: Sub-directory of the output directory holding one FunSuite manifest per completed run.
+MANIFEST_DIR = "funsuite_runs"
 
-def resolve_binary(binary_name: str) -> str | None:
-    """Resolve executable in sys.prefix/bin or PATH."""
-    bin_dir = Path(sys.prefix) / "bin"
-    candidate = bin_dir / binary_name
-    if candidate.is_file() and os.access(candidate, os.X_OK):
-        return str(candidate)
-    return shutil.which(binary_name)
+_RUN_TIMESTAMP = r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
+_LABEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
+@dataclass(frozen=True)
+class BigscapeRun:
+    """One completed BiG-SCAPE run at one cutoff, as FunSuite launched or reused it."""
+
+    output_dir: Path
+    run_label: str  # BiG-SCAPE's own label: ``<label>_<YYYY-MM-DD_HH-MM-SS>``
+    label: str
+    cutoff: float
+    classify: str
+    mix: bool
+    version: str
+    reused: bool
+    command: list[str] = field(default_factory=list)
+
+    @property
+    def cutoff_dir(self) -> Path:
+        return run_cutoff_dir(self.output_dir, self.run_label, self.cutoff)
+
+
+def bigscape_version() -> str:
+    """Version of the installed ``big-scape`` distribution."""
+    return importlib.metadata.version("big-scape")
 
 
 def verify_bigscape_dependencies() -> None:
-    """Verify that BiG-SCAPE and Pfam database are available on disk.
+    """Verify that the BiG-SCAPE 2 package and the Pfam database are available on disk.
+
+    FunSuite runs ``python -m big_scape`` with the current interpreter, so the package
+    must be importable here; a ``bigscape`` executable of another environment does not
+    count.
 
     Raises:
-        RuntimeError: If BiG-SCAPE binary/package or Pfam-A.hmm is missing.
+        RuntimeError: If the ``big_scape`` package is missing or not version 2, or
+            Pfam-A.hmm is missing.
     """
-    has_module = importlib.util.find_spec("big_scape") is not None
-    has_bin = resolve_binary("bigscape") is not None
-
-    if not has_module and not has_bin:
+    if importlib.util.find_spec("big_scape") is None:
         raise RuntimeError(
-            "BiG-SCAPE is not installed. "
-            "Please install BiG-SCAPE during installation: conda install -c bioconda bigscape>=2.0.3"
+            f"BiG-SCAPE 2 is not installed in this Python environment ({sys.executable}). "
+            "Install it during installation: conda env create -f workflow/envs/bigscape.yaml "
+            "(Snakemake) or environment.yml (CLI/web), both pinning bigscape=2.0.3."
+        )
+    version = bigscape_version()
+    if not version.startswith("2."):
+        raise RuntimeError(
+            f"BiG-SCAPE {version} is installed, but FunSuite reads the BiG-SCAPE 2 output "
+            "layout (pinned bigscape=2.0.3). Recreate the environment from its spec."
         )
 
     # Verify Pfam-A.hmm
@@ -128,6 +186,17 @@ def sanitize_locus_tag(val: str) -> str:
     return clean[:16] if clean else "BGC_CLUSTER"
 
 
+def staged_record_stem(tool_name: str, scaffold: str, original_id: str) -> str:
+    """File stem of a candidate BGC staged for BiG-SCAPE: ``<tool>_<scaffold>_<original id>``.
+
+    BiG-SCAPE reports it in the ``GBK`` column of its clustering and network files. The
+    scaffold is part of it because original IDs are not unique per sample (antiSMASH
+    numbers regions per record: ``region001`` exists on every scaffold with a region).
+    Characters outside ``[A-Za-z0-9._-]`` become ``_``.
+    """
+    return re.sub(r"[^A-Za-z0-9._-]", "_", f"{tool_name}_{scaffold}_{original_id}")
+
+
 def _cds_is_pseudo(feat: SeqFeature) -> bool:
     """CDS flagged ``/pseudo`` or ``/pseudogene`` (no functional translation)."""
     return "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers
@@ -145,18 +214,38 @@ def stage_predicted_bgcs(
     """Stage candidate BGCs as standardized BiG-SCAPE compliant GenBank files.
 
     Ensures every staged .gbk record:
-    - Has a valid LOCUS line <= 16 characters.
-    - Has CDS features with /gene_kind="biosynthetic" (for core/biosynthetic genes) and /translation.
-    - Carries no CDS flagged /pseudo or lacking a /translation: BiG-SCAPE needs the protein, so
-      such features are left out rather than staged with an empty or invented sequence.
+    - Is named ``<tool>_<scaffold>_<original id>.gbk`` (``staged_record_stem``) and has a
+      valid LOCUS line <= 16 characters; two candidates with the same name raise
+      ``ValueError`` instead of overwriting each other.
+    - Has CDS features with a /translation; CDS flagged /pseudo or lacking a /translation
+      are left out rather than staged with an empty or invented sequence.
+    - Keeps ``/gene_kind`` only where the source annotation declares it. BiG-SCAPE treats
+      ``gene_kind="biosynthetic"`` as a core gene (``CDS.is_core``), so FunSuite never
+      adds it: a record without it is compared on its full length, as upstream does.
+    - Carries the source record's date, or none (Biopython's placeholder) for a slice of
+      an undated assembly record.
+
+    BiG-SCAPE reads every ``.gbk`` under ``staging_dir``, so ``.gbk`` files left there by
+    an earlier staging are removed first.
     """
     staging_dir.mkdir(parents=True, exist_ok=True)
+    for stale in staging_dir.glob("*.gbk"):
+        stale.unlink()
     staged_files: list[Path] = []
 
-    for idx, bgc in enumerate(raw_bgcs):
-        tool_name = getattr(bgc, "tool_name", "tool").replace(" ", "_")
-        orig_id = getattr(bgc, "original_id", f"bgc_{idx+1}").replace(" ", "_")
-        file_stem = f"{tool_name}_{orig_id}"
+    staged_by_stem: dict[str, str] = {}
+
+    for bgc in raw_bgcs:
+        tool_name = bgc.tool_name.replace(" ", "_")
+        scaffold = bgc.scaffold
+        file_stem = staged_record_stem(bgc.tool_name, scaffold, bgc.original_id)
+        if file_stem in staged_by_stem:
+            raise ValueError(
+                f"Two candidate BGCs share the BiG-SCAPE record name {file_stem!r} "
+                f"({staged_by_stem[file_stem]} and {bgc.tool_name}:{bgc.original_id}); "
+                "each (tool, scaffold, original id) must be unique."
+            )
+        staged_by_stem[file_stem] = f"{bgc.tool_name}:{bgc.original_id}"
         out_file = staging_dir / f"{file_stem}.gbk"
 
         # 1. If BGC already has an existing .gbk file, read and standardize
@@ -173,8 +262,6 @@ def stage_predicted_bgcs(
                         if feat.type == "CDS":
                             if _cds_is_pseudo(feat):
                                 continue
-                            if "gene_kind" not in feat.qualifiers:
-                                feat.qualifiers["gene_kind"] = ["biosynthetic"]
                             if "translation" not in feat.qualifiers and feat.location:
                                 try:
                                     subseq = feat.extract(rec.seq)
@@ -192,9 +279,8 @@ def stage_predicted_bgcs(
                 pass
 
         # 2. Slice scaffold from assembly_records
-        scaffold = getattr(bgc, "scaffold", "")
-        start = int(getattr(bgc, "start", 1))
-        end = int(getattr(bgc, "end", start))
+        start = int(bgc.start)
+        end = int(bgc.end)
 
         if assembly_records and scaffold in assembly_records:
             parent_rec = assembly_records[scaffold]
@@ -209,7 +295,8 @@ def stage_predicted_bgcs(
                 description=f"Predicted BGC by {tool_name} on {scaffold}:{start}-{end}",
             )
             rec.annotations["molecule_type"] = "DNA"
-            rec.annotations["date"] = "01-JAN-2026"
+            if parent_rec.annotations.get("date"):
+                rec.annotations["date"] = parent_rec.annotations["date"]
 
             # Region feature
             rec.features.append(
@@ -239,8 +326,6 @@ def stage_predicted_bgcs(
                             )
                             lt = new_feat.qualifiers.get("locus_tag", [None])[0] or f"{file_stem}_cds_{new_s}"
                             new_feat.qualifiers["locus_tag"] = [lt]
-                            if "gene_kind" not in new_feat.qualifiers:
-                                new_feat.qualifiers["gene_kind"] = ["biosynthetic"]
                             if "translation" not in new_feat.qualifiers:
                                 try:
                                     cds_seq = new_feat.extract(sub_seq)
@@ -258,19 +343,110 @@ def stage_predicted_bgcs(
 
 
 def find_bigscape_db(bs_dir: str | Path) -> Path | None:
-    """Locate SQLite database file produced by BiG-SCAPE."""
+    """The SQLite database BiG-SCAPE 2 writes by default: ``<dir>/<dir name>.db``."""
     p = Path(bs_dir).expanduser().resolve()
-    candidates = [
-        p / f"{p.name}.db",
-        p / "output.db",
-        p / "bigscape.db",
-    ]
-    for c in candidates:
-        if c.is_file():
-            return c
-    dbs = sorted(p.glob("*.db"))
-    if dbs:
-        return dbs[0]
+    db = p / f"{p.name}.db"
+    return db if db.is_file() else None
+
+
+def run_cutoff_dir(output_dir: Path, run_label: str, cutoff: float) -> Path:
+    """``output_files/<run label>_c<cutoff>`` (BiG-SCAPE formats the cutoff as a float)."""
+    return output_dir / "output_files" / f"{run_label}_c{float(cutoff)}"
+
+
+def find_run_labels(output_dir: str | Path, cutoff: float, label: str | None = None) -> list[str]:
+    """BiG-SCAPE run labels with an output directory for ``cutoff``, oldest first.
+
+    With ``label`` only runs launched with ``--label <label>`` count; without it every
+    run does. Runs are ordered by the start time BiG-SCAPE put in the label.
+    """
+    root = Path(output_dir) / "output_files"
+    if not root.is_dir():
+        return []
+    suffix = f"_c{float(cutoff)}"
+    prefix = f"{re.escape(label)}_" if label else r"(?:.+_)?"
+    pattern = re.compile(rf"{prefix}(?P<ts>{_RUN_TIMESTAMP})")
+    found: list[tuple[str, str]] = []
+    for entry in root.iterdir():
+        if entry.is_dir() and entry.name.endswith(suffix):
+            run_label = entry.name[: -len(suffix)]
+            match = pattern.fullmatch(run_label)
+            if match:
+                found.append((match["ts"], run_label))
+    return [run_label for _, run_label in sorted(found)]
+
+
+def bigscape_run_completed(output_dir: str | Path, run_label: str) -> bool:
+    """True when the output database records ``run_label`` with an ``end_time``."""
+    db = find_bigscape_db(output_dir)
+    if db is None:
+        return False
+    try:
+        with closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+            row = conn.execute(
+                "SELECT end_time FROM run WHERE label = ? ORDER BY id DESC LIMIT 1", (run_label,)
+            ).fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row and row[0])
+
+
+def bigscape_input_files(input_dir: Path) -> list[Path]:
+    """The ``.gbk`` files BiG-SCAPE reads with ``--include-gbk '*'`` (recursive input mode)."""
+    return sorted(Path(f) for f in glob.glob(os.path.join(input_dir, "**/*.gbk"), recursive=True))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def bigscape_cache_key(
+    input_dir: Path,
+    input_files: list[Path],
+    *,
+    label: str,
+    cutoff: float,
+    classify: str,
+    mix: bool,
+    include_singletons: bool,
+    pfam_path: Path,
+    reference_dir: Path | None,
+    version: str,
+) -> str:
+    """Hash of the run label, cutoff, other result-changing options and every input file."""
+    digest = hashlib.sha256()
+    params = {
+        "label": label,
+        "cutoff": float(cutoff),
+        "classify": classify,
+        "mix": mix,
+        "include_singletons": include_singletons,
+        "pfam_path": str(pfam_path),
+        "reference_dir": str(reference_dir) if reference_dir else None,
+        "version": version,
+    }
+    digest.update(json.dumps(params, sort_keys=True).encode())
+    for f in input_files:
+        digest.update(f"\0{f.relative_to(input_dir).as_posix()}\0{_sha256_file(f)}".encode())
+    return digest.hexdigest()
+
+
+def _reusable_manifest(output_dir: Path, manifest_path: Path) -> dict[str, Any] | None:
+    """The manifest of a finished run with the same cache key, if its output is intact."""
+    if not manifest_path.is_file():
+        return None
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        run_label = manifest["run_label"]
+        cutoff = float(manifest["cutoff"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if run_cutoff_dir(output_dir, run_label, cutoff).is_dir() and bigscape_run_completed(output_dir, run_label):
+        return manifest
     return None
 
 
@@ -280,38 +456,87 @@ def run_bigscape(
     pfam_path: Path | None = None,
     mibig_ref_dir: Path | None = None,
     cores: int | None = 4,
-    cutoff: float | None = 0.30,
+    cutoff: float = 0.30,
+    classify: str = "category",
+    label: str = DEFAULT_LABEL,
     mix: bool = False,
     include_singletons: bool = False,
     force_gbk: bool = True,
     no_trees: bool = True,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
-) -> Path:
-    """Execute BiG-SCAPE 2 clustering over input candidate BGC GenBank files."""
+) -> BigscapeRun:
+    """Execute ``python -m big_scape cluster`` over the ``.gbk`` files of ``input_dir``.
+
+    A completed run is reused only when a FunSuite manifest in
+    ``<output_dir>/funsuite_runs/`` has the same cache key (label, cutoff, classify, mix,
+    singletons, Pfam/reference paths, BiG-SCAPE version and the content of every input
+    file) and BiG-SCAPE's database records that run as finished.
+
+    Raises:
+        ValueError: On an invalid label or classify mode, or ``classify="none"`` without
+            ``mix`` (BiG-SCAPE would refuse: no bin to compare).
+        FileNotFoundError: If ``input_dir`` does not exist.
+        RuntimeError: If there is no ``.gbk`` input, BiG-SCAPE is not installed, exits
+            non-zero, or finishes without the run's cutoff directory.
+    """
+    if not _LABEL_PATTERN.fullmatch(label or ""):
+        raise ValueError(f"Invalid BiG-SCAPE label {label!r}: use letters, digits, '_', '.', '-'.")
+    if classify not in CLASSIFY_MODES:
+        raise ValueError(f"Invalid BiG-SCAPE --classify {classify!r}: expected one of {', '.join(CLASSIFY_MODES)}.")
+    if classify == "none" and not mix:
+        raise ValueError("BiG-SCAPE --classify none needs mix=True; otherwise no bin is compared.")
+
     in_p = Path(input_dir).expanduser().resolve()
     out_p = Path(output_dir).expanduser().resolve()
-    out_p.mkdir(parents=True, exist_ok=True)
-
-    # 1. Caching check: if database exists and has family rows, reuse completed output
-    db_file = find_bigscape_db(out_p)
-    if db_file and db_file.is_file():
-        try:
-            conn = sqlite3.connect(str(db_file))
-            count = conn.cursor().execute("SELECT count(*) FROM family").fetchone()[0]
-            conn.close()
-            if count > 0:
-                msg = f"Reused completed BiG-SCAPE output: {out_p}"
-                if reporter:
-                    reporter.progress(msg, log_file=log_file)
-                else:
-                    print(f"  • {msg}")
-                return out_p
-        except Exception:
-            pass
+    if not in_p.is_dir():
+        raise FileNotFoundError(f"BiG-SCAPE input directory not found: {in_p}")
+    input_files = bigscape_input_files(in_p)
+    if not input_files:
+        raise RuntimeError(f"No .gbk input for BiG-SCAPE under {in_p}.")
 
     verify_bigscape_dependencies()
-    resolved_pfam = pfam_path or find_pfam_database()
+    version = bigscape_version()
+    resolved_pfam = Path(pfam_path) if pfam_path else find_pfam_database()
+    resolved_mibig_ref = mibig_ref_dir or find_bigscape_mibig_ref()
+    if resolved_mibig_ref is not None and not resolved_mibig_ref.is_dir():
+        resolved_mibig_ref = None
+    cutoff = float(cutoff)
+
+    out_p.mkdir(parents=True, exist_ok=True)
+    cache_key = bigscape_cache_key(
+        in_p,
+        input_files,
+        label=label,
+        cutoff=cutoff,
+        classify=classify,
+        mix=mix,
+        include_singletons=include_singletons,
+        pfam_path=resolved_pfam,
+        reference_dir=resolved_mibig_ref,
+        version=version,
+    )
+    manifest_path = out_p / MANIFEST_DIR / f"{cache_key}.json"
+
+    # 1. Reuse a finished run with the same label, cutoff, options and inputs
+    manifest = _reusable_manifest(out_p, manifest_path)
+    if manifest is not None:
+        msg = f"Reused completed BiG-SCAPE run {manifest['run_label']} (cutoff {cutoff}): {out_p}"
+        if reporter:
+            reporter.progress(msg, log_file=log_file)
+        else:
+            print(f"  • {msg}")
+        return BigscapeRun(
+            output_dir=out_p,
+            run_label=manifest["run_label"],
+            label=label,
+            cutoff=cutoff,
+            classify=classify,
+            mix=mix,
+            version=version,
+            reused=True,
+            command=list(manifest.get("command", [])),
+        )
 
     cmd: list[str] = [
         sys.executable,
@@ -324,6 +549,12 @@ def run_bigscape(
         str(out_p),
         "-p",
         str(resolved_pfam),
+        "--label",
+        label,
+        "--classify",
+        classify,
+        "--gcf-cutoffs",
+        str(cutoff),
         "--include-gbk",
         "*",
         "--quiet",
@@ -331,10 +562,6 @@ def run_bigscape(
 
     if cores:
         cmd.extend(["--cores", str(cores)])
-
-    if cutoff is not None:
-        cmd.extend(["--gcf-cutoffs", str(cutoff)])
-
     if no_trees:
         cmd.append("--no-trees")
     if force_gbk:
@@ -343,104 +570,131 @@ def run_bigscape(
         cmd.append("--mix")
     if include_singletons:
         cmd.append("--include-singletons")
-
-    resolved_mibig_ref = mibig_ref_dir or find_bigscape_mibig_ref()
-    if resolved_mibig_ref and resolved_mibig_ref.is_dir():
+    if resolved_mibig_ref is not None:
         cmd.extend(["--reference-dir", str(resolved_mibig_ref)])
 
-    cutoff_display = cutoff if cutoff is not None else 0.30
     if reporter:
         reporter.progress(
-            f"Executing BiG-SCAPE 2 (cutoff={cutoff_display}) on {in_p.name}...",
+            f"Executing BiG-SCAPE {version} (label={label}, classify={classify}, cutoff={cutoff}) "
+            f"on {len(input_files)} GenBank file(s) in {in_p.name}...",
             log_file=log_file,
         )
 
+    earlier_runs = set(find_run_labels(out_p, cutoff, label))
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        err_msg = res.stderr.strip() or res.stdout.strip()
-        raise RuntimeError(f"BiG-SCAPE execution failed (exit {res.returncode}): {err_msg[:500]}")
+        err_msg = (res.stderr.strip() or res.stdout.strip())[-1500:]
+        raise RuntimeError(
+            f"BiG-SCAPE execution failed (exit {res.returncode}): {err_msg}\n"
+            f"Command: {' '.join(cmd)}\n"
+            f"BiG-SCAPE log: {out_p}/{label}_<timestamp>.log"
+        )
 
-    return out_p
+    new_runs = [rl for rl in find_run_labels(out_p, cutoff, label) if rl not in earlier_runs]
+    if not new_runs:
+        raise RuntimeError(
+            f"BiG-SCAPE exited 0 but wrote no output_files/{label}_<timestamp>_c{cutoff} directory under {out_p}."
+        )
+    run_label = new_runs[-1]
+    if not bigscape_run_completed(out_p, run_label):
+        raise RuntimeError(f"BiG-SCAPE run {run_label} is not recorded as finished in {out_p.name}.db.")
+
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "cache_key": cache_key,
+                "run_label": run_label,
+                "label": label,
+                "cutoff": cutoff,
+                "classify": classify,
+                "mix": mix,
+                "include_singletons": include_singletons,
+                "bigscape_version": version,
+                "command": cmd,
+                "input_files": [f.relative_to(in_p).as_posix() for f in input_files],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return BigscapeRun(
+        output_dir=out_p,
+        run_label=run_label,
+        label=label,
+        cutoff=cutoff,
+        classify=classify,
+        mix=mix,
+        version=version,
+        reused=False,
+        command=cmd,
+    )
 
 
 def parse_bigscape_results(
     bigscape_dir: str | Path,
-    cutoff_str: str = "c0.3",
+    cutoff: float = 0.30,
+    run_label: str | None = None,
+    label: str | None = None,
+    mix: bool = False,
 ) -> tuple[dict[str, str], list[dict[str, Any]]]:
-    """Parse BiG-SCAPE 2 outputs to retrieve GCF assignments and network edges.
+    """Read the GCFs and below-cutoff edges of one BiG-SCAPE 2 run at one cutoff.
+
+    ``run_label`` selects the run (``<label>_<timestamp>``); without it the newest run
+    with a ``c<cutoff>`` directory is read (only runs labelled ``label`` when given).
+    With ``mix`` only the ``mix`` bin is read, otherwise every classification bin: a
+    record sits in exactly one of them (FunSuite never passes ``--hybrids-off``).
 
     Returns:
-        tuple[dict[bgc_id, family_id], list[edge_dict]]
+        ``({GBK stem: "FAM_xxxxx"}, [edge, ...])``; an edge is ``{"source", "target"}``
+        (GBK stems) plus ``distance``, ``jaccard``, ``adjacency``, ``dss`` and ``bin``.
+        Records culled as singletons have no family.
+
+    Raises:
+        FileNotFoundError: If the run, its cutoff directory or a bin's clustering file
+            is missing.
     """
     bs_dir = Path(bigscape_dir).expanduser().resolve()
+    if run_label is None:
+        run_labels = find_run_labels(bs_dir, cutoff, label)
+        if not run_labels:
+            raise FileNotFoundError(
+                f"No BiG-SCAPE run with cutoff {float(cutoff)}"
+                f"{f' and label {label}' if label else ''} under {bs_dir / 'output_files'}."
+            )
+        run_label = run_labels[-1]
+    cutoff_dir = run_cutoff_dir(bs_dir, run_label, cutoff)
+    if not cutoff_dir.is_dir():
+        raise FileNotFoundError(f"BiG-SCAPE run output not found: {cutoff_dir}")
+
+    c = f"c{float(cutoff)}"
     gcf_map: dict[str, str] = {}
     edges: list[dict[str, Any]] = []
-
-    # 1. Search for TSV clustering files in output_files/
-    clustering_tsvs = list(bs_dir.glob("output_files/**/*clustering*.tsv")) + list(
-        bs_dir.glob("**/*clustering*.tsv")
-    )
-
-    for tsv in clustering_tsvs:
-        try:
-            with open(tsv, encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, delimiter="\t")
-                for row in reader:
-                    rec = row.get("Record") or row.get("GBK") or ""
-                    fam = row.get("Family") or row.get("Family_ID") or ""
-                    if rec and fam:
-                        # Clean suffix if needed (e.g. cluster_1.gbk_region_1 -> cluster_1)
-                        clean_rec = rec.split(".gbk")[0]
-                        gcf_map[clean_rec] = fam
-                        gcf_map[rec] = fam
-        except Exception:
+    for bin_dir in sorted(p for p in cutoff_dir.iterdir() if p.is_dir()):
+        if (bin_dir.name == "mix") != mix:
             continue
+        clustering = bin_dir / f"{bin_dir.name}_clustering_{c}.tsv"
+        if not clustering.is_file():
+            raise FileNotFoundError(f"BiG-SCAPE bin {bin_dir.name} has no {clustering.name} in {cutoff_dir}")
+        with open(clustering, encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh, delimiter="\t"):
+                gcf_map[row["GBK"]] = row["Family"]
 
-    # 2. If TSV didn't yield results, check SQLite database
-    db_file = find_bigscape_db(bs_dir)
-    if not gcf_map and db_file and db_file.is_file():
-        try:
-            conn = sqlite3.connect(str(db_file))
-            cur = conn.cursor()
-            query = """
-                SELECT g.path, f.id
-                FROM bgc_record_family brf
-                JOIN bgc_record br ON brf.record_id = br.id
-                JOIN gbk g ON br.gbk_id = g.id
-                JOIN family f ON brf.family_id = f.id
-            """
-            for gbk_path, fam_id in cur.execute(query).fetchall():
-                stem = Path(gbk_path).stem
-                fam_str = f"FAM_{fam_id:05d}"
-                gcf_map[stem] = fam_str
-            conn.close()
-        except Exception:
-            pass
-
-    # 3. Search for network distance files
-    network_files = list(bs_dir.glob("output_files/**/*.network")) + list(bs_dir.glob("**/*.network"))
-    for net in network_files:
-        try:
-            with open(net, encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, delimiter="\t")
-                for row in reader:
-                    r_a = row.get("Record_a") or row.get("GBK_a") or ""
-                    r_b = row.get("Record_b") or row.get("GBK_b") or ""
-                    dist = row.get("distance")
-                    if r_a and r_b and dist is not None:
-                        try:
-                            dist_val = float(dist)
-                            edges.append(
-                                {
-                                    "source": r_a.split(".gbk")[0],
-                                    "target": r_b.split(".gbk")[0],
-                                    "distance": dist_val,
-                                }
-                            )
-                        except ValueError:
-                            pass
-        except Exception:
-            continue
+        network = bin_dir / f"{bin_dir.name}_{c}.network"
+        if network.is_file():
+            with open(network, encoding="utf-8", newline="") as fh:
+                for row in csv.DictReader(fh, delimiter="\t"):
+                    edges.append(
+                        {
+                            "source": row["GBK_a"],
+                            "target": row["GBK_b"],
+                            "distance": float(row["distance"]),
+                            "jaccard": float(row["jaccard"]),
+                            "adjacency": float(row["adjacency"]),
+                            "dss": float(row["dss"]),
+                            "bin": bin_dir.name,
+                        }
+                    )
 
     return gcf_map, edges
 
@@ -449,22 +703,10 @@ def annotate_raw_bgcs_with_bigscape(
     raw_bgcs: list[Any],
     gcf_map: dict[str, str],
 ) -> int:
-    """Decorate RawBGC instances with BiG-SCAPE GCF family identifiers."""
+    """Decorate RawBGC instances with the family BiG-SCAPE gave their staged record."""
     annotated = 0
-    for idx, bgc in enumerate(raw_bgcs):
-        tool_name = getattr(bgc, "tool_name", "tool").replace(" ", "_")
-        orig_id = getattr(bgc, "original_id", f"bgc_{idx+1}").replace(" ", "_")
-        keys = [
-            f"{tool_name}_{orig_id}",
-            orig_id,
-            getattr(bgc, "scaffold", ""),
-        ]
-        assigned_gcf = None
-        for k in keys:
-            if k in gcf_map:
-                assigned_gcf = gcf_map[k]
-                break
-
+    for bgc in raw_bgcs:
+        assigned_gcf = gcf_map.get(staged_record_stem(bgc.tool_name, bgc.scaffold, bgc.original_id))
         if assigned_gcf:
             bgc.metadata["gcf_id"] = assigned_gcf
             bgc.metadata["bigscape_family"] = assigned_gcf
