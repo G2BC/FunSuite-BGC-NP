@@ -142,7 +142,7 @@ Before candidate BGCs are merged into consensus clusters, two global analyses ru
    - **Binning caveat (upstream behaviour)**: under `--classify category`/`class`, a non-antiSMASH record (read with `--force-gbk`: a full-length region with product `other` and no category) sits in upstream's `Categoryless` bin with no antiSMASH region, so it is compared only with other non-antiSMASH records and is usually culled as a singleton. Only `--mix` compares every record with every other; the web and consolidation paths do not use it.
    - **Output read**: one run and one cutoff only, `output_files/<label>_<YYYY-MM-DD_HH-MM-SS>_c<cutoff>/<bin>/<bin>_clustering_c<cutoff>.tsv` (`GBK` → `Family`) and `<bin>_c<cutoff>.network` (edges with `distance < cutoff`: `distance`, `jaccard`, `adjacency`, `dss`). Several runs share `bigscape/bigscape.db`, where the same record has one family per run, cutoff and bin, so nothing is read by globbing. Records culled as singletons have no `gcf_id`.
    - **Cache**: a run is reused only when `bigscape/funsuite_runs/<key>.json` matches the label, cutoff, classify mode, mix/singleton flags, Pfam and reference paths, BiG-SCAPE version and the SHA-256 of every input `.gbk`, and `bigscape.db` records that run as finished (`run.end_time`).
-   - **Provenance and failure**: consolidation writes `metadata.bigscape` (`status`, `method: upstream:big-scape@<version>`, `run_label`, `cutoff`, `classify`, `mix`, `records_staged`, `records_in_gcfs`, `gcf_count`, `edges` with `source_bgc`/`target_bgc` = the consolidated BGC holding each end, `reused`, `output_dir`) and the web job links the run's cutoff directory. A non-zero exit, a run without its output directory or an unfinished run raises and fails `funsuite consolidate` and the `bgc_consolidation` rule; `--skip-bigscape` consolidates without GCFs.
+   - **Provenance and failure**: consolidation writes `metadata.bigscape` (`status`, `method: upstream:big-scape@<version>`, `run_label`, `cutoff`, `classify`, `mix`, `records_staged`, `records_in_gcfs`, `gcf_count`, `edges` with `source_bgc`/`target_bgc` = the consolidated BGC holding each end, `reused`, `output_dir`) and the web job links the run's cutoff directory. A non-zero exit, a run without its output directory or an unfinished run raises and fails `funsuite consolidate`, `funsuite mine`, the `bgc_consolidation` rule and the web job (see §6, *Failure behaviour*); `--skip-bigscape` consolidates without GCFs.
    - Standalone: `funsuite bigscape <dir with .gbk files> --output-dir <dir> --cutoff 0.30 --classify {category,class,legacy} --label <label>` (Snakemake `bigscape_clustering`: `bigscape.cutoff` / `bigscape.classify` in `config/config.yaml`).
 
 ### 2.3 Post-Consolidation Annotation (CoreFinder - Optional)
@@ -248,6 +248,12 @@ All Step 1 consolidated outputs are saved in `results/<sample>/consolidated/`:
 | `fungi_bgc_consolidated.gbk` | GenBank | Full genomic assembly augmented with `region` and `cand_cluster` features |
 | `clusters/<sample>_BGCxxx.gbk` | GenBank | Regional GenBank record per consensus BGC, the CoreFinder input: every CDS carries a genuine `/translation` (declared upstream or derived from the sequence with exon order and `/codon_start` honoured); CDS without one are dropped and listed in `COMMENT` |
 | `clusters_excluded/<sample>_BGCxxx.gbk` | GenBank | BGCs that cannot feed CoreFinder/BiG-SCAPE: scaffold sequence missing (all-`N` `/note="synthetic placeholder: …"` record, CDS `/pseudo`) or no translatable CDS. Inspection only |
+
+**Failure behaviour.** A consolidation error (MIBiG search, BiG-SCAPE, a tool-output parser) fails the run; it never ends as a warning.
+
+- `funsuite consolidate` and the `bgc_consolidation` rule raise it directly.
+- `funsuite mine` (`discover_bgcs(consolidate=True)`) reports it, still consolidates any other genome of the call, then raises one `RuntimeError` naming every failed sample and its message.
+- The web job ends `failed` with that message and never starts Step 2. It carries into Steps 2–4 only `results/<sample>/consolidated/fungi_bgc_consolidated.json` written by its own Step 1: when that file is missing or unchanged after consolidation, the job fails instead of loading an older run's dataset for the same sample or another sample's. Older files stay on disk untouched.
 
 ---
 

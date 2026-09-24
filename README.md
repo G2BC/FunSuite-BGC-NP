@@ -447,6 +447,8 @@ The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`)
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, cross-references Starfish giant mobile elements (Starships), and extracts sliced regional GenBank records into `clusters/`.
 4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 
+A consolidation error at any of these stages fails `funsuite mine-consolidate`, `funsuite mine` and the web job instead of ending as a warning; see [docs/step_01_bgc_mining.md §6](docs/step_01_bgc_mining.md#6-output-files-specification) (*Failure behaviour*).
+
 ```bash
 # Consolidate existing Step 1 predictions for a sample (runs MIBiG BLAST and BiG-SCAPE 2; CoreFinder off by default)
 funsuite mine-consolidate results/NC_007194.1
@@ -623,7 +625,7 @@ FunSuite-BGC-NP/
 ```
 
 > [!NOTE]
-> When the 4-step pipeline finishes, `results/<sample_name>/consolidated/fungi_bgc_consolidated.json` is enriched in-place with all Step 2–4 payloads and embedded RAIChU SVGs. The Web UI loads this consolidated file via `/api/results?sample=<sample_name>` to render all tabs seamlessly. The server matches `sample` against the exact directory name under the results root and answers 404 for anything else: no prefix or suffix matching and no fallback to the most recently modified run. No demo dataset ships with the UI (`web/public/data/` is git-ignored), so only genuine pipeline output can ever be displayed; an unknown sample shows an explicit empty state.
+> When the 4-step pipeline finishes, `results/<sample_name>/consolidated/fungi_bgc_consolidated.json` is enriched in-place with all Step 2–4 payloads and embedded RAIChU SVGs. The Web UI loads this consolidated file via `/api/results?sample=<sample_name>` to render all tabs seamlessly. The server matches `sample` against the exact directory name under the results root and answers 404 for anything else: no prefix or suffix matching and no fallback to the most recently modified run. A web job likewise carries into Steps 2–4 only the consolidated JSON its own Step 1 wrote in `results/<sample_name>/consolidated/`; a failed or missing consolidation ends the job `failed` with the consolidation's message, never with an older or another sample's dataset. No demo dataset ships with the UI (`web/public/data/` is git-ignored), so only genuine pipeline output can ever be displayed; an unknown sample shows an explicit empty state.
 
 ### Documentation & Specifications
 

@@ -471,6 +471,9 @@ def discover_bgcs(
 
     Outputs are organized in a sample-centric hierarchy:
     <output_dir>/<sample>/<tool>/
+
+    With ``consolidate=True`` a consolidation error (BiG-SCAPE, MIBiG BLAST, a parser)
+    for any genome raises ``RuntimeError`` naming every failed sample.
     """
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)
@@ -574,6 +577,9 @@ def discover_bgcs(
     if consolidate:
         from .consolidation import consolidate_sample
 
+        # A failed consolidation fails the run: every genome is still attempted, then all
+        # failures are raised together, so no caller can carry on with a stale dataset.
+        failures: list[tuple[str, Exception]] = []
         for genome in genomes:
             s_name = (
                 sample_name
@@ -622,7 +628,14 @@ def discover_bgcs(
                     )
                 except (RuntimeError, ValueError, KeyError, OSError) as exc:
                     if reporter:
-                        reporter.warn(f"Consolidation failed for sample {sample_name}: {exc}")
+                        reporter.warn(f"Consolidation failed for sample {s_name}: {exc}")
+                    failures.append((s_name, exc))
+
+        if failures:
+            raise RuntimeError(
+                "Consolidation failed for "
+                + "; ".join(f"sample {name}: {exc}" for name, exc in failures)
+            ) from failures[0][1]
 
     if len(tool_objects) == 1:
         return results[tool_objects[0].name]
