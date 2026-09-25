@@ -12,7 +12,9 @@ consolidation tool, and every consolidated record it produces carries
 Key Features:
 - Pure sweeping-window algorithm decoupled from file I/O and state mutations.
 - Rigorous boundary span calculation (min start, max end) preserving individual tool predictions.
-- Robust mobilome (Starfish Starship) proximity linking using a 50kb threshold.
+- Distance from each BGC to the nearest starfish candidate captain on its contig
+  (``method = "funsuite-heuristic:captain-proximity"``, :data:`CAPTAIN_PROXIMITY_METHOD`);
+  never a Starship link, since a single-genome run delimits no element.
 - Deterministic consensus tiering (High/Medium/Low) based on ensemble tool agreement.
 - Lossless provenance retention under the Zero Data Loss policy.
 """
@@ -22,13 +24,15 @@ from __future__ import annotations
 from collections.abc import Generator, Sequence
 from pathlib import Path
 
-from .models import MobilomeContext, heuristic_method
+from .models import CaptainProximity, MobilomeContext, StarfishCaptain, heuristic_method
 from .ontology import calculate_interval_overlap
 from .parsers.base import RawBGC, RawStarship
 
 #: Provenance label written to ``ConsolidatedBGC.method`` for every record produced by
 #: the FunSuite consensus sweep (see docs/data_dictionary.md §0).
 CONSENSUS_SWEEP_METHOD = heuristic_method("consensus-sweep")
+#: Provenance label of ``MobilomeContext.nearest_captain`` (see docs/data_dictionary.md §4).
+CAPTAIN_PROXIMITY_METHOD = heuristic_method("captain-proximity")
 
 
 # =============================================================================
@@ -164,8 +168,66 @@ def compute_consensus_tier(unique_tool_count: int) -> str:
 
 
 # =============================================================================
-# Pure Mobilome Proximity Linking
+# Pure Mobilome Proximity
 # =============================================================================
+
+
+def nearest_captain_proximity(
+    scaffold: str,
+    start: int,
+    end: int,
+    captains: Sequence[StarfishCaptain],
+) -> CaptainProximity | None:
+    """Distance and side from a BGC to the nearest candidate captain on its own contig.
+
+    Only captains whose ``contig`` equals ``scaffold`` count, and there is no distance cutoff:
+    a single-genome starfish run gives no element extent to measure against (``starfish
+    insert`` accepts elements of 15 kb to 800 kb by default). The result is a distance, never a
+    Starship link, and carries ``method = CAPTAIN_PROXIMITY_METHOD``.
+
+    ``distance_bp`` is ``0`` when the intervals overlap, otherwise the number of bases between
+    them on the 1-based inclusive convention (``max(starts) - min(ends) - 1``, so adjacent
+    intervals give ``0``). ``bgc_side`` is ``"overlaps"``, or relative to the captain's strand:
+    ``"3prime"`` downstream of the captain, where starfish expects cargo ("a 'captain' gene
+    with zero or more 'cargo' genes downstream of its 3' end", starfish README), ``"5prime"``
+    upstream. Ties go to an overlapping captain, then to the lower start, end and gene ID.
+
+    Time Complexity:
+        O(K) where K is the number of candidate captains in the genome.
+
+    Args:
+        scaffold: Scaffold / contig identifier of the BGC.
+        start: BGC start coordinate (1-based inclusive).
+        end: BGC end coordinate (1-based inclusive).
+        captains: Every candidate captain of the genome.
+
+    Returns:
+        The nearest captain's proximity record, or ``None`` when no captain lies on ``scaffold``.
+    """
+    best: tuple[tuple[int, bool, int, int, str], CaptainProximity] | None = None
+    for captain in captains:
+        if captain.contig != scaffold:
+            continue
+        if calculate_interval_overlap(start, end, captain.start, captain.end) > 0:
+            distance, side = 0, "overlaps"
+        else:
+            distance = max(start, captain.start) - min(end, captain.end) - 1
+            downstream = start > captain.end if captain.strand == 1 else end < captain.start
+            side = "3prime" if downstream else "5prime"
+        key = (distance, side != "overlaps", captain.start, captain.end, captain.gene_id)
+        if best is None or key < best[0]:
+            best = (
+                key,
+                CaptainProximity(
+                    gene_id=captain.gene_id,
+                    captain_family=captain.captain_family,
+                    contig=captain.contig,
+                    distance_bp=distance,
+                    bgc_side=side,
+                    method=CAPTAIN_PROXIMITY_METHOD,
+                ),
+            )
+    return best[1] if best else None
 
 
 def link_starship_elements(
@@ -176,6 +238,10 @@ def link_starship_elements(
     distance_cutoff: int = 50000,
 ) -> MobilomeContext:
     """Evaluate genomic proximity between a BGC and mobile Starship elements.
+
+    Inert in the single-genome scope: element records need at least two genomes, so the
+    consolidation only ever passes an empty ``starships`` list and every BGC gets the unlinked
+    context. Candidate captains go through :func:`nearest_captain_proximity` instead.
 
     Calculates the shortest distance between the BGC coordinates [start, end]
     and any candidate Starship element on the same scaffold. If the distance

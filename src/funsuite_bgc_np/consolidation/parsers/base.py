@@ -7,11 +7,11 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import MethodLabel, ToolEvidence
+from ..models import MethodLabel, StarfishCaptain, ToolEvidence
 from ..ontology import standardize_product_class
 
 logger = logging.getLogger(__name__)
@@ -106,49 +106,19 @@ class RawStarship(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class RawStarfishCaptain(BaseModel):
+class RawStarfishCaptain(StarfishCaptain):
     """Candidate Starship captain from a single-genome ``starfish`` run (T31).
 
     One ``tyr``-tagged gene of the ``sketch`` BED: a tyrosine-recombinase gene that metaeuk
     predicted and the starfish YR profiles confirmed. It is not an element: starfish delimits
     elements only against empty sites in other genomes, so ``boundaries`` can only be ``None``
     and a neighbourhood span is never an element boundary. Coordinates are 1-based inclusive.
+
+    The fields are the report's :class:`~funsuite_bgc_np.consolidation.models.StarfishCaptain`
+    (T77); the parser's record only rejects unknown keys and validates every assignment.
     """
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
-
-    tool_name: Literal["starfish"] = "starfish"
-    gene_id: str
-    contig: str
-    start: int = Field(ge=1)
-    end: int = Field(ge=1)
-    strand: Literal[1, -1]
-    #: ``sketch`` neighbourhood (BED column 7) without the genomeID prefix, e.g. ``s00001``.
-    neighbourhood_id: str
-    #: Span of every BED row of that neighbourhood: sketch neighbourhood, not element boundaries.
-    neighbourhood_start: int = Field(ge=1)
-    neighbourhood_end: int = Field(ge=1)
-    #: ``predicted``: a new metaeuk gene; ``existing``: the input gene model it was lifted over to.
-    gene_origin: Literal["predicted", "existing"]
-    #: Profile name of the best ``YRsuperfams.p1-512.hmm`` hit, verbatim; ``None`` without a hit.
-    captain_family: str | None = None
-    family_evalue: float | None = None
-    family_bitscore: float | None = None
-    method: MethodLabel
-    boundaries: None = None
-    boundary_method: Literal["not_computed"] = "not_computed"
-    scope: Literal["single-genome"] = "single-genome"
-
-    @model_validator(mode="after")
-    def _check_spans(self) -> RawStarfishCaptain:
-        if self.start > self.end:
-            raise ValueError(f"{self.gene_id}: start {self.start} > end {self.end}")
-        if not self.neighbourhood_start <= self.start <= self.end <= self.neighbourhood_end:
-            raise ValueError(
-                f"{self.gene_id}: {self.start}-{self.end} lies outside its neighbourhood "
-                f"{self.neighbourhood_id} ({self.neighbourhood_start}-{self.neighbourhood_end})"
-            )
-        return self
 
 
 class BaseParser(ABC):

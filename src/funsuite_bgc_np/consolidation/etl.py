@@ -27,7 +27,12 @@ from .genome_io import (
     resolve_sample_genome_sources,
 )
 from .merger import ConsensusMerger
-from .models import ConsolidatedBGC, ConsolidatedSampleReport, ToolEvidence
+from .models import (
+    ConsolidatedBGC,
+    ConsolidatedSampleReport,
+    StarfishCaptain,
+    ToolEvidence,
+)
 from .parsers import (
     AntiSMASHParser,
     CASSISParser,
@@ -168,6 +173,7 @@ class ConsolidationEngine:
         # 2. Extract: parse all tool predictions
         raw_bgcs: list[RawBGC] = []
         starships: list[RawStarship] = []
+        captains: list[StarfishCaptain] = []
         tools_detected: list[str] = []
 
         # Find tool directories under sample_dir
@@ -206,14 +212,27 @@ class ConsolidationEngine:
                 parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
                 raw_bgcs.extend(parsed)
 
-                if isinstance(parser, StarfishParser):
-                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
-
                 if reporter:
                     reporter.progress(
                         f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
                         log_file=log_file,
                     )
+
+                if isinstance(parser, StarfishParser):
+                    # Element records need two genomes: parse_starships() is always [] here.
+                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
+                    captains.extend(
+                        StarfishCaptain.model_validate(c.model_dump())
+                        for c in parser.parse_candidate_captains(
+                            target_dir, sample_name, known_scaffolds=known_scaffolds
+                        )
+                    )
+                    if reporter:
+                        reporter.progress(
+                            f"Read {len(captains)} starfish candidate captain(s) (single-genome: "
+                            "no Starship element boundaries)",
+                            log_file=log_file,
+                        )
 
         # 2.5 Pre-Consolidation Enrichment:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
@@ -257,11 +276,13 @@ class ConsolidationEngine:
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
 
-        # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep)
+        # 3. Transform & Merge: FunSuite consensus sweep (method = funsuite-heuristic:consensus-sweep),
+        # plus each BGC's nearest candidate captain (funsuite-heuristic:captain-proximity)
         consolidated = self.merger.merge(
             raw_bgcs=raw_bgcs,
             starships=starships,
             assembly_record=assembly_recs,
+            captains=captains,
         )
 
         # 4. Summary metrics
@@ -287,6 +308,7 @@ class ConsolidationEngine:
             class_summary=class_counts,
             bgcs=consolidated,
             mobilome_elements=[s.model_dump() for s in starships],
+            starfish_captains=captains,
             metadata={
                 "total_raw_predictions": len(raw_bgcs),
                 "total_starships": len(starships),

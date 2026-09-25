@@ -1,11 +1,13 @@
-"""FunSuite Consensus Merger: interval sweeping and mobilome linking.
+"""FunSuite Consensus Merger: interval sweeping and mobilome proximity.
 
 The merge is FunSuite-internal code (no upstream consolidation tool runs); every record
-it emits carries ``method = CONSENSUS_SWEEP_METHOD``.
+it emits carries ``method = CONSENSUS_SWEEP_METHOD``, and every BGC's distance to the nearest
+starfish candidate captain carries ``method = CAPTAIN_PROXIMITY_METHOD``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from .consolidator import (
@@ -13,9 +15,16 @@ from .consolidator import (
     calculate_boundary_span,
     compute_consensus_tier,
     link_starship_elements,
+    nearest_captain_proximity,
     sweep_consensus_windows,
 )
-from .models import ConsolidatedBGC, GeneFeature, MobilomeContext, ToolEvidence
+from .models import (
+    ConsolidatedBGC,
+    GeneFeature,
+    MobilomeContext,
+    StarfishCaptain,
+    ToolEvidence,
+)
 from .ontology import (
     calculate_interval_overlap,
     synthesize_consensus_class,
@@ -51,12 +60,19 @@ class ConsensusMerger:
         raw_bgcs: list[RawBGC],
         starships: list[RawStarship] | None = None,
         assembly_record: Any | None = None,
+        captains: Sequence[StarfishCaptain] | None = None,
     ) -> list[ConsolidatedBGC]:
-        """Merge raw multi-tool predictions into consolidated super-BGCs."""
+        """Merge raw multi-tool predictions into consolidated super-BGCs.
+
+        ``captains`` are the starfish candidate captains of the genome; each BGC's
+        ``mobilome.nearest_captain`` is measured against them. ``starships`` (element records)
+        is always empty in the single-genome scope.
+        """
         if not raw_bgcs:
             return []
 
         starships = starships or []
+        captains = captains or []
 
         # 1. Group predictions by scaffold
         from collections import defaultdict
@@ -89,6 +105,7 @@ class ConsensusMerger:
                     scaffold=scaffold,
                     predictions=comp,
                     starships=starships,
+                    captains=captains,
                     assembly_record=assembly_record,
                     unplaced_bgcs=unplaced_bgcs,
                 )
@@ -102,6 +119,7 @@ class ConsensusMerger:
         scaffold: str,
         predictions: list[RawBGC],
         starships: list[RawStarship],
+        captains: Sequence[StarfishCaptain],
         assembly_record: Any | None,
         unplaced_bgcs: list[RawBGC],
     ) -> ConsolidatedBGC:
@@ -149,8 +167,8 @@ class ConsensusMerger:
                 assigned_gcf = gcf
                 break
 
-        # Mobilome linking (Starfish Starships)
-        mobilome = self._link_mobilome(scaffold, max_start, max_end, starships)
+        # Mobilome: element link (always unlinked in one genome) + nearest candidate captain
+        mobilome = self._link_mobilome(scaffold, max_start, max_end, starships, captains)
 
         # Gene Features consolidation
         genes = self._consolidate_genes(
@@ -219,15 +237,18 @@ class ConsensusMerger:
         start: int,
         end: int,
         starships: list[RawStarship],
+        captains: Sequence[StarfishCaptain] = (),
     ) -> MobilomeContext:
-        """Cross-reference with Starfish giant mobile elements."""
-        return link_starship_elements(
+        """Element link (inert: no element records in one genome) and nearest captain."""
+        mobilome = link_starship_elements(
             scaffold=scaffold,
             start=start,
             end=end,
             starships=starships,
             distance_cutoff=self.starship_distance_cutoff,
         )
+        mobilome.nearest_captain = nearest_captain_proximity(scaffold, start, end, captains)
+        return mobilome
 
     def _consolidate_genes(
         self,

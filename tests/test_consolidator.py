@@ -7,10 +7,13 @@ Tests:
 3. Boundary Span Calculation: Verified max_start = min(starts) and max_end = max(ends).
 4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
    including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
-5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold.
+5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold
+   (inert: a single-genome run has no element records; deletion is T63's cleanup).
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
 7. Merger Provenance: every consolidated record carries ``method = funsuite-heuristic:consensus-sweep``
    and keeps every raw prediction (Zero Data Loss).
+8. Captain Proximity: distance and side from a BGC to the nearest starfish candidate captain on its
+   contig (``method = funsuite-heuristic:captain-proximity``), never a Starship link (T77).
 """
 
 from __future__ import annotations
@@ -22,17 +25,21 @@ from pathlib import Path
 import pytest
 
 from funsuite_bgc_np.consolidation.consolidator import (
+    CAPTAIN_PROXIMITY_METHOD,
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     compute_consensus_tier,
     link_starship_elements,
+    nearest_captain_proximity,
     sweep_consensus_windows,
 )
 from funsuite_bgc_np.consolidation.merger import ConsensusMerger
 from funsuite_bgc_np.consolidation.models import (
+    CaptainProximity,
     ConsolidatedBGC,
     GeneFeature,
     MobilomeContext,
+    StarfishCaptain,
     ToolEvidence,
 )
 from funsuite_bgc_np.consolidation.ontology import (
@@ -601,7 +608,11 @@ class TestConsensusTierAndClass:
 
 
 class TestStarshipMobilomeLinking:
-    """Test Starfish mobile element proximity calculations and 50kb threshold."""
+    """Test Starfish mobile element proximity calculations and 50kb threshold.
+
+    ``link_starship_elements`` is inert in the single-genome scope (the consolidation only
+    ever passes it an empty list); these tests pin the function until T63 deletes it.
+    """
 
     def test_within_50kb_threshold_links(self):
         """Starship at distance 12,000 bp must link."""
@@ -707,6 +718,131 @@ class TestStarshipMobilomeLinking:
         assert ctx.is_starship_linked is True
         assert ctx.distance_to_bgc == 5000
         assert ctx.captain_gene == "cap_near"
+
+
+# =============================================================================
+# 4b. STARFISH CANDIDATE-CAPTAIN PROXIMITY (T77)
+# =============================================================================
+
+
+def _captain(gene_id: str, contig: str, start: int, end: int, strand: int, family: str | None = None) -> StarfishCaptain:
+    """A synthetic candidate captain (verification only) whose neighbourhood is its own span."""
+    return StarfishCaptain(
+        gene_id=gene_id,
+        contig=contig,
+        start=start,
+        end=end,
+        strand=strand,
+        neighbourhood_id="s00001",
+        neighbourhood_start=start,
+        neighbourhood_end=end,
+        gene_origin="predicted",
+        captain_family=family,
+        method="upstream:starfish@1.1.0",
+    )
+
+
+@pytest.mark.heuristic  # funsuite-heuristic:captain-proximity (T77)
+class TestCaptainProximity:
+    """Distance and side from a BGC to the nearest candidate captain, 1-based inclusive."""
+
+    def test_method_label_is_the_documented_heuristic(self):
+        assert CAPTAIN_PROXIMITY_METHOD == "funsuite-heuristic:captain-proximity"
+        prox = nearest_captain_proximity("chr1", 5000, 6000, [_captain("cap", "chr1", 100, 200, 1, "galacticaFam")])
+        assert isinstance(prox, CaptainProximity)
+        assert prox.method == "funsuite-heuristic:captain-proximity"
+        assert (prox.gene_id, prox.captain_family, prox.contig) == ("cap", "galacticaFam", "chr1")
+
+    def test_plus_strand_captain_downstream_is_3prime(self):
+        captains = [_captain("cap", "chr1", 1000, 2000, 1)]
+        downstream = nearest_captain_proximity("chr1", 2101, 9000, captains)
+        # bases 2001..2100 lie between the captain and the BGC
+        assert (downstream.distance_bp, downstream.bgc_side) == (100, "3prime")
+        upstream = nearest_captain_proximity("chr1", 1, 899, captains)
+        # bases 900..999
+        assert (upstream.distance_bp, upstream.bgc_side) == (100, "5prime")
+
+    def test_minus_strand_captain_flips_the_side(self):
+        captains = [_captain("cap", "chr1", 1000, 2000, -1)]
+        higher = nearest_captain_proximity("chr1", 2101, 9000, captains)
+        assert (higher.distance_bp, higher.bgc_side) == (100, "5prime")
+        lower = nearest_captain_proximity("chr1", 1, 899, captains)
+        assert (lower.distance_bp, lower.bgc_side) == (100, "3prime")
+
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [(1500, 1600), (500, 1000), (2000, 2500), (1, 10000), (1000, 2000)],
+        ids=["inside", "touches-start", "touches-end", "contains", "identical"],
+    )
+    @pytest.mark.parametrize("strand", [1, -1])
+    def test_overlap_is_distance_zero(self, start, end, strand):
+        prox = nearest_captain_proximity("chr1", start, end, [_captain("cap", "chr1", 1000, 2000, strand)])
+        assert (prox.distance_bp, prox.bgc_side) == (0, "overlaps")
+
+    def test_adjacent_intervals_have_a_zero_gap_but_do_not_overlap(self):
+        # 1-based inclusive: 2000 and 2001 are neighbouring bases, so no base lies between them.
+        captains = [_captain("cap", "chr1", 1000, 2000, 1)]
+        after = nearest_captain_proximity("chr1", 2001, 5000, captains)
+        assert (after.distance_bp, after.bgc_side) == (0, "3prime")
+        before = nearest_captain_proximity("chr1", 10, 999, captains)
+        assert (before.distance_bp, before.bgc_side) == (0, "5prime")
+
+    def test_captain_on_another_contig_gives_none(self):
+        assert nearest_captain_proximity("chr1", 1000, 2000, [_captain("cap", "chr2", 1000, 2000, 1)]) is None
+
+    def test_no_captains_gives_none(self):
+        assert nearest_captain_proximity("chr1", 1000, 2000, []) is None
+
+    def test_nearest_captain_wins_with_no_distance_cutoff(self):
+        captains = [
+            _captain("far", "chr1", 9_000_000, 9_002_000, 1),
+            _captain("other_contig", "chr2", 5000, 6000, 1),
+            _captain("near", "chr1", 4_000_000, 4_002_000, -1),
+        ]
+        prox = nearest_captain_proximity("chr1", 1000, 2000, captains)
+        assert prox.gene_id == "near"
+        assert (prox.distance_bp, prox.bgc_side) == (4_000_000 - 2000 - 1, "3prime")
+
+    def test_ties_prefer_the_overlapping_captain_then_the_lower_start(self):
+        adjacent = _captain("adjacent", "chr1", 5001, 6000, 1)
+        overlapping = _captain("overlapping", "chr1", 4000, 4500, 1)
+        assert nearest_captain_proximity("chr1", 1000, 5000, [adjacent, overlapping]).gene_id == "overlapping"
+        left = _captain("left", "chr1", 100, 899, 1)
+        right = _captain("right", "chr1", 2101, 3000, 1)
+        assert nearest_captain_proximity("chr1", 1000, 2000, [right, left]).gene_id == "left"
+
+    def test_merger_fills_nearest_captain_and_never_links_a_starship(self):
+        merger = ConsensusMerger()
+        raw = [
+            RawBGC(tool_name="antiSMASH_8", original_id="as_01", scaffold="chr1", start=10000, end=30000, raw_class="NRPS"),
+            RawBGC(tool_name="antiSMASH_8", original_id="as_02", scaffold="chr3", start=10000, end=30000, raw_class="PKS"),
+        ]
+        captains = [_captain("cap_in_bgc", "chr1", 12000, 14000, 1, "tardisFam")]
+        by_scaffold = {b.scaffold: b for b in merger.merge(raw, captains=captains)}
+
+        mob = by_scaffold["chr1"].mobilome
+        assert mob.nearest_captain is not None
+        assert mob.nearest_captain.gene_id == "cap_in_bgc"
+        assert (mob.nearest_captain.distance_bp, mob.nearest_captain.bgc_side) == (0, "overlaps")
+        assert mob.nearest_captain.method == CAPTAIN_PROXIMITY_METHOD
+        # The captain lies inside the BGC, and still nothing claims an element or a link.
+        assert mob.is_starship_linked is False
+        assert (mob.element_id, mob.captain_gene, mob.tir_boundaries, mob.distance_to_bgc) == (None, None, None, -1)
+
+        assert by_scaffold["chr3"].mobilome.nearest_captain is None
+        assert by_scaffold["chr3"].mobilome.is_starship_linked is False
+
+    def test_merger_without_captains_leaves_the_field_null(self):
+        merged = ConsensusMerger().merge(
+            [RawBGC(tool_name="T1", original_id="x", scaffold="chr1", start=1, end=100, raw_class="PKS")]
+        )
+        assert merged[0].mobilome.nearest_captain is None
+
+    def test_proximity_rejects_negative_distance_and_unknown_side(self):
+        with pytest.raises(ValueError):
+            CaptainProximity(gene_id="c", contig="chr1", distance_bp=-1, bgc_side="3prime", method=CAPTAIN_PROXIMITY_METHOD)
+        with pytest.raises(ValueError):
+            CaptainProximity(gene_id="c", contig="chr1", distance_bp=0, bgc_side="linked", method=CAPTAIN_PROXIMITY_METHOD)
 
 
 # =============================================================================

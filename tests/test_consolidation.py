@@ -55,6 +55,9 @@ from funsuite_bgc_np.consolidation import (
     synthesize_consensus_class,
     upstream_method,
 )
+from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
+from funsuite_bgc_np.consolidation.models import StarfishCaptain
+from funsuite_bgc_np.consolidation.parsers.base import RawStarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_annotation,
     read_cassis_binding_sites,
@@ -72,6 +75,7 @@ from funsuite_bgc_np.consolidation.parsers.smips import (
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
 SMIPS_FIXTURES = Path(__file__).parent / "fixtures" / "smips"
+STARFISH_FIXTURES = Path(__file__).parent / "fixtures" / "starfish"
 
 
 def _random_dna(length: int, seed: int) -> str:
@@ -604,6 +608,119 @@ class TestParsers:
         assert merged[0].mobilome.element_id == "ship_1"
         assert merged[0].mobilome.captain_gene == "capt_1"
         assert merged[0].mobilome.distance_to_bgc == 5000  # 35000 - 30000
+
+
+class TestStarfishCaptainReport:
+    """Single-genome starfish records in the consolidated report (T77), from the real T31 fixture.
+
+    ``tests/fixtures/starfish`` is a real ``funsuite starfish`` run on Af293 (README there). The
+    f-BGM table next to it is synthetic and only places BGCs for the proximity check: one on the
+    gliotoxin locus of chromosome 6 in genome coordinates (the antiSMASH fixture's region
+    ``9538..110042`` of the slice starting at 2,300,000), one on ``NC_007195.1``, the chromosome
+    without a candidate captain.
+    """
+
+    SAMPLE = "GCF_000002655.1"
+    GLIOTOXIN = ("NC_007199.1", 2309538, 2410042)
+    NO_CAPTAIN = ("NC_007195.1", 100000, 150000)
+
+    def _sample_dir(self, tmp_path: Path) -> Path:
+        sample_dir = tmp_path / self.SAMPLE
+        shutil.copytree(
+            STARFISH_FIXTURES, sample_dir / "starfish", ignore=shutil.ignore_patterns("no_gene_models")
+        )
+        run_dir = sample_dir / "fbgm" / "prediction_result" / "1790000000"
+        run_dir.mkdir(parents=True)
+        header = (
+            "BGC_id,contig,start,end,#pep,pep_id,putative_core_enzyme,pfam_description,"
+            "confidence_score (mean),confidence_score (max)\n"
+        )
+        rows = "".join(
+            f"BGC_{i},{contig},{start},{end},1,['g{i}'],\"{{'g{i}': [np.str_('NRPS')]}}\",{{}},0.9,0.9\n"
+            for i, (contig, start, end) in enumerate((self.GLIOTOXIN, self.NO_CAPTAIN), 1)
+        )
+        (run_dir / "putative_BGC.csv").write_text(header + rows, encoding="utf-8")
+        return sample_dir
+
+    def test_report_json_round_trips_the_candidate_captains(self, tmp_path):
+        sample_dir = self._sample_dir(tmp_path)
+        report = consolidate_sample(sample_dir=sample_dir, run_mibig_blast=False, run_bigscape=False)
+
+        json_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        raw = json.loads(json_file.read_text(encoding="utf-8"))
+        loaded = ConsolidatedSampleReport.model_validate(raw)
+        assert loaded.model_dump(mode="json") == raw == report.model_dump(mode="json")
+
+        assert "starfish" in loaded.tools_detected
+        assert loaded.mobilome_elements == []
+        expected = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)
+        assert expected, "the T31 fixture holds candidate captains"
+        assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
+        for captain in raw["starfish_captains"]:
+            assert captain["method"] == "upstream:starfish@1.1.0"
+            assert captain["boundaries"] is None
+            assert captain["boundary_method"] == "not_computed"
+            assert captain["scope"] == "single-genome"
+
+    def test_bgcs_get_the_nearest_captain_and_no_starship_link(self, tmp_path):
+        report = consolidate_sample(
+            sample_dir=self._sample_dir(tmp_path), run_mibig_blast=False, run_bigscape=False
+        )
+        by_scaffold = {b.scaffold: b for b in report.bgcs}
+        assert set(by_scaffold) == {self.GLIOTOXIN[0], self.NO_CAPTAIN[0]}
+
+        contig, start, end = self.GLIOTOXIN
+        on_contig = [c for c in report.starfish_captains if c.contig == contig]
+        # none of them overlaps the locus, so each distance is the plain 1-based gap
+        gaps = {c.gene_id: max(start, c.start) - min(end, c.end) - 1 for c in on_contig}
+        assert all(
+            gap >= 0 for gap in gaps.values()
+        ), "fixture captains on chromosome 6 lie outside the gliotoxin locus"
+        nearest = min(on_contig, key=lambda c: gaps[c.gene_id])
+        downstream = start > nearest.end if nearest.strand == 1 else end < nearest.start
+
+        prox = by_scaffold[contig].mobilome.nearest_captain
+        assert prox is not None
+        assert prox.method == CAPTAIN_PROXIMITY_METHOD == "funsuite-heuristic:captain-proximity"
+        assert (prox.gene_id, prox.contig, prox.captain_family) == (
+            nearest.gene_id,
+            contig,
+            nearest.captain_family,
+        )
+        assert prox.distance_bp == gaps[nearest.gene_id]
+        assert prox.bgc_side == ("3prime" if downstream else "5prime")
+
+        assert by_scaffold[self.NO_CAPTAIN[0]].mobilome.nearest_captain is None
+        for bgc in report.bgcs:
+            mob = bgc.mobilome
+            assert mob.is_starship_linked is False
+            assert (mob.element_id, mob.captain_gene, mob.tir_boundaries, mob.distance_to_bgc) == (
+                None,
+                None,
+                None,
+                -1,
+            )
+
+    def test_reports_written_before_the_field_existed_still_load(self):
+        report = ConsolidatedSampleReport.model_validate(
+            {
+                "sample_id": "old",
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "bgcs": [],
+                "mobilome_elements": [],
+            }
+        )
+        assert report.starfish_captains == []
+        assert MobilomeContext.model_validate({"is_starship_linked": False}).nearest_captain is None
+
+    def test_parser_record_is_the_report_record(self):
+        assert issubclass(RawStarfishCaptain, StarfishCaptain)
+        assert RawStarfishCaptain.model_fields.keys() == StarfishCaptain.model_fields.keys()
+        captain = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)[0]
+        with pytest.raises(ValueError):
+            RawStarfishCaptain.model_validate({**captain.model_dump(), "element_id": "ship_1"})
+        with pytest.raises(ValueError):
+            StarfishCaptain.model_validate({**captain.model_dump(), "boundaries": [1, 2]})
 
 
 @pytest.mark.integration
