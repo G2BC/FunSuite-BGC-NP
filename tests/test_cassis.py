@@ -35,6 +35,7 @@ from Bio.SeqRecord import SeqRecord
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cassis import (
     ANNOTATION_FILE_NAME,
+    CASSIS_COMMIT,
     CASSIS_PERL_MODULES,
     GENOME_FILE_NAME,
     INTERPRO_DATA_VERSION,
@@ -46,6 +47,7 @@ from funsuite_bgc_np.cassis import (
     INTERPROSCAN_DATA_URL,
     INTERPROSCAN_VERSION,
     SMIPS_ANCHORS_FILE_SUFFIX,
+    SMIPS_COMMIT,
     SMIPS_INTERPROSCAN_TSV,
     SMIPS_PERL_MODULES,
     SMIPS_PROTEINS_FILE,
@@ -1146,34 +1148,87 @@ def test_prepare_smips_zero_download_enforcement(tmp_path: Path) -> None:
     assert "All downloads and configurations must occur during installation" in message
 
 
-def test_bootstrap_cassis_clones_both_upstream_repositories(tmp_path: Path) -> None:
+def _fake_git(heads: dict[str, str], calls: list[list[str]], fail: str | None = None):
+    """``subprocess.run`` for git: ``rev-parse HEAD`` answers ``heads[<clone dir name>]``."""
+
+    def run(cmd, cwd=None, **kwargs):
+        calls.append(cmd)
+        if fail is not None and fail in cmd:
+            return subprocess.CompletedProcess(cmd, 128, stdout="", stderr=f"fatal: {fail} refused")
+        if cmd[1] == "rev-parse":
+            return subprocess.CompletedProcess(cmd, 0, stdout=heads[Path(cwd).name] + "\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    return run
+
+
+def test_bootstrap_cassis_clones_both_upstream_repositories_at_their_pins(tmp_path: Path) -> None:
     third_party = tmp_path / "third_party"
     assets = tmp_path / "managed"
+    calls: list[list[str]] = []
+    heads = {"cassis": CASSIS_COMMIT, "smips": SMIPS_COMMIT}
     with (
         patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
-        patch("funsuite_bgc_np.cassis.subprocess.run") as mock_run,
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
         out = bootstrap_cassis(assets_dir=assets)
     assert out == assets.resolve()
     assert assets.is_dir()
     assert list(assets.iterdir()) == []
-    cloned = [call.args[0] for call in mock_run.call_args_list]
-    assert cloned == [
+    assert calls == [
         ["git", "clone", "--depth", "1", "https://github.com/lu-p-us/cassis.git", str(third_party / "cassis")],
+        ["git", "rev-parse", "HEAD"],
         ["git", "clone", "--depth", "1", "https://github.com/lu-p-us/smips.git", str(third_party / "smips")],
+        ["git", "rev-parse", "HEAD"],
     ]
 
 
-def test_bootstrap_cassis_skips_existing_clones(tmp_path: Path) -> None:
+def test_bootstrap_cassis_clones_only_the_selected_repository(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({"smips": SMIPS_COMMIT}, calls)),
+    ):
+        bootstrap_cassis(assets_dir=tmp_path / "managed", clones=("smips",))
+    assert [c[:2] for c in calls] == [["git", "clone"], ["git", "rev-parse"]]
+    assert calls[0][-1] == str(tmp_path / "smips")
+
+
+def test_bootstrap_cassis_keeps_clones_at_the_pin_and_moves_others_to_it(tmp_path: Path) -> None:
     third_party = tmp_path / "third_party"
     (third_party / "cassis").mkdir(parents=True)
     (third_party / "smips").mkdir(parents=True)
+    calls: list[list[str]] = []
+    heads = {"cassis": CASSIS_COMMIT, "smips": "0" * 40}
     with (
         patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
-        patch("funsuite_bgc_np.cassis.subprocess.run") as mock_run,
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
         bootstrap_cassis(assets_dir=tmp_path / "managed")
-    mock_run.assert_not_called()
+    assert calls == [
+        ["git", "rev-parse", "HEAD"],
+        ["git", "rev-parse", "HEAD"],
+        ["git", "fetch", "--quiet", "--depth", "1", "origin", SMIPS_COMMIT],
+        ["git", "checkout", "--quiet", "--detach", SMIPS_COMMIT],
+    ]
+
+
+def test_bootstrap_cassis_raises_with_gits_message_instead_of_warning(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({}, calls, fail="clone")),
+        pytest.raises(RuntimeError, match="CASSIS: 'git clone .*' failed: fatal: clone refused"),
+    ):
+        bootstrap_cassis(assets_dir=tmp_path / "managed")
+
+
+def test_clone_pins_are_the_commits_the_parsers_were_written_against() -> None:
+    from funsuite_bgc_np.consolidation.parsers import cassis as cassis_parser
+    from funsuite_bgc_np.consolidation.parsers import smips as smips_parser
+
+    assert f"``{CASSIS_COMMIT[:7]}``" in cassis_parser.__doc__
+    assert f"``{SMIPS_COMMIT[:7]}``" in smips_parser.__doc__
 
 
 # ------------------------------------------------------------------------------

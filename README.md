@@ -231,56 +231,79 @@ This guarantees fast, idempotent reruns across the entire suite.
 
 ### Quick Start: Automated Setup
 
-To create the environment and download all required databases and models in a single automated step:
+Two commands install everything; after them nothing is installed, downloaded or configured again:
 
 ```bash
 # 1. Create and activate the root conda environment (environment.yml is the only root spec).
-#    Its pip section installs the FunSuite package in editable mode with the `ml`,
-#    `structure`, `web` and `dev` extras (`-e .[ml,structure,web,dev]`).
+#    Its pip section installs the FunSuite package in editable mode with the `ml`, `bgcmac`,
+#    `structure`, `web` and `dev` extras (`-e .[ml,bgcmac,structure,web,dev]`).
 mamba env create -f environment.yml
 conda activate funsuite-bgc-np
 
-# 2. Only after moving or re-cloning the checkout: refresh the editable install
-pip install -e ".[all,dev]"
-
-# 3. Run automated setup to download and configure all models & databases.
-#    It never pip-installs anything: Python packages come from the environment specs.
+# 2. Install everything else, from the repository root: the tool conda environments, every
+#    database, model and upstream clone (in dependency order), Snakemake's rule environments,
+#    then a verification of each tool where it runs. Rerunnable: finished parts are reused.
 funsuite setup
 
-# 4. RAIChU, FunBGCeX and CoreFinder live only in their own environments (their pins cannot
-#    coexist with antiSMASH's biopython 1.81, or they carry their own stack). Step 3 already
-#    downloaded their assets; the packages are installed when each env is created and are
-#    verified inside it.
-mamba env create -f workflow/envs/raichu.yaml          # RAIChU: runs Step 2 (`funsuite structure`)
-conda run -n funsuite-raichu sh workflow/envs/raichu.post-deploy.sh
-mamba env create -f workflow/envs/funbgcex.yaml        # FunBGCeX + TensorFlow
-conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
-mamba env create -f workflow/envs/corefinder.yaml      # CoreFinder (torch, transformers 4.41.2 pinned)
-conda run -n funsuite-raichu funsuite setup --check-only        # repeat inside each env
-# CoreFinder: prove the published checkpoints load with no missing / unexpected weight
+# Audit at any time (nothing is downloaded or installed); exits 1 when a tool is not ready.
+funsuite setup --check-only
+
+# Only after moving or re-cloning the checkout: refresh the editable install.
+pip install -e ".[ml,bgcmac,structure,web,dev]"
+```
+
+Useful variants: `funsuite setup --tools icsbgc,maspr` installs (or, with `--check-only`, checks) only those tools plus the tools they require (`icsbgc` pulls in `cassis`); the pipeline steps `structure`, `classify` and `bioactivity` expand to their tools. `--skip-snakemake-envs` leaves out phase 3 on hosts that never run the Snakemake workflow (a later `snakemake --use-conda` would then build those environments on its first run). CoreFinder's published checkpoints can additionally be proven to load with no missing or unexpected weight:
+
+```bash
 HF_HOME=$PWD/third_party/corefinder/huggingface HF_HUB_OFFLINE=1 conda run -n funsuite-corefinder \
   python -m funsuite_bgc_np.corefinder_driver --verify-checkpoints third_party/corefinder/model
 ```
 
-`funsuite setup` automatically:
-- Verifies all Python packages and system binaries. It never pip-installs anything: packages come from `environment.yml` or, for RAIChU, FunBGCeX and CoreFinder, from their own `workflow/envs/<tool>.yaml`. There the `*.post-deploy.sh` scripts install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked (`--require-hashes`), because their biopython pins (`==1.76` and `>=1.85`) cannot be resolved together with antiSMASH's `==1.81`. `raichu` is installed with `--no-deps`; `funbgcex` with its requirements resolved against the env file, which carries upstream's own bounds, followed by `pip check`, so an unmet requirement fails the env creation. For those three tools `funsuite setup` downloads the assets and reports which environment provides the packages instead of failing; `funsuite setup --check-only` inside that environment completes the verification.
-- Configures antiSMASH databases via `download-antismash-databases`.
-- Clones CoreFinder (BGC-Finder), downloads its classifier checkpoint (`KangHuggingface/BGC-Finder`, pinned commit) and prefetches the ESM-2 embedder it hard-codes (`facebook/esm2_t33_650M_UR50D`, pinned commit) into `third_party/corefinder/` (`source/`, `model/`, `huggingface/`); runs are offline.
+#### What `funsuite setup` does
+
+The installation plan is the dependency graph `SETUP_STEPS` in `src/funsuite_bgc_np/setup_tools.py`: a tool that `requires` another is installed after it and is **blocked** when that one fails; a tool that comes `after` another reuses a download of it but installs without it. The default order is `antismash → mibig_blast → bigscape → toucan → fbgm → funbgcex → corefinder → cassis → icsbgc → smips → starfish → stachelhaus_nn → raichu → bgc_mac_map → maspr → npclassifier → classyfire → admet_ai`. A failure never stops the other tools: setup finishes, prints a summary of what is ready, not ready, failed or blocked, and exits 1. Logs of every conda and Snakemake command are kept under `logs/run-<timestamp>/` (`env-<name>.log`, `snakemake-envs.log`).
+
+| Tool | Requires (hard) / after (reuse) | Why |
+|---|---|---|
+| `mibig_blast`, `bigscape` | requires `antismash` | KnownClusterBlast data and the pressed Pfam-A.hmm are antiSMASH database files |
+| `toucan` | after `antismash` | cuts its Pfam subset from antiSMASH's Pfam-A.hmm (otherwise it downloads Pfam's current release) |
+| `icsbgc` | requires `cassis`, after `antismash` | `cassis.pl` delimits every PF05141 anchor (T36); PF05141.hmm is cut from antiSMASH's Pfam-A.hmm (otherwise fetched from InterPro) |
+| `maspr` | after `bgc_mac_map` | reads the ESM-2 650M files BGC-MAC/MAP puts in the torch hub cache |
+
+**Phase 1: tool environments.** Tools whose runtime cannot live in the root environment run in a named conda environment that setup creates from its spec with `mamba env create` (or `conda`), running the spec's `<name>.post-deploy.sh` inside it as Snakemake does. An existing environment is reused (remove it to rebuild it from an updated spec) and its post-deploy script, which is pinned and idempotent, runs again, so an environment created by hand without it is completed. A post-deploy failure removes an environment created in that run.
+
+| Conda env | Spec | Runs | Notes |
+|---|---|---|---|
+| `funsuite-meme` | `meme.yaml` | MEME 4.12.0 for `cassis` and `icsbgc` | helper env, no funsuite package; **linux-64 only** |
+| `funsuite-maspr` | `maspr.yaml` | the upstream `maspr_server.py` | helper env; `aden_predict` is x86-64 (Rosetta on Apple silicon) |
+| `funsuite-starfish-toolkit` | `starfish_toolkit.yaml` | `starfish`, `metaeuk`, `hmmsearch`, `bedtools` | helper env; **linux-64 only** |
+| `funsuite-cassis` | `cassis.yaml` + post-deploy | `funsuite cassis` | perl + the `cassis.pl` modules (four from CPAN, version-pinned) |
+| `funsuite-icsbgc` | `icsbgc.yaml` + post-deploy | `funsuite icsbgc` | the same perl stack plus pyhmmer |
+| `funsuite-smips` | `smips.yaml` + post-deploy | `funsuite smips` | perl < 5.24, Nextflow 26.04.3, openjdk 17; solved for linux-64 |
+| `funsuite-corefinder` | `corefinder.yaml` | `funsuite corefinder` | transformers 4.41.2 (the BGC-Finder freeze) |
+| `funsuite-funbgcex` | `funbgcex.yaml` + post-deploy | `funsuite funbgcex` | `funbgcex==1.0.1` pinned and hash-checked, TensorFlow 2.21.0 |
+| `funsuite-raichu` | `raichu.yaml` + post-deploy | `funsuite structure` (Step 2) | `raichu==1.0.2` pinned and hash-checked (`--no-deps`) |
+| `funsuite-admet-ai` | `admet_ai.yaml` | `funsuite bioactivity` (Step 4) | `admet-ai==2.0.1`, weights inside the wheel |
+
+The helper variables `FUNSUITE_MEME_DIR` (the `bin/` of `funsuite-meme`), `FUNSUITE_MASPR_ENV` and `FUNSUITE_STARFISH_ENV` are stored with `conda env config vars set` in the environment setup runs in and in every tool environment above that carries the funsuite package, so each `conda activate` sets them and nothing has to be exported. A helper variable that is already set (for example `FUNSUITE_MEME_DIR` pointing at a MEME 4.12.0 built from source on macOS) is used instead of creating that helper environment. An environment that cannot be created on the host (MEME and the starfish toolkit have no macOS build) is reported with the solver's reason, and the tools that need it stay not ready; the container route for them is described under "Containers for the linux-only tools".
+
+**Phase 2: tool assets**, in the order above:
+- Configures antiSMASH databases via `download-antismash-databases`. `mibig_blast` downloads nothing more: it reads the KnownClusterBlast `proteins.dmnd` / `clusters.txt` of that download.
+- Verifies BiG-SCAPE 2 and its `Pfam-A.hmm` (antiSMASH's, or `FUNSUITE_PFAM_PATH`) and presses that file when its `.h3f/.h3i/.h3m/.h3p` are missing, because BiG-SCAPE 2.0.3 would otherwise press it (about 1.5 GB) at the start of a run.
+- Builds the Pfam-window classifier (`funsuite-pfamwin`) assets in `~/.funsuite/toucan/`: downloads the pinned `pos50neg50` benchmark corpus (SHA-256 verified), extracts its Pfam profiles from a full `Pfam-A.hmm`, trains the Random Forest / MLP / Logistic Regression classifiers and records their held-out metrics in `pfamwin_model_card.json`. No model is bundled with the package.
 - Clones f-BGM at the pinned commit `1d5430b` into `third_party/fbgm/source/`, applies its two compatibility edits (IUPAC codes in `precheck.py`, pyhmmer ≥ 0.10.15 API in `generate_pfam_annotation.py`), downloads the Figshare `model.zip` / `external_file.zip`, refuses either archive whose md5 differs from the published one, and links `model/` and `external_file/` next to `f-bgm.py`.
 - Clones the FunBGCeX repository into `third_party/funbgcex/`. Runs never execute or read this clone (they use the pinned `funbgcex==1.0.1` package, whose wheel ships the databases); its removal is tracked in T74.
+- Clones CoreFinder (BGC-Finder), downloads its classifier checkpoint (`KangHuggingface/BGC-Finder`, pinned commit) and prefetches the ESM-2 embedder it hard-codes (`facebook/esm2_t33_650M_UR50D`, pinned commit) into `third_party/corefinder/` (`source/`, `model/`, `huggingface/`); runs are offline.
+- Clones the upstream CASSIS repository (`cassis.pl`) into `third_party/cassis/` at commit `aacb854` (the `cassis` step) and SMIPS (`smips.pl`) into `third_party/smips/` at commit `cfbd7fc` (the `smips` step): the commits the consolidation parsers were written against. A clone at another commit is moved to the pin, and a failed clone stops that tool with git's message. The Perl modules and the MEME Suite come from the phase-1 environments.
 - Configures ICS BGC assets (`PF05141.hmm` and curated biosynthetic Pfam database) into `~/.funsuite/icsbgc/`.
-- Builds the Pfam-window classifier (`funsuite-pfamwin`) assets in `~/.funsuite/toucan/`: downloads the pinned `pos50neg50` benchmark corpus (SHA-256 verified), extracts its Pfam profiles from a full `Pfam-A.hmm`, trains the Random Forest / MLP / Logistic Regression classifiers and records their held-out metrics in `pfamwin_model_card.json`. No model is bundled with the package.
-- Clones the upstream CASSIS and SMIPS repositories (`cassis.pl`, `smips.pl`) into `third_party/cassis/` and `third_party/smips/`. The Perl modules and the MEME Suite that `cassis.pl` needs are not downloaded here: they come from `workflow/envs/cassis.yaml` (+ `cassis.post-deploy.sh`) and `workflow/envs/meme.yaml` when those environments are created; the perl < 5.24 and modules `smips.pl` needs come from `workflow/envs/smips.yaml` (+ `smips.post-deploy.sh`). The former Pfam subset (`smips_pfam.hmm`) that stood in for InterProScan was removed.
 - Installs InterProScan 6.0.2.2, which `smips.pl` consumes, into `third_party/interproscan-6.0.2.2/` (or `FUNSUITE_INTERPROSCAN_DIR`; T80). InterProScan 6 is a Nextflow pipeline that downloads missing data and pulls member-tool images itself on first use, and has no offline or download-only option, so setup prepares everything a SMIPS run would otherwise fetch: `pipeline/`, a clone of `ebi-pf-team/interproscan6` at tag 6.0.2.2 (refused unless at commit `d431542d`); `data/`, the InterPro **110.0** data of the five SMIPS member databases, after checking that `6.0/versions.json` lists 110.0 — six EBI archives (`interpro`, `prosite`, `superfamily`, `pfam`, `smart`, `ncbifam`; about **1.9 GB** compressed), each md5-pinned in `src/funsuite_bgc_np/cassis.py` and checked against its published `.md5`, unpacked with `tar -C data -zxf` as the pipeline's own `DOWNLOAD` process does; the four member-tool images (`interpro/pftools:3.2.12`, `interpro/hmmer:3.3`, `interpro/smart:1.0`, `interpro/groovy:4.0.27-1`, linux/amd64), pulled with the first usable container engine among Docker, Podman, Apptainer and SingularityCE (Apptainer/Singularity images go to `containers/`, where Nextflow finds them); and `funsuite_install.json`, the record of what was installed and with which engine. The data take **8.2 GB on disk** once unpacked (measured 2026-09-24). A complete install is left untouched. Without a usable container engine nothing is downloaded and `smips` stays not ready; the route that remains is `smips.interproscan_tsv` / `--interproscan-tsv`. Other member databases are never installed, and the pre-flight refuses them rather than let InterProScan download their data at run time.
-- Bundles and verifies the starfish YR profile HMMs and references (`YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa`, the two assets the single-genome chain reads; the accessory HMMs `duf3723`, `fre`, `nlr`, `plp`, `myb` stay bundled, unused) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`. The starfish binaries themselves come from the linux-64 conda package `egluckthaler::starfish` 1.1.0 (see Starfish). They are byte-identical copies of the upstream `db/` directory (AGPL-3.0; attribution in `src/funsuite_bgc_np/data/starfish/README.md`).
-- Verifies BiG-SCAPE 2 binary, Pfam profile HMM database (`Pfam-A.hmm`), and reference directories.
-- Verifies the MIBiG DIAMOND database shipped with the antiSMASH databases (`proteins.dmnd`, `clusters.txt`).
-- Clones the BGC-MAC & BGC-MAP repository (`third_party/bgc_annotation/`), downloads the two 9-model ensemble checkpoints (`MAC_default.ckpt`, `MAP_default.ckpt`, Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) and the ESM-2 650M weights **plus their contact-regression head** (`esm2_t33_650M_UR50D.pt`, `esm2_t33_650M_UR50D-contact-regression.pt`, Zenodo [10.5281/zenodo.7566741](https://doi.org/10.5281/zenodo.7566741)), links the two ESM files into the clone's `data/` directory where upstream reads them, and **md5-verifies all four files against the Zenodo records**; a mismatching download is deleted and the setup fails.
+- Bundles and verifies the starfish YR profile HMMs and references (`YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa`, the two assets the single-genome chain reads; the accessory HMMs `duf3723`, `fre`, `nlr`, `plp`, `myb` stay bundled, unused) in `src/funsuite_bgc_np/data/starfish/` and `~/.funsuite/starfish/`. They are byte-identical copies of the upstream `db/` directory (AGPL-3.0; attribution in `src/funsuite_bgc_np/data/starfish/README.md`).
+- Clones the BGC-MAC & BGC-MAP repository (`third_party/bgc_annotation/`), downloads the two 9-model ensemble checkpoints (`MAC_default.ckpt`, `MAP_default.ckpt`, Zenodo [10.5281/zenodo.20688675](https://doi.org/10.5281/zenodo.20688675)) and the ESM-2 650M weights **plus their contact-regression head** (`esm2_t33_650M_UR50D.pt`, `esm2_t33_650M_UR50D-contact-regression.pt`, Zenodo [10.5281/zenodo.7566741](https://doi.org/10.5281/zenodo.7566741)), links the two ESM files into the clone's `data/` directory where upstream reads them, and **md5-verifies all four files against the Zenodo records**; a mismatching download is deleted and the setup fails. MASPR then reuses the two ESM-2 files, clones its repository at the pinned commit and checks its model and `aden_predict` binaries.
+- Probes the two ClassyFire hosts once (informational). RAIChU, NPClassifier and ADMET-AI have nothing to download.
 
-You can also audit installation health at any time without downloading:
-```bash
-funsuite setup --check-only
-```
+**Phase 3: Snakemake rule environments.** `snakemake --use-conda` creates each rule's environment, and runs its post-deploy script, before the `onstart` pre-flight, so setup builds them now: for every `workflow/envs/*.yaml` a Snakemake rule uses, it runs `snakemake --use-conda --conda-create-envs-only` on a one-rule Snakefile whose `conda:` directive is that file, with the repository root as working directory. Snakemake names a rule environment after the conda prefix directory and the contents of the env file and its post-deploy script, not after the Snakefile, so the environment built there (`<repo>/.snakemake/conda/<hash>`) is the one the real rule uses. Run Snakemake from the repository root with the default `--conda-prefix` to find them.
+
+**Phase 4: verification.** Every tool is checked with `check_tool_health` where it runs: inside its phase-1 environment when it has one (the environment is activated, so its perl, Nextflow, `JAVA_HOME` and stored variables apply), in the root environment otherwise. `funsuite setup --check-only` runs this phase alone.
 
 #### Readiness gates (what "ready" means)
 
@@ -293,6 +316,7 @@ funsuite setup --check-only
 | `smips` | `perl` < 5.24 loading every module `smips.pl` imports and compiling it (`perl -c`; `workflow/envs/smips.yaml` + `smips.post-deploy.sh`) + the clone `third_party/smips/smips.pl` + `biopython` + InterProScan 6 (T80): the install (`--interproscan` / `smips.interproscan`, then `FUNSUITE_INTERPROSCAN_DIR`, then `third_party/interproscan-6.0.2.2/`) at pipeline release **6.0.2.2** (`manifest.version` of its `nextflow.config`); every data directory the pipeline's `FIND_DATABASES` would otherwise download for the requested member databases (`data/interpro/110.0/databases.json`, then `<db>/<version>/` for PROSITE-patterns, SUPERFAMILY, Pfam, SMART, NCBIFAM); every member-tool image present in the engine recorded at setup (so Nextflow pulls nothing); and `nextflow` >= 25.10.4, probed with `nextflow -version`, whose launcher also checks for Java 17–26 (Nextflow 26.04.3 + openjdk 17 in `workflow/envs/smips.yaml`). A member database outside the installed set is refused. `funsuite smips --interproscan-tsv <file>` (or `smips.interproscan_tsv`) needs no InterProScan, Nextflow or container engine: its pre-flight verifies perl, the clone and the TSV instead |
 | `icsbgc` | bundled assets (`PF05141.hmm`, `pfam_biosynthetic.txt`) + packages (`pyhmmer`, `biopython`, `pandas`, `numpy`) + the CASSIS stack of the `cassis` row (`workflow/envs/icsbgc.yaml` + `icsbgc.post-deploy.sh` ship the same Perl modules; `meme`/`fimo` from `workflow/envs/meme.yaml` via `FUNSUITE_MEME_DIR` / `--meme-bin-dir`), because `cassis.pl` delimits every anchor (T36); `hmmpress` is reported, not required. `funsuite icsbgc --skip-cassis` needs only the assets and packages and leaves `boundary_method = not_computed` |
 | `mibig_blast` | `diamond` binary + `proteins.dmnd` / `clusters.txt` (`blastp` is reported, not sufficient) |
+| `bigscape` | the `big_scape` package (BiG-SCAPE 2) + a `Pfam-A.hmm` (antiSMASH's, or `FUNSUITE_PFAM_PATH`) **pressed** (`.h3f/.h3i/.h3m/.h3p` next to it: BiG-SCAPE would press an unpressed one at run time) |
 | `stachelhaus_nn` | bundled Stachelhaus-NN A-domain reference table (`src/funsuite_bgc_np/data/maspr/adomain_reference_data.tsv`, 891 rows of 21 fields); no packages or weights |
 | `maspr` | upstream clone `third_party/maspr/` at the pinned commit + `maspr_model.pt` (6,176,124 bytes, sha256-checked) + the platform `aden_predict` binary (executable) + `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` in the torch hub cache (`$TORCH_HOME/hub/checkpoints`) + the `funsuite-maspr` helper env named by `FUNSUITE_MASPR_ENV` / `--maspr-env` / `step2.maspr_env` (its `torch`, `fair-esm`, `fastapi`, `uvicorn`, `rdkit`, `scikit-learn`, `pandas`, `numpy` are probed in that interpreter) |
 | `raichu` | `raichu`, `pikachu-chem`, `timeout-decorator` packages (present only in `funsuite-raichu`, `workflow/envs/raichu.yaml`) |
@@ -326,75 +350,25 @@ pip install -e ".[ml,structure]"    # several
 pip install -e ".[all]"             # everything except the dev tooling
 ```
 
-`raichu` is not an extra: raichu 1.0.2 pins `biopython==1.76` (and raichu 1.0.4 requires Python < 3.10), which conflicts with the package's own pin, so it lives only in `workflow/envs/raichu.yaml`, where `raichu.post-deploy.sh` installs it pinned and hash-checked with `pip install --no-deps --require-hashes` when the environment is created. `funsuite setup --check-only` reports which packages a tool is missing and which environment spec provides them; the fix is to create that environment, never a run-time download.
+`raichu` is not an extra: raichu 1.0.2 pins `biopython==1.76` (and raichu 1.0.4 requires Python < 3.10), which conflicts with the package's own pin, so it lives only in `workflow/envs/raichu.yaml`, where `raichu.post-deploy.sh` installs it pinned and hash-checked with `pip install --no-deps --require-hashes` when the environment is created. `funsuite setup --check-only` reports which packages a tool is missing and which environment spec provides them; `funsuite setup` creates that environment, and nothing is ever downloaded at run time.
 
 ### Isolated Tool Environments
 
-Every file in `workflow/envs/` is a self-contained environment for one Snakemake rule. Each one installs the FunSuite package from the repository root through its pip section (`-e ../..`, plus the extra the rule needs, e.g. `-e ../..[corefinder]` for CoreFinder), so `funsuite <tool>` resolves inside the env and the adapters in `workflow/scripts/adapters/` keep shelling out to it. The relative path works for both invocation modes: `conda env create -f workflow/envs/<tool>.yaml` runs pip from the env file's directory, and `snakemake --use-conda` copies the file into `<workdir>/.snakemake/conda/` before creating the env. Run Snakemake from the repository root with the default conda prefix; a `--conda-prefix` outside the repository breaks that relative path. Two envs also carry a `<name>.post-deploy.sh` script, which Snakemake runs after creating the env: `raichu.yaml` and `funbgcex.yaml` install `raichu==1.0.2` and `funbgcex==1.0.1` with `pip install --no-deps --require-hashes` because their biopython pins cannot be resolved together with the package's. Three of these environments are not optional: RAIChU, FunBGCeX and CoreFinder exist nowhere else (the root `environment.yml` deliberately excludes them), so `funsuite structure` with the RAIChU engine, `funsuite funbgcex` and `funsuite corefinder` run inside `funsuite-raichu`, `funsuite-funbgcex` and `funsuite-corefinder` respectively (or, for Step 2 in the root environment, with `--skip-raichu` / `--engine maspr`). Two more specs are helper environments without the funsuite package, reached through an environment variable: `meme.yaml` (`FUNSUITE_MEME_DIR`) and `maspr.yaml` (`FUNSUITE_MASPR_ENV`; the upstream MASPR pins `numpy==1.24.3`, `pandas==1.4.2` and `scikit-learn==1.0.2`, which the package cannot share). The in-process web runner executes in the root environment and therefore reports RAIChU, FunBGCeX and CoreFinder as not ready there.
+Every file in `workflow/envs/` is a self-contained environment spec. Each one that is not a helper env installs the FunSuite package from the repository root through its pip section (`-e ../..`, plus the extra the rule needs, e.g. `-e ../..[corefinder]` for CoreFinder), so `funsuite <tool>` resolves inside the env and the adapters in `workflow/scripts/adapters/` keep shelling out to it. The relative path works for both ways `funsuite setup` builds them: `conda env create -f workflow/envs/<tool>.yaml` runs pip from the env file's directory, and Snakemake copies the file into `<workdir>/.snakemake/conda/` before creating the env. Run Snakemake from the repository root with the default conda prefix; a `--conda-prefix` outside the repository breaks that relative path. Five envs carry a `<name>.post-deploy.sh` script, run inside the env right after it is created: `raichu.yaml` and `funbgcex.yaml` install `raichu==1.0.2` and `funbgcex==1.0.1` pinned and hash-checked (`--require-hashes`) because their biopython pins cannot be resolved together with the package's, and `cassis.yaml`, `icsbgc.yaml` and `smips.yaml` install the CPAN-only Perl modules, version-pinned. Three specs are helper environments without the funsuite package, reached through an environment variable that `funsuite setup` stores: `meme.yaml` (`FUNSUITE_MEME_DIR`), `maspr.yaml` (`FUNSUITE_MASPR_ENV`; the upstream MASPR pins `numpy==1.24.3`, `pandas==1.4.2` and `scikit-learn==1.0.2`, which the package cannot share) and `starfish_toolkit.yaml` (`FUNSUITE_STARFISH_ENV`).
+
+`funsuite setup` creates two sets from these specs (see "What `funsuite setup` does"): the named environments of the CLI and web paths (phase 1: `funsuite-cassis`, `funsuite-icsbgc`, `funsuite-smips`, `funsuite-corefinder`, `funsuite-funbgcex`, `funsuite-raichu`, `funsuite-admet-ai` and the three helpers) and Snakemake's copy of every rule environment under `.snakemake/conda/` (phase 3). RAIChU, FunBGCeX, CoreFinder and ADMET-AI exist nowhere else (the root `environment.yml` deliberately excludes them), so `funsuite structure` with the RAIChU engine, `funsuite funbgcex`, `funsuite corefinder` and `funsuite bioactivity` run inside `funsuite-raichu`, `funsuite-funbgcex`, `funsuite-corefinder` and `funsuite-admet-ai` respectively (or, for Step 2 in the root environment, with `--skip-raichu` / `--engine maspr`), and `funsuite cassis`, `funsuite icsbgc` and `funsuite smips` inside their perl environments. The in-process web runner executes in the root environment and therefore reports those tools as not ready there.
 
 ```bash
-# antiSMASH environment (base package only)
-mamba env create -f workflow/envs/antismash.yaml
-conda activate funsuite-antismash
-funsuite --help
-download-antismash-databases
+conda activate funsuite-raichu && funsuite structure results/<sample>/consolidated/fungi_bgc_consolidated.json
+conda run -n funsuite-icsbgc funsuite icsbgc data/genomes/<sample> --cpus 8   # FUNSUITE_MEME_DIR is stored in the env
+```
 
-# RAIChU environment for Step 2 (extras `ml,structure`); Snakemake runs the post-deploy
-# script itself, after a manual create run it once to add raichu==1.0.2 (pinned, hashed)
-mamba env create -f workflow/envs/raichu.yaml
-conda run -n funsuite-raichu sh workflow/envs/raichu.post-deploy.sh
+What phase 1 runs for one environment, should an environment ever need to be rebuilt by hand (`funsuite setup` does exactly this and then stores the helper variables):
 
-# CoreFinder environment (PyTorch, Transformers; extra `corefinder`)
-mamba env create -f workflow/envs/corefinder.yaml
-
-# f-BGM environment (PyTorch, ESM-2, Augustus, bokeh; extras `ml,web`)
-mamba env create -f workflow/envs/fbgm.yaml
-
-# BGC-MAC / BGC-MAP environment for Step 3 (extra `ml`)
-mamba env create -f workflow/envs/bgc_mac_map.yaml
-
-# Pfam-window classifier environment (scikit-learn, joblib, PyHMMER)
-mamba env create -f workflow/envs/toucan.yaml
-
-# FunBGCeX environment (DIAMOND, HMMER, biopython>=1.85, pandas<3, TensorFlow 2.21.0); Snakemake
-# runs the post-deploy script itself, after a manual create run it once to add funbgcex==1.0.1
-# (pinned, hashed, requirements resolved against the env, then `pip check`)
-mamba env create -f workflow/envs/funbgcex.yaml
-conda run -n funsuite-funbgcex sh workflow/envs/funbgcex.post-deploy.sh
-
-# CASSIS rule environment: perl + the cassis.pl modules (the four CPAN-only ones are
-# installed by the post-deploy script at creation time).
-mamba env create -f workflow/envs/cassis.yaml
-conda run -n funsuite-cassis sh workflow/envs/cassis.post-deploy.sh
-
-# SMIPS rule environment: perl < 5.24 (smips.pl uses `keys $hashref`, removed in perl 5.24) + the
-# smips.pl modules + Nextflow 26.04.3 on openjdk 17 (which run InterProScan 6); Text::Autoformat comes from
-# the post-deploy script at creation time. InterProScan 6 itself (pipeline, data, images) is installed by
-# `funsuite setup`, which needs a container engine (Docker, Podman, Apptainer or SingularityCE).
-mamba env create -f workflow/envs/smips.yaml
-conda run -n funsuite-smips sh workflow/envs/smips.post-deploy.sh
-
-# MEME Suite 4.12.0 for cassis.pl (linux-64 only). MEME >= 5 writes fimo.tsv, which cassis.pl
-# cannot read, and bioconda builds 4.12.0 on Python 3.6, hence a helper env of its own; point
-# FUNSUITE_MEME_DIR at its bin/ so the pre-flight and the wrapper find meme/fimo.
-mamba env create -f workflow/envs/meme.yaml
-export FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
-# MASPR (T37): the upstream maspr_server.py runtime, pin for pin from its requirements.txt (python 3.10,
-# torch 2.2.0, numpy 1.24.3, ...), hence a helper env of its own; point FUNSUITE_MASPR_ENV at it so the
-# pre-flight and `funsuite structure --engine maspr` / `funsuite maspr` launch the server from there.
-mamba env create -f workflow/envs/maspr.yaml
-export FUNSUITE_MASPR_ENV="$(conda env list | awk '$1=="funsuite-maspr"{print $NF}')"
-
-# ICS BGC environment (PyHMMER, BioPython)
-mamba env create -f workflow/envs/icsbgc.yaml
-
-# starfish_mining rule environment (funsuite only). The starfish toolkit is a separate linux-64 env:
-#   conda create -n starfish -c egluckthaler -c conda-forge -c bioconda python=3.8 starfish=1.1.0
-mamba env create -f workflow/envs/starfish.yaml
-
-# MIBiG DIAMOND search and BiG-SCAPE 2 environments
-mamba env create -f workflow/envs/mibig_blast.yaml
-mamba env create -f workflow/envs/bigscape.yaml
+```bash
+mamba env create -f workflow/envs/cassis.yaml                 # name: funsuite-cassis
+conda activate funsuite-cassis && sh workflow/envs/cassis.post-deploy.sh
+conda env config vars set -n funsuite-cassis FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
 ```
 
 ## CLI Usage
@@ -938,7 +912,7 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 - **Outputs** (`results/<sample>/cassis/`): `annotation.tsv`, `genome.fasta`, `PROMOTERS/all_promoter_positions.csv` + `all_promoter_sequences.fasta` (written by `cassis.pl`, shared by all anchors), one `<anchor>/` directory per anchor with `cassis.log` (the driver's stdout/stderr) and the upstream `meme/`, `fimo/` and `CLUSTER/<anchor>_all_predictions.csv` trees, and `<sample>_cassis_runs.json` (tool, citation, clone commit, perl/MEME versions, parameters, and per anchor the exact command, exit code, log and predictions file). A non-zero exit of `cassis.pl` aborts the run with the log tail; an exit 0 without predictions (no motif, contig with fewer than 3 promoters) is recorded as such. A directory is reused only when the manifest records a successful run for every requested anchor with identical options; stale `results/<sample>/cassis/` directories of the removed engine (`<sample>_cassis_summary.tsv/.json`, `<sample>_cassis_cluster_<NNN>.gbk`) have no manifest and are never reused.
 - **Parsed by consolidation (T33)** (`consolidation/parsers/cassis.py`, every column pinned to `cassis.pl` clone `aacb854`): for each anchor the parser reads `<anchor>/CLUSTER/<anchor>_all_predictions.csv` (`# motif, motif score, first promoter, last promoter, first gene, last gene, length`: one row per motif that passed the frequency filter; the score is the MEME E-value; the promoter numbers index `PROMOTERS/all_promoter_positions.csv`; a promoter ID reads `A+B` when two divergent genes share it; the length counts promoters) and takes the cluster `cassis.pl` reported from the `CLUSTER/<first>_to_<last>/` directory the driver materialises for its most abundant borders (holding `<motif>/`, or `upstream_border_<motif>/` + `downstream_border_<motif>/`, each with that motif's `bs_per_promoter_fimo.csv`, whose header is sniffed as FIMO or SiTaR). Gene coordinates come from the `annotation.tsv` the wrapper wrote, so the evidence spans the start of `<first>` to the end of `<last>` (1-based inclusive); `core_genes` is the anchor, `all_genes` the genes of the promoter range, `method` is `upstream:cassis@<clone commit>` from the run manifest, `score` is `null` (an E-value is not a confidence) and `metadata` keeps the border motifs and E-values, promoter numbers, the binding sites per promoter inside the cluster and the full prediction table. The consolidated cluster's `cassis_boundaries` is that span. A header-only table (no motif passed the filter) yields no record; a table with rows but no result directory, a promoter table from another run or a missing annotation abort consolidation with a message instead of guessing. Verified on a real run (`tests/fixtures/cassis`: *A. fumigatus* Af293 chromosome 6, anchor `AFUA_6G09660`, 79 predictions → `AFUA_6G09630`–`AFUA_6G09785`, 17 genes, the exact table `cassis.pl` printed). `cassis` stays out of the default `tools.step1` list and locked in the web launcher because anchors are required: run `funsuite cassis <genome dir> --anchor <id>` and then `funsuite consolidate results/<sample> --assembly <genome dir>`.
 - **Environments** (created during installation, never at run time): `workflow/envs/cassis.yaml` (`funsuite-cassis`: funsuite + perl ≥ 5.30 with the conda-packaged modules `cassis.pl` imports; `cassis.post-deploy.sh` installs the four CPAN-only ones, `List::AllUtils`, `Roman`, `Sys::CpuAffinity`, `Text::Autoformat`, version-pinned) and `workflow/envs/meme.yaml` (`funsuite-meme`: MEME Suite **4.12.0**, the version the upstream web server ran). MEME is a separate env because `cassis.pl` reads FIMO's `fimo.txt`, which only MEME < 5 writes, and bioconda builds those versions on Python 3.6 / Perl 5.26 (linux-64 only); point `FUNSUITE_MEME_DIR`, `--meme-bin-dir` or `cassis.meme_bin_dir` at its `bin/`. In Snakemake the `cassis_mining` rule uses `cassis.yaml` (or the `cassis2` container, see "Containers for the linux-only tools") and reads `meme_bin_dir` from the config.
-- **Pre-flight** (`funsuite setup --check-only`, every command, the Snakemake `onstart` block): `cassis` is ready only with `perl` loading all eleven modules, the clone holding `cassis.pl` and `cassis_meme.pl`, and `meme` + `fimo` resolvable; anything missing aborts with the env file that provides it. `funsuite setup` runs in the root env, which holds neither the modules nor MEME: for `cassis` and `icsbgc` it clones the upstream repositories (already at the `icsbgc` step) and reports the modules as coming from `workflow/envs/cassis.yaml` / `icsbgc.yaml` and `meme`/`fimo` from `workflow/envs/meme.yaml` instead of aborting; `conda run -n funsuite-cassis funsuite setup --check-only` (or `funsuite-icsbgc`), with `FUNSUITE_MEME_DIR` set, completes the verification. A missing clone still aborts setup. `smips` is ready only with a `perl` that loads the six modules `smips.pl` imports **and compiles the script** (`perl -c`: `smips.pl` uses `keys $hashref`, which perl 5.24 removed, so only perl 5.14–5.22 qualifies, hence `workflow/envs/smips.yaml`), the clone holding `smips.pl`, and InterProScan 6 (T80): the install at release 6.0.2.2, the InterPro 110.0 data directories and member-tool images of the requested databases (everything the pipeline would otherwise download), and Nextflow >= 25.10.4 on a Java its launcher accepts; `--interproscan-tsv` (or `smips.interproscan_tsv`, also at the Snakemake `onstart`) drops the whole InterProScan requirement.
+- **Pre-flight** (`funsuite setup --check-only`, every command, the Snakemake `onstart` block): `cassis` is ready only with `perl` loading all eleven modules, the clone holding `cassis.pl` and `cassis_meme.pl`, and `meme` + `fimo` resolvable; anything missing aborts with the env file that provides it. `funsuite setup` runs in the root env, which holds neither the modules nor MEME: it creates `funsuite-cassis`, `funsuite-icsbgc` (both with their post-deploy script) and `funsuite-meme`, stores `FUNSUITE_MEME_DIR` in them, installs the CASSIS clone in the `cassis` step (which `icsbgc` requires) and checks both tools inside their own env. `funsuite-meme` is linux-64 only: on macOS the tools stay not ready unless `FUNSUITE_MEME_DIR` already names a MEME 4.12.0 build. `smips` is ready only with a `perl` that loads the six modules `smips.pl` imports **and compiles the script** (`perl -c`: `smips.pl` uses `keys $hashref`, which perl 5.24 removed, so only perl 5.14–5.22 qualifies, hence `workflow/envs/smips.yaml`), the clone holding `smips.pl`, and InterProScan 6 (T80): the install at release 6.0.2.2, the InterPro 110.0 data directories and member-tool images of the requested databases (everything the pipeline would otherwise download), and Nextflow >= 25.10.4 on a Java its launcher accepts; `--interproscan-tsv` (or `smips.interproscan_tsv`, also at the Snakemake `onstart`) drops the whole InterProScan requirement.
 
 #### SMIPS: the upstream `smips.pl` on InterProScan 6 output (T35, T80)
 
@@ -994,9 +968,8 @@ hmmsearch --noali --notextw -E 0.001 --max --cpu {threads} --tblout geneFinder/{
 - **Installation.** `egluckthaler::starfish` 1.1.0 is published for linux-64 only (python 3.8) and pins `metaeuk=6.a5d39d9`, `hmmer=3.3.2` and `bedtools=2.30.0`. It is never added to a FunSuite env (bioconda's `starfish` is an unrelated tool). It lives in its own helper env, `workflow/envs/starfish_toolkit.yaml` (conda env `funsuite-starfish-toolkit`, the package alone), and `FUNSUITE_STARFISH_ENV` names that env's prefix or its `bin/` (T79). `FUNSUITE_STARFISH_DIR` keeps naming the directory of the profile HMMs.
 
   ```bash
-  conda env create -f workflow/envs/starfish_toolkit.yaml          # linux-64 only
-  export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
-  funsuite setup --check-only                                     # starfish: ready
+  funsuite setup --tools starfish     # creates funsuite-starfish-toolkit (linux-64 only), stores FUNSUITE_STARFISH_ENV
+  funsuite setup --check-only --tools starfish                    # starfish: ready
   funsuite starfish data/genomes/GCF_000002655.1 --output-dir results --threads 8
   jq '.toolkit, .scope, .element_finder, .candidate_captains' results/GCF_000002655.1/starfish/funsuite_starfish_run.json
   # the Snakemake rule (add "starfish" to tools.step1 so the onstart gate checks it too)

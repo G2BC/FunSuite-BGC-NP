@@ -176,11 +176,11 @@ Standardized 16-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `
 
 ## 4. Command-Line Execution Reference
 
-**Environment.** Create the ADMET-AI environment once during installation and run Step 4 inside it:
+**Environment.** `funsuite setup` creates the ADMET-AI environment (`funsuite-admet-ai`, from `workflow/envs/admet_ai.yaml`) during installation and checks `admet_ai` inside it; run Step 4 inside it:
 
 ```bash
-mamba env create -f workflow/envs/admet_ai.yaml          # installation: admet-ai==2.0.1 (weights in the wheel), funsuite[structure]
-conda run -n funsuite-admet-ai funsuite setup --check-only   # verification only: admet_ai and bioactivity must be "ready"
+funsuite setup --tools bioactivity                            # installation: creates funsuite-admet-ai (admet-ai==2.0.1, weights in the wheel)
+conda run -n funsuite-admet-ai funsuite setup --check-only --tools admet_ai   # verification only
 conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI (flags verified 2026-09-23)
 ```
 

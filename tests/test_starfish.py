@@ -27,10 +27,11 @@ import pytest
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.reporting import PipelineReporter
+from funsuite_bgc_np.setup_envs import TOOL_ENVS
 from funsuite_bgc_np.setup_tools import (
-    HELPER_ENV_TOOLS,
-    _only_helper_env_parts_missing,
+    SETUP_STEP_BY_TOOL,
     check_tool_health,
+    verify_tool,
 )
 from funsuite_bgc_np.starfish import (
     REQUIRED_STARFISH_ASSETS,
@@ -919,19 +920,23 @@ def test_health_is_ready_from_the_toolkit_env_alone(
     prepare_starfish()  # the CLI/web pre-flight agrees
 
 
-def test_setup_defers_the_toolkit_binaries_to_the_helper_env() -> None:
-    assert HELPER_ENV_TOOLS["starfish"] == (
+def test_setup_creates_the_toolkit_helper_env_and_verifies_starfish_here() -> None:
+    toolkit = TOOL_ENVS["starfish_toolkit"]
+    assert (toolkit.file, toolkit.name, toolkit.variable) == (
         "workflow/envs/starfish_toolkit.yaml",
         "funsuite-starfish-toolkit",
         "FUNSUITE_STARFISH_ENV",
     )
-    with patch("funsuite_bgc_np.starfish.shutil.which", return_value=None):
-        health = check_tool_health("starfish")
-    assert health["ready"] is False
-    assert _only_helper_env_parts_missing("starfish", health)
-    # Only the toolkit's binaries are deferred: a missing asset still aborts `funsuite setup`.
-    health["assets"]["models_and_databases"] = False
-    assert not _only_helper_env_parts_missing("starfish", health)
+    assert toolkit.carries_funsuite is False and toolkit.variable_names_bin is False
+    step = SETUP_STEP_BY_TOOL["starfish"]
+    assert step.helpers == ("starfish_toolkit",) and step.env is None
+    # The wrapper runs in the root env: `funsuite setup` checks it there, with the variable it set.
+    with patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"ready": True}) as here:
+        assert verify_tool(step) == {"ready": True}
+    here.assert_called_once_with("starfish")
+    # A toolkit env that could not be created (linux-64 only) is the reason, not a probe.
+    health = verify_tool(step, {"starfish_toolkit": "conda env 'funsuite-starfish-toolkit' could not be created"})
+    assert health["ready"] is False and "could not be created" in health["errors"][0]
 
 
 def test_toolkit_env_file_holds_exactly_the_published_package() -> None:

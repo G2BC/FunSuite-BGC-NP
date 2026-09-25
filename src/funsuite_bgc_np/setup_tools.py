@@ -3,17 +3,25 @@
 Rule:
 All downloads and configurations must occur during installation and NOT during initialization.
 At initialization/runtime, tools are only verified; no network downloads occur.
+
+``funsuite setup`` (:func:`setup_all_tools`) is the installation. It follows the dependency graph
+in :data:`SETUP_STEPS` and runs four phases: the named conda environments the tools run in
+(``setup_envs.TOOL_ENVS``), the tool assets in dependency order (``bootstrap_tool``), Snakemake's
+copy of every rule environment, and a verification of every tool in the environment it runs in.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
+import sys
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .cassis import (
-    MEME_BINARIES,
     MEME_SUPPORTED_VERSION,
     SMIPS_PERL_MAX_VERSION,
     SMIPS_PERL_MODULES,
@@ -21,7 +29,6 @@ from .cassis import (
     bootstrap_interproscan,
     check_cassis_perl_modules,
     check_interproscan,
-    detect_container_engine,
     find_meme_binaries,
     smips_pl_compile_error,
     upstream_cassis_meme_script,
@@ -52,12 +59,18 @@ from .mining import (
     setup_antismash,
 )
 from .reporting import PipelineReporter
+from .setup_envs import (
+    TOOL_ENVS,
+    check_tool_health_in_env,
+    conda_env_prefixes,
+    ensure_tool_env,
+    find_env_prefix,
+    prebuild_snakemake_env,
+    running_in,
+    store_env_variables,
+)
 from .starfish import (
     REQUIRED_STARFISH_ASSETS,
-    REQUIRED_STARFISH_BINARIES,
-    STARFISH_ENV_VAR,
-    STARFISH_TOOLKIT_ENV_FILE,
-    STARFISH_TOOLKIT_ENV_NAME,
     bootstrap_starfish,
     check_starfish_assets,
     find_starfish_binaries,
@@ -98,98 +111,85 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     ),
 }
 
-#: Root environment spec (repository root). Every tool not listed in
-#: ``DEDICATED_ENV_TOOLS`` gets its Python packages from it when the env is created.
+#: Root environment spec (repository root): ``funsuite setup`` runs in it, and every tool
+#: without its own ``SetupStep.env`` gets its Python packages from it.
 ROOT_ENV_FILE = "environment.yml"
 ROOT_ENV_NAME = "funsuite-bgc-np"
 
-#: Tools whose Python packages never enter the root environment: their pins are mutually
-#: exclusive with antiSMASH's ``biopython==1.81`` (raichu 1.0.2 pins ``==1.76``; funbgcex
-#: 1.0.1 pins ``>=1.85`` and needs tensorflow) or they carry their own heavy stack
-#: (CoreFinder: transformers; ADMET-AI: torch>=2.8, chemprop, lightning, PyPI rdkit).
-#: ``funsuite setup`` downloads their assets from any environment but never pip-installs a
-#: package: the packages come from the listed env file when that environment is created
-#: (``*.post-deploy.sh`` pins and hash-checks the conflicting ones) and are verified with
-#: ``funsuite setup --check-only`` inside it.
-DEDICATED_ENV_TOOLS: dict[str, tuple[str, str]] = {
-    "admet_ai": ("workflow/envs/admet_ai.yaml", "funsuite-admet-ai"),
-    "corefinder": ("workflow/envs/corefinder.yaml", "funsuite-corefinder"),
-    "funbgcex": ("workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
-    "raichu": ("workflow/envs/raichu.yaml", "funsuite-raichu"),
-}
 
-#: Helper environments (T32 MEME, T37 MASPR, T79 starfish): a tool's runtime that lives in a
-#: conda env *without* the funsuite package, reached through an environment variable that
-#: names it. ``funsuite setup`` configures the tool's assets from any environment and defers
-#: the runtime check to that env, exactly as for ``DEDICATED_ENV_TOOLS``.
-HELPER_ENV_TOOLS: dict[str, tuple[str, str, str]] = {
-    "maspr": ("workflow/envs/maspr.yaml", "funsuite-maspr", "FUNSUITE_MASPR_ENV"),
-    "starfish": (STARFISH_TOOLKIT_ENV_FILE, STARFISH_TOOLKIT_ENV_NAME, STARFISH_ENV_VAR),
-}
+# ---------------------------------------------------------------------------
+# Installation plan: what `funsuite setup` installs, in which order, and where each tool runs
+# ---------------------------------------------------------------------------
 
-#: Health keys a helper environment provides that are not Python packages: the binaries of
-#: the starfish toolkit. MASPR's helper env provides packages only (``PACKAGE_BINARIES``).
-HELPER_ENV_BINARIES: dict[str, frozenset[str]] = {
-    "starfish": frozenset(REQUIRED_STARFISH_BINARIES),
-}
 
-#: Rule environments (T34, T36) that carry the funsuite package plus a non-Python runtime: that
-#: runtime in words and the ``check_tool_health`` keys that environment provides (``smips``:
-#: perl < 5.24 with the ``smips.pl`` modules, and the Nextflow + Java 17 that run InterProScan 6;
-#: ``cassis`` and ``icsbgc``: perl with the ``cassis.pl`` modules, four of them from CPAN in the
-#: env's post-deploy script). ``funsuite setup`` defers those keys to
-#: ``conda run -n <env> funsuite setup --check-only``, exactly as for ``DEDICATED_ENV_TOOLS``;
-#: any other missing key still aborts.
-RULE_ENV_TOOLS: dict[str, tuple[str, str, str, frozenset[str]]] = {
-    "cassis": (
-        "workflow/envs/cassis.yaml",
-        "funsuite-cassis",
-        "perl and the cassis.pl modules",
-        frozenset({"perl", "perl_modules"}),
+@dataclass(frozen=True)
+class SetupStep:
+    """One tool of ``funsuite setup``.
+
+    ``requires``: tools whose installation must succeed first, because this tool's installation
+    or runtime reads what they install; a failure there blocks this tool. ``after``: tools
+    installed first when both are selected, because this one reuses a download of theirs instead
+    of fetching its own; not a requirement. ``env``: the ``setup_envs.TOOL_ENVS`` environment
+    the tool runs, and is verified, in (``None``: the root environment). ``helpers``: helper
+    environments its runtime reaches through a variable. ``rule_envs``: the ``workflow/envs/``
+    specs of the Snakemake rules that run it.
+    """
+
+    tool: str
+    requires: tuple[str, ...] = ()
+    after: tuple[str, ...] = ()
+    env: str | None = None
+    helpers: tuple[str, ...] = ()
+    rule_envs: tuple[str, ...] = ()
+
+
+#: Every tool ``funsuite setup`` installs. Where ``requires`` / ``after`` leave the order free,
+#: this order is the installation order (:func:`setup_plan`).
+SETUP_STEPS: tuple[SetupStep, ...] = (
+    # download-antismash-databases fetches the pressed Pfam-A.hmm and the KnownClusterBlast
+    # MIBiG data that the next tools read.
+    SetupStep("antismash", rule_envs=("antismash.yaml",)),
+    SetupStep("mibig_blast", requires=("antismash",), rule_envs=("mibig_blast.yaml",)),
+    SetupStep("bigscape", requires=("antismash",), rule_envs=("bigscape.yaml",)),
+    # The funsuite-pfamwin Pfam subset is cut from antiSMASH's Pfam-A.hmm; without it
+    # bootstrap_toucan downloads Pfam's current release instead.
+    SetupStep("toucan", after=("antismash",), rule_envs=("toucan.yaml",)),
+    SetupStep("fbgm", rule_envs=("fbgm.yaml",)),
+    SetupStep("funbgcex", env="funbgcex", rule_envs=("funbgcex.yaml",)),
+    SetupStep("corefinder", env="corefinder", rule_envs=("corefinder.yaml",)),
+    SetupStep("cassis", env="cassis", helpers=("meme",), rule_envs=("cassis.yaml",)),
+    # cassis.pl delimits every PF05141 anchor (T36), so the CASSIS clone and MEME are icsbgc
+    # inputs. PF05141.hmm is cut from antiSMASH's Pfam-A.hmm, else fetched from InterPro.
+    SetupStep(
+        "icsbgc",
+        requires=("cassis",),
+        after=("antismash",),
+        env="icsbgc",
+        helpers=("meme",),
+        rule_envs=("icsbgc.yaml",),
     ),
-    "icsbgc": (
-        "workflow/envs/icsbgc.yaml",
-        "funsuite-icsbgc",
-        "perl and the cassis.pl modules",
-        frozenset({"perl", "perl_modules"}),
-    ),
-    "smips": (
-        "workflow/envs/smips.yaml",
-        "funsuite-smips",
-        "perl and Nextflow",
-        frozenset({"perl", "perl_modules", "smips_pl_compiles", "nextflow"}),
-    ),
-}
-
-#: The MEME Suite 4.12.0 that ``cassis.pl`` calls (T32): a helper environment without the
-#: funsuite package that no rule environment contains, reached through ``FUNSUITE_MEME_DIR``.
-#: ``funsuite setup`` defers the ``meme`` / ``fimo`` keys of the tools that run ``cassis.pl``.
-MEME_HELPER_ENV: tuple[str, str, str] = (
-    "workflow/envs/meme.yaml",
-    "funsuite-meme",
-    "FUNSUITE_MEME_DIR",
+    SetupStep("smips", env="smips", rule_envs=("smips.yaml",)),
+    SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
+    # Step 2 runs in the raichu rule env (BGC-MAP scores its SMILES), Step 3 in bgc_mac_map.yaml.
+    SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
+    SetupStep("raichu", env="raichu", rule_envs=("raichu.yaml",)),
+    SetupStep("bgc_mac_map", rule_envs=("raichu.yaml", "bgc_mac_map.yaml")),
+    # MASPR reads the ESM-2 650M files that bgc_mac_map puts in the torch hub cache.
+    SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
+    SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
+    SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
+    SetupStep("admet_ai", env="admet_ai", rule_envs=("admet_ai.yaml",)),
 )
-MEME_HELPER_ENV_TOOLS = frozenset({"cassis", "icsbgc"})
-MEME_HEALTH_KEYS = frozenset(MEME_BINARIES)
-
-#: ``smips`` keys only an InterProScan install provides. InterProScan 6 runs its member tools in
-#: containers: on a host without a usable container engine ``funsuite setup`` installs nothing
-#: and reports them instead of aborting (T80).
-INTERPROSCAN_HEALTH_KEYS = frozenset(
-    {"interproscan_pipeline", "interproscan_data", "interproscan_containers"}
-)
-
-#: Console scripts that a pip package installs: when that package is absent the binary is
-#: absent too, and ``setup_all_tools`` defers both to the tool's dedicated environment
-#: instead of reporting a separately missing binary. ``maspr_env_python`` is the helper
-#: environment's interpreter, absent exactly when its packages are.
-PACKAGE_BINARIES: dict[str, str] = {"admet_predict": "admet-ai", "maspr_env_python": "uvicorn"}
+SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
 
 def package_env_hint(tool: str) -> str:
     """Environment spec that provides a tool's Python packages (at creation time only)."""
-    env_file, env_name = DEDICATED_ENV_TOOLS.get(tool, (ROOT_ENV_FILE, ROOT_ENV_NAME))
-    return f"{env_file} (conda env '{env_name}')"
+    step = SETUP_STEP_BY_TOOL.get(tool)
+    if step is not None and step.env is not None:
+        spec = TOOL_ENVS[step.env]
+        return f"{spec.file} (conda env '{spec.name}')"
+    return f"{ROOT_ENV_FILE} (conda env '{ROOT_ENV_NAME}')"
 
 
 #: Every name ``check_tool_health`` / ``preflight_check_tools`` accept. Pipeline steps
@@ -299,8 +299,8 @@ def _check_packages(status: dict[str, Any], modules: dict[str, str]) -> None:
             status["ready"] = False
             status["errors"].append(
                 f"Missing Python package: {pkg}. It is installed when the environment is "
-                f"created from {package_env_hint(status['name'])}; create that environment "
-                "and rerun inside it (nothing is pip-installed by 'funsuite setup' or at run time)."
+                f"created from {package_env_hint(status['name'])}, which 'funsuite setup' does; "
+                "run the tool inside that environment (nothing is pip-installed at run time)."
             )
 
 
@@ -358,9 +358,9 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
     if perl is None:
         status["ready"] = False
         status["errors"].append(
-            "Required binary 'perl' not found on PATH: create workflow/envs/cassis.yaml "
+            "Required binary 'perl' not found on PATH: it comes from workflow/envs/cassis.yaml "
             "(conda env 'funsuite-cassis') or workflow/envs/icsbgc.yaml (conda env "
-            "'funsuite-icsbgc') during installation and rerun inside it."
+            "'funsuite-icsbgc'), which 'funsuite setup' creates; run the tool inside them."
         )
     else:
         missing_modules = check_cassis_perl_modules(perl)
@@ -371,8 +371,8 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
                 "Perl modules required by cassis.pl are missing: "
                 f"{', '.join(missing_modules)}. They are installed when "
                 "workflow/envs/cassis.yaml or workflow/envs/icsbgc.yaml is created (plus "
-                "cassis.post-deploy.sh / icsbgc.post-deploy.sh for the CPAN-only ones); "
-                "nothing is installed at run time."
+                "cassis.post-deploy.sh / icsbgc.post-deploy.sh for the CPAN-only ones), which "
+                "'funsuite setup' does; nothing is installed at run time."
             )
 
     # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
@@ -382,9 +382,10 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
             status["ready"] = False
             status["errors"].append(
                 f"Required binary '{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}) not found "
-                "on PATH or in FUNSUITE_MEME_DIR: create workflow/envs/meme.yaml (conda env "
-                "'funsuite-meme') during installation and point FUNSUITE_MEME_DIR at its "
-                "bin/ directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
+                "on PATH or in FUNSUITE_MEME_DIR: 'funsuite setup' creates workflow/envs/meme.yaml "
+                "(conda env 'funsuite-meme', linux-64 only) and stores FUNSUITE_MEME_DIR; on "
+                "other hosts point FUNSUITE_MEME_DIR at the bin/ of a MEME 4.12.0 build. "
+                "cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
             )
 
 
@@ -590,9 +591,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         if perl is None:
             status["ready"] = False
             status["errors"].append(
-                "Required binary 'perl' not found on PATH: create workflow/envs/smips.yaml "
-                f"(conda env 'funsuite-smips', perl < {SMIPS_PERL_MAX_VERSION}) during "
-                "installation and rerun inside it."
+                "Required binary 'perl' not found on PATH: it comes from workflow/envs/smips.yaml "
+                f"(conda env 'funsuite-smips', perl < {SMIPS_PERL_MAX_VERSION}), which "
+                "'funsuite setup' creates; run the tool inside it."
             )
         else:
             missing_modules = check_cassis_perl_modules(perl, SMIPS_PERL_MODULES)
@@ -665,10 +666,19 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
         try:
-            from .bigscape import find_pfam_database
+            from .bigscape import find_pfam_database, pfam_is_pressed
 
             pfam_path = find_pfam_database()
             status["assets"]["pfam"] = pfam_path.is_file()
+            # BiG-SCAPE presses an unpressed Pfam-A.hmm at the start of a run (~1.5 GB).
+            status["assets"]["pfam_pressed"] = pfam_is_pressed(pfam_path)
+            if not status["assets"]["pfam_pressed"]:
+                status["ready"] = False
+                status["errors"].append(
+                    f"{pfam_path} is not pressed (no .h3f/.h3i/.h3m/.h3p next to it), so "
+                    "BiG-SCAPE would press it at run time. Run 'funsuite setup' or "
+                    "'funsuite bootstrap-bigscape' during installation."
+                )
         except FileNotFoundError:
             status["assets"]["pfam"] = False
             status["ready"] = False
@@ -816,8 +826,14 @@ def ensure_tool_ready(
     if not health["ready"]:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
-            # Only used during explicit installation/setup commands
-            bootstrap_tool(tool_name, reporter=reporter)
+            # Only used during explicit installation/setup commands; the tools this one
+            # requires are installed first, as `funsuite setup` would.
+            name = tool_name.lower().strip()
+            order = (
+                [step.tool for step in setup_plan([name])] if name in SETUP_STEP_BY_TOOL else [name]
+            )
+            for tool in order:
+                bootstrap_tool(tool, reporter=reporter)
             health_after = check_tool_health(tool_name)
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
@@ -850,21 +866,20 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         bootstrap_funbgcex(reporter=reporter)
         return True
     elif name == "icsbgc":
-        # cassis.pl delimits every anchor (T36): its clone is an icsbgc asset too, and
-        # `cassis` comes after `icsbgc` in setup_all_tools.
+        # PF05141.hmm and the biosynthetic Pfam list. The CASSIS clone that delimits every
+        # anchor (T36) comes from the `cassis` step, which SETUP_STEPS makes a requirement.
         bootstrap_icsbgc(reporter=reporter)
-        bootstrap_cassis(reporter=reporter)
         return True
     elif name == "toucan":
         bootstrap_toucan(reporter=reporter)
         return True
     elif name == "cassis":
-        bootstrap_cassis(reporter=reporter)
+        bootstrap_cassis(reporter=reporter, clones=("cassis",))
         return True
     elif name == "smips":
         # The smips.pl clone, then InterProScan 6 with its data and images (T80; needs a
         # container engine, otherwise nothing is downloaded).
-        bootstrap_cassis(reporter=reporter)
+        bootstrap_cassis(reporter=reporter, clones=("smips",))
         bootstrap_interproscan(reporter=reporter)
         return True
     elif name == "starfish":
@@ -874,7 +889,13 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         bootstrap_bigscape(reporter=reporter)
         return True
     elif name == "mibig_blast":
-        setup_antismash(reporter=reporter)
+        # KnownClusterBlast's proteins.dmnd and clusters.txt are antiSMASH database files: the
+        # `antismash` step (a requirement of this one) downloaded them. Nothing else to fetch.
+        _say(
+            "mibig_blast: the KnownClusterBlast MIBiG data comes from download-antismash-databases "
+            "(antismash step); nothing else to download",
+            reporter,
+        )
         return True
     elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
         from .bgc_mac_map import bootstrap_bgc_annotation
@@ -934,17 +955,20 @@ def _report_classyfire_reachability(reporter: PipelineReporter | None = None) ->
             print(f"  ➜ {msg}")
 
 
+def _say(message: str, reporter: PipelineReporter | None = None) -> None:
+    if reporter:
+        reporter.initialization(message)
+    else:
+        print(f"  ➜ {message}")
+
+
 def _report_no_assets(name: str, reporter: PipelineReporter | None = None) -> None:
     """Installation step for tools made of Python packages only: nothing to download.
 
     Nothing is pip-installed here (T05): the packages come from the environment spec when
     the environment is created, and ``check_tool_health`` reports any that are missing.
     """
-    msg = f"{name}: no assets to download; Python packages come from {package_env_hint(name)}"
-    if reporter:
-        reporter.initialization(msg)
-    else:
-        print(f"  ➜ {msg}")
+    _say(f"{name}: no assets to download; Python packages come from {package_env_hint(name)}", reporter)
 
 
 def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
@@ -959,14 +983,11 @@ def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
     installation rather than at run time; ``check_tool_health("maspr")`` repeats the check.
     """
     records = _load_stachelhaus_reference_for_setup()
-    msg = (
+    _say(
         f"Stachelhaus-NN reference table present: {STACHELHAUS_REFERENCE_TSV} "
-        f"({len(records)} records)"
+        f"({len(records)} records)",
+        reporter,
     )
-    if reporter:
-        reporter.initialization(msg)
-    else:
-        print(f"  ➜ {msg}")
     return STACHELHAUS_REFERENCE_TSV
 
 
@@ -975,218 +996,385 @@ def _load_stachelhaus_reference_for_setup() -> list[dict[str, str]]:
 
     return load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
 
+
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
-    """Verify BiG-SCAPE dependencies, Pfam-A.hmm, and set up MIBiG references."""
-    from .bigscape import verify_bigscape_dependencies
+    """Verify BiG-SCAPE 2 and the Pfam-A.hmm it reads, pressing that file when needed.
 
-    try:
-        verify_bigscape_dependencies()
-        if reporter:
-            reporter.initialization("BiG-SCAPE binary and Pfam database verified.")
-    except RuntimeError as err:
-        if reporter:
-            reporter.warning(f"BiG-SCAPE verification notice: {err}")
-        print(f"  ➜ {err}")
+    The Pfam-A.hmm is antiSMASH's (``download-antismash-databases`` presses it) unless
+    ``FUNSUITE_PFAM_PATH`` names another. An unpressed one is pressed here, because BiG-SCAPE
+    would otherwise press it at the start of a run. Raises when BiG-SCAPE or Pfam is missing.
+    """
+    from .bigscape import (
+        find_pfam_database,
+        pfam_is_pressed,
+        press_pfam,
+        verify_bigscape_dependencies,
+    )
 
-    # Ensure ~/.funsuite/bigscape/mibig directory exists for reference BGCs
-    bs_mibig_dir = Path.home() / ".funsuite" / "bigscape" / "mibig"
-    bs_mibig_dir.mkdir(parents=True, exist_ok=True)
+    verify_bigscape_dependencies()
+    pfam = find_pfam_database()
+    if not pfam_is_pressed(pfam):
+        _say(f"Pressing {pfam} for BiG-SCAPE (hmmpress, once, at installation)", reporter)
+        press_pfam(pfam)
+    _say(f"BiG-SCAPE 2 and its pressed Pfam database verified: {pfam}", reporter)
     return True
 
 
-def _only_packages_missing(health: dict[str, Any]) -> bool:
-    """True when a tool's binaries and assets are present and only Python packages are absent.
+# ---------------------------------------------------------------------------
+# funsuite setup: plan, environments, assets, Snakemake rule environments, verification
+# ---------------------------------------------------------------------------
 
-    A console script of a missing pip package (``PACKAGE_BINARIES``) counts as that package.
+READY = "ready"
+NOT_READY = "not ready"
+FAILED = "installation failed"
+BLOCKED = "blocked"
+
+
+def _expand_setup_name(name: str) -> list[str]:
+    """``--tools`` names besides SETUP_STEPS: the BGC-MAC/BGC-MAP aliases and pipeline steps."""
+    if name in ("bgc_mac", "bgc_map", "bgc_annotation"):
+        return ["bgc_mac_map"]
+    if name == "structure":
+        return required_tools_for_step(2)
+    if name == "classify":
+        return required_tools_for_step(3)
+    if name in ("bioactivity", "predict"):
+        return ["admet_ai"]
+    return [name]
+
+
+def setup_plan(tools: Iterable[str] | None = None) -> list[SetupStep]:
+    """The selected tools and every tool they require, in installation order.
+
+    ``None`` selects every tool of :data:`SETUP_STEPS`. The order satisfies every ``requires``
+    and, among the selected tools, every ``after``; elsewhere it keeps the order of
+    :data:`SETUP_STEPS`. Raises ``ValueError`` for an unknown name.
     """
-    missing_packages = [k for k, v in health.get("packages", {}).items() if not v]
-    missing_other = [
-        k
-        for section in ("binaries", "assets")
-        for k, v in health.get(section, {}).items()
-        if not v and not (section == "binaries" and PACKAGE_BINARIES.get(k) in missing_packages)
+    selected: set[str] = set()
+    if tools is None:
+        selected.update(SETUP_STEP_BY_TOOL)
+    else:
+        unknown: list[str] = []
+        for raw in tools:
+            for name in _expand_setup_name(raw.lower().strip()):
+                if name in SETUP_STEP_BY_TOOL:
+                    selected.add(name)
+                else:
+                    unknown.append(raw)
+        if unknown:
+            raise ValueError(
+                f"Unknown tool name(s) for 'funsuite setup --tools': {', '.join(unknown)}. "
+                f"Known: {', '.join(step.tool for step in SETUP_STEPS)}"
+            )
+        pending = list(selected)
+        while pending:
+            for required in SETUP_STEP_BY_TOOL[pending.pop()].requires:
+                if required not in selected:
+                    selected.add(required)
+                    pending.append(required)
+
+    ordered: list[SetupStep] = []
+    remaining = [step for step in SETUP_STEPS if step.tool in selected]
+    while remaining:
+        placed = {step.tool for step in ordered}
+        nxt = next(
+            (
+                step
+                for step in remaining
+                if all(dep in placed for dep in (*step.requires, *step.after) if dep in selected)
+            ),
+            None,
+        )
+        if nxt is None:
+            raise RuntimeError(
+                "SETUP_STEPS has a dependency cycle among: "
+                + ", ".join(step.tool for step in remaining)
+            )
+        ordered.append(nxt)
+        remaining.remove(nxt)
+    return ordered
+
+
+@dataclass
+class ToolOutcome:
+    """What ``funsuite setup`` achieved for one tool: its state and why it is not ready."""
+
+    tool: str
+    state: str = NOT_READY
+    errors: list[str] = field(default_factory=list)
+    environment: str | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self.state == READY
+
+
+@dataclass
+class SetupReport:
+    """Result of :func:`setup_all_tools`: one outcome per planned tool (installation order), the
+    tool environments that could not be created and the Snakemake rule environments that could
+    not be built (key or spec file -> reason)."""
+
+    outcomes: dict[str, ToolOutcome]
+    env_problems: dict[str, str] = field(default_factory=dict)
+    rule_env_problems: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        return all(o.ready for o in self.outcomes.values()) and not self.rule_env_problems
+
+
+def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """``check_tool_health`` of ``step`` where the tool runs.
+
+    Inside its ``TOOL_ENVS`` environment when it has one (unless this interpreter is that
+    environment), else here. A tool whose environment or helper environment could not be
+    created is not ready, with that reason, without probing further.
+    """
+    problems = [
+        env_problems[key]
+        for key in (step.env, *step.helpers)
+        if key is not None and env_problems and key in env_problems
     ]
-    return bool(missing_packages) and not missing_other
+    if problems:
+        status = _new_status(step.tool)
+        status["ready"] = False
+        status["errors"].extend(problems)
+        return status
+    if step.env is not None and not running_in(TOOL_ENVS[step.env]):
+        return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
+    return check_tool_health(step.tool)
 
 
-def _missing_health_keys(health: dict[str, Any]) -> set[str]:
-    return {
-        key
-        for section in ("binaries", "packages", "assets")
-        for key, present in health.get(section, {}).items()
-        if not present
-    }
-
-
-def _only_helper_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
-    """True when every missing key of a ``HELPER_ENV_TOOLS`` tool is one its helper env provides."""
-    binaries = HELPER_ENV_BINARIES.get(tool)
-    if binaries is None:
-        return _only_packages_missing(health)
-    missing = _missing_health_keys(health)
-    return bool(missing) and missing <= binaries
-
-
-def _only_rule_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
-    """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides,
-    one the MEME helper env provides (``MEME_HELPER_ENV_TOOLS``) or, on a host without a
-    container engine for InterProScan, one only InterProScan provides."""
-    allowed = set(RULE_ENV_TOOLS[tool][3])
-    if tool in MEME_HELPER_ENV_TOOLS:
-        allowed |= MEME_HEALTH_KEYS
-    missing = _missing_health_keys(health)
-    if missing & INTERPROSCAN_HEALTH_KEYS and detect_container_engine() is None:
-        allowed |= INTERPROSCAN_HEALTH_KEYS
-    return bool(missing) and missing <= allowed
-
-
-def _print_health(tool: str, health: dict[str, Any]) -> None:
-    if health["ready"]:
-        print(f"  ✓ {tool}: ready")
+def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
+    where = f" (checked in conda env '{health['environment']}')" if health.get("environment") else ""
+    if health.get("ready"):
+        print(f"  ✓ {step.tool}: ready{where}")
         return
-    print(f"  ✗ {tool}: NOT ready")
-    for err in health["errors"]:
+    print(f"  ✗ {step.tool}: NOT ready{where}")
+    for err in health.get("errors", []):
         print(f"    - {err}")
-    if tool in DEDICATED_ENV_TOOLS:
-        env_file, env_name = DEDICATED_ENV_TOOLS[tool]
+    if step.env is not None:
+        spec = TOOL_ENVS[step.env]
         print(
-            f"    (its Python packages live only in {env_file}; run this check inside "
-            f"conda env '{env_name}')"
+            f"    ({step.tool} runs in conda env '{spec.name}', which 'funsuite setup' creates "
+            f"from {spec.file})"
         )
-    elif tool in HELPER_ENV_TOOLS:
-        env_file, env_name, env_var = HELPER_ENV_TOOLS[tool]
+
+
+def _phase(label: str, title: str) -> None:
+    print(f"\n--- Phase {label}: {title}")
+
+
+def _store_helper_variables(variables: Mapping[str, str], reporter: PipelineReporter | None) -> None:
+    """Record the helper variables in this environment and in every existing tool environment
+    that carries the funsuite package, so each activation sets them (no manual ``export``)."""
+    prefixes = conda_env_prefixes()
+    targets: list[Path] = []
+    here = Path(sys.prefix)
+    if (here / "conda-meta").is_dir():
+        targets.append(here)
+    for spec in TOOL_ENVS.values():
+        prefix = find_env_prefix(spec, prefixes) if spec.carries_funsuite else None
+        if prefix is not None and prefix.resolve() != here.resolve():
+            targets.append(prefix)
+    names = ", ".join(sorted(variables))
+    for prefix in targets:
+        try:
+            store_env_variables(prefix, variables, reporter)
+        except RuntimeError as exc:
+            print(f"  ! could not store {names} in {prefix}: {exc}")
+            print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
+            continue
+        print(f"  ✓ {names} stored in {prefix}")
+    if not targets:
+        print(f"  ! this interpreter is not a conda environment: export {names} yourself:")
+        print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
+
+
+def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | None) -> dict[str, str]:
+    """Phase 1: create the named environments the planned tools run in, helpers first, and
+    store the helper variables. Returns ``{TOOL_ENVS key: reason}`` for every environment that
+    could not be created."""
+    needed = {key for step in plan for key in (step.env, *step.helpers) if key is not None}
+    problems: dict[str, str] = {}
+    variables: dict[str, str] = {}
+    for key, spec in TOOL_ENVS.items():
+        if key not in needed:
+            continue
+        print(f"\n[Environment: {spec.name}] {spec.file}")
+        if spec.variable and os.environ.get(spec.variable):
+            # Set by an earlier `funsuite setup` (stored in this env) or by the user, e.g. a
+            # MEME 4.12.0 built from source on a host without the linux-64 package.
+            variables[spec.variable] = os.environ[spec.variable]
+            print(f"  ✓ {spec.variable}={variables[spec.variable]} is set: used as '{spec.name}'")
+            continue
+        try:
+            prefix = ensure_tool_env(spec, reporter)
+        except RuntimeError as exc:
+            # The full output once here; the tools that need the env carry the first line.
+            print(f"  ✗ conda env '{spec.name}' could not be created from {spec.file}:")
+            print("    " + str(exc).replace("\n", "\n    "))
+            problems[key] = (
+                f"conda env '{spec.name}' could not be created from {spec.file} "
+                f"(see phase 1): {_first_line(str(exc), 300)}"
+            )
+            continue
+        print(f"  ✓ {spec.name}: {prefix}")
+        if spec.variable:
+            variables[spec.variable] = spec.variable_value(prefix)
+            os.environ[spec.variable] = variables[spec.variable]
+    if variables:
+        print("\n[Helper variables]")
+        _store_helper_variables(variables, reporter)
+    return problems
+
+
+def _install_assets(
+    plan: Sequence[SetupStep], report: SetupReport, reporter: PipelineReporter | None
+) -> None:
+    """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
+    that require the failed one; the others go on."""
+    for step in plan:
+        outcome = report.outcomes[step.tool]
+        print(f"\n[Install: {step.tool}]")
+        blockers = [req for req in step.requires if report.outcomes[req].state in (FAILED, BLOCKED)]
+        if blockers:
+            outcome.state = BLOCKED
+            outcome.errors = [
+                f"not installed: it requires {', '.join(blockers)}, whose installation failed"
+            ]
+            print(f"  ✗ {step.tool}: {outcome.errors[0]}")
+            continue
+        try:
+            bootstrap_tool(step.tool, reporter=reporter)
+        except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
+            outcome.state = FAILED
+            outcome.errors = [f"installation failed: {exc}"]
+            print(f"  ✗ {step.tool}: {outcome.errors[0]}")
+            continue
+        print(f"  ✓ {step.tool}: assets installed")
+
+
+def _prebuild_rule_envs(
+    plan: Sequence[SetupStep], reporter: PipelineReporter | None
+) -> dict[str, str]:
+    """Phase 3: Snakemake's copy of each rule environment the planned tools use."""
+    users: dict[str, list[str]] = {}
+    for step in plan:
+        for env_file in step.rule_envs:
+            users.setdefault(env_file, []).append(step.tool)
+    problems: dict[str, str] = {}
+    for env_file, tools in users.items():
+        print(f"\n[Snakemake env: workflow/envs/{env_file}] ({', '.join(tools)})")
+        try:
+            prebuild_snakemake_env(env_file, reporter)
+        except RuntimeError as exc:
+            problems[env_file] = str(exc)
+            print(f"  ✗ not built: {exc}")
+            continue
+        print("  ✓ built (or already present) under .snakemake/conda")
+    return problems
+
+
+def _verify_plan(plan: Sequence[SetupStep], report: SetupReport) -> None:
+    """Phase 4 (and ``--check-only``): every tool checked where it runs."""
+    for step in plan:
+        outcome = report.outcomes[step.tool]
+        print(f"\n[Tool: {step.tool}]")
+        if outcome.state in (FAILED, BLOCKED):
+            print(f"  ✗ {step.tool}: {outcome.errors[0]}")
+            continue
+        health = verify_tool(step, report.env_problems)
+        outcome.environment = health.get("environment")
+        outcome.state = READY if health.get("ready") else NOT_READY
+        outcome.errors = list(health.get("errors", []))
+        _print_health(step, health)
+
+
+def _first_line(text: str, width: int = 160) -> str:
+    """First line of ``text``, cut to ``width`` characters (the details are printed above)."""
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line if len(line) <= width else line[: width - 3] + "..."
+
+
+def _print_summary(report: SetupReport, check_only: bool) -> None:
+    print("\n" + "=" * 70)
+    ready = [tool for tool, outcome in report.outcomes.items() if outcome.ready]
+    print(f"Ready ({len(ready)}/{len(report.outcomes)}): {', '.join(ready) or 'none'}")
+    for tool, outcome in report.outcomes.items():
+        if not outcome.ready:
+            reason = outcome.errors[0] if outcome.errors else "no detail"
+            print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
+    for env_file, problem in report.rule_env_problems.items():
+        print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
+    if report.ok:
         print(
-            f"    (its runtime is the helper environment {env_file}, conda env '{env_name}'; "
-            f"point {env_var} at it)"
+            "Pre-flight audit passed: every tool is ready."
+            if check_only
+            else "All tools are installed and verified; the pipeline runs offline from here."
         )
-    elif tool in RULE_ENV_TOOLS:
-        env_file, env_name, runtime, _ = RULE_ENV_TOOLS[tool]
+    elif check_only:
+        print("Pre-flight audit failed: run 'funsuite setup' to install what is missing.")
+    else:
         print(
-            f"    (its {runtime} come from {env_file}; run this check inside conda env "
-            f"'{env_name}')"
+            "Installation incomplete: fix the problems above and rerun 'funsuite setup' "
+            "(completed downloads and environments are reused)."
         )
+    print("=" * 70)
 
 
 def setup_all_tools(
     reporter: PipelineReporter | None = None,
     check_only: bool = False,
-) -> None:
-    """Download and configure all tool assets, models and databases during installation.
+    tools: Sequence[str] | None = None,
+    snakemake_envs: bool = True,
+) -> SetupReport:
+    """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
-    This is the INSTALLATION step. Python packages are never pip-installed here: they come
-    from ``environment.yml`` or, for ``DEDICATED_ENV_TOOLS``, from the tool's own
-    ``workflow/envs/<tool>.yaml`` when that environment is created. After completion the
-    pipeline runs offline; a tool whose packages live in a dedicated environment has its
-    assets configured here and is verified inside that environment.
+    This is the INSTALLATION step (``funsuite setup``), in four phases:
+
+    1. the named conda environments the tools run in (``setup_envs.TOOL_ENVS``), created from
+       ``workflow/envs/`` with their post-deploy scripts; the helper variables
+       (``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``) are stored in
+       the environments so every activation sets them;
+    2. the tool assets (databases, models, upstream clones) in dependency order
+       (:func:`setup_plan`);
+    3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing
+       (skipped with ``snakemake_envs=False``);
+    4. every tool verified in the environment it runs in.
+
+    A failure does not stop the other tools: it is reported, the tools that require the failed
+    one are blocked, and the returned report is not ``ok``. Python packages come only from the
+    environment specs. After a complete run the pipeline runs offline.
     """
+    plan = setup_plan(tools)
+    report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
     print("=" * 70)
-    print("FunSuite-BGC-NP: Automated Installation & Dependency Configuration")
+    print(
+        "FunSuite-BGC-NP: "
+        + ("pre-flight audit (nothing is downloaded or installed)" if check_only else "installation")
+    )
     print("=" * 70)
-
-    tools = [
-        "antismash",
-        "corefinder",
-        "fbgm",
-        "funbgcex",
-        "icsbgc",
-        "toucan",
-        "cassis",
-        "smips",
-        "starfish",
-        "bigscape",
-        "mibig_blast",
-        "stachelhaus_nn",
-        "maspr",
-        "raichu",
-        "bgc_mac_map",
-        "npclassifier",
-        "classyfire",
-        "admet_ai",
-    ]
-
-    # Configure tool assets (databases, models, code); packages are never installed here.
-    deferred: list[str] = []
-    for tool in tools:
-        print(f"\n[Tool: {tool}]")
-        if check_only:
-            _print_health(tool, check_tool_health(tool))
-            continue
-
-        try:
-            print(f"  Configuring assets for {tool}...")
-            bootstrap_tool(tool, reporter=reporter)
-            health = check_tool_health(tool)
-            if health["ready"]:
-                print(f"  ✓ {tool}: fully configured and verified")
-            elif tool in DEDICATED_ENV_TOOLS and _only_packages_missing(health):
-                env_file, env_name = DEDICATED_ENV_TOOLS[tool]
-                deferred.append(tool)
-                print(
-                    f"  ○ {tool}: assets configured; its Python packages are not part of "
-                    "this environment."
-                )
-                print(
-                    f"    They are installed when {env_file} is created "
-                    f"(mamba env create -f {env_file});"
-                )
-                print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
-            elif tool in HELPER_ENV_TOOLS and _only_helper_env_parts_missing(tool, health):
-                env_file, env_name, env_var = HELPER_ENV_TOOLS[tool]
-                deferred.append(tool)
-                print(
-                    f"  ○ {tool}: assets configured; its runtime is the helper environment "
-                    f"{env_file} (conda env '{env_name}'), which is not configured here."
-                )
-                print(
-                    f"    Create it (conda env create -f {env_file}), point {env_var} at it "
-                    "and rerun 'funsuite setup --check-only'."
-                )
-            elif tool in RULE_ENV_TOOLS and _only_rule_env_parts_missing(tool, health):
-                env_file, env_name, runtime, env_keys = RULE_ENV_TOOLS[tool]
-                missing = _missing_health_keys(health)
-                deferred.append(tool)
-                if missing & INTERPROSCAN_HEALTH_KEYS:
-                    print(
-                        f"  ○ {tool}: stays not ready on this host: InterProScan 6 needs a "
-                        "container engine (routes above)."
-                    )
-                if missing & env_keys:
-                    print(
-                        f"  ○ {tool}: its {runtime} are not part of this environment; they "
-                        f"are installed when {env_file} is created (mamba env create -f {env_file})."
-                    )
-                if missing & MEME_HEALTH_KEYS:
-                    meme_file, meme_name, meme_var = MEME_HELPER_ENV
-                    print(
-                        f"  ○ {tool}: MEME Suite {MEME_SUPPORTED_VERSION} is the helper "
-                        f"environment {meme_file} (conda env '{meme_name}'), which is not "
-                        f"configured here; create it and point {meme_var} at its bin/."
-                    )
-                print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
-            else:
-                print(f"  ✗ {tool}: verification incomplete")
-                for err in health["errors"]:
-                    print(f"    - {err}")
-                raise RuntimeError(f"Tool '{tool}' installation incomplete.")
-        except Exception as exc:
-            print(f"  ✗ {tool} error: {exc}")
-            raise
-
-    print("\n" + "=" * 70)
-    if check_only:
-        print("Pre-flight audit completed.")
-    else:
-        print("All downloads and configurations completed successfully.")
-        if deferred:
-            print(
-                "Verified in this environment except: "
-                + ", ".join(deferred)
-                + " (their packages or runtimes live in their own workflow/envs/ environment, "
-                "or cannot be installed on this host; see the notes above)."
-            )
+    print("Installation order: " + " -> ".join(step.tool for step in plan))
+    if not check_only:
+        _phase("1/4", "tool environments (workflow/envs/, created with conda)")
+        report.env_problems = _setup_tool_envs(plan, reporter)
+        _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
+        _install_assets(plan, report, reporter)
+        if snakemake_envs:
+            _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")
+            report.rule_env_problems = _prebuild_rule_envs(plan, reporter)
         else:
-            print("The pipeline is now fully configured and ready to run.")
-    print("=" * 70)
+            _phase(
+                "3/4",
+                "Snakemake rule environments: skipped (--skip-snakemake-envs); "
+                "'snakemake --use-conda' would build them on its first run",
+            )
+        _phase("4/4", "verification, in the environment each tool runs in")
+    _verify_plan(plan, report)
+    _print_summary(report, check_only)
+    return report
 
 
 def preflight_check_tools(

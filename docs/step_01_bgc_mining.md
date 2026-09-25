@@ -325,8 +325,7 @@ funsuite cassis data/genomes/NC_007199.1 --anchors-file results/NC_007199.1/smip
 # genome; no element boundaries. The egluckthaler::starfish 1.1.0 package lives in the helper env
 # workflow/envs/starfish_toolkit.yaml; FUNSUITE_STARFISH_ENV names it (prefix or bin/), and the wrapper
 # puts its bin/ first on PATH for every chain command (T79).
-conda env create -f workflow/envs/starfish_toolkit.yaml
-export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
+funsuite setup --tools starfish     # creates the toolkit env (linux-64 only) and stores FUNSUITE_STARFISH_ENV
 funsuite starfish data/genomes/GCF_000002655.1 --output-dir results --threads 8 --sketch-merge-bp 10000
 jq '.toolkit, .scope, .element_finder, .candidate_captains' results/GCF_000002655.1/starfish/funsuite_starfish_run.json
 # ... or inside `mine` (threads from --cpus)
@@ -395,7 +394,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 | `bioactivity` (Step 4) | `pikachu-chem` package |
 | `consolidate` | `biopython`, `pydantic` packages |
 
-- `funsuite setup` (installation) runs in the root env, which holds neither the `cassis.pl` Perl modules nor MEME 4.12.0. For `cassis` and `icsbgc`, as for `smips`, it configures the assets (the `icsbgc` step already clones CASSIS) and then reports the modules as coming from the tool's `workflow/envs/<tool>.yaml` and `meme`/`fimo` from `workflow/envs/meme.yaml` (`FUNSUITE_MEME_DIR`) instead of aborting. `conda run -n funsuite-<tool> funsuite setup --check-only` completes the verification; a missing clone or asset still aborts.
+- `funsuite setup` (installation) runs in the root env, which holds neither the `cassis.pl` / `smips.pl` Perl modules nor MEME 4.12.0. It follows the dependency graph `SETUP_STEPS` (`src/funsuite_bgc_np/setup_tools.py`): it creates the tool environments first (`funsuite-meme`, `funsuite-cassis`, `funsuite-icsbgc`, `funsuite-smips`, ... with their post-deploy scripts, the helper variables such as `FUNSUITE_MEME_DIR` stored in them), installs the assets in dependency order (`cassis`, which clones CASSIS, before `icsbgc`, which requires it; `antismash` before the tools that read its Pfam-A.hmm), pre-builds Snakemake's rule environments and checks every tool inside the environment it runs in. A failed tool blocks only the tools that require it; setup ends with a summary and exits 1 when anything is not ready (README, “What `funsuite setup` does”).
 - Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
 - Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (f-BGM, BGC-MAC/MAP), `corefinder` (CoreFinder, pinned to the upstream transformers 4.41.2 freeze and installed only by `workflow/envs/corefinder.yaml`), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
 - A Step 1 tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite mine --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.

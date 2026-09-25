@@ -282,7 +282,7 @@ FunSuite-BGC-NP supports four engine modes via `--engine`:
 
 ```bash
 # Upstream MASPR for every A domain (server launched from the funsuite-maspr helper env)
-export FUNSUITE_MASPR_ENV="$(conda env list | awk '$1=="funsuite-maspr"{print $NF}')"
+# FUNSUITE_MASPR_ENV is stored in the funsuite environments by `funsuite setup` (funsuite-maspr)
 funsuite structure results/GCA_014839625.1 --engine maspr --maspr-k 5
 
 # Force antiSMASH-only harvester mode
@@ -383,7 +383,7 @@ for pred in report.predictions:
 ### 5.8 MASPR Calls Combined with the Ensemble (`funsuite maspr`)
 `funsuite maspr` isolates the A domains of every Tier A BGC exactly as `funsuite structure` does (same extractor, same antiSMASH harvest, same `domain_id`s), queries the upstream server once per gene and writes `structures/maspr_predictions.json` (`predictions` rows with `substrate`, `confidence: null`, `alternative_substrates`, `smiles`, `maspr_ranking`, `tool: MASPR`, `method: upstream:maspr@<commit>`; `uncalled` domains with their reason; `warnings`). Feeding that file to the ensemble keeps MASPR's provenance on the domains it called and leaves the rest to antiSMASH, the matcher and RAIChU:
 ```bash
-export FUNSUITE_MASPR_ENV="$(conda env list | awk '$1=="funsuite-maspr"{print $NF}')"
+# FUNSUITE_MASPR_ENV is stored in the funsuite environments by `funsuite setup` (funsuite-maspr)
 funsuite maspr results/GCA_014839625.1 --k 5          # -> results/GCA_014839625.1/structures/maspr_predictions.json
 conda run -n funsuite-raichu funsuite structure results/GCA_014839625.1 \
     --maspr-output results/GCA_014839625.1/structures/maspr_predictions.json
