@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
-import { StarshipBadge } from '../common/StarshipBadge';
+import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -53,7 +53,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
               <th scope="col" className="py-3.5">Top Bioactivity</th>
               <th scope="col" className="py-3.5">Coordinates & Length</th>
               <th scope="col" className="py-3.5">Consensus Tier</th>
-              <th scope="col" className="py-3.5">Starship Mobilome</th>
+              <th scope="col" className="py-3.5 pr-4">Nearest candidate captain</th>
               <th scope="col" className="py-3.5">Top MIBiG Hit</th>
               <th scope="col" className="py-3.5">GCF ID</th>
               <th scope="col" className="py-3.5 text-right pr-4">Actions</th>
@@ -184,9 +184,9 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
                     </td>
 
-                    {/* Starship Mobilome */}
-                    <td className="py-3.5 whitespace-nowrap">
-                      <StarshipBadge mobilome={bgc.mobilome} size="sm" />
+                    {/* Nearest candidate captain */}
+                    <td className="py-3.5 pr-4 whitespace-nowrap">
+                      <NearestCaptainCell bgc={bgc} />
                     </td>
 
                     {/* MIBiG Hit */}

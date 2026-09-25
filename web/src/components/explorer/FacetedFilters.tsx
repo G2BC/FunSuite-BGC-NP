@@ -13,8 +13,6 @@ export const FacetedFilters: React.FC = () => {
     setClassFilter,
     tierFilter,
     setTierFilter,
-    starshipFilter,
-    setStarshipFilter,
     minSimilarity,
     setMinSimilarity,
     resetFilters,
@@ -34,7 +32,6 @@ export const FacetedFilters: React.FC = () => {
     scaffoldFilter !== 'All' ||
     classFilter !== 'All' ||
     tierFilter !== 'All' ||
-    starshipFilter !== 'All' ||
     minSimilarity > 0;
 
   return (
@@ -128,41 +125,10 @@ export const FacetedFilters: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 2: Starship Filter & MIBiG Similarity Slider */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
-        {/* Starship Pills */}
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <span className="text-slate-700 dark:text-slate-300 font-medium">Starship Mobilome:</span>
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-dark-950 p-0.5 shadow-xs">
-            {(['All', 'Linked', 'NotLinked'] as const).map((mode) => {
-              const active = starshipFilter === mode;
-              const label =
-                mode === 'All'
-                  ? 'All'
-                  : mode === 'Linked'
-                  ? '🌟 Linked Only'
-                  : 'Non-Starship';
-              return (
-                <button
-                  type="button"
-                  key={mode}
-                  aria-pressed={active}
-                  onClick={() => setStarshipFilter(mode)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                    active
-                      ? 'bg-white dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-slate-200 dark:border-amber-500/30 shadow-xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
+      {/* Row 2: MIBiG Similarity Slider */}
+      <div className="flex items-center gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
         {/* Minimum MIBiG hit score slider (FunSuite synteny score, or upstream similarity) */}
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+        <div className="flex items-center gap-3">
           <span className="text-slate-700 dark:text-slate-300 font-medium">Min MIBiG hit score:</span>
           <input
             type="range"

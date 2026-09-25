@@ -55,7 +55,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Analytical KPI Banner:</strong> Displays total consolidated BGC count, High-Confidence consensus BGCs and GCF family diversity. Its Starship-associated tile always reads 0: FunSuite analyses one genome, and starfish delimits Starship elements only by finding the same site empty in another genome.
+              <strong className="text-slate-900 dark:text-slate-200">Analytical KPI Banner:</strong> Displays total consolidated BGC count, High-Confidence consensus BGCs and GCF family diversity, and the number of candidate captains that starfish found in the genome, with their captain families. When there is no count, the tile says why: starfish was not run, or it found no candidate captain. It counts captains, not BGCs: FunSuite analyses one genome, and starfish delimits Starship elements only by finding the same site empty in another genome.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Class Distribution:</strong> Donut breakdown across secondary metabolite classes (Polyketide, NRP, Terpene, RiPP, Hybrid PKS-NRPS, Indole, Saccharide). Clicking any slice filters the BGC Explorer directly.
@@ -81,7 +81,10 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), or minimum MIBiG homology percentage. The Starship Mobilome filter keeps every BGC under &ldquo;Non-Starship&rdquo;: element linkage needs a second genome, and FunSuite analyses one.
+              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), or minimum MIBiG homology percentage. There is no Starship filter: linking a BGC to an element needs a second genome, and FunSuite analyses one.
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">Nearest Candidate Captain:</strong> This column, also in the dashboard&apos;s top hits, gives the distance and side of the closest starfish candidate captain on the BGC&apos;s contig, a FunSuite heuristic (distance only). A dash means no candidate captain on that contig, or no starfish run; hover it for the reason.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by gene name, locus tag, product, Pfam accession, CAZyme family, or GCF family ID.

@@ -66,6 +66,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     }
   }, [bgcId]);
 
+  // Every hook runs before the early return below: a reload of #/bgcs/<id> renders once without
+  // the dataset and again with it, and React needs the same hooks both times (error #310, T83).
+  // `null` means no tab picked yet: the default below then follows the BGC on screen.
+  const [activeTab, setActiveTab] = useState<TabId | null>(null);
+  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+
   if (!currentBgc) {
     return (
       <div className="py-20 text-center text-slate-500 dark:text-slate-400">
@@ -99,15 +105,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     }
   };
 
-  const isStarshipLinked = currentBgc.mobilome && currentBgc.mobilome.is_starship_linked;
   const hasChemicalData =
     !!currentBgc.structure_prediction ||
     !!currentBgc.chemical_classification ||
     !!currentBgc.bioactivity_properties;
   const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
-
-  const [activeTab, setActiveTab] = useState<TabId>(hasChemicalData ? 'structure' : 'genes');
-  const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+  const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
   const tabs: TabItem[] = [
     {
@@ -138,7 +141,6 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       id: 'mobilome',
       label: 'starfish Mobilome Deep-Dive',
       icon: Sparkles,
-      highlight: isStarshipLinked,
     },
     {
       id: 'consensus',
@@ -228,7 +230,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+          const isActive = shownTab === tab.id;
 
           return (
             <button
@@ -257,7 +259,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
 
       {/* Active Tab Content */}
       <div>
-        {activeTab === 'structure' && (
+        {shownTab === 'structure' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7">
@@ -292,7 +294,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           </div>
         )}
 
-        {activeTab === 'classification' && (
+        {shownTab === 'classification' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7">
               <ChemotaxonomyTree
@@ -309,7 +311,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           </div>
         )}
 
-        {activeTab === 'bioactivity' && (
+        {shownTab === 'bioactivity' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5">
               <BioactivityRadar
@@ -325,7 +327,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           </div>
         )}
 
-        {activeTab === 'genes' && (
+        {shownTab === 'genes' && (
           <GeneFeatureTable
             bgc={currentBgc}
             selectedGene={selectedGene}
@@ -333,11 +335,11 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
           />
         )}
 
-        {activeTab === 'mobilome' && <MobilomeDeepDive bgc={currentBgc} />}
+        {shownTab === 'mobilome' && <MobilomeDeepDive bgc={currentBgc} />}
 
-        {activeTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
+        {shownTab === 'consensus' && <ToolConsensusMatrix bgc={currentBgc} />}
 
-        {activeTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
+        {shownTab === 'synteny' && <SyntenyTab bgc={currentBgc} />}
       </div>
     </div>
   );

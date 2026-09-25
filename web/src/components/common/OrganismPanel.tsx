@@ -4,7 +4,7 @@ import { useBgcData } from '../../context/BgcDataContext';
 /**
  * OrganismPanel — compact taxonomy/species header bar.
  * Displays organism name, strain, NCBI tax ID, taxonomic lineage,
- * and a quick BGC + Starship counter.
+ * and a quick BGC counter.
  *
  * Renders nothing when no organism is known (i.e. no dataset loaded).
  */
@@ -33,7 +33,6 @@ export const OrganismPanel: React.FC = () => {
 
   const totalBgcs = bgcs.length;
   const uniqueScaffolds = Array.from(new Set(bgcs.map((b) => b.scaffold))).length;
-  const starshipCount = bgcs.filter((b) => b.mobilome && b.mobilome.is_starship_linked).length;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 px-5 py-4 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
@@ -76,13 +75,6 @@ export const OrganismPanel: React.FC = () => {
           <div className="text-caption text-slate-600 dark:text-slate-400 font-medium">BGCs</div>
           <div className="text-caption text-slate-600 dark:text-slate-400 font-mono">{uniqueScaffolds} scaffolds</div>
         </div>
-        {starshipCount > 0 && (
-          <div className="text-center">
-            <div className="text-xl font-black font-mono text-amber-700 dark:text-amber-300">{starshipCount}</div>
-            <div className="text-caption text-slate-600 dark:text-slate-400 font-medium">Starship</div>
-            <div className="text-caption text-slate-600 dark:text-slate-400 font-mono">linked BGCs</div>
-          </div>
-        )}
       </div>
     </div>
   );

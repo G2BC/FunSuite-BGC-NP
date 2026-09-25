@@ -1,7 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import {
   Network,
-  Sparkles,
   Filter,
   Info,
   ArrowUpRight,
@@ -20,6 +19,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { CLASS_COLORS } from '../../utils/colorScales';
 import { mibigHitScore } from '../../utils/mibigScore';
 import { ExportButton } from '../common/ExportButton';
+import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface NetworkNode {
@@ -29,7 +29,6 @@ interface NetworkNode {
   cluster_class: string;
   tier: string;
   scaffold: string;
-  is_starship_linked: boolean;
   gcf_id: string;
   similarity_to_mibig: number;
   mibig_compound?: string | null;
@@ -71,87 +70,15 @@ export const GcfNetworkGraph: React.FC<{
   const svgRef = useRef<SVGSVGElement>(null);
 
   // View state & filters
-  const [starshipOverlay, setStarshipOverlay] = useState<boolean>(true);
   const [selectedNode, setSelectedNode] = useState<NetworkNode | null>(null);
   const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null);
   const [hoveredGcfId, setHoveredGcfId] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('All');
-  const [viewMode, setViewMode] = useState<'all' | 'starship'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
 
   const bgcs = report.bgcs || [];
-
-  if (isLoading) {
-    return (
-      <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
-        <div className="w-16 h-16 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl animate-pulse">
-          <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
-        </div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-          Loading Consolidated Dataset…
-        </h2>
-        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
-          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
-        </p>
-      </div>
-    );
-  }
-
-  // If no dataset is loaded, show clean empty state
-  if (bgcs.length === 0) {
-    return (
-      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
-        <div className="w-20 h-20 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl">
-          <Network className="w-10 h-10" />
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            No Consolidated Dataset Loaded
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-            To explore the Gene Cluster Family (GCF) network and syntenic cluster associations, please upload a fungal genome sequence or launch the pipeline from the Home page.
-          </p>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
-          >
-            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
-          </button>
-        </div>
-
-        {availableSamples.length > 0 && (
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Or load an available processed dataset:
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {availableSamples.map((s) => (
-                <button
-                  type="button"
-                  key={s.id}
-                  onClick={() => loadSampleById(s.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-xs focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
-                >
-                  <span className="text-purple-600 dark:text-purple-400">{s.id}</span>
-                  {s.organism && (
-                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
-                      ({s.organism})
-                    </span>
-                  )}
-                  <span className="text-purple-600 dark:text-purple-400 font-bold">&rarr;</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
 
   // 1. Group BGCs into BiG-SCAPE GCF families (singletons excluded from network)
   const { allNodes, allEdges, gcfClusters, stats } = useMemo(() => {
@@ -164,8 +91,6 @@ export const GcfNetworkGraph: React.FC<{
           totalBgcs: 0,
           totalGcfs: 0,
           clusteredCount: 0,
-          starshipCount: 0,
-          starshipGcfCount: 0,
         },
       };
     }
@@ -245,7 +170,6 @@ export const GcfNetworkGraph: React.FC<{
           nodesList.push({
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-            is_starship_linked: !!(b.mobilome?.is_starship_linked),
             gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
@@ -334,7 +258,6 @@ export const GcfNetworkGraph: React.FC<{
           nodesList.push({
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-            is_starship_linked: !!(b.mobilome?.is_starship_linked),
             gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
@@ -349,16 +272,7 @@ export const GcfNetworkGraph: React.FC<{
       });
     }
 
-    const starshipCount = nodesList.filter((n) => n.is_starship_linked).length;
     const clusteredCount = nodesList.length;
-
-    // Identify GCF families harboring Starship transposons
-    const starshipGcfIds = new Set<string>();
-    nodesList.forEach((n) => {
-      if (n.is_starship_linked && n.gcf_id) {
-        starshipGcfIds.add(n.gcf_id);
-      }
-    });
 
     return {
       allNodes: nodesList,
@@ -368,8 +282,6 @@ export const GcfNetworkGraph: React.FC<{
         totalBgcs: bgcs.length,
         totalGcfs: gcfKeys.length,
         clusteredCount,
-        starshipCount,
-        starshipGcfCount: starshipGcfIds.size,
       },
     };
   }, [bgcs, layoutMode]);
@@ -377,15 +289,6 @@ export const GcfNetworkGraph: React.FC<{
   // 2. Filter nodes and edges based on user selections
   const { filteredNodes, filteredEdges, classCounts } = useMemo(() => {
     let resultNodes = allNodes;
-
-    if (viewMode === 'starship') {
-      const starshipGcfIds = new Set(
-        allNodes
-          .filter((n) => n.is_starship_linked && n.gcf_id)
-          .map((n) => n.gcf_id)
-      );
-      resultNodes = resultNodes.filter((n) => starshipGcfIds.has(n.gcf_id));
-    }
 
     if (classFilter !== 'All') {
       resultNodes = resultNodes.filter((n) => n.cluster_class === classFilter);
@@ -417,7 +320,7 @@ export const GcfNetworkGraph: React.FC<{
       filteredEdges: resultEdges,
       classCounts: counts,
     };
-  }, [allNodes, allEdges, viewMode, classFilter, searchQuery]);
+  }, [allNodes, allEdges, classFilter, searchQuery]);
 
   // Derive visible clusters based on visible nodes
   const visibleGcfIds = useMemo(() => {
@@ -441,20 +344,85 @@ export const GcfNetworkGraph: React.FC<{
         });
       });
 
-    if (stats.starshipCount > 0) {
-      legendItems.push({
-        label: `Starship-Mobilized Cargo (${stats.starshipCount})`,
-        color: '#f59e0b',
-      });
-    }
-
     legendItems.push({
       label: `BiG-SCAPE GCF Syntenic Edge (Cutoff ≤ 0.30)`,
       color: '#06b6d4',
     });
 
     return legendItems;
-  }, [classCounts, stats]);
+  }, [classCounts]);
+
+  // Every hook runs above these early returns: a reload renders once without the dataset and
+  // again with it, and React needs the same hooks both times (error #310, T83).
+  if (isLoading) {
+    return (
+      <div className="py-24 max-w-2xl mx-auto text-center space-y-4">
+        <div className="w-16 h-16 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl animate-pulse">
+          <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+          Loading Consolidated Dataset…
+        </h2>
+        <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
+          Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
+        </p>
+      </div>
+    );
+  }
+
+  // If no dataset is loaded, show clean empty state
+  if (bgcs.length === 0) {
+    return (
+      <div className="py-16 max-w-2xl mx-auto text-center space-y-6">
+        <div className="w-20 h-20 rounded-3xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto border border-purple-500/30 shadow-xl">
+          <Network className="w-10 h-10" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+            No Consolidated Dataset Loaded
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
+            To explore the Gene Cluster Family (GCF) network and syntenic cluster associations, please upload a fungal genome sequence or launch the pipeline from the Home page.
+          </p>
+        </div>
+        <div>
+          <button
+            type="button"
+            onClick={() => (navigate ? navigate('#/') : (window.location.hash = '#/'))}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-sm shadow-lg shadow-purple-500/25 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
+          >
+            <span>Go to Home (Upload &amp; Execute) &rarr;</span>
+          </button>
+        </div>
+
+        {availableSamples.length > 0 && (
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Or load an available processed dataset:
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {availableSamples.map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => loadSampleById(s.id)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-xs focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden"
+                >
+                  <span className="text-purple-600 dark:text-purple-400">{s.id}</span>
+                  {s.organism && (
+                    <span className="font-sans font-normal text-slate-600 dark:text-slate-400">
+                      ({s.organism})
+                    </span>
+                  )}
+                  <span className="text-purple-600 dark:text-purple-400 font-bold">&rarr;</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const baseWidth = 1100;
   const baseHeight = 900;
@@ -482,7 +450,7 @@ export const GcfNetworkGraph: React.FC<{
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Syntenic GCF clustering (Pfam domain similarity cutoff ≤ 0.30) co-localized with Starship transposons
+                Syntenic GCF clustering (Pfam domain similarity cutoff ≤ 0.30)
               </p>
             </div>
           </div>
@@ -558,37 +526,6 @@ export const GcfNetworkGraph: React.FC<{
               </option>
             ))}
           </select>
-
-          {/* GCF View Filter */}
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-dark-950 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setViewMode('all')}
-              className={`px-3 py-1 rounded-md transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-purple-500 ${
-                viewMode === 'all'
-                  ? 'bg-white dark:bg-dark-800 text-purple-600 dark:text-purple-300 font-bold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Show all GCF families"
-              aria-label="Show all GCF families"
-            >
-              All GCFs ({stats.totalGcfs})
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('starship')}
-              className={`px-3 py-1 rounded-md transition-colors cursor-pointer flex items-center gap-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                viewMode === 'starship'
-                  ? 'bg-white dark:bg-dark-800 text-amber-600 dark:text-amber-300 font-bold shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Show only GCF families harboring Starship transposons"
-              aria-label="Show only GCF families harboring Starship transposons"
-            >
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              <span>Starship ({stats.starshipGcfCount} GCF{stats.starshipGcfCount === 1 ? '' : 's'})</span>
-            </button>
-          </div>
 
           {/* Publication Export Button */}
           <ExportButton
@@ -730,7 +667,6 @@ export const GcfNetworkGraph: React.FC<{
               const isSelected = selectedNode?.id === node.id;
               const isHovered = hoveredNode?.id === node.id;
               const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
-              const isStarship = node.is_starship_linked && starshipOverlay;
               const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
 
               const baseRadius = 8;
@@ -744,20 +680,6 @@ export const GcfNetworkGraph: React.FC<{
                   onMouseLeave={() => setHoveredNode(null)}
                   className="cursor-pointer"
                 >
-                  {/* Starship Transposon Halo */}
-                  {isStarship && (
-                    <circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={r + 5}
-                      fill="none"
-                      stroke="#f59e0b"
-                      strokeWidth={2}
-                      strokeDasharray="3 2"
-                      className="opacity-90"
-                    />
-                  )}
-
                   {/* Active Family Glow */}
                   {isFamilyActive && !isSelected && (
                     <circle
@@ -790,8 +712,8 @@ export const GcfNetworkGraph: React.FC<{
                     cy={node.y}
                     r={r}
                     fill={classColor}
-                    stroke={isSelected ? '#ffffff' : isStarship ? '#f59e0b' : '#0f172a'}
-                    strokeWidth={isSelected ? 3 : isStarship ? 2 : 1}
+                    stroke={isSelected ? '#ffffff' : '#0f172a'}
+                    strokeWidth={isSelected ? 3 : 1}
                     className="transition-all duration-150"
                   />
                 </g>
@@ -953,16 +875,6 @@ export const GcfNetworkGraph: React.FC<{
                   <span className="text-slate-600 dark:text-slate-400 italic">Novel candidate</span>
                 )}
               </div>
-
-              {selectedNode.is_starship_linked && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-slate-500 dark:text-slate-400">Mobilome Context:</span>
-                  <span className="font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Starship Cargo
-                  </span>
-                </div>
-              )}
             </div>
 
             <button
@@ -1001,14 +913,6 @@ export const GcfNetworkGraph: React.FC<{
             <span>
               Clustered: <strong className="text-cyan-600 dark:text-cyan-400">{stats.clusteredCount}</strong> ({Math.round((stats.clusteredCount / Math.max(1, stats.totalBgcs)) * 100)}%)
             </span>
-            {stats.starshipCount > 0 && (
-              <>
-                <span>•</span>
-                <span className="text-amber-600 dark:text-amber-400">
-                  Transposons: <strong>{stats.starshipCount}</strong>
-                </span>
-              </>
-            )}
           </div>
         </div>
 
@@ -1053,17 +957,12 @@ export const GcfNetworkGraph: React.FC<{
             </span>
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
               <div className="flex items-center gap-2">
-                <span className="w-4 h-4 rounded-full border-2 border-dashed border-amber-500 bg-amber-500/20 inline-block shrink-0" />
-                <span>
-                  <strong>Starship Transposon Cargo</strong>: mobilized BGC vector
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
                 <span className="w-4 h-4 rounded-full border-2 border-cyan-400 bg-cyan-500/20 inline-block shrink-0" />
                 <span>
                   <strong>Selected BGC Node</strong>: active cluster focus
                 </span>
               </div>
+              <ElementNotComputed what="Starship elements in GCFs" compact />
             </div>
           </div>
 
