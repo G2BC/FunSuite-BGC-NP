@@ -1,7 +1,12 @@
-# Environment of the `mibig_blast` rule. `funsuite mibig-blast` runs DIAMOND blastp
-# against the MIBiG proteins.dmnd database that `funsuite setup` installs; the health
-# gate requires the `diamond` binary (NCBI blastp is only reported, not sufficient).
-# Only the base funsuite package is needed (no extras).
+# The dedicated DIAMOND environment of KnownClusterBlast (conda env `funsuite-mibig-blast`) and
+# the environment of the `mibig_blast` rule. DIAMOND exists nowhere else: the root
+# environment.yml does not carry it. `funsuite mibig-blast` (and the MIBiG search inside
+# `funsuite consolidate` / `bgc_consolidation`) runs this env's `diamond` blastp, from any
+# funsuite environment through FUNSUITE_MIBIG_BLAST_ENV, which `funsuite setup` stores after
+# creating it, against the KnownClusterBlast proteins.dmnd of the antiSMASH databases
+# (third_party/antismash/databases, found here too). The health gate requires `diamond` (NCBI
+# blastp is only reported, not sufficient). diamond >= 2.1.21 is the bound the root environment
+# carried before it moved here. Only the base funsuite package is needed (no extras).
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -12,7 +17,7 @@ channels:
   - defaults
 dependencies:
   - python>=3.10
-  - diamond>=2.1.13
+  - diamond>=2.1.21
   - biopython>=1.78,<1.82
   - pip
   - pip:

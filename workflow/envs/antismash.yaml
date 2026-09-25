@@ -1,16 +1,28 @@
-# Environment of the `antismash_mining` rule: `funsuite antismash` shells out to the
-# antiSMASH binary, so only the base funsuite package is needed (no extras).
-# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
-# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
-# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+# The dedicated antiSMASH environment (conda env `funsuite-antismash`) and the environment of
+# the `antismash_mining` rule. antiSMASH exists nowhere else: the root environment.yml does not
+# carry it. `funsuite setup` creates this env and stores its prefix in FUNSUITE_ANTISMASH_ENV in
+# every funsuite environment, so `funsuite antismash`, `funsuite mine`, the web runner and the
+# Snakemake `onstart` gate run this env's `antismash` binary from wherever they run.
+# antismash is pinned: FunSuite parses the 8.0.4 output, and its KnownClusterBlast scoring
+# (mibig_blast) is ported from 8.0.4; antiSMASH 8.0.4 requires python >= 3.11.
+# The databases are not inside this env: `funsuite setup` runs
+# `download-antismash-databases --database-dir <root>` and every run passes `--databases <root>`,
+# with <root> = third_party/antismash/databases (or FUNSUITE_ANTISMASH_DIR), so this env and
+# Snakemake's copy of it share one download.
+# `-e ../..` installs the funsuite package (editable) from the repository root, for the rule
+# (`funsuite antismash` runs inside it). conda runs the pip section from this file's directory
+# (workflow/envs/) and Snakemake copies the file into <workdir>/.snakemake/conda/ before
+# creating the env, so both resolve to the root.
+# Known host issue: bioconda's noarch nrpys build ships a linux-64 binary, so on macOS arm64
+# antiSMASH's NRPS/PKS predictor does not import; the pre-flight reports it (not ready).
 name: funsuite-antismash
 channels:
   - conda-forge
   - bioconda
   - defaults
 dependencies:
-  - python>=3.10
-  - antismash>=8.0
+  - python>=3.11
+  - antismash=8.0.4
   - pip
   - pip:
       - "-e ../.."

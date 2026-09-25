@@ -1,9 +1,11 @@
 """BiG-SCAPE 2 Integration for Candidate BGC Clustering.
 
 Runs the upstream BiG-SCAPE 2 CLI (``python -m big_scape cluster``; pinned to 2.0.3 in
-``environment.yml`` and ``workflow/envs/bigscape.yaml``) across candidate BGCs prior to
-consensus consolidation, and reads the Gene Cluster Families (GCFs) and pairwise
-distances it writes. Nothing here computes a distance or a family.
+``workflow/envs/bigscape.yaml``, the only environment that carries it) across candidate BGCs
+prior to consensus consolidation, and reads the Gene Cluster Families (GCFs) and pairwise
+distances it writes. Nothing here computes a distance or a family. The interpreter is that of
+the ``funsuite-bigscape`` environment named by ``FUNSUITE_BIGSCAPE_ENV``
+(:func:`bigscape_python`), which ``funsuite setup`` creates and stores.
 
 Output contract of BiG-SCAPE 2.0.3 (``big_scape/output/legacy_output.py``,
 ``big_scape/cli/cli_validations.py``), verified against the installed package:
@@ -49,7 +51,20 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from .mining import antismash_database_dir
 from .reporting import PipelineReporter
+from .tool_envs import (
+    distribution_version,
+    env_bin_dir,
+    env_prefix,
+    env_python,
+    tool_subprocess_env,
+)
+
+#: The dedicated BiG-SCAPE environment and the variable naming its prefix (or ``bin/``).
+BIGSCAPE_ENV_FILE = "workflow/envs/bigscape.yaml"
+BIGSCAPE_ENV_NAME = "funsuite-bigscape"
+BIGSCAPE_ENV_VAR = "FUNSUITE_BIGSCAPE_ENV"
 
 #: Run label FunSuite passes to ``--label`` unless told otherwise.
 DEFAULT_LABEL = "funsuite"
@@ -83,34 +98,70 @@ class BigscapeRun:
         return run_cutoff_dir(self.output_dir, self.run_label, self.cutoff)
 
 
+def bigscape_python() -> Path | None:
+    """Interpreter that runs ``python -m big_scape``.
+
+    The ``funsuite-bigscape`` environment's when ``FUNSUITE_BIGSCAPE_ENV`` is set (strict: that
+    interpreter or none), else this one when it can import ``big_scape`` (inside that
+    environment or Snakemake's ``bigscape.yaml`` rule environment), else ``None``. A ``bigscape``
+    executable elsewhere on PATH does not count: FunSuite always runs the module.
+    """
+    python = env_python(BIGSCAPE_ENV_VAR)
+    if python is not None:
+        return python
+    return Path(sys.executable) if importlib.util.find_spec("big_scape") is not None else None
+
+
 def bigscape_version() -> str:
-    """Version of the installed ``big-scape`` distribution."""
-    return importlib.metadata.version("big-scape")
+    """Version of the ``big-scape`` distribution in :func:`bigscape_python`.
+
+    Raises ``importlib.metadata.PackageNotFoundError`` when it is not installed there.
+    """
+    python = bigscape_python()
+    version = distribution_version(python, "big-scape") if python is not None else None
+    if version is None:
+        raise importlib.metadata.PackageNotFoundError("big-scape")
+    return version
+
+
+def bigscape_runtime_problem() -> str | None:
+    """Why :func:`bigscape_python` cannot run BiG-SCAPE 2, or ``None`` when it can."""
+    python = bigscape_python()
+    hint = (
+        f"BiG-SCAPE 2 lives only in its own conda env '{BIGSCAPE_ENV_NAME}' ({BIGSCAPE_ENV_FILE}, "
+        f"bigscape=2.0.3): 'funsuite setup' creates it and stores {BIGSCAPE_ENV_VAR} in the funsuite "
+        "environments (activate the environment again afterwards). Nothing is installed at run time."
+    )
+    if python is None:
+        return (
+            f"BiG-SCAPE 2 is not installed in this Python environment ({sys.executable}) and "
+            f"{BIGSCAPE_ENV_VAR} is not set. {hint}"
+        )
+    if not python.is_file():
+        return f"{BIGSCAPE_ENV_VAR} names {env_bin_dir(BIGSCAPE_ENV_VAR)}, which has no python. {hint}"
+    try:
+        version = bigscape_version()
+    except importlib.metadata.PackageNotFoundError:
+        return f"BiG-SCAPE 2 (big-scape) is not installed for {python}. {hint}"
+    if not version.startswith("2."):
+        return (
+            f"BiG-SCAPE {version} is installed ({python}), but FunSuite reads the BiG-SCAPE 2 "
+            f"output layout (pinned bigscape=2.0.3). Recreate '{BIGSCAPE_ENV_NAME}' from "
+            f"{BIGSCAPE_ENV_FILE}."
+        )
+    return None
 
 
 def verify_bigscape_dependencies() -> None:
-    """Verify that the BiG-SCAPE 2 package and the Pfam database are available on disk.
-
-    FunSuite runs ``python -m big_scape`` with the current interpreter, so the package
-    must be importable here; a ``bigscape`` executable of another environment does not
-    count.
+    """Verify that BiG-SCAPE 2 (:func:`bigscape_runtime_problem`) and Pfam-A.hmm are available.
 
     Raises:
         RuntimeError: If the ``big_scape`` package is missing or not version 2, or
             Pfam-A.hmm is missing.
     """
-    if importlib.util.find_spec("big_scape") is None:
-        raise RuntimeError(
-            f"BiG-SCAPE 2 is not installed in this Python environment ({sys.executable}). "
-            "Install it during installation: conda env create -f workflow/envs/bigscape.yaml "
-            "(Snakemake) or environment.yml (CLI/web), both pinning bigscape=2.0.3."
-        )
-    version = bigscape_version()
-    if not version.startswith("2."):
-        raise RuntimeError(
-            f"BiG-SCAPE {version} is installed, but FunSuite reads the BiG-SCAPE 2 output "
-            "layout (pinned bigscape=2.0.3). Recreate the environment from its spec."
-        )
+    problem = bigscape_runtime_problem()
+    if problem:
+        raise RuntimeError(problem)
 
     # Verify Pfam-A.hmm
     try:
@@ -145,8 +196,8 @@ def find_pfam_database(custom_path: Path | None = None) -> Path:
 
     candidates.append(Path.home() / ".funsuite" / "pfam" / "Pfam-A.hmm")
 
-    # Check antiSMASH databases directory
-    as_pfam_dir = Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages" / "antismash" / "databases" / "pfam"
+    # The pressed Pfam-A.hmm of the antiSMASH databases (newest version first)
+    as_pfam_dir = antismash_database_dir() / "pfam"
     if as_pfam_dir.is_dir():
         for ver_dir in sorted(as_pfam_dir.iterdir(), reverse=True):
             candidates.append(ver_dir / "Pfam-A.hmm")
@@ -195,7 +246,7 @@ def find_bigscape_mibig_ref(custom_dir: Path | None = None) -> Path | None:
         candidates.append(Path(env_ref))
 
     candidates.append(Path.home() / ".funsuite" / "bigscape" / "mibig")
-    candidates.append(Path(sys.prefix) / "share" / "bigscape" / "mibig")
+    candidates.append((env_prefix(BIGSCAPE_ENV_VAR) or Path(sys.prefix)) / "share" / "bigscape" / "mibig")
 
     for d in candidates:
         if d.is_dir() and any(d.glob("*.gbk")):
@@ -520,6 +571,7 @@ def run_bigscape(
 
     verify_bigscape_dependencies()
     version = bigscape_version()
+    python = bigscape_python() or Path(sys.executable)
     resolved_pfam = Path(pfam_path) if pfam_path else find_pfam_database()
     resolved_mibig_ref = mibig_ref_dir or find_bigscape_mibig_ref()
     if resolved_mibig_ref is not None and not resolved_mibig_ref.is_dir():
@@ -562,7 +614,7 @@ def run_bigscape(
         )
 
     cmd: list[str] = [
-        sys.executable,
+        str(python),
         "-m",
         "big_scape",
         "cluster",
@@ -604,7 +656,7 @@ def run_bigscape(
         )
 
     earlier_runs = set(find_run_labels(out_p, cutoff, label))
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, env=tool_subprocess_env(python.parent))
     if res.returncode != 0:
         err_msg = (res.stderr.strip() or res.stdout.strip())[-1500:]
         raise RuntimeError(

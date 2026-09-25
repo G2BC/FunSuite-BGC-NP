@@ -1,5 +1,11 @@
-# Environment of the `fbgm_mining` rule: the upstream f-BGM scripts need torch + fair-esm
-# (`ml`) and bokeh + plotly (`web`); pygustus is part of the base package.
+# The dedicated f-BGM environment (conda env `funsuite-fbgm`) and the environment of the
+# `fbgm_mining` rule. f-BGM's stack exists nowhere else: the root environment.yml carries
+# neither AUGUSTUS nor bokeh/plotly. FunSuite runs the upstream `f-bgm.py` with this env's
+# interpreter: inside it (the rule), or from any funsuite environment (`funsuite fbgm`,
+# `funsuite mine`, the web runner) through FUNSUITE_FBGM_ENV, which `funsuite setup` stores after
+# creating it; this env's bin/ then leads PATH and AUGUSTUS_CONFIG_PATH is set to its config/.
+# The upstream f-BGM scripts need torch + fair-esm (`ml`) and bokeh + plotly (`web`); pygustus is
+# part of the base package.
 # The f-BGM source is not installed here: `funsuite setup` clones it at commit 1d5430b into
 # third_party/fbgm/source and md5-checks its Figshare models (T46). Upstream's environment.yml
 # at that commit pins python 3.10.13, pandas 1.3.5 and pyhmmer 0.8.1; this env follows the

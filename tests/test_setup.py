@@ -75,6 +75,36 @@ def test_default_plan_installs_every_tool_after_what_it_depends_on() -> None:
     assert plan.index("bgc_mac_map") < plan.index("maspr")
 
 
+#: Tools whose code is not FunSuite's: each must be installed in a dedicated environment.
+THIRD_PARTY_TOOLS = (
+    "antismash",
+    "mibig_blast",  # DIAMOND
+    "bigscape",
+    "fbgm",
+    "funbgcex",
+    "corefinder",
+    "cassis",
+    "icsbgc",  # cassis.pl
+    "smips",
+    "starfish",
+    "raichu",
+    "maspr",
+    "admet_ai",
+)
+
+
+def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
+    """Either the tool runs inside its env, or its wrapper reaches the env through a variable."""
+    for tool in THIRD_PARTY_TOOLS:
+        step = SETUP_STEP_BY_TOOL[tool]
+        assert step.env is not None or step.helpers, f"{tool} has no dedicated environment"
+    # The dedicated envs of the wrapped tools are the ones their Snakemake rules use too.
+    for tool in ("antismash", "mibig_blast", "bigscape", "fbgm"):
+        step = SETUP_STEP_BY_TOOL[tool]
+        assert step.helpers == (tool,)
+        assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
+
+
 def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() -> None:
     assert [s.tool for s in setup_plan(["icsbgc"])] == ["cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["bigscape"])] == ["antismash", "bigscape"]
@@ -116,12 +146,25 @@ def test_tool_envs_match_their_specs() -> None:
         pip = [d["pip"] for d in data["dependencies"] if isinstance(d, dict) and "pip" in d]
         editable = any(str(line).startswith("-e ../..") for section in pip for line in section)
         assert editable is spec.carries_funsuite, spec.file
-    # Helper envs come first so the tool envs created after them can record their variables.
+    # Envs reached through a variable come first: the helpers, then the dedicated envs of the
+    # tools the root environment does not carry (these also carry funsuite, for their rules).
     keys = list(TOOL_ENVS)
     helpers = [k for k in keys if TOOL_ENVS[k].variable]
-    assert keys[: len(helpers)] == helpers == ["meme", "maspr", "starfish_toolkit"]
+    assert keys[: len(helpers)] == helpers == [
+        "meme",
+        "maspr",
+        "starfish_toolkit",
+        "antismash",
+        "mibig_blast",
+        "bigscape",
+        "fbgm",
+    ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
     assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["antismash"].variable == "FUNSUITE_ANTISMASH_ENV"
+    assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
+    assert all(TOOL_ENVS[k].carries_funsuite for k in ("antismash", "mibig_blast", "bigscape", "fbgm"))
     assert TOOL_ENVS["cassis"].post_deploy == REPO_ROOT / "workflow/envs/cassis.post-deploy.sh"
     assert TOOL_ENVS["meme"].post_deploy is None
 
@@ -176,6 +219,10 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
+        "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
+        "FUNSUITE_MIBIG_BLAST_ENV": "/envs/funsuite-mibig-blast",
+        "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",
+        "FUNSUITE_FBGM_ENV": "/envs/funsuite-fbgm",
     }
 
 
@@ -185,6 +232,17 @@ def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
     assert [t for k, t in calls if k == "env"] == ["meme", "cassis", "icsbgc"]
     assert [t for k, t in calls if k == "install"] == ["cassis", "icsbgc"]
     assert [t for k, t in calls if k == "rule_env"] == ["cassis.yaml", "icsbgc.yaml"]
+
+
+def test_bigscape_creates_its_own_env_and_the_antismash_env_it_requires(phases) -> None:
+    calls, mocks = phases
+    assert setup_all_tools(tools=["bigscape"]).ok
+    assert [t for k, t in calls if k == "env"] == ["antismash", "bigscape"]
+    assert [t for k, t in calls if k == "install"] == ["antismash", "bigscape"]
+    assert mocks.store.call_args.args[0] == {
+        "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
+        "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",
+    }
 
 
 def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> None:

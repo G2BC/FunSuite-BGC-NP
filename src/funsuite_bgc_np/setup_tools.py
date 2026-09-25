@@ -42,7 +42,12 @@ from .corefinder import (
     missing_model_files,
     transformers_pin_error,
 )
-from .fbgm import bootstrap_fbgm, fbgm_asset_problems
+from .fbgm import (
+    bootstrap_fbgm,
+    fbgm_asset_problems,
+    fbgm_package_status,
+    fbgm_packages_problem,
+)
 from .funbgcex import (
     FUNBGCEX_DATA_FILES,
     FUNBGCEX_RUNTIME_BINARIES,
@@ -54,8 +59,13 @@ from .funbgcex import (
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
 from .mining import (
+    REQUIRED_ANTISMASH_DATABASES,
+    antismash_binaries_problem,
+    antismash_database_dir,
+    antismash_python,
     check_antismash_databases,
     check_nrpys_import,
+    find_antismash_binaries,
     setup_antismash,
 )
 from .reporting import PipelineReporter
@@ -90,13 +100,11 @@ REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
     "admet_ai": ("admet_predict",),
     "cassis": ("perl", "meme", "fimo"),
     "smips": ("perl", "nextflow"),
-    "mibig_blast": ("diamond",),
 }
 
 #: Binaries recorded for information only; their absence never changes readiness.
 OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
     "icsbgc": ("hmmpress",),
-    "mibig_blast": ("blastp",),
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
@@ -104,7 +112,6 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
-    "diamond": "DIAMOND (conda install -c bioconda diamond)",
     "nextflow": (
         "Nextflow >= 25.10.4 on Java 17, which runs the InterProScan 6 pipeline (nextflow 26.04.3 + "
         "openjdk 17 in workflow/envs/smips.yaml, conda env 'funsuite-smips')"
@@ -130,9 +137,10 @@ class SetupStep:
     or runtime reads what they install; a failure there blocks this tool. ``after``: tools
     installed first when both are selected, because this one reuses a download of theirs instead
     of fetching its own; not a requirement. ``env``: the ``setup_envs.TOOL_ENVS`` environment
-    the tool runs, and is verified, in (``None``: the root environment). ``helpers``: helper
-    environments its runtime reaches through a variable. ``rule_envs``: the ``workflow/envs/``
-    specs of the Snakemake rules that run it.
+    the tool runs, and is verified, in (``None``: the root environment). ``helpers``: the
+    environments its runtime reaches through a variable from the environment it runs in: the
+    tool's own dedicated environment (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM) or a helper such as
+    MEME. ``rule_envs``: the ``workflow/envs/`` specs of the Snakemake rules that run it.
     """
 
     tool: str
@@ -147,14 +155,21 @@ class SetupStep:
 #: this order is the installation order (:func:`setup_plan`).
 SETUP_STEPS: tuple[SetupStep, ...] = (
     # download-antismash-databases fetches the pressed Pfam-A.hmm and the KnownClusterBlast
-    # MIBiG data that the next tools read.
-    SetupStep("antismash", rule_envs=("antismash.yaml",)),
-    SetupStep("mibig_blast", requires=("antismash",), rule_envs=("mibig_blast.yaml",)),
-    SetupStep("bigscape", requires=("antismash",), rule_envs=("bigscape.yaml",)),
+    # MIBiG data that the next tools read, into the database root outside every environment.
+    # antiSMASH, DIAMOND, BiG-SCAPE and f-BGM each live in their own environment, which the
+    # wrappers reach through its FUNSUITE_<TOOL>_ENV variable from any funsuite environment.
+    SetupStep("antismash", helpers=("antismash",), rule_envs=("antismash.yaml",)),
+    SetupStep(
+        "mibig_blast",
+        requires=("antismash",),
+        helpers=("mibig_blast",),
+        rule_envs=("mibig_blast.yaml",),
+    ),
+    SetupStep("bigscape", requires=("antismash",), helpers=("bigscape",), rule_envs=("bigscape.yaml",)),
     # The funsuite-pfamwin Pfam subset is cut from antiSMASH's Pfam-A.hmm; without it
     # bootstrap_toucan downloads Pfam's current release instead.
     SetupStep("toucan", after=("antismash",), rule_envs=("toucan.yaml",)),
-    SetupStep("fbgm", rule_envs=("fbgm.yaml",)),
+    SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
     SetupStep("funbgcex", env="funbgcex", rule_envs=("funbgcex.yaml",)),
     SetupStep("corefinder", env="corefinder", rule_envs=("corefinder.yaml",)),
     SetupStep("cassis", env="cassis", helpers=("meme",), rule_envs=("cassis.yaml",)),
@@ -395,34 +410,31 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
     status = _new_status(name)
 
     if name == "antismash":
-        # nrpys is antiSMASH's NRPS/PKS predictor; a broken build (e.g. the bioconda noarch
-        # wheel on macOS arm64) is an installation problem reported here, never repaired.
-        nrpys_error = check_nrpys_import()
-        status["packages"]["nrpys"] = nrpys_error is None
-        if nrpys_error:
+        # antiSMASH runs from its own environment (FUNSUITE_ANTISMASH_ENV, else this one).
+        found = find_antismash_binaries()
+        status["binaries"].update({binary: path is not None for binary, path in found.items()})
+        problem = antismash_binaries_problem(found)
+        if problem:
             status["ready"] = False
-            status["errors"].append(nrpys_error)
-        antismash_bin = shutil.which("antismash")
-        downloader_bin = shutil.which("download-antismash-databases")
-        status["binaries"]["antismash"] = antismash_bin is not None
-        status["binaries"]["download-antismash-databases"] = downloader_bin is not None
-        if not antismash_bin:
-            status["ready"] = False
-            status["errors"].append(
-                "antiSMASH binary not found on PATH. Install via conda: conda install -c bioconda antismash"
-            )
-        if not downloader_bin:
-            status["ready"] = False
-            status["errors"].append(
-                "download-antismash-databases binary not found on PATH."
-            )
+            status["errors"].append(problem)
+        if found["antismash"] is not None:
+            # nrpys is antiSMASH's NRPS/PKS predictor, probed in antiSMASH's interpreter; a
+            # broken build (e.g. the bioconda noarch wheel on macOS arm64) is an installation
+            # problem reported here, never repaired.
+            nrpys_error = check_nrpys_import(antismash_python(found))
+            status["packages"]["nrpys"] = nrpys_error is None
+            if nrpys_error:
+                status["ready"] = False
+                status["errors"].append(nrpys_error)
 
         db_ready = check_antismash_databases()
         status["assets"]["databases"] = db_ready
         if not db_ready:
             status["ready"] = False
             status["errors"].append(
-                "antiSMASH databases not found on disk. Run 'funsuite setup' during installation to download them."
+                f"antiSMASH databases ({', '.join(REQUIRED_ANTISMASH_DATABASES)}) not found in "
+                f"{antismash_database_dir()}. Run 'funsuite setup' during installation to download "
+                "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
             )
 
     elif name == "corefinder":
@@ -466,18 +478,25 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "fbgm":
-        fbgm_modules = {
-            "torch": "torch",
-            "Bio": "biopython",
-            "pandas": "pandas",
-            "numpy": "numpy",
-            "pygustus": "pygustus",
-            "pyhmmer": "pyhmmer",
-            "esm": "fair-esm",
-            "bokeh": "bokeh",
-            "plotly": "plotly",
-        }
-        _check_packages(status, fbgm_modules)
+        # Probed in the f-BGM environment's interpreter (FUNSUITE_FBGM_ENV, else this one).
+        packages = fbgm_package_status(
+            {
+                "torch": "torch",
+                "Bio": "biopython",
+                "pandas": "pandas",
+                "numpy": "numpy",
+                "pygustus": "pygustus",
+                "pyhmmer": "pyhmmer",
+                "esm": "fair-esm",
+                "bokeh": "bokeh",
+                "plotly": "plotly",
+            }
+        )
+        status["packages"].update(packages)
+        packages_problem = fbgm_packages_problem(packages)
+        if packages_problem:
+            status["ready"] = False
+            status["errors"].append(packages_problem)
 
         # Clone at the pinned commit with its edits, Figshare files, AUGUSTUS config.
         for key, problems in fbgm_asset_problems().items():
@@ -655,15 +674,15 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["errors"].append(problem)
 
     elif name == "bigscape":
-        has_module = importlib.util.find_spec("big_scape") is not None
-        bigscape_bin = shutil.which("bigscape")
-        status["packages"]["big_scape"] = has_module
-        status["binaries"]["bigscape"] = bigscape_bin is not None
-        if not has_module and not bigscape_bin:
+        # What the run needs: `python -m big_scape` 2.x in the BiG-SCAPE environment
+        # (FUNSUITE_BIGSCAPE_ENV, else this one); a `bigscape` executable elsewhere does not count.
+        from .bigscape import bigscape_runtime_problem
+
+        runtime_problem = bigscape_runtime_problem()
+        status["packages"]["big_scape"] = runtime_problem is None
+        if runtime_problem:
             status["ready"] = False
-            status["errors"].append(
-                "BiG-SCAPE is not installed. Install via conda: conda install -c bioconda bigscape>=2.0.3"
-            )
+            status["errors"].append(runtime_problem)
 
         try:
             from .bigscape import find_pfam_database, pfam_is_pressed
@@ -683,12 +702,21 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["assets"]["pfam"] = False
             status["ready"] = False
             status["errors"].append(
-                "Pfam-A.hmm not found on disk. Run 'funsuite setup' or 'download-antismash-databases'."
+                f"Pfam-A.hmm not found on disk (antiSMASH databases: {antismash_database_dir()}). "
+                "Run 'funsuite setup', or set FUNSUITE_PFAM_PATH."
             )
 
     elif name == "mibig_blast":
-        # KnownClusterBlast runs DIAMOND against proteins.dmnd; blastp is only reported.
-        _check_binaries(status, "mibig_blast")
+        # KnownClusterBlast runs DIAMOND (FUNSUITE_MIBIG_BLAST_ENV, else this environment)
+        # against proteins.dmnd; blastp is only reported.
+        from .mibig_blast import diamond_binary_problem, resolve_binary
+
+        diamond_problem = diamond_binary_problem()
+        status["binaries"]["diamond"] = diamond_problem is None
+        status["binaries"]["blastp"] = resolve_binary("blastp") is not None
+        if diamond_problem:
+            status["ready"] = False
+            status["errors"].append(diamond_problem)
 
         try:
             from .mibig_blast import find_mibig_database
@@ -700,7 +728,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["assets"]["mibig_dmnd"] = False
             status["ready"] = False
             status["errors"].append(
-                "MIBiG database (proteins.dmnd, clusters.txt) not found. Run 'funsuite setup' or 'download-antismash-databases'."
+                "MIBiG database (proteins.dmnd, clusters.txt) not found in the antiSMASH databases "
+                f"({antismash_database_dir()}) or FUNSUITE_MIBIG_DIR. Run 'funsuite setup'."
             )
 
     elif name == "maspr":
@@ -1187,6 +1216,9 @@ def _store_helper_variables(variables: Mapping[str, str], reporter: PipelineRepo
             print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
             continue
         print(f"  ✓ {names} stored in {prefix}")
+        if prefix == here:
+            # conda sets stored variables on activation only, not in the shell that ran setup.
+            print(f"  ➜ run 'conda activate {here.name}' again so this shell sets them")
     if not targets:
         print(f"  ! this interpreter is not a conda environment: export {names} yourself:")
         print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
@@ -1335,9 +1367,10 @@ def setup_all_tools(
     This is the INSTALLATION step (``funsuite setup``), in four phases:
 
     1. the named conda environments the tools run in (``setup_envs.TOOL_ENVS``), created from
-       ``workflow/envs/`` with their post-deploy scripts; the helper variables
-       (``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``) are stored in
-       the environments so every activation sets them;
+       ``workflow/envs/`` with their post-deploy scripts; the variables that locate them
+       (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MIBIG_BLAST_ENV``, ``FUNSUITE_BIGSCAPE_ENV``,
+       ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``,
+       ``FUNSUITE_STARFISH_ENV``) are stored in the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
        (:func:`setup_plan`);
     3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing

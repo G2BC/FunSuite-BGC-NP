@@ -34,6 +34,16 @@ antiSMASH**), where the last lookup finds nothing. Unless `FUNSUITE_MIBIG_DIR` h
 Snakemake's environment, its `ensure_tool_ready("mibig_blast")` fails the job. The `onstart`
 pre-flight passes, because it runs in the root env.
 
+**Update (branch `dedicated-tool-envs`, 2026-09-25).** antiSMASH left the root environment
+for its own `funsuite-antismash` env, and its databases moved out of every environment:
+`funsuite setup` downloads them into `third_party/antismash/databases` (or
+`FUNSUITE_ANTISMASH_DIR`), and `find_mibig_database`'s last lookup is that root instead of
+`find_spec("antismash")`. The `mibig_blast` rule env therefore finds the KnownClusterBlast
+database `funsuite setup` installed with no variable set, which was this card's "Done when". What
+remains is the explicit `mibig_blast.database_dir` config key (forwarded as `--mibig-dir`) and the
+output-location bug below. Drop the "resolve a default in the root env at DAG time" step: the
+root env has no antiSMASH any more, and the default lookup already works in every env.
+
 The same shape was solved for MASPR (`step2.maspr_env`: exported in `onstart` for the gate and
 passed to the rule as a flag) and for MEME (`cassis.meme_bin_dir` / `FUNSUITE_MEME_DIR`).
 

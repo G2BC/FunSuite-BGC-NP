@@ -96,6 +96,7 @@ from .consolidation.genome_io import (
 )
 from .consolidation.models import upstream_method
 from .reporting import PipelineReporter
+from .tool_envs import env_bin_dir
 
 logger = logging.getLogger(__name__)
 
@@ -288,11 +289,7 @@ def starfish_toolkit_bin() -> Path | None:
     The variable may name the environment prefix or its ``bin/`` directory, as
     ``FUNSUITE_MASPR_ENV`` does.
     """
-    raw = os.environ.get(STARFISH_ENV_VAR)
-    if not raw:
-        return None
-    base = Path(raw).expanduser().resolve()
-    return base / "bin" if (base / "bin").is_dir() else base
+    return env_bin_dir(STARFISH_ENV_VAR)
 
 
 def find_starfish_binaries() -> dict[str, str | None]:

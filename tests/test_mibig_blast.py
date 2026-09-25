@@ -3,8 +3,9 @@
 ``tests/fixtures/mibig/`` holds real data (see its README): DIAMOND output for the
 gliotoxin region of *A. fumigatus* Af293 against the KnownClusterBlast 4.0 database, the
 ``clusters.txt`` rows that output looks up, and antiSMASH 8.0.4's own ranking of the same
-region. The differential tests also run antiSMASH's scoring functions themselves when
-antiSMASH is importable (it is in the ``funsuite-bgc-np`` environment).
+region. The differential tests (integration tier) also run antiSMASH's scoring functions
+themselves, with the interpreter of the ``funsuite-antismash`` environment (antiSMASH is not
+installed in the root environment; ``FUNSUITE_ANTISMASH_ENV`` names it).
 """
 
 from __future__ import annotations
@@ -295,13 +296,25 @@ json.dump(rankings, sys.stdout)
 """
 
 
+def _antismash_interpreter() -> Path | None:
+    """Interpreter that imports antiSMASH: its dedicated env's, else this one if it carries it."""
+    from funsuite_bgc_np.mining import antismash_python
+
+    python = antismash_python()
+    if python is not None:
+        return python
+    return Path(sys.executable) if importlib.util.find_spec("antismash") is not None else None
+
+
+@pytest.mark.integration
 class TestAgainstAntismashCode:
     """Feed the same DIAMOND rows to antiSMASH's own functions and compare the rankings."""
 
     @staticmethod
     def _antismash_rankings(rows, clusters_file, lengths, core_genes, tmp_path: Path):
-        if importlib.util.find_spec("antismash") is None:
-            pytest.skip("antiSMASH is not installed in this environment")
+        python = _antismash_interpreter()
+        if python is None:
+            pytest.skip("antiSMASH not found: set FUNSUITE_ANTISMASH_ENV to the funsuite-antismash env")
         region_numbers = {bgc: n for n, bgc in enumerate(dict.fromkeys(r[0] for r in rows), start=1)}
         text = "\n".join(
             "\t".join(
@@ -323,7 +336,7 @@ class TestAgainstAntismashCode:
             )
         )
         result = subprocess.run(
-            [sys.executable, "-c", ANTISMASH_SCORER, str(args_file)], capture_output=True, text=True, check=False
+            [str(python), "-c", ANTISMASH_SCORER, str(args_file)], capture_output=True, text=True, check=False
         )
         assert result.returncode == 0, result.stderr[-2000:]
         return {bgc: [tuple(row) for row in ranking] for bgc, ranking in json.loads(result.stdout).items()}
@@ -417,6 +430,28 @@ class TestDatabaseAndSearch:
         _apply_mibig_dir(str(tmp_path / "databases"))
         assert find_mibig_database()[2] == latest / "clusters.txt"
         assert check_tool_health("mibig_blast")["assets"]["clusters_txt"] is True
+
+    def test_default_lookup_reads_the_antismash_database_root(self, monkeypatch, tmp_path: Path):
+        """The funsuite-mibig-blast env has no antiSMASH, yet finds the databases setup downloaded."""
+        monkeypatch.delenv("FUNSUITE_MIBIG_DIR", raising=False)
+        monkeypatch.delenv("MIBIG_DB_DIR", raising=False)
+        monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "antismash-db"))
+        latest = self._kcb_version(tmp_path / "antismash-db", "4.0")
+        assert find_mibig_database()[2] == latest / "clusters.txt"
+
+    def test_diamond_comes_only_from_the_dedicated_env(self, monkeypatch, tmp_path: Path):
+        from funsuite_bgc_np.mibig_blast import MIBIG_BLAST_ENV_VAR, diamond_binary_problem, resolve_binary
+
+        env_bin = tmp_path / "funsuite-mibig-blast" / "bin"
+        env_bin.mkdir(parents=True)
+        monkeypatch.setenv(MIBIG_BLAST_ENV_VAR, str(env_bin.parent))
+        problem = diamond_binary_problem()
+        assert problem is not None and MIBIG_BLAST_ENV_VAR in problem  # strict: no PATH fallback
+        (env_bin / "diamond").write_text("#!/bin/sh\n")
+        (env_bin / "diamond").chmod(0o755)
+        assert resolve_binary("diamond") == str(env_bin / "diamond")
+        assert diamond_binary_problem() is None
 
     def test_missing_database_names_the_fix(self, isolated_lookup, tmp_path: Path):
         with pytest.raises(FileNotFoundError) as err:

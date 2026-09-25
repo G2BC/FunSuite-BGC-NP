@@ -29,6 +29,26 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.unit)
 
 
+@pytest.fixture(autouse=True)
+def _no_host_tool_envs(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory):
+    """Outside the integration tier, ignore what ``funsuite setup`` stored on this host.
+
+    Setup stores the variables that locate the tool environments (``FUNSUITE_ANTISMASH_ENV``,
+    ``FUNSUITE_MEME_DIR``, ...) in the root environment, and fills the antiSMASH database root.
+    A unit test must behave as on a fresh checkout: the variables are cleared and the database
+    root points at a directory that does not exist. Tests set them explicitly when they need them.
+    """
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
+    from funsuite_bgc_np.setup_envs import TOOL_ENVS
+
+    for spec in TOOL_ENVS.values():
+        if spec.variable:
+            monkeypatch.delenv(spec.variable, raising=False)
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> pytest.TestReport:
     report = yield

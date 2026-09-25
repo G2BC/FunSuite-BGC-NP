@@ -83,8 +83,9 @@ web = [
   "bokeh>=3.3.0",
   "plotly>=5.18.0",
 ]
-# all: what the root environment.yml installs (`corefinder` is excluded on purpose: it
-# lives only in its own env).
+# all: the ml, structure and web stacks in one environment (`corefinder` is excluded on
+# purpose: it lives only in its own env). The root environment.yml installs
+# `ml,bgcmac,structure,dev` instead: `web` belongs to f-BGM, which has its own env (fbgm.yaml).
 all = [
   "funsuite-bgc-np[ml,structure,web]",
 ]

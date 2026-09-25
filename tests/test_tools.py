@@ -271,34 +271,46 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         mock_icsbgc.assert_called_once()
 
 
+_ANTISMASH_FOUND = {
+    "antismash": "/envs/funsuite-antismash/bin/antismash",
+    "download-antismash-databases": "/envs/funsuite-antismash/bin/download-antismash-databases",
+}
+
+
 def test_check_tool_health_antismash() -> None:
     from funsuite_bgc_np.setup_tools import check_tool_health
 
     with (
-        patch(
-            "funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"
-        ),
+        patch("funsuite_bgc_np.setup_tools.find_antismash_binaries", return_value=_ANTISMASH_FOUND),
+        patch("funsuite_bgc_np.setup_tools.antismash_binaries_problem", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.antismash_python", return_value=Path("/envs/funsuite-antismash/bin/python")),
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
         ),
-        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None) as nrpys,
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is True
         assert health["binaries"]["antismash"] is True
         assert health["assets"]["databases"] is True
         assert health["packages"]["nrpys"] is True
+        # nrpys is probed in antiSMASH's own interpreter, not in this environment.
+        nrpys.assert_called_once_with(Path("/envs/funsuite-antismash/bin/python"))
 
+    missing = dict.fromkeys(_ANTISMASH_FOUND)
     with (
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.find_antismash_binaries", return_value=missing),
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=False
         ),
-        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None),
+        patch("funsuite_bgc_np.setup_tools.check_nrpys_import", return_value=None) as nrpys,
     ):
         health = check_tool_health("antismash")
         assert health["ready"] is False
         assert len(health["errors"]) >= 2
+        assert any("funsuite-antismash" in err for err in health["errors"])
+        assert health["binaries"]["antismash"] is False
+        nrpys.assert_not_called()  # nothing to probe without antiSMASH
 
 
 def test_check_tool_health_antismash_reports_broken_nrpys_without_installing() -> None:
@@ -306,9 +318,8 @@ def test_check_tool_health_antismash_reports_broken_nrpys_without_installing() -
     from funsuite_bgc_np.setup_tools import check_tool_health
 
     with (
-        patch(
-            "funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/antismash"
-        ),
+        patch("funsuite_bgc_np.setup_tools.find_antismash_binaries", return_value=_ANTISMASH_FOUND),
+        patch("funsuite_bgc_np.setup_tools.antismash_binaries_problem", return_value=None),
         patch(
             "funsuite_bgc_np.setup_tools.check_antismash_databases", return_value=True
         ),
@@ -839,7 +850,7 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
             "funsuite_bgc_np.mibig_blast.find_mibig_database",
             return_value=(dmnd, None, clusters),
         ),
-        patch("funsuite_bgc_np.setup_tools.shutil.which", side_effect=which_blastp_only),
+        patch("funsuite_bgc_np.mibig_blast.resolve_binary", side_effect=which_blastp_only),
     ):
         health = check_tool_health("mibig_blast")
         assert health["ready"] is False
@@ -851,7 +862,7 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
             "funsuite_bgc_np.mibig_blast.find_mibig_database",
             return_value=(dmnd, None, clusters),
         ),
-        patch("funsuite_bgc_np.setup_tools.shutil.which", return_value="/bin/tool"),
+        patch("funsuite_bgc_np.mibig_blast.resolve_binary", return_value="/bin/tool"),
     ):
         health = check_tool_health("mibig_blast")
         assert health["ready"] is True
