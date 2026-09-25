@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Atom, Copy, Check, ArrowUpRight } from 'lucide-react';
+import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { topBioactivityScore } from '../../utils/bioactivityScores';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
@@ -64,23 +66,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           const qed = bp?.qed;
           const mapScore = sp.bgc_map_match_score;
           const isCopied = copiedId === b.consolidated_id;
-
-          // Find top bioactivity
-          let topBio = 'Uncharacterized';
-          let topBioScore = 0;
-          if (bp) {
-            const bios = [
-              { l: 'Antibacterial', v: bp.antibacterial_score ?? 0 },
-              { l: 'Antifungal', v: bp.antifungal_score ?? 0 },
-              { l: 'Cytotoxic', v: bp.cytotoxic_anticancer_score ?? 0 },
-              { l: 'Antiviral', v: bp.antiviral_score ?? 0 },
-              { l: 'Immunosuppressive', v: bp.immunosuppressive_score ?? 0 },
-            ].sort((x, y) => y.v - x.v);
-            if (bios[0].v > 0) {
-              topBio = bios[0].l;
-              topBioScore = bios[0].v;
-            }
-          }
+          const topBio = topBioactivityScore(bp);
 
           return (
             <div
@@ -177,9 +163,15 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
                 {/* Top Bioactivity */}
                 <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-dark-950/60 border border-slate-200/50 dark:border-slate-800/50">
                   <span className="text-caption text-slate-600 dark:text-slate-400 block font-medium truncate">Top Bio</span>
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block">
-                    {topBioScore > 0 ? `${(topBioScore * 100).toFixed(0)}%` : 'N/A'}
-                  </span>
+                  {topBio ? (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block" title={topBio.label}>
+                      {topBio.short} {(topBio.val * 100).toFixed(0)}%
+                    </span>
+                  ) : (
+                    <span className="truncate block">
+                      <BioactivityNotComputed inline />
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

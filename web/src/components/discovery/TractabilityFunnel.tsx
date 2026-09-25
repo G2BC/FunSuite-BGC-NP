@@ -1,6 +1,8 @@
 import React from 'react';
 import { Zap } from 'lucide-react';
+import { BioactivityNotComputed, BIOACTIVITY_NOT_COMPUTED_REASON } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { bioactivityScores, isHighBioactivity } from '../../utils/bioactivityScores';
 
 interface TractabilityFunnelProps {
   bgcs: ConsolidatedBGC[];
@@ -24,17 +26,10 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
     const qed = b.bioactivity_properties?.qed;
     return qed !== undefined && qed !== null && qed >= 0.5;
   }).length;
-  const bioactiveCount = bgcs.filter((b) => {
-    const bp = b.bioactivity_properties;
-    if (!bp) return false;
-    return (
-      (bp.antibacterial_score ?? 0) >= 0.6 ||
-      (bp.antifungal_score ?? 0) >= 0.6 ||
-      (bp.cytotoxic_anticancer_score ?? 0) >= 0.6 ||
-      (bp.antiviral_score ?? 0) >= 0.6 ||
-      (bp.immunosuppressive_score ?? 0) >= 0.6
-    );
-  }).length;
+  const bioactiveCount = bgcs.filter((b) => isHighBioactivity(b.bioactivity_properties)).length;
+  // A stage whose values were never computed shows an empty state, not a count of 0.
+  const qedComputed = bgcs.some((b) => b.bioactivity_properties?.qed != null);
+  const scoresComputed = bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
 
   const stages = [
     {
@@ -72,6 +67,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'Drug-Like Scaffolds',
       count: drugLikeCount,
       desc: 'QED ≥ 0.50 & Lipinski compliant',
+      notComputed: qedComputed ? undefined : 'ADMET-AI produced no QED for this sample',
       color: 'from-emerald-500 to-amber-500',
       textColor: 'text-amber-700 dark:text-amber-400',
       bgLight: 'bg-amber-50 dark:bg-amber-950/40',
@@ -82,6 +78,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       name: 'High Bioactivity Hits',
       count: bioactiveCount,
       desc: 'Propensity score ≥ 0.60',
+      notComputed: scoresComputed ? undefined : BIOACTIVITY_NOT_COMPUTED_REASON,
       color: 'from-amber-500 to-purple-500',
       textColor: 'text-purple-700 dark:text-purple-400',
       bgLight: 'bg-purple-50 dark:bg-purple-950/40',
@@ -113,6 +110,28 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
         {stages.map((st, idx) => {
           const isSelected = activeStage === st.id;
           const pctOfTotal = total > 0 ? ((st.count / total) * 100).toFixed(0) : '0';
+
+          if (st.notComputed) {
+            return (
+              <div
+                key={st.id}
+                className="p-3.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-dark-950/60 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="text-caption text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider mb-1">
+                    Step {idx + 1}
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{st.name}</div>
+                  <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
+                    {st.desc}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <BioactivityNotComputed reason={st.notComputed} />
+                </div>
+              </div>
+            );
+          }
 
           return (
             <div

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
+import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
 
 interface ChemicalSpaceScatterProps {
@@ -44,8 +45,12 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   if (validPoints.length === 0) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-500 dark:text-slate-400 italic">
-        Insufficient chemical property data to project chemical space scatter.
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+          <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          Chemical Space: QED Drug-Likeness vs. MW
+        </h4>
+        <BioactivityNotComputed reason="no cluster has both a PIKAChU molecular weight and an ADMET-AI QED" />
       </div>
     );
   }
@@ -186,8 +191,10 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
             const cx = xScale(mw);
             const cy = yScale(qed);
-            const mapScore = b.structure_prediction?.bgc_map_match_score ?? 0.5;
-            const r = 5 + Math.min(5, mapScore * 6);
+            // No BGC-MAP score: base size, drawn hollow, never sized as if it had one.
+            const mapScore = b.structure_prediction?.bgc_map_match_score;
+            const hasMapScore = mapScore !== null && mapScore !== undefined;
+            const r = hasMapScore ? 5 + Math.min(5, mapScore * 6) : 5;
 
             return (
               <circle
@@ -196,8 +203,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 cy={cy}
                 r={r}
                 fill={color}
-                fillOpacity="0.75"
-                stroke="#ffffff"
+                fillOpacity={hasMapScore ? 0.75 : 0.15}
+                stroke={hasMapScore ? '#ffffff' : color}
                 strokeWidth="1.5"
                 role="button"
                 tabIndex={0}
@@ -240,7 +247,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
       {/* Legend Bar */}
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-caption">
-        <span className="text-slate-500 dark:text-slate-400">Points sized by BGC-MAP match score</span>
+        <span className="text-slate-500 dark:text-slate-400">Points sized by BGC-MAP match score; hollow points have none</span>
         <div className="flex items-center gap-2 flex-wrap">
           {Object.entries(PATHWAY_COLORS).slice(0, 4).map(([p, col]) => (
             <span key={p} className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">

@@ -428,6 +428,51 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     );
   });
 
+  it('should render Step 4 not_computed values as empty states, never as numeric fallbacks (T67)', () => {
+    // The five bioactivity scores are null since T11 (`metadata.provenance.bioactivity_scores`:
+    // not_computed) and QED / Lipinski are null whenever ADMET-AI did not profile the SMILES (T40).
+    // A numeric fallback on one of them drew a zero radar, a 0.00 QED ring or "0 Violations" from a
+    // null. `bgc_map_match_score` falls under the same `_score` pattern.
+    const numericFallback = /(?:_score|\bqed|\blipinski_violations)\s*(?:\?\?|\|\|)\s*-?\d/;
+    const violations = [];
+
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      const relPath = path.relative(webDir, file);
+      if (relPath.includes('tests/')) continue;
+      fs.readFileSync(file, 'utf-8')
+        .split('\n')
+        .forEach((line, idx) => {
+          if (numericFallback.test(line)) {
+            violations.push({ file: relPath, line: idx + 1, code: line.trim().slice(0, 100) });
+          }
+        });
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} numeric fallbacks on nullable Step 4 values:\n` + JSON.stringify(violations, null, 2)
+    );
+
+    // Every Step 4 consumer shows the shared empty state where a value is not computed.
+    for (const consumer of [
+      'components/bioactivity/BioactivityRadar.tsx',
+      'components/bioactivity/LipinskiAuditCard.tsx',
+      'components/discovery/GenomeBioactivityRadar.tsx',
+      'components/discovery/MoleculeGallery.tsx',
+      'components/discovery/TractabilityFunnel.tsx',
+      'components/discovery/ChemicalSpaceScatter.tsx',
+      'components/explorer/BgcDataGrid.tsx',
+      'pages/DiscoveryPage.tsx',
+    ]) {
+      assert.match(
+        fs.readFileSync(path.join(webSrcDir, consumer), 'utf-8'),
+        /<BioactivityNotComputed\b/,
+        `${consumer} must render <BioactivityNotComputed> for a not_computed Step 4 value`
+      );
+    }
+  });
+
   it('should ensure no sub-11px font sizes or unmapped legacy tokens exist in frontend components (Typography Scale)', () => {
     const allTsxAndTs = getAllFiles(webSrcDir, ['.tsx', '.ts']);
     const violations = [];

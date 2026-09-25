@@ -586,7 +586,7 @@ npm run build   # Production bundle compile
   1. **Step 1: BGC Mining** (`#/dashboard`): Population metrics, tool overlap matrix, class distribution, starfish candidate captains by captain family.
   2. **Step 2: Chemical Structures** (`#/step2`): Tractability Gate, A-domain specificity ribbons (antiSMASH / Stachelhaus-NN), RiPP precursor smORF hunter (family and cleavage shown as hypotheses), RAIChU 2D synthesized structures & SVG diagrams, and BGC-MAP cross-modal match scores.
   3. **Step 3: Chemotaxonomy** (`#/step3`): BGC-MAC multi-attention 6-class ensemble, the NPClassifier pathway/superclass/class of each predicted SMILES (GNPS2 REST service), the ClassyFire ChemOnt kingdom/superclass/class/subclass of the same SMILES (REST service, each label with its `chemont_id`), plus MIBiG-hit and rule-based class labels.
-  4. **Step 4: Bioactivity** (`#/step4`): PIKAChU molecular weight and the ADMET-AI logP/TPSA/HBD/HBA/QED/Lipinski profile per predicted SMILES; the bioactivity radar has no data (`not_computed`) because no bioactivity-propensity predictor is wired.
+  4. **Step 4: Bioactivity** (`#/step4`): PIKAChU molecular weight and the ADMET-AI logP/TPSA/HBD/HBA/QED/Lipinski profile per predicted SMILES; no bioactivity-propensity predictor is wired, so the bioactivity radars, the funnel's bioactivity stage and the top-bioactivity cells show "Not computed: no bioactivity predictor is wired." (`not_computed`), and a QED, Lipinski or chemical-space panel without ADMET-AI values shows its own "Not computed" state: no null is drawn as 0 (T67).
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
   - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG Synteny).
@@ -623,7 +623,7 @@ FunSuite-BGC-NP/
 │       │   └── chemical_classification.tsv   # BGC-MAC scores, MIBiG-hit and rule-based class, provenance
 │       └── bioactivity/                      # Step 4: Bioactivity & Properties
 │           ├── step4_bioactivity_properties.json    # PIKAChU molecular weight + per-field provenance
-│           └── step4_bioactivity.tsv         # 16 columns; only molecular_weight is filled, rest N/A
+│           └── step4_bioactivity.tsv         # 16 columns; MW and the ADMET-AI fields when computed, rest N/A
 └── logs/                                     # Structured execution logs (--log-dir logs)
     └── run-<timestamp>-<pid>/                # Tool-specific stdout/stderr and stage benchmarks
 ```

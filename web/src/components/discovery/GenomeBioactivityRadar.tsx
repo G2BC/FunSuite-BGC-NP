@@ -1,7 +1,9 @@
 import React, { useRef } from 'react';
-import { Shield, Sparkles } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
+import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { BIOACTIVITY_SCORE_AXES, BioactivityScore, bioactivityScores } from '../../utils/bioactivityScores';
 
 interface GenomeBioactivityRadarProps {
   bgcs: ConsolidatedBGC[];
@@ -10,33 +12,30 @@ interface GenomeBioactivityRadarProps {
 export const GenomeBioactivityRadar: React.FC<GenomeBioactivityRadarProps> = ({ bgcs }) => {
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const validBio = bgcs
-    .map((b) => b.bioactivity_properties)
-    .filter((bp): bp is NonNullable<typeof bp> => !!bp);
+  // Only BGCs whose five scores were computed; a not_computed record is never averaged in as 0.
+  const scored = bgcs
+    .map((b) => bioactivityScores(b.bioactivity_properties))
+    .filter((s): s is BioactivityScore[] => s !== null);
 
-  if (validBio.length === 0) {
+  if (scored.length === 0) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 text-center text-xs text-slate-500 dark:text-slate-400 italic">
-        No bioactivity propensities calculated for this sample.
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+          <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          Genome Therapeutic Profile
+        </h4>
+        <BioactivityNotComputed />
       </div>
     );
   }
 
   // Calculate averages across sample
-  const n = validBio.length;
-  const avgAntibacterial = validBio.reduce((acc, b) => acc + (b.antibacterial_score ?? 0), 0) / n;
-  const avgAntifungal = validBio.reduce((acc, b) => acc + (b.antifungal_score ?? 0), 0) / n;
-  const avgCytotoxic = validBio.reduce((acc, b) => acc + (b.cytotoxic_anticancer_score ?? 0), 0) / n;
-  const avgAntiviral = validBio.reduce((acc, b) => acc + (b.antiviral_score ?? 0), 0) / n;
-  const avgImmunosuppressive = validBio.reduce((acc, b) => acc + (b.immunosuppressive_score ?? 0), 0) / n;
-
-  const axes = [
-    { label: 'Antibacterial', val: avgAntibacterial, color: '#06b6d4' },
-    { label: 'Antifungal', val: avgAntifungal, color: '#10b981' },
-    { label: 'Cytotoxic / Anti-cancer', val: avgCytotoxic, color: '#a855f7' },
-    { label: 'Antiviral', val: avgAntiviral, color: '#f59e0b' },
-    { label: 'Immunosuppressive', val: avgImmunosuppressive, color: '#ec4899' },
-  ];
+  const n = scored.length;
+  const axes = BIOACTIVITY_SCORE_AXES.map((axis, i) => ({
+    label: axis.label,
+    color: axis.color,
+    val: scored.reduce((acc, s) => acc + s[i].val, 0) / n,
+  }));
 
   const size = 260;
   const center = size / 2;

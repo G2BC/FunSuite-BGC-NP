@@ -1,7 +1,9 @@
 import React, { useRef } from 'react';
-import { Shield, Sparkles, Activity } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
+import { BioactivityNotComputed } from './BioactivityNotComputed';
 import { BioactivityProperties } from '../../types/bgc';
+import { bioactivityScores } from '../../utils/bioactivityScores';
 
 interface BioactivityRadarProps {
   bioactivity?: BioactivityProperties | null;
@@ -11,27 +13,18 @@ interface BioactivityRadarProps {
 export const BioactivityRadar: React.FC<BioactivityRadarProps> = ({ bioactivity, bgcId }) => {
   const svgRef = useRef<SVGSVGElement>(null);
 
-  if (!bioactivity) {
+  const axes = bioactivityScores(bioactivity);
+  if (!axes) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 text-center shadow-xs">
-        <Activity className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
-        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          No Bioactivity Predictions Available
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+        <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+          <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          5-Axis Bioactivity Propensity Radar
         </h4>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          This natural product has not been profiled across the 5 therapeutic propensity models.
-        </p>
+        <BioactivityNotComputed />
       </div>
     );
   }
-
-  const axes = [
-    { label: 'Antibacterial', val: bioactivity.antibacterial_score ?? 0, color: '#06b6d4' },
-    { label: 'Antifungal', val: bioactivity.antifungal_score ?? 0, color: '#10b981' },
-    { label: 'Cytotoxic / Anti-cancer', val: bioactivity.cytotoxic_anticancer_score ?? 0, color: '#a855f7' },
-    { label: 'Antiviral', val: bioactivity.antiviral_score ?? 0, color: '#f59e0b' },
-    { label: 'Immunosuppressive', val: bioactivity.immunosuppressive_score ?? 0, color: '#ec4899' },
-  ];
 
   // Radar geometry
   const size = 280;

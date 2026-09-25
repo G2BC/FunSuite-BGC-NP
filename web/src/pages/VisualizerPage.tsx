@@ -110,6 +110,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
     !!currentBgc.chemical_classification ||
     !!currentBgc.bioactivity_properties;
   const isTierA = currentBgc.structure_prediction?.tractability_tier === 'Tier A';
+  const qed = currentBgc.bioactivity_properties?.qed;
   const shownTab: TabId = activeTab ?? (hasChemicalData ? 'structure' : 'genes');
 
   const tabs: TabItem[] = [
@@ -129,7 +130,7 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
       id: 'bioactivity',
       label: 'Step 4: Bioactivity & ADMET',
       icon: Shield,
-      highlight: (currentBgc.bioactivity_properties?.qed ?? 0) >= 0.5,
+      highlight: qed !== null && qed !== undefined && qed >= 0.5,
     },
     {
       id: 'genes',

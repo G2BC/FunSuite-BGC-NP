@@ -371,6 +371,8 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 
 Step 4 computes, per BGC with a predicted SMILES, the PIKAChU average molecular mass (`metadata.provenance.molecular_weight` = `upstream:pikachu-chem@<version>`) and, through the upstream `admet_predict` command of ADMET-AI (T40), `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` (`upstream:admet-ai@<version>`; the whole upstream row is kept in `metadata.admet_ai`). `rotatable_bonds`, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` (no tool produces them; T11); the ADMET-AI fields are `null` as well when it was skipped (`--skip-admet-ai`) or could not parse the SMILES (`metadata.admet_ai_error`). The keys stay in the schema so older outputs load and the frontend contract is stable.
 
+In the web (T67), a `null` Step 4 value is never drawn as a number. While the five scores are `not_computed`, the per-BGC and genome bioactivity radars, the discovery funnel's "High Bioactivity Hits" stage and the top-bioactivity cells (molecule gallery, Step 4 table, BGC Explorer) show one empty state: "Not computed: no bioactivity predictor is wired." The five scores are read as one unit, as their single `metadata.provenance.bioactivity_scores` label declares. A BGC without an ADMET-AI profile gets a "Not computed" Lipinski card (with `metadata.admet_ai_error` as the reason when present), a rule-of-five row with a null input is marked not computed instead of passed, the Lipinski badge and the visualizer's Step 4 tab highlight need a real value, and the funnel's "Drug-Like Scaffolds" stage and the chemical-space scatter show "Not computed" when no BGC has a QED.
+
 ### A. Sub-Entity: `BioactivityProperties`
 
 | Field | Type | Required | Description |
@@ -416,13 +418,13 @@ Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every exec
 | `bgc_id` | `string` | Consensus cluster identifier. |
 | `predicted_structure_smiles` | `string` | Complete chemical structure SMILES or `N/A`. |
 | `molecular_weight` | `float \| string` | PIKAChU average molecular mass (g/mol) to 2 decimals or `N/A`. |
-| `logp` | `string` | Always `N/A` since T11 (not computed). |
-| `tpsa` | `string` | Always `N/A` since T11 (not computed). |
-| `hbd` | `string` | Always `N/A` since T11 (not computed). |
-| `hba` | `string` | Always `N/A` since T11 (not computed). |
-| `rotatable_bonds` | `string` | Always `N/A` since T11 (not computed). |
-| `qed` | `string` | Always `N/A` since T11 (not computed). |
-| `lipinski_violations` | `string` | Always `N/A` since T11 (not computed). |
+| `logp` | `float \| string` | ADMET-AI logP to 2 decimals (T40), or `N/A` when ADMET-AI was skipped or could not parse the SMILES. |
+| `tpsa` | `float \| string` | ADMET-AI TPSA (Å²) to 1 decimal, or `N/A` as for `logp`. |
+| `hbd` | `integer \| string` | ADMET-AI hydrogen-bond donor count, or `N/A` as for `logp`. |
+| `hba` | `integer \| string` | ADMET-AI hydrogen-bond acceptor count, or `N/A` as for `logp`. |
+| `rotatable_bonds` | `string` | Always `N/A` since T11 (not computed; ADMET-AI has no such column). |
+| `qed` | `float \| string` | ADMET-AI QED, or `N/A` as for `logp`. |
+| `lipinski_violations` | `integer \| string` | `4 - Lipinski` from ADMET-AI, or `N/A` as for `logp`. |
 | `antibacterial_score` | `string` | Always `N/A` since T11 (no bioactivity predictor is wired). |
 | `antifungal_score` | `string` | Always `N/A` since T11. |
 | `cytotoxic_anticancer_score` | `string` | Always `N/A` since T11. |

@@ -13,6 +13,8 @@ import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
 import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivityRadar';
 import { BgcMacEnsembleChart } from '../components/discovery/BgcMacEnsembleChart';
+import { BioactivityNotComputed } from '../components/bioactivity/BioactivityNotComputed';
+import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 
 interface DiscoveryPageProps {
   navigate: (route: string) => void;
@@ -114,15 +116,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
       return qed !== undefined && qed !== null && qed >= 0.5;
     }
     if (activeStage === 'bioactive') {
-      const bp = b.bioactivity_properties;
-      if (!bp) return false;
-      return (
-        (bp.antibacterial_score ?? 0) >= 0.6 ||
-        (bp.antifungal_score ?? 0) >= 0.6 ||
-        (bp.cytotoxic_anticancer_score ?? 0) >= 0.6 ||
-        (bp.antiviral_score ?? 0) >= 0.6 ||
-        (bp.immunosuppressive_score ?? 0) >= 0.6
-      );
+      return isHighBioactivity(b.bioactivity_properties);
     }
     return true;
   });
@@ -292,7 +286,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                   Step 4 &bull; Bioactivity &amp; Properties
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  PIKAChU molecular weight per predicted structure; LogP, TPSA, QED, Lipinski and bioactivity scores are not computed (no predictor is wired)
+                  PIKAChU molecular weight and ADMET-AI LogP, TPSA, QED and Lipinski per predicted structure; bioactivity scores are not computed (no predictor is wired)
                 </p>
               </div>
             </div>
@@ -319,21 +313,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {bgcs.map((b) => {
                   const bp = b.bioactivity_properties;
-                  let topBio = '—';
-                  let topBioScore = 0;
-                  if (bp) {
-                    const bios = [
-                      { l: 'Antibacterial', v: bp.antibacterial_score ?? 0 },
-                      { l: 'Antifungal', v: bp.antifungal_score ?? 0 },
-                      { l: 'Cytotoxic', v: bp.cytotoxic_anticancer_score ?? 0 },
-                      { l: 'Antiviral', v: bp.antiviral_score ?? 0 },
-                      { l: 'Immunosuppressive', v: bp.immunosuppressive_score ?? 0 },
-                    ].sort((x, y) => y.v - x.v);
-                    if (bios[0].v > 0) {
-                      topBio = bios[0].l;
-                      topBioScore = bios[0].v;
-                    }
-                  }
+                  const topBio = topBioactivityScore(bp);
 
                   return (
                     <tr
@@ -373,7 +353,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        {bp ? (
+                        {bp?.lipinski_violations != null ? (
                           <span
                             className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
                               bp.lipinski_violations === 0
@@ -381,24 +361,24 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                                 : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                             }`}
                           >
-                            {bp.lipinski_violations} Violations
+                            {bp.lipinski_violations} {bp.lipinski_violations === 1 ? 'Violation' : 'Violations'}
                           </span>
                         ) : (
                           '—'
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        {topBio !== '—' ? (
+                        {topBio ? (
                           <div className="flex items-center gap-1.5">
                             <span className="font-semibold text-slate-900 dark:text-slate-200">
-                              {topBio}
+                              {topBio.short}
                             </span>
                             <span className="font-mono text-caption text-cyan-700 dark:text-cyan-400 font-bold">
-                              ({(topBioScore * 100).toFixed(0)}%)
+                              ({(topBio.val * 100).toFixed(0)}%)
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-500 dark:text-slate-400">Uncharacterized</span>
+                          <BioactivityNotComputed inline />
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right">

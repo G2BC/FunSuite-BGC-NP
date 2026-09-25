@@ -9,6 +9,8 @@ import {
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
+import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
+import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -71,6 +73,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                 const sim = mibigHitScore(bgc.mibig_top_hit) ?? 0;
                 const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
                 const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
+                const topBio = topBioactivityScore(bgc.bioactivity_properties);
 
                 return (
                   <tr
@@ -153,18 +156,12 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
 
                     {/* Top Bioactivity */}
                     <td className="py-3.5 whitespace-nowrap text-caption">
-                      {bgc.bioactivity_properties ? (
+                      {topBio ? (
                         <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold">
-                          {bgc.bioactivity_properties.antifungal_score && bgc.bioactivity_properties.antifungal_score >= 0.5
-                            ? `Antifungal (${(bgc.bioactivity_properties.antifungal_score * 100).toFixed(0)}%)`
-                            : bgc.bioactivity_properties.antibacterial_score && bgc.bioactivity_properties.antibacterial_score >= 0.5
-                            ? `Antibact (${(bgc.bioactivity_properties.antibacterial_score * 100).toFixed(0)}%)`
-                            : bgc.bioactivity_properties.cytotoxic_anticancer_score && bgc.bioactivity_properties.cytotoxic_anticancer_score >= 0.5
-                            ? `Cytotoxic (${(bgc.bioactivity_properties.cytotoxic_anticancer_score * 100).toFixed(0)}%)`
-                            : 'Profiled'}
+                          {topBio.short} ({(topBio.val * 100).toFixed(0)}%)
                         </span>
                       ) : (
-                        <span className="text-slate-500 dark:text-slate-400">—</span>
+                        <BioactivityNotComputed inline />
                       )}
                     </td>
 
