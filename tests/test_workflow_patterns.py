@@ -344,11 +344,25 @@ HEAVY_PACKAGES = {
 #: package directly reference the environment it creates by name (`conda: "funsuite-bgc-np"`).
 ROOT_ENV_FILE = REPO_ROOT / "environment.yml"
 ROOT_ENV_NAME = "funsuite-bgc-np"
-ROOT_ENV_EXTRAS = {"ml", "bgcmac", "structure", "web", "dev"}
+ROOT_ENV_EXTRAS = {"ml", "bgcmac", "structure", "dev"}
 PIP_ROOT_EDITABLE_RE = re.compile(r"^-e \.(?:\[([a-z,]+)\])?$")
-#: Never in the root environment: pins mutually exclusive with antiSMASH's biopython==1.81
-#: (raichu, funbgcex + tensorflow) or stacks that live only in a per-tool env.
-ROOT_ENV_EXCLUDED = {"raichu", "funbgcex", "tensorflow", "transformers", "admet-ai"}
+#: Never in the root environment: every third-party tool lives in its own workflow/envs/ spec
+#: (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM's AUGUSTUS and plotting stack, HMMER, raichu,
+#: funbgcex + tensorflow, CoreFinder's transformers, ADMET-AI).
+ROOT_ENV_EXCLUDED = {
+    "antismash",
+    "bigscape",
+    "diamond",
+    "augustus",
+    "hmmer",
+    "bokeh",
+    "plotly",
+    "raichu",
+    "funbgcex",
+    "tensorflow",
+    "transformers",
+    "admet-ai",
+}
 #: Helper envs in workflow/envs/ that hold only a non-Python tool a wrapper reaches through
 #: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
 #: that cassis.pl calls (bioconda builds MEME < 5 on Python 3.6 / Perl 5.26, which cannot
@@ -461,7 +475,7 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
             base = {_requirement_name(s): s for s in pyproject["project"]["dependencies"]}
             self.assertNotIn("<", base["biopython"], "an upper biopython bound would exclude funbgcex's >=1.85")
 
-    def test_root_environment_is_the_only_root_spec_and_excludes_conflicting_tools(self):
+    def test_root_environment_is_the_only_root_spec_and_carries_no_third_party_tool(self):
         self.assertTrue(ROOT_ENV_FILE.is_file())
         self.assertFalse((ENVS_DIR / "mamba_env.yaml").exists(), "mamba_env.yaml was replaced by environment.yml (T05)")
         self.assertFalse((REPO_ROOT / "envs").exists(), "root envs/ was a stale copy of workflow/envs/ (T05)")
@@ -470,7 +484,7 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         self.assertEqual(env["name"], ROOT_ENV_NAME)
         deps = env["dependencies"]
         conda_specs = [d for d in deps if isinstance(d, str)]
-        for required in ("python>=3.11", "antismash=8.0.4", "biopython=1.81", "pyhmmer>=0.12", "bigscape=2.0.3"):
+        for required in ("python>=3.11", "biopython=1.81", "pyhmmer>=0.12", "matplotlib-base>=3.7"):
             self.assertIn(required, conda_specs)
         pip_lines = [str(line) for d in deps if isinstance(d, dict) for line in d.get("pip", [])]
         editable = [line for line in pip_lines if line.startswith("-e ")]

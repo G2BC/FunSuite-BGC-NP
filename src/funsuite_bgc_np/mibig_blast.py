@@ -41,7 +41,6 @@ missing, fails upfront with diagnostic instructions to run 'funsuite setup'.
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
 import os
 import shutil
@@ -56,7 +55,15 @@ from typing import Any
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
+from .mining import antismash_database_dir
 from .reporting import PipelineReporter
+from .tool_envs import env_bin_dir
+
+#: The environment that carries DIAMOND for KnownClusterBlast (the root environment does not)
+#: and the variable naming its prefix (or ``bin/``).
+MIBIG_BLAST_ENV_FILE = "workflow/envs/mibig_blast.yaml"
+MIBIG_BLAST_ENV_NAME = "funsuite-mibig-blast"
+MIBIG_BLAST_ENV_VAR = "FUNSUITE_MIBIG_BLAST_ENV"
 
 #: antiSMASH release whose KnownClusterBlast scoring this module ports.
 KCB_ALGORITHM_VERSION = "8.0.4"
@@ -179,7 +186,11 @@ def split_query_id(query_id: str) -> tuple[str, str]:
 
 
 def resolve_binary(binary_name: str) -> str | None:
-    """Resolve executable in sys.prefix/bin or PATH."""
+    """Resolve ``binary_name`` in the ``funsuite-mibig-blast`` env when ``FUNSUITE_MIBIG_BLAST_ENV``
+    is set (strict), else in ``sys.prefix/bin`` or on PATH (inside that env or its rule env)."""
+    env_bin = env_bin_dir(MIBIG_BLAST_ENV_VAR)
+    if env_bin is not None:
+        return shutil.which(binary_name, path=str(env_bin))
     bin_dir = Path(sys.prefix) / "bin"
     candidate = bin_dir / binary_name
     if candidate.is_file() and os.access(candidate, os.X_OK):
@@ -207,15 +218,32 @@ def latest_database_version(database_dir: Path) -> str | None:
 
 
 def antismash_default_database_dir() -> Path | None:
-    """antiSMASH's default ``--databases`` root (``antismash/config/args.py:531-537``).
+    """The ``--databases`` root every FunSuite antiSMASH run uses (``mining.antismash_database_dir``).
 
-    Located without importing antiSMASH; ``None`` when antiSMASH is not installed in the
-    running environment (e.g. the ``funsuite-mibig-blast`` rule env).
+    It lies outside every environment, so it is found from the ``funsuite-mibig-blast``
+    environment too, where antiSMASH is not installed.
     """
-    spec = importlib.util.find_spec("antismash")
-    if spec is None or not spec.origin:
+    return antismash_database_dir()
+
+
+def diamond_binary_problem() -> str | None:
+    """Pre-flight diagnostic for the ``diamond`` binary (:func:`resolve_binary`), or ``None``."""
+    if resolve_binary("diamond"):
         return None
-    return Path(spec.origin).parent / "databases"
+    env_bin = env_bin_dir(MIBIG_BLAST_ENV_VAR)
+    if env_bin is not None:
+        return (
+            f"{MIBIG_BLAST_ENV_VAR} names {env_bin}, which lacks 'diamond'. Point it at the prefix "
+            f"(or bin/) of the conda env '{MIBIG_BLAST_ENV_NAME}' created from {MIBIG_BLAST_ENV_FILE}. "
+            "Nothing is installed at run time."
+        )
+    return (
+        "DIAMOND ('diamond') was not found in this environment and "
+        f"{MIBIG_BLAST_ENV_VAR} is not set. KnownClusterBlast scoring needs it: DIAMOND lives in "
+        f"the conda env '{MIBIG_BLAST_ENV_NAME}' ({MIBIG_BLAST_ENV_FILE}), which 'funsuite setup' "
+        f"creates and stores in {MIBIG_BLAST_ENV_VAR} (activate the environment again afterwards). "
+        "Nothing is installed at run time."
+    )
 
 
 def _knownclusterblast_dir(candidate: Path) -> Path | None:
@@ -240,7 +268,8 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
     """Locate the KnownClusterBlast DIAMOND database, FASTA and cluster definitions.
 
     Searched in order: ``custom_dir`` (``--mibig-dir``), ``FUNSUITE_MIBIG_DIR`` /
-    ``MIBIG_DB_DIR``, ``~/.funsuite/mibig`` and antiSMASH's default database root. Each
+    ``MIBIG_DB_DIR``, ``~/.funsuite/mibig`` and the antiSMASH database root that ``funsuite
+    setup`` fills (``FUNSUITE_ANTISMASH_DIR``, else ``third_party/antismash/databases``). Each
     may name the KnownClusterBlast version directory or an antiSMASH ``--databases`` root.
 
     Returns:
@@ -269,10 +298,9 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
     raise FileNotFoundError(
         "MIBiG KnownClusterBlast database not found on local disk "
         f"(searched: {searched}). FunSuite enforces that all databases must be configured "
-        "during installation.\nPlease run 'funsuite setup' or 'download-antismash-databases' "
-        "to initialize MIBiG assets, and point --mibig-dir or FUNSUITE_MIBIG_DIR at the "
-        "antiSMASH database root (antiSMASH's --databases) when antiSMASH is not installed "
-        "in this environment."
+        "during installation.\nPlease run 'funsuite setup', which downloads the antiSMASH "
+        "databases with KnownClusterBlast, or point --mibig-dir, FUNSUITE_MIBIG_DIR or "
+        "FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root (antiSMASH's --databases)."
     )
 
 
@@ -448,11 +476,7 @@ def run_diamond_search(
     """
     diamond_bin = resolve_binary("diamond")
     if not diamond_bin:
-        raise RuntimeError(
-            "DIAMOND ('diamond') was not found in this environment. KnownClusterBlast scoring "
-            "needs it; create the environment from workflow/envs/mibig_blast.yaml or "
-            "environment.yml."
-        )
+        raise RuntimeError(str(diamond_binary_problem()))
     with tempfile.TemporaryDirectory() as tmp:
         out_path = Path(tmp) / "hits.m8"
         cmd = diamond_command(

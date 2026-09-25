@@ -38,6 +38,7 @@ from funsuite_bgc_np.bigscape import (
 from funsuite_bgc_np.consolidation.merger import RawBGC
 
 REPO = Path(__file__).resolve().parents[1]
+_real_subprocess_run = bigscape.subprocess.run
 FIXTURE = REPO / "tests" / "fixtures" / "bigscape"
 RUN_C03 = "funsuite_candidates_2026-09-24_11-15-30"
 RUN_C07 = "funsuite_candidates_2026-09-24_11-15-34"
@@ -85,6 +86,17 @@ class TestStaging:
         assert find_pfam_database(custom_path=fake_pfam) == fake_pfam
         with pytest.raises(FileNotFoundError, match="Pfam-A.hmm database file was not found"):
             find_pfam_database(custom_path=tmp_path / "nonexistent.hmm")
+
+    def test_find_pfam_database_reads_the_antismash_database_root(self, tmp_path: Path, monkeypatch):
+        """antiSMASH is not installed here: its Pfam comes from the database root, newest first."""
+        monkeypatch.delenv("FUNSUITE_PFAM_PATH", raising=False)
+        monkeypatch.delenv("PFAM_PATH", raising=False)
+        monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
+        for version in ("35.0", "37.0"):
+            (tmp_path / "db" / "pfam" / version).mkdir(parents=True)
+            (tmp_path / "db" / "pfam" / version / "Pfam-A.hmm").write_text("HMMER3/f")
+        assert find_pfam_database() == tmp_path / "db" / "pfam" / "37.0" / "Pfam-A.hmm"
 
     def test_staged_record_stem_includes_scaffold(self):
         # antiSMASH numbers regions per record, so the original ID alone is not unique.
@@ -298,6 +310,7 @@ def fake_env(tmp_path: Path, monkeypatch):
     pfam.write_text("HMMER3/f")
     monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda: None)
     monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+    monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
     monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
     return in_dir, tmp_path / "bigscape", pfam
 
@@ -397,6 +410,73 @@ class TestRunBigscape:
         with pytest.raises(RuntimeError, match="No .gbk input"):
             run_bigscape(empty, out_dir, pfam_path=pfam)
         assert fake.calls == []
+
+
+class TestDedicatedEnvironment:
+    """BiG-SCAPE lives only in funsuite-bigscape, reached through FUNSUITE_BIGSCAPE_ENV."""
+
+    @staticmethod
+    def _env(root: Path, script: str) -> Path:
+        bin_dir = root / "bin"
+        bin_dir.mkdir(parents=True)
+        python = bin_dir / "python"
+        python.write_text(f"#!/bin/sh\n{script}\n")
+        python.chmod(0o755)
+        return python
+
+    def test_the_env_interpreter_runs_big_scape(self, tmp_path: Path, monkeypatch):
+        in_dir = tmp_path / "predicted_bgcs"
+        in_dir.mkdir()
+        (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
+        pfam = tmp_path / "Pfam-A.hmm"
+        pfam.write_text("HMMER3/f")
+        python = self._env(tmp_path / "funsuite-bigscape", "echo 2.0.3")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(pfam))
+        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape.subprocess, "run", _VersionThenFake(fake))
+
+        run = run_bigscape(in_dir, tmp_path / "bigscape", pfam_path=pfam, cutoff=0.30, cores=2)
+
+        # The version probe and the run both use funsuite-bigscape's interpreter, not this one.
+        assert fake.calls[0][:4] == [str(python), "-m", "big_scape", "cluster"]
+        assert run.version == "2.0.3"
+
+    def test_the_variable_is_strict_and_names_the_env(self, tmp_path: Path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(tmp_path / "missing-env"))
+        problem = bigscape.bigscape_runtime_problem()
+        assert problem is not None and "FUNSUITE_BIGSCAPE_ENV" in problem and "no python" in problem
+
+        python = self._env(tmp_path / "old-env", "echo 1.1.9")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
+        assert "BiG-SCAPE 1.1.9" in (bigscape.bigscape_runtime_problem() or "")
+
+        python.write_text("#!/bin/sh\necho 2.0.3\n")
+        assert bigscape.bigscape_runtime_problem() is None
+        assert bigscape.bigscape_python() == python
+
+    def test_without_the_variable_or_the_package_setup_is_named(self, monkeypatch):
+        real_find_spec = importlib.util.find_spec
+        monkeypatch.setattr(
+            bigscape.importlib.util, "find_spec", lambda name, *a: None if name == "big_scape" else real_find_spec(name, *a)
+        )
+        problem = bigscape.bigscape_runtime_problem()
+        assert problem is not None
+        assert "funsuite-bigscape" in problem and "funsuite setup" in problem
+
+
+class _VersionThenFake:
+    """``subprocess.run`` for a fake env: answers the version probe, then runs the fake BiG-SCAPE."""
+
+    def __init__(self, fake: _FakeBigscape):
+        self.fake = fake
+
+    def __call__(self, cmd, *args, **kwargs):
+        if cmd[1:3] == ["-m", "big_scape"]:
+            assert kwargs["env"]["PATH"].split(":")[0] == str(Path(cmd[0]).parent)
+            return self.fake(cmd, *args, **kwargs)
+        return _real_subprocess_run(cmd, *args, **kwargs)
 
 
 class TestPreflight:

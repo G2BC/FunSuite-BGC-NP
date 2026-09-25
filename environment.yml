@@ -2,17 +2,26 @@
 # the CLI, the web server and the Snakemake rule `bgc_consolidation`, which references it by
 # name (`conda: "funsuite-bgc-np"`). Step 4 runs in workflow/envs/admet_ai.yaml since T40.
 # Create it once with `mamba env create -f environment.yml`; the pip section installs the
-# package in editable mode with the `ml`, `bgcmac`, `structure`, `web` and `dev` extras
+# package in editable mode with the `ml`, `bgcmac`, `structure` and `dev` extras
 # (pyproject.toml); `bgcmac` is what the upstream BGC-MAC/BGC-MAP code imports (T43).
 #
-# Pins follow the tools that share this environment: antiSMASH 8.0.4 requires
-# biopython 1.81 and python >=3.11 (conda-forge builds biopython 1.81 for python 3.12, so
-# the solver picks 3.12); BiG-SCAPE 2.0.3 requires pyhmmer >=0.12. Packages whose pins
-# cannot coexist with these never enter this environment and live only in their own
-# `workflow/envs/` spec: raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1
-# (biopython>=1.85, tensorflow) -> funbgcex.yaml, CoreFinder (transformers) ->
-# corefinder.yaml, ADMET-AI 2.0.1 (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml
-# (T40; the pipeline's Step 4 runs there).
+# No third-party tool is installed here: every one lives in its own `workflow/envs/` spec,
+# which `funsuite setup` creates. antiSMASH 8.0.4 -> antismash.yaml, DIAMOND (KnownClusterBlast)
+# -> mibig_blast.yaml, BiG-SCAPE 2.0.3 -> bigscape.yaml, f-BGM with AUGUSTUS, bokeh and plotly
+# -> fbgm.yaml; the wrappers reach them through the FUNSUITE_ANTISMASH_ENV,
+# FUNSUITE_MIBIG_BLAST_ENV, FUNSUITE_BIGSCAPE_ENV and FUNSUITE_FBGM_ENV variables that setup
+# stores here. raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1 (biopython>=1.85,
+# tensorflow) -> funbgcex.yaml, CoreFinder (transformers) -> corefinder.yaml, ADMET-AI 2.0.1
+# (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml (T40; Step 4 runs there), and
+# the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml.
+# The antiSMASH databases live outside every environment (third_party/antismash/databases, or
+# FUNSUITE_ANTISMASH_DIR).
+#
+# Pins: python >=3.11 and biopython 1.81 as in the antiSMASH and BiG-SCAPE environments, whose
+# GenBank output this environment reads (conda-forge builds biopython 1.81 for python 3.12, so
+# the solver picks 3.12); pyhmmer >=0.12 (HMMER 3.4), because `funsuite setup` presses the
+# Pfam-A.hmm that BiG-SCAPE 2.0.3 (pyhmmer >=0.12) reads. matplotlib-base: PIKAChU requires it
+# and the RAIChU/PIKAChU drawings use it (headless Agg backend).
 # Nothing is pip-installed at run time: `funsuite setup` only downloads assets.
 name: funsuite-bgc-np
 channels:
@@ -22,13 +31,8 @@ dependencies:
   - python>=3.11
   - pip
   - setuptools<81
-  - antismash=8.0.4
   - biopython=1.81
-  - bigscape=2.0.3
   - pyhmmer>=0.12
-  - hmmer=3.4
-  - diamond>=2.1.21
-  - augustus>=3.5.0
   - numpy>=1.26
   - pandas>=2.0
   - scikit-learn>=1.4
@@ -37,9 +41,8 @@ dependencies:
   - pyyaml>=6.0
   - pytorch>=2.0
   - tqdm>=4.66
-  - bokeh>=3.3.0
-  - plotly>=5.18.0
+  - matplotlib-base>=3.7
   - natsort>=8.4
   - pydantic>=2.0
   - pip:
-      - "-e .[ml,bgcmac,structure,web,dev]"
+      - "-e .[ml,bgcmac,structure,dev]"

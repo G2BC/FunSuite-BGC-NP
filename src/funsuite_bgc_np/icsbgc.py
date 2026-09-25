@@ -96,6 +96,7 @@ from .consolidation.parsers.cassis import (
     read_cassis_annotation,
     read_cassis_predictions,
 )
+from .mining import antismash_database_dir
 from .reporting import PipelineReporter
 
 # Standard constants
@@ -278,7 +279,8 @@ def bootstrap_icsbgc(
 ) -> Path:
     """Download and configure ICS BGC assets during the installation phase.
 
-    Extracts PF05141.hmm from local antiSMASH databases if present, or downloads
+    Extracts PF05141.hmm from the antiSMASH databases (``mining.antismash_database_dir``) if
+    present, or downloads
     from InterPro/EBI, and sets up pfam_biosynthetic.txt.
     """
     assets = assets_dir or icsbgc_assets_dir()
@@ -306,12 +308,11 @@ def bootstrap_icsbgc(
     # 2. Setup PF05141.hmm
     if not (target_hmm.is_file() and target_hmm.stat().st_size > 0):
         extracted = False
-        # Try extracting from local antiSMASH Pfam database if configured
+        # Try extracting from the antiSMASH Pfam database `funsuite setup` downloads
         try:
-            import antismash
             import pyhmmer
 
-            db_root = Path(antismash.__file__).parent / "databases" / "pfam"
+            db_root = antismash_database_dir() / "pfam"
             pfam_hmm_files = list(db_root.glob("**/Pfam-A.hmm"))
             if pfam_hmm_files:
                 source_hmm = pfam_hmm_files[0]

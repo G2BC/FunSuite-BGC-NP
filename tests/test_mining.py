@@ -5,10 +5,17 @@ import pytest
 
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.mining import (
+    ANTISMASH_DB_DIR_VAR,
+    ANTISMASH_ENV_VAR,
     AntiSMASHTool,
     GenomeInputs,
+    antismash_binaries_problem,
+    antismash_database_dir,
+    antismash_python,
     check_antismash_databases,
+    check_nrpys_import,
     discover_bgcs,
+    find_antismash_binaries,
     prepare_antismash,
     resolve_genome_inputs,
     run_antismash,
@@ -88,7 +95,9 @@ def test_run_antismash_uses_gff3_without_conversion(tmp_path: Path) -> None:
     assert "--genefinding-gff3" in command
     assert str(tmp_path / "genes.gff3") in command
     assert "--genefinding-tool" not in command
-    which.assert_called_once_with("antismash")
+    # Every run reads the databases from the root outside every environment.
+    assert command[command.index("--databases") + 1] == str(antismash_database_dir())
+    assert which.call_args_list[0].args == ("antismash",)
 
 
 def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
@@ -107,7 +116,11 @@ def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
     assert "--genefinding-gff3" not in command
 
 
-def test_setup_antismash_downloads_databases() -> None:
+def test_setup_antismash_downloads_databases_into_the_database_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_root = tmp_path / "antismash-databases"
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(db_root))
     with (
         patch(
             "funsuite_bgc_np.mining.shutil.which",
@@ -117,9 +130,89 @@ def test_setup_antismash_downloads_databases() -> None:
     ):
         setup_antismash()
 
-    assert run.call_args[0] == (["download-antismash-databases"],)
+    assert run.call_args[0] == (["download-antismash-databases", "--database-dir", str(db_root)],)
     assert run.call_args[1]["check"] is True
     assert "env" in run.call_args[1]
+    assert db_root.is_dir()
+
+
+def _fake_antismash_env(root: Path, binaries: tuple[str, ...]) -> Path:
+    bin_dir = root / "bin"
+    bin_dir.mkdir(parents=True)
+    for name in binaries:
+        exe = bin_dir / name
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    return bin_dir
+
+
+def test_antismash_binaries_come_only_from_the_dedicated_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # antiSMASH on PATH (e.g. an old root env) is ignored once the variable names the env.
+    on_path = _fake_antismash_env(tmp_path / "other", ("antismash", "download-antismash-databases"))
+    monkeypatch.setenv("PATH", str(on_path))
+    env_bin = _fake_antismash_env(tmp_path / "funsuite-antismash", ("antismash",))
+    monkeypatch.setenv(ANTISMASH_ENV_VAR, str(env_bin.parent))
+
+    found = find_antismash_binaries()
+    assert found == {"antismash": str(env_bin / "antismash"), "download-antismash-databases": None}
+    problem = antismash_binaries_problem(found)
+    assert problem is not None
+    assert ANTISMASH_ENV_VAR in problem and "download-antismash-databases" in problem
+
+    (env_bin / "download-antismash-databases").write_text("#!/bin/sh\n")
+    (env_bin / "download-antismash-databases").chmod(0o755)
+    assert antismash_binaries_problem() is None
+
+
+def test_antismash_missing_everywhere_names_the_env_and_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr("funsuite_bgc_np.mining.sys.prefix", str(tmp_path))
+    problem = antismash_binaries_problem()
+    assert problem is not None
+    assert "funsuite-antismash" in problem and "funsuite setup" in problem
+    assert ANTISMASH_ENV_VAR in problem
+
+
+def test_run_antismash_runs_the_env_binary_with_its_bin_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_bin = _fake_antismash_env(tmp_path / "funsuite-antismash", ("antismash", "download-antismash-databases"))
+    monkeypatch.setenv(ANTISMASH_ENV_VAR, str(env_bin.parent))
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path / "db"))
+    monkeypatch.setenv("PYTHONPATH", "/root/env/site-packages")
+    genome = tmp_path / "genome"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+
+    with patch("funsuite_bgc_np.mining.subprocess.run") as run:
+        run_antismash(genome, output_dir=tmp_path / "results", cpus=2)
+
+    command, kwargs = run.call_args.args[0], run.call_args.kwargs
+    assert command[0] == str(env_bin / "antismash")
+    assert command[command.index("--databases") + 1] == str(tmp_path / "db")
+    assert kwargs["env"]["PATH"].split(":")[0] == str(env_bin)
+    assert "PYTHONPATH" not in kwargs["env"]
+
+
+def test_check_nrpys_import_probes_antismash_interpreter(tmp_path: Path) -> None:
+    python = tmp_path / "python"
+    python.write_text("#!/bin/sh\necho 'error: dlopen(nrpys.abi3.so): slice is not valid mach-o file'\n")
+    python.chmod(0o755)
+    error = check_nrpys_import(python)
+    assert error is not None and "cannot be imported" in error and "mach-o" in error
+    assert "workflow/envs/antismash.yaml" in error
+
+    python.write_text("#!/bin/sh\necho ok\n")
+    assert check_nrpys_import(python) is None
+    python.write_text("#!/bin/sh\necho namespace\n")
+    assert "namespace" in (check_nrpys_import(python) or "")
+    # antismash_python() is the interpreter next to the antismash binary, when there is one.
+    assert antismash_python({"antismash": str(tmp_path / "antismash")}) == python
+    assert antismash_python({"antismash": None}) is None
 
 
 def test_check_nrpys_import_accepts_a_real_module() -> None:
@@ -183,7 +276,7 @@ def test_prepare_antismash_rejects_missing_databases_during_initialization() -> 
 def test_prepare_antismash_rejects_incomplete_installation() -> None:
     with (
         patch("funsuite_bgc_np.mining.resolve_binary", return_value=None),
-        pytest.raises(RuntimeError, match="not fully installed"),
+        pytest.raises(RuntimeError, match="not installed in this environment"),
     ):
         prepare_antismash()
 
@@ -327,28 +420,26 @@ def test_run_antismash_custom_overrides(tmp_path: Path) -> None:
     assert "0.70" in command
 
 
-def test_check_antismash_databases_comprehensive(tmp_path: Path) -> None:
-    pkg_dir = tmp_path / "fake_antismash"
-    db_dir = pkg_dir / "databases"
-    db_dir.mkdir(parents=True)
+def test_check_antismash_databases_comprehensive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The databases live in their own root, never inside an environment's antismash package.
+    db_dir = tmp_path / "databases"
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(db_dir))
+    assert antismash_database_dir() == db_dir
+    assert check_antismash_databases() is False
+    db_dir.mkdir()
+    # Incomplete databases
+    assert check_antismash_databases() is False
 
-    class FakeAntiSMASH:
-        __file__ = str(pkg_dir / "__init__.py")
+    # Add only pfam
+    (db_dir / "pfam").mkdir()
+    assert check_antismash_databases() is False
 
-    with patch.dict("sys.modules", {"antismash": FakeAntiSMASH}):
-        # Incomplete databases
-        assert check_antismash_databases() is False
-
-        # Add only pfam
-        (db_dir / "pfam").mkdir()
-        assert check_antismash_databases() is False
-
-        # Add all required
-        (db_dir / "knownclusterblast").mkdir()
-        (db_dir / "clusterblast").mkdir()
-        (db_dir / "tigrfam").mkdir()
-        (db_dir / "nrps_pks").mkdir()
-        assert check_antismash_databases() is True
+    # Add all required
+    (db_dir / "knownclusterblast").mkdir()
+    (db_dir / "clusterblast").mkdir()
+    (db_dir / "tigrfam").mkdir()
+    (db_dir / "nrps_pks").mkdir()
+    assert check_antismash_databases() is True
 
 
 def test_antismash_cli_annotation_options() -> None:

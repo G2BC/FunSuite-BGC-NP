@@ -69,6 +69,7 @@ from Bio.SeqRecord import SeqRecord
 
 from .base import BaseTool, registry, resolve_tool_output_dir
 from .consolidation.parsers.toucan import PFAMWIN_METHOD, PFAMWIN_TOOL_NAME
+from .mining import antismash_database_dir
 from .reporting import PipelineReporter
 
 # --------------------------------------------------------------------------------------
@@ -348,14 +349,10 @@ def _pfam_candidates(assets_dir: Path, include_subset: bool) -> Iterator[Path]:
         yield assets_dir / PFAM_SUBSET_NAME
     yield assets_dir / "Pfam-A.hmm"
     yield Path.home() / ".funsuite" / "fbgm" / "external_file" / "Pfam-A.hmm"
-    try:
-        import antismash
-
-        db_dir = Path(antismash.__file__).parent / "databases"
-        if db_dir.is_dir():
-            yield from sorted(db_dir.glob("**/Pfam-A.hmm"))
-    except (ImportError, OSError, AttributeError, RuntimeError):
-        return
+    # The antiSMASH databases `funsuite setup` downloads (outside every environment).
+    pfam_dir = antismash_database_dir() / "pfam"
+    if pfam_dir.is_dir():
+        yield from sorted(pfam_dir.glob("**/Pfam-A.hmm"))
 
 
 def get_pfam_hmm_path(assets_dir: Path | None = None) -> Path | None:

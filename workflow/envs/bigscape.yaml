@@ -1,7 +1,12 @@
-# Environment of the `bigscape_clustering` rule: `funsuite bigscape` runs BiG-SCAPE 2 as
-# `python -m big_scape cluster` with this env's interpreter, so only the base funsuite
-# package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output
-# layout, and big-scape 2.0.3 itself requires Python >= 3.11.
+# The dedicated BiG-SCAPE environment (conda env `funsuite-bigscape`) and the environment of
+# the `bigscape_clustering` rule. BiG-SCAPE exists nowhere else: the root environment.yml does
+# not carry it. FunSuite runs BiG-SCAPE 2 as `python -m big_scape cluster` with this env's
+# interpreter: inside it (the rule), or from any funsuite environment (`funsuite bigscape`, the
+# pre-consolidation run of `funsuite consolidate` / `bgc_consolidation`) through
+# FUNSUITE_BIGSCAPE_ENV, which `funsuite setup` stores after creating it. Only the base funsuite
+# package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output layout,
+# and big-scape 2.0.3 itself requires Python >= 3.11. Its Pfam-A.hmm is the one of the antiSMASH
+# databases (third_party/antismash/databases), pressed by `funsuite setup`.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.

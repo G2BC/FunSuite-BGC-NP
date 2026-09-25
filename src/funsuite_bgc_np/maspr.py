@@ -69,6 +69,7 @@ from .bgc_mac_map import (
 )
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
 from .cassis import third_party_dir
+from .tool_envs import module_status
 
 logger = logging.getLogger("funsuite.maspr")
 
@@ -380,23 +381,7 @@ def _aden_predict_error(binary: Path) -> str | None:
 
 def probe_packages(python: Path, modules: dict[str, str] | None = None) -> dict[str, bool]:
     """``{pip_name: importable}`` for ``modules`` inside the interpreter ``python`` (no import runs)."""
-    modules = modules or MASPR_PACKAGES
-    script = (
-        "import importlib.util, json, sys\n"
-        "print(json.dumps({m: importlib.util.find_spec(m) is not None for m in sys.argv[1:]}))\n"
-    )
-    try:
-        res = subprocess.run(
-            [str(python), "-c", script, *modules],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        found = json.loads(res.stdout.strip() or "{}") if res.returncode == 0 else {}
-    except (OSError, subprocess.SubprocessError, ValueError):
-        found = {}
-    return {pip: bool(found.get(mod, False)) for mod, pip in modules.items()}
+    return module_status(python, modules or MASPR_PACKAGES)
 
 
 def check_maspr_health(env: str | Path | None = None) -> dict[str, Any]:

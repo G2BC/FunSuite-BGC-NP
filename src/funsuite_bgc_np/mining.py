@@ -1,4 +1,14 @@
-"""Genome mining utilities and antiSMASH orchestration."""
+"""Genome mining utilities and antiSMASH orchestration.
+
+antiSMASH 8.0.4 lives only in its own conda environment (``workflow/envs/antismash.yaml``,
+``funsuite-antismash``), never in the root environment. ``funsuite setup`` creates it and stores
+its prefix in ``FUNSUITE_ANTISMASH_ENV``, through which the wrapper runs the ``antismash`` binary
+from any funsuite environment (:func:`find_antismash_binaries`). The databases live outside every
+environment, in :func:`antismash_database_dir`, so the named environment, Snakemake's copy of the
+rule environment and the tools that read them (``mibig_blast``, ``bigscape``, ``toucan``,
+``icsbgc``) all use one download: ``download-antismash-databases --database-dir`` fills it at
+installation and every run passes it as ``--databases``.
+"""
 
 from __future__ import annotations
 
@@ -13,11 +23,44 @@ from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
+from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
 
 # Ordered from the preferred format to the fallback format when several files exist.
 GENBANK_EXTENSIONS = (".gbff", ".gbk", ".genbank")
 FASTA_EXTENSIONS = (".fna", ".fasta", ".fa")
 GFF_EXTENSIONS = (".gff3", ".gff")
+
+#: The dedicated antiSMASH environment and the variable naming its prefix (or ``bin/``).
+ANTISMASH_ENV_FILE = "workflow/envs/antismash.yaml"
+ANTISMASH_ENV_NAME = "funsuite-antismash"
+ANTISMASH_ENV_VAR = "FUNSUITE_ANTISMASH_ENV"
+#: Overrides :func:`antismash_database_dir` (antiSMASH's ``--databases`` root).
+ANTISMASH_DB_DIR_VAR = "FUNSUITE_ANTISMASH_DIR"
+#: The antiSMASH binaries FunSuite runs: the analysis and the installation-time downloader.
+ANTISMASH_BINARIES: tuple[str, ...] = ("antismash", "download-antismash-databases")
+#: Database sub-directories an antiSMASH 8 run with FunSuite's profiles reads.
+REQUIRED_ANTISMASH_DATABASES: tuple[str, ...] = (
+    "pfam",
+    "knownclusterblast",
+    "clusterblast",
+    "tigrfam",
+    "nrps_pks",
+)
+_ANTISMASH_ENV_HINT = (
+    f"antiSMASH lives only in its own conda env '{ANTISMASH_ENV_NAME}' ({ANTISMASH_ENV_FILE}, "
+    f"antismash=8.0.4): 'funsuite setup' creates it and stores {ANTISMASH_ENV_VAR} in the funsuite "
+    "environments (activate the environment again afterwards so the variable is set)"
+)
+#: Run in antiSMASH's interpreter: whether ``nrpys`` imports and is the real module.
+_NRPYS_PROBE = (
+    "try:\n"
+    "    import nrpys\n"
+    "except (ImportError, OSError) as exc:\n"
+    "    print('error:', exc)\n"
+    "else:\n"
+    "    real = getattr(nrpys, '__file__', None) is not None and hasattr(nrpys, 'run')\n"
+    "    print('ok' if real else 'namespace')\n"
+)
 
 
 def resolve_binary(binary_name: str) -> str | None:
@@ -32,75 +75,145 @@ def resolve_binary(binary_name: str) -> str | None:
     return None
 
 
-def check_nrpys_import() -> str | None:
+def antismash_database_dir() -> Path:
+    """Root of the antiSMASH databases: ``FUNSUITE_ANTISMASH_DIR``, else ``third_party/antismash/databases``.
+
+    ``funsuite setup`` downloads into it (``download-antismash-databases --database-dir``) and
+    every run reads it (``antismash --databases``), so it never depends on the environment
+    antiSMASH is installed in. Point the variable at an existing antiSMASH database root to
+    reuse it.
+    """
+    configured = os.environ.get(ANTISMASH_DB_DIR_VAR)
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return Path(__file__).resolve().parents[2] / "third_party" / "antismash" / "databases"
+
+
+def find_antismash_binaries() -> dict[str, str | None]:
+    """Resolve :data:`ANTISMASH_BINARIES` in ``FUNSUITE_ANTISMASH_ENV`` only when it is set,
+    else on ``PATH`` or in this interpreter's ``bin/`` (inside the antiSMASH environment)."""
+    env_bin = env_bin_dir(ANTISMASH_ENV_VAR)
+    if env_bin is None:
+        return {binary: resolve_binary(binary) for binary in ANTISMASH_BINARIES}
+    return {binary: shutil.which(binary, path=str(env_bin)) for binary in ANTISMASH_BINARIES}
+
+
+def antismash_binaries_problem(found: dict[str, str | None] | None = None) -> str | None:
+    """Pre-flight diagnostic for :func:`find_antismash_binaries`, or ``None`` when all resolve."""
+    found = find_antismash_binaries() if found is None else found
+    missing = [binary for binary, path in found.items() if path is None]
+    if not missing:
+        return None
+    env_bin = env_bin_dir(ANTISMASH_ENV_VAR)
+    if env_bin is not None:
+        return (
+            f"{ANTISMASH_ENV_VAR} names {env_bin}, which lacks {', '.join(missing)}. Point it at "
+            f"the prefix (or bin/) of the conda env '{ANTISMASH_ENV_NAME}' created from "
+            f"{ANTISMASH_ENV_FILE}, or unset it inside that environment. Nothing is installed "
+            "at run time."
+        )
+    return (
+        f"antiSMASH ({', '.join(missing)}) is not installed in this environment and "
+        f"{ANTISMASH_ENV_VAR} is not set: {_ANTISMASH_ENV_HINT}. Nothing is installed at run time."
+    )
+
+
+def antismash_python(found: dict[str, str | None] | None = None) -> Path | None:
+    """Interpreter of the environment whose ``antismash`` binary runs, or ``None``."""
+    binary = (find_antismash_binaries() if found is None else found).get("antismash")
+    if binary is None:
+        return None
+    python = Path(binary).parent / "python"
+    return python if python.is_file() else None
+
+
+def _nrpys_import_error(detail: object) -> str:
+    return (
+        f"nrpys (antiSMASH NRPS/PKS predictor) cannot be imported: {detail}. Reinstall a "
+        f"native nrpys build for this platform while creating {ANTISMASH_ENV_FILE} (conda env "
+        f"'{ANTISMASH_ENV_NAME}'); nothing is installed at run time."
+    )
+
+
+_NRPYS_NAMESPACE_ERROR = (
+    "nrpys resolved to an empty namespace package: an empty 'nrpys/' directory on "
+    "sys.path shadows the real module. Remove that directory or reinstall nrpys in "
+    "the environment; nothing is installed at run time."
+)
+
+
+def check_nrpys_import(python: Path | None = None) -> str | None:
     """Return an actionable error when ``nrpys`` (antiSMASH's NRPS/PKS predictor) is unusable.
 
-    Verification only, nothing is installed (AGENTS.md Mandatory Rule). Two known
-    installation problems are reported: bioconda's noarch ``nrpys`` build ships a Linux
-    x86_64 binary, so on macOS arm64 the import fails with a dlopen error; and an empty
-    ``nrpys/`` directory on ``sys.path`` shadows the package with an empty namespace
-    module. Both are fixed while creating the environment (a native ``nrpys`` build for
-    the platform, or removing the stray directory), never at run time.
+    ``python`` is antiSMASH's interpreter (:func:`antismash_python`); the import is probed in a
+    subprocess of it unless it is this interpreter. Verification only, nothing is installed
+    (AGENTS.md Mandatory Rule). Two known installation problems are reported: bioconda's
+    noarch ``nrpys`` build ships a Linux x86_64 binary, so on macOS arm64 the import fails
+    with a dlopen error; and an empty ``nrpys/`` directory on ``sys.path`` shadows the package
+    with an empty namespace module. Both are fixed while creating the environment (a native
+    ``nrpys`` build for the platform, or removing the stray directory), never at run time.
     """
+    if python is not None and not is_current_interpreter(python):
+        try:
+            res = subprocess.run(
+                [str(python), "-c", _NRPYS_PROBE],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"cannot probe nrpys with antiSMASH's interpreter {python}: {exc}"
+        answer = res.stdout.strip()
+        if answer.startswith("error:"):
+            return _nrpys_import_error(answer.removeprefix("error:").strip())
+        if answer == "namespace":
+            return _NRPYS_NAMESPACE_ERROR
+        if answer != "ok":
+            detail = (res.stderr or res.stdout or "").strip()[-300:]
+            return f"the nrpys probe failed in {python} (exit {res.returncode}): {detail}"
+        return None
     try:
         import nrpys
     except (ImportError, OSError) as exc:
-        return (
-            f"nrpys (antiSMASH NRPS/PKS predictor) cannot be imported: {exc}. Reinstall a "
-            "native nrpys build for this platform while creating the environment "
-            "(environment.yml or workflow/envs/antismash.yaml); nothing is installed at run time."
-        )
+        return _nrpys_import_error(exc)
     if getattr(nrpys, "__file__", None) is None or not hasattr(nrpys, "run"):
-        return (
-            "nrpys resolved to an empty namespace package: an empty 'nrpys/' directory on "
-            "sys.path shadows the real module. Remove that directory or reinstall nrpys in "
-            "the environment; nothing is installed at run time."
-        )
+        return _NRPYS_NAMESPACE_ERROR
     return None
 
 
 def check_antismash_databases(required_dbs: tuple[str, ...] | None = None) -> bool:
-    """Check if antiSMASH databases are configured and present on disk."""
+    """True when :func:`antismash_database_dir` holds every required database directory."""
+    db_dir = antismash_database_dir()
     try:
-        import antismash
-
-        db_dir = Path(antismash.__file__).parent / "databases"
-        if not db_dir.is_dir():
-            return False
-        # antiSMASH 7/8 requires pfam, resfams, tigrfam, etc.
-        targets = required_dbs or (
-            "pfam",
-            "knownclusterblast",
-            "clusterblast",
-            "tigrfam",
-            "nrps_pks",
-        )
-        for db in targets:
-            sub = db_dir / db
-            if not sub.is_dir():
-                return False
-        return any(db_dir.iterdir())
-    except (ImportError, OSError, AttributeError):
+        return all((db_dir / db).is_dir() for db in required_dbs or REQUIRED_ANTISMASH_DATABASES)
+    except OSError:
         return False
-    return False
+
+
+def _missing_databases_error() -> str:
+    return (
+        f"antiSMASH databases are not configured in {antismash_database_dir()} (needs "
+        f"{', '.join(REQUIRED_ANTISMASH_DATABASES)}).\n"
+        "All downloads and configurations must occur during installation and not during initialization.\n"
+        "Please run 'funsuite setup' during installation to download and configure antiSMASH databases"
+        f" (or point {ANTISMASH_DB_DIR_VAR} at an existing antiSMASH database root)."
+    )
 
 
 def setup_antismash(reporter: PipelineReporter | None = None) -> None:
-    """Download and configure antiSMASH databases during the installation phase."""
-    antismash_path = resolve_binary("antismash")
-    downloader_path = resolve_binary("download-antismash-databases")
-    if not antismash_path or not downloader_path:
-        raise RuntimeError(
-            "antiSMASH is not fully installed. Create the environment from environment.yml "
-            "or workflow/envs/antismash.yaml."
-        )
-    command = [downloader_path]
-    env = os.environ.copy()
-    bin_dir = str(Path(downloader_path).parent)
-    if bin_dir not in env.get("PATH", "").split(os.pathsep):
-        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    """Download the antiSMASH databases into :func:`antismash_database_dir` (installation only)."""
+    found = find_antismash_binaries()
+    problem = antismash_binaries_problem(found)
+    if problem:
+        raise RuntimeError(problem)
+    downloader_path = str(found["download-antismash-databases"])
+    db_dir = antismash_database_dir()
+    db_dir.mkdir(parents=True, exist_ok=True)
+    command = [downloader_path, "--database-dir", str(db_dir)]
+    env = tool_subprocess_env(Path(downloader_path).parent)
     if reporter:
-        reporter.initialization(f"antiSMASH database setup: {antismash_path}")
+        reporter.initialization(f"antiSMASH database setup: {found['antismash']} -> {db_dir}")
         reporter.run_command(command, log_file=reporter.initialization_log, env=env)
     else:
         subprocess.run(command, env=env, check=True)
@@ -115,27 +228,21 @@ def prepare_antismash(
     All downloads and configurations must occur during installation and not during initialization.
     During initialization, this function only verifies that antiSMASH and its databases exist.
     """
-    antismash_path = resolve_binary("antismash")
-    downloader_path = resolve_binary("download-antismash-databases")
-    if not antismash_path or not downloader_path:
-        raise RuntimeError(
-            "antiSMASH is not fully installed. Create the environment from environment.yml "
-            "or workflow/envs/antismash.yaml."
-        )
+    found = find_antismash_binaries()
+    problem = antismash_binaries_problem(found)
+    if problem:
+        raise RuntimeError(problem)
 
     if download_databases:
         setup_antismash(reporter=reporter)
         return
 
     if not check_antismash_databases():
-        raise RuntimeError(
-            "antiSMASH databases are not configured.\n"
-            "All downloads and configurations must occur during installation and not during initialization.\n"
-            "Please run 'funsuite setup' during installation to download and configure antiSMASH databases."
-        )
+        raise RuntimeError(_missing_databases_error())
 
     if reporter:
-        reporter.initialization(f"antiSMASH: {antismash_path}")
+        antismash_path = str(found["antismash"])
+        reporter.initialization(f"antiSMASH: {antismash_path} (databases: {antismash_database_dir()})")
         reporter.version("antiSMASH", [antismash_path, "--version"])
 
 
@@ -219,9 +326,11 @@ def run_antismash(
     extra_args: list[str] | None = None,
     **kwargs: Any,
 ) -> Path:
-    """Run antiSMASH from the active Bioconda environment with automated annotation.
+    """Run antiSMASH from its dedicated environment with automated annotation.
 
-    The input folder contains either a GenBank-family file or a FASTA/FNA plus GFF/GFF3 pair.
+    The binary comes from :func:`find_antismash_binaries` (``FUNSUITE_ANTISMASH_ENV``) and the
+    databases from :func:`antismash_database_dir` (``--databases``). The input folder contains
+    either a GenBank-family file or a FASTA/FNA plus GFF/GFF3 pair.
 
     Annotation profiles:
     - comprehensive (default): activates --clusterhmmer, --asf, --cb-knownclusters,
@@ -267,11 +376,9 @@ def run_antismash(
             "Remove the incomplete directory before retrying."
         )
 
-    antismash_path = shutil.which("antismash")
+    antismash_path = find_antismash_binaries()["antismash"]
     if not antismash_path:
-        raise RuntimeError(
-            "antiSMASH is required. Install it with Bioconda and activate the environment before running FunSuite."
-        )
+        raise RuntimeError(f"antiSMASH is required: {_ANTISMASH_ENV_HINT}.")
 
     sample_output.mkdir(parents=True, exist_ok=True)
     command = [
@@ -283,6 +390,9 @@ def run_antismash(
         str(sample_output),
         "--cpus",
         str(cpus),
+        # The databases live outside every environment (antismash_database_dir).
+        "--databases",
+        str(antismash_database_dir()),
     ]
 
     # Automated annotation flags based on profile
@@ -328,10 +438,8 @@ def run_antismash(
         # Keep FASTA and GFF3 separate; antiSMASH reads the native GFF3 annotations directly.
         command.extend(["--genefinding-gff3", str(annotation_file)])
 
-    env = os.environ.copy()
-    bin_dir = str(Path(antismash_path).parent)
-    if bin_dir not in env.get("PATH", "").split(os.pathsep):
-        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    # antiSMASH calls hmmscan, diamond, prodigal, ... from its own environment's bin/.
+    env = tool_subprocess_env(Path(antismash_path).parent)
 
     if reporter and log_file:
         reporter.progress(
@@ -369,19 +477,11 @@ class AntiSMASHTool(BaseTool):
     )
 
     def check_dependencies(self) -> bool:
-        antismash_path = shutil.which("antismash")
-        downloader_path = shutil.which("download-antismash-databases")
-        if not antismash_path or not downloader_path:
-            raise RuntimeError(
-                "antiSMASH is not fully installed. Create the environment from "
-                "environment.yml or workflow/envs/antismash.yaml."
-            )
+        problem = antismash_binaries_problem()
+        if problem:
+            raise RuntimeError(problem)
         if not check_antismash_databases():
-            raise RuntimeError(
-                "antiSMASH databases are not configured.\n"
-                "All downloads and configurations must occur during installation and not during initialization.\n"
-                "Please run 'funsuite setup' during installation to download and configure antiSMASH databases."
-            )
+            raise RuntimeError(_missing_databases_error())
         return True
 
     def bootstrap(self, reporter: PipelineReporter | None = None) -> None:

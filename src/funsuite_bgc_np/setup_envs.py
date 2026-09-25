@@ -4,13 +4,15 @@ AGENTS.md Mandatory Rule: everything a run needs is installed by ``funsuite setu
 tool assets (``setup_tools.bootstrap_tool``), that means two kinds of environment, both built
 here from the pinned specs in ``workflow/envs/``:
 
-- the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): the tools whose
-  packages cannot share the root environment (RAIChU, FunBGCeX, CoreFinder, ADMET-AI), the rule
-  environments that carry a non-Python runtime (the perl of ``cassis.pl`` and ``smips.pl``,
-  Nextflow) and the helper environments without the funsuite package that a wrapper reaches
-  through a variable (MEME 4.12.0, the MASPR server, the starfish toolkit). Each is created with
+- the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): every third-party
+  tool is installed in one of them, never in the root environment. The tools whose wrapper runs
+  inside them (RAIChU, FunBGCeX, CoreFinder, ADMET-AI, and the perl of ``cassis.pl`` and
+  ``smips.pl`` with Nextflow), and the environments a wrapper reaches through a
+  ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
+  (KnownClusterBlast), BiG-SCAPE and f-BGM, plus the helper environments without the funsuite
+  package (MEME 4.12.0, the MASPR server, the starfish toolkit). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
-  Snakemake runs it, and the helper variables are stored with ``conda env config vars`` so every
+  Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
 - Snakemake's own copy of every rule environment (``<repo>/.snakemake/conda/<hash>``), built with
   ``snakemake --use-conda --conda-create-envs-only`` so that a workflow run creates nothing.
@@ -31,7 +33,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .bigscape import BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, BIGSCAPE_ENV_VAR
+from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .maspr import MASPR_ENV_VAR
+from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
+from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
 from .reporting import PipelineReporter
 from .starfish import (
     STARFISH_ENV_VAR,
@@ -55,8 +61,9 @@ class CondaEnvSpec:
     #: ``True`` when the spec installs the funsuite package (``-e ../..``), so the tools that
     #: run in it are verified inside it with ``check_tool_health``.
     carries_funsuite: bool = True
-    #: Helper environments only: the variable the wrappers read to reach the environment, and
-    #: whether it names the ``bin/`` directory (``FUNSUITE_MEME_DIR``) or the prefix.
+    #: Environments reached from elsewhere (the dedicated tool environments and the helpers):
+    #: the variable the wrappers read to reach the environment, and whether it names the
+    #: ``bin/`` directory (``FUNSUITE_MEME_DIR``) or the prefix.
     variable: str | None = None
     variable_names_bin: bool = False
 
@@ -74,8 +81,9 @@ class CondaEnvSpec:
         return str(prefix / "bin" if self.variable_names_bin else prefix)
 
 
-#: Every named environment of the CLI and web paths, helpers first so that the tool
-#: environments created after them can record the helper variables.
+#: Every named environment of the CLI and web paths, those reached through a variable first
+#: (the helpers, then the dedicated environments of the wrapped tools), then the environments
+#: whose tools run inside them. All the variables are stored at the end of phase 1.
 TOOL_ENVS: dict[str, CondaEnvSpec] = {
     spec.key: spec
     for spec in (
@@ -104,6 +112,14 @@ TOOL_ENVS: dict[str, CondaEnvSpec] = {
             carries_funsuite=False,
             variable=STARFISH_ENV_VAR,
         ),
+        # The dedicated environments of the tools the root environment no longer carries; each
+        # also serves its Snakemake rule and carries the funsuite package.
+        CondaEnvSpec("antismash", ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, variable=ANTISMASH_ENV_VAR),
+        CondaEnvSpec(
+            "mibig_blast", MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, variable=MIBIG_BLAST_ENV_VAR
+        ),
+        CondaEnvSpec("bigscape", BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, variable=BIGSCAPE_ENV_VAR),
+        CondaEnvSpec("fbgm", FBGM_ENV_FILE, FBGM_ENV_NAME, variable=FBGM_ENV_VAR),
         CondaEnvSpec("cassis", "workflow/envs/cassis.yaml", "funsuite-cassis"),
         CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
         CondaEnvSpec("smips", "workflow/envs/smips.yaml", "funsuite-smips"),

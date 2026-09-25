@@ -6,7 +6,10 @@ Runs the upstream ``f-bgm.py`` CLI (https://github.com/bingozhyr/f-BGM, cloned a
 clones and pins the source, downloads and md5-verifies the Figshare archives, applies the two
 compatibility edits of :func:`_patch_fbgm_compat` and links the assets next to ``f-bgm.py``.
 The run path only verifies (:func:`fbgm_asset_problems`) and runs; it never clones, downloads,
-patches or links anything.
+patches or links anything. ``f-bgm.py`` and its Python stack (torch, fair-esm, pyhmmer, pygustus,
+bokeh, plotly) and AUGUSTUS live only in ``workflow/envs/fbgm.yaml`` (conda env ``funsuite-fbgm``):
+the script runs with that environment's interpreter, named by ``FUNSUITE_FBGM_ENV``
+(:func:`fbgm_python`), which ``funsuite setup`` creates and stores.
 """
 
 from __future__ import annotations
@@ -34,6 +37,18 @@ from .consolidation.parsers.fbgm import (
 )
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter
+from .tool_envs import (
+    env_bin_dir,
+    env_prefix,
+    env_python,
+    module_status,
+    tool_subprocess_env,
+)
+
+#: The dedicated f-BGM environment and the variable naming its prefix (or ``bin/``).
+FBGM_ENV_FILE = "workflow/envs/fbgm.yaml"
+FBGM_ENV_NAME = "funsuite-fbgm"
+FBGM_ENV_VAR = "FUNSUITE_FBGM_ENV"
 
 FBGM_REPOSITORY = "https://github.com/bingozhyr/f-BGM.git"
 #: Upstream commit the clone is pinned to (``main`` on 2026-02-05, "Update README.md").
@@ -102,19 +117,32 @@ FBGM_COMPAT_PATCHES: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def fbgm_python() -> Path:
+    """Interpreter that runs ``f-bgm.py``: the ``funsuite-fbgm`` environment's when
+    ``FUNSUITE_FBGM_ENV`` is set (strict), else this one (inside that environment or its rule
+    environment). The path may not exist; :func:`verify_fbgm_dependencies` reports it."""
+    return env_python(FBGM_ENV_VAR) or Path(sys.executable)
+
+
+def fbgm_env_prefix() -> Path:
+    """Prefix of the environment :func:`fbgm_python` belongs to."""
+    return env_prefix(FBGM_ENV_VAR) or Path(sys.prefix)
+
+
 def _find_augustus_config_path() -> str | None:
-    """AUGUSTUS config directory for pygustus, or ``None`` when this environment has none.
+    """AUGUSTUS config directory for pygustus, or ``None`` when the f-BGM environment has none.
 
     ``f-bgm.py`` imports pygustus at start-up and pygustus refuses to import without
     ``AUGUSTUS_CONFIG_PATH``, whatever the input format. bioconda's ``augustus`` sets that
-    variable on activation and installs the config in ``<prefix>/config``; the prefix is
-    searched so the environment's interpreter also works without activation. A variable that
-    is set must point at a config directory (one with ``species/``).
+    variable on activation and installs the config in ``<prefix>/config``; the prefix of the
+    f-BGM environment (:func:`fbgm_env_prefix`) is searched so its interpreter also works
+    without activation. A variable that is set must point at a config directory (one with
+    ``species/``).
     """
     configured = os.environ.get("AUGUSTUS_CONFIG_PATH")
     if configured:
         return configured if (Path(configured) / "species").is_dir() else None
-    prefix = Path(sys.prefix)
+    prefix = fbgm_env_prefix()
     for candidate in (
         prefix / "config",
         prefix / "share" / "augustus" / "config",
@@ -218,24 +246,40 @@ def fbgm_source_commit(source_dir: Path) -> str | None:
     return res.stdout.strip() or None
 
 
-def verify_fbgm_dependencies() -> None:
-    """Verify runtime dependencies required for f-BGM."""
-    import importlib.util
+def fbgm_package_status(modules: dict[str, str] | None = None) -> dict[str, bool]:
+    """``{pip name: importable}`` in :func:`fbgm_python` (default :data:`FBGM_RUNTIME_MODULES`)."""
+    modules = modules or FBGM_RUNTIME_MODULES
+    python = fbgm_python()
+    if not python.is_file():
+        return {pip: False for pip in modules.values()}
+    return module_status(python, modules)
 
-    missing = [
-        pkg
-        for mod, pkg in FBGM_RUNTIME_MODULES.items()
-        if importlib.util.find_spec(mod) is None
-    ]
-    if missing:
-        packages_list = ", ".join(missing)
-        raise RuntimeError(
-            f"f-BGM Python dependencies are missing: {packages_list}.\n"
-            "They are installed when the environment is created (extras ml,web of "
-            "pyproject.toml): environment.yml, or the isolated f-BGM environment:\n"
-            "    mamba env create -f workflow/envs/fbgm.yaml\n"
-            "Nothing is installed at run time."
-        )
+
+def fbgm_packages_problem(status: dict[str, bool]) -> str | None:
+    """Diagnostic for the packages :func:`fbgm_package_status` found missing, or ``None``."""
+    missing = [pkg for pkg, present in status.items() if not present]
+    if not missing:
+        return None
+    python = fbgm_python()
+    where = (
+        f"{FBGM_ENV_VAR} names {env_bin_dir(FBGM_ENV_VAR)}, which has no python"
+        if not python.is_file()
+        else f"missing for {python}"
+    )
+    return (
+        f"f-BGM Python dependencies are missing: {', '.join(missing)} ({where}).\n"
+        f"They live only in the f-BGM environment, {FBGM_ENV_FILE} (conda env '{FBGM_ENV_NAME}', "
+        f"extras ml,web of pyproject.toml), which 'funsuite setup' creates and stores in "
+        f"{FBGM_ENV_VAR} (activate the environment again afterwards).\n"
+        "Nothing is installed at run time."
+    )
+
+
+def verify_fbgm_dependencies() -> None:
+    """Verify the Python packages ``f-bgm.py`` imports, in :func:`fbgm_python`."""
+    problem = fbgm_packages_problem(fbgm_package_status())
+    if problem:
+        raise RuntimeError(problem)
 
 
 def find_fbgm_script(script: str | Path | None = None) -> Path:
@@ -281,12 +325,12 @@ def fbgm_asset_problems(script: str | Path | None = None) -> dict[str, list[str]
         where = (
             f"AUGUSTUS_CONFIG_PATH={configured} has no species/ directory"
             if configured
-            else f"AUGUSTUS_CONFIG_PATH is unset and {sys.prefix}/config does not exist"
+            else f"AUGUSTUS_CONFIG_PATH is unset and {fbgm_env_prefix()}/config does not exist"
         )
         problems["augustus_config"].append(
             f"f-BGM imports pygustus, which needs an AUGUSTUS config directory: {where}. "
-            "Install augustus in this environment (workflow/envs/fbgm.yaml or environment.yml) "
-            "or point AUGUSTUS_CONFIG_PATH at its config/ directory."
+            f"augustus comes from {FBGM_ENV_FILE} (conda env '{FBGM_ENV_NAME}', named by "
+            f"{FBGM_ENV_VAR}); or point AUGUSTUS_CONFIG_PATH at its config/ directory."
         )
     return problems
 
@@ -673,8 +717,9 @@ def run_fbgm(
     sample_output.mkdir(parents=True, exist_ok=True)
     threads = max(1, int(threads))
 
+    python = fbgm_python()
     command = [
-        sys.executable,
+        str(python),
         str(script),
         "-s",
         str(genome_file),
@@ -696,7 +741,8 @@ def run_fbgm(
     elif pred_score_top_ratio is not None:
         command.extend(["--pred_score_top_ratio", str(pred_score_top_ratio)])
 
-    environment = os.environ.copy()
+    # The f-BGM environment's bin/ first: pygustus runs its `augustus` binary.
+    environment = tool_subprocess_env(python.parent)
     aug_path = _find_augustus_config_path()
     if aug_path:
         environment["AUGUSTUS_CONFIG_PATH"] = aug_path
