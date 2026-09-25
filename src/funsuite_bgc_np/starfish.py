@@ -319,10 +319,11 @@ def starfish_binaries_problem(found: dict[str, str | None] | None = None) -> str
         )
     return (
         f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
-        f"package egluckthaler::starfish 1.1.0 (linux-64 only): create {STARFISH_TOOLKIT_ENV_FILE} "
-        f"(conda env '{STARFISH_TOOLKIT_ENV_NAME}') during installation and point "
-        f"{STARFISH_ENV_VAR} at it, or put that env's bin/ on PATH, or run the image built from "
-        "workflow/containers/starfish.def. Nothing is installed at run time."
+        f"package egluckthaler::starfish 1.1.0 (linux-64 only): 'funsuite setup' creates "
+        f"{STARFISH_TOOLKIT_ENV_FILE} (conda env '{STARFISH_TOOLKIT_ENV_NAME}') and stores "
+        f"{STARFISH_ENV_VAR}; otherwise point {STARFISH_ENV_VAR} at that env, put its bin/ on "
+        "PATH, or run the image built from workflow/containers/starfish.def. Nothing is "
+        "installed at run time."
     )
 
 

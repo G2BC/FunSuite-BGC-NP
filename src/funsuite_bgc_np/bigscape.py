@@ -161,6 +161,29 @@ def find_pfam_database(custom_path: Path | None = None) -> Path:
     )
 
 
+#: The binary files ``hmmpress`` writes next to an HMM file.
+PRESSED_SUFFIXES = (".h3f", ".h3i", ".h3m", ".h3p")
+
+
+def pfam_is_pressed(pfam: Path) -> bool:
+    """True when ``hmmpress`` output sits next to ``pfam``.
+
+    BiG-SCAPE 2.0.3 presses an unpressed Pfam-A.hmm itself at the start of a run
+    (``run_bigscape.py``: ``HMMer.are_profiles_pressed`` / ``HMMer.press``, about 1.5 GB), so an
+    unpressed file would be configured at run time; ``funsuite setup`` presses it instead.
+    """
+    return all(pfam.with_name(pfam.name + suffix).is_file() for suffix in PRESSED_SUFFIXES)
+
+
+def press_pfam(pfam: Path) -> None:
+    """Press ``pfam`` exactly as BiG-SCAPE would (``pyhmmer.hmmer.hmmpress``; installation only)."""
+    from pyhmmer.hmmer import hmmpress
+    from pyhmmer.plan7 import HMMFile
+
+    with HMMFile(pfam) as hmm_file:
+        hmmpress(hmm_file, pfam)
+
+
 def find_bigscape_mibig_ref(custom_dir: Path | None = None) -> Path | None:
     """Locate pre-downloaded antiSMASH-processed MIBiG reference GenBank directory."""
     candidates: list[Path] = []

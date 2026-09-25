@@ -137,9 +137,10 @@ MASPR_PACKAGES: dict[str, str] = {
 }
 
 MASPR_HELPER_ENV_HINT = (
-    "create workflow/envs/maspr.yaml (conda env 'funsuite-maspr') during installation and "
-    f"point {MASPR_ENV_VAR} (or --maspr-env / step2.maspr_env) at that environment's prefix or "
-    "bin/ directory; nothing is installed at run time"
+    "'funsuite setup' creates workflow/envs/maspr.yaml (conda env 'funsuite-maspr') and stores "
+    f"{MASPR_ENV_VAR} in the funsuite environments; otherwise point {MASPR_ENV_VAR} (or "
+    "--maspr-env / step2.maspr_env) at that environment's prefix or bin/ directory; nothing is "
+    "installed at run time"
 )
 
 

@@ -1773,12 +1773,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     setup_parser = subparsers.add_parser(
         "setup",
-        help="Installation: download and configure all dependencies, models, and databases.",
+        help=(
+            "Installation: create the tool conda environments, download and configure every "
+            "database, model and upstream clone in dependency order, pre-build the Snakemake "
+            "rule environments and verify each tool where it runs. Exits 1 if a tool is not ready."
+        ),
     )
     setup_parser.add_argument(
         "--check-only",
         action="store_true",
-        help="Audit dependencies and assets without downloading or installing.",
+        help="Audit dependencies and assets without downloading or installing (each tool is checked in its own conda env).",
+    )
+    setup_parser.add_argument(
+        "--tools",
+        default=None,
+        help=(
+            "Comma-separated tools to install or check, plus the tools they require "
+            "(e.g. 'icsbgc' also installs 'cassis'). Pipeline steps 'structure', 'classify' and "
+            "'bioactivity' expand to their tools. Default: every tool."
+        ),
+    )
+    setup_parser.add_argument(
+        "--skip-snakemake-envs",
+        action="store_true",
+        help=(
+            "Do not pre-build Snakemake's rule environments (<repo>/.snakemake/conda). Only for "
+            "hosts that never run the Snakemake workflow: 'snakemake --use-conda' would otherwise "
+            "build them on its first run."
+        ),
     )
     setup_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -2240,11 +2262,19 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "setup":
         reporter = PipelineReporter(args.log_dir)
-        setup_all_tools(
-            reporter=reporter,
-            check_only=args.check_only,
-        )
+        tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
+        try:
+            report = setup_all_tools(
+                reporter=reporter,
+                check_only=args.check_only,
+                tools=tools,
+                snakemake_envs=not args.skip_snakemake_envs,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
         reporter.close()
+        if not report.ok:
+            return 1
 
     elif args.command == "bootstrap-corefinder":
         reporter = PipelineReporter(args.log_dir)

@@ -8,6 +8,8 @@
 # in a funsuite environment (root or funsuite-raichu) and launch `python -m uvicorn
 # maspr_server:app` with this environment's interpreter. Create it during installation and
 # point FUNSUITE_MASPR_ENV (or `--maspr-env` / the `step2.maspr_env` config key) at it:
+#   `funsuite setup` does both: it creates this env and stores FUNSUITE_MASPR_ENV in the funsuite
+#   environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/maspr.yaml
 #   export FUNSUITE_MASPR_ENV="$(conda env list | awk '$1=="funsuite-maspr"{print $NF}')"
 # The clone, maspr_model.pt, the aden_predict binaries and the ESM-2 650M files are installed

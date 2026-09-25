@@ -140,9 +140,17 @@ from .reporting import PipelineReporter
 
 logger = logging.getLogger(__name__)
 
-# Upstream source repositories (cloned by ``bootstrap_cassis``)
+# Upstream source repositories (cloned by ``bootstrap_cassis``) and the commits the wrappers and
+# the consolidation parsers were verified against (consolidation/parsers/cassis.py, smips.py).
 CASSIS_REPO_URL = "https://github.com/lu-p-us/cassis.git"
 SMIPS_REPO_URL = "https://github.com/lu-p-us/smips.git"
+CASSIS_COMMIT = "aacb8540849a90a3fb7040a7bbb6677395337319"
+SMIPS_COMMIT = "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478"
+#: ``bootstrap_cassis(clones=...)`` keys: label, repository, pinned commit, directory name.
+UPSTREAM_CLONES: dict[str, tuple[str, str, str, str]] = {
+    "cassis": ("CASSIS", CASSIS_REPO_URL, CASSIS_COMMIT, "cassis"),
+    "smips": ("SMIPS", SMIPS_REPO_URL, SMIPS_COMMIT, "smips"),
+}
 
 #: Citation recorded in every run manifest.
 CASSIS_CITATION = (
@@ -355,6 +363,7 @@ SMIPS_NRPS_DOMAINS: frozenset[str] = frozenset({"A", "C"})
 __all__ = [
     "ANNOTATION_FILE_NAME",
     "CASSIS_CITATION",
+    "CASSIS_COMMIT",
     "CASSIS_DEFAULT_FIMO_PVALUE",
     "CASSIS_DEFAULT_FREQUENCY",
     "CASSIS_DEFAULT_GAP_LENGTH",
@@ -381,6 +390,7 @@ __all__ = [
     "NEXTFLOW_MIN_VERSION",
     "RUNS_MANIFEST_SUFFIX",
     "SMIPS_ANCHORS_FILE_SUFFIX",
+    "SMIPS_COMMIT",
     "SMIPS_INTERPROSCAN_TSV",
     "SMIPS_METHOD",
     "SMIPS_NRPS_DOMAINS",
@@ -391,6 +401,7 @@ __all__ = [
     "SMIPS_REPO_URL",
     "SMIPS_RUNS_MANIFEST_SUFFIX",
     "SMIPS_WORK_DIR",
+    "UPSTREAM_CLONES",
     "CASSISTool",
     "CassisGene",
     "CassisInputs",
@@ -1124,16 +1135,52 @@ def prepare_smips(
         )
 
 
+def _clone_at_commit(
+    label: str, repo_url: str, commit: str, clone_dir: Path, reporter: PipelineReporter | None
+) -> None:
+    """Clone ``repo_url`` into ``clone_dir`` and check out ``commit`` (installation only).
+
+    An existing clone at ``commit`` is left untouched; one at another commit is moved to it. Any
+    git failure raises with git's own message instead of leaving a clone the pre-flight would
+    only report as missing.
+    """
+
+    def git(*args: str, cwd: Path | None = None) -> str:
+        try:
+            proc = subprocess.run(
+                ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+            )
+        except OSError as exc:
+            raise RuntimeError(f"{label}: cannot run git ({exc}); git is needed at installation.") from exc
+        if proc.returncode:
+            raise RuntimeError(
+                f"{label}: 'git {' '.join(args)}' failed: {proc.stderr.strip() or proc.stdout.strip()}. "
+                f"Remove {clone_dir} if it is not a clone of {repo_url} and rerun 'funsuite setup'."
+            )
+        return proc.stdout.strip()
+
+    if not clone_dir.is_dir():
+        _announce(reporter, f"Cloning {label} from {repo_url} into {clone_dir}")
+        git("clone", "--depth", "1", repo_url, str(clone_dir))
+    if git("rev-parse", "HEAD", cwd=clone_dir) != commit:
+        _announce(reporter, f"Checking out the pinned {label} commit {commit[:7]} in {clone_dir}")
+        git("fetch", "--quiet", "--depth", "1", "origin", commit, cwd=clone_dir)
+        git("checkout", "--quiet", "--detach", commit, cwd=clone_dir)
+
+
 def bootstrap_cassis(
     reporter: PipelineReporter | None = None,
     assets_dir: str | Path | None = None,
+    clones: Sequence[str] = ("cassis", "smips"),
 ) -> Path:
-    """Clone the upstream CASSIS and SMIPS repositories during installation.
+    """Clone the upstream CASSIS and/or SMIPS repositories at their pinned commits.
 
-    Guarantees that after completion the pre-flight runs completely offline. The managed
-    assets directory is created; nothing is copied into it. Perl modules and the MEME Suite
-    are not installed here: they come from ``workflow/envs/cassis.yaml`` (+
-    ``cassis.post-deploy.sh``) and ``workflow/envs/meme.yaml`` when those envs are created.
+    ``clones`` selects the keys of :data:`UPSTREAM_CLONES` (``funsuite setup`` clones each with
+    its own tool; ``funsuite bootstrap-cassis`` clones both). Guarantees that after completion
+    the pre-flight runs completely offline; a failed clone raises. The managed assets directory
+    is created; nothing is copied into it. Perl modules and the MEME Suite are not installed
+    here: they come from ``workflow/envs/cassis.yaml`` (+ ``cassis.post-deploy.sh``) and
+    ``workflow/envs/meme.yaml``, which ``funsuite setup`` creates.
     """
     target_dir = (
         Path(assets_dir).expanduser().resolve() if assets_dir else cassis_assets_dir()
@@ -1142,31 +1189,16 @@ def bootstrap_cassis(
 
     if reporter:
         reporter.initialization(
-            f"Bootstrapping CASSIS & SMIPS upstream sources (managed dir: {target_dir})"
+            f"Bootstrapping {' & '.join(UPSTREAM_CLONES[key][0] for key in clones)} upstream "
+            f"sources (managed dir: {target_dir})"
         )
 
     tp_dir = third_party_dir()
     tp_dir.mkdir(exist_ok=True)
 
-    for label, repo_url, clone_dir in (
-        ("CASSIS", CASSIS_REPO_URL, tp_dir / "cassis"),
-        ("SMIPS", SMIPS_REPO_URL, tp_dir / "smips"),
-    ):
-        if clone_dir.is_dir():
-            continue
-        if reporter:
-            reporter.initialization(
-                f"Cloning {label} upstream repository from {repo_url}..."
-            )
-        try:
-            subprocess.run(
-                ["git", "clone", "--depth", "1", repo_url, str(clone_dir)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            logger.warning("Could not clone %s repository: %s", label, e)
+    for key in clones:
+        label, repo_url, commit, directory = UPSTREAM_CLONES[key]
+        _clone_at_commit(label, repo_url, commit, tp_dir / directory, reporter)
 
     if reporter:
         reporter.initialization(

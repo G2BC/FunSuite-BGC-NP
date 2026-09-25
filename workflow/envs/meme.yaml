@@ -8,6 +8,8 @@
 # 4.12.0 is the version the upstream CASSIS web server ran (third_party/cassis/changelog.md,
 # 2019-03-08). Create it during installation and point FUNSUITE_MEME_DIR (or the
 # `cassis.meme_bin_dir` config key / `--meme-bin-dir`) at its bin/ directory:
+#   `funsuite setup` does both: it creates this env and stores FUNSUITE_MEME_DIR in the funsuite
+#   environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/meme.yaml
 #   export FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
 # linux-64 only (no macOS build of MEME 4.12.0 on bioconda); the solve was verified with a

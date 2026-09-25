@@ -1,0 +1,565 @@
+"""`funsuite setup`: installation plan, the four phases, the conda environments it creates.
+
+Everything here is mocked at the subprocess / bootstrap boundary: no environment is created,
+nothing is downloaded (unit tier).
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+import yaml
+
+from funsuite_bgc_np import setup_envs
+from funsuite_bgc_np.setup_envs import REPO_ROOT, TOOL_ENVS, CondaEnvSpec
+from funsuite_bgc_np.setup_tools import (
+    BLOCKED,
+    FAILED,
+    KNOWN_TOOLS,
+    NOT_READY,
+    READY,
+    SETUP_STEP_BY_TOOL,
+    SETUP_STEPS,
+    SetupStep,
+    setup_all_tools,
+    setup_plan,
+    verify_tool,
+)
+
+RULES_DIR = REPO_ROOT / "workflow" / "rules"
+CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+
+
+def _ready(name: str) -> dict:
+    return {"name": name, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
+
+
+def _not_ready(name: str, error: str) -> dict:
+    return {**_ready(name), "ready": False, "errors": [error]}
+
+
+# ---------------------------------------------------------------------------
+# The dependency graph and the installation order
+# ---------------------------------------------------------------------------
+
+
+def test_every_setup_step_is_a_known_tool_with_known_dependencies() -> None:
+    names = [step.tool for step in SETUP_STEPS]
+    assert len(names) == len(set(names))
+    for step in SETUP_STEPS:
+        assert step.tool in KNOWN_TOOLS
+        assert set(step.requires) | set(step.after) <= set(names), step.tool
+        assert step.tool not in (*step.requires, *step.after)
+        for key in (step.env, *step.helpers):
+            assert key is None or key in TOOL_ENVS, (step.tool, key)
+        if step.env is not None:
+            assert TOOL_ENVS[step.env].carries_funsuite, f"{step.tool} is verified inside its env"
+        for key in step.helpers:
+            assert TOOL_ENVS[key].variable, f"helper env {key} is reached through a variable"
+
+
+def test_default_plan_installs_every_tool_after_what_it_depends_on() -> None:
+    plan = [step.tool for step in setup_plan()]
+    assert sorted(plan) == sorted(SETUP_STEP_BY_TOOL)
+    for step in SETUP_STEPS:
+        for dep in (*step.requires, *step.after):
+            assert plan.index(dep) < plan.index(step.tool), f"{dep} must come before {step.tool}"
+    # The reported case: icsbgc runs cassis.pl, so CASSIS is installed first.
+    assert plan.index("cassis") < plan.index("icsbgc")
+    # antiSMASH's databases (Pfam-A.hmm, KnownClusterBlast) come before their readers.
+    for reader in ("mibig_blast", "bigscape", "toucan", "icsbgc"):
+        assert plan.index("antismash") < plan.index(reader)
+    assert plan.index("bgc_mac_map") < plan.index("maspr")
+
+
+def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() -> None:
+    assert [s.tool for s in setup_plan(["icsbgc"])] == ["cassis", "icsbgc"]
+    assert [s.tool for s in setup_plan(["bigscape"])] == ["antismash", "bigscape"]
+    assert [s.tool for s in setup_plan(["maspr"])] == ["maspr"]  # `after` only orders
+    assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
+    assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
+    assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai"]
+    with pytest.raises(ValueError, match="no-such-tool"):
+        setup_plan(["no-such-tool"])
+
+
+def test_a_dependency_cycle_is_refused() -> None:
+    cycle = (SetupStep("a", requires=("b",)), SetupStep("b", after=("a",)))
+    with (
+        patch("funsuite_bgc_np.setup_tools.SETUP_STEPS", cycle),
+        patch("funsuite_bgc_np.setup_tools.SETUP_STEP_BY_TOOL", {s.tool: s for s in cycle}),
+        pytest.raises(RuntimeError, match="cycle"),
+    ):
+        setup_plan()
+
+
+def test_rule_envs_are_exactly_the_envs_the_snakemake_rules_use() -> None:
+    """Phase 3 pre-builds what `snakemake --use-conda` would otherwise build on its first run."""
+    used = set()
+    for smk in RULES_DIR.glob("*.smk"):
+        for spec in CONDA_RE.findall(smk.read_text(encoding="utf-8")):
+            if spec.endswith((".yaml", ".yml")):
+                used.add(Path(spec).name)
+    declared = {env for step in SETUP_STEPS for env in step.rule_envs}
+    assert declared == used
+    assert all((REPO_ROOT / "workflow" / "envs" / env).is_file() for env in declared)
+
+
+def test_tool_envs_match_their_specs() -> None:
+    for spec in TOOL_ENVS.values():
+        data = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
+        assert data["name"] == spec.name, spec.file
+        pip = [d["pip"] for d in data["dependencies"] if isinstance(d, dict) and "pip" in d]
+        editable = any(str(line).startswith("-e ../..") for section in pip for line in section)
+        assert editable is spec.carries_funsuite, spec.file
+    # Helper envs come first so the tool envs created after them can record their variables.
+    keys = list(TOOL_ENVS)
+    helpers = [k for k in keys if TOOL_ENVS[k].variable]
+    assert keys[: len(helpers)] == helpers == ["meme", "maspr", "starfish_toolkit"]
+    assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
+    assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["cassis"].post_deploy == REPO_ROOT / "workflow/envs/cassis.post-deploy.sh"
+    assert TOOL_ENVS["meme"].post_deploy is None
+
+
+# ---------------------------------------------------------------------------
+# setup_all_tools: phases, failures, check-only
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def phases(monkeypatch: pytest.MonkeyPatch):
+    """Every phase boundary mocked; ``calls`` records what ran, in order."""
+    for spec in TOOL_ENVS.values():
+        if spec.variable:
+            monkeypatch.delenv(spec.variable, raising=False)
+    calls: list[tuple[str, str]] = []
+    mocks = MagicMock()
+    mocks.ensure_tool_env.side_effect = lambda spec, reporter=None: (
+        calls.append(("env", spec.key)) or Path(f"/envs/{spec.name}")
+    )
+    mocks.bootstrap_tool.side_effect = lambda tool, reporter=None: calls.append(("install", tool))
+    mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: calls.append(
+        ("rule_env", env_file)
+    )
+    mocks.verify_tool.side_effect = lambda step, env_problems=None: (
+        calls.append(("verify", step.tool)) or _ready(step.tool)
+    )
+    with (
+        patch("funsuite_bgc_np.setup_tools.ensure_tool_env", mocks.ensure_tool_env),
+        patch("funsuite_bgc_np.setup_tools._store_helper_variables", mocks.store),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool", mocks.bootstrap_tool),
+        patch("funsuite_bgc_np.setup_tools.prebuild_snakemake_env", mocks.prebuild_snakemake_env),
+        patch("funsuite_bgc_np.setup_tools.verify_tool", mocks.verify_tool),
+    ):
+        yield calls, mocks
+
+
+def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) -> None:
+    calls, mocks = phases
+    report = setup_all_tools()
+    assert report.ok
+    kinds = [kind for kind, _ in calls]
+    assert kinds == sorted(kinds, key=["env", "install", "rule_env", "verify"].index)
+    plan = [step.tool for step in setup_plan()]
+    assert [t for k, t in calls if k == "install"] == plan
+    assert [t for k, t in calls if k == "verify"] == plan
+    assert [t for k, t in calls if k == "env"] == list(TOOL_ENVS)  # helpers first
+    rule_envs = [t for k, t in calls if k == "rule_env"]
+    assert len(rule_envs) == len(set(rule_envs)) == len({e for s in SETUP_STEPS for e in s.rule_envs})
+    stored = mocks.store.call_args.args[0]
+    assert stored == {
+        "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
+        "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
+        "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
+    }
+
+
+def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
+    calls, _ = phases
+    assert setup_all_tools(tools=["icsbgc"]).ok
+    assert [t for k, t in calls if k == "env"] == ["meme", "cassis", "icsbgc"]
+    assert [t for k, t in calls if k == "install"] == ["cassis", "icsbgc"]
+    assert [t for k, t in calls if k == "rule_env"] == ["cassis.yaml", "icsbgc.yaml"]
+
+
+def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> None:
+    calls, _ = phases
+    report = setup_all_tools(check_only=True)
+    assert report.ok
+    assert {kind for kind, _ in calls} == {"verify"}
+    assert "Pre-flight audit passed" in capsys.readouterr().out
+
+
+def test_skip_snakemake_envs_builds_no_rule_env(phases, capsys) -> None:
+    calls, _ = phases
+    assert setup_all_tools(snakemake_envs=False).ok
+    assert "rule_env" not in {kind for kind, _ in calls}
+    assert "--skip-snakemake-envs" in capsys.readouterr().out
+
+
+def test_a_failed_install_blocks_the_tools_that_require_it_and_the_rest_goes_on(phases, capsys) -> None:
+    calls, mocks = phases
+
+    def install(tool: str, reporter=None) -> None:
+        calls.append(("install", tool))
+        if tool == "cassis":
+            raise RuntimeError("CASSIS: 'git clone' failed: network down")
+
+    mocks.bootstrap_tool.side_effect = install
+    report = setup_all_tools()
+    assert not report.ok
+    assert report.outcomes["cassis"].state == FAILED
+    assert "network down" in report.outcomes["cassis"].errors[0]
+    assert report.outcomes["icsbgc"].state == BLOCKED
+    assert "requires cassis" in report.outcomes["icsbgc"].errors[0]
+    installed = [t for k, t in calls if k == "install"]
+    assert "icsbgc" not in installed and "smips" in installed and "admet_ai" in installed
+    verified = [t for k, t in calls if k == "verify"]
+    assert "cassis" not in verified and "icsbgc" not in verified
+    out = capsys.readouterr().out
+    assert "cassis (installation failed)" in out and "icsbgc (blocked)" in out
+    assert "Installation incomplete" in out
+
+
+def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys) -> None:
+    calls, mocks = phases
+
+    def env(spec: CondaEnvSpec, reporter=None) -> Path:
+        calls.append(("env", spec.key))
+        if spec.key == "meme":
+            raise RuntimeError("meme =4.12.0 does not exist")
+        return Path(f"/envs/{spec.name}")
+
+    mocks.ensure_tool_env.side_effect = env
+    mocks.verify_tool.side_effect = verify_tool  # the real routing, reasons from env_problems
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=_ready),
+        patch("funsuite_bgc_np.setup_tools.check_tool_health_in_env", side_effect=lambda t, s: _ready(t)),
+    ):
+        report = setup_all_tools()
+    assert "meme" in report.env_problems
+    for tool in ("cassis", "icsbgc"):
+        assert report.outcomes[tool].state == NOT_READY
+        assert "funsuite-meme" in report.outcomes[tool].errors[0]
+    assert report.outcomes["smips"].state == READY
+    assert "FUNSUITE_MEME_DIR" not in mocks.store.call_args.args[0]
+
+
+def test_a_helper_variable_already_set_is_used_instead_of_creating_its_env(phases, monkeypatch) -> None:
+    calls, mocks = phases
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.12.0/bin")
+    assert setup_all_tools(tools=["cassis"]).ok
+    assert [t for k, t in calls if k == "env"] == ["cassis"]
+    assert mocks.store.call_args.args[0] == {"FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin"}
+
+
+def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
+    _, mocks = phases
+    mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: (
+        (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "smips.yaml" else None
+    )
+    report = setup_all_tools()
+    assert not report.ok and report.rule_env_problems == {"smips.yaml": "solve failed"}
+    assert all(o.ready for o in report.outcomes.values())
+    assert "Snakemake env workflow/envs/smips.yaml not built: solve failed" in capsys.readouterr().out
+
+
+def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=_ready) as here,
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health_in_env",
+            side_effect=lambda tool, spec: {**_ready(tool), "environment": spec.name},
+        ) as there,
+    ):
+        assert verify_tool(SETUP_STEP_BY_TOOL["raichu"])["environment"] == "funsuite-raichu"
+        there.assert_called_once_with("raichu", TOOL_ENVS["raichu"])
+        verify_tool(SETUP_STEP_BY_TOOL["antismash"])
+        here.assert_called_once_with("antismash")
+        # Inside its own env (e.g. `conda run -n funsuite-raichu funsuite setup --check-only`).
+        monkeypatch.setattr(sys, "prefix", "/envs/funsuite-raichu")
+        assert "environment" not in verify_tool(SETUP_STEP_BY_TOOL["raichu"])
+    problem = verify_tool(SETUP_STEP_BY_TOOL["icsbgc"], {"meme": "meme env failed"})
+    assert problem["ready"] is False and problem["errors"] == ["meme env failed"]
+
+
+def test_store_helper_variables_targets_this_env_and_every_funsuite_tool_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import _store_helper_variables
+
+    root = tmp_path / "funsuite-bgc-np"
+    (root / "conda-meta").mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(root))
+    prefixes = {}
+    for name in ("funsuite-cassis", "funsuite-raichu", "funsuite-meme"):
+        (tmp_path / name / "conda-meta").mkdir(parents=True)
+        prefixes[name] = tmp_path / name
+    with (
+        patch("funsuite_bgc_np.setup_tools.conda_env_prefixes", return_value=prefixes),
+        patch("funsuite_bgc_np.setup_tools.store_env_variables") as store,
+    ):
+        _store_helper_variables({"FUNSUITE_MEME_DIR": "/m/bin"}, None)
+    targets = [c.args[0] for c in store.call_args_list]
+    assert targets == [root, prefixes["funsuite-cassis"], prefixes["funsuite-raichu"]]
+
+
+def test_cli_setup_passes_the_selection_and_exits_1_when_incomplete(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cli import main
+
+    incomplete = MagicMock(ok=False)
+    with patch("funsuite_bgc_np.cli.setup_all_tools", return_value=incomplete) as setup:
+        ret = main(["setup", "--tools", "icsbgc, cassis", "--skip-snakemake-envs", "--log-dir", str(tmp_path / "a")])
+    assert ret == 1
+    kwargs = setup.call_args.kwargs
+    assert kwargs["tools"] == ["icsbgc", "cassis"] and kwargs["snakemake_envs"] is False
+    assert kwargs["check_only"] is False
+    with patch("funsuite_bgc_np.cli.setup_all_tools", return_value=MagicMock(ok=True)):
+        assert main(["setup", "--check-only", "--log-dir", str(tmp_path / "b")]) == 0
+    with pytest.raises(SystemExit) as excinfo:
+        main(["setup", "--tools", "no-such-tool", "--log-dir", str(tmp_path / "c")])
+    assert excinfo.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# bootstrap_tool / ensure_tool_ready under the graph
+# ---------------------------------------------------------------------------
+
+
+def test_each_clone_is_installed_by_its_own_tool() -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_tool
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.bootstrap_icsbgc") as ics,
+        patch("funsuite_bgc_np.setup_tools.bootstrap_cassis") as clone,
+        patch("funsuite_bgc_np.setup_tools.bootstrap_interproscan") as ips,
+    ):
+        bootstrap_tool("icsbgc")  # the CASSIS clone comes from the `cassis` step it requires
+        ics.assert_called_once()
+        clone.assert_not_called()
+        bootstrap_tool("cassis")
+        assert clone.call_args.kwargs["clones"] == ("cassis",)
+        ips.assert_not_called()
+        bootstrap_tool("smips")
+        assert clone.call_args.kwargs["clones"] == ("smips",)
+        ips.assert_called_once()
+
+
+def test_mibig_blast_does_not_download_the_antismash_databases_again() -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_tool
+
+    with patch("funsuite_bgc_np.setup_tools.setup_antismash") as download:
+        assert bootstrap_tool("mibig_blast") is True
+    download.assert_not_called()
+
+
+def test_bootstrap_bigscape_presses_an_unpressed_pfam_once(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_bigscape
+
+    pfam = tmp_path / "Pfam-A.hmm"
+    pfam.write_text("HMMER3/f\n", encoding="utf-8")
+    with (
+        patch("funsuite_bgc_np.bigscape.verify_bigscape_dependencies"),
+        patch("funsuite_bgc_np.bigscape.find_pfam_database", return_value=pfam),
+        patch("funsuite_bgc_np.bigscape.press_pfam") as press,
+    ):
+        assert bootstrap_bigscape() is True
+        press.assert_called_once_with(pfam)
+        for suffix in (".h3f", ".h3i", ".h3m", ".h3p"):
+            (tmp_path / f"Pfam-A.hmm{suffix}").write_bytes(b"x")
+        press.reset_mock()
+        bootstrap_bigscape()
+        press.assert_not_called()
+
+
+def test_bootstrap_bigscape_raises_instead_of_warning_when_pfam_is_missing() -> None:
+    from funsuite_bgc_np.setup_tools import bootstrap_bigscape
+
+    with (
+        patch("funsuite_bgc_np.bigscape.verify_bigscape_dependencies", side_effect=RuntimeError("no Pfam")),
+        pytest.raises(RuntimeError, match="no Pfam"),
+    ):
+        bootstrap_bigscape()
+
+
+def test_bigscape_health_requires_a_pressed_pfam(tmp_path: Path) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    pfam = tmp_path / "Pfam-A.hmm"
+    pfam.write_text("HMMER3/f\n", encoding="utf-8")
+    with (
+        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        patch("funsuite_bgc_np.bigscape.find_pfam_database", return_value=pfam),
+    ):
+        health = check_tool_health("bigscape")
+        assert health["ready"] is False and health["assets"]["pfam_pressed"] is False
+        assert any("not pressed" in err for err in health["errors"])
+        for suffix in (".h3f", ".h3i", ".h3m", ".h3p"):
+            (tmp_path / f"Pfam-A.hmm{suffix}").write_bytes(b"x")
+        health = check_tool_health("bigscape")
+    assert health["assets"]["pfam_pressed"] is True and health["ready"] is True
+
+
+def test_ensure_tool_ready_with_auto_download_installs_requirements_first() -> None:
+    from funsuite_bgc_np.setup_tools import ensure_tool_ready
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.check_tool_health",
+            side_effect=[_not_ready("icsbgc", "clone missing"), _ready("icsbgc")],
+        ),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool") as boot,
+    ):
+        ensure_tool_ready("icsbgc", auto_download=True)
+    assert [c.args[0] for c in boot.call_args_list] == ["cassis", "icsbgc"]
+
+
+# ---------------------------------------------------------------------------
+# setup_envs: creating and checking the named environments, pre-building rule envs
+# ---------------------------------------------------------------------------
+
+SPEC = TOOL_ENVS["cassis"]
+
+
+def _prefix(tmp_path: Path, name: str = SPEC.name) -> Path:
+    prefix = tmp_path / name
+    (prefix / "conda-meta").mkdir(parents=True, exist_ok=True)
+    return prefix
+
+
+def test_ensure_tool_env_creates_the_env_then_runs_its_post_deploy(tmp_path: Path) -> None:
+    prefix = _prefix(tmp_path)
+    commands: list[list[str]] = []
+    with (
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", side_effect=[None, prefix]),
+        patch("funsuite_bgc_np.setup_envs.env_creator", return_value="/c/bin/mamba"),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="/c/bin/conda"),
+        patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=lambda cmd, **kw: commands.append(cmd)),
+    ):
+        assert setup_envs.ensure_tool_env(SPEC) == prefix
+    create, post = commands
+    assert create == ["/c/bin/mamba", "env", "create", "--yes", "--name", "funsuite-cassis", "--file", str(SPEC.path)]
+    # Activated exactly as a user would, the env's bin/ first, the script's shebang interpreter.
+    assert post[:2] == ["bash", "-c"] and "conda activate" in post[2]
+    assert 'export PATH="$CONDA_PREFIX/bin:$PATH"' in post[2]
+    assert post[4:] == ["/c/bin/conda", str(prefix), "/bin/sh", str(SPEC.post_deploy)]
+
+
+def test_ensure_tool_env_reuses_an_existing_env_and_completes_its_post_deploy(tmp_path: Path) -> None:
+    prefix = _prefix(tmp_path)
+    commands: list[list[str]] = []
+    with (
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="/c/bin/conda"),
+        patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=lambda cmd, **kw: commands.append(cmd)),
+    ):
+        setup_envs.ensure_tool_env(SPEC)
+    assert len(commands) == 1 and str(SPEC.post_deploy) in commands[0]
+
+
+def test_a_failed_post_deploy_removes_only_an_env_this_run_created(tmp_path: Path) -> None:
+    prefix = _prefix(tmp_path)
+
+    def run(cmd, **kw):
+        if "conda activate" in " ".join(cmd):
+            raise RuntimeError("Bio::SeqIO did not install")
+
+    for existing, removed in ((None, True), (prefix, False)):
+        with (
+            patch("funsuite_bgc_np.setup_envs.find_env_prefix", side_effect=[existing, prefix]),
+            patch("funsuite_bgc_np.setup_envs.env_creator", return_value="mamba"),
+            patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+            patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=run),
+            patch("funsuite_bgc_np.setup_envs.subprocess.run") as sub,
+            pytest.raises(RuntimeError, match="Bio::SeqIO"),
+        ):
+            setup_envs.ensure_tool_env(SPEC)
+        remove = ["conda", "env", "remove", "--yes", "--name", SPEC.name]
+        assert any(c.args[0] == remove for c in sub.call_args_list) is removed
+
+
+def test_store_env_variables_uses_conda_env_config_vars(tmp_path: Path) -> None:
+    with (
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch("funsuite_bgc_np.setup_envs.run_logged") as run,
+    ):
+        setup_envs.store_env_variables(tmp_path, {"B": "2", "A": "1"})
+    assert run.call_args.args[0] == ["conda", "env", "config", "vars", "set", "--prefix", str(tmp_path), "A=1", "B=2"]
+
+
+def test_check_tool_health_in_env_reads_the_probe_line(tmp_path: Path) -> None:
+    prefix = _prefix(tmp_path)
+    out = 'noise\nFUNSUITE_HEALTH {"name": "cassis", "ready": true, "errors": []}\n'
+    with (
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch(
+            "funsuite_bgc_np.setup_envs.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0, stdout=out, stderr=""),
+        ) as run,
+    ):
+        health = setup_envs.check_tool_health_in_env("cassis", SPEC)
+    assert health == {"name": "cassis", "ready": True, "errors": [], "environment": "funsuite-cassis"}
+    command = run.call_args.args[0]
+    assert command[-2:] == [setup_envs._HEALTH_PROBE, "cassis"] and command[5] == str(prefix)
+
+    with (
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch(
+            "funsuite_bgc_np.setup_envs.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 1, stdout="", stderr="ModuleNotFoundError: funsuite_bgc_np"),
+        ),
+    ):
+        broken = setup_envs.check_tool_health_in_env("cassis", SPEC)
+    assert broken["ready"] is False and "ModuleNotFoundError" in broken["errors"][0]
+
+    with patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=None):
+        missing = setup_envs.check_tool_health_in_env("cassis", SPEC)
+    assert missing["ready"] is False and "does not exist" in missing["errors"][0]
+
+
+def test_prebuild_snakemake_env_builds_the_rule_env_from_the_repository_root() -> None:
+    seen: dict[str, str] = {}
+
+    def run(cmd, **kw):
+        snakefile = Path(cmd[cmd.index("--snakefile") + 1])
+        seen["snakefile"] = snakefile.read_text(encoding="utf-8")
+        seen["cmd"] = cmd
+        seen["cwd"] = kw["cwd"]
+        seen["path"] = kw["env"]["PATH"]
+
+    with (
+        patch.dict("os.environ", {"CONDA_PREFIX": "/r", "PATH": "/usr/bin:/bin:/r/bin"}),
+        patch("funsuite_bgc_np.setup_envs.shutil.which", return_value="/r/bin/snakemake"),
+        patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=run),
+    ):
+        setup_envs.prebuild_snakemake_env("toucan.yaml")
+    # Snakemake's `source activate` swaps the rule env into the active env's PATH slot: first.
+    assert seen["path"] == "/r/bin:/usr/bin:/bin"
+    cmd = seen["cmd"]
+    assert cmd[0] == "/r/bin/snakemake"
+    assert cmd[cmd.index("--directory") + 1] == str(REPO_ROOT) and seen["cwd"] == REPO_ROOT
+    assert {"--use-conda", "--conda-create-envs-only"} <= set(cmd)
+    assert f"'{REPO_ROOT / 'workflow' / 'envs' / 'toucan.yaml'}'" in seen["snakefile"]
+    with (
+        patch("funsuite_bgc_np.setup_envs.shutil.which", return_value=None),
+        pytest.raises(RuntimeError, match="snakemake not found"),
+    ):
+        setup_envs.prebuild_snakemake_env("toucan.yaml")
+
+
+def test_run_logged_reports_the_exit_code_and_the_output_tail(tmp_path: Path) -> None:
+    command = ["sh", "-c", "echo first; echo boom >&2; exit 3"]
+    log = tmp_path / "step.log"
+    with pytest.raises(RuntimeError, match=r"exited with 3[\s\S]*boom") as excinfo:
+        setup_envs.run_logged(command, log_file=log)
+    assert str(log) in str(excinfo.value) and "first" in log.read_text(encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"exited with 3[\s\S]*boom"):
+        setup_envs.run_logged(command, log_file=None)
+    setup_envs.run_logged(["sh", "-c", "exit 0"], log_file=log)

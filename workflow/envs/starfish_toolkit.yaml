@@ -9,6 +9,8 @@
 # funsuite environment and put this environment's bin/ first on PATH for every chain
 # command. Create it during installation and point FUNSUITE_STARFISH_ENV at it (its prefix
 # or its bin/):
+#   `funsuite setup` does both: it creates this env and stores FUNSUITE_STARFISH_ENV in the
+#   funsuite environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/starfish_toolkit.yaml
 #   export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
 # The image of workflow/containers/starfish.def sets the variable itself. linux-64 only (no
