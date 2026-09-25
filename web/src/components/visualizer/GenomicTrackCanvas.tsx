@@ -3,11 +3,10 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  Sparkles,
   Layers,
   Network,
 } from 'lucide-react';
-import { ConsolidatedBGC, GeneFeature, ToolEvidence } from '../../types/bgc';
+import { CaptainProximity, ConsolidatedBGC, GeneFeature, StarfishCaptain, ToolEvidence } from '../../types/bgc';
 import {
   getGeneRoleColor,
   TOOL_COLORS,
@@ -15,7 +14,17 @@ import {
   formatToolDisplayName,
 } from '../../utils/colorScales';
 import { formatBp, calculateTicks } from '../../utils/coordinateMath';
+import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
+import {
+  CAPTAIN_LABEL,
+  ElementNotComputed,
+  NO_FAMILY_HIT,
+  STARFISH_RUN_STATE_TEXT,
+  StarfishRunState,
+  captainsOnContig,
+  starfishRunState,
+} from '../inspector/MobilomeDeepDive';
 import { MiniMap } from './MiniMap';
 
 interface GenomicTrackCanvasProps {
@@ -205,6 +214,103 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
 );
 ToolEvidenceTrack.displayName = 'ToolEvidenceTrack';
 
+interface CaptainTrackProps {
+  runState: StarfishRunState;
+  scaffold: string;
+  contigCaptains: StarfishCaptain[];
+  nearest: CaptainProximity | null;
+  bpToX: (bp: number) => number;
+  viewStart: number;
+  viewEnd: number;
+  trackY: number;
+  canvasWidth: number;
+}
+
+// Track 2: starfish candidate captains on this BGC's contig (T78). A captain is a gene, so it
+// is drawn like one; starfish gives no element extent in a single-genome run.
+const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
+  ({ runState, scaffold, contigCaptains, nearest, bpToX, viewStart, viewEnd, trackY, canvasWidth }) => {
+    const inView = contigCaptains.filter((c) => c.end >= viewStart && c.start <= viewEnd);
+    const lower = contigCaptains.filter((c) => c.end < viewStart).length;
+    const higher = contigCaptains.filter((c) => c.start > viewEnd).length;
+    const markerHeight = 14;
+
+    let message: string | null = null;
+    if (runState !== 'captains') {
+      message = STARFISH_RUN_STATE_TEXT[runState];
+    } else if (contigCaptains.length === 0) {
+      message = `No candidate captain on contig ${scaffold}.`;
+    } else if (inView.length === 0 && nearest) {
+      const side = nearest.bgc_side === 'overlaps' ? 'overlapping this BGC' : `on its ${nearest.bgc_side === '3prime' ? '3′' : '5′'} side`;
+      message = `Nearest candidate captain: ${nearest.gene_id} (${nearest.captain_family ?? NO_FAMILY_HIT}), ${nearest.distance_bp.toLocaleString()} bp, ${side} · FunSuite heuristic: distance only`;
+    }
+
+    return (
+      <g>
+        {inView.map((captain) => {
+          const x1 = Math.max(-20, bpToX(captain.start));
+          const x2 = Math.min(canvasWidth + 20, bpToX(captain.end));
+          const w = Math.max(10, x2 - x1);
+          const head = Math.min(8, w * 0.35);
+          const y = trackY - markerHeight / 2;
+          const path =
+            captain.strand === 1
+              ? `M ${x1} ${y} L ${x1 + w - head} ${y} L ${x1 + w} ${trackY} L ${x1 + w - head} ${y + markerHeight} L ${x1} ${y + markerHeight} Z`
+              : `M ${x1 + w} ${y} L ${x1 + head} ${y} L ${x1} ${trackY} L ${x1 + head} ${y + markerHeight} L ${x1 + w} ${y + markerHeight} Z`;
+          const family = captain.captain_family ?? NO_FAMILY_HIT;
+          return (
+            <g key={captain.gene_id}>
+              <path d={path} className="fill-purple-600 dark:fill-purple-400" stroke="none">
+                <title>
+                  {`${CAPTAIN_LABEL}: ${captain.gene_id} · ${family} · ${captain.contig}:${captain.start.toLocaleString()}–${captain.end.toLocaleString()} (${captain.strand === 1 ? '+' : '−'}) · sketch neighbourhood ${captain.neighbourhood_id}`}
+                </title>
+              </path>
+              <text
+                x={Math.min(Math.max(x1 + w / 2, 60), canvasWidth - 60)}
+                y={trackY + 21}
+                textAnchor="middle"
+                className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold pointer-events-none"
+              >
+                {captain.gene_id} ({family})
+              </text>
+            </g>
+          );
+        })}
+
+        {message && (
+          <text
+            x={canvasWidth / 2}
+            y={trackY + 4}
+            textAnchor="middle"
+            className="fill-slate-600 dark:fill-slate-400 text-xs"
+          >
+            {message}
+          </text>
+        )}
+
+        {lower > 0 && (
+          <text x={12} y={trackY + 4} className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold">
+            ◀ {lower}
+            <title>{`${lower} candidate captain(s) at lower coordinates on ${scaffold}`}</title>
+          </text>
+        )}
+        {higher > 0 && (
+          <text
+            x={canvasWidth - 12}
+            y={trackY + 4}
+            textAnchor="end"
+            className="fill-purple-700 dark:fill-purple-300 font-mono text-xs font-semibold"
+          >
+            {higher} ▶
+            <title>{`${higher} candidate captain(s) at higher coordinates on ${scaffold}`}</title>
+          </text>
+        )}
+      </g>
+    );
+  }
+);
+CaptainTrack.displayName = 'CaptainTrack';
+
 // ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
@@ -216,6 +322,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   onPrevBgc,
   onNextBgc,
 }) => {
+  const { report } = useBgcData();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -356,8 +463,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // Track Layout Positions
   const rulerY = 32;
   const consensusTrackY = 80;
-  const starshipTrackY = isZoomedIn ? 195 : 170;
-  const toolTrackStartY = isZoomedIn ? 260 : 225;
+  const captainTrackY = isZoomedIn ? 195 : 170;
+  const toolTrackStartY = isZoomedIn ? 272 : 237;
 
   // Tool predictions memoized
   const uniqueTools = useMemo(
@@ -378,7 +485,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     [viewport.start, viewport.end]
   );
 
-  const isStarshipLinked = bgc.mobilome && bgc.mobilome.is_starship_linked;
+  const captainRunState = starfishRunState(report);
+  const contigCaptains = useMemo(() => captainsOnContig(report, bgc.scaffold), [report, bgc.scaffold]);
+  const captainsInView = contigCaptains.some((c) => c.end >= viewport.start && c.start <= viewport.end);
 
   const currentBoxWidth = canvasBoxRef.current?.clientWidth || canvasWidth;
   const tooltipWidth = 330;
@@ -389,11 +498,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`rounded-2xl border bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-xs p-5 transition-all duration-500 select-none ${
-        isStarshipLinked
-          ? 'border-amber-500/50 shadow-[0_0_35px_-5px_rgba(245,158,11,0.2)] ring-1 ring-amber-500/30'
-          : 'border-slate-200 dark:border-slate-800'
-      }`}
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900 shadow-sm dark:shadow-xl backdrop-blur-xs p-5 transition-all duration-500 select-none"
     >
       {/* Top Header / View Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
@@ -405,12 +510,6 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
               {bgc.consensus_class}
             </span>
-            {isStarshipLinked && (
-              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shadow-xs animate-pulse">
-                <Sparkles className="w-3 h-3 text-amber-500" />
-                <span>Starship Mobilome Cargo</span>
-              </span>
-            )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
             {bgc.scaffold}:{bgc.max_start.toLocaleString()}–{bgc.max_end.toLocaleString()} bp (
@@ -466,9 +565,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               { label: 'Regulator / TF', color: '#10b981' },
               { label: 'Resistance', color: '#ec4899' },
               { label: 'Unknown', color: '#64748b' },
-              ...(isStarshipLinked
-                ? [{ label: 'Starship Mobilome (starfish)', color: '#f59e0b' }]
-                : []),
+              ...(captainsInView ? [{ label: CAPTAIN_LABEL, color: '#9333ea' }] : []),
             ]}
           />
         </div>
@@ -643,95 +740,34 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             })}
           </g>
 
-          {/* Track 2: starfish Mobilome Track */}
+          {/* Track 2: starfish candidate captains on this contig (no element extent, T78) */}
           <text
             x={12}
-            y={starshipTrackY - 14}
-            className="fill-amber-600 dark:fill-amber-400 font-bold text-xs uppercase tracking-wider"
+            y={captainTrackY - 14}
+            className="fill-purple-700 dark:fill-purple-300 font-bold text-xs uppercase tracking-wider"
           >
-            Track 2: starfish Mobilome Context (Starship Transposons & TIRs)
+            Track 2: {CAPTAIN_LABEL}
           </text>
           <line
             x1={10}
-            y1={starshipTrackY}
+            y1={captainTrackY}
             x2={canvasWidth - 10}
-            y2={starshipTrackY}
+            y2={captainTrackY}
             className="stroke-slate-200 dark:stroke-slate-800"
             strokeWidth={1}
             strokeDasharray="3 3"
           />
-
-          {isStarshipLinked && (
-            <g>
-              {(() => {
-                const tirStart = bgc.mobilome.tir_boundaries
-                  ? bgc.mobilome.tir_boundaries[0]
-                  : bgc.max_start - 10000;
-                const tirEnd = bgc.mobilome.tir_boundaries
-                  ? bgc.mobilome.tir_boundaries[1]
-                  : bgc.max_end + 10000;
-                const sx1 = bpToX(tirStart);
-                const sx2 = bpToX(tirEnd);
-                const sw = Math.max(20, sx2 - sx1);
-
-                return (
-                  <>
-                    {/* Starship Outer Bracket / Shading */}
-                    <rect
-                      x={sx1}
-                      y={starshipTrackY - 10}
-                      width={sw}
-                      height={20}
-                      rx={5}
-                      fill="rgba(245, 158, 11, 0.12)"
-                      stroke="#f59e0b"
-                      strokeWidth={1.5}
-                      strokeDasharray="5 3"
-                    />
-
-                    {/* Flanking TIR Markers */}
-                    <polygon
-                      points={`${sx1},${starshipTrackY - 12} ${sx1 + 8},${starshipTrackY} ${sx1},${
-                        starshipTrackY + 12
-                      }`}
-                      fill="#fbbf24"
-                    />
-                    <text
-                      x={sx1 + 12}
-                      y={starshipTrackY + 4}
-                      className="fill-amber-700 dark:fill-amber-300 font-mono text-xs font-bold"
-                    >
-                      5'-TIR
-                    </text>
-
-                    <polygon
-                      points={`${sx2},${starshipTrackY - 12} ${sx2 - 8},${starshipTrackY} ${sx2},${
-                        starshipTrackY + 12
-                      }`}
-                      fill="#fbbf24"
-                    />
-                    <text
-                      x={sx2 - 44}
-                      y={starshipTrackY + 4}
-                      className="fill-amber-700 dark:fill-amber-300 font-mono text-xs font-bold"
-                    >
-                      3'-TIR
-                    </text>
-
-                    {/* Center Mobilome Label */}
-                    <text
-                      x={(sx1 + sx2) / 2}
-                      y={starshipTrackY + 4}
-                      textAnchor="middle"
-                      className="fill-amber-800 dark:fill-amber-200 font-mono text-xs font-bold tracking-wide"
-                    >
-                      {bgc.mobilome.element_id || 'Element'}
-                    </text>
-                  </>
-                );
-              })()}
-            </g>
-          )}
+          <CaptainTrack
+            runState={captainRunState}
+            scaffold={bgc.scaffold}
+            contigCaptains={contigCaptains}
+            nearest={bgc.mobilome?.nearest_captain ?? null}
+            bpToX={bpToX}
+            viewStart={viewport.start}
+            viewEnd={viewport.end}
+            trackY={captainTrackY}
+            canvasWidth={canvasWidth}
+          />
 
           {/* Track 3: Tool Prediction Interval Range Bars */}
           <text
@@ -831,6 +867,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         )}
       </div>
 
+      <div className="mt-3">
+        <ElementNotComputed compact what="Starship element boundaries and DR/TIR on Track 2" />
+      </div>
+
       {/* Legend & Navigation Helper Bar */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-xs">
         {/* Enzymatic Role Legend */}
@@ -846,6 +886,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                 <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">{cfg.label}</span>
               </div>
             ))}
+          {captainRunState === 'captains' && (
+            <div className="flex items-center gap-1.5">
+              <span className="w-3.5 h-3.5 rounded-sm bg-purple-600 dark:bg-purple-400" />
+              <span className="text-slate-700 dark:text-slate-300 text-xs font-medium">Candidate captain</span>
+            </div>
+          )}
         </div>
 
         {/* Keyboard navigation tip */}

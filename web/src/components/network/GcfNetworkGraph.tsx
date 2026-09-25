@@ -30,7 +30,6 @@ interface NetworkNode {
   tier: string;
   scaffold: string;
   is_starship_linked: boolean;
-  element_id?: string | null;
   gcf_id: string;
   similarity_to_mibig: number;
   mibig_compound?: string | null;
@@ -246,7 +245,7 @@ export const GcfNetworkGraph: React.FC<{
           nodesList.push({
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-            is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
+            is_starship_linked: !!(b.mobilome?.is_starship_linked),
             gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
@@ -335,7 +334,7 @@ export const GcfNetworkGraph: React.FC<{
           nodesList.push({
             id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
             cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
-            is_starship_linked: !!(b.mobilome?.is_starship_linked), element_id: b.mobilome?.element_id,
+            is_starship_linked: !!(b.mobilome?.is_starship_linked),
             gcf_id: gcfKey, similarity_to_mibig: mibigHitScore(b.mibig_top_hit) ?? 0,
             mibig_compound: b.mibig_top_hit?.compound || b.mibig_top_hit?.description || null,
             family_size: members.length,
@@ -960,7 +959,7 @@ export const GcfNetworkGraph: React.FC<{
                   <span className="text-slate-500 dark:text-slate-400">Mobilome Context:</span>
                   <span className="font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
                     <Sparkles className="w-3.5 h-3.5" />
-                    Starship Cargo ({selectedNode.element_id || 'Linked'})
+                    Starship Cargo
                   </span>
                 </div>
               )}

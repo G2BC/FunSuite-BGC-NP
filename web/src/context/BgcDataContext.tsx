@@ -317,10 +317,8 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
           (g.pfam && g.pfam.some((p) => p.toLowerCase().includes(q))) ||
           (g.cazyme && g.cazyme.some((c) => c.toLowerCase().includes(q)))
         );
-        const matchesStarship = b.mobilome.element_id?.toLowerCase().includes(q) ||
-          b.mobilome.captain_gene?.toLowerCase().includes(q);
         const matchesGcf = b.gcf_id?.toLowerCase().includes(q);
-        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesStarship && !matchesGcf) {
+        if (!matchesId && !matchesClass && !matchesScaff && !matchesGene && !matchesGcf) {
           return false;
         }
       }

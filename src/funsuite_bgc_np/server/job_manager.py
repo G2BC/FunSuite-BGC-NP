@@ -19,9 +19,10 @@ ALL_PIPELINE_TOOLS = [
     # anchor genes the launcher cannot supply; smips is disabled until smips.pl is wrapped (T35).
     # Neither is selectable here.
     {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — web launcher disabled: anchor genes required, run funsuite cassis from the CLI)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # starfish is disabled until the upstream CLI is wrapped (T30): it is never selected by
-    # default and any run that requests it fails after pre-flight.
-    {"id": "starfish", "name": "Starfish (Mobilome/HGT — disabled: wrapper pending)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # starfish (T30, single-genome scope): the upstream Gene Finder chain finds and classifies
+    # candidate captains; element boundaries need other genomes and are never computed. Optional
+    # in the launcher (T78); its toolkit is linux-64 only, so the pre-flight fails without it.
+    {"id": "starfish", "name": "starfish (candidate captains, one genome)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan; boundaries not computed)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},

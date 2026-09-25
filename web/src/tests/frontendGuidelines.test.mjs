@@ -233,6 +233,30 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     );
   });
 
+  it('should give every chart drawn as <svg role="img"> an accessible name (WCAG 2.2 AA 1.1.1)', () => {
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, 'utf-8');
+      for (const svg of findOpeningTags(content, 'svg')) {
+        if (!/\brole\s*=\s*["']img["']/.test(svg.attributes)) continue;
+        if (!/\baria-label(?:ledby)?\s*=/.test(svg.attributes)) {
+          violations.push({
+            file: path.relative(webDir, file),
+            tag: svg.fullTag.replace(/\s+/g, ' ').slice(0, 100),
+          });
+        }
+      }
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} <svg role="img"> charts without aria-label or aria-labelledby:\n` +
+        JSON.stringify(violations, null, 2)
+    );
+  });
+
   it('should verify semantic HTML landmarks and keyboard skip link in root application (O3 World)', () => {
     const indexPath = path.resolve(webDir, 'index.html');
     assert.ok(fs.existsSync(indexPath), `index.html must exist at ${indexPath}`);

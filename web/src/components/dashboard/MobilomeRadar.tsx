@@ -1,191 +1,162 @@
-import React, { useRef } from 'react';
-import { Sparkles } from 'lucide-react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Dna } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { useBgcData } from '../../context/BgcDataContext';
+import {
+  CAPTAIN_LABEL,
+  ElementNotComputed,
+  NO_FAMILY_HIT,
+  STARFISH_RUN_STATE_TEXT,
+  starfishRunState,
+} from '../inspector/MobilomeDeepDive';
+
+// Dashboard mobilome panel (T78): starfish candidate captains per captain family. It replaced the
+// Starship-linked radar, since a single-genome run delimits no element; the name is kept for
+// DashboardPage's import.
+
+const MIN_WIDTH = 240;
+const LABEL_WIDTH = 116;
+const COUNT_GUTTER = 36;
+const ROW_HEIGHT = 26;
+const BAR_HEIGHT = 16;
+const PAD_Y = 6;
+
+/** Horizontal bar: square at the baseline, 4px rounded data end. */
+function barPath(x0: number, x1: number, y: number, h: number): string {
+  const r = Math.min(4, x1 - x0, h / 2);
+  return `M ${x0} ${y} H ${x1 - r} A ${r} ${r} 0 0 1 ${x1} ${y + r} V ${y + h - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y + h} H ${x0} Z`;
+}
 
 export const MobilomeRadar: React.FC = () => {
   const { report } = useBgcData();
   const svgRef = useRef<SVGSVGElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const runState = starfishRunState(report);
 
-  const bgcs = report.bgcs || [];
+  // The SVG is drawn at its container's pixel width (width = viewBox width), so its 12.33px text
+  // never scales below the typography floor on narrow screens.
+  const [width, setWidth] = useState(340);
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(Math.max(MIN_WIDTH, Math.floor(entry.contentRect.width)))
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [runState]);
+  const captains = report.starfish_captains ?? [];
 
-  // Count starship-associated clusters per class
-  const starshipCounts: Record<string, number> = {};
-  const totalCounts: Record<string, number> = {};
-
-  for (const b of bgcs) {
-    const cls = b.consensus_class || 'Other';
-    totalCounts[cls] = (totalCounts[cls] || 0) + 1;
-    if (b.mobilome?.is_starship_linked) {
-      starshipCounts[cls] = (starshipCounts[cls] || 0) + 1;
+  const rows = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const captain of captains) {
+      const family = captain.captain_family ?? NO_FAMILY_HIT;
+      counts.set(family, (counts.get(family) ?? 0) + 1);
     }
-  }
+    return [...counts.entries()].sort(
+      ([a, na], [b, nb]) =>
+        Number(a === NO_FAMILY_HIT) - Number(b === NO_FAMILY_HIT) || nb - na || a.localeCompare(b)
+    );
+  }, [captains]);
 
-  const classes = Object.keys(totalCounts).slice(0, 6);
-  if (classes.length === 0) classes.push('PKS', 'NRPS', 'Terpene', 'RiPP');
-
-  const size = 260;
-  const center = size / 2;
-  const radius = 85;
-  const levels = 4;
-  const angleStep = (2 * Math.PI) / classes.length;
-
-  const maxVal = Math.max(1, ...Object.values(starshipCounts));
-
-  const getCoordinates = (index: number, value: number) => {
-    const angle = index * angleStep - Math.PI / 2;
-    const r = (value / maxVal) * radius;
-    const x = center + r * Math.cos(angle);
-    const y = center + r * Math.sin(angle);
-    return { x, y };
-  };
-
-  const points = classes
-    .map((c, i) => {
-      const val = starshipCounts[c] || 0;
-      const { x, y } = getCoordinates(i, val);
-      return `${x},${y}`;
-    })
-    .join(' ');
-
-  const exportLegend = [
-    { label: 'Starship-linked BGCs', color: '#f59e0b', badge: Object.values(starshipCounts).reduce((a, b) => a + b, 0) },
-    { label: 'Unlinked BGCs', color: '#64748b' },
-  ];
+  const maxCount = Math.max(1, ...rows.map(([, n]) => n));
+  const plotWidth = width - LABEL_WIDTH - COUNT_GUTTER;
+  const height = rows.length * ROW_HEIGHT + PAD_Y * 2;
+  const subtitle = `${CAPTAIN_LABEL} records in this genome, by best YRsuperfams profile hit`;
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Starship Mobilome Radar
+            Candidate captains by family
           </h3>
         </div>
-        <ExportButton
-          targetRef={svgRef}
-          filename="starship_association_radar"
-          size="sm"
-          title="Starship Mobilome Association Radar"
-          subtitle="BGC classes located inside or within 50 kb of Starfish mobile elements"
-          metadata="FunSuite-BGC-Map Mobilome"
-          legend={exportLegend}
-        />
+        {runState === 'captains' && (
+          <ExportButton
+            targetRef={svgRef}
+            filename="starfish_candidate_captains_by_family"
+            size="sm"
+            title="starfish candidate captains by captain family"
+            subtitle={subtitle}
+            metadata="FunSuite-BGC-NP · starfish Gene Finder"
+            legend={[{ label: CAPTAIN_LABEL, color: '#9333ea', badge: captains.length }]}
+          />
+        )}
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">
-        BGC classes located inside or within 50 kb of Starfish mobile elements
+        {runState === 'captains' ? `${captains.length} ${subtitle}.` : `${subtitle}.`}
       </p>
 
       <div className="flex-1 flex items-center justify-center">
-        {bgcs.length === 0 ? (
-          <div className="text-center p-8 text-slate-500 dark:text-slate-400 italic text-xs">
-            No BGC mobilome associations to display.
-          </div>
+        {runState !== 'captains' ? (
+          <p className="text-center p-6 text-xs text-slate-600 dark:text-slate-400">
+            {STARFISH_RUN_STATE_TEXT[runState]}
+          </p>
         ) : (
-          <svg
-          ref={svgRef}
-          width={size}
-          height={size}
-          viewBox={`0 0 ${size} ${size}`}
-          className="overflow-visible select-none"
-          role="img"
-          aria-label="Starship mobilome association radar"
-        >
-          {/* Concentric Web Rings */}
-          {Array.from({ length: levels }).map((_, l) => {
-            const levelRadius = ((l + 1) / levels) * radius;
-            const ringPoints = classes
-              .map((_, i) => {
-                const angle = i * angleStep - Math.PI / 2;
-                const x = center + levelRadius * Math.cos(angle);
-                const y = center + levelRadius * Math.sin(angle);
-                return `${x},${y}`;
-              })
-              .join(' ');
-
-            return (
-              <polygon
-                key={l}
-                points={ringPoints}
-                fill="none"
-                className="stroke-slate-200 dark:stroke-slate-800"
-                strokeWidth={1}
-                strokeDasharray="3 3"
-              />
-            );
-          })}
-
-          {/* Spokes */}
-          {classes.map((_, i) => {
-            const angle = i * angleStep - Math.PI / 2;
-            const x2 = center + radius * Math.cos(angle);
-            const y2 = center + radius * Math.sin(angle);
-            return (
+          <div ref={wrapRef} className="w-full overflow-x-auto">
+            <svg
+              ref={svgRef}
+              width={width}
+              height={height}
+              viewBox={`0 0 ${width} ${height}`}
+              className="select-none"
+              role="img"
+              aria-label={`${CAPTAIN_LABEL} counts by captain family: ${rows.map(([family, n]) => `${family} ${n}`).join(', ')}`}
+            >
               <line
-                key={i}
-                x1={center}
-                y1={center}
-                x2={x2}
-                y2={y2}
-                className="stroke-slate-300 dark:stroke-slate-700"
+                x1={LABEL_WIDTH}
+                y1={PAD_Y - 2}
+                x2={LABEL_WIDTH}
+                y2={height - PAD_Y + 2}
+                className="stroke-slate-400 dark:stroke-slate-600"
                 strokeWidth={1}
               />
-            );
-          })}
-
-          {/* Data Polygon */}
-          <polygon
-            points={points}
-            fill="rgba(245, 158, 11, 0.25)"
-            stroke="#f59e0b"
-            strokeWidth={2}
-            className="filter drop-shadow-md"
-          />
-
-          {/* Data Points */}
-          {classes.map((c, i) => {
-            const val = starshipCounts[c] || 0;
-            const { x, y } = getCoordinates(i, val);
-            return (
-              <circle
-                key={c}
-                cx={x}
-                cy={y}
-                r={val > 0 ? 5 : 2.5}
-                fill={val > 0 ? '#fbbf24' : '#64748b'}
-                className="stroke-white dark:stroke-dark-900"
-                strokeWidth={1.5}
-              />
-            );
-          })}
-
-          {/* Axis Labels */}
-          {classes.map((c, i) => {
-            const angle = i * angleStep - Math.PI / 2;
-            const labelRadius = radius + 22;
-            const x = center + labelRadius * Math.cos(angle);
-            const y = center + labelRadius * Math.sin(angle);
-            const val = starshipCounts[c] || 0;
-            const total = totalCounts[c] || 0;
-
-            return (
-              <text
-                key={c}
-                x={x}
-                y={y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize="12.33"
-                fontWeight="600"
-                fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
-                className="fill-slate-800 dark:fill-slate-200"
-              >
-                {c} ({val}/{total})
-              </text>
-            );
-          })}
-        </svg>
+              {rows.map(([family, count], i) => {
+                const y = PAD_Y + i * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
+                const x1 = LABEL_WIDTH + Math.max(2, (count / maxCount) * plotWidth);
+                const isNoHit = family === NO_FAMILY_HIT;
+                return (
+                  <g key={family}>
+                    <title>{`${family}: ${count} candidate captain${count === 1 ? '' : 's'}`}</title>
+                    <text
+                      x={LABEL_WIDTH - 8}
+                      y={y + BAR_HEIGHT / 2}
+                      textAnchor="end"
+                      dominantBaseline="central"
+                      fontSize="12.33"
+                      fontFamily="'JetBrains Mono', Menlo, monospace"
+                      fontStyle={isNoHit ? 'italic' : 'normal'}
+                      className="fill-slate-800 dark:fill-slate-200"
+                    >
+                      {family}
+                    </text>
+                    <path
+                      d={barPath(LABEL_WIDTH, x1, y, BAR_HEIGHT)}
+                      className="fill-purple-600 dark:fill-purple-400"
+                    />
+                    <text
+                      x={x1 + 6}
+                      y={y + BAR_HEIGHT / 2}
+                      dominantBaseline="central"
+                      fontSize="12.33"
+                      fontWeight="600"
+                      fontFamily="Inter, ui-sans-serif, system-ui, sans-serif"
+                      className="fill-slate-700 dark:fill-slate-300"
+                    >
+                      {count}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         )}
+      </div>
+
+      <div className="mt-3">
+        <ElementNotComputed compact what="Starship elements and the BGCs inside them" />
       </div>
     </div>
   );

@@ -124,11 +124,11 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
     {
       name: 'Starfish',
       step: 'Step 1',
-      category: 'Mobilome & HGT',
-      methodology: 'Captain Profile HMMs & Element Boundary Annotation',
-      role: 'Upstream toolkit annotates giant mobile elements (Starships) that carry cargo BGCs across fungal lineages.',
-      status: 'not integrated',
-      statusNote: 'Disabled: the upstream starfish CLI is not wrapped yet (T30). No mobilome link is produced.',
+      category: 'Mobilome',
+      methodology: 'starfish Gene Finder (annotate → consolidate → sketch) + captain-family hmmsearch against YRsuperfams.p1-512.hmm',
+      role: 'Finds and classifies candidate Starship captains (tyrosine-recombinase genes) in one genome, with their sketch neighbourhoods. Element boundaries need other genomes and are not computed.',
+      status: 'wrapped',
+      statusNote: 'Upstream starfish 1.1.0 (linux-64) runs through subprocess from its helper env (FUNSUITE_STARFISH_ENV); run for real on Af293 in a linux/amd64 container, not yet on native Linux. Single-genome scope: candidate captains, their family and sketch neighbourhood only. Each BGC\u2019s distance to the nearest candidate captain is a FunSuite heuristic (funsuite-heuristic:captain-proximity), never a Starship link.',
       citation: 'Gluck-Thaler & Vogan (2024) Nucleic Acids Res.',
       doi: '10.1093/nar/gkae327',
     },
@@ -332,7 +332,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> and <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> are disabled until their upstream CLIs are wrapped.
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> run from the CLI only.
               </p>
               <p>
                 Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.

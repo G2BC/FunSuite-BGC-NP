@@ -96,8 +96,9 @@ export interface CaptainProximity {
 /**
  * `is_starship_linked`, `element_id`, `captain_gene`, `distance_to_bgc` and `tir_boundaries`
  * describe a Starship element call, which needs at least two genomes. FunSuite runs starfish on
- * one genome, so they are always `false` / `null` / `-1`. `nearest_captain` is the only field
- * filled from starfish (data dictionary §4).
+ * one genome, so they are always `false` / `null` / `-1`, and no view reads `element_id` or
+ * `tir_boundaries` (T78). `nearest_captain` is the only field filled from starfish (data
+ * dictionary §4).
  */
 export interface MobilomeContext {
   is_starship_linked: boolean;
@@ -106,11 +107,6 @@ export interface MobilomeContext {
   distance_to_bgc: number;
   tir_boundaries?: [number, number] | null;
   nearest_captain?: CaptainProximity | null;
-  /** Not produced: no producer emits these TypeScript-only fields (consumers removed in T78). */
-  captain_family?: string | null;
-  tsd_sequence?: string | null;
-  hgt_confidence?: number | null;
-  cargo_genes?: string[];
 }
 
 export interface MibigHit {

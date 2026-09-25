@@ -410,16 +410,16 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     const mobilomePy = pydanticFields(models, 'MobilomeContext');
     assert.ok(mobilomePy.includes('nearest_captain'), 'MobilomeContext must carry nearest_captain');
-    const mobilomeTs = tsInterfaceFields(types, 'MobilomeContext');
-    for (const field of mobilomePy) {
-      assert.ok(mobilomeTs.includes(field), `bgc.ts MobilomeContext must declare ${field}`);
-    }
-    // TypeScript-only fields no producer emits: listed as "not produced" until T78 removes them.
-    const tsOnly = mobilomeTs.filter((f) => !mobilomePy.includes(f)).sort();
-    assert.deepStrictEqual(tsOnly, ['captain_family', 'cargo_genes', 'hgt_confidence', 'tsd_sequence']);
+    // T78 removed the TypeScript-only fields no producer emitted (captain_family, tsd_sequence,
+    // hgt_confidence, cargo_genes): bgc.ts now declares exactly the models.py fields.
+    assert.deepStrictEqual(
+      [...tsInterfaceFields(types, 'MobilomeContext')].sort(),
+      [...mobilomePy].sort(),
+      'bgc.ts MobilomeContext must declare exactly the models.py fields'
+    );
     const mobilomeDoc = dictionarySection(dictionary, 'MobilomeContext');
-    for (const field of tsOnly) {
-      assert.match(mobilomeDoc, new RegExp(`\`${field}\`[^\\n]*not produced`), `data dictionary must list ${field} as not produced`);
+    for (const field of mobilomePy) {
+      assert.ok(mobilomeDoc.includes(`| \`${field}\` |`), `data dictionary MobilomeContext must document ${field}`);
     }
 
     assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starfish_captains'));

@@ -55,13 +55,13 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Analytical KPI Banner:</strong> Displays total consolidated BGC count, Starship mobilome linkage count, High-Confidence consensus BGCs, and GCF family diversity.
+              <strong className="text-slate-900 dark:text-slate-200">Analytical KPI Banner:</strong> Displays total consolidated BGC count, High-Confidence consensus BGCs and GCF family diversity. Its Starship-associated tile always reads 0: FunSuite analyses one genome, and starfish delimits Starship elements only by finding the same site empty in another genome.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Class Distribution:</strong> Donut breakdown across secondary metabolite classes (Polyketide, NRP, Terpene, RiPP, Hybrid PKS-NRPS, Indole, Saccharide). Clicking any slice filters the BGC Explorer directly.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Starship Mobilome Radar:</strong> Visualizes candidate clusters mobilized by giant mobile elements (Starships) with transposase/tyrosine recombinase Captain genes. Starfish is disabled until its upstream wrapper lands, so no BGC is Starship-linked today and the radar shows its empty state.
+              <strong className="text-slate-900 dark:text-slate-200">Candidate Captains by Family:</strong> Counts the candidate captains that starfish found in the genome (starfish Gene Finder: tyrosine-recombinase genes confirmed by its YR profiles), per captain family, the best <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">YRsuperfams.p1-512.hmm</code> profile hit, or &ldquo;no family hit&rdquo;. Starship elements and the BGCs inside them are not computed, because starfish needs a second genome to delimit an element.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, the Pfam-window classifier (funsuite-pfamwin), funbgcex, and other discovery engines.
@@ -81,7 +81,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), Starship mobile element linkage, or minimum MIBiG homology percentage.
+              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), or minimum MIBiG homology percentage. The Starship Mobilome filter keeps every BGC under &ldquo;Non-Starship&rdquo;: element linkage needs a second genome, and FunSuite analyses one.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by gene name, locus tag, product, Pfam accession, CAZyme family, or GCF family ID.
@@ -117,7 +117,7 @@ export const HelpPage: React.FC = () => {
               </div>
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Mobilome Context:</strong> Displays Starship Terminal Inverted Repeats (TIRs), Target Site Duplications (TSDs), Captain gene locus tags, and flanking cargo boundaries.
+              <strong className="text-slate-900 dark:text-slate-200">Candidate Captains:</strong> Track 2 marks the starfish candidate captains on the BGC&apos;s contig, and the <em>starfish Mobilome</em> tab lists them with coordinates, strand, sketch neighbourhood and captain family. It also gives the distance and side of the nearest candidate captain, a FunSuite heuristic (distance only). Element boundaries, DR/TIR, target sites, cargo, naves and haplotypes are not computed: starfish finds them by comparing genomes, and FunSuite analyses one.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Synteny Track:</strong> Below the query track, view comparative synteny alignments against the top MIBiG validated reference cluster with percentage sequence identities.
@@ -186,15 +186,15 @@ export const HelpPage: React.FC = () => {
     },
     {
       term: 'Starship Mobile Element',
-      badge: 'Mobilome Linkage',
-      badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800',
-      description: 'Giant fungal mobile elements (~20–500 kb) bounded by Terminal Inverted Repeats (TIRs) and driven by a Captain recombinase gene. Often mobilizes cargo BGCs via Horizontal Gene Transfer (HGT).',
+      badge: 'Not computed here',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700',
+      description: 'Giant fungal mobile element (typically 20 kb to over 500 kb) led by a captain tyrosine recombinase, which can carry cargo genes such as BGCs. starfish delimits one by finding the same site empty in another genome; FunSuite analyses one genome, so it reports no elements, boundaries or cargo.',
     },
     {
-      term: 'Captain Gene',
-      badge: 'YR / DDE / Prim-Pol',
+      term: 'Candidate Captain',
+      badge: 'starfish Gene Finder',
       badgeClass: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-800',
-      description: 'The master mobilization enzyme driving Starship movement, typically encoding a Tyrosine Recombinase (YR) or DDE-family transposase.',
+      description: 'A tyrosine-recombinase (YR) gene that starfish annotate finds and confirms with its YR profiles, the kind of gene that leads a Starship. Its captain family is the best YRsuperfams.p1-512.hmm profile hit. It stays a candidate because one genome gives no element around it.',
     },
     {
       term: 'Tractability Tier A',

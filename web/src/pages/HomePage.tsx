@@ -46,7 +46,7 @@ const PIPELINE_STEPS = [
     title: 'BGC Mining & Mobilome',
     icon: Dna,
     color: 'border-cyan-500/40 text-cyan-600 dark:text-cyan-400',
-    desc: 'Multi-model cluster discovery, Starship mobilome linking & BiG-SCAPE GCF clustering.',
+    desc: 'Multi-model cluster discovery, starfish candidate captains & BiG-SCAPE GCF clustering.',
   },
   {
     step: 'Step 2',
@@ -89,10 +89,9 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
   },
   {
     id: 'starfish',
-    name: 'Starfish',
-    badge: 'Mobilome / HGT (Disabled)',
-    desc: 'Upstream starfish toolkit for giant mobile Starship elements. Its CLI is not yet wrapped into FunSuite, so the tool cannot be selected.',
-    disabled: true,
+    name: 'starfish',
+    badge: 'Candidate captains (Optional)',
+    desc: 'Finds and classifies candidate Starship captains in one genome (starfish Gene Finder). Element boundaries need other genomes and are not computed.',
   },
   {
     id: 'funbgcex',
@@ -502,7 +501,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       onClick={() =>
                         setSelectedTools({
                           antismash: true,
-                          starfish: false,
+                          starfish: true,
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
