@@ -76,13 +76,38 @@ export interface GeneFeature {
   origins?: ToolEvidence[];
 }
 
+/**
+ * Distance from a BGC to the nearest starfish candidate captain on its own contig (T77).
+ * A FunSuite heuristic, never a Starship link: no cutoff and no "linked" verdict, because a
+ * single-genome run gives no element extent. `distance_bp` is 0 on overlap, else the gap
+ * between the two 1-based inclusive intervals; `bgc_side` is relative to the captain's strand
+ * (`3prime` is downstream, where starfish expects cargo if an element existed).
+ */
+export interface CaptainProximity {
+  gene_id: string;
+  captain_family?: string | null;
+  contig: string;
+  distance_bp: number;
+  bgc_side: 'overlaps' | '3prime' | '5prime';
+  /** Always `funsuite-heuristic:captain-proximity`. */
+  method: MethodLabel;
+}
+
+/**
+ * `is_starship_linked`, `element_id`, `captain_gene`, `distance_to_bgc` and `tir_boundaries`
+ * describe a Starship element call, which needs at least two genomes. FunSuite runs starfish on
+ * one genome, so they are always `false` / `null` / `-1`. `nearest_captain` is the only field
+ * filled from starfish (data dictionary §4).
+ */
 export interface MobilomeContext {
   is_starship_linked: boolean;
   element_id?: string | null;
   captain_gene?: string | null;
-  captain_family?: string | null;
   distance_to_bgc: number;
   tir_boundaries?: [number, number] | null;
+  nearest_captain?: CaptainProximity | null;
+  /** Not produced: no producer emits these TypeScript-only fields (consumers removed in T78). */
+  captain_family?: string | null;
   tsd_sequence?: string | null;
   hgt_confidence?: number | null;
   cargo_genes?: string[];
@@ -314,6 +339,36 @@ export interface ConsolidatedBGC {
   metadata?: JsonObject;
 }
 
+/**
+ * Candidate Starship captain from a single-genome starfish run (T31, T77): a tyrosine-recombinase
+ * gene confirmed by the starfish YR profiles, with its `sketch` neighbourhood. Not an element:
+ * `boundaries` is always null. Every value is upstream's (`method: upstream:starfish@<version>`).
+ * Coordinates are 1-based inclusive.
+ */
+export interface StarfishCaptain {
+  tool_name: 'starfish';
+  gene_id: string;
+  contig: string;
+  start: number;
+  end: number;
+  strand: 1 | -1;
+  /** `sketch` neighbourhood ID without the genomeID prefix, e.g. `s00001`. */
+  neighbourhood_id: string;
+  /** Span of the sketch neighbourhood: not element boundaries. */
+  neighbourhood_start: number;
+  neighbourhood_end: number;
+  gene_origin: 'predicted' | 'existing';
+  /** Best `YRsuperfams.p1-512.hmm` profile hit, verbatim, or null without a hit. */
+  captain_family?: string | null;
+  family_evalue?: number | null;
+  family_bitscore?: number | null;
+  method: MethodLabel;
+  boundaries: null;
+  boundary_method: 'not_computed';
+  scope: 'single-genome';
+}
+
+/** Starship element record: always an empty list in the single-genome scope. */
 export interface MobilomeElementRecord {
   element_id: string;
   scaffold: string;
@@ -337,7 +392,10 @@ export interface ConsolidatedSampleReport {
   tier_summary: Record<string, number>;
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
+  /** Always `[]`: element records need at least two genomes. */
   mobilome_elements?: MobilomeElementRecord[];
+  /** Candidate captains of the starfish run; absent in reports written before T77. */
+  starfish_captains?: StarfishCaptain[];
   species?: string;
   strain?: string;
   organism?: string;

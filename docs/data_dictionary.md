@@ -41,7 +41,8 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `tier_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by consensus confidence tier (`High`, `Medium`, `Low`). |
 | `class_summary` | `dict[string, integer]` | Yes | Frequency of clusters grouped by secondary metabolite product class. |
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
-| `mobilome_elements` | `list[object]` | No | Array of all raw Starship mobile genetic elements detected by Starfish. Always empty: FunSuite runs starfish on one genome (T30: `annotate → consolidate → sketch` + the captain-family `hmmsearch`), and element boundaries need at least one other genome (single-genome scope, `docs/remediation/README.md` decision 7). Candidate captains will get their own field in T77. |
+| `mobilome_elements` | `list[object]` | No | Starship element records. **Always `[]`**: FunSuite runs starfish on one genome (T30: `annotate → consolidate → sketch` + the captain-family `hmmsearch`), and starfish delimits an element only against the same site left empty in another genome (single-genome scope, `docs/remediation/README.md` decision 7). Kept only because the web reads it until T78. |
+| `starfish_captains` | `list[StarfishCaptain]` | No | Every candidate Starship captain of the sample's starfish run, in `sketch` BED order (§4.B). `[]` when starfish did not run or found none; absent in reports written before T77. Upstream values, never elements. |
 | `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "output_dir", "bgcs_enriched"}`, `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run: `{"status": "completed", "method": "upstream:big-scape@<version>", "reused", "output_dir", "run_label" (`<label>_<YYYY-MM-DD_HH-MM-SS>`), "cutoff", "classify", "mix", "records_staged", "records_in_gcfs", "gcf_count", "edges"}` or `{"status": "skipped", "reason"}` (no candidate BGC, or none could be staged). `edges` are the run's below-cutoff pairs `{source, target, distance, jaccard, adjacency, dss, bin, source_bgc, target_bgc}`: `source` / `target` are staged records (`<tool>_<scaffold>_<original id>`), `source_bgc` / `target_bgc` the `consolidated_id` holding that record or `null`. A BiG-SCAPE failure fails the consolidation, so there is no `failed` status. |
 
 ---
@@ -63,7 +64,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `cassis_boundaries` | `[integer, integer] \| null` | No | Promoter-motif delimited cluster boundaries predicted by the upstream `cassis.pl`: the 1-based start of the first and end of the last gene of the cluster it reported (`CLUSTER/<first>_to_<last>/`), copied from the first `CASSIS` evidence record of the cluster (T33). `null` when no CASSIS evidence contributed (CASSIS runs only for explicitly given anchor genes). |
 | `genes` | `list[GeneFeature]` | Yes | Consolidated CDS features located within the cluster span. |
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
-| `mobilome` | `MobilomeContext` | Yes | Proximity and cargo association with Starfish Starship elements (§4). Always unlinked today, see §4. |
+| `mobilome` | `MobilomeContext` | Yes | Mobilome context (§4): the nearest starfish candidate captain (`nearest_captain`, `funsuite-heuristic:captain-proximity`). The element fields are always unlinked in the single-genome scope. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID (`FAM_xxxxx`, the `family.id` of BiG-SCAPE's database) that the upstream BiG-SCAPE 2.0.3 run of the consolidation gave the first tool prediction of this BGC that has one; the run is described in the report's `metadata.bigscape`. `null` when BiG-SCAPE was skipped or culled every prediction of the BGC as a singleton. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Taken from antiSMASH / FunBGCeX when the hit came with the tool's own output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
@@ -106,19 +107,63 @@ Represents an individual protein-coding gene (CDS) located within a consolidated
 
 ## 4. Sub-Entity: `MobilomeContext`
 
-Details spatial and functional association with Starfish Starship giant mobile elements.
+The BGC's mobilome context. FunSuite runs starfish on one genome per sample (T30), and starfish delimits a Starship by aligning its flanks against the same site left empty in *another* genome (`starfish insert` skips the captain's own genome, `main/insert:1455-1458`, clone `37a0544`). A single-genome run therefore has no elements, boundaries, direct repeats, TIRs, cargo lists, naves or haplotypes (decision 7, `docs/remediation/README.md`).
 
-**Current status**: the starfish wrapper (T30) runs only the single-genome Gene Finder chain, which delimits no element, and its output parser (T31) reads candidate captains only, so no element is ever produced and every record carries `is_starship_linked: false`, `distance_to_bgc: -1` and `null` for the other fields. No frontend view, dashboard value or export derives anything from a Starship link today.
-
-**Planned single-genome scope (T30, T31, T77)**: starfish finds element boundaries by comparing genomes, and FunSuite has one genome per sample. `is_starship_linked`, `element_id` and `tir_boundaries` therefore stay `false`/`null` after the wrapper lands. T77 will add a separate `nearest_captain` field: the distance and side (3′/5′) of the nearest starfish candidate captain, labelled `funsuite-heuristic:captain-proximity`, with no cutoff and no "linked" verdict.
+- **Element-shaped fields are always empty.** `is_starship_linked`, `element_id`, `captain_gene`, `distance_to_bgc` and `tir_boundaries` describe an element call, which needs at least two genomes. They are always `false` / `null` / `-1`. They stay in the schema only because the web still reads them until T78. `link_starship_elements` (`consolidation/consolidator.py`), `RawStarship` and the `starship_cutoff` setting are inert: they only ever receive an empty element list. Their deletion is a T63 cleanup.
+- **`nearest_captain` is the only filled field.** It gives the distance and side from the BGC to the nearest starfish candidate captain on the same contig (§4.A). It is a FunSuite heuristic (`funsuite-heuristic:captain-proximity`), with no cutoff and no "linked" verdict, because the element's extent is unknown. `starfish insert` accepts elements from 15 kb to 800 kb by default (`--length 15000-800000`).
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `is_starship_linked` | `boolean` | Yes | `true` if a Starship element resides within 50,000 bp of the BGC boundary. |
-| `element_id` | `string \| null` | No | Identifier(s) of the proximal Starship transposon(s). |
-| `captain_gene` | `string \| null` | No | Locus tag of the tyrosine recombinase captain enzyme. |
-| `distance_to_bgc` | `integer` | Yes | Distance in base pairs to nearest BGC coordinate ($0$ if overlapping, $-1$ if unlinked). |
-| `tir_boundaries` | `[integer, integer] \| null` | No | Terminal Inverted Repeat (TIR) coordinates `(start, end)` of the mobile element. |
+| `is_starship_linked` | `boolean` | Yes | **Always `false`.** A Starship link needs an element call, which needs at least two genomes. It stays `false` even when a candidate captain lies inside the BGC. |
+| `element_id` | `string \| null` | No | **Always `null`.** Identifier of a linked Starship element. |
+| `captain_gene` | `string \| null` | No | **Always `null`.** Captain of a linked element. The nearest candidate captain is in `nearest_captain.gene_id`. |
+| `distance_to_bgc` | `integer` | Yes | **Always `-1`.** Distance to a linked element. The captain distance is `nearest_captain.distance_bp`. |
+| `tir_boundaries` | `[integer, integer] \| null` | No | **Always `null`.** Element boundaries (terminal inverted repeats). |
+| `nearest_captain` | `CaptainProximity \| null` | No | Nearest starfish candidate captain on the BGC's own contig (§4.A). `null` when starfish did not run or found no captain on that contig. |
+
+TypeScript-only fields of `MobilomeContext` in `web/src/types/bgc.ts`, which no producer emits (T78 removes their consumers):
+
+- `captain_family`: not produced. The family of the nearest captain is `nearest_captain.captain_family`.
+- `tsd_sequence`: not produced.
+- `hgt_confidence`: not produced.
+- `cargo_genes`: not produced.
+
+### A. Sub-Entity: `CaptainProximity`
+
+The distance and side from a BGC to the nearest candidate captain on its own contig, computed by `nearest_captain_proximity` (`consolidation/consolidator.py`) over the consensus span `[max_start, max_end]`. Only captains on the BGC's scaffold count. Ties go to an overlapping captain, then to the lower start, end and gene ID.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `gene_id` | `string` | Yes | `gene_id` of the nearest record in `starfish_captains`. |
+| `captain_family` | `string \| null` | No | That captain's `captain_family`, copied verbatim (upstream `YRsuperfams.p1-512.hmm` profile name), or `null`. |
+| `contig` | `string` | Yes | Contig of the captain, always equal to the BGC's `scaffold`. |
+| `distance_bp` | `integer` | Yes | `0` when the BGC and the captain overlap. Otherwise the number of bases between the two 1-based inclusive intervals: `max(starts) - min(ends) - 1`, so adjacent intervals give `0`. No cutoff. |
+| `bgc_side` | `string` | Yes | `overlaps`, `3prime` or `5prime`, relative to the captain's strand. `3prime` means downstream of the captain: higher coordinates for a `+1` captain, lower for a `-1` one. The starfish README defines the element architecture as "a 'captain' gene with zero or more 'cargo' genes downstream of its 3' end" (clone `37a0544`, `README.md:16`), so `3prime` is where cargo would lie *if* an element existed. It is not a claim that one does. |
+| `method` | `string` | Yes | Always `funsuite-heuristic:captain-proximity`. |
+
+### B. Sub-Entity: `StarfishCaptain`
+
+One candidate Starship captain, as T31's parser reads it from the single-genome starfish run (`StarfishParser.parse_candidate_captains()`, `consolidation/parsers/starfish.py`; the parser's `RawStarfishCaptain` has the same fields). It is one `tyr` row of the `sketch` BED: a tyrosine-recombinase gene that metaeuk predicted and the starfish YR profiles confirmed. It is not an element. Coordinates are 1-based inclusive: the `sketch` BED copies the GFF columns, unlike UCSC BED.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool_name` | `string` | Yes | Always `starfish`. |
+| `gene_id` | `string` | Yes | The input gene model the captain was lifted over to (e.g. `AFUA_6G09300`), or metaeuk's name without the genomeID prefix (e.g. `tyr11`). |
+| `contig` | `string` | Yes | Contig of the input assembly, mapped back from starfish's ID. |
+| `start` | `integer` | Yes | 1-based start of the captain gene. |
+| `end` | `integer` | Yes | 1-based end ($end \ge start$). |
+| `strand` | `integer` | Yes | `1` or `-1`. |
+| `neighbourhood_id` | `string` | Yes | `sketch` neighbourhood without the genomeID prefix (e.g. `s00001`). |
+| `neighbourhood_start` | `integer` | Yes | Lowest start of the neighbourhood's BED rows. This is a `sketch` neighbourhood span, not element boundaries. |
+| `neighbourhood_end` | `integer` | Yes | Highest end of the neighbourhood's BED rows. |
+| `gene_origin` | `string` | Yes | `predicted` (a new metaeuk gene) or `existing` (an input gene model it overlaps). |
+| `captain_family` | `string \| null` | No | Profile name of the best `YRsuperfams.p1-512.hmm` hit, verbatim, chosen by the upstream tutorial's pipeline (lowest full-sequence E-value). `null` without a hit at E ≤ 0.001. |
+| `family_evalue` | `number \| null` | No | Full-sequence E-value of that hit. |
+| `family_bitscore` | `number \| null` | No | Full-sequence bit score of that hit. |
+| `method` | `string` | Yes | `upstream:starfish@<version>` from the run manifest (e.g. `upstream:starfish@1.1.0`). |
+| `boundaries` | `null` | Yes | **Always `null`**: a single-genome run delimits no element. |
+| `boundary_method` | `string` | Yes | Always `not_computed`. |
+| `scope` | `string` | Yes | Always `single-genome`. |
 
 ---
 
@@ -406,7 +451,7 @@ Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every exec
 Confidence tiers reflect agreement across independent computational methodologies:
 - **High Tier ($\ge 4$ tools)**: Supported by 4 or more distinct mining tools. High confidence for wet-lab validation.
 - **Medium Tier ($2 - 3$ tools)**: Supported by 2 or 3 distinct mining tools.
-- **Low Tier ($1$ tool)**: Novel or specialized cluster detected by a single standalone tool (e.g. Starfish-only mobilome cargo, CASSIS-only co-regulated island). Preserved under Zero Data Loss.
+- **Low Tier ($1$ tool)**: Novel or specialized cluster detected by a single standalone tool (e.g. a CASSIS-only co-regulated island). Preserved under Zero Data Loss. starfish calls no BGC, so it never adds to a tier.
 
 ### C. Product Class Vocabulary (`consensus_class`, `ToolEvidence.standardized_class`)
 Every class field in the contract holds one of nine canonical classes. Raw tool labels are lower-cased, runs of whitespace/underscores are collapsed to one space, and the result is looked up in `CLASS_MAP` (`src/funsuite_bgc_np/consolidation/ontology.py`, `standardize_product_class`). Labels absent from the map fall through to substring rules; anything still unresolved, empty or `null` is `Other`.

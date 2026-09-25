@@ -21,6 +21,33 @@ function assertMethodLabel(value, where) {
   assert.match(value, METHOD_LABEL_PATTERN, `${where}.method has an invalid provenance label: ${value}`);
 }
 
+// Field names of a Pydantic class in models.py (4-space-indented `name:` lines of its body,
+// docstrings removed first).
+function pydanticFields(source, className) {
+  const start = source.indexOf(`\nclass ${className}(`);
+  assert.ok(start >= 0, `models.py must define ${className}`);
+  const rest = source.slice(start + 1);
+  const next = rest.slice(1).search(/\n(?:class |\S)/);
+  const body = (next >= 0 ? rest.slice(0, next + 1) : rest).replace(/"""[\s\S]*?"""/g, '');
+  return [...body.matchAll(/^ {4}(\w+):/gm)].map((m) => m[1]).filter((name) => name !== 'model_config');
+}
+
+// Field names of an exported TypeScript interface in bgc.ts.
+function tsInterfaceFields(source, name) {
+  const start = source.indexOf(`export interface ${name} {`);
+  assert.ok(start >= 0, `bgc.ts must declare ${name}`);
+  const body = source.slice(start, source.indexOf('\n}', start));
+  return [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
+}
+
+// A data-dictionary section: from the heading naming `entity` to the next heading or rule.
+function dictionarySection(source, entity) {
+  const start = source.search(new RegExp(`\\n#{2,3} [^\\n]*\`${entity}\``));
+  assert.ok(start >= 0, `docs/data_dictionary.md must have a section for ${entity}`);
+  const next = source.slice(start + 1).search(/\n(?:#{2,3} |---)/);
+  return next >= 0 ? source.slice(start, start + 1 + next) : source.slice(start);
+}
+
 // No consolidated dataset is bundled with the frontend (web/public/data/ is git-ignored, T07).
 // The schema-conformance checks below run against real pipeline output only: the file named by
 // FUNSUITE_CONSOLIDATED_JSON, or else the first results/<sample>/consolidated/fungi_bgc_consolidated.json
@@ -84,6 +111,53 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(gene.end >= gene.start);
         assert.strictEqual(typeof gene.is_core, 'boolean');
       }
+    }
+  });
+
+  // T77: a report that carries `starfish_captains` comes from the single-genome scope, where no
+  // element, boundary or Starship link exists. Reports written before T77 (no such key) may still
+  // hold element links from the engine deleted in T17 and keep the older distance check.
+  it('should keep every element field empty in a single-genome report', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    if (!('starfish_captains' in data)) return;
+    assert.ok(Array.isArray(data.starfish_captains), 'starfish_captains must be an array');
+    assert.deepStrictEqual(data.mobilome_elements ?? [], [], 'mobilome_elements must be empty');
+    for (const bgc of data.bgcs) {
+      const mob = bgc.mobilome;
+      assert.strictEqual(mob.is_starship_linked, false, `${bgc.consolidated_id} must not be Starship-linked`);
+      assert.ok(mob.element_id === null || mob.element_id === undefined, `${bgc.consolidated_id}.element_id must be null`);
+      assert.ok(mob.tir_boundaries === null || mob.tir_boundaries === undefined, `${bgc.consolidated_id}.tir_boundaries must be null`);
+    }
+  });
+
+  it('should read starfish candidate captains and captain proximity', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const captains = data.starfish_captains ?? [];
+    const byGene = new Map(captains.map((c) => [c.gene_id, c]));
+    for (const c of captains) {
+      assert.match(c.method, /^upstream:starfish@\S+$/, `${c.gene_id}.method must name the upstream starfish`);
+      assert.strictEqual(c.boundaries, null, `${c.gene_id}.boundaries must be null`);
+      assert.strictEqual(c.boundary_method, 'not_computed');
+      assert.strictEqual(c.scope, 'single-genome');
+      assert.ok([1, -1].includes(c.strand), `${c.gene_id}.strand must be 1 or -1`);
+      assert.ok(c.start >= 1 && c.start <= c.end, `${c.gene_id} must have 1 <= start <= end`);
+      assert.ok(
+        c.neighbourhood_start <= c.start && c.end <= c.neighbourhood_end,
+        `${c.gene_id} must lie inside its sketch neighbourhood`
+      );
+    }
+    for (const bgc of data.bgcs) {
+      const prox = bgc.mobilome.nearest_captain;
+      if (prox === null || prox === undefined) continue;
+      const where = `${bgc.consolidated_id}.mobilome.nearest_captain`;
+      assert.strictEqual(prox.method, 'funsuite-heuristic:captain-proximity', `${where}.method`);
+      assert.ok(Number.isInteger(prox.distance_bp) && prox.distance_bp >= 0, `${where}.distance_bp must be >= 0`);
+      assert.ok(['overlaps', '3prime', '5prime'].includes(prox.bgc_side), `${where}.bgc_side: ${prox.bgc_side}`);
+      assert.strictEqual(prox.contig, bgc.scaffold, `${where} must be on the BGC's own contig`);
+      const captain = byGene.get(prox.gene_id);
+      assert.ok(captain, `${where}.gene_id must be one of the report's starfish_captains`);
+      assert.strictEqual(prox.contig, captain.contig);
+      assert.strictEqual(prox.bgc_side === 'overlaps', prox.distance_bp === 0 && bgc.max_start <= captain.end && captain.start <= bgc.max_end);
     }
   });
 
@@ -301,7 +375,56 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       if (bgc.bioactivity_properties) {
         assertMethodLabel(bgc.bioactivity_properties.method, `${id}.bioactivity_properties`);
       }
+      if (bgc.mobilome && bgc.mobilome.nearest_captain) {
+        assertMethodLabel(bgc.mobilome.nearest_captain.method, `${id}.mobilome.nearest_captain`);
+      }
     }
+    for (const captain of data.starfish_captains ?? []) {
+      assertMethodLabel(captain.method, `starfish_captains[${captain.gene_id}]`);
+    }
+  });
+
+  // T77: the single-genome starfish records are hand-synced across models.py, bgc.ts and the
+  // data dictionary; every Pydantic field must be typed in bgc.ts and documented.
+  it('should type and document the single-genome starfish records', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    for (const entity of ['StarfishCaptain', 'CaptainProximity']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+
+    const mobilomePy = pydanticFields(models, 'MobilomeContext');
+    assert.ok(mobilomePy.includes('nearest_captain'), 'MobilomeContext must carry nearest_captain');
+    const mobilomeTs = tsInterfaceFields(types, 'MobilomeContext');
+    for (const field of mobilomePy) {
+      assert.ok(mobilomeTs.includes(field), `bgc.ts MobilomeContext must declare ${field}`);
+    }
+    // TypeScript-only fields no producer emits: listed as "not produced" until T78 removes them.
+    const tsOnly = mobilomeTs.filter((f) => !mobilomePy.includes(f)).sort();
+    assert.deepStrictEqual(tsOnly, ['captain_family', 'cargo_genes', 'hgt_confidence', 'tsd_sequence']);
+    const mobilomeDoc = dictionarySection(dictionary, 'MobilomeContext');
+    for (const field of tsOnly) {
+      assert.match(mobilomeDoc, new RegExp(`\`${field}\`[^\\n]*not produced`), `data dictionary must list ${field} as not produced`);
+    }
+
+    assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starfish_captains'));
+    assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('starfish_captains'));
+    assert.match(dictionarySection(dictionary, 'ConsolidatedSampleReport'), /\| `starfish_captains` \|/);
   });
 
   // T41: FunSuite's MIBiG search now ranks with antiSMASH's KnownClusterBlast scoring, so

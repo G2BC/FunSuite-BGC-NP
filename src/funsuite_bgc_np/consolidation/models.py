@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 # ---------------------------------------------------------------------------
 # Provenance (`method`) vocabulary
@@ -96,8 +103,80 @@ class GeneFeature(BaseModel):
     origins: list[ToolEvidence] = Field(default_factory=list)
 
 
+class StarfishCaptain(BaseModel):
+    """Candidate Starship captain from a single-genome ``starfish`` run (T31, T77).
+
+    A tyrosine-recombinase gene that metaeuk predicted and the starfish YR profiles confirmed,
+    one per ``tyr`` row of the ``sketch`` BED. It is not an element: starfish delimits elements
+    only against empty sites in other genomes, so ``boundaries`` can only be ``None`` and the
+    ``sketch`` neighbourhood span is never an element boundary. Every value is upstream's
+    (``method: upstream:starfish@<version>``). Coordinates are 1-based inclusive.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tool_name: Literal["starfish"] = "starfish"
+    gene_id: str
+    contig: str
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+    strand: Literal[1, -1]
+    #: ``sketch`` neighbourhood (BED column 7) without the genomeID prefix, e.g. ``s00001``.
+    neighbourhood_id: str
+    #: Span of every BED row of that neighbourhood: sketch neighbourhood, not element boundaries.
+    neighbourhood_start: int = Field(ge=1)
+    neighbourhood_end: int = Field(ge=1)
+    #: ``predicted``: a new metaeuk gene; ``existing``: the input gene model it was lifted over to.
+    gene_origin: Literal["predicted", "existing"]
+    #: Profile name of the best ``YRsuperfams.p1-512.hmm`` hit, verbatim; ``None`` without a hit.
+    captain_family: str | None = None
+    family_evalue: float | None = None
+    family_bitscore: float | None = None
+    method: MethodLabel
+    boundaries: None = None
+    boundary_method: Literal["not_computed"] = "not_computed"
+    scope: Literal["single-genome"] = "single-genome"
+
+    @model_validator(mode="after")
+    def _check_spans(self) -> StarfishCaptain:
+        if self.start > self.end:
+            raise ValueError(f"{self.gene_id}: start {self.start} > end {self.end}")
+        if not self.neighbourhood_start <= self.start <= self.end <= self.neighbourhood_end:
+            raise ValueError(
+                f"{self.gene_id}: {self.start}-{self.end} lies outside its neighbourhood "
+                f"{self.neighbourhood_id} ({self.neighbourhood_start}-{self.neighbourhood_end})"
+            )
+        return self
+
+
+class CaptainProximity(BaseModel):
+    """Distance from a BGC to the nearest candidate captain on its contig (T77).
+
+    A FunSuite heuristic (``method: funsuite-heuristic:captain-proximity``), never a Starship
+    link: the element's extent is unknown in a single-genome run, so there is no cutoff and no
+    verdict. ``distance_bp`` is ``0`` on overlap, else the gap between the two 1-based inclusive
+    intervals (``max(starts) - min(ends) - 1``). ``bgc_side`` is taken from the captain's strand:
+    ``"3prime"`` is downstream of the captain, where starfish expects cargo if an element existed.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    gene_id: str
+    captain_family: str | None = None
+    contig: str
+    distance_bp: int = Field(ge=0)
+    bgc_side: Literal["overlaps", "3prime", "5prime"]
+    method: MethodLabel
+
+
 class MobilomeContext(BaseModel):
-    """Cross-referenced mobile element (Starship) context for a BGC."""
+    """Mobilome context of a BGC.
+
+    ``is_starship_linked``, ``element_id``, ``captain_gene``, ``distance_to_bgc`` and
+    ``tir_boundaries`` describe a Starship *element* call, which needs at least two genomes.
+    FunSuite runs starfish on one genome, so they always stay ``False`` / ``None`` / ``-1``.
+    ``nearest_captain`` is the only filled field, and it is a distance, not a link.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -106,6 +185,7 @@ class MobilomeContext(BaseModel):
     captain_gene: str | None = None
     distance_to_bgc: int = -1
     tir_boundaries: tuple[int, int] | None = None
+    nearest_captain: CaptainProximity | None = None
 
 
 class ADomainFeature(BaseModel):
@@ -205,7 +285,9 @@ class ConsolidatedSampleReport(BaseModel):
     tier_summary: dict[str, int] = Field(default_factory=dict)
     class_summary: dict[str, int] = Field(default_factory=dict)
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
+    # Starship element records: always [] in the single-genome scope (see MobilomeContext).
     mobilome_elements: list[dict[str, Any]] = Field(default_factory=list)
+    starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

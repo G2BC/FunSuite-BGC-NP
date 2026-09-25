@@ -89,7 +89,7 @@ FunSuite-BGC-NP/
 │       ├── __init__.py
 │       ├── consolidator.py            # Top-level facade for the FunSuite Consensus Merger
 │       ├── consolidation/             # Production BGC Consensus Consolidation Package
-│       │   ├── consolidator.py        # Pure consensus sweeping window & mobilome linking
+│       │   ├── consolidator.py        # Pure consensus sweeping window & captain proximity
 │       │   ├── etl.py                 # ConsolidationEngine & multi-tool orchestrator
 │       │   ├── merger.py              # ConsensusMerger facade
 │       │   ├── genome_io.py           # GenBank / FASTA / GFF3 export & synthesis
@@ -478,7 +478,7 @@ funsuite consolidate results/NC_007194.1
 
 Consolidated outputs are written to `results/<sample>/consolidated/`:
 - `fungi_bgc_consolidated.json`: Validated Pydantic JSON schema containing complete consensus super-BGCs, assigned BiG-SCAPE GCF family (`gcf_id`), top MIBiG hit (`mibig_top_hit`, FunSuite-scored or carried through from the tool that found it), raw tool evidence provenance, gene features, and mobilome context. Provenance-bearing records carry an optional `method` label (`upstream:<tool>@<version>`, `funsuite-heuristic:<name>` or `not_computed`; see [docs/data_dictionary.md §0](docs/data_dictionary.md#0-provenance-the-method-field)).
-- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), the top MIBiG hit as `accession: compound` (the `top_mibig_hit` column carries no percentage; read the JSON for the score), tools present, core genes, and Starship links.
+- `fungi_bgc_consolidated.tsv`: High-level summary table with consensus classes, agreement tiers (`High`, `Medium`, `Low`), assigned GCF family (`gcf_id`), the top MIBiG hit as `accession: compound` (the `top_mibig_hit` column carries no percentage; read the JSON for the score), tools present, core genes, and the Starship element columns (always unlinked: FunSuite runs starfish on one genome).
 - `fungi_bgc_consolidated.gff3`: Standardized browser-ready annotation track containing `gcf_id` and MIBiG attributes.
 - `fungi_bgc_consolidated.gbk`: Whole-assembly GenBank file enriched with all consolidated BGC annotations including `/gcf_id` and `/mibig_hit` qualifiers.
 - `clusters/`: Sliced regional GenBank files for each consolidated BGC cluster (`<sample>_BGC001.gbk`, etc.), the CoreFinder input. Every CDS carries a `/translation` that was declared by the assembly annotation or derived from the scaffold sequence (exons in transcript order, `/codon_start` applied); translations are never invented. CDS without a derivable translation are removed from the file and listed in its `COMMENT`; BGCs whose scaffold has no sequence, or no translatable CDS, go to `clusters_excluded/` (all-`N` placeholder marked `/note="synthetic placeholder: …"`, CDS `/pseudo`) and are not fed to CoreFinder or BiG-SCAPE.
@@ -513,7 +513,7 @@ flowchart TD
         SWEEP["Sweeping Window O(N log N)"]
         SPAN["Boundary Calculation (min start, max end)"]
         TIER["Consensus Tiering (High/Med/Low)"]
-        MOBILOME["Mobilome Linking (no Starfish elements today)"]
+        MOBILOME["Nearest starfish captain (heuristic distance, no Starship link)"]
     end
 
     subgraph POST_ENRICH["Post-Consolidation Deep Learning"]
@@ -975,7 +975,7 @@ A single-genome run never produces element boundaries, direct repeats, TIRs, tar
 
 - A `sketch` neighbourhood groups candidate captains that lie within `sketch_merge_bp` (default 10 kb) of each other, with the genes between them. It is not an element.
 - A candidate captain does not show that an element exists. starfish calls a captain with no element "unaffiliated".
-- A BGC near a candidate captain will get a distance labelled as a FunSuite heuristic (`funsuite-heuristic:captain-proximity`, T77), not a "Starship-linked" verdict.
+- Each BGC gets the distance and side to the nearest candidate captain on its contig (`mobilome.nearest_captain`), labelled as a FunSuite heuristic (`funsuite-heuristic:captain-proximity`, T77), not a "Starship-linked" verdict. `is_starship_linked` stays `false`.
 - No command, flag, config key or web option runs `insert`, `flank`, `summarize`, `extend`, `dereplicate`, `sim`, `group`, `cargo`, the `*-viz` commands, `makeblastdb` or navis clustering, or accepts comparison genomes or a BLAST database. The wrapper refuses to launch any command outside the chain below.
 
 **What runs.** From `results/<sample>/starfish/`, with `{ome}` the genomeID and `{db}` the bundled `db/` directory (command lines from the upstream step-by-step tutorial, wiki commit `1bc06f1`):
@@ -1014,7 +1014,7 @@ hmmsearch --noali --notextw -E 0.001 --max --cpu {threads} --tblout geneFinder/{
   - `captain_family` with `family_evalue` and `family_bitscore`: the tutorial's `perl | cut | grep | sort -k3,3g | awk` pick, the lowest full-sequence E-value per captain, ties broken as `LC_ALL=C sort` does.
   - `method: upstream:starfish@1.1.0`, and always `boundaries: null`, `boundary_method: not_computed` and `scope: single-genome`.
 
-  The family fields are `null` for a captain without a profile hit at E ≤ 0.001. `parse()` and `parse_starships()` always return `[]`: starfish calls no BGC, and element records need at least two genomes. The element files of `summarize`, `insert` and `flank` (`.elements.*`, `.insert.*`, `.flank.*`) are never read. A directory holding them without a single-genome manifest makes consolidation fail with "multi-genome starfish element calls are outside FunSuite's single-genome scope". The records are not in the consolidated report yet (`T77`).
+  The family fields are `null` for a captain without a profile hit at E ≤ 0.001. `parse()` and `parse_starships()` always return `[]`: starfish calls no BGC, and element records need at least two genomes. The element files of `summarize`, `insert` and `flank` (`.elements.*`, `.insert.*`, `.flank.*`) are never read. A directory holding them without a single-genome manifest makes consolidation fail with "multi-genome starfish element calls are outside FunSuite's single-genome scope". Consolidation copies every record into the report's `starfish_captains` and gives each BGC `mobilome.nearest_captain`: the distance to the nearest captain on its contig (`0` on overlap, else the 1-based gap), and whether the BGC lies on the captain's `3prime` side (downstream, where cargo would lie if an element existed), its `5prime` side, or `overlaps` it. No cutoff, no link (T77, [docs/data_dictionary.md §4](docs/data_dictionary.md#4-sub-entity-mobilomecontext)).
 
 ## Step 2 Tools: Chemical Structure Prediction
 
