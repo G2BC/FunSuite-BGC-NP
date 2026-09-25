@@ -85,26 +85,6 @@ rule icsbgc_mining:
         "../scripts/run_mining_tool.py"
 
 
-rule toucan_mining:
-    input:
-        get_genome_input,
-    output:
-        directory("results/{sample}/toucan"),
-    log:
-        "logs/{sample}/toucan.log",
-    conda:
-        "../envs/toucan.yaml"
-    threads: config.get("toucan", {}).get("threads", 4)
-    resources:
-        mem_mb=config.get("toucan", {}).get("mem_mb", 8000),
-        time_min=config.get("toucan", {}).get("time_min", 120),
-    params:
-        tool_name="toucan",
-        extra_config=config.get("toucan", {}),
-    script:
-        "../scripts/run_mining_tool.py"
-
-
 rule cassis_mining:
     input:
         get_genome_input,

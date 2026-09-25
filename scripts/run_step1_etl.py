@@ -2,7 +2,7 @@
 """Standalone reproducible ETL script for Step 1 BGC Consensus Consolidation.
 
 Executes the FunSuite sweeping-window consensus merger across multi-tool outputs
-(antiSMASH, f-BGM, Starfish, CoreFinder, funsuite-pfamwin, FunBGCeX, CASSIS, SMIPS, ICSBGC)
+(antiSMASH, f-BGM, Starfish, CoreFinder, FunBGCeX, CASSIS, SMIPS, ICSBGC)
 and generates standardized JSON, GenBank, TSV, and GFF3 outputs for FungiBGC-View.
 """
 

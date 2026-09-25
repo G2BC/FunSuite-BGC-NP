@@ -87,7 +87,6 @@ from .starfish import (
     get_starfish_db_dir,
     starfish_binaries_problem,
 )
-from .toucan import bootstrap_toucan, check_toucan_assets, toucan_assets_dir
 
 # ---------------------------------------------------------------------------
 # Readiness gates (AGENTS.md Mandatory Rule: a missing binary, package or model
@@ -166,9 +165,6 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         rule_envs=("mibig_blast.yaml",),
     ),
     SetupStep("bigscape", requires=("antismash",), helpers=("bigscape",), rule_envs=("bigscape.yaml",)),
-    # The funsuite-pfamwin Pfam subset is cut from antiSMASH's Pfam-A.hmm; without it
-    # bootstrap_toucan downloads Pfam's current release instead.
-    SetupStep("toucan", after=("antismash",), rule_envs=("toucan.yaml",)),
     SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
     SetupStep("funbgcex", env="funbgcex", rule_envs=("funbgcex.yaml",)),
     SetupStep("corefinder", env="corefinder", rule_envs=("corefinder.yaml",)),
@@ -217,7 +213,6 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "fbgm",
         "funbgcex",
         "icsbgc",
-        "toucan",
         "cassis",
         "smips",
         "starfish",
@@ -558,27 +553,6 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         _check_cassis_stack(status)
         _check_binaries(status, "icsbgc")
 
-    elif name == "toucan":
-        toucan_modules = {
-            "sklearn": "scikit-learn",
-            "joblib": "joblib",
-            "pyhmmer": "pyhmmer",
-            "Bio": "biopython",
-            "numpy": "numpy",
-        }
-        _check_packages(status, toucan_modules)
-
-        assets = toucan_assets_dir()
-        assets_ready = check_toucan_assets()
-        status["assets"]["models_and_databases"] = assets_ready
-        if not assets_ready:
-            status["ready"] = False
-            status["errors"].append(
-                f"Pfam-window classifier (funsuite-pfamwin) assets missing or incomplete in {assets}: "
-                "the models, the model card with held-out metrics and the Pfam subset are built by "
-                "'funsuite setup' or 'funsuite bootstrap-toucan'."
-            )
-
     elif name == "cassis":
         # Upstream cassis.pl (T32): biopython prepares its two input files; the clone must
         # hold cassis.pl and cassis_meme.pl; perl must load the modules they import; and the
@@ -898,9 +872,6 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         # PF05141.hmm and the biosynthetic Pfam list. The CASSIS clone that delimits every
         # anchor (T36) comes from the `cassis` step, which SETUP_STEPS makes a requirement.
         bootstrap_icsbgc(reporter=reporter)
-        return True
-    elif name == "toucan":
-        bootstrap_toucan(reporter=reporter)
         return True
     elif name == "cassis":
         bootstrap_cassis(reporter=reporter, clones=("cassis",))

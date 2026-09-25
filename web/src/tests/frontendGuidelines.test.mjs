@@ -519,5 +519,17 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
   });
 });
 
-
-
+describe('removed Pfam-window classifier', () => {
+  it('offers no toucan / funsuite-pfamwin tool card, colour or label in any view', () => {
+    const hits = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      fs.readFileSync(file, 'utf-8')
+        .split('\n')
+        .forEach((line, i) => {
+          const m = line.match(/toucan|pfamwin|pfam-window/i);
+          if (m) hits.push(`${path.relative(webSrcDir, file)}:${i + 1}: "${m[0]}"`);
+        });
+    }
+    assert.deepStrictEqual(hits, []);
+  });
+});

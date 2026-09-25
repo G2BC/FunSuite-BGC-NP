@@ -78,17 +78,6 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: '10.1101/2025.04.29.651206',
     },
     {
-      name: 'Pfam-window classifier (funsuite-pfamwin)',
-      step: 'Step 1',
-      category: 'BGC Identification',
-      methodology: 'Sliding-window scikit-learn classifier on Pfam counts',
-      role: 'FunSuite heuristic: pyhmmer Pfam scan, 7,000 aa windows scored by a Random Forest / MLP / Logit model trained at setup; loci carry method funsuite-heuristic:pfamwin.',
-      status: 'heuristic',
-      statusNote: 'Design follows TOUCAN, but TOUCAN itself is not wrapped and did not produce these results.',
-      citation: 'Design after TOUCAN: Almeida et al. (2020) NAR Genom. Bioinform.',
-      doi: '10.1093/nargab/lqaa098',
-    },
-    {
       name: 'FunBGCeX',
       step: 'Step 1',
       category: 'BGC Identification',
@@ -332,7 +321,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>), the FunSuite Pfam-window classifier (a heuristic) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> run from the CLI only.
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> run from the CLI only.
               </p>
               <p>
                 Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.

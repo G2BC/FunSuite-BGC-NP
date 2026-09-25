@@ -29,7 +29,6 @@ try:
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
-        ToucanAdapter,
     )
     from .strategies import (
         BgcMacClassificationStrategy,
@@ -61,7 +60,6 @@ except (ImportError, ValueError):
         SmipsAdapter,
         StarfishAdapter,
         ToolAdapter,
-        ToucanAdapter,
     )
     from strategies import (
         BgcMacClassificationStrategy,
@@ -121,7 +119,6 @@ class ToolAdapterFactory:
         # ``funsuite structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
-        "toucan": ToucanAdapter,
     }
 
     @classmethod

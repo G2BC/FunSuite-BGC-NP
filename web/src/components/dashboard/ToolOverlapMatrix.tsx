@@ -14,7 +14,6 @@ export const ToolOverlapMatrix: React.FC = () => {
     'antiSMASH',
     'CoreFinder',
     'f-BGM',
-    'funsuite-pfamwin',
     'FunBGCeX',
     'SMIPS',
     'CASSIS',

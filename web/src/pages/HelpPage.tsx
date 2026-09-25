@@ -64,7 +64,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Candidate Captains by Family:</strong> Counts the candidate captains that starfish found in the genome (starfish Gene Finder: tyrosine-recombinase genes confirmed by its YR profiles), per captain family, the best <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">YRsuperfams.p1-512.hmm</code> profile hit, or &ldquo;no family hit&rdquo;. Starship elements and the BGCs inside them are not computed, because starfish needs a second genome to delimit an element.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, the Pfam-window classifier (funsuite-pfamwin), funbgcex, and other discovery engines.
+              <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, funbgcex, and other discovery engines.
             </li>
           </ul>
         </div>
@@ -185,7 +185,7 @@ export const HelpPage: React.FC = () => {
       term: 'FunSuite Consensus Tiers',
       badge: 'High / Medium / Low',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, the Pfam-window classifier).',
+      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, FunBGCeX).',
     },
     {
       term: 'Starship Mobile Element',

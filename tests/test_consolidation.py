@@ -577,7 +577,7 @@ class TestParsers:
             # 4 tools overlapping on scaffold_1 -> High tier
             RawBGC(tool_name="antismash", original_id="as1", scaffold="scaffold_1", start=1000, end=30000, raw_class="NRPS"),
             RawBGC(tool_name="f-BGM", original_id="f1", scaffold="scaffold_1", start=5000, end=32000, raw_class="NRPS"),
-            RawBGC(tool_name="funsuite-pfamwin", original_id="t1", scaffold="scaffold_1", start=8000, end=28000, raw_class="NRPS"),
+            RawBGC(tool_name="SMIPS", original_id="s1", scaffold="scaffold_1", start=8000, end=28000, raw_class="NRPS"),
             RawBGC(tool_name="CoreFinder", original_id="c1", scaffold="scaffold_1", start=10000, end=25000, raw_class="NRPS"),
             # 2 tools overlapping -> Medium tier
             RawBGC(tool_name="antismash", original_id="as2", scaffold="scaffold_1", start=60000, end=80000, raw_class="Terpene"),

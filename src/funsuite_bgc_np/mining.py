@@ -5,8 +5,8 @@ antiSMASH 8.0.4 lives only in its own conda environment (``workflow/envs/antisma
 its prefix in ``FUNSUITE_ANTISMASH_ENV``, through which the wrapper runs the ``antismash`` binary
 from any funsuite environment (:func:`find_antismash_binaries`). The databases live outside every
 environment, in :func:`antismash_database_dir`, so the named environment, Snakemake's copy of the
-rule environment and the tools that read them (``mibig_blast``, ``bigscape``, ``toucan``,
-``icsbgc``) all use one download: ``download-antismash-databases --database-dir`` fills it at
+rule environment and the tools that read them (``mibig_blast``, ``bigscape``, ``icsbgc``)
+all use one download: ``download-antismash-databases --database-dir`` fills it at
 installation and every run passes it as ``--databases``.
 """
 
@@ -521,7 +521,6 @@ STEP1_TOOL_MODULES: tuple[str, ...] = (
     "fbgm",
     "funbgcex",
     "icsbgc",
-    "toucan",
     "cassis",
     "starfish",
 )

@@ -112,12 +112,6 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Deep learning protein representations (ESM-2) for fungal genome window mining.',
   },
   {
-    id: 'toucan',
-    name: 'Pfam-window classifier',
-    badge: 'FunSuite heuristic',
-    desc: 'Sliding-window Pfam-domain classifier trained at setup on the pos50neg50 benchmark corpus; loci carry method funsuite-heuristic:pfamwin.',
-  },
-  {
     id: 'cassis',
     name: 'CASSIS & SMIPS',
     badge: 'Boundary Delimiter (Disabled)',
@@ -148,7 +142,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     funbgcex: true,
     icsbgc: true,
     fbgm: false,
-    toucan: false,
     cassis: false,
     corefinder: false,
   });
@@ -486,7 +479,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: false,
-                          toucan: false,
                           cassis: false,
                           corefinder: false,
                         })
@@ -505,7 +497,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
-                          toucan: true,
                           cassis: false,
                           corefinder: true,
                         })

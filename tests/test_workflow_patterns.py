@@ -51,7 +51,6 @@ class TestWorkflowPatterns(unittest.TestCase):
             "mibig_blast",
             "npclassifier",
             "starfish",
-            "toucan",
         ]
         registered = ToolAdapterFactory.list_adapters()
         for tool in expected_tools:
@@ -72,6 +71,12 @@ class TestWorkflowPatterns(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             ToolAdapterFactory.get_adapter("unknown_engine_xyz")
         self.assertIn("unknown_engine_xyz", str(ctx.exception))
+
+    def test_removed_pfam_window_classifier_has_no_adapter(self):
+        """The Pfam-window classifier (`toucan`) was removed; no adapter may reappear."""
+        self.assertNotIn("toucan", ToolAdapterFactory.list_adapters())
+        with self.assertRaises(ValueError):
+            ToolAdapterFactory.get_adapter("toucan")
 
     def test_strategy_factory_mining(self):
         """Verify Step 1 mining strategies."""
@@ -328,7 +333,6 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "smips.yaml": set(),
     "starfish.yaml": set(),
     "starfish_toolkit.yaml": set(),  # helper env of the starfish toolkit (T79)
-    "toucan.yaml": set(),
 }
 #: Packages that must never be base dependencies (they belong to ml / structure / web).
 HEAVY_PACKAGES = {

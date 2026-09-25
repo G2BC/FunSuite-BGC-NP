@@ -1,5 +1,7 @@
 # T49 · TOUCAN real wrapper
 
+> **Dropped (2026-09-25).** The user removed the Pfam-window classifier (`toucan` / `funsuite-pfamwin`) from the whole system on branch `remove-toucan`, so no TOUCAN wrapper is planned and decision 1 no longer applies. Do not start this card. The text below is kept as the record of the plan.
+
 Phase 3 · effort XL · depends on: T06,T20 · spec: C1.2
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.

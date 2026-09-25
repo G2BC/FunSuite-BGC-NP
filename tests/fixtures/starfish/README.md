@@ -82,8 +82,8 @@ docker run -d --name funsuite-starfish --platform linux/amd64 \
 docker exec funsuite-starfish conda create -y -n starfish -c egluckthaler -c conda-forge -c bioconda python=3.8 starfish=1.1.0
 docker exec funsuite-starfish conda create -y -n funsuite -c conda-forge python=3.12 pip
 docker exec funsuite-starfish /opt/conda/envs/funsuite/bin/pip install "biopython>=1.78" "numpy>=1.26" "pandas>=2.0" \
-  "scikit-learn>=1.4" "joblib>=1.3" "PyYAML>=6.0" "huggingface-hub>=0.24" "tqdm>=4.66" "pyhmmer>=0.8.1" \
-  "pygustus>=0.8.3" "natsort>=8.4" "pydantic>=2.0"
+  "PyYAML>=6.0" "huggingface-hub>=0.24" "tqdm>=4.66" "pyhmmer>=0.8.1" "pygustus>=0.8.3" \
+  "natsort>=8.4" "pydantic>=2.0"
 docker exec funsuite-starfish bash -c 'cd /work && export PATH=/opt/conda/envs/starfish/bin:$PATH PYTHONPATH=/repo/src PYTHONDONTWRITEBYTECODE=1 &&
   /opt/conda/envs/funsuite/bin/python -m funsuite_bgc_np.cli starfish /repo/data/genomes/GCF_000002655.1 \
     --output-dir /work/results --threads 8 --sketch-merge-bp 10000 --log-dir /work/logs'

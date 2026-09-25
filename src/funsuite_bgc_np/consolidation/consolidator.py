@@ -2,8 +2,8 @@
 
 This module provides pure, testable, and memory-optimized functional units for Step 1
 consensus merging of fungal Biosynthetic Gene Cluster (BGC) predictions across an
-ensemble of mining tools (antiSMASH, f-BGM, Starfish, CoreFinder, funsuite-pfamwin, FunBGCeX,
-CASSIS, SMIPS, ICSBGC).
+ensemble of mining tools (antiSMASH, f-BGM, Starfish, CoreFinder, FunBGCeX, CASSIS, SMIPS,
+ICSBGC).
 
 The merge procedure is FunSuite's own code, not a wrapper around any upstream
 consolidation tool, and every consolidated record it produces carries

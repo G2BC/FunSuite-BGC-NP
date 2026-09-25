@@ -70,7 +70,7 @@ def test_default_plan_installs_every_tool_after_what_it_depends_on() -> None:
     # The reported case: icsbgc runs cassis.pl, so CASSIS is installed first.
     assert plan.index("cassis") < plan.index("icsbgc")
     # antiSMASH's databases (Pfam-A.hmm, KnownClusterBlast) come before their readers.
-    for reader in ("mibig_blast", "bigscape", "toucan", "icsbgc"):
+    for reader in ("mibig_blast", "bigscape", "icsbgc"):
         assert plan.index("antismash") < plan.index(reader)
     assert plan.index("bgc_mac_map") < plan.index("maspr")
 
@@ -597,19 +597,19 @@ def test_prebuild_snakemake_env_builds_the_rule_env_from_the_repository_root() -
         patch("funsuite_bgc_np.setup_envs.shutil.which", return_value="/r/bin/snakemake"),
         patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=run),
     ):
-        setup_envs.prebuild_snakemake_env("toucan.yaml")
+        setup_envs.prebuild_snakemake_env("mibig_blast.yaml")
     # Snakemake's `source activate` swaps the rule env into the active env's PATH slot: first.
     assert seen["path"] == "/r/bin:/usr/bin:/bin"
     cmd = seen["cmd"]
     assert cmd[0] == "/r/bin/snakemake"
     assert cmd[cmd.index("--directory") + 1] == str(REPO_ROOT) and seen["cwd"] == REPO_ROOT
     assert {"--use-conda", "--conda-create-envs-only"} <= set(cmd)
-    assert f"'{REPO_ROOT / 'workflow' / 'envs' / 'toucan.yaml'}'" in seen["snakefile"]
+    assert f"'{REPO_ROOT / 'workflow' / 'envs' / 'mibig_blast.yaml'}'" in seen["snakefile"]
     with (
         patch("funsuite_bgc_np.setup_envs.shutil.which", return_value=None),
         pytest.raises(RuntimeError, match="snakemake not found"),
     ):
-        setup_envs.prebuild_snakemake_env("toucan.yaml")
+        setup_envs.prebuild_snakemake_env("mibig_blast.yaml")
 
 
 def test_run_logged_reports_the_exit_code_and_the_output_tail(tmp_path: Path) -> None:
