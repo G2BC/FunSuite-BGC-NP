@@ -20,7 +20,7 @@ ALL_PIPELINE_TOOLS = [
     {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — web launcher disabled: anchor genes required, run funsuite cassis from the CLI)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # starfish (T30, single-genome scope): the upstream Gene Finder chain finds and classifies
     # candidate captains; element boundaries need other genomes and are never computed. Optional
-    # in the launcher (T78); its toolkit is linux-64 only, so the pre-flight fails without it.
+    # in the launcher (T78); the pre-flight fails without its toolkit env (FUNSUITE_STARFISH_ENV).
     {"id": "starfish", "name": "starfish (candidate captains, one genome)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan; boundaries not computed)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},

@@ -329,10 +329,11 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "mibig_blast.yaml": set(),
     "raichu.yaml": {"ml", "structure", "bgcmac"},
     # T35: perl < 5.24 + the smips.pl modules (Text::Autoformat via smips.post-deploy.sh);
-    # InterProScan is installed separately (linux-64 only).
+    # InterProScan 6 is installed separately (T80).
     "smips.yaml": set(),
     "starfish.yaml": set(),
     "starfish_toolkit.yaml": set(),  # helper env of the starfish toolkit (T79)
+    "starfish_toolkit_macos.yaml": set(),  # the same helper env on macOS: the package's recipe
 }
 #: Packages that must never be base dependencies (they belong to ml / structure / web).
 HEAVY_PACKAGES = {
@@ -373,7 +374,7 @@ ROOT_ENV_EXCLUDED = {
 #: share an environment with the funsuite package).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime, whose numpy/pandas/scikit-learn pins exclude the package (T37).
-HELPER_ENVS = {"meme.yaml", "maspr.yaml", "starfish_toolkit.yaml"}
+HELPER_ENVS = {"meme.yaml", "maspr.yaml", "starfish_toolkit.yaml", "starfish_toolkit_macos.yaml"}
 
 
 def _load_pyproject() -> dict:
@@ -740,7 +741,7 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
 
 
 class TestContainerSupport(unittest.TestCase):
-    """The linux-only rules carry a config-driven `container:` directive (T06)."""
+    """The starfish and CASSIS rules carry a config-driven `container:` directive (T06)."""
 
     def _container_namespace(self, config: dict):
         """Execute the container helpers of common.smk against a given config."""

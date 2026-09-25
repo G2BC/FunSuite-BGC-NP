@@ -27,13 +27,14 @@ its results are the files it writes under ``<cluster>/`` (``CLUSTER/<anchor>_all
 Nothing in this module scores a motif, counts a binding site or delimits a cluster, and
 those files are not parsed yet (T33): no ``cassis_boundaries`` value is derived from them.
 
-**Unverified on this host** (macOS/arm64): bioconda builds MEME < 5 (the only versions whose
-FIMO writes the ``fimo.txt`` file ``cassis.pl`` reads, lines 1460-1518) for linux-64 only,
-so the driver has never been executed end-to-end here. What was verified: the annotation
-and genome files written by this module are accepted by the real ``cassis.pl`` (steps
-0-3: settings, annotation, sequence, promoters) in a Perl environment built from
-``workflow/envs/cassis.yaml`` (see ``tests/test_cassis.py``); the MEME/FIMO prediction run is
-pending a Linux host with ``workflow/envs/meme.yaml``.
+**Verified on macOS/arm64.** bioconda builds MEME < 5 (the only versions whose FIMO writes
+the ``fimo.txt`` file ``cassis.pl`` reads, lines 1460-1518) for linux-64 and osx-64, so on
+Apple silicon ``funsuite setup`` creates ``workflow/envs/meme.yaml`` for osx-64 (Rosetta 2).
+The annotation and genome files written by this module are accepted by the real
+``cassis.pl`` (steps 0-3, ``tests/test_cassis.py``), and the full prediction ran with that
+env's MEME/FIMO on 2026-09-25 (``tests/test_icsbgc.py::
+test_run_icsbgc_real_cassis_on_a_chromosome``: the xanthocillin locus of Af293 chromosome 5,
+as with a MEME 4.12.0 built from source). Not yet run on a native Linux host.
 
 **SMIPS (T35): wrapped.** :func:`run_smips` writes the proteome of the genome to
 ``proteins.fasta`` (one protein per gene ID: the CDS ``/translation``, or the translation

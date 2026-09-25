@@ -60,11 +60,12 @@ def get_sample_metadata(wildcards):
 
 
 # ------------------------------------------------------------------------------
-# Containers for the linux-only tools (T06)
+# Containers for starfish and CASSIS (T06)
 # ------------------------------------------------------------------------------
-# starfish (conda channel `egluckthaler`, linux-64 only) and CASSIS (`gnick18/cassis2`,
-# linux/amd64 only) have no macOS build, so the rules below can only run in a Linux/HPC
-# environment or inside a container. `smips` is not one of them (T80): InterProScan 6 is
+# Optional images for a Linux/HPC host with Apptainer: starfish (`egluckthaler::starfish`,
+# linux-64) and CASSIS (`gnick18/cassis2`, linux/amd64). Without them the rules below run
+# on the conda envs `funsuite setup` builds, on Linux and on macOS (osx-64 under Rosetta 2
+# on Apple silicon). `smips` has no image (T80): InterProScan 6 is
 # a Nextflow pipeline that starts every member tool in its own container itself, so the
 # rule runs on its conda env and drives the host's container engine.
 #

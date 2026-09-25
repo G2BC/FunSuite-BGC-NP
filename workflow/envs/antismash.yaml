@@ -5,6 +5,14 @@
 # Snakemake `onstart` gate run this env's `antismash` binary from wherever they run.
 # antismash is pinned: FunSuite parses the 8.0.4 output, and its KnownClusterBlast scoring
 # (mibig_blast) is ported from 8.0.4; antiSMASH 8.0.4 requires python >= 3.11.
+# python is pinned to 3.11 for nrpys, antiSMASH's NRPS/PKS predictor: bioconda builds nrpys
+# 0.1.1 natively for linux-64, linux-aarch64 and osx-64 up to python 3.11, and for python 3.12
+# only as noarch packages that wrap the manylinux x86-64 wheel, which no macOS can load
+# ("slice is not valid mach-o file" from download-antismash-databases, 2026-09-25). There is
+# no osx-arm64 build, so on Apple silicon `funsuite setup` creates this env (and Snakemake's
+# copy) for osx-64, run by Rosetta 2 (by hand: CONDA_SUBDIR=osx-64 conda env create -f ...);
+# the solve picks nrpys py311hf797438_5 there. The pre-flight still imports nrpys with this
+# env's python and reports a broken build as not ready.
 # The databases are not inside this env: `funsuite setup` runs
 # `download-antismash-databases --database-dir <root>` and every run passes `--databases <root>`,
 # with <root> = third_party/antismash/databases (or FUNSUITE_ANTISMASH_DIR), so this env and
@@ -13,15 +21,13 @@
 # (`funsuite antismash` runs inside it). conda runs the pip section from this file's directory
 # (workflow/envs/) and Snakemake copies the file into <workdir>/.snakemake/conda/ before
 # creating the env, so both resolve to the root.
-# Known host issue: bioconda's noarch nrpys build ships a linux-64 binary, so on macOS arm64
-# antiSMASH's NRPS/PKS predictor does not import; the pre-flight reports it (not ready).
 name: funsuite-antismash
 channels:
   - conda-forge
   - bioconda
   - defaults
 dependencies:
-  - python>=3.11
+  - python=3.11
   - antismash=8.0.4
   - pip
   - pip:

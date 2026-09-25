@@ -6,6 +6,7 @@ import os
 import platform
 import subprocess
 import sys
+from collections import deque
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,7 +29,10 @@ STEP_DIR_NAMES = {
 class PipelineReporter:
     """Report pipeline status without flooding the terminal with tool output."""
 
-    def __init__(self, log_root: str | Path = "logs") -> None:
+    def __init__(self, log_root: str | Path = "logs", stage: str = "Initialization") -> None:
+        """``stage`` names what the setup messages belong to: ``Initialization`` (the pre-flight
+        of a run) or ``Installation`` (``funsuite setup`` and the ``bootstrap-*`` commands)."""
+        self.stage = stage
         timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.run_dir = Path(log_root).resolve() / f"run-{timestamp}-{os.getpid()}"
         self.run_dir.mkdir(parents=True, exist_ok=False)
@@ -43,7 +47,7 @@ class PipelineReporter:
             f"Python: {sys.version}\nPlatform: {platform.platform()}\n",
         )
         print(f"FunSuite-BGC-NP  •  logs: {self.run_dir}")
-        print("  ○ Initialization")
+        print(f"  ○ {stage}")
 
     @staticmethod
     def _write(path: Path, text: str) -> None:
@@ -53,7 +57,7 @@ class PipelineReporter:
 
     def initialization(self, message: str, complete: bool = False) -> None:
         status = "✓" if complete else "→"
-        print(f"  {status} Initialization: {message}")
+        print(f"  {status} {self.stage}: {message}")
         self._write(
             self.initialization_log, f"[{datetime.now(UTC).isoformat()}] {message}\n"
         )
@@ -159,8 +163,12 @@ class PipelineReporter:
         cwd: str | Path | None = None,
         env: Mapping[str, str] | None = None,
     ) -> None:
-        """Run a tool, recording merged stdout/stderr to its dedicated log."""
+        """Run a tool, recording merged stdout/stderr to its dedicated log.
+
+        A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines.
+        """
         self.record(log_file, "$ " + " ".join(command))
+        tail: deque[str] = deque(maxlen=12)
         with log_file.open("a", encoding="utf-8") as handle:
             process = subprocess.Popen(
                 command,
@@ -174,14 +182,17 @@ class PipelineReporter:
             assert process.stdout is not None
             for line in process.stdout:
                 handle.write(line)
+                tail.append(line)
             exit_code = process.wait()
         self.record(log_file, f"Exit code: {exit_code}")
         if exit_code:
-            raise subprocess.CalledProcessError(exit_code, command)
+            raise subprocess.CalledProcessError(exit_code, command, output="".join(tail))
 
-    def close(self) -> None:
-        print("✓ Run complete")
+    def close(self, ok: bool = True) -> None:
+        """End the run; ``ok=False`` when it finished with errors (``funsuite setup`` exits 1)."""
+        print("✓ Run complete" if ok else "✗ Run finished with errors (see above)")
         self._write(
             self.initialization_log,
-            f"FunSuite run completed: {datetime.now(UTC).isoformat()}\n",
+            f"FunSuite run {'completed' if ok else 'finished with errors'}: "
+            f"{datetime.now(UTC).isoformat()}\n",
         )

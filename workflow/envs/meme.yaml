@@ -3,7 +3,7 @@
 # Why a separate env: cassis.pl (clone aacb854, 2019) reads FIMO's `fimo.txt` with the
 # `# motif_id` header (cassis.pl lines 1460-1543); MEME >= 5.0 writes `fimo.tsv` instead and
 # the driver cannot read it. bioconda builds MEME < 5 only against Python 3.6 / Perl 5.26
-# (4.12.0 build 2) or Python 2.7 / Perl 5.22 (linux-64), neither of which can share an
+# (4.12.0 build 2) or Python 2.7 / Perl 5.22 (linux-64, osx-64), neither of which can share an
 # environment with the funsuite package (Python >= 3.10) and its Perl 5.32 modules.
 # 4.12.0 is the version the upstream CASSIS web server ran (third_party/cassis/changelog.md,
 # 2019-03-08). Create it during installation and point FUNSUITE_MEME_DIR (or the
@@ -12,8 +12,16 @@
 #   environments (conda env config vars); by hand:
 #   conda env create -f workflow/envs/meme.yaml
 #   export FUNSUITE_MEME_DIR="$(conda env list | awk '$1=="funsuite-meme"{print $NF}')/bin"
-# linux-64 only (no macOS build of MEME 4.12.0 on bioconda); the solve was verified with a
-# linux-64 dry run on 2026-09-23. UNVERIFIED at run time on this host (macOS/arm64).
+# bioconda builds MEME 4.12.0 for linux-64 and osx-64, not osx-arm64: on Apple silicon
+# `funsuite setup` creates this env for osx-64 and it runs under Rosetta 2 (by hand:
+# CONDA_SUBDIR=osx-64 conda env create -f workflow/envs/meme.yaml).
+# icu is pinned because the package does not pin it: `meme` and `fimo` of build 2 link ICU 58
+# directly (libicu*.so.58 on linux-64, libicu*.58.dylib on osx-64, through the libxml2 of
+# 2019), so an unpinned solve pairs them with a newer ICU and they fail to start ("Library
+# not loaded: @rpath/libicui18n.58.dylib", 2026-09-25). With icu=58 both platforms solve to
+# libxml2 2.9.9 built against ICU 58.2, python 3.6.15 and perl 5.26.2. Created for osx-64 on
+# macOS/arm64 on 2026-09-25: `meme -version` / `fimo --version` print 4.12.0, and the real
+# cassis.pl ran its MEME/FIMO prediction with them (test_run_icsbgc_real_cassis_on_a_chromosome).
 name: funsuite-meme
 channels:
   - conda-forge
@@ -21,3 +29,4 @@ channels:
   - defaults
 dependencies:
   - meme=4.12.0
+  - icu=58

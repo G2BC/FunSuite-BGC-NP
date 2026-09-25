@@ -17,19 +17,29 @@ here from the pinned specs in ``workflow/envs/``:
 - Snakemake's own copy of every rule environment (``<repo>/.snakemake/conda/<hash>``), built with
   ``snakemake --use-conda --conda-create-envs-only`` so that a workflow run creates nothing.
 
+Platforms. Some pinned packages have no working osx-arm64 build: MEME 4.12.0, perl < 5.24
+(``smips.pl``) and antiSMASH's ``nrpys`` (its noarch build wraps a Linux wheel). On Apple silicon
+those environments (``CondaEnvSpec.rosetta``) are built for osx-64 and run under Rosetta 2, the
+route bioconda documents for Apple silicon, and so is Snakemake's copy of the rule environments
+among them. ``egluckthaler::starfish`` has no macOS build at all: on macOS its environment comes
+from ``CondaEnvSpec.macos_file``, which installs the package's pinned run requirements and whose
+post-deploy script builds the tool from the commit the package recipe builds.
+
 Python packages still come only from those specs: nothing here pip-installs a package itself.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -43,12 +53,16 @@ from .starfish import (
     STARFISH_ENV_VAR,
     STARFISH_TOOLKIT_ENV_FILE,
     STARFISH_TOOLKIT_ENV_NAME,
+    STARFISH_TOOLKIT_MACOS_ENV_FILE,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: The variable the CASSIS wrappers read for the MEME Suite ``bin/`` (``cassis.meme_bin_dir``).
 MEME_DIR_VAR = "FUNSUITE_MEME_DIR"
+
+#: conda platform of the ``rosetta`` environments on Apple silicon (x86-64, run by Rosetta 2).
+ROSETTA_PLATFORM = "osx-64"
 
 
 @dataclass(frozen=True)
@@ -66,6 +80,11 @@ class CondaEnvSpec:
     #: ``bin/`` directory (``FUNSUITE_MEME_DIR``) or the prefix.
     variable: str | None = None
     variable_names_bin: bool = False
+    #: Built for osx-64 on Apple silicon (Rosetta 2): a pinned package has no working
+    #: osx-arm64 build.
+    rosetta: bool = False
+    #: The spec used instead of ``file`` on macOS, for a tool whose package has no macOS build.
+    macos_file: str | None = None
 
     @property
     def path(self) -> Path:
@@ -81,54 +100,73 @@ class CondaEnvSpec:
         return str(prefix / "bin" if self.variable_names_bin else prefix)
 
 
+def for_host(spec: CondaEnvSpec, system: str = sys.platform) -> CondaEnvSpec:
+    """``spec`` with the spec file this host creates it from (``macos_file`` on macOS)."""
+    if system == "darwin" and spec.macos_file:
+        return replace(spec, file=spec.macos_file)
+    return spec
+
+
 #: Every named environment of the CLI and web paths, those reached through a variable first
 #: (the helpers, then the dedicated environments of the wrapped tools), then the environments
 #: whose tools run inside them. All the variables are stored at the end of phase 1.
-TOOL_ENVS: dict[str, CondaEnvSpec] = {
-    spec.key: spec
-    for spec in (
-        # MEME Suite 4.12.0 for cassis.pl (T32): bioconda builds it for linux-64 only.
-        CondaEnvSpec(
-            "meme",
-            "workflow/envs/meme.yaml",
-            "funsuite-meme",
-            carries_funsuite=False,
-            variable=MEME_DIR_VAR,
-            variable_names_bin=True,
-        ),
-        # The upstream maspr_server.py runtime (T37).
-        CondaEnvSpec(
-            "maspr",
-            "workflow/envs/maspr.yaml",
-            "funsuite-maspr",
-            carries_funsuite=False,
-            variable=MASPR_ENV_VAR,
-        ),
-        # egluckthaler::starfish 1.1.0 with metaeuk, hmmsearch and bedtools (T79): linux-64 only.
-        CondaEnvSpec(
-            "starfish_toolkit",
-            STARFISH_TOOLKIT_ENV_FILE,
-            STARFISH_TOOLKIT_ENV_NAME,
-            carries_funsuite=False,
-            variable=STARFISH_ENV_VAR,
-        ),
-        # The dedicated environments of the tools the root environment no longer carries; each
-        # also serves its Snakemake rule and carries the funsuite package.
-        CondaEnvSpec("antismash", ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, variable=ANTISMASH_ENV_VAR),
-        CondaEnvSpec(
-            "mibig_blast", MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, variable=MIBIG_BLAST_ENV_VAR
-        ),
-        CondaEnvSpec("bigscape", BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, variable=BIGSCAPE_ENV_VAR),
-        CondaEnvSpec("fbgm", FBGM_ENV_FILE, FBGM_ENV_NAME, variable=FBGM_ENV_VAR),
-        CondaEnvSpec("cassis", "workflow/envs/cassis.yaml", "funsuite-cassis"),
-        CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
-        CondaEnvSpec("smips", "workflow/envs/smips.yaml", "funsuite-smips"),
-        CondaEnvSpec("corefinder", "workflow/envs/corefinder.yaml", "funsuite-corefinder"),
-        CondaEnvSpec("funbgcex", "workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
-        CondaEnvSpec("raichu", "workflow/envs/raichu.yaml", "funsuite-raichu"),
-        CondaEnvSpec("admet_ai", "workflow/envs/admet_ai.yaml", "funsuite-admet-ai"),
-    )
-}
+TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
+    # MEME Suite 4.12.0 for cassis.pl (T32): bioconda builds it for linux-64 and osx-64.
+    CondaEnvSpec(
+        "meme",
+        "workflow/envs/meme.yaml",
+        "funsuite-meme",
+        carries_funsuite=False,
+        variable=MEME_DIR_VAR,
+        variable_names_bin=True,
+        rosetta=True,
+    ),
+    # The upstream maspr_server.py runtime (T37).
+    CondaEnvSpec(
+        "maspr",
+        "workflow/envs/maspr.yaml",
+        "funsuite-maspr",
+        carries_funsuite=False,
+        variable=MASPR_ENV_VAR,
+    ),
+    # egluckthaler::starfish 1.1.0 with metaeuk, hmmsearch and bedtools (T79). The package
+    # is built for linux-64 only; on macOS the recipe is replayed from the same commit, with
+    # osx-64 builds of its pinned requirements.
+    CondaEnvSpec(
+        "starfish_toolkit",
+        STARFISH_TOOLKIT_ENV_FILE,
+        STARFISH_TOOLKIT_ENV_NAME,
+        carries_funsuite=False,
+        variable=STARFISH_ENV_VAR,
+        rosetta=True,
+        macos_file=STARFISH_TOOLKIT_MACOS_ENV_FILE,
+    ),
+    # The dedicated environments of the tools the root environment no longer carries; each
+    # also serves its Snakemake rule and carries the funsuite package. bioconda's nrpys
+    # (antiSMASH's NRPS/PKS predictor) has no osx-arm64 build; its noarch one wraps a Linux wheel.
+    CondaEnvSpec(
+        "antismash",
+        ANTISMASH_ENV_FILE,
+        ANTISMASH_ENV_NAME,
+        variable=ANTISMASH_ENV_VAR,
+        rosetta=True,
+    ),
+    CondaEnvSpec(
+        "mibig_blast", MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, variable=MIBIG_BLAST_ENV_VAR
+    ),
+    CondaEnvSpec("bigscape", BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, variable=BIGSCAPE_ENV_VAR),
+    CondaEnvSpec("fbgm", FBGM_ENV_FILE, FBGM_ENV_NAME, variable=FBGM_ENV_VAR),
+    CondaEnvSpec("cassis", "workflow/envs/cassis.yaml", "funsuite-cassis"),
+    CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
+    # perl < 5.24 for smips.pl: conda-forge builds it for linux-64 and osx-64.
+    CondaEnvSpec("smips", "workflow/envs/smips.yaml", "funsuite-smips", rosetta=True),
+    CondaEnvSpec("corefinder", "workflow/envs/corefinder.yaml", "funsuite-corefinder"),
+    CondaEnvSpec("funbgcex", "workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
+    CondaEnvSpec("raichu", "workflow/envs/raichu.yaml", "funsuite-raichu"),
+    CondaEnvSpec("admet_ai", "workflow/envs/admet_ai.yaml", "funsuite-admet-ai"),
+)
+#: :data:`TOOL_ENV_SPECS` by key, each with the spec file this host creates it from.
+TOOL_ENVS: dict[str, CondaEnvSpec] = {spec.key: for_host(spec) for spec in TOOL_ENV_SPECS}
 
 #: Marker of the JSON line the in-environment health probe prints.
 _HEALTH_MARKER = "FUNSUITE_HEALTH "
@@ -195,6 +233,119 @@ def find_env_prefix(spec: CondaEnvSpec, prefixes: Mapping[str, Path] | None = No
 def running_in(spec: CondaEnvSpec) -> bool:
     """True when this interpreter belongs to the named environment ``spec``."""
     return Path(sys.prefix).name == spec.name
+
+
+# ---------------------------------------------------------------------------
+# Platforms: osx-64 environments on Apple silicon
+# ---------------------------------------------------------------------------
+
+
+def apple_silicon() -> bool:
+    """True on an Apple silicon Mac, also from an x86-64 interpreter running under Rosetta 2."""
+    if sys.platform != "darwin":
+        return False
+    if platform.machine() == "arm64":
+        return True
+    try:
+        proc = subprocess.run(
+            ["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return False
+    return proc.stdout.strip() == "1"
+
+
+def build_platform(spec: CondaEnvSpec) -> str | None:
+    """The conda platform ``spec`` is built for when it is not the host's: ``osx-64`` for a
+    ``rosetta`` environment on Apple silicon, else ``None``."""
+    return ROSETTA_PLATFORM if spec.rosetta and apple_silicon() else None
+
+
+def rosetta_problem() -> str | None:
+    """``None`` when Rosetta 2 runs x86-64 programs here, else how to install it."""
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/arch", "-x86_64", "/usr/bin/true"], capture_output=True, check=False
+        )
+    except OSError:
+        proc = None
+    if proc is not None and proc.returncode == 0:
+        return None
+    return (
+        "Rosetta 2 is not installed: on Apple silicon this environment is built for osx-64 "
+        "because a pinned package has no osx-arm64 build. Install it with "
+        "'softwareupdate --install-rosetta --agree-to-license', then rerun 'funsuite setup'."
+    )
+
+
+def env_platform(prefix: Path) -> str | None:
+    """The platform the packages of the environment ``prefix`` were built for (its
+    ``conda-meta`` records), or ``None`` when it holds only noarch packages."""
+    for record in sorted((prefix / "conda-meta").glob("*.json")):
+        try:
+            subdir = json.loads(record.read_text(encoding="utf-8")).get("subdir")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if subdir and subdir != "noarch":
+            return subdir
+    return None
+
+
+def rule_env_spec(env_file: str) -> CondaEnvSpec | None:
+    """The named environment built from the same ``workflow/envs/`` spec as a rule environment."""
+    return next((spec for spec in TOOL_ENVS.values() if Path(spec.file).name == env_file), None)
+
+
+# ---------------------------------------------------------------------------
+# Which spec an environment was built from
+# ---------------------------------------------------------------------------
+
+
+def spec_fingerprint(spec: CondaEnvSpec) -> str:
+    """sha256 of what the spec and its post-deploy script install: a change to either means the
+    environment is rebuilt. The spec counts as parsed (name, channels, dependencies) and the
+    script without its comment lines, so the notes both files carry can change freely."""
+    import yaml
+
+    data = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8"))
+    if spec.post_deploy is not None:
+        lines = spec.post_deploy.read_text(encoding="utf-8").splitlines()
+        code = [line for line in lines if not line.lstrip().startswith("#")]
+        digest.update("\n".join(code).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def fingerprint_file(prefix: Path) -> Path:
+    """Where ``funsuite setup`` records the :func:`spec_fingerprint` an environment was built from."""
+    return prefix / "share" / "funsuite" / "env-spec.sha256"
+
+
+def _rebuild_reason(spec: CondaEnvSpec, prefix: Path, target: str | None) -> str | None:
+    """Why the existing environment ``prefix`` cannot be reused for ``spec``, or ``None``.
+
+    An environment without a recorded fingerprint (created before ``funsuite setup`` recorded
+    one, or by hand) is reused and adopted.
+    """
+    built_for = env_platform(prefix) if target is not None else None
+    if built_for not in (None, target):
+        return (
+            f"was built for {built_for}, but on Apple silicon {spec.file} is built for {target} "
+            "(Rosetta 2)"
+        )
+    try:
+        recorded = fingerprint_file(prefix).read_text(encoding="utf-8").split()
+    except OSError:
+        return None
+    if recorded and recorded[0] != spec_fingerprint(spec):
+        return f"was created from an earlier version of {spec.file} (or of its post-deploy script)"
+    return None
+
+
+def _record_fingerprint(spec: CondaEnvSpec, prefix: Path) -> None:
+    path = fingerprint_file(prefix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{spec_fingerprint(spec)}  {spec.file}\n", encoding="utf-8")
 
 
 def _activated(prefix: Path, command: Sequence[str]) -> list[str]:
@@ -312,15 +463,44 @@ def run_post_deploy(spec: CondaEnvSpec, prefix: Path, log_file: Path | None) -> 
     )
 
 
+def _record_subdir(prefix: Path, target: str) -> None:
+    """Keep later installs into ``prefix`` on ``target``: the ``subdir`` line of its own
+    ``.condarc``, which bioconda's ``conda config --env --set subdir osx-64`` writes. The file
+    is written directly: ``conda config --file`` seeds a new file with the base channels."""
+    condarc = prefix / ".condarc"
+    text = condarc.read_text(encoding="utf-8") if condarc.is_file() else ""
+    if not any(line.startswith("subdir:") for line in text.splitlines()):
+        condarc.write_text(f"{text}subdir: {target}\n", encoding="utf-8")
+
+
+def _remove_env(spec: CondaEnvSpec) -> None:
+    conda = conda_executable()
+    if conda is not None:
+        subprocess.run(
+            [conda, "env", "remove", "--yes", "--name", spec.name], capture_output=True, check=False
+        )
+
+
 def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None) -> Path:
     """Create the named environment ``spec`` unless it exists, then run its post-deploy script.
 
-    An existing environment is reused (remove it to rebuild it from an updated spec); its
-    post-deploy script runs again, so an environment created by hand without it is completed.
-    A post-deploy failure removes an environment created by this call, so a rerun starts clean.
+    An existing environment is reused; its post-deploy script runs again, so an environment
+    created by hand without it is completed. It is rebuilt instead when it cannot be what the
+    spec describes: it was created from another version of the spec or of its post-deploy
+    script (:func:`spec_fingerprint`, recorded in the environment after every successful
+    run), or, on Apple silicon, built for another platform than a ``rosetta`` environment's
+    osx-64 (``CONDA_SUBDIR``, also recorded in its ``.condarc`` as bioconda advises). A
+    post-deploy failure removes an environment created by this call, so a rerun starts clean.
     """
     log_file = _log_file(reporter, f"env-{spec.name}")
+    target = build_platform(spec)
+    if target is not None and (problem := rosetta_problem()):
+        raise RuntimeError(problem)
     prefix = find_env_prefix(spec)
+    if prefix is not None and (reason := _rebuild_reason(spec, prefix, target)):
+        _say(reporter, f"conda env '{spec.name}' {reason}: rebuilding it")
+        _remove_env(spec)
+        prefix = None
     created = False
     if prefix is None:
         creator = env_creator()
@@ -329,16 +509,24 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
                 "neither mamba nor conda was found: 'funsuite setup' creates the tool "
                 "environments with them (see README, Installation)."
             )
-        _say(reporter, f"Creating conda env '{spec.name}' from {spec.file} (log: {log_file or 'captured'})")
+        platform_note = f" for {target} (Rosetta 2)" if target else ""
+        _say(
+            reporter,
+            f"Creating conda env '{spec.name}' from {spec.file}{platform_note} "
+            f"(log: {log_file or 'captured'})",
+        )
         run_logged(
             [creator, "env", "create", "--yes", "--name", spec.name, "--file", str(spec.path)],
             log_file=log_file,
             cwd=REPO_ROOT,
+            env={**os.environ, "CONDA_SUBDIR": target} if target else None,
         )
         prefix = find_env_prefix(spec)
         if prefix is None:
             raise RuntimeError(f"{creator} reported success but conda does not list '{spec.name}'.")
         created = True
+        if target is not None:
+            _record_subdir(prefix, target)
     else:
         _say(reporter, f"Reusing conda env '{spec.name}' ({prefix})")
     if spec.post_deploy is not None:
@@ -347,14 +535,9 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
             run_post_deploy(spec, prefix, log_file)
         except RuntimeError:
             if created:
-                conda = conda_executable()
-                if conda is not None:
-                    subprocess.run(
-                        [conda, "env", "remove", "--yes", "--name", spec.name],
-                        capture_output=True,
-                        check=False,
-                    )
+                _remove_env(spec)
             raise
+    _record_fingerprint(spec, prefix)
     return prefix
 
 
@@ -373,7 +556,9 @@ def store_env_variables(
         [conda, "env", "config", "vars", "set", "--prefix", str(prefix), *pairs],
         log_file=_log_file(reporter, "env-variables"),
     )
-    _say(reporter, f"Stored {', '.join(pairs)} in {prefix}")
+    if reporter is not None:
+        # The caller prints one summary for every environment; the log keeps each one.
+        reporter.record(reporter.initialization_log, f"Stored {', '.join(pairs)} in {prefix}")
 
 
 def check_tool_health_in_env(tool: str, spec: CondaEnvSpec) -> dict[str, Any]:
@@ -437,6 +622,9 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
     before the ``onstart`` pre-flight, so they have to exist before the first run. They are
     built under ``<repo>/.snakemake/conda``, where a run from the repository root with the
     default ``--conda-prefix`` finds them (README: run Snakemake from the repository root).
+    A rule environment whose named twin is a ``rosetta`` environment is built for osx-64 on
+    Apple silicon too (``CONDA_SUBDIR``, which conda and mamba read when Snakemake runs them);
+    Snakemake names it after the spec's contents only, so the run reuses it as built.
     """
     snakemake = shutil.which("snakemake")
     if snakemake is None:
@@ -446,6 +634,14 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
     spec = REPO_ROOT / "workflow" / "envs" / env_file
     if not spec.is_file():
         raise RuntimeError(f"rule environment spec {spec} does not exist.")
+    env = conda_prefix_first()
+    twin = rule_env_spec(env_file)
+    target = build_platform(twin) if twin is not None else None
+    if target is not None:
+        if problem := rosetta_problem():
+            raise RuntimeError(problem)
+        env["CONDA_SUBDIR"] = target
+        _say(reporter, f"Building workflow/envs/{env_file} for {target} (Rosetta 2)")
     with tempfile.TemporaryDirectory(prefix="funsuite-setup-") as tmp:
         snakefile = Path(tmp) / "Snakefile"
         snakefile.write_text(
@@ -466,7 +662,7 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
             ],
             log_file=_log_file(reporter, "snakemake-envs"),
             cwd=REPO_ROOT,
-            env=conda_prefix_first(),
+            env=env,
         )
 
 

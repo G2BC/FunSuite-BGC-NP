@@ -10,7 +10,7 @@ dirs:
   logs: ".tests/integration/logs"
   tmp: ".tests/integration/tmp"
 
-# Containers for the linux-only tools (T06). Mirrors config/config.yaml so the
+# Containers for starfish and CASSIS (T06). Mirrors config/config.yaml so the
 # integration dry run can be repeated with `--config use_container=true` on a Linux
 # host; images are built or pulled during installation, never by a run.
 use_container: false
@@ -26,9 +26,9 @@ tools:
     - "fbgm"
     - "funbgcex"
     - "icsbgc"
-    # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan, linux-64 only) are
+    # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan 6 and a container engine) are
     # wrapped (T32, T35) but not part of the integration dry run.
-    # "starfish" (T30) needs the linux-64 egluckthaler::starfish toolkit env, reached through
+    # "starfish" (T30) needs the egluckthaler::starfish toolkit env, reached through
     # FUNSUITE_STARFISH_ENV (T79); it is not part of the integration dry run.
     - "corefinder"
     - "mibig_blast"
@@ -61,8 +61,8 @@ funbgcex:
   time_min: 10
 
 icsbgc:
-  # The synthetic genome carries no PF05141 anchor and MEME < 5 is linux-64 only in
-  # bioconda: the anchor scan runs alone here (boundary_method = not_computed, T36).
+  # The synthetic genome carries no PF05141 anchor, and a dry run needs no MEME: the
+  # anchor scan runs alone here (boundary_method = not_computed, T36).
   skip_cassis: true
   threads: 1
   mem_mb: 2000

@@ -922,8 +922,14 @@ def test_health_is_ready_from_the_toolkit_env_alone(
 
 def test_setup_creates_the_toolkit_helper_env_and_verifies_starfish_here() -> None:
     toolkit = TOOL_ENVS["starfish_toolkit"]
+    # The package on Linux; on macOS, where it has no build, its recipe replayed (same env name).
+    spec_file = (
+        "workflow/envs/starfish_toolkit_macos.yaml"
+        if sys.platform == "darwin"
+        else "workflow/envs/starfish_toolkit.yaml"
+    )
     assert (toolkit.file, toolkit.name, toolkit.variable) == (
-        "workflow/envs/starfish_toolkit.yaml",
+        spec_file,
         "funsuite-starfish-toolkit",
         "FUNSUITE_STARFISH_ENV",
     )
@@ -934,7 +940,7 @@ def test_setup_creates_the_toolkit_helper_env_and_verifies_starfish_here() -> No
     with patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value={"ready": True}) as here:
         assert verify_tool(step) == {"ready": True}
     here.assert_called_once_with("starfish")
-    # A toolkit env that could not be created (linux-64 only) is the reason, not a probe.
+    # A toolkit env that could not be created is the reason, not a probe.
     health = verify_tool(step, {"starfish_toolkit": "conda env 'funsuite-starfish-toolkit' could not be created"})
     assert health["ready"] is False and "could not be created" in health["errors"][0]
 

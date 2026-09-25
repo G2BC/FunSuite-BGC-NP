@@ -5,7 +5,10 @@ Upstream tool: ``starfish`` (Gluck-Thaler & Vogan, *Nucleic Acids Research* 2024
 AGPL-3.0). The conda package ``egluckthaler::starfish`` 1.1.0 (linux-64, python 3.8) provides
 ``starfish`` and pins ``metaeuk``, ``hmmer`` and ``bedtools``. FunSuite never installs it into
 its own environments: it lives in the helper env ``workflow/envs/starfish_toolkit.yaml`` or in
-the image of ``workflow/containers/starfish.def``.
+the image of ``workflow/containers/starfish.def``. The package has no macOS build, so on macOS
+the helper env comes from ``workflow/envs/starfish_toolkit_macos.yaml`` instead: the package's
+pinned run requirements (osx-64 builds, Rosetta 2 on Apple silicon), and a post-deploy script
+that replays the package recipe's ``build.sh`` on the commit it packages (``37a0544``).
 
 Toolkit lookup (T79): ``FUNSUITE_STARFISH_ENV`` names that env's prefix or its ``bin/``. When
 it is set, the four binaries must all be there (``PATH`` is not searched, so no other
@@ -116,6 +119,8 @@ REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
 REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
 #: Helper env holding the published package (T79), and the variable naming its prefix or ``bin/``.
 STARFISH_TOOLKIT_ENV_FILE = "workflow/envs/starfish_toolkit.yaml"
+#: The same env on macOS, where the package has no build: its recipe replayed at env creation.
+STARFISH_TOOLKIT_MACOS_ENV_FILE = "workflow/envs/starfish_toolkit_macos.yaml"
 STARFISH_TOOLKIT_ENV_NAME = "funsuite-starfish-toolkit"
 STARFISH_ENV_VAR = "FUNSUITE_STARFISH_ENV"
 
@@ -185,6 +190,7 @@ __all__ = [
     "STARFISH_SCOPE",
     "STARFISH_TOOLKIT_ENV_FILE",
     "STARFISH_TOOLKIT_ENV_NAME",
+    "STARFISH_TOOLKIT_MACOS_ENV_FILE",
     "StarfishCommandError",
     "StarfishGenome",
     "StarfishInputs",
@@ -311,13 +317,15 @@ def starfish_binaries_problem(found: dict[str, str | None] | None = None) -> str
         return (
             f"{STARFISH_ENV_VAR} names {toolkit}, which lacks {', '.join(missing)}. Point it at "
             f"the prefix (or bin/) of the conda env '{STARFISH_TOOLKIT_ENV_NAME}' created from "
-            f"{STARFISH_TOOLKIT_ENV_FILE} (egluckthaler::starfish 1.1.0, linux-64 only), which "
-            "holds all four, or unset it to look them up on PATH. Nothing is installed at run time."
+            f"{STARFISH_TOOLKIT_ENV_FILE} (egluckthaler::starfish 1.1.0; "
+            f"{STARFISH_TOOLKIT_MACOS_ENV_FILE} on macOS), which holds all four, or unset it to "
+            "look them up on PATH. Nothing is installed at run time."
         )
     return (
         f"starfish requires {', '.join(missing)} on PATH. They come from the upstream conda "
-        f"package egluckthaler::starfish 1.1.0 (linux-64 only): 'funsuite setup' creates "
-        f"{STARFISH_TOOLKIT_ENV_FILE} (conda env '{STARFISH_TOOLKIT_ENV_NAME}') and stores "
+        f"package egluckthaler::starfish 1.1.0: 'funsuite setup' creates "
+        f"{STARFISH_TOOLKIT_ENV_FILE} ({STARFISH_TOOLKIT_MACOS_ENV_FILE} on macOS, where the "
+        f"package has no build; conda env '{STARFISH_TOOLKIT_ENV_NAME}') and stores "
         f"{STARFISH_ENV_VAR}; otherwise point {STARFISH_ENV_VAR} at that env, put its bin/ on "
         "PATH, or run the image built from workflow/containers/starfish.def. Nothing is "
         "installed at run time."

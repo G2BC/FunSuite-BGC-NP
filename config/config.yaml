@@ -13,15 +13,16 @@ dirs:
   tmp: "tmp"
 
 # ------------------------------------------------------------------------------
-# Containers for the linux-only tools (Apptainer / Singularity, T06)
+# Containers for starfish and CASSIS (Apptainer / Singularity, T06)
 # ------------------------------------------------------------------------------
-# starfish (conda channel `egluckthaler`, linux-64 only), CASSIS (`gnick18/cassis2`,
-# linux/amd64 only) and InterProScan, which SMIPS consumes, have no macOS build: the
-# `starfish_mining`, `cassis_mining`, `smips_mining` and `icsbgc_mining` (cassis.pl
-# boundary calling, T36) rules therefore run only in a Linux/HPC environment, natively or
-# in a container.
+# Optional. The images below (starfish from `egluckthaler::starfish`, linux-64; CASSIS from
+# `gnick18/cassis2`, linux/amd64) run the `starfish_mining`, `cassis_mining` and
+# `icsbgc_mining` (cassis.pl boundary calling, T36) rules on a Linux/HPC host with
+# Apptainer. Without them those rules run on the conda envs `funsuite setup` builds, on
+# Linux and on macOS alike (osx-64 under Rosetta 2 on Apple silicon; the starfish toolkit
+# from its package recipe on macOS).
 #
-# `use_container: true` attaches the images below to those four rules; run Snakemake
+# `use_container: true` attaches the images below to those three rules; run Snakemake
 # with `--use-apptainer` (add `--use-conda` to also build the rule's conda env inside
 # the image). The default `false` leaves every rule on its conda env alone.
 #
@@ -64,8 +65,9 @@ tools:
     # host and about 1.9 GB of data that `funsuite setup` installs (`smips` below); its
     # `<sample>_smips_anchors.txt` feeds `cassis.anchors_file`.
     # "starfish" (the upstream Gene Finder chain, wrapped in T30; `starfish` below) is not
-    # listed by default because egluckthaler::starfish is linux-64 only: create the helper env
-    # workflow/envs/starfish_toolkit.yaml and point FUNSUITE_STARFISH_ENV at it first (T79).
+    # listed by default: it needs the toolkit helper env (workflow/envs/starfish_toolkit.yaml,
+    # starfish_toolkit_macos.yaml on macOS) and FUNSUITE_STARFISH_ENV, which `funsuite setup`
+    # creates and stores (T79).
     # Scope is one genome: candidate captains, their family and sketch neighbourhoods; no
     # element boundaries (they need other genomes). Consolidation adds nothing from its
     # output until T77.
@@ -193,7 +195,8 @@ smips:
 # genomes or a BLAST database (any other key is refused). `sketch_merge_bp` is `starfish
 # sketch -m`: candidate captains closer than this many bp share a neighbourhood (10000, the
 # tutorial value); a neighbourhood is not an element. `threads` feeds `annotate -T` and
-# `hmmsearch --cpu`. egluckthaler::starfish 1.1.0 is linux-64 only and lives in the helper env
+# `hmmsearch --cpu`. egluckthaler::starfish 1.1.0 (linux-64; its recipe replayed by
+# workflow/envs/starfish_toolkit_macos.yaml on macOS) lives in the helper env
 # workflow/envs/starfish_toolkit.yaml (conda env funsuite-starfish-toolkit), never in the
 # rule env. The rule reaches it through FUNSUITE_STARFISH_ENV (the env's prefix or bin/),
 # which survives the adapter's PATH rebuild; the image of workflow/containers/starfish.def

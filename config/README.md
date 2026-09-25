@@ -55,7 +55,7 @@ The rule runs in `workflow/envs/icsbgc.yaml` (`funsuite-icsbgc`: pyhmmer plus th
 
 ### `use_container` and `containers`
 
-Off by default (`use_container: false`). Set it to `true` to run the linux-only Step 1 tools inside Apptainer images: starfish (`egluckthaler::starfish` is `linux-64` only) and CASSIS (`gnick18/cassis2` is `linux/amd64` only). The affected rules are `starfish_mining`, `cassis_mining` and `icsbgc_mining` (`cassis.pl` delimits every PF05141 anchor, `T36`); every other rule keeps its conda env. `smips_mining` has no container entry (`T80`): InterProScan 6 starts each member tool in its own container, so the rule runs on its conda env and drives the host's container engine.
+Off by default (`use_container: false`). Set it to `true` to run starfish and CASSIS inside Apptainer images on a Linux/HPC host: starfish (the image installs `egluckthaler::starfish`, published for `linux-64` only) and CASSIS (`gnick18/cassis2`, `linux/amd64` only). Without it those rules run on the conda envs `funsuite setup` builds, on Linux and on macOS (osx-64 under Rosetta 2 on Apple silicon; the starfish toolkit from its package recipe on macOS). The affected rules are `starfish_mining`, `cassis_mining` and `icsbgc_mining` (`cassis.pl` delimits every PF05141 anchor, `T36`); every other rule keeps its conda env. `smips_mining` has no container entry (`T80`): InterProScan 6 starts each member tool in its own container, so the rule runs on its conda env and drives the host's container engine.
 
 `containers:` maps each of those three tool names to an image. The shipped values are local `.sif` paths, because the images are built during installation and never downloaded during a run (AGENTS.md mandatory rule):
 
@@ -73,7 +73,7 @@ snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores
   --use-conda --use-apptainer --config use_container=true
 ```
 
-The images are **unverified**: none has been built or executed on the macOS development host, which has no Apptainer. See the header of each `workflow/containers/*.def` and the README section "Containers for the linux-only tools" for what still has to be confirmed on a Linux/HPC host.
+The images are **unverified**: none has been built or executed on the macOS development host, which has no Apptainer. See the header of each `workflow/containers/*.def` and the README section "Containers for starfish and CASSIS" for what still has to be confirmed on a Linux/HPC host.
 
 ### Environments
 

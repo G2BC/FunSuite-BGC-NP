@@ -1,0 +1,51 @@
+# The starfish helper environment on macOS (conda env `funsuite-starfish-toolkit`), in place
+# of workflow/envs/starfish_toolkit.yaml: `egluckthaler::starfish` 1.1.0 is published for
+# linux-64 only. This spec installs that package's run requirements, copied from the recipe
+# inside it (info/recipe/meta.yaml of starfish-1.1.0-py38_0, built from
+# https://github.com/egluckthaler/starfish commit 37a05449a97a1bdf512d4fafe8342df1d5340bbb),
+# and starfish_toolkit_macos.post-deploy.sh then runs that recipe's build.sh on the same
+# commit: it compiles CNEFinder (bin/cnef) and copies bin/, main/, aux/, db/ and lib/ into the
+# environment, where the package puts them. The package's main/, lib/ and bin/starfish are
+# byte-identical to that commit (checked 2026-09-25), so both routes run the same starfish.
+# Not a rule environment and, like starfish_toolkit.yaml, a spec without the funsuite package.
+# `funsuite setup` creates it on macOS and stores FUNSUITE_STARFISH_ENV. Every pinned package
+# is built for osx-64 (metaeuk 6.a5d39d9, mmseqs2 14.7e284, mcl 14.137 and others have no
+# osx-arm64 build), so on Apple silicon `funsuite setup` creates it for osx-64 and it runs
+# under Rosetta 2. By hand, on Apple silicon:
+#   CONDA_SUBDIR=osx-64 conda env create -f workflow/envs/starfish_toolkit_macos.yaml
+#   conda run -n funsuite-starfish-toolkit bash workflow/envs/starfish_toolkit_macos.post-deploy.sh
+# The compiler needs the macOS SDK of the Xcode Command Line Tools (`xcode-select --install`).
+# The profile HMMs the chain reads come from `funsuite setup` / `funsuite bootstrap-starfish`
+# (FUNSUITE_STARFISH_DIR), never from here.
+name: funsuite-starfish-toolkit
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # The package's run requirements; conda-forge::gxx_linux-64 is Linux's C++ compiler.
+  - python=3.8
+  - bedtools=2.30.0
+  - blast=2.12.0
+  - circos=0.69.8
+  - eggnog-mapper=2.1.12
+  - hmmer=3.3.2
+  - mafft
+  - mcl=14.137
+  - metaeuk=6.a5d39d9
+  - minimap2=2.24
+  - mmseqs2=14.7e284
+  - mummer4=4.0.0
+  - samtools=1.6
+  - sourmash>=4.6
+  # What the recipe's build.sh needs: the macOS C++ compiler with OpenMP (CNEFinder's Makefile
+  # compiles with -fopenmp), make and unzip (CNEFinder/pre-install.sh), git for the commit.
+  # The pins above hold libxml2 back, so the solve can only reach clang 18 (libllvm18); its
+  # libc++ headers are pinned to the same major, because without them clang falls back to the
+  # SDK's, which need a newer clang (`__builtin_clzg`), and newer ones do the same.
+  - cxx-compiler
+  - clangxx=18
+  - libcxx-devel=18
+  - llvm-openmp
+  - make
+  - unzip
+  - git

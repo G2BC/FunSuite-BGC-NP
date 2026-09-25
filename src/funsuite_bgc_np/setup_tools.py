@@ -71,6 +71,7 @@ from .mining import (
 from .reporting import PipelineReporter
 from .setup_envs import (
     TOOL_ENVS,
+    CondaEnvSpec,
     check_tool_health_in_env,
     conda_env_prefixes,
     ensure_tool_env,
@@ -1178,21 +1179,39 @@ def _store_helper_variables(variables: Mapping[str, str], reporter: PipelineRepo
         prefix = find_env_prefix(spec, prefixes) if spec.carries_funsuite else None
         if prefix is not None and prefix.resolve() != here.resolve():
             targets.append(prefix)
-    names = ", ".join(sorted(variables))
+    for key, value in sorted(variables.items()):
+        print(f"  {key}={value}")
+    exports = "    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items()))
+    if not targets:
+        print("  ! this interpreter is not a conda environment: export them yourself:")
+        print(exports)
+        return
+    stored: list[Path] = []
     for prefix in targets:
         try:
             store_env_variables(prefix, variables, reporter)
         except RuntimeError as exc:
-            print(f"  ! could not store {names} in {prefix}: {exc}")
-            print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
+            print(f"  ! could not store them in {prefix}: {exc}")
+            print(exports)
             continue
-        print(f"  ✓ {names} stored in {prefix}")
-        if prefix == here:
-            # conda sets stored variables on activation only, not in the shell that ran setup.
-            print(f"  ➜ run 'conda activate {here.name}' again so this shell sets them")
-    if not targets:
-        print(f"  ! this interpreter is not a conda environment: export {names} yourself:")
-        print("    export " + " ".join(f"{k}={v}" for k, v in sorted(variables.items())))
+        stored.append(prefix)
+    if stored:
+        print(
+            f"  ✓ stored in {len(stored)} environment(s) (conda env config vars): "
+            + ", ".join(prefix.name for prefix in stored)
+        )
+    if here in stored:
+        # conda sets stored variables on activation only, not in the shell that ran setup.
+        print(f"  ➜ run 'conda activate {here.name}' again so this shell sets them")
+
+
+def _names_managed_env(spec: CondaEnvSpec, value: str) -> bool:
+    """True when ``value`` (a helper variable) names the environment ``funsuite setup`` manages
+    for ``spec``: its prefix or its ``bin/``."""
+    managed = find_env_prefix(spec)
+    if managed is None:
+        return False
+    return Path(value).expanduser().resolve() in (managed.resolve(), (managed / "bin").resolve())
 
 
 def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | None) -> dict[str, str]:
@@ -1206,11 +1225,13 @@ def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | Non
         if key not in needed:
             continue
         print(f"\n[Environment: {spec.name}] {spec.file}")
-        if spec.variable and os.environ.get(spec.variable):
-            # Set by an earlier `funsuite setup` (stored in this env) or by the user, e.g. a
-            # MEME 4.12.0 built from source on a host without the linux-64 package.
-            variables[spec.variable] = os.environ[spec.variable]
-            print(f"  ✓ {spec.variable}={variables[spec.variable]} is set: used as '{spec.name}'")
+        preset = os.environ.get(spec.variable) if spec.variable else None
+        if spec.variable and preset and not _names_managed_env(spec, preset):
+            # Set by the user to an installation of their own, e.g. a MEME 4.12.0 built from
+            # source. One stored by an earlier `funsuite setup` names the managed env, which is
+            # checked (and rebuilt if needed) below like any other.
+            variables[spec.variable] = preset
+            print(f"  ✓ {spec.variable}={preset} is set: used as '{spec.name}'")
             continue
         try:
             prefix = ensure_tool_env(spec, reporter)
@@ -1220,7 +1241,7 @@ def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | Non
             print("    " + str(exc).replace("\n", "\n    "))
             problems[key] = (
                 f"conda env '{spec.name}' could not be created from {spec.file} "
-                f"(see phase 1): {_first_line(str(exc), 300)}"
+                f"(see phase 1): {_first_line(str(exc), 300).rstrip(':')}"
             )
             continue
         print(f"  ✓ {spec.name}: {prefix}")
@@ -1255,6 +1276,12 @@ def _install_assets(
             outcome.state = FAILED
             outcome.errors = [f"installation failed: {exc}"]
             print(f"  ✗ {step.tool}: {outcome.errors[0]}")
+            # A failed command (reporter.run_command) carries the end of its output: the cause.
+            output = getattr(exc, "output", None)
+            if isinstance(output, str) and output.strip():
+                print("    " + output.strip().replace("\n", "\n    "))
+                if reporter is not None:
+                    print(f"    (full log: {reporter.initialization_log})")
             continue
         print(f"  ✓ {step.tool}: assets installed")
 

@@ -26,6 +26,11 @@
 # re-solved on 2026-09-24 with nextflow 26.04.3 (bioconda, noarch) and openjdk 17.0.11
 # (conda-forge) in place of InterProScan 5's openjdk 11; every other version above unchanged;
 # 242 packages.
+# conda-forge builds perl < 5.24 for linux-64 and osx-64, not osx-arm64: on Apple silicon
+# `funsuite setup` creates this env, and Snakemake's copy, for osx-64, which runs under
+# Rosetta 2 (by hand: CONDA_SUBDIR=osx-64 conda env create -f workflow/envs/smips.yaml).
+# Created that way on macOS/arm64 on 2026-09-25 (perl 5.22.0.1); the pre-flight inside it
+# found every smips.pl module and `perl -c smips.pl` compiling, and Nextflow ready.
 name: funsuite-smips
 channels:
   - conda-forge

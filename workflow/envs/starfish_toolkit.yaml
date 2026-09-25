@@ -14,7 +14,9 @@
 #   conda env create -f workflow/envs/starfish_toolkit.yaml
 #   export FUNSUITE_STARFISH_ENV="$(conda env list | awk '$1=="funsuite-starfish-toolkit"{print $NF}')"
 # The image of workflow/containers/starfish.def sets the variable itself. linux-64 only (no
-# macOS or linux-aarch64 build of the package). The profile HMMs come from `funsuite setup` /
+# macOS or linux-aarch64 build of the package): on macOS `funsuite setup` creates this env from
+# starfish_toolkit_macos.yaml instead, which replays the package's recipe on the same commit.
+# The profile HMMs come from `funsuite setup` /
 # `funsuite bootstrap-starfish` (FUNSUITE_STARFISH_DIR), never from here.
 # Verified on 2026-09-24 in a linux/amd64 container (condaforge/miniforge3, emulated on the
 # macOS/arm64 host): the env solved (starfish 1.1.0, metaeuk 6.a5d39d9, hmmer 3.3.2, bedtools

@@ -1972,7 +1972,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-fbgm":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_fbgm(
             assets_dir=args.assets_dir,
             reporter=reporter,
@@ -2009,7 +2009,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-funbgcex":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_funbgcex(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2038,7 +2038,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-icsbgc":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_icsbgc(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2068,7 +2068,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-cassis":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_cassis(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2118,7 +2118,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-starfish":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_starfish(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
             reporter=reporter,
@@ -2163,7 +2163,9 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "setup":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(
+            args.log_dir, stage="Pre-flight" if args.check_only else "Installation"
+        )
         tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
         try:
             report = setup_all_tools(
@@ -2174,12 +2176,12 @@ def main(argv: list[str] | None = None) -> int:
             )
         except ValueError as exc:
             parser.error(str(exc))
-        reporter.close()
+        reporter.close(ok=report.ok)
         if not report.ok:
             return 1
 
     elif args.command == "bootstrap-corefinder":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_corefinder(reporter=reporter)
         reporter.close()
 
@@ -2248,7 +2250,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "bootstrap-bigscape":
-        reporter = PipelineReporter(args.log_dir)
+        reporter = PipelineReporter(args.log_dir, stage="Installation")
         bootstrap_bigscape(reporter=reporter)
         reporter.close()
 
@@ -2974,7 +2976,7 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command in ("bootstrap-bgc-annotation", "bootstrap-bgc-mac", "bootstrap-bgc-map"):
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"), stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(0, 1, 1, "Bootstrap BGC-MAC and BGC-MAP Assets")
         reporter.progress("Bootstrapping BGC-MAC and BGC-MAP ensemble checkpoints & ESM-2 weights...", log_file=log)
@@ -3024,7 +3026,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     elif args.command == "bootstrap-maspr":
-        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"), stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(0, 1, 1, "Bootstrap MASPR Assets")
         reporter.progress("Cloning MASPR at its pinned commit and prefetching ESM-2 650M...", log_file=log)

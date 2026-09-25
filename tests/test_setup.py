@@ -192,8 +192,10 @@ def phases(monkeypatch: pytest.MonkeyPatch):
     mocks.verify_tool.side_effect = lambda step, env_problems=None: (
         calls.append(("verify", step.tool)) or _ready(step.tool)
     )
+    mocks.find_env_prefix.return_value = None  # no managed env yet
     with (
         patch("funsuite_bgc_np.setup_tools.ensure_tool_env", mocks.ensure_tool_env),
+        patch("funsuite_bgc_np.setup_tools.find_env_prefix", mocks.find_env_prefix),
         patch("funsuite_bgc_np.setup_tools._store_helper_variables", mocks.store),
         patch("funsuite_bgc_np.setup_tools.bootstrap_tool", mocks.bootstrap_tool),
         patch("funsuite_bgc_np.setup_tools.prebuild_snakemake_env", mocks.prebuild_snakemake_env),
@@ -316,6 +318,32 @@ def test_a_helper_variable_already_set_is_used_instead_of_creating_its_env(phase
     assert mocks.store.call_args.args[0] == {"FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin"}
 
 
+def test_a_helper_variable_stored_by_an_earlier_setup_does_not_skip_its_env(phases, monkeypatch) -> None:
+    """A rerun checks (and rebuilds if needed) the managed env its own variable names."""
+    calls, mocks = phases
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_ENV", "/envs/funsuite-antismash")
+    monkeypatch.setenv("FUNSUITE_MEME_DIR", "/envs/funsuite-meme/bin")
+    mocks.find_env_prefix.side_effect = lambda spec: Path(f"/envs/{spec.name}")
+    assert setup_all_tools(tools=["antismash", "cassis"]).ok
+    assert [t for k, t in calls if k == "env"] == ["meme", "antismash", "cassis"]
+
+
+def test_a_failed_command_prints_the_end_of_its_output(phases, capsys) -> None:
+    _, mocks = phases
+
+    def install(tool: str, reporter=None) -> None:
+        if tool == "antismash":
+            raise subprocess.CalledProcessError(
+                1, ["download-antismash-databases"], output="Traceback\nImportError: nrpys.abi3.so\n"
+            )
+
+    mocks.bootstrap_tool.side_effect = install
+    report = setup_all_tools(tools=["antismash"])
+    assert report.outcomes["antismash"].state == FAILED
+    out = capsys.readouterr().out
+    assert "    ImportError: nrpys.abi3.so" in out
+
+
 def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     _, mocks = phases
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: (
@@ -347,7 +375,7 @@ def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPa
 
 
 def test_store_helper_variables_targets_this_env_and_every_funsuite_tool_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     from funsuite_bgc_np.setup_tools import _store_helper_variables
 
@@ -362,12 +390,17 @@ def test_store_helper_variables_targets_this_env_and_every_funsuite_tool_env(
         patch("funsuite_bgc_np.setup_tools.conda_env_prefixes", return_value=prefixes),
         patch("funsuite_bgc_np.setup_tools.store_env_variables") as store,
     ):
-        _store_helper_variables({"FUNSUITE_MEME_DIR": "/m/bin"}, None)
+        _store_helper_variables({"FUNSUITE_MEME_DIR": "/m/bin", "FUNSUITE_MASPR_ENV": "/p"}, None)
     targets = [c.args[0] for c in store.call_args_list]
     assert targets == [root, prefixes["funsuite-cassis"], prefixes["funsuite-raichu"]]
+    # One summary, not a line per variable and environment.
+    out = capsys.readouterr().out
+    assert out.count("FUNSUITE_MEME_DIR=/m/bin") == 1 and out.count("FUNSUITE_MASPR_ENV=/p") == 1
+    assert "stored in 3 environment(s) (conda env config vars): funsuite-bgc-np, funsuite-cassis, funsuite-raichu" in out
+    assert "run 'conda activate funsuite-bgc-np' again" in out
 
 
-def test_cli_setup_passes_the_selection_and_exits_1_when_incomplete(tmp_path: Path) -> None:
+def test_cli_setup_passes_the_selection_and_exits_1_when_incomplete(tmp_path: Path, capsys) -> None:
     from funsuite_bgc_np.cli import main
 
     incomplete = MagicMock(ok=False)
@@ -377,8 +410,12 @@ def test_cli_setup_passes_the_selection_and_exits_1_when_incomplete(tmp_path: Pa
     kwargs = setup.call_args.kwargs
     assert kwargs["tools"] == ["icsbgc", "cassis"] and kwargs["snakemake_envs"] is False
     assert kwargs["check_only"] is False
+    out = capsys.readouterr().out
+    assert "○ Installation" in out and "✗ Run finished with errors" in out and "Run complete" not in out
     with patch("funsuite_bgc_np.cli.setup_all_tools", return_value=MagicMock(ok=True)):
         assert main(["setup", "--check-only", "--log-dir", str(tmp_path / "b")]) == 0
+    out = capsys.readouterr().out
+    assert "○ Pre-flight" in out and "✓ Run complete" in out
     with pytest.raises(SystemExit) as excinfo:
         main(["setup", "--tools", "no-such-tool", "--log-dir", str(tmp_path / "c")])
     assert excinfo.value.code == 2
@@ -451,7 +488,8 @@ def test_bigscape_health_requires_a_pressed_pfam(tmp_path: Path) -> None:
     pfam = tmp_path / "Pfam-A.hmm"
     pfam.write_text("HMMER3/f\n", encoding="utf-8")
     with (
-        patch("funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=MagicMock()),
+        # BiG-SCAPE itself lives in its own env; only the Pfam check is under test here.
+        patch("funsuite_bgc_np.bigscape.bigscape_runtime_problem", return_value=None),
         patch("funsuite_bgc_np.bigscape.find_pfam_database", return_value=pfam),
     ):
         health = check_tool_health("bigscape")
@@ -621,3 +659,220 @@ def test_run_logged_reports_the_exit_code_and_the_output_tail(tmp_path: Path) ->
     with pytest.raises(RuntimeError, match=r"exited with 3[\s\S]*boom"):
         setup_envs.run_logged(command, log_file=None)
     setup_envs.run_logged(["sh", "-c", "exit 0"], log_file=log)
+
+
+# ---------------------------------------------------------------------------
+# Platforms: osx-64 environments on Apple silicon, the macOS starfish spec, spec fingerprints
+# ---------------------------------------------------------------------------
+
+#: Pinned run requirements of egluckthaler::starfish 1.1.0 (info/recipe/meta.yaml of
+#: starfish-1.1.0-py38_0), minus its Linux compiler conda-forge::gxx_linux-64.
+STARFISH_PACKAGE_RUN_REQUIREMENTS = {
+    "python=3.8",
+    "bedtools=2.30.0",
+    "blast=2.12.0",
+    "circos=0.69.8",
+    "eggnog-mapper=2.1.12",
+    "hmmer=3.3.2",
+    "mafft",
+    "mcl=14.137",
+    "metaeuk=6.a5d39d9",
+    "minimap2=2.24",
+    "mmseqs2=14.7e284",
+    "mummer4=4.0.0",
+    "samtools=1.6",
+    "sourmash>=4.6",
+}
+
+
+def test_rosetta_envs_are_those_whose_pinned_packages_lack_a_working_osx_arm64_build() -> None:
+    rosetta = {key for key, spec in TOOL_ENVS.items() if spec.rosetta}
+    assert rosetta == {"meme", "starfish_toolkit", "antismash", "smips"}
+    for key in rosetta:
+        with patch("funsuite_bgc_np.setup_envs.apple_silicon", return_value=True):
+            assert setup_envs.build_platform(TOOL_ENVS[key]) == "osx-64"
+        with patch("funsuite_bgc_np.setup_envs.apple_silicon", return_value=False):
+            assert setup_envs.build_platform(TOOL_ENVS[key]) is None
+    with patch("funsuite_bgc_np.setup_envs.apple_silicon", return_value=True):
+        assert setup_envs.build_platform(TOOL_ENVS["cassis"]) is None
+    # The rule envs built from the same specs follow their named twins.
+    assert setup_envs.rule_env_spec("antismash.yaml") is TOOL_ENVS["antismash"]
+    assert setup_envs.rule_env_spec("smips.yaml") is TOOL_ENVS["smips"]
+    assert setup_envs.rule_env_spec("starfish.yaml") is None
+
+
+def test_apple_silicon_is_detected_from_an_x86_64_interpreter_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert setup_envs.apple_silicon() is False
+    monkeypatch.setattr(sys, "platform", "darwin")
+    with patch("funsuite_bgc_np.setup_envs.platform.machine", return_value="arm64"):
+        assert setup_envs.apple_silicon() is True
+    for answer, expected in (("1\n", True), ("0\n", False), ("", False)):
+        with (
+            patch("funsuite_bgc_np.setup_envs.platform.machine", return_value="x86_64"),
+            patch(
+                "funsuite_bgc_np.setup_envs.subprocess.run",
+                return_value=subprocess.CompletedProcess([], 0, stdout=answer),
+            ) as run,
+        ):
+            assert setup_envs.apple_silicon() is expected
+        assert run.call_args.args[0] == ["sysctl", "-n", "hw.optional.arm64"]
+
+
+def test_starfish_toolkit_uses_its_macos_spec_only_on_macos() -> None:
+    base = next(spec for spec in setup_envs.TOOL_ENV_SPECS if spec.key == "starfish_toolkit")
+    linux = setup_envs.for_host(base, "linux")
+    macos = setup_envs.for_host(base, "darwin")
+    assert linux.file == "workflow/envs/starfish_toolkit.yaml" and linux.post_deploy is None
+    assert macos.file == "workflow/envs/starfish_toolkit_macos.yaml"
+    assert macos.post_deploy == REPO_ROOT / "workflow/envs/starfish_toolkit_macos.post-deploy.sh"
+    assert TOOL_ENVS["starfish_toolkit"].file == (macos if sys.platform == "darwin" else linux).file
+    assert setup_envs.for_host(TOOL_ENVS["cassis"], "darwin") == TOOL_ENVS["cassis"]
+    for spec in (linux, macos):
+        data = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
+        assert data["name"] == "funsuite-starfish-toolkit"
+        assert not any(isinstance(d, dict) for d in data["dependencies"]), "no pip section"
+
+
+def test_the_macos_starfish_spec_replays_the_package_recipe() -> None:
+    spec = setup_envs.for_host(TOOL_ENVS["starfish_toolkit"], "darwin")
+    deps = set(yaml.safe_load(spec.path.read_text(encoding="utf-8"))["dependencies"])
+    assert STARFISH_PACKAGE_RUN_REQUIREMENTS <= deps
+    assert not any("gxx_linux" in dep for dep in deps)
+    script = spec.post_deploy.read_text(encoding="utf-8")
+    # The commit the 1.1.0 package was built from, and the recipe's build.sh steps.
+    assert "commit=37a05449a97a1bdf512d4fafe8342df1d5340bbb" in script
+    assert "./pre-install.sh" in script and "make -f Makefile" in script and "mv cnef ../bin/" in script
+    for directory in ("aux", "main", "bin", "db", "lib"):
+        assert f'cp -r {directory}/* "$prefix/{directory}/"' in script
+
+
+def test_ensure_tool_env_creates_a_rosetta_env_for_osx_64_and_records_it(tmp_path: Path) -> None:
+    spec = TOOL_ENVS["meme"]
+    prefix = _prefix(tmp_path, spec.name)
+    calls: list[tuple[list[str], dict | None]] = []
+    with (
+        patch("funsuite_bgc_np.setup_envs.build_platform", return_value="osx-64"),
+        patch("funsuite_bgc_np.setup_envs.rosetta_problem", return_value=None),
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", side_effect=[None, prefix]),
+        patch("funsuite_bgc_np.setup_envs.env_creator", return_value="mamba"),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch(
+            "funsuite_bgc_np.setup_envs.run_logged",
+            side_effect=lambda cmd, **kw: calls.append((cmd, kw.get("env"))),
+        ),
+    ):
+        assert setup_envs.ensure_tool_env(spec) == prefix
+    ((create, create_env),) = calls
+    assert create[:3] == ["mamba", "env", "create"] and create_env["CONDA_SUBDIR"] == "osx-64"
+    # Later installs into the env stay on osx-64, and nothing else is added to its .condarc.
+    assert (prefix / ".condarc").read_text() == "subdir: osx-64\n"
+    recorded = setup_envs.fingerprint_file(prefix).read_text(encoding="utf-8")
+    assert recorded == f"{setup_envs.spec_fingerprint(spec)}  {spec.file}\n"
+
+
+def test_ensure_tool_env_refuses_a_rosetta_env_without_rosetta() -> None:
+    with (
+        patch("funsuite_bgc_np.setup_envs.build_platform", return_value="osx-64"),
+        patch("funsuite_bgc_np.setup_envs.rosetta_problem", return_value="Rosetta 2 is not installed"),
+        patch("funsuite_bgc_np.setup_envs.run_logged") as run,
+        pytest.raises(RuntimeError, match="Rosetta 2 is not installed"),
+    ):
+        setup_envs.ensure_tool_env(TOOL_ENVS["meme"])
+    run.assert_not_called()
+
+
+def _meta(prefix: Path, name: str, subdir: str) -> None:
+    (prefix / "conda-meta" / f"{name}-1-0.json").write_text(f'{{"name": "{name}", "subdir": "{subdir}"}}')
+
+
+def test_env_platform_reads_the_package_records(tmp_path: Path) -> None:
+    prefix = _prefix(tmp_path, "env")
+    assert setup_envs.env_platform(prefix) is None
+    _meta(prefix, "pip", "noarch")
+    assert setup_envs.env_platform(prefix) is None
+    _meta(prefix, "python", "osx-arm64")
+    assert setup_envs.env_platform(prefix) == "osx-arm64"
+
+
+def _ensure_existing(spec: CondaEnvSpec, prefix: Path, target: str | None) -> tuple[bool, list[list[str]]]:
+    """Run ensure_tool_env on an existing ``prefix``; returns (removed, commands run)."""
+    commands: list[list[str]] = []
+    with (
+        patch("funsuite_bgc_np.setup_envs.build_platform", return_value=target),
+        patch("funsuite_bgc_np.setup_envs.rosetta_problem", return_value=None),
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", side_effect=[prefix, prefix]),
+        patch("funsuite_bgc_np.setup_envs.env_creator", return_value="mamba"),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=lambda cmd, **kw: commands.append(cmd)),
+        patch("funsuite_bgc_np.setup_envs.subprocess.run") as sub,
+    ):
+        setup_envs.ensure_tool_env(spec)
+    removed = any(c.args[0][:3] == ["conda", "env", "remove"] for c in sub.call_args_list)
+    return removed, commands
+
+
+def test_an_env_built_for_another_platform_is_rebuilt(tmp_path: Path) -> None:
+    spec = TOOL_ENVS["antismash"]
+    prefix = _prefix(tmp_path, spec.name)
+    _meta(prefix, "python", "osx-arm64")  # the native env whose noarch nrpys cannot load
+    removed, commands = _ensure_existing(spec, prefix, "osx-64")
+    assert removed and commands[0][:3] == ["mamba", "env", "create"]
+    _meta(prefix, "python", "osx-64")  # rebuilt: reused from now on
+    assert _ensure_existing(spec, prefix, "osx-64") == (False, [])
+
+
+def test_an_env_created_from_another_version_of_its_spec_is_rebuilt(tmp_path: Path) -> None:
+    spec = TOOL_ENVS["meme"]
+    prefix = _prefix(tmp_path, spec.name)
+    # No fingerprint (created before funsuite setup recorded one, or by hand): adopted.
+    assert _ensure_existing(spec, prefix, None) == (False, [])
+    assert setup_envs.fingerprint_file(prefix).read_text().split()[0] == setup_envs.spec_fingerprint(spec)
+    # Same spec: reused.
+    assert _ensure_existing(spec, prefix, None) == (False, [])
+    # The spec changed since (here: meme.yaml gained its icu=58 pin).
+    setup_envs.fingerprint_file(prefix).write_text("0" * 64 + "  workflow/envs/meme.yaml\n")
+    removed, commands = _ensure_existing(spec, prefix, None)
+    assert removed and commands[0][:3] == ["mamba", "env", "create"]
+
+
+def test_the_fingerprint_follows_what_the_spec_and_its_post_deploy_install(tmp_path: Path) -> None:
+    env_file = tmp_path / "tool.yaml"
+    script = tmp_path / "tool.post-deploy.sh"
+    spec = CondaEnvSpec("t", str(env_file), "t")
+    env_file.write_text("name: t\ndependencies:\n  - meme=4.12.0\n")
+    bare = setup_envs.spec_fingerprint(spec)
+    # Notes and layout do not count: env specs here carry long, often edited comments.
+    env_file.write_text("# verified on 2026-09-25\nname: t\ndependencies: [meme=4.12.0]  # pinned\n")
+    assert setup_envs.spec_fingerprint(spec) == bare
+    env_file.write_text("name: t\ndependencies:\n  - meme=4.12.0\n  - icu=58\n")
+    pinned = setup_envs.spec_fingerprint(spec)
+    script.write_text("#!/bin/sh\n# installs a module\necho 1\n")
+    with_script = setup_envs.spec_fingerprint(spec)
+    script.write_text("#!/bin/sh\n# installs a module, pinned\necho 1\n")
+    assert setup_envs.spec_fingerprint(spec) == with_script
+    script.write_text("#!/bin/sh\necho 2\n")
+    assert len({bare, pinned, with_script, setup_envs.spec_fingerprint(spec)}) == 4
+
+
+def test_prebuild_builds_the_rule_envs_of_rosetta_specs_for_osx_64(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CONDA_SUBDIR", raising=False)
+    subdirs: dict[str, str | None] = {}
+
+    def run(cmd, **kw):
+        snakefile = Path(cmd[cmd.index("--snakefile") + 1]).read_text(encoding="utf-8")
+        env_file = Path(re.search(r"'([^']+\.yaml)'", snakefile).group(1)).name
+        subdirs[env_file] = kw["env"].get("CONDA_SUBDIR")
+
+    for apple in (True, False):
+        with (
+            patch.dict("os.environ", {"CONDA_PREFIX": "/r", "PATH": "/r/bin"}),
+            patch("funsuite_bgc_np.setup_envs.shutil.which", return_value="/r/bin/snakemake"),
+            patch("funsuite_bgc_np.setup_envs.apple_silicon", return_value=apple),
+            patch("funsuite_bgc_np.setup_envs.rosetta_problem", return_value=None),
+            patch("funsuite_bgc_np.setup_envs.run_logged", side_effect=run),
+        ):
+            for env_file in ("antismash.yaml", "smips.yaml", "cassis.yaml"):
+                setup_envs.prebuild_snakemake_env(env_file)
+        expected = "osx-64" if apple else None
+        assert subdirs == {"antismash.yaml": expected, "smips.yaml": expected, "cassis.yaml": None}
