@@ -45,8 +45,6 @@ if GENOMES:
         TARGETS.extend(expand("results/{sample}/corefinder", sample=GENOMES))
     if "fbgm" in STEP1_TOOLS:
         TARGETS.extend(expand("results/{sample}/fbgm", sample=GENOMES))
-    if "toucan" in STEP1_TOOLS:
-        TARGETS.extend(expand("results/{sample}/toucan", sample=GENOMES))
     if "funbgcex" in STEP1_TOOLS:
         TARGETS.extend(expand("results/{sample}/funbgcex", sample=GENOMES))
     if "smips" in STEP1_TOOLS:

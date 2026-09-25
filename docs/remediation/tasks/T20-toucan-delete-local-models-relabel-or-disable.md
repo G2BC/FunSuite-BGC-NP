@@ -1,5 +1,7 @@
 # T20 · TOUCAN: delete local models; relabel or disable
 
+> **Reverted (2026-09-25).** The relabelled engine this card produced (`funsuite-pfamwin`) was later removed from the whole system on branch `remove-toucan`. The text below is kept as the record of the work.
+
 Phase 2 · effort M · depends on: T01,T02 · spec: C1.2
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.

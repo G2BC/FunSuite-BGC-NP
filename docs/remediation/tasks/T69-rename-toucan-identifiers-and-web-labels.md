@@ -1,5 +1,7 @@
 # T69 · Rename the `toucan` identifiers to `pfamwin`; relabel the remaining web page
 
+> **Dropped (2026-09-25).** The user removed the Pfam-window classifier (`toucan` / `funsuite-pfamwin`) from the whole system on branch `remove-toucan`, so none of the identifiers this card renames exists any more. Do not start this card. The text below is kept as the record of the plan.
+
 Phase 2 · effort S · depends on: T20 · spec: C1.2 (split from T20)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.

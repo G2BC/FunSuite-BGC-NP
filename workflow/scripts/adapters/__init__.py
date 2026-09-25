@@ -18,7 +18,6 @@ from .mibig_blast import MibigBlastAdapter
 from .npclassifier import NPClassifierAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
-from .toucan import ToucanAdapter
 
 __all__ = [
     "ToolAdapter",
@@ -37,6 +36,5 @@ __all__ = [
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "StarfishAdapter",
-    "ToucanAdapter",
 ]
 

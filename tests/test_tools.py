@@ -105,7 +105,6 @@ def test_step1_canonical_tool_order() -> None:
         "funsuite_bgc_np.icsbgc",
         "funsuite_bgc_np.mining",
         "funsuite_bgc_np.starfish",
-        "funsuite_bgc_np.toucan",
     ):
         importlib.import_module(mod)
 
@@ -117,7 +116,6 @@ def test_step1_canonical_tool_order() -> None:
     expected_order = [
         "antismash",
         "fbgm",
-        "toucan",
         "funbgcex",
         "smips",
         "cassis",
@@ -552,32 +550,6 @@ def test_check_tool_health_icsbgc(tmp_path: Path) -> None:
         assert health["errors"] == []
         assert health["binaries"] == {"perl": True, "meme": True, "fimo": True, "hmmpress": True}
         assert health["assets"]["perl_modules"] is True
-
-
-def test_check_tool_health_toucan(tmp_path: Path) -> None:
-    from funsuite_bgc_np.setup_tools import check_tool_health
-
-    # When missing assets
-    with (
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec", return_value=None
-        ),
-        patch("funsuite_bgc_np.setup_tools.check_toucan_assets", return_value=False),
-    ):
-        health = check_tool_health("toucan")
-        assert health["ready"] is False
-        assert len(health["errors"]) >= 1
-
-    # When all present
-    with (
-        patch(
-            "funsuite_bgc_np.setup_tools.importlib.util.find_spec",
-            return_value=MagicMock(),
-        ),
-        patch("funsuite_bgc_np.setup_tools.check_toucan_assets", return_value=True),
-    ):
-        health = check_tool_health("toucan")
-        assert health["ready"] is True
 
 
 def test_check_tool_health_cassis(tmp_path: Path) -> None:
@@ -1247,19 +1219,17 @@ def test_preflight_check_tools_verifies_enabled() -> None:
                     "fbgm",
                     "funbgcex",
                     "icsbgc",
-                    "toucan",
                     "cassis",
                     "smips",
                 ]
             },
             auto_download=False,
         )
-        assert mock_ensure.call_count == 7
+        assert mock_ensure.call_count == 6
         mock_ensure.assert_any_call("antismash", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("fbgm", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("funbgcex", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("icsbgc", reporter=None, auto_download=False)
-        mock_ensure.assert_any_call("toucan", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("cassis", reporter=None, auto_download=False)
         mock_ensure.assert_any_call("smips", reporter=None, auto_download=False)
 
@@ -1287,6 +1257,35 @@ def test_preflight_check_tools_verifies_enabled() -> None:
     mock_ensure.assert_not_called()
 
 
+def test_removed_pfam_window_classifier_is_refused_everywhere() -> None:
+    """The Pfam-window classifier (`toucan`) was removed: an old config naming it fails loudly."""
+    from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry
+    from funsuite_bgc_np.cli import main
+    from funsuite_bgc_np.mining import register_step1_tools
+    from funsuite_bgc_np.setup_tools import (
+        KNOWN_TOOLS,
+        preflight_check_tools,
+        setup_plan,
+    )
+
+    register_step1_tools()
+    assert "toucan" not in KNOWN_TOOLS
+    assert "toucan" not in STEP_TOOL_ORDER[1]
+    assert "toucan" not in {t.name for t in registry.list_tools(step=1)}
+    with pytest.raises(ValueError, match="toucan"):
+        setup_plan(["toucan"])
+    with (
+        patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as mock_ensure,
+        pytest.raises(RuntimeError, match="Unknown tool name.*toucan"),
+    ):
+        preflight_check_tools(tools={"step1": ["antismash", "toucan"]})
+    mock_ensure.assert_not_called()
+    for command in ("toucan", "bootstrap-toucan"):
+        with pytest.raises(SystemExit) as excinfo:
+            main([command, "--help"])
+        assert excinfo.value.code == 2
+
+
 def test_cli_setup_command(tmp_path: Path) -> None:
     from funsuite_bgc_np.cli import main
 
@@ -1306,7 +1305,6 @@ def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
         "funsuite_bgc_np.mining",
         "funsuite_bgc_np.corefinder",
         "funsuite_bgc_np.fbgm",
-        "funsuite_bgc_np.toucan",
         "funsuite_bgc_np.funbgcex",
         "funsuite_bgc_np.cassis",
         "funsuite_bgc_np.icsbgc",

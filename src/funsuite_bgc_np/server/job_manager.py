@@ -13,7 +13,6 @@ ALL_PIPELINE_TOOLS = [
     # Step 1
     {"id": "antismash", "name": "antiSMASH 8.0", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "toucan", "name": "Pfam-window classifier (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # cassis (upstream cassis.pl, T32; its clusters are read by consolidation since T33) needs
     # anchor genes the launcher cannot supply; smips is disabled until smips.pl is wrapped (T35).

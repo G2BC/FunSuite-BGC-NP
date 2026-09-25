@@ -60,7 +60,6 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
     1: [
         "antismash",
         "fbgm",
-        "toucan",
         "funbgcex",
         "smips",
         "cassis",
@@ -173,7 +172,7 @@ def resolve_tool_output_dir(
     Args:
         input_path: Path to input genome folder, sequence file, or previous tool artifact.
         output_dir: Target root or subfolder directory passed by caller.
-        tool_name: Canonical tool name (e.g. "antismash", "corefinder", "toucan").
+        tool_name: Canonical tool name (e.g. "antismash", "corefinder", "fbgm").
         sample_name: Optional explicit sample name (overrides filename stem inference).
 
     Returns:

@@ -46,8 +46,6 @@ class JobPipelineReporter(PipelineReporter):
             return "fbgm"
         if "corefinder" in n:
             return "corefinder"
-        if "toucan" in n or "pfamwin" in n:
-            return "toucan"
         if "funbgcex" in n:
             return "funbgcex"
         if "cassis" in n or "smips" in n:
@@ -403,7 +401,7 @@ def run_pipeline_worker(
 
         reporter.complete_initialization()
 
-        mining_candidates = {"antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
+        mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
@@ -455,7 +453,7 @@ def run_pipeline_worker(
             )
 
         # Mark Step 1 tools as completed or bypassed
-        for t in ["antismash", "fbgm", "toucan", "funbgcex", "cassis", "starfish", "icsbgc"]:
+        for t in ["antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc"]:
             if t in mining_tools_list:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
             else:

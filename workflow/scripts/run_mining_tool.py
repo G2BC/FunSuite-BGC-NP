@@ -55,7 +55,7 @@ def main_snakemake(snakemake_obj: object) -> None:
 def main_cli() -> None:
     """Execute tool adapter from standalone CLI."""
     parser = argparse.ArgumentParser(description="Run a FunSuite tool adapter.")
-    parser.add_argument("tool", help="Tool name (e.g. antismash, fbgm, toucan)")
+    parser.add_argument("tool", help="Tool name (e.g. antismash, fbgm, funbgcex)")
     parser.add_argument("input", type=Path, help="Input genome directory or file")
     parser.add_argument("output", type=Path, help="Output directory")
     parser.add_argument("--threads", type=int, default=1, help="CPU threads")

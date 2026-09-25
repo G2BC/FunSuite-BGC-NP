@@ -77,7 +77,8 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 20
+        assert len(job.tools) == 19
+        assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
         # NPClassifier (T38) and ClassyFire (T39) are real REST calls and get a card each.

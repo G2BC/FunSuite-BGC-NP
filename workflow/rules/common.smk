@@ -110,7 +110,6 @@ STEP1_MINING_TOOLS = [
     "fbgm",
     "funbgcex",
     "icsbgc",
-    "toucan",
     "cassis",
     "smips",
     "starfish",

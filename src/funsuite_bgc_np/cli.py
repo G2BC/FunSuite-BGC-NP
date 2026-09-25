@@ -92,7 +92,6 @@ from .step2_structure_predictor import (
 )
 from .step3_chemical_classifier import Step3ChemicalClassifier
 from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
-from .toucan import bootstrap_toucan, prepare_toucan, run_toucan
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
@@ -320,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--tools",
         default="antismash",
-        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'toucan', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
+        help="Comma-separated cluster mining tools to run in Step 1 ('antismash', 'fbgm', 'funbgcex', 'smips', 'cassis', 'icsbgc', 'starfish', or 'all'). Default: antismash. Note: CoreFinder is an optional post-consolidation token classifier (enable via --run-corefinder or by including 'corefinder' in --tools).",
     )
     mine_parser.add_argument(
         "--output-dir", default="results", help="Root directory for Step 1 outputs."
@@ -795,73 +794,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--assets-dir", help="Directory for ICS BGC managed assets."
     )
     bootstrap_ics_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
-
-    toucan_parser = subparsers.add_parser(
-        "toucan",
-        help="Step 1: Pfam-window BGC classifier (FunSuite heuristic 'funsuite-pfamwin', method funsuite-heuristic:pfamwin; models trained at setup).",
-    )
-    toucan_parser.add_argument(
-        "genome_folder",
-        help="Folder containing either a GenBank file (.gbff/.gbk), or FASTA (.fna) and GFF (.gff3) files.",
-    )
-    toucan_parser.add_argument(
-        "--output-dir", default="results", help="Results root; writes results/<sample>/toucan/."
-    )
-    toucan_parser.add_argument(
-        "--classifier",
-        default="randomforest",
-        choices=["randomforest", "mlp", "logit"],
-        help="Classifier model for prediction (default: randomforest).",
-    )
-    toucan_parser.add_argument(
-        "--threshold",
-        type=float,
-        default=0.50,
-        help="Confidence score threshold for BGC prediction.",
-    )
-    toucan_parser.add_argument(
-        "--window-length",
-        type=int,
-        default=7000,
-        help="Sliding window length in amino acids (default: 7000).",
-    )
-    toucan_parser.add_argument(
-        "--overlap",
-        type=float,
-        default=0.50,
-        help="Window overlap fraction from 0.0 to 1.0 (default: 0.50).",
-    )
-    toucan_parser.add_argument(
-        "--successive",
-        type=int,
-        default=1,
-        help="Successive positive window extension distance (default: 1).",
-    )
-    toucan_parser.add_argument(
-        "--min-genes",
-        type=int,
-        default=2,
-        help="Minimum genes required per cluster (default: 2).",
-    )
-    toucan_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
-
-    bootstrap_toucan_parser = subparsers.add_parser(
-        "bootstrap-toucan",
-        help="Installation step for the Pfam-window classifier: download the pinned pos50neg50 benchmark corpus, extract its Pfam profiles, train the classifiers and record their held-out metrics.",
-    )
-    bootstrap_toucan_parser.add_argument(
-        "--assets-dir", help="Directory for the managed assets (default: ~/.funsuite/toucan or FUNSUITE_TOUCAN_DIR)."
-    )
-    bootstrap_toucan_parser.add_argument(
-        "--force-retrain",
-        action="store_true",
-        help="Rebuild the models, the model card and the Pfam subset even if they are complete.",
-    )
-    bootstrap_toucan_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -1930,8 +1862,6 @@ def main(argv: list[str] | None = None) -> int:
             prepare_funbgcex(reporter=reporter, explicit_path=args.funbgcex_script)
         if "icsbgc" in tool_names:
             prepare_icsbgc(reporter=reporter, skip_cassis=icsbgc_skip_cassis)
-        if "toucan" in tool_names:
-            prepare_toucan(reporter=reporter)
         if "cassis" in tool_names:
             prepare_cassis(reporter=reporter)
         if "smips" in tool_names:
@@ -2111,34 +2041,6 @@ def main(argv: list[str] | None = None) -> int:
         reporter = PipelineReporter(args.log_dir)
         bootstrap_icsbgc(
             assets_dir=Path(args.assets_dir) if args.assets_dir else None,
-            reporter=reporter,
-        )
-        reporter.close()
-
-    elif args.command == "toucan":
-        reporter = PipelineReporter(args.log_dir)
-        ensure_tool_ready("toucan", reporter=reporter, auto_download=False)
-        prepare_toucan(reporter=reporter, classifier=args.classifier)
-        reporter.complete_initialization()
-        run_toucan(
-            args.genome_folder,
-            output_dir=Path(args.output_dir),
-            classifier=args.classifier,
-            threshold=args.threshold,
-            window_length=args.window_length,
-            overlap=args.overlap,
-            successive=args.successive,
-            min_genes=args.min_genes,
-            reporter=reporter,
-        )
-        reporter.complete_step(1)
-        reporter.close()
-
-    elif args.command == "bootstrap-toucan":
-        reporter = PipelineReporter(args.log_dir)
-        bootstrap_toucan(
-            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
-            force_retrain=args.force_retrain,
             reporter=reporter,
         )
         reporter.close()

@@ -11,13 +11,11 @@ from .funbgcex import FunBGCeXParser
 from .icsbgc import ICSBGCParser
 from .smips import SMIPSParser
 from .starfish import StarfishParser
-from .toucan import PfamWindowParser
 
 ALL_PARSERS: list[type[BaseParser]] = [
     AntiSMASHParser,
     CoreFinderParser,
     FBGMParser,
-    PfamWindowParser,
     FunBGCeXParser,
     SMIPSParser,
     CASSISParser,
@@ -79,7 +77,6 @@ __all__ = [
     "FBGMParser",
     "FunBGCeXParser",
     "ICSBGCParser",
-    "PfamWindowParser",
     "RawBGC",
     "RawStarship",
     "SMIPSParser",

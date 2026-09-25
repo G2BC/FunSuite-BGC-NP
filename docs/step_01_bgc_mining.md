@@ -13,10 +13,9 @@ Step 1 integrates two complementary pillars:
                           │
          ┌────────────────┴────────────────┐
          ▼                                 ▼
-   [Identification: 8 Mining Tools]  [Pre-Consolidation Homology & Clustering]
+   [Identification: 7 Mining Tools]  [Pre-Consolidation Homology & Clustering]
    • antiSMASH 8                     • MIBiG DIAMOND search (KnownClusterBlast scoring)
    • f-BGM (Deep Learning)           • BiG-SCAPE 2 (GCF Family Clustering)
-   • Pfam-window classifier (funsuite-pfamwin, FunSuite heuristic)
    • FunBGCeX (Curated DB)
    • SMIPS (Anchor Enzymes, upstream smips.pl on InterProScan output)
    • CASSIS (Promoter Motifs, upstream cassis.pl per anchor gene)
@@ -49,13 +48,12 @@ Step 1 integrates two complementary pillars:
 FunSuite strictly organizes Step 1 into **Identification (Candidate Detection)** and **Annotation & Consolidation**:
 
 ### 2.1 Initial BGC Mining Tools (Candidate Cluster Detection)
-These 8 tools identify candidate biosynthetic gene clusters directly from whole-genome assemblies:
+These 7 tools identify candidate biosynthetic gene clusters directly from whole-genome assemblies:
 
 | Tool | Detection Method | Typical Signatures |
 | --- | --- | --- |
 | **antiSMASH 8** | Profile HMMs, rule-based heuristics & ClusterBlast | PKS, NRPS, Terpene, RiPP, Hybrid clusters |
 | **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` feeds `--n_thread_hmmer` / `--n_thread_augustus`; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`) | Novel / atypical fungal BGCs beyond standard HMMs |
-| **Pfam-window classifier** (`toucan` key; evidence `funsuite-pfamwin`) | FunSuite heuristic (`method: funsuite-heuristic:pfamwin`): Random Forest / MLP / Logit on sliding-window Pfam counts, trained by `funsuite setup` on the pos50neg50 corpus with held-out metrics in `pfamwin_model_card.json`; no upstream tool | BGC-like Pfam domain co-occurrence windows (no product class) |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` on InterProScan 6 output: the wrapper writes the proteome, runs the InterProScan 6.0.2.2 Nextflow pipeline offline (`--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api`, member tools in containers; or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35, T80). The former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per user-supplied anchor from `results/<sample>/cassis/` with MEME Suite 4.12.0; borders come only from its output, which is not parsed yet (`docs/remediation/tasks/T33`); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
@@ -301,7 +299,7 @@ funsuite view results/GCA_014839625.1 --port 9000
 # anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight.
 # `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
 # --icsbgc-skip-cassis runs its anchor scan alone.
-funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan,funbgcex,icsbgc
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex,icsbgc
 
 # icsbgc alone: PF05141 anchor scan, then the upstream cassis.pl around every anchor (funsuite-icsbgc env,
 # FUNSUITE_MEME_DIR or --meme-bin-dir pointing at the funsuite-meme bin/); --skip-cassis for the scan alone.
@@ -339,7 +337,7 @@ funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,icsbgc --r
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,funbgcex,corefinder
 
 # Run specific mining tools
-funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,toucan
+funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex
 
 # Run antiSMASH on its own. This single-tool command runs the tool only: it does not
 # consolidate, and therefore does not run MIBiG BLAST or BiG-SCAPE either. Use

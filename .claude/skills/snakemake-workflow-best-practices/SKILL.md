@@ -33,7 +33,6 @@ FunSuite-BGC-NP/
 │   │   ├── funbgcex.yaml
 │   │   ├── icsbgc.yaml
 │   │   ├── starfish.yaml
-│   │   ├── toucan.yaml
 │   │   └── bgc_mac_map.yaml
 │   └── scripts/                       # Python rule scripts and design pattern wrappers
 │       ├── adapters/                  # Adapter Pattern: uniform CLI tool wrappers
@@ -47,8 +46,7 @@ FunSuite-BGC-NP/
 │       │   ├── icsbgc.py
 │       │   ├── mibig_blast.py
 │       │   ├── raichu.py
-│       │   ├── starfish.py
-│       │   └── toucan.py
+│       │   └── starfish.py
 │       ├── strategies/                # Strategy Pattern: swappable stage algorithms
 │       │   ├── base.py                # Abstract Strategy base classes
 │       │   ├── mining_strategies.py
@@ -79,7 +77,7 @@ FunSuite-BGC-NP/
 ## 2. Idiomatic Python Design Patterns
 
 ### A. Adapter Pattern (`workflow/scripts/adapters/`)
-All external command-line tools (antiSMASH, BiG-SCAPE, CASSIS, f-BGM, FunBgcEx, icsBGC, Starfish, TOUCAN, CoreFinder, MIBiG BLAST, RAIChU) must implement the `ToolAdapter` interface:
+All external command-line tools (antiSMASH, BiG-SCAPE, CASSIS, f-BGM, FunBgcEx, icsBGC, Starfish, CoreFinder, MIBiG BLAST, RAIChU) must implement the `ToolAdapter` interface:
 ```python
 class ToolAdapter(ABC):
     name: str

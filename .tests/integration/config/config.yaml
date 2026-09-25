@@ -24,7 +24,6 @@ tools:
   step1:
     - "antismash"
     - "fbgm"
-    - "toucan"
     - "funbgcex"
     - "icsbgc"
     # "cassis" (needs anchor gene IDs) and "smips" (needs InterProScan, linux-64 only) are
@@ -52,12 +51,6 @@ antismash:
 fbgm:
   pred_score_top_ratio: 0.01
   n_submodel: 1
-  threads: 1
-  mem_mb: 2000
-  time_min: 10
-
-toucan:
-  classifier: "randomforest"
   threads: 1
   mem_mb: 2000
   time_min: 10

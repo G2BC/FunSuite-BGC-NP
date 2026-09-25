@@ -55,7 +55,6 @@ tools:
   step1:
     - "antismash"
     - "fbgm"
-    - "toucan"
     - "funbgcex"
     - "icsbgc"
     # "cassis" (the upstream cassis.pl, wrapped in T32; consolidation reads the clusters it
@@ -95,20 +94,6 @@ fbgm:
   pred_score_top_ratio: 0.01
   n_submodel: 16
   fbgm_script: ""
-  threads: 4
-  mem_mb: 8000
-  time_min: 120
-
-# Pfam-window classifier (FunSuite heuristic `funsuite-pfamwin`; legacy key `toucan`, see
-# docs/remediation/tasks/T69). `funsuite setup` trains the models and records their held-out
-# metrics in ~/.funsuite/toucan/pfamwin_model_card.json.
-toucan:
-  classifier: "randomforest"  # randomforest | mlp | logit
-  threshold: 0.50
-  window_length: 7000
-  overlap: 0.50
-  successive: 1
-  min_genes: 2
   threads: 4
   mem_mb: 8000
   time_min: 120

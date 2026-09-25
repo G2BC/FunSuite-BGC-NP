@@ -18,7 +18,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Decisions (answer before Phase 2/3 tasks that cite them)
 
-1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required. **Applied in T20** (relabel; the `toucan` identifiers are renamed in T69; T49 stays optional).
+1. **TOUCAN (T20/T49):** recommendation: relabel as `funsuite-pfamwin` and skip T49 unless TOUCAN is scientifically required. **Applied in T20** (relabel). **Superseded by the user on 2026-09-25**: the Pfam-window classifier was removed from the whole system (branch `remove-toucan`: package module, parser, CLI subcommands, setup step, Snakemake rule/env/adapter, config keys, web cards, tests and docs). TOUCAN is neither wrapped nor approximated; T49 and T69 are dropped.
 2. **Linux-only tools on macOS (T06, T30, T34, T35):** recommendation: containers; wrappers stay "unverified" until run on Linux/HPC. **Applied in T06** (`use_container` toggle, `container:` on the starfish/cassis/smips/icsbgc rules, `workflow/containers/*.def`; the images themselves are unbuilt and unverified on this host).
 3. **comBGC (T14):** recommendation: relabel; do not vendor comBGC.
 4. **Step 3/4 (T10/T11 now; T38–T40 later):** recommendation: ship nulls immediately, wire the real services afterwards.
@@ -32,7 +32,7 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Recommended order
 
-T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T67 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T79 → T31 → T77 → T78 → T83 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T75 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53 → T49 (if approved). Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
+T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → T11 → T67 → T12 → T13 → T14 → T17 → T18 → T19 → T20 → T21 → T22 → T23 → T06 → T45 → T44 → T42 → T43 → T38 → T39 → T40 → T30 → T79 → T31 → T77 → T78 → T83 → T32 → T33 → T34 → T35 → T36 → T37 → T41 → T46 → T47 → T48 → T75 → T60 → T61 → T62 → T63 → T64 → T65 → T50 → T51 → T52 → T53. Phase-2 cards after T01/T02 are independent of each other and can run in any order or in parallel branches.
 
 ## Tasks
 
@@ -79,7 +79,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T46 | f-BGM hardening | 3 | S | T04 | C3.7 | done (t46-fbgm-hardening) | [T46-f-bgm-hardening.md](tasks/T46-f-bgm-hardening.md) |
 | T47 | FunBGCeX hardening | 3 | S | T04 | C3.7 | done (t47-funbgcex-hardening) | [T47-funbgcex-hardening.md](tasks/T47-funbgcex-hardening.md) |
 | T48 | BiG-SCAPE hardening | 3 | M | T04 | C3.7 | done (t48-bigscape-hardening) | [T48-big-scape-hardening.md](tasks/T48-big-scape-hardening.md) |
-| T49 | TOUCAN real wrapper (only if decision 1 = wrap) | 3 | XL | T06,T20 | C1.2 | todo | [T49-toucan-real-wrapper.md](tasks/T49-toucan-real-wrapper.md) |
+| T49 | TOUCAN real wrapper (only if decision 1 = wrap) | 3 | XL | T06,T20 | C1.2 | dropped (decision 1 superseded: the Pfam-window classifier was removed, remove-toucan) | [T49-toucan-real-wrapper.md](tasks/T49-toucan-real-wrapper.md) |
 | T50 | BiG-SLiCE integration | 3 | M | T02,T04 | C2.1 | todo | [T50-big-slice-integration.md](tasks/T50-big-slice-integration.md) |
 | T51 | CHAMOIS integration | 3 | M | T02,T04 | C2.2 | todo | [T51-chamois-integration.md](tasks/T51-chamois-integration.md) |
 | T52 | RDKit as a declared dependency | 3 | S | — | C2.4 | todo | [T52-rdkit-as-a-declared-dependency.md](tasks/T52-rdkit-as-a-declared-dependency.md) |
@@ -93,7 +93,7 @@ T00 → T01 → T02 → T03 → T04 → T05 → T07 → T15 → T16 → T10 → 
 | T66 | `bigscape.py`: derive staged CDS translations correctly; keep exon structure | 2 | S | T15 | C1.10(2) | todo | [T66-bigscape-staging-derive-translations-correctly.md](tasks/T66-bigscape-staging-derive-translations-correctly.md) |
 | T67 | Web: Step 4 consumers render empty states for not_computed values (split from T11) | 2 | S | T11 | C1.9 | done (t67-web-step4-empty-states; rendered by hand in headless Chrome, light and dark, from the real GCA_014839625.1 run: the T82 Snakemake output (ADMET-AI skipped, 13 PIKAChU masses) and a fresh `funsuite bioactivity` run with ADMET-AI 2.0.1 (13 profiles): `#/step2`, `#/step4`, `#/bgcs` and a BGC's Bioactivity tab; since T40 QED/Lipinski can hold ADMET-AI values, so they are handled per field and only the five scores are always empty; the funnel's drug-like stage, the rule-of-five rows that showed a pass for a null input and the chemical-space `bgc_map_match_score` fallback went too; both runs needed their Step 3/4 files copied to the web runner's names, split to T84) | [T67-web-step-4-empty-states-for-not-computed-values.md](tasks/T67-web-step-4-empty-states-for-not-computed-values.md) |
 | T68 | Name the Stachelhaus-NN matcher's own identifiers; relabel the remaining web pages (split from T13; narrowed by T37, which took the `maspr` id for the upstream wrapper) | 2 | S | T13,T37 | C1.6 | todo | [T68-rename-maspr-identifiers-and-web-labels.md](tasks/T68-rename-maspr-identifiers-and-web-labels.md) |
-| T69 | Rename the `toucan` identifiers to `pfamwin`; relabel the About page (split from T20) | 2 | S | T20 | C1.2 | todo | [T69-rename-toucan-identifiers-and-web-labels.md](tasks/T69-rename-toucan-identifiers-and-web-labels.md) |
+| T69 | Rename the `toucan` identifiers to `pfamwin`; relabel the About page (split from T20) | 2 | S | T20 | C1.2 | dropped (nothing left to rename: the Pfam-window classifier was removed, remove-toucan) | [T69-rename-toucan-identifiers-and-web-labels.md](tasks/T69-rename-toucan-identifiers-and-web-labels.md) |
 | T70 | Web launcher: SMIPS and CASSIS selectable with their inputs (split from T35; InterProScan comes from the server's T80 install or an uploaded TSV, never a request-supplied path) | 4 | S | T34,T35,T33 | C1.4/C1.3 | todo | [T70-web-launcher-smips-cassis-options.md](tasks/T70-web-launcher-smips-cassis-options.md) |
 | T71 | Web launcher: icsbgc boundary-calling options (MEME location, anchors-only toggle; split from T36) | 4 | S | T36,T70 | C1.5 | todo | [T71-web-launcher-icsbgc-cassis-options.md](tasks/T71-web-launcher-icsbgc-cassis-options.md) |
 | T72 | Stachelhaus-NN reference table is `head -892` of the published 2293-row table (split from T37) | 2 | S | T37 | C1.6 | todo | [T72-stachelhaus-reference-table-is-truncated.md](tasks/T72-stachelhaus-reference-table-is-truncated.md) |
