@@ -37,8 +37,6 @@ interface BgcContextType {
   setClassFilter: (c: string) => void;
   tierFilter: string;
   setTierFilter: (t: string) => void;
-  starshipFilter: 'All' | 'Linked' | 'NotLinked';
-  setStarshipFilter: (f: 'All' | 'Linked' | 'NotLinked') => void;
   minSimilarity: number;
   setMinSimilarity: (val: number) => void;
   resetFilters: () => void;
@@ -86,7 +84,6 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [scaffoldFilter, setScaffoldFilter] = useState('All');
   const [classFilter, setClassFilter] = useState('All');
   const [tierFilter, setTierFilter] = useState('All');
-  const [starshipFilter, setStarshipFilter] = useState<'All' | 'Linked' | 'NotLinked'>('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
   // Initial load: Fetch available genuine samples from the backend.
@@ -298,7 +295,6 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setScaffoldFilter('All');
     setClassFilter('All');
     setTierFilter('All');
-    setStarshipFilter('All');
     setMinSimilarity(0);
   };
 
@@ -338,14 +334,6 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return false;
       }
 
-      // Starship filter
-      if (starshipFilter === 'Linked' && !b.mobilome.is_starship_linked) {
-        return false;
-      }
-      if (starshipFilter === 'NotLinked' && b.mobilome.is_starship_linked) {
-        return false;
-      }
-
       // MIBiG hit score filter (FunSuite synteny score, or upstream similarity)
       if (minSimilarity > 0) {
         const sim = mibigHitScore(b.mibig_top_hit) ?? 0;
@@ -354,7 +342,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       return true;
     });
-  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, starshipFilter, minSimilarity]);
+  }, [report, searchQuery, scaffoldFilter, classFilter, tierFilter, minSimilarity]);
 
   return (
     <BgcDataContext.Provider
@@ -382,8 +370,6 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setClassFilter,
         tierFilter,
         setTierFilter,
-        starshipFilter,
-        setStarshipFilter,
         minSimilarity,
         setMinSimilarity,
         resetFilters,

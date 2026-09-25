@@ -293,6 +293,52 @@ describe('Frontend Guidelines & WCAG 2.2 AA Compliance Suite', () => {
     assert.ok(footerContent.includes('<footer'), 'Footer must contain a <footer> landmark');
   });
 
+  it('should call every React hook before any early return in a component (Rules of Hooks)', () => {
+    // A component that returns early (no dataset yet) above a hook calls fewer hooks on a cold load
+    // than once the data arrives, and React throws error #310: reloads of #/bgcs/<id> and
+    // #/gcf-network went blank this way (T83). Scans top-level component bodies (2-space indent).
+    const violations = [];
+
+    for (const file of tsxFiles) {
+      const lines = fs.readFileSync(file, 'utf-8').split('\n');
+      let inComponent = false;
+      let earlyReturn = -1;
+
+      lines.forEach((line, i) => {
+        if (/^(export )?(const|function) [A-Z]\w*/.test(line)) {
+          inComponent = true;
+          earlyReturn = -1;
+        } else if (/^\};?\s*$/.test(line)) {
+          inComponent = false;
+        }
+        if (!inComponent) return;
+
+        if (earlyReturn < 0 && /^  if \(/.test(line)) {
+          let returns = /\breturn\b/.test(line);
+          for (let j = i + 1; !returns && j < lines.length && !/^  \}/.test(lines[j]); j++) {
+            returns = /^    return\b/.test(lines[j]);
+          }
+          if (returns) earlyReturn = i;
+        }
+
+        if (earlyReturn >= 0 && /^  (const .*= )?use[A-Z]\w*\s*[<(]/.test(line)) {
+          violations.push({
+            file: path.relative(webDir, file),
+            line: i + 1,
+            earlyReturnLine: earlyReturn + 1,
+            code: line.trim().slice(0, 100),
+          });
+        }
+      });
+    }
+
+    assert.strictEqual(
+      violations.length,
+      0,
+      `Found ${violations.length} hooks called after an early return:\n` + JSON.stringify(violations, null, 2)
+    );
+  });
+
   it('should ensure no mock data files or mock fallbacks are present in the frontend', () => {
     const mockDataFile = path.resolve(webSrcDir, 'data/mockBgcData.ts');
     assert.strictEqual(

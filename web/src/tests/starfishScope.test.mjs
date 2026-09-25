@@ -1,6 +1,6 @@
-// T78: the web shows what a single-genome starfish run produces (candidate captains, their
-// families, the nearest-captain distance heuristic) and nothing element-shaped. Static source
-// scans, like the other suites: nothing is rendered here.
+// T78, T83: the web shows what a single-genome starfish run produces (candidate captains, their
+// families, the nearest-captain distance heuristic) and nothing element-shaped or Starship-linked.
+// Static source scans, like the other suites: nothing is rendered here.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -55,7 +55,8 @@ describe('starfish single-genome scope in the web (T78)', () => {
   });
 
   it('never reads element-shaped or TypeScript-only mobilome fields outside the type declarations', () => {
-    const forbidden = /\b(tir_boundaries|dr_sequence|element_id|tsd_sequence|hgt_confidence|cargo_genes)\b/;
+    const forbidden =
+      /\b(tir_boundaries|dr_sequence|element_id|tsd_sequence|hgt_confidence|cargo_genes|is_starship_linked|captain_gene|distance_to_bgc)\b/;
     const hits = [];
     for (const file of consumers) {
       fs.readFileSync(file, 'utf-8')
@@ -131,5 +132,63 @@ describe('starfish single-genome scope in the web (T78)', () => {
     for (const page of ['pages/AboutPipelinePage.tsx', 'pages/HelpPage.tsx']) {
       assert.doesNotMatch(read(page), /starfish[^.]*not (yet )?wrapped|until its upstream wrapper lands/i, page);
     }
+  });
+});
+
+describe('retired Starship-linked consumers (T83)', () => {
+  const KPI = 'components/dashboard/KpiBanner.tsx';
+  const TABLES = ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx'];
+  const NETWORK = 'components/network/GcfNetworkGraph.tsx';
+
+  it('names no Starship link, Starship-associated count, Starship cargo, mobilization or HGT in any view', () => {
+    const claim = /Starship-linked|Starship-Associated|Starship Cargo|mobili[sz]ed|\bHGT\b/i;
+    const hits = [];
+    for (const file of consumers) {
+      for (const line of withoutComments(fs.readFileSync(file, 'utf-8')).split('\n')) {
+        const m = line.match(claim);
+        if (m) hits.push(`${rel(file)}: "${m[0]}" in ${line.trim().slice(0, 100)}`);
+      }
+    }
+    assert.deepStrictEqual(hits, []);
+  });
+
+  it('counts candidate captains in the KPI banner, never a share of BGCs', () => {
+    const code = read(KPI);
+    const start = code.indexOf('label: CAPTAIN_LABEL');
+    assert.ok(start >= 0, 'the KPI tile must be labelled with CAPTAIN_LABEL');
+    const tile = code.slice(start, code.indexOf('},', start));
+    assert.match(tile, /captains\.length/, 'the tile must count report.starfish_captains');
+    assert.match(tile, /STARFISH_RUN_STATE_TEXT\[/, 'the tile must say why there is no count');
+    assert.doesNotMatch(tile, /%/, 'the tile must not show a percentage of BGCs');
+    assert.ok(code.includes('report.starfish_captains') && code.includes('starfishRunState('));
+  });
+
+  it('replaces the Starship badge with the nearest-captain cell in both tables', () => {
+    assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/StarshipBadge.tsx')), 'StarshipBadge.tsx must be gone');
+    for (const table of TABLES) {
+      const code = read(table);
+      assert.match(code, /<th scope="col"[^>]*>Nearest candidate captain<\/th>/, table);
+      assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
+      assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
+    }
+    assert.ok(read('components/common/NearestCaptainCell.tsx').includes(HEURISTIC_BADGE));
+  });
+
+  it('drops the Starship filter from the explorer', () => {
+    const hits = consumers
+      .filter((f) => /starshipFilter|setStarshipFilter|Non-Starship|Linked Only/.test(fs.readFileSync(f, 'utf-8')))
+      .map(rel);
+    assert.deepStrictEqual(hits, []);
+  });
+
+  it('draws no Starship overlay in the GCF network and shows the element empty state instead', () => {
+    const code = withoutComments(read(NETWORK));
+    assert.doesNotMatch(code, /starshipOverlay|viewMode|'starship'|transposon/i);
+    assert.match(code, /<ElementNotComputed what="Starship elements in GCFs"/);
+  });
+
+  it('drops the Starship tab highlight in the visualizer and the Starship counter in the organism panel', () => {
+    assert.doesNotMatch(read('pages/VisualizerPage.tsx'), /isStarshipLinked/);
+    assert.doesNotMatch(read('components/common/OrganismPanel.tsx'), /starship/i);
   });
 });

@@ -96,9 +96,8 @@ export interface CaptainProximity {
 /**
  * `is_starship_linked`, `element_id`, `captain_gene`, `distance_to_bgc` and `tir_boundaries`
  * describe a Starship element call, which needs at least two genomes. FunSuite runs starfish on
- * one genome, so they are always `false` / `null` / `-1`, and no view reads `element_id` or
- * `tir_boundaries` (T78). `nearest_captain` is the only field filled from starfish (data
- * dictionary §4).
+ * one genome, so they are always `false` / `null` / `-1`, and no view reads them (T78, T83).
+ * `nearest_captain` is the only field filled from starfish (data dictionary §4).
  */
 export interface MobilomeContext {
   is_starship_linked: boolean;
@@ -407,7 +406,6 @@ export interface GcfNode {
   cluster_class: string;
   tier: string;
   scaffold: string;
-  is_starship_linked: boolean;
   gcf_id: string;
   similarity_to_mibig: number;
   length_kb: number;

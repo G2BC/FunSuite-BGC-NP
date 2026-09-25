@@ -2,7 +2,7 @@ import React from 'react';
 import { Award, ArrowUpRight } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
-import { StarshipBadge } from '../common/StarshipBadge';
+import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
 import { useBgcData } from '../../context/BgcDataContext';
@@ -16,11 +16,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
   const { report } = useBgcData();
   const allBgcs = bgcs || report.bgcs || [];
 
-  // Sort prioritized: Starship linked first, then consensus tier, then length
+  // Sort prioritized: consensus tier, then length
   const topHits = [...allBgcs]
     .sort((a, b) => {
-      if (a.mobilome?.is_starship_linked && !b.mobilome?.is_starship_linked) return -1;
-      if (!a.mobilome?.is_starship_linked && b.mobilome?.is_starship_linked) return 1;
       const tierRank: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
       const aRank = tierRank[a.consensus_tier || 'Low'] || 0;
       const bRank = tierRank[b.consensus_tier || 'Low'] || 0;
@@ -51,7 +49,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Class</th>
               <th scope="col" className="pb-3">Coordinates &amp; Length</th>
               <th scope="col" className="pb-3">Consensus Tier</th>
-              <th scope="col" className="pb-3">Starship Mobilome</th>
+              <th scope="col" className="pb-3">Nearest candidate captain</th>
               <th scope="col" className="pb-3">Top MIBiG Hit</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
             </tr>
@@ -95,7 +93,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />
                   </td>
                   <td className="py-3 whitespace-nowrap">
-                    <StarshipBadge mobilome={bgc.mobilome} size="sm" />
+                    <NearestCaptainCell bgc={bgc} />
                   </td>
                   <td className="py-3 whitespace-nowrap text-xs">
                     {bgc.mibig_top_hit ? (

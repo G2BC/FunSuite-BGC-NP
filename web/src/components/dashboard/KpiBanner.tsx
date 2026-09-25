@@ -1,8 +1,14 @@
 import React from 'react';
-import { Layers, CheckCircle2, Sparkles, Compass } from 'lucide-react';
+import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
 import { mibigHitScore } from '../../utils/mibigScore';
+import {
+  CAPTAIN_LABEL,
+  NO_FAMILY_HIT,
+  STARFISH_RUN_STATE_TEXT,
+  starfishRunState,
+} from '../inspector/MobilomeDeepDive';
 
 export const KpiBanner: React.FC = () => {
   const { report } = useBgcData();
@@ -24,9 +30,16 @@ export const KpiBanner: React.FC = () => {
   }).length;
   const agreementIndex = totalBgcs > 0 ? ((highAgreementCount / totalBgcs) * 100).toFixed(1) : '0.0';
 
-  // Starship-associated BGCs
-  const starshipCount = bgcs.filter((b) => b.mobilome && b.mobilome.is_starship_linked).length;
-  const starshipPct = totalBgcs > 0 ? ((starshipCount / totalBgcs) * 100).toFixed(1) : '0.0';
+  // starfish candidate captains in the genome (T83). A single-genome run delimits no element, so
+  // the tile counts captains, not BGCs.
+  const captainRunState = starfishRunState(report);
+  const captains = report.starfish_captains ?? [];
+  const captainFamilyCount = new Set(captains.map((c) => c.captain_family).filter(Boolean)).size;
+  const captainsWithoutFamily = captains.filter((c) => !c.captain_family).length;
+  const captainSummary = [
+    `${captainFamilyCount} captain famil${captainFamilyCount === 1 ? 'y' : 'ies'}`,
+    ...(captainsWithoutFamily > 0 ? [`${captainsWithoutFamily} with ${NO_FAMILY_HIT}`] : []),
+  ].join(' · ');
 
   // Novelty rate: MIBiG hit score <= 15% or no MIBiG match
   const novelCount = bgcs.filter(
@@ -57,14 +70,18 @@ export const KpiBanner: React.FC = () => {
       text: 'text-emerald-700 dark:text-emerald-400',
     },
     {
-      label: 'Starship-Associated',
-      value: starshipCount.toLocaleString(),
-      subvalue: `${starshipPct}% mobilized / HGT cargo`,
-      icon: Sparkles,
-      color: 'from-amber-500/20 via-purple-500/20 to-amber-500/20',
-      border: 'border-amber-500/40',
+      label: CAPTAIN_LABEL,
+      value:
+        captainRunState === 'captains'
+          ? captains.length.toLocaleString()
+          : captainRunState === 'no_captains'
+          ? '0'
+          : '—',
+      subvalue: captainRunState === 'captains' ? captainSummary : STARFISH_RUN_STATE_TEXT[captainRunState],
+      icon: Dna,
+      color: 'from-amber-500/20 to-orange-500/20',
+      border: 'border-amber-500/30',
       text: 'text-amber-700 dark:text-amber-300',
-      highlight: true,
     },
     {
       label: 'GCF Clusters & Novelty',
@@ -89,9 +106,7 @@ export const KpiBanner: React.FC = () => {
           return (
             <div
               key={i}
-              className={`relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${
-                card.border
-              } ${card.highlight ? 'shadow-[0_0_20px_rgba(245,158,11,0.15)] ring-1 ring-amber-500/20' : ''}`}
+              className={`relative overflow-hidden rounded-2xl border bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs transition-all hover:shadow-md dark:hover:bg-dark-850 ${card.border}`}
             >
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
