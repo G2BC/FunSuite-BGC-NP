@@ -1405,6 +1405,82 @@ def test_bootstrap_tool_smips_clones_smips_pl_then_installs_interproscan() -> No
         assert order == ["clone"]  # CASSIS never downloads InterProScan
 
 
+def test_bootstrap_tool_icsbgc_also_clones_cassis() -> None:
+    """T36: icsbgc's health requires the cassis.pl clone, and setup_all_tools reaches icsbgc
+    before cassis, so a fresh install must clone it at the icsbgc step."""
+    from funsuite_bgc_np.setup_tools import bootstrap_tool
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.bootstrap_icsbgc") as ics,
+        patch("funsuite_bgc_np.setup_tools.bootstrap_cassis") as clone,
+    ):
+        assert bootstrap_tool("icsbgc") is True
+    ics.assert_called_once()
+    clone.assert_called_once()
+
+
+def _cassis_stack_health(name: str, **missing: bool) -> dict:
+    """``check_tool_health`` of a cassis.pl tool with every key present except those passed."""
+    binaries = {"perl": True, "meme": True, "fimo": True}
+    assets = {"models_and_databases": True, "perl_modules": True}
+    for key, present in missing.items():
+        (binaries if key in binaries else assets)[key] = present
+    ready = all(binaries.values()) and all(assets.values())
+    errors = [] if ready else [f"{key} missing" for key, present in missing.items() if not present]
+    return _health(name, ready=ready, binaries=binaries, assets=assets, errors=errors)
+
+
+def test_setup_all_tools_defers_the_cassis_pl_runtime_of_icsbgc_and_cassis(capsys) -> None:
+    """The reported bug: in the root env the cassis.pl modules (icsbgc.yaml / cassis.yaml) and
+    MEME 4.12.0 (the funsuite-meme helper env) are absent by design; setup defers them to
+    those envs instead of aborting, and never probes a container engine for them."""
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    gaps = {"perl_modules": False, "meme": False, "fimo": False}
+
+    def health(name: str) -> dict:
+        if name in ("icsbgc", "cassis"):
+            return _cassis_stack_health(name, **gaps)
+        return _health(name)
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
+        patch("funsuite_bgc_np.setup_tools.bootstrap_tool"),
+        patch("funsuite_bgc_np.setup_tools.detect_container_engine") as engine,
+    ):
+        setup_all_tools(check_only=False)
+
+    engine.assert_not_called()
+    out = capsys.readouterr().out
+    for tool in ("icsbgc", "cassis"):
+        block = out.split(f"[Tool: {tool}]")[1].split("[Tool:")[0]
+        assert f"workflow/envs/{tool}.yaml" in block and "cassis.pl modules" in block
+        assert "workflow/envs/meme.yaml" in block and "FUNSUITE_MEME_DIR" in block
+        assert f"conda run -n funsuite-{tool} funsuite setup --check-only" in block
+    assert "except: icsbgc, cassis" in out
+
+
+def test_setup_all_tools_still_aborts_when_the_cassis_clone_or_icsbgc_assets_are_missing() -> None:
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    for tool, key in (
+        ("icsbgc", "models_and_databases"),
+        ("icsbgc", "databases"),
+        ("cassis", "models_and_databases"),
+    ):
+        broken = _cassis_stack_health(tool, **{key: False, "perl_modules": False})
+
+        def health(name: str, tool: str = tool, broken: dict = broken) -> dict:
+            return broken if name == tool else _health(name)
+
+        with (
+            patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
+            patch("funsuite_bgc_np.setup_tools.bootstrap_tool"),
+            pytest.raises(RuntimeError, match=tool),
+        ):
+            setup_all_tools(check_only=False)
+
+
 def test_missing_package_errors_name_the_environment_that_provides_them() -> None:
     from funsuite_bgc_np.setup_tools import check_tool_health
 

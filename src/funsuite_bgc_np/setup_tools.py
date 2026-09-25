@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .cassis import (
+    MEME_BINARIES,
     MEME_SUPPORTED_VERSION,
     SMIPS_PERL_MAX_VERSION,
     SMIPS_PERL_MODULES,
@@ -132,18 +133,44 @@ HELPER_ENV_BINARIES: dict[str, frozenset[str]] = {
     "starfish": frozenset(REQUIRED_STARFISH_BINARIES),
 }
 
-#: Rule environments (T34) that carry the funsuite package plus a non-Python runtime: the
-#: ``check_tool_health`` keys that environment provides (``smips``: perl < 5.24 with the
-#: ``smips.pl`` modules, and the Nextflow + Java 17 that run InterProScan 6). ``funsuite setup``
-#: defers those keys to ``conda run -n <env> funsuite setup --check-only``, exactly as for
-#: ``DEDICATED_ENV_TOOLS``; any other missing key still aborts.
-RULE_ENV_TOOLS: dict[str, tuple[str, str, frozenset[str]]] = {
+#: Rule environments (T34, T36) that carry the funsuite package plus a non-Python runtime: that
+#: runtime in words and the ``check_tool_health`` keys that environment provides (``smips``:
+#: perl < 5.24 with the ``smips.pl`` modules, and the Nextflow + Java 17 that run InterProScan 6;
+#: ``cassis`` and ``icsbgc``: perl with the ``cassis.pl`` modules, four of them from CPAN in the
+#: env's post-deploy script). ``funsuite setup`` defers those keys to
+#: ``conda run -n <env> funsuite setup --check-only``, exactly as for ``DEDICATED_ENV_TOOLS``;
+#: any other missing key still aborts.
+RULE_ENV_TOOLS: dict[str, tuple[str, str, str, frozenset[str]]] = {
+    "cassis": (
+        "workflow/envs/cassis.yaml",
+        "funsuite-cassis",
+        "perl and the cassis.pl modules",
+        frozenset({"perl", "perl_modules"}),
+    ),
+    "icsbgc": (
+        "workflow/envs/icsbgc.yaml",
+        "funsuite-icsbgc",
+        "perl and the cassis.pl modules",
+        frozenset({"perl", "perl_modules"}),
+    ),
     "smips": (
         "workflow/envs/smips.yaml",
         "funsuite-smips",
+        "perl and Nextflow",
         frozenset({"perl", "perl_modules", "smips_pl_compiles", "nextflow"}),
     ),
 }
+
+#: The MEME Suite 4.12.0 that ``cassis.pl`` calls (T32): a helper environment without the
+#: funsuite package that no rule environment contains, reached through ``FUNSUITE_MEME_DIR``.
+#: ``funsuite setup`` defers the ``meme`` / ``fimo`` keys of the tools that run ``cassis.pl``.
+MEME_HELPER_ENV: tuple[str, str, str] = (
+    "workflow/envs/meme.yaml",
+    "funsuite-meme",
+    "FUNSUITE_MEME_DIR",
+)
+MEME_HELPER_ENV_TOOLS = frozenset({"cassis", "icsbgc"})
+MEME_HEALTH_KEYS = frozenset(MEME_BINARIES)
 
 #: ``smips`` keys only an InterProScan install provides. InterProScan 6 runs its member tools in
 #: containers: on a host without a usable container engine ``funsuite setup`` installs nothing
@@ -823,7 +850,10 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         bootstrap_funbgcex(reporter=reporter)
         return True
     elif name == "icsbgc":
+        # cassis.pl delimits every anchor (T36): its clone is an icsbgc asset too, and
+        # `cassis` comes after `icsbgc` in setup_all_tools.
         bootstrap_icsbgc(reporter=reporter)
+        bootstrap_cassis(reporter=reporter)
         return True
     elif name == "toucan":
         bootstrap_toucan(reporter=reporter)
@@ -998,12 +1028,15 @@ def _only_helper_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
 
 
 def _only_rule_env_parts_missing(tool: str, health: dict[str, Any]) -> bool:
-    """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides or,
-    on a host without a container engine for InterProScan, one only InterProScan provides."""
-    allowed = set(RULE_ENV_TOOLS[tool][2])
-    if detect_container_engine() is None:
-        allowed |= INTERPROSCAN_HEALTH_KEYS
+    """True when every missing key of a ``RULE_ENV_TOOLS`` tool is one its rule env provides,
+    one the MEME helper env provides (``MEME_HELPER_ENV_TOOLS``) or, on a host without a
+    container engine for InterProScan, one only InterProScan provides."""
+    allowed = set(RULE_ENV_TOOLS[tool][3])
+    if tool in MEME_HELPER_ENV_TOOLS:
+        allowed |= MEME_HEALTH_KEYS
     missing = _missing_health_keys(health)
+    if missing & INTERPROSCAN_HEALTH_KEYS and detect_container_engine() is None:
+        allowed |= INTERPROSCAN_HEALTH_KEYS
     return bool(missing) and missing <= allowed
 
 
@@ -1027,9 +1060,9 @@ def _print_health(tool: str, health: dict[str, Any]) -> None:
             f"point {env_var} at it)"
         )
     elif tool in RULE_ENV_TOOLS:
-        env_file, env_name, _ = RULE_ENV_TOOLS[tool]
+        env_file, env_name, runtime, _ = RULE_ENV_TOOLS[tool]
         print(
-            f"    (its perl and Nextflow come from {env_file}; run this check inside conda env "
+            f"    (its {runtime} come from {env_file}; run this check inside conda env "
             f"'{env_name}')"
         )
 
@@ -1109,7 +1142,7 @@ def setup_all_tools(
                     "and rerun 'funsuite setup --check-only'."
                 )
             elif tool in RULE_ENV_TOOLS and _only_rule_env_parts_missing(tool, health):
-                env_file, env_name, env_keys = RULE_ENV_TOOLS[tool]
+                env_file, env_name, runtime, env_keys = RULE_ENV_TOOLS[tool]
                 missing = _missing_health_keys(health)
                 deferred.append(tool)
                 if missing & INTERPROSCAN_HEALTH_KEYS:
@@ -1119,8 +1152,15 @@ def setup_all_tools(
                     )
                 if missing & env_keys:
                     print(
-                        f"  ○ {tool}: its perl and Nextflow are not part of this environment; they "
+                        f"  ○ {tool}: its {runtime} are not part of this environment; they "
                         f"are installed when {env_file} is created (mamba env create -f {env_file})."
+                    )
+                if missing & MEME_HEALTH_KEYS:
+                    meme_file, meme_name, meme_var = MEME_HELPER_ENV
+                    print(
+                        f"  ○ {tool}: MEME Suite {MEME_SUPPORTED_VERSION} is the helper "
+                        f"environment {meme_file} (conda env '{meme_name}'), which is not "
+                        f"configured here; create it and point {meme_var} at its bin/."
                     )
                 print(f"    verify with: conda run -n {env_name} funsuite setup --check-only")
             else:
