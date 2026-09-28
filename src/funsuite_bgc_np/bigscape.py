@@ -152,63 +152,106 @@ def bigscape_runtime_problem() -> str | None:
     return None
 
 
-def verify_bigscape_dependencies() -> None:
-    """Verify that BiG-SCAPE 2 (:func:`bigscape_runtime_problem`) and Pfam-A.hmm are available.
+def verify_bigscape_dependencies(pfam_path: Path | None = None, mibig_ref_dir: Path | None = None) -> None:
+    """Verify BiG-SCAPE 2 (:func:`bigscape_runtime_problem`), its Pfam-A.hmm and, when one is
+    configured, its reference directory.
+
+    ``pfam_path`` / ``mibig_ref_dir`` are the explicit paths a run was given (see
+    :func:`find_pfam_database` and :func:`find_bigscape_mibig_ref`).
 
     Raises:
-        RuntimeError: If the ``big_scape`` package is missing or not version 2, or
-            Pfam-A.hmm is missing.
+        RuntimeError: If the ``big_scape`` package is missing or not version 2, Pfam-A.hmm is
+            missing, or an explicit reference directory holds no ``.gbk`` file.
     """
     problem = bigscape_runtime_problem()
     if problem:
         raise RuntimeError(problem)
 
-    # Verify Pfam-A.hmm
     try:
-        find_pfam_database()
+        find_pfam_database(pfam_path)
     except FileNotFoundError as err:
-        raise RuntimeError(
-            f"BiG-SCAPE Pfam database verification failed: {err}\n"
-            "Run 'funsuite setup' or configure antiSMASH databases to provide Pfam-A.hmm."
-        ) from err
+        raise RuntimeError(f"BiG-SCAPE Pfam database verification failed: {err}") from err
+    try:
+        find_bigscape_mibig_ref(mibig_ref_dir)
+    except FileNotFoundError as err:
+        raise RuntimeError(f"BiG-SCAPE reference directory verification failed: {err}") from err
+
+
+#: Variables naming the Pfam-A.hmm BiG-SCAPE reads, in precedence order (T99: used alone).
+PFAM_PATH_VARIABLES = ("FUNSUITE_PFAM_PATH", "PFAM_PATH")
+#: Variable naming the reference GenBank directory passed as ``--reference-dir`` (T99: used alone).
+MIBIG_REF_VARIABLE = "FUNSUITE_BIGSCAPE_MIBIG"
+
+
+def default_pfam_candidates() -> list[Path]:
+    """Where a Pfam-A.hmm is looked for when none is named, in order.
+
+    ``~/.funsuite/pfam/Pfam-A.hmm``, then the Pfam-A.hmm of every Pfam version of the antiSMASH
+    databases (``antismash_database_dir() / "pfam" / <version>``, newest first), which
+    ``download-antismash-databases`` presses.
+    """
+    candidates = [Path.home() / ".funsuite" / "pfam" / "Pfam-A.hmm"]
+    as_pfam_dir = antismash_database_dir() / "pfam"
+    if as_pfam_dir.is_dir():
+        candidates += [ver_dir / "Pfam-A.hmm" for ver_dir in sorted(as_pfam_dir.iterdir(), reverse=True)]
+    return candidates
+
+
+def _explicit_path(custom: Path | str | None, flag: str, variables: tuple[str, ...]) -> tuple[Path, str] | None:
+    """The path a caller or a variable names (``~`` expanded) and what named it, or ``None``."""
+    if custom:
+        return Path(custom).expanduser(), flag
+    for variable in variables:
+        value = os.environ.get(variable)
+        if value:
+            return Path(value).expanduser(), variable
+    return None
 
 
 def find_pfam_database(custom_path: Path | None = None) -> Path:
-    """Locate local Pfam-A.hmm profile HMM database.
+    """Locate the Pfam-A.hmm BiG-SCAPE reads.
+
+    An explicit file is used alone, never replaced by a default (T99): ``custom_path``
+    (``funsuite bigscape --pfam-path``), else ``FUNSUITE_PFAM_PATH``, else ``PFAM_PATH``. Only
+    when none is set are :func:`default_pfam_candidates` searched.
 
     Returns:
         Path to Pfam-A.hmm
 
     Raises:
-        FileNotFoundError: If Pfam-A.hmm cannot be found.
+        FileNotFoundError: If the explicit file does not exist (the message names what set it
+            and the default it replaced), or no default candidate exists.
     """
-    if custom_path:
-        p = Path(custom_path)
-        if p.is_file():
-            return p
-        raise FileNotFoundError(f"Pfam-A.hmm database file was not found at specified path: {custom_path}")
+    explicit = _explicit_path(custom_path, "--pfam-path", PFAM_PATH_VARIABLES)
+    if explicit is not None:
+        path, source = explicit
+        if path.is_file():
+            return path
+        default = next((c for c in default_pfam_candidates() if c.is_file()), None)
+        instead = (
+            f"FunSuite would otherwise read {default}"
+            if default
+            else "no default Pfam-A.hmm is installed either ('funsuite setup' installs antiSMASH's)"
+        )
+        # `funsuite bigscape --pfam-path` reaches the pre-flight as FUNSUITE_PFAM_PATH.
+        note = " (which 'funsuite bigscape --pfam-path' sets)" if source == PFAM_PATH_VARIABLES[0] else ""
+        raise FileNotFoundError(
+            f"Pfam-A.hmm not found at {path}, the file named by {source}{note}. An explicit Pfam "
+            f"file is never replaced by the default one ({instead}). Point {source} at an existing "
+            "pressed Pfam-A.hmm, or unset it."
+        )
 
-    candidates: list[Path] = []
-
-    env_pfam = os.environ.get("FUNSUITE_PFAM_PATH") or os.environ.get("PFAM_PATH")
-    if env_pfam:
-        candidates.append(Path(env_pfam))
-
-    candidates.append(Path.home() / ".funsuite" / "pfam" / "Pfam-A.hmm")
-
-    # The pressed Pfam-A.hmm of the antiSMASH databases (newest version first)
-    as_pfam_dir = antismash_database_dir() / "pfam"
-    if as_pfam_dir.is_dir():
-        for ver_dir in sorted(as_pfam_dir.iterdir(), reverse=True):
-            candidates.append(ver_dir / "Pfam-A.hmm")
-
+    candidates = default_pfam_candidates()
     for p in candidates:
         if p.is_file():
             return p
 
+    searched = ", ".join(str(c) for c in candidates) or "none"
     raise FileNotFoundError(
-        "Pfam-A.hmm database file was not found on local disk. "
-        "FunSuite enforces that all databases must be configured during installation."
+        f"Pfam-A.hmm not found on local disk (searched: {searched}; antiSMASH databases: "
+        f"{antismash_database_dir()}). FunSuite enforces that all databases must be configured "
+        "during installation: run 'funsuite setup', which downloads and presses antiSMASH's "
+        "Pfam-A.hmm, or name an installed one with FUNSUITE_PFAM_PATH."
     )
 
 
@@ -235,21 +278,52 @@ def press_pfam(pfam: Path) -> None:
         hmmpress(hmm_file, pfam)
 
 
+def default_mibig_ref_candidates() -> list[Path]:
+    """Where a reference GenBank directory is looked for when none is named, in order:
+    ``~/.funsuite/bigscape/mibig``, then ``<FUNSUITE_BIGSCAPE_ENV or this prefix>/share/bigscape/mibig``."""
+    return [
+        Path.home() / ".funsuite" / "bigscape" / "mibig",
+        (env_prefix(BIGSCAPE_ENV_VAR) or Path(sys.prefix)) / "share" / "bigscape" / "mibig",
+    ]
+
+
+def _is_reference_dir(path: Path) -> bool:
+    return path.is_dir() and any(path.glob("*.gbk"))
+
+
 def find_bigscape_mibig_ref(custom_dir: Path | None = None) -> Path | None:
-    """Locate pre-downloaded antiSMASH-processed MIBiG reference GenBank directory."""
-    candidates: list[Path] = []
-    if custom_dir:
-        candidates.append(Path(custom_dir))
+    """Locate the antiSMASH-processed reference GenBank directory passed as ``--reference-dir``.
 
-    env_ref = os.environ.get("FUNSUITE_BIGSCAPE_MIBIG")
-    if env_ref:
-        candidates.append(Path(env_ref))
+    The reference set is optional: ``None`` means none is configured and BiG-SCAPE runs without
+    one. An explicit directory is used alone, never replaced by a default (T99): ``custom_dir``
+    (``run_bigscape(mibig_ref_dir=...)``), else ``FUNSUITE_BIGSCAPE_MIBIG``. Only when neither is
+    set are :func:`default_mibig_ref_candidates` searched, and the first holding a ``.gbk`` file
+    is used.
 
-    candidates.append(Path.home() / ".funsuite" / "bigscape" / "mibig")
-    candidates.append((env_prefix(BIGSCAPE_ENV_VAR) or Path(sys.prefix)) / "share" / "bigscape" / "mibig")
+    Raises:
+        FileNotFoundError: If the explicit directory holds no ``.gbk`` file (the message names
+            what set it and the default it replaced).
+    """
+    explicit = _explicit_path(custom_dir, "the mibig_ref_dir argument", (MIBIG_REF_VARIABLE,))
+    if explicit is not None:
+        path, source = explicit
+        if _is_reference_dir(path):
+            return path
+        default = next((c for c in default_mibig_ref_candidates() if _is_reference_dir(c)), None)
+        instead = (
+            f"FunSuite would otherwise pass {default}"
+            if default
+            else "no default reference directory exists: unset, BiG-SCAPE runs without one"
+        )
+        raise FileNotFoundError(
+            f"BiG-SCAPE reference directory {path}, named by {source}, holds no .gbk file (or "
+            f"does not exist). An explicit directory is never replaced by the default one "
+            f"({instead}). Point {source} at a directory of antiSMASH-processed GenBank files, "
+            "or unset it."
+        )
 
-    for d in candidates:
-        if d.is_dir() and any(d.glob("*.gbk")):
+    for d in default_mibig_ref_candidates():
+        if _is_reference_dir(d):
             return d
     return None
 
@@ -603,11 +677,15 @@ def run_bigscape(
     singletons, Pfam/reference paths, BiG-SCAPE version and the content of every input
     file) and BiG-SCAPE's database records that run as finished.
 
+    ``pfam_path`` and ``mibig_ref_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
+    and ``FUNSUITE_BIGSCAPE_MIBIG`` (:func:`find_pfam_database`, :func:`find_bigscape_mibig_ref`).
+
     Raises:
         ValueError: On an invalid label or classify mode, or ``classify="none"`` without
             ``mix`` (BiG-SCAPE would refuse: no bin to compare).
         FileNotFoundError: If ``input_dir`` does not exist.
-        RuntimeError: If there is no ``.gbk`` input, BiG-SCAPE is not installed, exits
+        RuntimeError: If there is no ``.gbk`` input, BiG-SCAPE is not installed, the Pfam-A.hmm
+            is missing, an explicit reference directory holds no ``.gbk`` file, BiG-SCAPE exits
             non-zero, or finishes without the run's cutoff directory.
     """
     if not _LABEL_PATTERN.fullmatch(label or ""):
@@ -625,13 +703,13 @@ def run_bigscape(
     if not input_files:
         raise RuntimeError(f"No .gbk input for BiG-SCAPE under {in_p}.")
 
-    verify_bigscape_dependencies()
+    verify_bigscape_dependencies(pfam_path=pfam_path, mibig_ref_dir=mibig_ref_dir)
     version = bigscape_version()
     python = bigscape_python() or Path(sys.executable)
-    resolved_pfam = Path(pfam_path) if pfam_path else find_pfam_database()
-    resolved_mibig_ref = mibig_ref_dir or find_bigscape_mibig_ref()
-    if resolved_mibig_ref is not None and not resolved_mibig_ref.is_dir():
-        resolved_mibig_ref = None
+    # An explicit Pfam file or reference directory is used alone (T99); an unusable one has
+    # already failed the verification above instead of being replaced or dropped.
+    resolved_pfam = find_pfam_database(pfam_path)
+    resolved_mibig_ref = find_bigscape_mibig_ref(mibig_ref_dir)
     cutoff = float(cutoff)
 
     out_p.mkdir(parents=True, exist_ok=True)

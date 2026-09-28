@@ -27,6 +27,7 @@ from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
     bigscape_run_completed,
     find_bigscape_db,
+    find_bigscape_mibig_ref,
     find_pfam_database,
     find_run_labels,
     parse_bigscape_results,
@@ -107,7 +108,7 @@ class TestStaging:
         fake_pfam = tmp_path / "Pfam-A.hmm"
         fake_pfam.write_text("HMMER3/f")
         assert find_pfam_database(custom_path=fake_pfam) == fake_pfam
-        with pytest.raises(FileNotFoundError, match="Pfam-A.hmm database file was not found"):
+        with pytest.raises(FileNotFoundError, match="the file named by --pfam-path"):
             find_pfam_database(custom_path=tmp_path / "nonexistent.hmm")
 
     def test_find_pfam_database_reads_the_antismash_database_root(self, tmp_path: Path, monkeypatch):
@@ -290,6 +291,155 @@ class TestStaging:
         assert raw_bgc.metadata["gcf_id"] == "FAM_00100"
 
 
+@pytest.fixture
+def default_locations(tmp_path: Path, monkeypatch) -> dict[str, Path]:
+    """Every default Pfam and reference location moved into ``tmp_path``, all variables unset.
+
+    Nothing exists yet: ``home_pfam`` (``~/.funsuite/pfam/Pfam-A.hmm``), ``antismash_pfam`` (the
+    antiSMASH databases' Pfam 35.0), ``home_ref`` (``~/.funsuite/bigscape/mibig``) and ``env_ref``
+    (``<FUNSUITE_BIGSCAPE_ENV>/share/bigscape/mibig``).
+    """
+    for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # what `~` in a variable expands to
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(tmp_path / "funsuite-bigscape"))
+    return {
+        "home_pfam": tmp_path / "home" / ".funsuite" / "pfam" / "Pfam-A.hmm",
+        "antismash_pfam": tmp_path / "db" / "pfam" / "35.0" / "Pfam-A.hmm",
+        "home_ref": tmp_path / "home" / ".funsuite" / "bigscape" / "mibig",
+        "env_ref": tmp_path / "funsuite-bigscape" / "share" / "bigscape" / "mibig",
+    }
+
+
+def _pfam(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("HMMER3/f")
+    return path
+
+
+def _reference_dir(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "BGC0000001.gbk").write_text("LOCUS BGC0000001\n//\n")
+    return path
+
+
+class TestExplicitPathsAreUsedAlone:
+    """T99: a Pfam file or reference directory named explicitly is never replaced by a default."""
+
+    def test_unset_the_defaults_keep_their_order(self, default_locations):
+        antismash_pfam = _pfam(default_locations["antismash_pfam"])
+        assert find_pfam_database() == antismash_pfam
+        home_pfam = _pfam(default_locations["home_pfam"])
+        assert find_pfam_database() == home_pfam
+
+        assert find_bigscape_mibig_ref() is None
+        env_ref = _reference_dir(default_locations["env_ref"])
+        assert find_bigscape_mibig_ref() == env_ref
+        home_ref = _reference_dir(default_locations["home_ref"])
+        assert find_bigscape_mibig_ref() == home_ref
+
+    @pytest.mark.parametrize("variable", ["FUNSUITE_PFAM_PATH", "PFAM_PATH"])
+    def test_a_wrong_pfam_variable_is_named_not_replaced(self, variable, default_locations, tmp_path, monkeypatch):
+        default = _pfam(default_locations["antismash_pfam"])
+        monkeypatch.setenv(variable, str(tmp_path / "missing" / "Pfam-A.hmm"))
+        with pytest.raises(FileNotFoundError) as err:
+            find_pfam_database()
+        message = str(err.value)
+        assert f"the file named by {variable}" in message
+        assert str(tmp_path / "missing" / "Pfam-A.hmm") in message
+        assert f"would otherwise read {default}" in message
+
+    def test_a_wrong_pfam_variable_without_any_default_still_says_so(self, default_locations, tmp_path, monkeypatch):
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "missing.hmm"))
+        with pytest.raises(FileNotFoundError, match="named by FUNSUITE_PFAM_PATH.*no default Pfam-A.hmm is installed"):
+            find_pfam_database()
+
+    def test_the_named_pfam_wins_and_the_precedence_holds(self, default_locations, tmp_path, monkeypatch):
+        _pfam(default_locations["antismash_pfam"])
+        named = _pfam(tmp_path / "home" / "pfam38" / "Pfam-A.hmm")
+        monkeypatch.setenv("PFAM_PATH", str(tmp_path / "missing.hmm"))
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", "~/pfam38/Pfam-A.hmm")
+        assert find_pfam_database() == named  # FUNSUITE_PFAM_PATH beats PFAM_PATH; ~ is expanded
+        custom = _pfam(tmp_path / "custom.hmm")
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "missing.hmm"))
+        assert find_pfam_database(custom) == custom  # the argument beats both variables
+
+    def test_no_pfam_anywhere_names_the_variable_and_setup(self, default_locations):
+        with pytest.raises(FileNotFoundError) as err:
+            find_pfam_database()
+        message = str(err.value)
+        assert str(default_locations["home_pfam"]) in message
+        assert "FUNSUITE_PFAM_PATH" in message and "funsuite setup" in message
+
+    @pytest.mark.parametrize("kind", ["missing", "empty"])
+    def test_a_wrong_reference_variable_is_named_not_replaced(self, kind, default_locations, tmp_path, monkeypatch):
+        default = _reference_dir(default_locations["home_ref"])
+        named = tmp_path / "references"
+        if kind == "empty":
+            named.mkdir()
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+        with pytest.raises(FileNotFoundError) as err:
+            find_bigscape_mibig_ref()
+        message = str(err.value)
+        assert f"{named}, named by FUNSUITE_BIGSCAPE_MIBIG, holds no .gbk file" in message
+        assert f"would otherwise pass {default}" in message
+
+    def test_the_named_reference_directory_wins(self, default_locations, tmp_path, monkeypatch):
+        _reference_dir(default_locations["home_ref"])
+        named = _reference_dir(tmp_path / "references")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+        assert find_bigscape_mibig_ref() == named
+        custom = _reference_dir(tmp_path / "custom_references")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(tmp_path / "missing"))
+        assert find_bigscape_mibig_ref(custom) == custom
+        monkeypatch.delenv("FUNSUITE_BIGSCAPE_MIBIG")
+        with pytest.raises(FileNotFoundError, match="named by the mibig_ref_dir argument"):
+            find_bigscape_mibig_ref(tmp_path / "missing")
+
+    def test_verification_names_a_wrong_variable(self, default_locations, tmp_path, monkeypatch):
+        monkeypatch.setattr(bigscape, "bigscape_runtime_problem", lambda: None)
+        _pfam(default_locations["antismash_pfam"])
+        verify_bigscape_dependencies()
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "missing.hmm"))
+        with pytest.raises(RuntimeError, match="Pfam database verification failed.*FUNSUITE_PFAM_PATH"):
+            verify_bigscape_dependencies()
+        monkeypatch.delenv("FUNSUITE_PFAM_PATH")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(tmp_path / "missing"))
+        with pytest.raises(RuntimeError, match="reference directory verification failed.*FUNSUITE_BIGSCAPE_MIBIG"):
+            verify_bigscape_dependencies()
+
+    def test_run_bigscape_passes_the_named_reference_and_refuses_a_wrong_one(
+        self, default_locations, tmp_path, monkeypatch
+    ):
+        """Before T99 a missing ``mibig_ref_dir`` was dropped and BiG-SCAPE ran without it."""
+        in_dir = tmp_path / "predicted_bgcs"
+        in_dir.mkdir()
+        (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
+        pfam = _pfam(default_locations["antismash_pfam"])
+        monkeypatch.setattr(bigscape, "bigscape_runtime_problem", lambda: None)
+        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+        monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+
+        with pytest.raises(RuntimeError, match="named by the mibig_ref_dir argument"):
+            run_bigscape(in_dir, tmp_path / "bigscape", mibig_ref_dir=tmp_path / "missing")
+        monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "missing.hmm"))
+        with pytest.raises(RuntimeError, match="FUNSUITE_PFAM_PATH"):
+            run_bigscape(in_dir, tmp_path / "bigscape")
+        assert fake.calls == []
+
+        monkeypatch.delenv("FUNSUITE_PFAM_PATH")
+        references = _reference_dir(tmp_path / "references")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(references))
+        run_bigscape(in_dir, tmp_path / "bigscape")
+        (cmd,) = fake.calls
+        assert cmd[cmd.index("-p") + 1] == str(pfam)
+        assert cmd[cmd.index("--reference-dir") + 1] == str(references)
+
+
 class TestParseRealOutput:
     """Four real BiG-SCAPE 2.0.3 runs in one output directory and one database."""
 
@@ -411,7 +561,7 @@ def fake_env(tmp_path: Path, monkeypatch):
     (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
     pfam = tmp_path / "Pfam-A.hmm"
     pfam.write_text("HMMER3/f")
-    monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda: None)
+    monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
     monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
     monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
     monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)

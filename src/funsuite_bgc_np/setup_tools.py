@@ -754,9 +754,11 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
             status["ready"] = False
             status["errors"].append(runtime_problem)
 
-        try:
-            from .bigscape import find_pfam_database, pfam_is_pressed
+        from .bigscape import find_bigscape_mibig_ref, find_pfam_database, pfam_is_pressed
 
+        # An explicit FUNSUITE_PFAM_PATH / PFAM_PATH or FUNSUITE_BIGSCAPE_MIBIG is used alone:
+        # a wrong one fails here, naming the variable, instead of being replaced (T99).
+        try:
             pfam_path = find_pfam_database()
             status["assets"]["pfam"] = pfam_path.is_file()
             # BiG-SCAPE presses an unpressed Pfam-A.hmm at the start of a run (~1.5 GB).
@@ -768,13 +770,19 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
                     "BiG-SCAPE would press it at run time. Run 'funsuite setup' or "
                     "'funsuite bootstrap-bigscape' during installation."
                 )
-        except FileNotFoundError:
+        except FileNotFoundError as err:
             status["assets"]["pfam"] = False
             status["ready"] = False
-            status["errors"].append(
-                f"Pfam-A.hmm not found on disk (antiSMASH databases: {antismash_database_dir()}). "
-                "Run 'funsuite setup', or set FUNSUITE_PFAM_PATH."
-            )
+            status["errors"].append(str(err))
+        # The reference set is optional: only a named directory that holds no .gbk fails.
+        try:
+            reference_dir = find_bigscape_mibig_ref()
+            if reference_dir is not None:
+                status["assets"]["reference_dir"] = True
+        except FileNotFoundError as err:
+            status["assets"]["reference_dir"] = False
+            status["ready"] = False
+            status["errors"].append(str(err))
 
     elif name == "mibig_blast":
         # KnownClusterBlast runs DIAMOND (FUNSUITE_MIBIG_BLAST_ENV, else this environment)
@@ -1261,8 +1269,10 @@ def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     """Verify BiG-SCAPE 2 and the Pfam-A.hmm it reads, pressing that file when needed.
 
     The Pfam-A.hmm is antiSMASH's (``download-antismash-databases`` presses it) unless
-    ``FUNSUITE_PFAM_PATH`` names another. An unpressed one is pressed here, because BiG-SCAPE
-    would otherwise press it at the start of a run. Raises when BiG-SCAPE or Pfam is missing.
+    ``FUNSUITE_PFAM_PATH`` / ``PFAM_PATH`` names another, which is then the only one considered
+    (T99). An unpressed one is pressed here, because BiG-SCAPE would otherwise press it at the
+    start of a run. Raises when BiG-SCAPE or that Pfam is missing, or when
+    ``FUNSUITE_BIGSCAPE_MIBIG`` names a directory without ``.gbk`` files.
     """
     from .bigscape import (
         find_pfam_database,
