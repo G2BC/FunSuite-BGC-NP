@@ -382,7 +382,8 @@ The job's Step 1 pre-flight matches the CLI: `smips` on a TSV is verified by `pr
 InterProScan, and CASSIS without an anchor source fails before any tool runs. `POST /api/pipeline/start`
 refuses any field that names a tool location or a server path (`smips_interproscan`, `interproscan_tsv`,
 `cassis_anchors_file`, `cassis_meme_bin_dir`, ...): InterProScan, MEME and the perl environments come
-only from the server's installation.
+only from the server's installation. Its `input_folder` must be a genome that `POST /api/upload` staged
+and its `sample_name` a plain name (T61; the README's web-platform **Security** notes list every guard).
 
 ---
 

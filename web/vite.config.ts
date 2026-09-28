@@ -8,9 +8,11 @@ export default defineConfig({
     port: 5173,
     open: false,
     proxy: {
+      // Host is forwarded unchanged: the API server refuses a POST whose Origin is not the
+      // Host it was sent to (T61), and the browser's Origin here is this dev server.
       '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: false,
       },
     },
   },

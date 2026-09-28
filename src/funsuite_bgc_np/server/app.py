@@ -6,6 +6,7 @@ import contextlib
 import email
 import email.policy
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -39,6 +40,7 @@ from .pipeline_runner import (
     enrich_consolidated_json,
     launch_pipeline_async,
     launcher_tool_availability,
+    plain_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,86 @@ def is_allowed_step1_file(filename: str) -> bool:
     return ext in STEP1_ALLOWED_EXTENSIONS
 
 
+#: Request and archive bounds (T61). A request body is read into memory whole, so a larger
+#: ``Content-Length`` is refused with 413 before any of it is read. An uploaded archive is checked
+#: against its own index before anything is extracted: ``zipfile`` never writes more than a
+#: member's declared size, and a tar member's size is exact.
+MAX_UPLOAD_BYTES = 2 * 1024**3
+MAX_JSON_BODY_BYTES = 1024**2
+MAX_ARCHIVE_MEMBERS = 10_000
+MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024**3
+
+
+def _size_text(n_bytes: int) -> str:
+    for unit, factor in (("GiB", 1024**3), ("MiB", 1024**2), ("KiB", 1024)):
+        if n_bytes >= factor:
+            return f"{n_bytes / factor:g} {unit}"
+    return f"{n_bytes} bytes"
+
+
+def max_job_cpus() -> int:
+    """The most CPU threads a web job may use: this machine's CPU count."""
+    return os.cpu_count() or 1
+
+
+def upload_file_name(filename: str) -> str | None:
+    """The name an uploaded file is stored under: the last component of the client's file name
+    (``/`` and ``\\`` both separate, as some browsers send a full Windows path), or ``None`` when
+    nothing usable is left (empty, ``.``, ``..``, or a control character)."""
+    name = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name or name in (".", "..") or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+        return None
+    return name
+
+
+def _check_archive_bounds(members: int, uncompressed: int) -> None:
+    if members > MAX_ARCHIVE_MEMBERS:
+        raise ValueError(f"it holds more than {MAX_ARCHIVE_MEMBERS:,} members")
+    if uncompressed > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+        raise ValueError(f"it expands to more than {_size_text(MAX_ARCHIVE_UNCOMPRESSED_BYTES)}")
+
+
+def extract_zip(archive: Path, dest: Path) -> None:
+    """Extract ``archive`` into ``dest`` within the archive bounds (``ValueError`` otherwise).
+    ``zipfile`` drops absolute and ``..`` parts of member names and creates no links."""
+    with zipfile.ZipFile(archive, "r") as z:
+        infos = z.infolist()
+        _check_archive_bounds(len(infos), sum(info.file_size for info in infos))
+        z.extractall(dest)
+
+
+def extract_tar_gz(archive: Path, dest: Path) -> None:
+    """Extract ``archive`` into ``dest`` within the archive bounds (``ValueError`` otherwise),
+    through the ``data`` extraction filter (PEP 706): an absolute or ``..`` member, a link that
+    leaves ``dest`` or a device file raises ``tarfile.FilterError``."""
+    with tarfile.open(archive, "r:gz") as t:
+        members: list[tarfile.TarInfo] = []
+        uncompressed = 0
+        for member in t:  # stops at the first member over a bound
+            members.append(member)
+            uncompressed += member.size if member.isreg() else 0
+            _check_archive_bounds(len(members), uncompressed)
+        t.extractall(dest, members=members, filter="data")
+
+
+def is_loopback_host(host: str) -> bool:
+    """Whether ``host`` (a name or an address, IPv6 with or without brackets) is this machine."""
+    name = host.strip().strip("[]").lower()
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _header_hostname(host_header: str) -> str:
+    try:
+        return urllib.parse.urlsplit(f"//{host_header}").hostname or ""
+    except ValueError:
+        return ""
+
+
 #: Launcher inputs other than the genome (T70), kept per staged genome under
 #: ``<upload_dir>/.launcher_inputs/<staged sample>/`` so no mining tool ever sees them in the
 #: genome folder. The client names a kind, never a path: the server derives every location.
@@ -75,10 +157,11 @@ LAUNCHER_INPUTS_DIR = ".launcher_inputs"
 INTERPROSCAN_TSV_NAME = "interproscan.tsv"
 
 #: Request fields that would name a tool installation or a server path. The server is
-#: unauthenticated and binds 0.0.0.0 by default, so an executable location from a request would
-#: let any client make it run a program of its choosing: InterProScan, MEME and the perl
-#: environments come only from the server's own installation (``funsuite setup``), and an
-#: InterProScan TSV only from ``POST /api/upload/interproscan-tsv``.
+#: unauthenticated (it binds 127.0.0.1 by default, but ``--host`` can expose it to a network), so
+#: an executable location from a request would let any client that reaches it make it run a
+#: program of its choosing: InterProScan, MEME and the perl environments come only from the
+#: server's own installation (``funsuite setup``), and an InterProScan TSV only from
+#: ``POST /api/upload/interproscan-tsv``.
 LAUNCHER_PATH_FIELDS = frozenset(
     {
         "interproscan",
@@ -151,17 +234,89 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(dist_dir), **kwargs)
 
     # -----------------------------------------------------------------
-    # CORS & HEADERS
+    # REQUEST ORIGIN (T61)
     # -----------------------------------------------------------------
-    def end_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-        super().end_headers()
+    # No CORS header is sent: the UI is served by this server, and the Vite dev server proxies
+    # /api to it without changing Host (web/vite.config.ts), so every legitimate request is
+    # same-origin. A browser still sends a cross-site "simple" request (a multipart upload, a
+    # text/plain body) without a preflight, hence the Origin check on every POST.
+    def _refuse_foreign_request(self, *, state_changing: bool) -> bool:
+        """Send 403 and return ``True`` for a request this server must not act on.
 
-    def do_OPTIONS(self) -> None:
-        self.send_response(HTTPStatus.NO_CONTENT)
-        self.end_headers()
+        - On a loopback bind, a ``Host`` that is not a loopback name is refused: that is a page
+          reaching 127.0.0.1 through a name it controls (DNS rebinding).
+        - A state-changing request whose ``Origin`` is not this server's own (scheme aside,
+          ``Origin``'s host and port equal ``Host``) is refused. A request without ``Origin``
+          (curl, scripts) is not a browser acting for another site and passes.
+        """
+        host = self.headers.get("Host", "")
+        bound_to_loopback = is_loopback_host(str(self.server.server_address[0]))
+        if host and bound_to_loopback and not is_loopback_host(_header_hostname(host)):
+            self.send_error_json(
+                f"Host '{host}' refused: this server listens on a loopback address and answers "
+                "only localhost names (a guard against DNS rebinding)",
+                status=403,
+            )
+            return True
+        origin = self.headers.get("Origin")
+        if state_changing and origin is not None:
+            try:
+                parsed = urllib.parse.urlsplit(origin)
+                same_origin = parsed.scheme in ("http", "https") and parsed.netloc.lower() == host.lower()
+            except ValueError:
+                same_origin = False
+            if not same_origin:
+                self.send_error_json(
+                    f"Cross-origin request refused: Origin '{origin}' is not this server ('{host}'). "
+                    "Uploads and runs are accepted only from the FunSuite web app this server "
+                    "serves (or the Vite dev server that proxies to it).",
+                    status=403,
+                )
+                return True
+        return False
+
+    def _request_body_length(self, limit: int) -> int | None:
+        """The request's ``Content-Length`` when it is valid and at most ``limit``; otherwise the
+        error is sent (400, or 413 before any of the body is read) and ``None`` returned."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 0:
+            self.send_error_json("Invalid Content-Length header", status=400)
+            return None
+        if length > limit:
+            self.send_error_json(
+                f"Request body of {_size_text(length)} exceeds this server's limit of {_size_text(limit)}",
+                status=413,
+            )
+            return None
+        return length
+
+    def _read_json_object(self) -> dict[str, Any] | None:
+        """The JSON object of a state-changing request, or ``None`` once the error is sent.
+
+        ``Content-Type: application/json`` is required: a ``text/plain`` or form body is a CORS
+        "simple" request that another site's page can send without a preflight.
+        """
+        if self.headers.get_content_type() != "application/json":
+            self.send_error_json(
+                "Expected a JSON body with 'Content-Type: application/json'",
+                status=415,
+            )
+            return None
+        length = self._request_body_length(MAX_JSON_BODY_BYTES)
+        if length is None:
+            return None
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except Exception as err:
+            self.send_error_json(f"Invalid JSON body: {err}", status=400)
+            return None
+        if not isinstance(data, dict):
+            self.send_error_json("Invalid JSON body: expected an object", status=400)
+            return None
+        return data
 
     # -----------------------------------------------------------------
     # JSON HELPER RESPONSES
@@ -180,7 +335,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     # -----------------------------------------------------------------
     # GET ROUTING
     # -----------------------------------------------------------------
+    def do_HEAD(self) -> None:
+        if self._refuse_foreign_request(state_changing=False):
+            return
+        super().do_HEAD()
+
     def do_GET(self) -> None:
+        if self._refuse_foreign_request(state_changing=False):
+            return
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
         query = urllib.parse.parse_qs(parsed_url.query)
@@ -273,6 +435,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     # POST ROUTING
     # -----------------------------------------------------------------
     def do_POST(self) -> None:
+        if self._refuse_foreign_request(state_changing=True):
+            return
         parsed_url = urllib.parse.urlparse(self.path)
         path = parsed_url.path
 
@@ -305,8 +469,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json("Expected multipart/form-data request", status=400)
             return None
 
-        content_length = int(self.headers.get("Content-Length", 0))
-        if content_length <= 0:
+        content_length = self._request_body_length(MAX_UPLOAD_BYTES)
+        if content_length is None:
+            return None
+        if content_length == 0:
             self.send_error_json("Empty request payload", status=400)
             return None
 
@@ -314,7 +480,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         header_bytes = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8")
         parser = BytesFeedParser(policy=email.policy.default)
-        parser.feed(header_bytes + body_bytes)
+        parser.feed(header_bytes)
+        parser.feed(body_bytes)
         msg = parser.close()
 
         uploaded_files: list[tuple[str, bytes]] = []
@@ -329,6 +496,17 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json("No files found in upload payload", status=400)
             return None
         return uploaded_files
+
+    def _staged_genome_dir(self, input_folder: Any) -> Path | None:
+        """The resolved staged-genome folder ``input_folder`` names: a directory directly under the
+        upload root with a plain name (so never ``.launcher_inputs``), or ``None``."""
+        if not isinstance(input_folder, str) or not input_folder.strip() or "\x00" in input_folder:
+            return None
+        upload_root = self.upload_dir.resolve()
+        candidate = (upload_root / input_folder).resolve()
+        if candidate.parent != upload_root or plain_name(candidate.name) is None or not candidate.is_dir():
+            return None
+        return candidate
 
     def _launcher_inputs_dir(self, staged_sample: str) -> Path:
         return self.upload_dir / LAUNCHER_INPUTS_DIR / staged_sample
@@ -346,9 +524,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     def _handle_interproscan_tsv_upload(self, query: dict[str, list[str]]) -> None:
         """Store an InterProScan TSV for a staged genome: SMIPS then runs smips.pl on it instead
         of InterProScan (T70). ``sample`` is the staged sample name ``/api/upload`` returned."""
-        raw_sample = (query.get("sample", [""])[0] or "").strip()
-        staged = os.path.basename(raw_sample)
-        if not staged or staged in (".", "..") or staged != raw_sample:
+        staged = plain_name((query.get("sample", [""])[0] or "").strip())
+        if staged is None:
             self.send_error_json("Missing or invalid 'sample' query parameter (the staged sample name)", status=400)
             return
         staging_dir = (self.upload_dir / staged).resolve()
@@ -397,8 +574,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         if uploaded_files is None:
             return
 
-        # Strict validation: Check every uploaded file
-        for fn, _ in uploaded_files:
+        # Every file is stored under its own last name component only (T61), and must be Step 1 input.
+        named_files: list[tuple[str, bytes]] = []
+        for raw_name, data in uploaded_files:
+            fn = upload_file_name(raw_name)
+            if fn is None:
+                self.send_error_json(f"Invalid upload file name {raw_name!r}", status=400)
+                return
+            named_files.append((fn, data))
             if not is_allowed_step1_file(fn):
                 allowed_str = ", ".join(sorted(STEP1_ALLOWED_EXTENSIONS))
                 self.send_error_json(
@@ -410,7 +593,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 return
 
         # Prepare staging directory
-        main_filename, main_bytes = uploaded_files[0]
+        main_filename, main_bytes = named_files[0]
         base_stem = Path(main_filename).stem
         if base_stem.endswith(".tar"):
             base_stem = Path(base_stem).stem
@@ -419,40 +602,46 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             if cleaned_stem.lower().endswith(suffix):
                 cleaned_stem = cleaned_stem[: -len(suffix)]
                 break
-        sample_name = extract_sample_name(cleaned_stem)
+        sample_name = plain_name(extract_sample_name(cleaned_stem)) if plain_name(cleaned_stem) else None
+        if sample_name is None:
+            self.send_error_json(
+                f"Cannot name a sample after '{main_filename}': the staged folder takes the file "
+                "name without its extension, which must be a plain name (no leading '.')",
+                status=400,
+            )
+            return
 
-        staging_dir = self.upload_dir / sample_name
+        staging_dir = self.upload_dir.resolve() / sample_name
         if staging_dir.exists():
             shutil.rmtree(staging_dir)
         staging_dir.mkdir(parents=True, exist_ok=True)
         # Inputs uploaded for an earlier genome of the same name never apply to this one.
         shutil.rmtree(self._launcher_inputs_dir(sample_name), ignore_errors=True)
 
-        saved_files: list[str] = []
         detected_format = "GenBank"
 
-        for fn, data in uploaded_files:
-            dest_file = staging_dir / fn
+        for fn, data in named_files:
+            dest_file = (staging_dir / fn).resolve()
+            if dest_file.parent != staging_dir.resolve():
+                # A link an archive extracted earlier in this upload would lead the write elsewhere.
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                self.send_error_json(f"Upload file name '{fn}' resolves outside the staging folder", status=400)
+                return
             dest_file.write_bytes(data)
-            saved_files.append(fn)
 
             fn_lower = fn.lower()
-            # Unpack archives
+            # Unpack archives, within the archive bounds; nothing of a refused archive stays staged.
+            extract = None
             if fn_lower.endswith(".zip"):
-                detected_format = "ZIP Archive"
-                try:
-                    with zipfile.ZipFile(dest_file, "r") as z:
-                        z.extractall(staging_dir)
-                except Exception as err:
-                    self.send_error_json(f"Failed to uncompress zip archive: {err}", status=400)
-                    return
+                detected_format, extract = "ZIP Archive", extract_zip
             elif fn_lower.endswith(".tar.gz") or fn_lower.endswith(".tgz"):
-                detected_format = "Tar.gz Archive"
+                detected_format, extract = "Tar.gz Archive", extract_tar_gz
+            if extract is not None:
                 try:
-                    with tarfile.open(dest_file, "r:gz") as t:
-                        t.extractall(staging_dir)
+                    extract(dest_file, staging_dir)
                 except Exception as err:
-                    self.send_error_json(f"Failed to uncompress tar archive: {err}", status=400)
+                    shutil.rmtree(staging_dir, ignore_errors=True)
+                    self.send_error_json(f"Refused archive '{fn}': {err}", status=400)
                     return
             elif any(fn_lower.endswith(ext) for ext in (".fasta", ".fna", ".fa")):
                 detected_format = "FASTA / GFF"
@@ -476,16 +665,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
     def _handle_pipeline_start(self) -> None:
         """Start execution of full 4-step pipeline in a background thread."""
-        try:
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
-            data = json.loads(body.decode("utf-8"))
-        except Exception as err:
-            self.send_error_json(f"Invalid JSON body: {err}", status=400)
-            return
-
-        if not isinstance(data, dict):
-            self.send_error_json("Invalid JSON body: expected an object", status=400)
+        data = self._read_json_object()
+        if data is None:
             return
         path_fields = sorted(key for key in data if key in LAUNCHER_PATH_FIELDS)
         if path_fields:
@@ -500,8 +681,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         sample_name = data.get("sample_name")
         input_folder = data.get("input_folder")
         tools = data.get("tools", "antismash")
-        tool_set = set(t.strip().lower() for t in tools.split(",")) if isinstance(tools, str) else set(tools)
-        cpus = int(data.get("cpus", 8))
+        if isinstance(tools, str):
+            tool_set = set(t.strip().lower() for t in tools.split(","))
+        elif isinstance(tools, list) and all(isinstance(t, str) for t in tools):
+            tool_set = set(tools)
+        else:
+            self.send_error_json("tools must be a comma-separated string or a list of tool names", status=400)
+            return
+        # Threads: a positive integer, capped at this machine's CPU count (T61).
+        raw_cpus = data.get("cpus", 8)
+        try:
+            requested_cpus = 0 if isinstance(raw_cpus, bool) else int(raw_cpus)
+        except (TypeError, ValueError):
+            requested_cpus = 0
+        if requested_cpus < 1:
+            self.send_error_json(f"cpus must be a positive integer, not {raw_cpus!r}", status=400)
+            return
+        cpus = min(requested_cpus, max_job_cpus())
         if "skip_corefinder" in data:
             skip_corefinder = bool(data["skip_corefinder"])
         elif "run_corefinder" in data:
@@ -527,10 +723,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         if not sample_name or not input_folder:
             self.send_error_json("Missing required fields: 'sample_name' and 'input_folder'", status=400)
             return
-
-        input_path = Path(input_folder).resolve()
-        if not input_path.exists():
-            self.send_error_json(f"Staged input folder not found: {input_path}", status=400)
+        # The sample names <results>/<sample>: a plain name only (T61).
+        if plain_name(sample_name) is None:
+            self.send_error_json(
+                f"Invalid sample_name {sample_name!r}: it names the results folder <results>/<sample>, "
+                "so it must be a plain name (no '/', '\\', control characters or leading '.')",
+                status=400,
+            )
+            return
+        # The input is a genome staged by POST /api/upload: a folder directly under the upload
+        # root (T61). A relative name resolves under that root.
+        input_path = self._staged_genome_dir(input_folder)
+        if input_path is None:
+            self.send_error_json(
+                f"input_folder {input_folder!r} is not a staged genome: the launcher runs only on a "
+                "folder that POST /api/upload staged (its 'staging_dir')",
+                status=400,
+            )
             return
 
         # SMIPS and CASSIS run only with their inputs (T70), as `funsuite mine` requires them.
@@ -594,27 +803,28 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             cassis_anchors_from_smips=cassis_from_smips,
             job_manager=self.job_manager,
         )
+        if cpus < requested_cpus:
+            self.job_manager.append_log(
+                job_id, f"CPU threads: {cpus} ({requested_cpus} requested; this server has {cpus} CPUs)"
+            )
 
         self.send_json_response(
             {
                 "success": True,
                 "job_id": job_id,
                 "sample_name": sample_name,
+                "cpus": cpus,
                 "status": "running",
                 "message": "FunSuite-BGC-NP pipeline started across Steps 1, 2, 3, and 4.",
             }
         )
 
     def _handle_pipeline_stop(self) -> None:
-        """Cancel a running job."""
-        try:
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
-            data = json.loads(body.decode("utf-8"))
-            job_id = data.get("job_id")
-        except Exception:
-            job_id = None
-
+        """Cancel a running job (``job_id`` from the JSON body, else the active job)."""
+        data = self._read_json_object()
+        if data is None:
+            return
+        job_id = data.get("job_id")
         if not job_id:
             active = self.job_manager.get_active_job()
             job_id = active.id if active else None
@@ -733,13 +943,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json("Missing 'sample' or 'job_id' parameter", status=400)
             return
 
-        # Sanitize sample_id against path traversal
-        safe_sample = os.path.basename(sample_id.strip())
-        sample_dir = (self.results_dir / safe_sample).resolve()
+        # A plain name only (T61): a basename alone let '..' and '.' zip the results root's parent
+        # or the whole results root.
+        safe_sample = plain_name(sample_id.strip())
+        sample_dir = (self.results_dir / safe_sample).resolve() if safe_sample else None
 
-        if not sample_dir.is_dir():
+        if sample_dir is None or not sample_dir.is_dir():
             self.send_error_json(
-                f"No results directory found for sample '{safe_sample}'", status=404
+                f"No results directory found for sample '{sample_id}'", status=404
             )
             return
 
@@ -771,19 +982,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             f'attachment; filename="{safe_sample}_results_and_logs.zip"',
         )
         self.send_header("Content-Length", str(len(zip_data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(zip_data)
 
 
 def run_server(
     port: int = 8080,
-    host: str = "0.0.0.0",
+    host: str = "127.0.0.1",
     results_dir: str | Path = "results",
     upload_dir: str | Path = "uploads",
     no_browser: bool = False,
 ) -> int:
-    """Launch multi-threaded FunSuite-BGC-NP client-server platform."""
+    """Launch multi-threaded FunSuite-BGC-NP client-server platform.
+
+    The server has no authentication. It binds ``127.0.0.1`` by default; any other ``host``
+    (``0.0.0.0``, a network address) lets every client that reaches the port upload files and
+    start runs, and the banner says so.
+    """
     root_dir = Path(__file__).resolve().parent.parent.parent.parent
     dist_dir = root_dir / "web" / "dist"
     if not dist_dir.is_dir():
@@ -809,7 +1024,9 @@ def run_server(
         job_manager=global_job_manager,
     )
 
-    url = f"http://localhost:{port}"
+    wildcard = host in ("", "0.0.0.0", "::")
+    url_host = "localhost" if wildcard else f"[{host}]" if ":" in host else host
+    url = f"http://{url_host}:{port}"
     print("\n" + "=" * 60)
     print("  🚀 FunSuite-BGC-NP — Client-Server Pipeline Platform")
     print(f"  Server active at: {url}")
@@ -817,6 +1034,9 @@ def run_server(
     print(f"  Serving UI from:  {dist_dir}")
     print(f"  Staging folder:   {up_dir}")
     print(f"  Results folder:   {res_dir}")
+    if not is_loopback_host(host):
+        print(f"  WARNING: bound to {host or '0.0.0.0'}, not a loopback address. The server has no")
+        print("  authentication: every client that reaches this port can upload files and start runs.")
     print("  Press Ctrl+C to shutdown the server.")
     print("=" * 60 + "\n")
 

@@ -104,7 +104,7 @@ Some existing modules predate this rule. `starfish.py` and `cassis.py` (CASSIS +
 
 - `.gitignore` ignores `*.tsv`, `*.csv`, `*.gff*`, `*.fasta`, `*.fa`, `*.bed`, `*.log` and more everywhere. New fixtures or sample sheets of those types need `git add -f`; check with `git status --ignored`. An untracked fixture passes locally and fails CI.
 - Genomes, GenBank files and result JSONs are large. Never `cat` them into context; use `head`, `jq`, `grep -c`. Never commit them.
-- The server is unauthenticated and binds `0.0.0.0` by default. Use `--host 127.0.0.1` in examples. Every new endpoint keeps the upload allow-list (`is_allowed_step1_file`) and the `basename` + `resolve()` path checks in `server/app.py`.
+- The server is unauthenticated. It binds `127.0.0.1` by default; `--host 0.0.0.0` exposes it and the banner warns. Every new endpoint keeps the upload allow-list (`is_allowed_step1_file`), `upload_file_name` + `resolve()` for stored files, `plain_name` for any sample name from a request, the body caps (`MAX_UPLOAD_BYTES`, `MAX_JSON_BODY_BYTES`), and the `_refuse_foreign_request` Host/Origin guard in `server/app.py`. A JSON `POST` goes through `_read_json_object` (requires `application/json`). Never send CORS headers.
 - Reproducibility: pin versions in `workflow/envs/*.yaml`, give every stochastic step a fixed seed, and record the tool name and version in outputs.
 
 ## Skills and scoped rules

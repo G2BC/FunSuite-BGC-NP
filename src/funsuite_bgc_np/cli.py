@@ -1085,8 +1085,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     view_parser.add_argument(
         "--host",
-        default="0.0.0.0",
-        help="Host address to bind the server (default: 0.0.0.0).",
+        default="127.0.0.1",
+        help=(
+            "Address to bind the server (default: 127.0.0.1, this machine only). The server has "
+            "no authentication: 0.0.0.0 or a network address lets every client that reaches the "
+            "port upload files and start runs."
+        ),
     )
     view_parser.add_argument(
         "--upload-dir",
@@ -1754,7 +1758,7 @@ def build_parser() -> argparse.ArgumentParser:
 def run_view(
     results_path: str = "results",
     port: int = 8080,
-    host: str = "0.0.0.0",
+    host: str = "127.0.0.1",
     upload_dir: str = "uploads",
     no_browser: bool = False,
 ) -> int:
@@ -2315,7 +2319,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_view(
             results_path=args.results_path,
             port=args.port,
-            host=getattr(args, "host", "0.0.0.0"),
+            host=getattr(args, "host", "127.0.0.1"),
             upload_dir=getattr(args, "upload_dir", "uploads"),
             no_browser=args.no_browser,
         )

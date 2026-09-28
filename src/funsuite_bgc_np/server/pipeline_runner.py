@@ -31,6 +31,29 @@ from .job_manager import JobManager, global_job_manager
 logger = logging.getLogger(__name__)
 
 
+def plain_name(raw: Any) -> str | None:
+    """``raw`` when it is a plain file or directory name, else ``None``.
+
+    A plain name is one non-empty path component with no ``/``, ``\\``, NUL or other control
+    character, no surrounding whitespace and no leading ``.`` (which also rules out ``.``, ``..``
+    and hidden names such as the launcher's ``.launcher_inputs``). Every sample name a web request
+    names or an upload derives follows it (T61), so ``<results root>/<sample>`` and
+    ``<upload root>/<sample>`` never leave their root.
+    """
+    if not isinstance(raw, str) or not raw or raw != raw.strip() or raw.startswith("."):
+        return None
+    if any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        return None
+    return raw
+
+
+def _invalid_sample_name_message(sample_name: Any) -> str:
+    return (
+        f"Invalid sample name {sample_name!r}: it names the results directory <results>/<sample>, "
+        "so it must be a plain name (no '/', '\\', control characters or leading '.')"
+    )
+
+
 class JobPipelineReporter(PipelineReporter):
     """Custom PipelineReporter bridging live terminal outputs directly into JobManager."""
 
@@ -429,6 +452,10 @@ def run_pipeline_worker(
     SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, as the
     ``funsuite mine`` options of the same names.
     """
+    if plain_name(sample_name) is None:
+        # Before anything is written: <results root>/<sample> must stay under the results root.
+        job_manager.fail_job(job_id, _invalid_sample_name_message(sample_name))
+        return
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
     # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
@@ -767,9 +794,15 @@ def launch_pipeline_async(
     cassis_anchors_from_smips: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
-    """Creates a new Job and spawns background worker thread."""
+    """Creates a new Job and spawns background worker thread.
+
+    Raises ``ValueError`` for a ``sample_name`` that is not a plain name (``plain_name``), before
+    any job exists.
+    """
     import uuid
 
+    if plain_name(sample_name) is None:
+        raise ValueError(_invalid_sample_name_message(sample_name))
     job_id = f"job-{uuid.uuid4().hex[:10]}"
     job_manager.create_job(
         job_id=job_id,

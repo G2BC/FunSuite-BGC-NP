@@ -551,22 +551,29 @@ python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starshi
 `FunSuite-BGC-NP` includes a high-performance, multi-threaded client-server architecture (`funsuite server` / `funsuite serve` / `funsuite view`) pairing a Python standard-library REST API backend (`src/funsuite_bgc_np/server/`) with an interactive React 18 + Vite + TailwindCSS discovery studio.
 
 ```bash
-# Launch the client-server platform in clean standby mode (ready for uploads at http://localhost:8080):
+# Launch the client-server platform in clean standby mode (ready for uploads at http://127.0.0.1:8080):
 funsuite server
 
 # Or launch pointing to an existing results root (each sample lives in results/<sample>/consolidated/):
 funsuite server results
 
-# Custom port, host binding, and staging options:
-funsuite server --port 8000 --host 127.0.0.1 --upload-dir uploads
+# Custom port and staging folder (the host stays 127.0.0.1 unless --host says otherwise):
+funsuite server --port 8081 --upload-dir uploads
 
-# For frontend development with live hot-reloading (proxies /api to localhost:8000):
+# For frontend development with live hot-reloading (the API server must run on 127.0.0.1:8080,
+# web/vite.config.ts proxies /api there):
 cd web
 npm install
 npm run dev     # Dev server at http://localhost:5173
 npm test        # Frontend guideline + schema tests (schema checks skip when no local results/<sample> output exists)
 npm run build   # Production bundle compile
 ```
+
+**Security.** The server has no authentication. It binds `127.0.0.1` by default, so only this machine reaches it. `--host 0.0.0.0` (or a network address) lets every client that reaches the port upload files and start runs, and the start-up banner warns about it; put an authenticating reverse proxy in front if you need that. The server guards itself as follows (T61):
+- **Uploads.** A file is stored under the last component of its name only, and must resolve inside `<upload dir>/<sample>/`. The sample is the file name without its extension and must be a plain name (no `/`, `\`, control character or leading `.`). A request body over 2 GiB is refused with `413` before it is read.
+- **Archives.** `.zip` and `.tar.gz` are checked against their own index first: at most 10,000 members and 8 GiB uncompressed. `.tar.gz` members go through the `data` extraction filter (PEP 706), so a member that leaves the folder, a link that points outside it and a device file are refused. `zipfile` drops absolute and `..` parts of member names. A refused archive leaves nothing staged.
+- **Runs.** `POST /api/pipeline/start` takes `input_folder` only as a genome staged by `POST /api/upload` (a folder directly under the upload folder; a relative name resolves there). `sample_name` must be a plain name, because it names `<results>/<sample>`. `cpus` must be a positive integer and is capped at the server's CPU count; the response and the job log give the value used. `GET /api/results/download` serves only a plain sample name, so `..` and `.` are 404.
+- **Origin.** No CORS header is sent. A `POST` whose `Origin` is not the server's own (its host and port differ from `Host`) is refused with `403`, and so is every request that names the loopback-bound server through a non-loopback `Host` (DNS rebinding). `POST /api/pipeline/start` and `/api/pipeline/stop` need `Content-Type: application/json` (`415` otherwise), so another site cannot send them as a preflight-free `text/plain` request. The Vite dev server proxies `/api` with `changeOrigin: false`, so its requests reach the server as same-origin. Clients that send no `Origin` (curl, scripts) are accepted.
 
 **Key Capabilities & Client-Server Features:**
 - **Strict Step 1 Upload Verification** (`#/`): Main page accepts **only** valid Step 1 genome mining formats (`.gbk`, `.gbff`, `.gb`, `.genbank`, `.fasta`, `.fna`, `.fa`, `.gff`, `.gff3`, `.zip`, `.tar.gz`, `.tgz`). Disallows raw JSON or non-sequence files with actionable upfront validation alerts.

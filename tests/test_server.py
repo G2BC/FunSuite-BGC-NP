@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import socket
+import tarfile
 import threading
 import time
 import urllib.error
@@ -905,3 +907,343 @@ class TestWorkerAnchorTools:
         assert record["discover"] == []
         job = run("j5", tools="cassis", cassis_anchors=["AFUA_6G09660"])
         assert record["discover"][0]["cassis_anchors"] == ["AFUA_6G09660"]
+
+
+# ------------------------------------------------------------------------------
+# Web server security (T61)
+# ------------------------------------------------------------------------------
+
+GBK = b"LOCUS       test_locus 100 bp DNA linear BCT 01-JAN-2026\n//\n"
+
+
+def _send(url: str, *, body: bytes | None = None, headers: dict | None = None, method: str | None = None):
+    """``(status, json or None, headers)`` of a request; HTTP errors are returned, not raised."""
+    req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    try:
+        resp = urllib.request.urlopen(req)
+    except urllib.error.HTTPError as err:
+        resp = err
+    with resp:
+        raw = resp.read()
+        data = json.loads(raw) if "json" in (resp.headers.get("Content-Type") or "") else None
+        return resp.getcode(), data, resp.headers
+
+
+def _zip_bytes(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, content in members.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def _tar_gz_bytes(members: list[tuple[str, bytes | None, str | None]]) -> bytes:
+    """``(name, content, symlink target)``: a regular file when ``content`` is given, else a link."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, content, link in members:
+            info = tarfile.TarInfo(name)
+            if content is None:
+                info.type, info.linkname = tarfile.SYMTYPE, link
+                tar.addfile(info)
+            else:
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
+    return buf.getvalue()
+
+
+def test_upload_file_name_keeps_only_the_last_component() -> None:
+    from funsuite_bgc_np.server.app import upload_file_name
+
+    for raw in ("x.gbk", "../x.gbk", "../../x.gbk", "/etc/x.gbk", "C:\\Users\\me\\x.gbk", "a/b\\x.gbk"):
+        assert upload_file_name(raw) == "x.gbk", raw
+    for raw in ("", ".", "..", "../", "a/..", "x\x00.gbk", "x\n.gbk"):
+        assert upload_file_name(raw) is None, raw
+
+
+def test_plain_name_rule() -> None:
+    from funsuite_bgc_np.server.pipeline_runner import plain_name
+
+    for name in ("NC_007194.1", "GCA_000001.1", "Aspergillus niger", "S1"):
+        assert plain_name(name) == name
+    for name in ("", ".", "..", ".hidden", ".launcher_inputs", "../x", "a/b", "a\\b", "/abs", " padded",
+                 "tab\tname", "nul\x00", None, 5, ["S1"]):
+        assert plain_name(name) is None, name
+
+
+class TestServerSecurity:
+    """Upload names, archives, run paths, request bounds and request origin (T61)."""
+
+    server = TestServerEndpoints.server
+
+    @pytest.fixture
+    def launched(self, monkeypatch):
+        calls: list[dict] = []
+
+        def mock_launch(**kwargs):
+            calls.append(kwargs)
+            return "job-t61"
+
+        monkeypatch.setattr("funsuite_bgc_np.server.app.launch_pipeline_async", mock_launch)
+        return calls
+
+    @staticmethod
+    def _upload(base_url: str, filename: str, content: bytes, headers: dict | None = None):
+        body, ctype = _multipart(filename, content)
+        return _send(f"{base_url}/api/upload", body=body, headers={"Content-Type": ctype, **(headers or {})})
+
+    @staticmethod
+    def _start(base_url: str, payload, headers: dict | None = None):
+        return _send(
+            f"{base_url}/api/pipeline/start",
+            body=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", **(headers or {})},
+        )
+
+    def test_traversing_and_absolute_upload_names_stay_in_the_staging_folder(self, server, tmp_path):
+        base_url, upload_dir, _, _ = server
+        absolute = tmp_path / "escaped.gbk"
+        for name in ("../escaped.gbk", "../../escaped.gbk", "uploads/../../escaped.gbk", str(absolute)):
+            status, data, _ = self._upload(base_url, name, GBK)
+            assert status == 200, (name, data)
+            assert (data["sample_name"], data["files"]) == ("escaped", ["escaped.gbk"]), name
+            assert (upload_dir / "escaped" / "escaped.gbk").read_bytes() == GBK
+        assert not absolute.exists()
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["dist", "results", "uploads"]
+        assert sorted(p.name for p in upload_dir.iterdir()) == ["escaped"]
+
+    def test_upload_names_without_a_usable_name_or_sample_are_refused(self, server):
+        base_url, upload_dir, _, _ = server
+        for name, message in (
+            ("..", "Invalid upload file name"),
+            ("../", "Invalid upload file name"),
+            ("..gbk", "Invalid file format"),  # no extension for os.path.splitext
+            ("..tar.gz", "Cannot name a sample"),  # stem '.'
+            ("...tar.gz", "Cannot name a sample"),  # stem '..'
+            (".launcher_inputs.gbk", "Cannot name a sample"),
+        ):
+            status, data, _ = self._upload(base_url, name, GBK)
+            assert status == 400 and message in data["error"], (name, data)
+        assert list(upload_dir.iterdir()) == []
+
+    def test_tar_members_that_escape_are_refused_and_nothing_stays_staged(self, server, tmp_path):
+        base_url, upload_dir, _, _ = server
+        for members in (
+            [("genome.gbk", GBK, None), ("../escaped.gbk", GBK, None)],
+            [("genome.gbk", GBK, None), ("link.gbk", None, str(tmp_path / "target.gbk"))],
+            [("genome.gbk", GBK, None), ("link.gbk", None, "../../target.gbk")],
+        ):
+            status, data, _ = self._upload(base_url, "bundle.tar.gz", _tar_gz_bytes(members))
+            assert status == 400 and "Refused archive 'bundle.tar.gz'" in data["error"], (members, data)
+            assert not (upload_dir / "bundle").exists()
+        assert not (upload_dir / "escaped.gbk").exists() and not (tmp_path / "escaped.gbk").exists()
+
+    def test_absolute_tar_members_are_extracted_inside_the_staging_folder(self, server, tmp_path):
+        base_url, upload_dir, _, _ = server
+        absolute = tmp_path / "abs_escape.gbk"
+        status, data, _ = self._upload(base_url, "bundle.tgz", _tar_gz_bytes([(str(absolute), GBK, None)]))
+        assert status == 200, data
+        assert not absolute.exists()
+        staged = [p for p in (upload_dir / "bundle").rglob("abs_escape.gbk")]
+        assert len(staged) == 1 and (upload_dir / "bundle").resolve() in staged[0].resolve().parents
+
+    def test_archives_over_the_member_or_size_bound_are_refused(self, server, monkeypatch):
+        base_url, upload_dir, _, _ = server
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_ARCHIVE_UNCOMPRESSED_BYTES", 4096)
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_ARCHIVE_MEMBERS", 3)
+        big = b"A" * 5000  # deflates to a few bytes
+        for filename, archive, message in (
+            ("big.zip", _zip_bytes({"genome.fasta": big}), "expands to more than 4 KiB"),
+            ("big.tar.gz", _tar_gz_bytes([("genome.fasta", big, None)]), "expands to more than 4 KiB"),
+            ("many.zip", _zip_bytes({f"c{i}.fasta": b">c\nACGT\n" for i in range(4)}), "more than 3 members"),
+            ("many.tar.gz", _tar_gz_bytes([(f"c{i}.fasta", b">c\nACGT\n", None) for i in range(4)]),
+             "more than 3 members"),
+        ):
+            assert len(archive) < 4096, filename
+            status, data, _ = self._upload(base_url, filename, archive)
+            assert status == 400 and message in data["error"], (filename, data)
+        assert list(upload_dir.iterdir()) == []
+
+        # Within the bounds, the same kind of archive is staged.
+        status, data, _ = self._upload(base_url, "ok.zip", _zip_bytes({"genome.fasta": b">c\nACGT\n"}))
+        assert status == 200 and "genome.fasta" in data["files"], data
+
+    def test_request_bodies_over_the_limit_are_refused_before_reading(self, server, launched, monkeypatch):
+        base_url, upload_dir, _, _ = server
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_UPLOAD_BYTES", 100)
+        status, data, _ = self._upload(base_url, "S1.gbk", GBK)
+        assert status == 413 and "exceeds this server's limit of 100 bytes" in data["error"]
+        assert list(upload_dir.iterdir()) == []
+
+        (upload_dir / "S1").mkdir()
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_JSON_BODY_BYTES", 10)
+        status, data, _ = self._start(base_url, {"sample_name": "S1", "input_folder": str(upload_dir / "S1")})
+        assert status == 413 and launched == []
+
+    def test_start_refuses_an_input_folder_that_is_not_a_staged_genome(self, server, launched, tmp_path):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1" / "sub").mkdir(parents=True)
+        (upload_dir / ".launcher_inputs" / "S1").mkdir(parents=True)
+        (tmp_path / "elsewhere").mkdir()
+        for folder in (
+            str(tmp_path / "elsewhere"),
+            "../elsewhere",
+            str(upload_dir),
+            str(upload_dir / "S1" / "sub"),
+            str(upload_dir / "S1" / ".."),
+            str(upload_dir / ".launcher_inputs"),
+            ".launcher_inputs",
+            str(upload_dir / "missing"),
+            "/",
+            ["S1"],
+        ):
+            status, data, _ = self._start(base_url, {"sample_name": "S1", "input_folder": folder})
+            assert status == 400 and "is not a staged genome" in data["error"], (folder, data)
+        assert launched == []
+
+        for folder in (str(upload_dir / "S1"), "S1"):  # a relative name resolves under the upload root
+            status, data, _ = self._start(base_url, {"sample_name": "S1", "input_folder": folder})
+            assert status == 200, (folder, data)
+            assert launched[-1]["input_folder"] == (upload_dir / "S1").resolve()
+
+    def test_start_refuses_a_sample_name_that_leaves_the_results_root(self, server, launched):
+        base_url, upload_dir, _, results_dir = server
+        (upload_dir / "S1").mkdir()
+        for name in ("../evil", "/tmp/evil", "a/b", "a\\b", "..", ".", ".hidden", " padded", "line\nbreak", 5):
+            status, data, _ = self._start(base_url, {"sample_name": name, "input_folder": str(upload_dir / "S1")})
+            assert status == 400 and "Invalid sample_name" in data["error"], (name, data)
+        assert launched == [] and list(results_dir.iterdir()) == []
+
+    def test_cpus_must_be_positive_and_is_capped_at_the_cpu_count(self, server, launched):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
+        for cpus in (0, -4, "many", True, None, [4]):
+            status, data, _ = self._start(base_url, {**base, "cpus": cpus})
+            assert status == 400 and "cpus must be a positive integer" in data["error"], cpus
+        assert launched == []
+        status, data, _ = self._start(base_url, {**base, "cpus": 10**6})
+        assert status == 200 and data["cpus"] == launched[-1]["cpus"] == (os.cpu_count() or 1)
+        status, data, _ = self._start(base_url, {**base, "cpus": 1})
+        assert status == 200 and launched[-1]["cpus"] == 1
+
+    def test_cross_origin_writes_are_refused(self, server, launched):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
+        for origin in ("http://evil.example", "http://localhost:1", "null", f"{base_url}.evil.example"):
+            status, data, _ = self._start(base_url, payload, headers={"Origin": origin})
+            assert status == 403 and "Cross-origin request refused" in data["error"], origin
+            status, data, _ = self._upload(base_url, "S2.gbk", GBK, headers={"Origin": origin})
+            assert status == 403, origin
+            status, _, _ = _send(
+                f"{base_url}/api/pipeline/stop", body=b"{}",
+                headers={"Content-Type": "application/json", "Origin": origin},
+            )
+            assert status == 403, origin
+        assert launched == [] and sorted(p.name for p in upload_dir.iterdir()) == ["S1"]
+
+        # The server's own origin, and a client that sends none (curl, scripts), are accepted.
+        assert self._start(base_url, payload, headers={"Origin": base_url})[0] == 200
+        assert self._start(base_url, payload)[0] == 200
+        assert self._upload(base_url, "S2.gbk", GBK, headers={"Origin": base_url})[0] == 200
+
+    def test_json_endpoints_refuse_a_body_that_is_not_application_json(self, server, launched):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        body = json.dumps({"sample_name": "S1", "input_folder": str(upload_dir / "S1")}).encode("utf-8")
+        for headers in ({"Content-Type": "text/plain"}, {"Content-Type": "application/x-www-form-urlencoded"}, {}):
+            status, data, _ = _send(f"{base_url}/api/pipeline/start", body=body, headers=headers)
+            assert status == 415 and "application/json" in data["error"], headers
+            status, _, _ = _send(f"{base_url}/api/pipeline/stop", body=b"{}", headers=headers)
+            assert status == 415, headers
+        assert launched == []
+        status, _, _ = _send(
+            f"{base_url}/api/pipeline/start", body=body, headers={"Content-Type": "application/json; charset=utf-8"}
+        )
+        assert status == 200
+
+    def test_a_loopback_server_answers_only_loopback_host_names(self, server):
+        base_url, _, _, _ = server
+        port = urllib.parse.urlsplit(base_url).port
+        for host in (f"evil.example:{port}", f"192.168.1.10:{port}", "evil.example"):
+            status, data, _ = _send(f"{base_url}/api/health", headers={"Host": host})
+            assert status == 403 and "DNS rebinding" in data["error"], host
+            assert _send(f"{base_url}/", headers={"Host": host})[0] == 403, host
+        for host in (f"localhost:{port}", f"127.0.0.1:{port}", f"[::1]:{port}"):
+            assert _send(f"{base_url}/api/health", headers={"Host": host})[0] == 200, host
+
+    def test_no_cors_header_is_sent(self, server):
+        base_url, _, _, results_dir = server
+        _, _, headers = _send(f"{base_url}/api/health")
+        assert headers.get("Access-Control-Allow-Origin") is None
+        assert _send(f"{base_url}/api/pipeline/start", method="OPTIONS")[0] == 501  # no preflight is answered
+
+        (results_dir / "S1" / "consolidated").mkdir(parents=True)
+        (results_dir / "S1" / "consolidated" / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+        status, _, headers = _send(f"{base_url}/api/results/download?sample=S1")
+        assert status == 200 and headers.get_all("Access-Control-Allow-Origin") is None
+
+    def test_download_serves_only_a_sample_directory(self, server):
+        """'..' used to pass the basename check and zip the results root's parent."""
+        base_url, _, _, results_dir = server
+        (results_dir / "S1").mkdir()
+        for sample in ("..", ".", "S1/..", "../S1", ".hidden", "/etc"):
+            url = f"{base_url}/api/results/download?sample={urllib.parse.quote(sample, safe='')}"
+            status, data, _ = _send(url)
+            assert status == 404 and "No results directory" in data["error"], sample
+        assert _send(f"{base_url}/api/results/download?sample=S1")[0] == 200
+
+
+def test_the_runner_refuses_a_sample_name_that_is_not_plain(tmp_path, monkeypatch) -> None:
+    from funsuite_bgc_np.server import pipeline_runner
+
+    monkeypatch.chdir(tmp_path)
+    jm = JobManager()
+    with pytest.raises(ValueError, match="Invalid sample name"):
+        pipeline_runner.launch_pipeline_async("../escape", tmp_path, tmp_path / "results", job_manager=jm)
+    assert jm.get_active_job() is None
+
+    jm.create_job("j-bad", "../escape", str(tmp_path), str(tmp_path / "results"))
+    pipeline_runner.run_pipeline_worker("j-bad", "../escape", tmp_path, tmp_path / "results", job_manager=jm)
+    job = jm.get_job("j-bad")
+    assert job.status == "failed" and "Invalid sample name" in job.error_message
+    assert list(tmp_path.iterdir()) == []  # no logs/, no results/, nothing beside them
+
+
+def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) -> None:
+    from funsuite_bgc_np.cli import build_parser
+    from funsuite_bgc_np.server import app as app_module
+
+    for command in ("view", "serve", "server"):
+        assert build_parser().parse_args([command]).host == "127.0.0.1"
+
+    bound: list[tuple[str, int]] = []
+
+    class FakeServer:
+        def __init__(self, address, handler):
+            bound.append(address)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "web" / "dist").mkdir(parents=True)  # used only when the checkout has no build
+    kwargs = {"results_dir": tmp_path / "r", "upload_dir": tmp_path / "u", "no_browser": True}
+
+    assert app_module.run_server(port=8099, **kwargs) == 0
+    out = capsys.readouterr().out
+    assert bound == [("127.0.0.1", 8099)]
+    assert "http://127.0.0.1:8099" in out and "WARNING" not in out
+
+    assert app_module.run_server(port=8099, host="0.0.0.0", **kwargs) == 0
+    out = capsys.readouterr().out
+    assert bound[-1] == ("0.0.0.0", 8099)
+    assert "http://localhost:8099" in out and "WARNING: bound to 0.0.0.0" in out
