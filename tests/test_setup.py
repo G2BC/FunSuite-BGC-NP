@@ -4,6 +4,7 @@ Everything here is mocked at the subprocess / bootstrap boundary: no environment
 nothing is downloaded (unit tier).
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -24,8 +25,12 @@ from funsuite_bgc_np.setup_tools import (
     SETUP_STEP_BY_TOOL,
     SETUP_STEPS,
     SetupStep,
+    check_tool_health,
+    ensure_tools_ready_with,
+    raichu_env_hint,
     setup_all_tools,
     setup_plan,
+    step2_python,
     verify_tool,
 )
 
@@ -164,6 +169,7 @@ def test_tool_envs_match_their_specs() -> None:
         "funbgcex",
         "corefinder",
         "admet_ai",
+        "raichu",
     ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
     assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
@@ -184,6 +190,10 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["admet_ai"].variable == "FUNSUITE_ADMET_AI_ENV"
     assert TOOL_ENVS["admet_ai"].variable_value(Path("/p")) == "/p"
     assert all(TOOL_ENVS[k].carries_funsuite for k in ("funbgcex", "corefinder", "admet_ai"))
+    # RAIChU runs inside its env; the web runner reaches it through a variable for Step 2 (T87).
+    assert TOOL_ENVS["raichu"].variable == "FUNSUITE_RAICHU_ENV"
+    assert TOOL_ENVS["raichu"].variable_value(Path("/p")) == "/p"
+    assert SETUP_STEP_BY_TOOL["raichu"].env == "raichu"
 
 
 # ---------------------------------------------------------------------------
@@ -247,6 +257,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_FUNBGCEX_ENV": "/envs/funsuite-funbgcex",
         "FUNSUITE_COREFINDER_ENV": "/envs/funsuite-corefinder",
         "FUNSUITE_ADMET_AI_ENV": "/envs/funsuite-admet-ai",
+        "FUNSUITE_RAICHU_ENV": "/envs/funsuite-raichu",
     }
 
 
@@ -675,6 +686,93 @@ def test_env_probes_answer_as_the_other_interpreter_does(tmp_path: Path) -> None
     assert unmet_requirements(broken, "funbgcex") == [
         f"the requirements of funbgcex could not be checked with {broken}"
     ]
+
+
+def test_check_tools_health_with_runs_one_probe_with_the_named_interpreter(tmp_path: Path) -> None:
+    """The web runner's Step 2 pre-flight (T87): every tool is checked by the interpreter of the
+    environment Step 2 runs in, in one subprocess, that env's bin/ first on PATH and without
+    PYTHONPATH; a tool the probe never reported is not ready."""
+    python = tmp_path / "env" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    out = (
+        "noise\n"
+        'FUNSUITE_HEALTH {"name": "stachelhaus_nn", "ready": true, "errors": []}\n'
+        'FUNSUITE_HEALTH {"name": "raichu", "ready": false, "errors": ["Missing Python package: raichu."]}\n'
+    )
+    tools = ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    with (
+        patch.dict("os.environ", {"PYTHONPATH": "/root/src", "PATH": "/usr/bin", "FUNSUITE_MASPR_ENV": "/m"}),
+        patch(
+            "funsuite_bgc_np.setup_envs.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 1, stdout=out, stderr="Traceback: bgc_mac_map crashed"),
+        ) as run,
+    ):
+        healths = setup_envs.check_tools_health_with(python, tools)
+    assert run.call_args.args[0] == [str(python), "-c", setup_envs._HEALTH_PROBE, *tools]
+    env = run.call_args.kwargs["env"]
+    assert env["PATH"].split(os.pathsep)[0] == str(python.parent) and "PYTHONPATH" not in env
+    assert env["FUNSUITE_MASPR_ENV"] == "/m"  # the other variables reach the check
+    assert healths["stachelhaus_nn"] == {"name": "stachelhaus_nn", "ready": True, "errors": [], "interpreter": str(python)}
+    assert healths["raichu"]["ready"] is False
+    assert healths["bgc_mac_map"]["ready"] is False
+    assert "bgc_mac_map crashed" in healths["bgc_mac_map"]["errors"][0]
+
+    missing = setup_envs.check_tools_health_with(tmp_path / "none" / "bin" / "python", ["raichu"])
+    assert missing["raichu"]["ready"] is False and "does not exist" in missing["raichu"]["errors"][0]
+
+
+def test_check_tools_health_with_answers_as_check_tool_health_does(tmp_path: Path) -> None:
+    """A real probe in another interpreter: the answers of ``check_tool_health`` there."""
+    src = Path(setup_envs.__file__).resolve().parents[1]
+    other = tmp_path / "env" / "bin" / "python"
+    other.parent.mkdir(parents=True)
+    # The probe runs without PYTHONPATH, so the stand-in env puts this checkout's package there.
+    other.write_text(f'#!/bin/sh\nPYTHONPATH="{src}" exec "{sys.executable}" "$@"\n', encoding="utf-8")
+    other.chmod(0o755)
+    healths = setup_envs.check_tools_health_with(other, ["stachelhaus_nn", "no_such_tool_t87"])
+    assert healths["stachelhaus_nn"] == {**check_tool_health("stachelhaus_nn"), "interpreter": str(other)}
+    assert healths["stachelhaus_nn"]["ready"] is True
+    assert healths["no_such_tool_t87"]["ready"] is False
+    assert "Unknown tool" in healths["no_such_tool_t87"]["errors"][0]
+
+
+def test_ensure_tools_ready_with_fails_naming_the_interpreter_and_the_hint(tmp_path: Path) -> None:
+    python = tmp_path / "env" / "bin" / "python"
+    answers = {"stachelhaus_nn": _ready("stachelhaus_nn"), "raichu": _not_ready("raichu", "Missing Python package: raichu.")}
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tools_health_with", return_value=answers) as probe,
+        pytest.raises(RuntimeError) as excinfo,
+    ):
+        ensure_tools_ready_with(python, ["stachelhaus_nn", "raichu"], hint="HINT LINE")
+    probe.assert_called_once_with(python, ["stachelhaus_nn", "raichu"])
+    message = str(excinfo.value)
+    assert f"Tool 'raichu' failed pre-flight verification with {python}" in message
+    assert "Missing Python package: raichu." in message and "HINT LINE" in message
+    assert "run 'funsuite setup'" in message and "stachelhaus_nn" not in message
+    with patch("funsuite_bgc_np.setup_tools.check_tools_health_with", return_value={"raichu": _ready("raichu")}):
+        ensure_tools_ready_with(python, ["raichu"])
+    # The running interpreter is checked in-process, with no probe.
+    with (
+        patch("funsuite_bgc_np.setup_tools.check_tools_health_with") as probe,
+        patch("funsuite_bgc_np.setup_tools.check_tool_health", return_value=_ready("raichu")) as here,
+    ):
+        ensure_tools_ready_with(Path(sys.executable), ["raichu"])
+    probe.assert_not_called()
+    here.assert_called_once_with("raichu")
+
+
+def test_step2_runs_with_the_interpreter_of_funsuite_raichu_env(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("FUNSUITE_RAICHU_ENV", raising=False)
+    assert step2_python() == Path(sys.executable)
+    assert "FUNSUITE_RAICHU_ENV is not set" in raichu_env_hint()
+    prefix = tmp_path / "funsuite-raichu"
+    (prefix / "bin").mkdir(parents=True)
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(prefix))
+    assert step2_python() == prefix.resolve() / "bin" / "python"
+    hint = raichu_env_hint()
+    assert f"FUNSUITE_RAICHU_ENV names {prefix.resolve() / 'bin'}" in hint
+    assert "funsuite setup --tools raichu" in hint
 
 
 def test_prebuild_snakemake_env_builds_the_rule_env_from_the_repository_root() -> None:
