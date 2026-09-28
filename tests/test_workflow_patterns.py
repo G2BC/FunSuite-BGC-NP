@@ -886,6 +886,92 @@ class TestContainerSupport(unittest.TestCase):
         )
         self.assertIsNone(namespace["get_container"]("starfish"))
 
+    # T81: an active tool's image is checked when its rule is parsed (so a dry run reports it,
+    # and before Snakemake would pull a URI), and the onstart gate verifies the programs inside.
+
+    def test_uri_or_missing_image_of_an_active_tool_stops_the_parse(self):
+        for entry, expected in (
+            ("docker://egluckthaler/starfish:1.1.0", "would pull at run time"),
+            ("containers/absent.sif", "does not exist"),
+        ):
+            namespace = self._container_namespace(
+                {"use_container": True, "containers": {"starfish": entry}, "tools": {"step1": ["starfish"]}}
+            )
+            with self.subTest(entry=entry), self.assertRaises(_FakeWorkflowError) as ctx:
+                namespace["get_container"]("starfish")
+            message = str(ctx.exception)
+            self.assertIn(expected, message)
+            self.assertIn("apptainer build containers/", message)
+            self.assertIn("workflow/containers/starfish.def", message)
+
+    def test_images_are_not_checked_when_off_or_inactive(self):
+        # The shipped configs name .sif files that are not built: harmless while containers are
+        # off or the tool is not in tools.step1.
+        namespace = self._container_namespace(
+            {"containers": {"starfish": "docker://x/y"}, "tools": {"step1": ["starfish"]}}
+        )
+        self.assertIsNone(namespace["get_container"]("starfish"))
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {"starfish": "containers/absent.sif"}}
+        )
+        self.assertEqual(namespace["get_container"]("starfish"), "containers/absent.sif")
+        self.assertEqual(namespace["gate_container_images"](False), {})
+
+    def test_gate_images_need_use_apptainer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = str(Path(tmp) / "starfish.sif")
+            Path(image).write_bytes(b"SIF")
+            config = {
+                "use_container": True,
+                "containers": {"starfish": image, "cassis": "", "icsbgc": ""},
+                "tools": {"step1": ["antismash", "starfish", "icsbgc"]},
+            }
+            namespace = self._container_namespace(config)
+            self.assertEqual(namespace["gate_container_images"](True), {"starfish": image})
+            with self.assertRaises(_FakeWorkflowError) as ctx:
+                namespace["gate_container_images"](False)
+            self.assertIn("without --use-apptainer", str(ctx.exception))
+            self.assertIn("starfish_mining", str(ctx.exception))
+
+    def test_host_meme_dir_never_reaches_a_containerized_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = str(Path(tmp) / "cassis2.sif")
+            Path(image).write_bytes(b"SIF")
+            config = {
+                "use_container": True,
+                "containers": {"icsbgc": image},
+                "tools": {"step1": ["icsbgc"]},
+                "icsbgc": {"meme_bin_dir": "/home/user/miniforge3/envs/funsuite-meme/bin"},
+            }
+            with self.assertRaises(_FakeWorkflowError) as ctx:
+                self._container_namespace(config)["get_container"]("icsbgc")
+            self.assertIn("icsbgc.meme_bin_dir is set", str(ctx.exception))
+            config["icsbgc"]["meme_bin_dir"] = ""
+            self.assertEqual(self._container_namespace(config)["get_container"]("icsbgc"), image)
+
+    def test_onstart_passes_the_images_to_the_gate(self):
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        onstart = snakefile[snakefile.index("onstart:") :]
+        call = onstart[onstart.index("preflight_check_tools(") :]
+        self.assertIn(
+            "gate_container_images(\n"
+            "        DeploymentMethod.APPTAINER in workflow.deployment_settings.deployment_method\n"
+            "    )",
+            onstart,
+        )
+        self.assertLess(onstart.index("gate_container_images("), onstart.index("preflight_check_tools("))
+        self.assertIn("container_images=container_images", call)
+        self.assertIn("apptainer_args=workflow.deployment_settings.apptainer_args", call)
+
+    def test_container_definitions_match_the_package(self):
+        from funsuite_bgc_np.setup_tools import CONTAINER_DEFINITIONS
+
+        self.assertEqual(set(CONTAINER_DEFINITIONS), set(CONTAINERIZED_RULES.values()))
+        for definition in CONTAINER_DEFINITIONS.values():
+            self.assertTrue((REPO_ROOT / definition).is_file(), definition)
+        namespace = self._container_namespace({})
+        self.assertEqual(set(namespace["CONTAINERIZED_TOOLS"]), set(CONTAINER_DEFINITIONS))
+
 
 class TestMasprWrapperWiring(unittest.TestCase):
     """T37: every flag the adapter and the strategy emit must exist in the funsuite CLI."""

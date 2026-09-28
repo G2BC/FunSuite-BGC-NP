@@ -189,6 +189,17 @@ onstart:
             for t in required_tools_for_step(3, skip_chamois=True)
             if t not in step3_gate
         )
+    # `use_container: true` (T81): an active tool whose rule runs in an image is verified in
+    # two parts, what the host holds (assets, clones, this environment's packages) here and
+    # what the image holds (binaries, perl modules, MEME) by running the local image once with
+    # `apptainer exec`, as the job will run. Nothing is pulled or built: common.smk refused a
+    # URI or a missing `.sif` when the workflow was parsed. Without --use-apptainer the rules
+    # would run on the host, so gate_container_images stops the run instead.
+    from snakemake.settings.types import DeploymentMethod
+
+    container_images = gate_container_images(
+        DeploymentMethod.APPTAINER in workflow.deployment_settings.deployment_method
+    )
     preflight_check_tools(
         tools={
             "step1": step1_gate,
@@ -197,11 +208,8 @@ onstart:
             "step4": STEP4_TOOLS,
         },
         auto_download=False,
+        container_images=container_images,
+        apptainer_args=workflow.deployment_settings.apptainer_args,
     )
-    # Record which rules are containerized (T06). Images are built or pulled by
-    # `funsuite setup` / `apptainer build`, never here; run with --use-apptainer.
-    if USE_CONTAINER:
-        for tool in CONTAINERIZED_TOOLS:
-            image = get_container(tool)
-            if image and tool in STEP1_TOOLS:
-                logger.info(f"container: {tool}_mining runs in {image}")
+    for tool, image in container_images.items():
+        logger.info(f"container: {tool}_mining runs in {image}")

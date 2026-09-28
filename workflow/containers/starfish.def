@@ -8,9 +8,10 @@
 # only so the upstream CLI can run (T30 wraps it).
 #
 # Why a container: `egluckthaler::starfish` is published for linux-64 only (versions
-# 1.0.0-1.1.0, all py3.8; verified on anaconda.org 2026-09-22), so the tool cannot be
-# installed on the macOS development host and is deliberately absent from
-# `workflow/envs/starfish.yaml`.
+# 1.0.0-1.1.0, all py3.8; verified on anaconda.org 2026-09-22) and is deliberately absent from
+# `workflow/envs/starfish.yaml`. The route is optional: `funsuite setup` builds the toolkit env
+# on Linux (`starfish_toolkit.yaml`) and on macOS (`starfish_toolkit_macos.yaml`, the package
+# recipe replayed), and without `use_container` the rule runs on it.
 #
 # Build (Linux host with Apptainer, during installation - never during a pipeline run):
 #   apptainer build containers/starfish.sif workflow/containers/starfish.def
@@ -22,10 +23,18 @@
 # FUNSUITE_STARFISH_ENV to the starfish env: the wrapper looks for starfish, metaeuk,
 # hmmsearch and bedtools there only and puts its bin/ first on PATH for every chain command,
 # exactly as the `funsuite-starfish-toolkit` helper env (workflow/envs/starfish_toolkit.yaml)
-# is used outside a container. The host-side `onstart` pre-flight still checks the host, not
-# the image (container-aware gate: T81).
+# is used outside a container. Apptainer lets %environment override a host variable of the
+# same name (Apptainer user guide, "Environment and Metadata"; checked with Apptainer 1.5.4, T81),
+# so the FUNSUITE_STARFISH_ENV `funsuite setup` stores on the host never reaches the job.
 #
-# UNVERIFIED: this image has not been built or executed here (macOS, no Apptainer).
+# Pre-flight (T81): with `use_container: true` the `onstart` gate runs this image once
+# (`apptainer exec --home <workdir> <image> sh -c ...`, as Snakemake runs the job) and requires
+# `starfish`, `metaeuk`, `hmmsearch` and `bedtools` in "$FUNSUITE_STARFISH_ENV/bin"; a missing
+# one, a missing `.sif` or a `docker://` entry stops the run before any job.
+#
+# UNVERIFIED: this image has not been built or executed here (macOS, no Apptainer). The gate
+# ran with real Apptainer (1.5.4, in a privileged Docker linux/amd64 container on the macOS
+# host) only against a trivial stand-in image with the same %environment mechanism (T81).
 # The Miniconda installer is fetched as "latest" by the upstream recipe and is therefore
 # not pinned. Both must be confirmed on a Linux/HPC host before the image is trusted.
 
@@ -63,7 +72,7 @@ From: quay.io/centos/centos:stream9
     Upstream_Recipe third_party/starfish/apptainer/starfish.def
     Tool starfish
     Tool_Version 1.1.0
-    FunSuite_Task T06,T79
+    FunSuite_Task T06,T79,T81
 
 %help
     starfish (giant mobile element / Starship mining) for the `starfish_mining` rule.
