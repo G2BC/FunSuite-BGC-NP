@@ -22,7 +22,9 @@ from funsuite_bgc_np.consolidation.parsers.icsbgc import BOUNDARY_RULE, ICSBGCPa
 from funsuite_bgc_np.icsbgc import (
     BOUNDARY_NOT_COMPUTED,
     CASSIS_WORK_DIR_NAME,
+    DEFAULT_EVALUE_THRESHOLD,
     ICSBGC_CASSIS_PARAMETERS,
+    ICSBGC_RUN_MANIFEST,
     SUMMARY_FIELDNAMES,
     CassisBoundaries,
     CassisBoundary,
@@ -39,7 +41,9 @@ from funsuite_bgc_np.icsbgc import (
     export_cluster_artifacts,
     icsbgc_assets_dir,
     icsbgc_options_from_kwargs,
+    icsbgc_run_options,
     is_icsbgc_complete,
+    load_icsbgc_manifest,
     load_biosynthetic_pfams,
     parse_genome_inputs,
     predict_ics_clusters,
@@ -940,8 +944,25 @@ def test_is_icsbgc_complete(tmp_path: Path) -> None:
     assert is_icsbgc_complete(out_dir, "sample_out")
     assert is_icsbgc_complete(out_dir)
 
+    # With the requested options (T71) only a run manifest recording the same ones counts.
+    delimit = icsbgc_run_options(skip_cassis=False, evalue_threshold=1e-4)
+    scan_only = icsbgc_run_options(skip_cassis=True, evalue_threshold=1e-4)
+    assert delimit["cassis_parameters"] == ICSBGC_CASSIS_PARAMETERS
+    assert scan_only["cassis_parameters"] is None
+    assert not is_icsbgc_complete(out_dir, "sample_out", delimit)  # written before the manifest
+    (out_dir / ICSBGC_RUN_MANIFEST).write_text(
+        json.dumps({"options": scan_only, "summary_tsv": tsv_file.name}), encoding="utf-8"
+    )
+    assert is_icsbgc_complete(out_dir, "sample_out", scan_only)
+    assert not is_icsbgc_complete(out_dir, "sample_out", delimit)
+    assert not is_icsbgc_complete(
+        out_dir, "sample_out", icsbgc_run_options(skip_cassis=True, evalue_threshold=1e-6)
+    )
+    tsv_file.unlink()
+    assert not is_icsbgc_complete(out_dir, "sample_out", scan_only)
 
-def test_run_icsbgc_reuses_complete_results(tmp_path: Path) -> None:
+
+def test_run_icsbgc_reuses_complete_results_of_the_same_mode_only(tmp_path: Path) -> None:
     genome_dir = tmp_path / "genome"
     genome_dir.mkdir()
     out_dir = tmp_path / "out" / "genome" / "icsbgc"
@@ -950,10 +971,102 @@ def test_run_icsbgc_reuses_complete_results(tmp_path: Path) -> None:
         "sample\tcluster_id\n", encoding="utf-8"
     )
 
+    # An output written before the run manifest records no mode: it is never reused (T71).
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc", side_effect=RuntimeError("rerun")) as mock_prep,
+        pytest.raises(RuntimeError, match="rerun"),
+    ):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "out")
+    mock_prep.assert_called_once()
+
+    options = icsbgc_run_options(skip_cassis=False, evalue_threshold=DEFAULT_EVALUE_THRESHOLD)
+    (out_dir / ICSBGC_RUN_MANIFEST).write_text(
+        json.dumps({"options": options, "summary_tsv": "genome_ics_summary.tsv"}), encoding="utf-8"
+    )
     with patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as mock_prep:
         res = run_icsbgc(genome_dir, output_dir=tmp_path / "out")
         assert res == out_dir
         mock_prep.assert_not_called()
+
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc", side_effect=RuntimeError("rerun")) as mock_prep,
+        pytest.raises(RuntimeError, match="rerun"),
+    ):
+        run_icsbgc(genome_dir, output_dir=tmp_path / "out", skip_cassis=True)
+    mock_prep.assert_called_once_with(reporter=None, skip_cassis=True, meme_dir=None)
+    # A failed pre-flight leaves the earlier output untouched.
+    assert load_icsbgc_manifest(out_dir)["options"] == options
+
+
+def test_run_icsbgc_reruns_when_the_other_mode_is_asked_for(tmp_path: Path) -> None:
+    """T71: re-running a sample in the other mode never returns the previous mode's loci."""
+    genome_dir = _genome_dir(tmp_path, _make_five_gene_record(), "five")
+    results = tmp_path / "results"
+    res = results / "five" / "icsbgc"
+    # cassis.pl gives both anchors the same borders, so the delimited run merges them.
+    same_borders = "+3_-1\t7.7e-003\t12\t14\tgene2\tgene4\t3\n"
+    calls: list[dict] = []
+
+    def fake_scan(genome_data: GenomeData, hmm_path: Path, evalue_threshold: float) -> list:
+        return [_hit(genome_data, "gene3"), _hit(genome_data, "gene4", 1e-20)]
+
+    def run(**kwargs) -> list[dict[str, str]]:
+        with (
+            _ready_cassis_environment(tmp_path),
+            patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(
+                calls, {"gene3": [same_borders], "gene4": [same_borders]}
+            )),
+            patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
+        ):
+            assert run_icsbgc(genome_dir, output_dir=results, **kwargs) == res
+        return _summary_rows(res, "five")
+
+    # 1. Anchor scan only: two single-gene loci.
+    rows = run(skip_cassis=True)
+    assert calls == []
+    assert [r["boundary_method"] for r in rows] == ["not_computed", "not_computed"]
+    assert sorted(p.name for p in res.glob("five_ics_cluster_*.gbk")) == [
+        "five_ics_cluster_01.gbk",
+        "five_ics_cluster_02.gbk",
+    ]
+    manifest = load_icsbgc_manifest(res)
+    assert manifest["options"] == icsbgc_run_options(skip_cassis=True, evalue_threshold=DEFAULT_EVALUE_THRESHOLD)
+    assert (manifest["loci"], manifest["loci_delimited"], manifest["loci_not_computed"]) == (2, 0, 2)
+
+    # 2. The same sample with cassis.pl: rerun, not the anchor-only loci; one merged locus and
+    #    no GenBank file of the second anchor-only locus left behind.
+    reporter = PipelineReporter(tmp_path / "logs")
+    rows = run(reporter=reporter)
+    reporter.close()
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["gene3", "gene4"]
+    assert len(rows) == 1
+    assert rows[0]["boundary_method"] == "upstream:cassis@aacb854"
+    assert rows[0]["co_anchor_locus_tags"] == "gene4"
+    assert [p.name for p in res.glob("five_ics_cluster_*")] and not list(res.glob("five_ics_cluster_02.*"))
+    assert load_icsbgc_manifest(res)["options"]["skip_cassis"] is False
+    log = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "logs").rglob("*.log"))
+    assert "Not reusing the ICS-BGC output" in log and "anchor scan only (--skip-cassis)" in log
+
+    # 3. The same mode again is reused: cassis.pl does not run and no pre-flight is needed.
+    with patch("funsuite_bgc_np.cassis.subprocess.run") as sub, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+        assert run_icsbgc(genome_dir, output_dir=results) == res
+    sub.assert_not_called()
+    prep.assert_not_called()
+
+    # 4. Back to the anchor scan: rerun again; cassis.pl's own work directory is kept.
+    calls.clear()
+    rows = run(skip_cassis=True)
+    assert calls == []
+    assert [r["boundary_method"] for r in rows] == ["not_computed", "not_computed"]
+    assert {r["boundary_note"] for r in rows} == {"CASSIS boundary calling skipped (--skip-cassis)"}
+    assert (res / CASSIS_WORK_DIR_NAME / "five_cassis_runs.json").is_file()
+
+    # 5. Another anchor cut-off is another run as well.
+    with (
+        patch("funsuite_bgc_np.icsbgc.prepare_icsbgc", side_effect=RuntimeError("rerun")),
+        pytest.raises(RuntimeError, match="rerun"),
+    ):
+        run_icsbgc(genome_dir, output_dir=results, skip_cassis=True, evalue_threshold=1e-10)
 
 
 def test_icsbgc_tool_wrapper() -> None:

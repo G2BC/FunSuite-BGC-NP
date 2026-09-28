@@ -84,11 +84,13 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
   {
     id: 'icsbgc',
-    name: 'icsBGC (PF05141 anchor scan + cassis.pl borders)',
+    // Every anchor delimited by cassis.pl, or the anchor scan alone (T71); the server fills the
+    // card with the loci counted per boundary_method from <sample>_ics_summary.json.
+    name: 'icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
-    outputArtifact: 'icsbgc/icsbgc_predictions.tsv',
+    outputArtifact: 'icsbgc/<sample>_ics_summary.json',
   },
   {
     id: 'consensus',
@@ -691,7 +693,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 </div>
               </div>
 
-              <div className="text-caption text-slate-600 dark:text-slate-400 font-mono leading-relaxed truncate">
+              <div className="text-caption text-slate-600 dark:text-slate-400 font-mono leading-relaxed break-words">
                 {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
               </div>
             </div>

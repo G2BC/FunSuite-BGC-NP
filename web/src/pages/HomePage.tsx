@@ -116,7 +116,7 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     id: 'icsbgc',
     name: 'icsBGC',
     badge: 'Isocyanide Synthases',
-    desc: 'PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required).',
+    desc: 'PF05141 anchor-gene scan for isocyanide synthases; each anchor is delimited by the upstream cassis.pl (MEME/FIMO required), or, if you ask for the anchor scan only, kept as the anchor gene alone with no boundaries.',
   },
   {
     id: 'fbgm',
@@ -180,6 +180,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const [isUploadingTsv, setIsUploadingTsv] = useState(false);
   const [cassisAnchorSource, setCassisAnchorSource] = useState<CassisAnchorSource>('smips');
   const [cassisAnchorText, setCassisAnchorText] = useState<string>('');
+  // icsBGC (T71): cassis.pl delimits every anchor unless the user explicitly asks for the anchor
+  // scan alone. Off by default: a server without the CASSIS stack blocks the launch instead of
+  // silently dropping the boundaries.
+  const [icsbgcAnchorScanOnly, setIcsbgcAnchorScanOnly] = useState<boolean>(false);
 
   const isConfiguring = stagedInfo !== null;
   useEffect(() => {
@@ -196,7 +200,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setAvailabilityError(err instanceof Error ? err.message : "Could not check this server's CASSIS/SMIPS installation.");
+          setAvailabilityError(err instanceof Error ? err.message : "Could not check this server's CASSIS/SMIPS/icsBGC installation.");
         }
       });
     return () => {
@@ -223,8 +227,17 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   const cassisAnchorIds = cassisAnchorText.split(/[\s,;]+/).filter(Boolean);
 
-  /** What still blocks the launch for the selected SMIPS / CASSIS inputs, or null. */
+  /** What still blocks the launch for the selected SMIPS / CASSIS inputs or icsBGC mode, or null. */
   const anchorToolsBlocker = ((): string | null => {
+    // icsBGC: the mode asked for must pass the server's pre-flight (the job would fail there).
+    if (isSelected('icsbgc') && availability) {
+      if (!icsbgcAnchorScanOnly && !availability.icsbgc.delimit_ready) {
+        return 'icsBGC: cassis.pl cannot delimit clusters on this server. Tick "Anchor scan only (no cassis.pl)" or deselect icsBGC.';
+      }
+      if (icsbgcAnchorScanOnly && !availability.icsbgc.anchor_scan_ready) {
+        return "icsBGC: the PF05141 anchor scan is not ready on this server. Deselect icsBGC or run 'funsuite setup' on the server.";
+      }
+    }
     if (isSelected('smips')) {
       if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
         return 'InterProScan is not ready on this server: upload an InterProScan TSV for SMIPS instead.';
@@ -328,6 +341,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         cpus: cpus,
       };
       if (isSelected('smips')) options.smips_input = smipsInput;
+      if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = cassisAnchorSource;
         if (cassisAnchorSource === 'ids') options.cassis_anchors = cassisAnchorIds;
@@ -594,7 +608,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         setSelectedTools({
                           antismash: true,
                           starfish: false,
@@ -604,8 +618,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           smips: false,
                           cassis: false,
                           corefinder: false,
-                        })
-                      }
+                        });
+                        setIcsbgcAnchorScanOnly(false);
+                      }}
                       className="text-caption font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
                       Defaults
@@ -686,6 +701,58 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     );
                   })}
                 </div>
+
+                {/* icsBGC mode (T71): cassis.pl boundaries by default, the anchor scan alone only on request */}
+                {isSelected('icsbgc') && (
+                  <section
+                    aria-labelledby="icsbgc-mode-heading"
+                    className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                  >
+                    <h4 id="icsbgc-mode-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                      icsBGC cluster boundaries
+                    </h4>
+                    <label htmlFor="icsbgc-anchor-scan-only" className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                      <input
+                        id="icsbgc-anchor-scan-only"
+                        type="checkbox"
+                        checked={icsbgcAnchorScanOnly}
+                        onChange={(e) => setIcsbgcAnchorScanOnly(e.target.checked)}
+                        aria-describedby="icsbgc-mode-status"
+                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                      />
+                      <span>
+                        Anchor scan only (no cassis.pl): each locus is the PF05141 anchor gene alone and its cluster boundaries are not computed (<span className="font-mono">boundary_method = not_computed</span>).
+                      </span>
+                    </label>
+                    <p id="icsbgc-mode-status" className="pl-6 text-caption leading-snug break-words" role="status">
+                      {icsbgcAnchorScanOnly ? (
+                        availability && !availability.icsbgc.anchor_scan_ready ? (
+                          <span className="text-rose-700 dark:text-rose-300">
+                            The anchor scan is not ready on this server: {availability.icsbgc.anchor_scan_errors[0] ?? 'icsBGC pre-flight failed.'}
+                          </span>
+                        ) : (
+                          <span className="text-amber-800 dark:text-amber-300">
+                            cassis.pl will not run: the icsBGC loci will be single anchor genes, never delimited clusters.
+                          </span>
+                        )
+                      ) : availabilityError ? (
+                        <span className="text-slate-600 dark:text-slate-400">
+                          Could not check this server&apos;s cassis.pl installation; the job&apos;s pre-flight still verifies it.
+                        </span>
+                      ) : !availability ? (
+                        <span className="text-slate-600 dark:text-slate-400">Checking whether cassis.pl can run on this server…</span>
+                      ) : availability.icsbgc.delimit_ready ? (
+                        <span className="text-emerald-800 dark:text-emerald-300">
+                          cassis.pl is ready on this server and delimits every anchor (MEME/FIMO; minutes per anchor gene).
+                        </span>
+                      ) : (
+                        <span className="text-rose-700 dark:text-rose-300">
+                          cassis.pl cannot run on this server: {availability.icsbgc.delimit_errors[0] ?? 'icsBGC pre-flight failed.'}
+                        </span>
+                      )}
+                    </p>
+                  </section>
+                )}
 
                 {/* SMIPS & CASSIS inputs (T70): nothing starts without them */}
                 {(isSelected('smips') || isSelected('cassis')) && (

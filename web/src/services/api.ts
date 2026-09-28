@@ -33,9 +33,12 @@ export interface PipelineStartOptions {
   smips_input?: SmipsInput;
   cassis_anchor_source?: CassisAnchorSource;
   cassis_anchors?: string[];
+  // icsBGC's anchor scan alone (T71): true skips cassis.pl and leaves every locus with
+  // boundary_method = not_computed. Off unless the user ticks it; never a MEME location.
+  icsbgc_skip_cassis?: boolean;
 }
 
-/** What the server can run for the tools whose inputs the launcher collects (T70). */
+/** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
 export interface LauncherToolAvailability {
   cassis: { ready: boolean; errors: string[] };
   smips: {
@@ -43,6 +46,13 @@ export interface LauncherToolAvailability {
     interproscan_errors: string[];
     tsv_ready: boolean;
     tsv_errors: string[];
+  };
+  /** icsBGC's two modes: every anchor delimited by cassis.pl, or the PF05141 anchor scan alone. */
+  icsbgc: {
+    delimit_ready: boolean;
+    delimit_errors: string[];
+    anchor_scan_ready: boolean;
+    anchor_scan_errors: string[];
   };
 }
 

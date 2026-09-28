@@ -23,6 +23,12 @@ except Exception:
 
 from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
 from ..consolidation.models import Step2StructureReport
+from ..icsbgc import (
+    BOUNDARY_NOT_COMPUTED,
+    load_icsbgc_manifest,
+    prepare_icsbgc,
+    verify_icsbgc_dependencies,
+)
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
 from ..setup_envs import RAICHU_ENV_VAR
@@ -592,16 +598,21 @@ def _preflight(
 
 
 def launcher_tool_availability() -> dict[str, Any]:
-    """What the launcher can offer for the two tools whose inputs it collects (T70).
+    """What the launcher can offer for the tools whose inputs or modes it collects (T70, T71).
 
     The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; SMIPS is
     reported for both of its inputs, the server's own InterProScan (``check_tool_health("smips")``)
-    and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone). Nothing is
-    installed; the launcher never takes a tool location from the client.
+    and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone); icsBGC for both
+    of its modes, every anchor delimited by ``cassis.pl`` (``check_tool_health("icsbgc")``, which
+    needs the CASSIS stack) and the anchor scan alone (``verify_icsbgc_dependencies(skip_cassis=
+    True)``: the PF05141 assets and packages). Nothing is installed; the launcher never takes a
+    tool location from the client.
     """
     cassis = check_tool_health("cassis")
     smips = check_tool_health("smips")
     tsv_problems = smips_perl_problems()
+    icsbgc = check_tool_health("icsbgc")
+    scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         "smips": {
@@ -610,7 +621,57 @@ def launcher_tool_availability() -> dict[str, Any]:
             "tsv_ready": not tsv_problems,
             "tsv_errors": tsv_problems,
         },
+        "icsbgc": {
+            "delimit_ready": bool(icsbgc["ready"]),
+            "delimit_errors": list(icsbgc["errors"]),
+            "anchor_scan_ready": not scan_problems,
+            "anchor_scan_errors": scan_problems,
+        },
     }
+
+
+def _loci(count: int) -> str:
+    return f"{count} ICS locus" if count == 1 else f"{count} ICS loci"
+
+
+def icsbgc_card_status(icsbgc_dir: Path) -> tuple[str, str, str]:
+    """``(status, snippet, artifact)`` of the icsBGC card, from what ``run_icsbgc`` wrote (T71).
+
+    The loci of ``<sample>_ics_summary.json`` are counted per ``boundary_method``: delimited by
+    ``cassis.pl`` (``upstream:cassis@<commit>``) or the anchor gene alone (``not_computed``), and
+    the run manifest says whether the job asked for the anchor scan only. Nothing is assumed: a
+    missing or unreadable summary fails the card.
+    """
+    manifest = load_icsbgc_manifest(icsbgc_dir) or {}
+    named = manifest.get("summary_json")
+    candidates = (
+        [icsbgc_dir / Path(named).name]
+        if isinstance(named, str) and named
+        else sorted(icsbgc_dir.glob("*_ics_summary.json"))
+    )
+    summary = next((path for path in candidates if path.is_file()), None)
+    if summary is None:
+        return "failed", f"icsBGC wrote no <sample>_ics_summary.json in {icsbgc_dir}", ""
+    try:
+        rows = json.loads(summary.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rows = None
+    if not isinstance(rows, list):
+        return "failed", f"Unreadable icsBGC summary {summary.name}", str(summary)
+    methods = [str(row.get("boundary_method") or "") for row in rows if isinstance(row, dict)]
+    delimited = sum(method.startswith("upstream:") for method in methods)
+    not_computed = sum(method == BOUNDARY_NOT_COMPUTED for method in methods)
+    unrecorded = len(methods) - delimited - not_computed
+    parts = []
+    if delimited:
+        parts.append(f"{delimited} delimited by cassis.pl")
+    if not_computed:
+        parts.append(f"{not_computed} anchor gene only, boundaries not computed (boundary_method={BOUNDARY_NOT_COMPUTED})")
+    if unrecorded:
+        parts.append(f"{unrecorded} with no recorded boundary_method")
+    prefix = "Anchor scan only (cassis.pl not run): " if (manifest.get("options") or {}).get("skip_cassis") else ""
+    snippet = f"{prefix}{_loci(len(methods))}: {', '.join(parts)}" if methods else f"{prefix}no PF05141 anchor gene, 0 ICS loci"
+    return "completed", snippet, str(summary)
 
 
 def _check_cassis_anchor_source(
@@ -658,13 +719,15 @@ def run_pipeline_worker(
     smips_interproscan_tsv: str | Path | None = None,
     cassis_anchors: list[str] | None = None,
     cassis_anchors_from_smips: bool = False,
+    icsbgc_skip_cassis: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
 
     ``smips_interproscan_tsv`` (a TSV the server stored from an upload) replaces InterProScan for
-    SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, as the
-    ``funsuite mine`` options of the same names.
+    SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, and
+    ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite mine`` options of the
+    same names.
     """
     if plain_name(sample_name) is None:
         # Before anything is written: <results root>/<sample> must stay under the results root.
@@ -706,8 +769,16 @@ def run_pipeline_worker(
         # SMIPS on a supplied InterProScan TSV needs smips.pl alone (prepare_smips below), as
         # `funsuite mine --smips-interproscan-tsv` verifies it.
         smips_on_tsv = "smips" in mining_tools_list and smips_interproscan_tsv is not None
+        # icsBGC's anchor scan alone needs no CASSIS stack: prepare_icsbgc below verifies the
+        # PF05141 assets, as `funsuite mine --icsbgc-skip-cassis` does. Without the toggle icsbgc's
+        # gate requires cassis.pl, perl and MEME, and the job fails here when they are missing.
+        icsbgc_scan_only = "icsbgc" in mining_tools_list and bool(icsbgc_skip_cassis)
         step1_required = [
-            *(t for t in mining_tools_list if not (t == "smips" and smips_on_tsv)),
+            *(
+                t
+                for t in mining_tools_list
+                if not (t == "smips" and smips_on_tsv) and not (t == "icsbgc" and icsbgc_scan_only)
+            ),
             "consolidate",
         ]
         if not skip_mibig_blast:
@@ -720,6 +791,13 @@ def run_pipeline_worker(
         if smips_on_tsv:
             job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
             prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
+        if icsbgc_scan_only:
+            job_manager.append_log(
+                job_id,
+                "Pre-flight: icsBGC anchor scan only (cassis.pl not run): every locus is its PF05141 "
+                f"anchor gene, boundary_method={BOUNDARY_NOT_COMPUTED}",
+            )
+            prepare_icsbgc(reporter=reporter, skip_cassis=True)
         if "cassis" in mining_tools_list:
             _check_cassis_anchor_source(mining_tools_list, cassis_anchors, cassis_anchors_from_smips)
 
@@ -748,6 +826,7 @@ def run_pipeline_worker(
             smips_interproscan_tsv=str(smips_interproscan_tsv) if smips_on_tsv else None,
             cassis_anchors=list(cassis_anchors) if cassis_anchors else None,
             cassis_anchors_from_smips=cassis_anchors_from_smips,
+            icsbgc_skip_cassis=icsbgc_scan_only,
         )
 
         job = job_manager.get_job(job_id)
@@ -764,10 +843,15 @@ def run_pipeline_worker(
 
         # Mark Step 1 tools as completed or bypassed
         for t in ["antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"]:
-            if t in mining_tools_list:
-                job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
-            else:
+            if t not in mining_tools_list:
                 job_manager.update_tool_status(job_id, t, "bypassed", f"{t} not selected")
+            elif t == "icsbgc":
+                # Counted per boundary_method from its summary: an anchor-only locus is never
+                # reported as a delimited cluster (T71).
+                ics_status, ics_snippet, ics_artifact = icsbgc_card_status(sample_out_dir / "icsbgc")
+                job_manager.update_tool_status(job_id, t, ics_status, ics_snippet, ics_artifact)
+            else:
+                job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
 
         try:
             consolidated_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {})
@@ -1027,6 +1111,7 @@ def launch_pipeline_async(
     smips_interproscan_tsv: str | Path | None = None,
     cassis_anchors: list[str] | None = None,
     cassis_anchors_from_smips: bool = False,
+    icsbgc_skip_cassis: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -1062,6 +1147,7 @@ def launch_pipeline_async(
             "smips_interproscan_tsv": smips_interproscan_tsv,
             "cassis_anchors": cassis_anchors,
             "cassis_anchors_from_smips": cassis_anchors_from_smips,
+            "icsbgc_skip_cassis": icsbgc_skip_cassis,
             "job_manager": job_manager,
         },
         daemon=True,

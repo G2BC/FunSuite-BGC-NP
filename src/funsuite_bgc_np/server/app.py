@@ -174,6 +174,7 @@ LAUNCHER_PATH_FIELDS = frozenset(
         "meme_dir",
         "meme_bin_dir",
         "cassis_meme_bin_dir",
+        "icsbgc_meme_bin_dir",
     }
 )
 SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
@@ -417,7 +418,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/tools/availability":
-            # The launcher's CASSIS / SMIPS cards (T70), from the job pre-flight's own checks.
+            # The launcher's CASSIS / SMIPS cards (T70) and icsBGC modes (T71), from the job
+            # pre-flight's own checks.
             self.send_json_response({"tools": launcher_tool_availability()})
             return
 
@@ -789,6 +791,17 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 )
                 return
 
+        # icsBGC's anchor scan alone (T71): an explicit JSON boolean, off unless sent. With it the
+        # job skips cassis.pl and every icsBGC locus keeps boundary_method = not_computed; without
+        # it the job's pre-flight requires the CASSIS stack and fails when it is missing.
+        icsbgc_skip_cassis = data.get("icsbgc_skip_cassis", False)
+        if not isinstance(icsbgc_skip_cassis, bool):
+            self.send_error_json(
+                f"icsbgc_skip_cassis must be true or false, not {icsbgc_skip_cassis!r}", status=400
+            )
+            return
+        icsbgc_skip_cassis = icsbgc_skip_cassis and "icsbgc" in mining_tools_list
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -801,6 +814,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             smips_interproscan_tsv=smips_tsv,
             cassis_anchors=cassis_anchors,
             cassis_anchors_from_smips=cassis_from_smips,
+            icsbgc_skip_cassis=icsbgc_skip_cassis,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:
