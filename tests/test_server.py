@@ -291,6 +291,61 @@ class TestServerEndpoints:
                 urllib.request.urlopen(f"{base_url}/api/results{query}")
             assert exc_info.value.code == 404, query
 
+    def test_results_serve_the_step3_and_step4_files_the_cli_writes(self, server):
+        """A sample laid out by `funsuite classify` + `funsuite bioactivity` (the paths the Snakemake
+        rules declare too) is served with its Step 3 and Step 4 records, no file renamed (T84)."""
+        from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
+        from funsuite_bgc_np.step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+
+        base_url, _, _, results_dir = server
+        sample = "GCA_000084.1"
+        sample_dir = results_dir / sample
+        (sample_dir / "consolidated").mkdir(parents=True)
+        (sample_dir / "structures").mkdir()
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            json.dumps(
+                {
+                    "sample_id": sample,
+                    "bgcs": [
+                        {"consolidated_id": "BGC_1", "consensus_class": "NRPS"},
+                        {"consolidated_id": "BGC_2", "consensus_class": "Terpene"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (sample_dir / "structures" / "step2_predictions.json").write_text(
+            json.dumps(
+                {
+                    "sample_id": sample,
+                    "predictions": [
+                        {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": "NCC(=O)NC(C)C(=O)O"},
+                        {"bgc_id": "BGC_2", "consensus_class": "Terpene"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        # The CLI defaults, offline: no BGC-MAC, NPClassifier, ClassyFire or ADMET-AI call.
+        Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+        )
+        Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
+
+        with urllib.request.urlopen(f"{base_url}/api/results?sample={sample}") as resp:
+            served = {b["consolidated_id"]: b for b in json.loads(resp.read().decode("utf-8"))["bgcs"]}
+
+        for record in step3["classifications"]:
+            assert served[record["bgc_id"]]["chemical_classification"] == record
+        for record in step4["predictions"]:
+            assert served[record["bgc_id"]]["bioactivity_properties"] == record
+        assert served["BGC_1"]["bioactivity_properties"]["molecular_weight"] == 146.15
+        assert served["BGC_1"]["bioactivity_properties"]["method"].startswith("upstream:pikachu-chem@")
+        assert served["BGC_2"]["bioactivity_properties"]["molecular_weight"] is None
+
     def test_download_results_zip(self, server):
         base_url, _, jm, results_dir = server
 
@@ -560,7 +615,7 @@ class TestEnrichmentAndEmptyServe:
         # Step 3 chemical classification
         class_dir = sample_dir / "classification"
         class_dir.mkdir(parents=True)
-        step3_file = class_dir / "step3_chemical_classifications.json"
+        step3_file = class_dir / "step3_classification.json"
         step3_data = {
             "sample_id": "test_fungus",
             "classifications": [
@@ -579,7 +634,7 @@ class TestEnrichmentAndEmptyServe:
         # Step 4 bioactivity
         bio_dir = sample_dir / "bioactivity"
         bio_dir.mkdir(parents=True)
-        step4_file = bio_dir / "step4_bioactivity_properties.json"
+        step4_file = bio_dir / "step4_bioactivity.json"
         step4_data = {
             "sample_id": "test_fungus",
             "predictions": [
@@ -617,6 +672,31 @@ class TestEnrichmentAndEmptyServe:
         assert "bioactivity_properties" in bgc
         assert bgc["bioactivity_properties"]["molecular_weight"] == 342.1
         assert bgc["bioactivity_properties"]["antibacterial_score"] == 0.85
+
+    def test_enrichment_reads_only_the_output_contract_names(self, tmp_path):
+        """The names web runs wrote before T84 are not a second lookup. A finished older web run
+        carries its Step 3/4 payloads in the consolidated JSON already, and they stay."""
+        sample_dir = tmp_path / "results" / "old_web_run"
+        cons_file = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        cons_file.parent.mkdir(parents=True)
+        embedded = {"bgc_id": "BGC_1", "molecular_weight": 146.15}
+        cons_file.write_text(
+            json.dumps({"sample_id": "old_web_run", "bgcs": [{"consolidated_id": "BGC_1", "bioactivity_properties": embedded}]}),
+            encoding="utf-8",
+        )
+        for rel, key, record in (
+            ("classification/step3_chemical_classifications.json", "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}),
+            ("bioactivity/step4_bioactivity_properties.json", "predictions", {"bgc_id": "BGC_1", "molecular_weight": 999.0}),
+        ):
+            legacy = sample_dir / rel
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text(json.dumps({key: [record]}), encoding="utf-8")
+
+        enrich_consolidated_json(cons_file)
+
+        bgc = json.loads(cons_file.read_text(encoding="utf-8"))["bgcs"][0]
+        assert "chemical_classification" not in bgc
+        assert bgc["bioactivity_properties"] == embedded
 
     def test_discover_bgcs_honors_explicit_sample_name(self, tmp_path, monkeypatch):
         """Verify discover_bgcs creates output folders under explicit sample_name when provided."""
