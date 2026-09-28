@@ -840,41 +840,43 @@ def test_check_tool_health_mibig_blast_requires_diamond(tmp_path: Path) -> None:
         assert health["ready"] is True
 
 
-def test_check_tool_health_stachelhaus_nn_requires_valid_reference_table(tmp_path: Path) -> None:
-    """The ``stachelhaus_nn`` id is the FunSuite matcher: its only asset is the bundled table.
+def test_check_tool_health_stachelhaus_nn_requires_the_pinned_reference_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stachelhaus_table
+) -> None:
+    """The ``stachelhaus_nn`` id is the FunSuite matcher: its only asset is MASPR's reference table,
+    downloaded at setup (T72), which must carry the pinned sha256 and 21 fields per row.
 
     (``maspr`` is the upstream predictor since T37; see tests/test_maspr.py.)
     """
-    from funsuite_bgc_np.setup_tools import STACHELHAUS_REFERENCE_TSV, check_tool_health
+    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np.setup_tools import check_tool_health
 
+    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(tmp_path))
+    table = tmp_path / "adomain_context_training_data.tsv"
+
+    health = check_tool_health("stachelhaus_nn")  # nothing installed
+    assert health["ready"] is False
+    assert health["assets"] == {"reference_tsv": False}
+    assert health["packages"] == {}  # no torch / fair-esm / weights are required
+    assert "not found" in health["errors"][0]
+    assert "funsuite setup --tools stachelhaus_nn" in health["errors"][0]
+
+    table.write_text(stachelhaus_table(), encoding="utf-8")  # well-formed, but not the published table
+    health = check_tool_health("stachelhaus_nn")
+    assert health["ready"] is False
+    assert f"not the pinned {step2.STACHELHAUS_REFERENCE_SHA256}" in health["errors"][0]
+    assert "funsuite setup --tools stachelhaus_nn" in health["errors"][0]
+
+    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", step2.file_sha256(table))
     health = check_tool_health("stachelhaus_nn")
     assert health["ready"] is True
     assert health["assets"] == {"reference_tsv": True}
-    assert health["packages"] == {}  # no torch / fair-esm / weights are required
 
-    header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
-    row = "\t".join(["x"] * 19) + "\tPhe\tDGWTGAILSK\n"
-
-    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", tmp_path / "missing.tsv"):
-        health = check_tool_health("stachelhaus_nn")
-        assert health["ready"] is False
-        assert health["assets"] == {"reference_tsv": False}
-        assert "reference table" in health["errors"][0]
-        assert "not found" in health["errors"][0]
-
-    truncated = tmp_path / "truncated.tsv"
-    truncated.write_text(header + row + "PLSAVPILSESERQQ\n", encoding="utf-8")
-    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated):
-        health = check_tool_health("stachelhaus_nn")
-        assert health["ready"] is False
-        assert "line 3 has 1 fields; expected 21" in health["errors"][0]
-
-    valid = tmp_path / "valid.tsv"
-    valid.write_text(header + row, encoding="utf-8")
-    with patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", valid):
-        assert check_tool_health("stachelhaus_nn")["ready"] is True
-
-    assert STACHELHAUS_REFERENCE_TSV.name == "adomain_reference_data.tsv"
+    table.write_text(stachelhaus_table() + "PLSAVPILSESERQQ\n", encoding="utf-8")  # a truncated row
+    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", step2.file_sha256(table))
+    health = check_tool_health("stachelhaus_nn")
+    assert health["ready"] is False
+    assert "line 5 has 1 fields; expected 21" in health["errors"][0]
 
 
 def test_check_tool_health_raichu_requires_packages() -> None:
@@ -1074,25 +1076,94 @@ def test_bootstrap_tool_has_explicit_branches_and_no_fallthrough() -> None:
         bootstrap_tool("no-such-tool")
 
 
-def test_bootstrap_stachelhaus_nn_validates_bundled_table_and_downloads_nothing(tmp_path: Path) -> None:
-    from funsuite_bgc_np.setup_tools import (
-        STACHELHAUS_REFERENCE_TSV,
-        bootstrap_stachelhaus_nn,
+def test_stachelhaus_reference_is_pinned_to_the_published_maspr_table() -> None:
+    """URL, commit, checksum and size of the table setup downloads (T72, decision 8)."""
+    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL
+
+    assert step2.STACHELHAUS_REFERENCE_URL == (
+        "https://raw.githubusercontent.com/abhinadduri/MASPR/"
+        "bf975f77b379245e0a98dbe17079389da80dbe99/adomain_context_training_data.tsv"
     )
+    assert step2.STACHELHAUS_REFERENCE_SHA256 == "412e2879d9d92ecf40d08372176acc07b96927349e0cc129f63a7aeb3ed93b31"
+    assert step2.STACHELHAUS_REFERENCE_RECORDS == 2293
+    # The default engine's table needs nothing of the heavy `maspr` step (clone, ESM-2, helper env).
+    assert SETUP_STEP_BY_TOOL["stachelhaus_nn"].requires == ()
+    assert SETUP_STEP_BY_TOOL["stachelhaus_nn"].after == ()
+    # No part of the table ships in the package any more.
+    package = Path(step2.__file__).parent
+    assert not (package / "data" / "maspr").exists()
+    assert not list(package.rglob("adomain_*.tsv"))
+
+
+def test_bootstrap_stachelhaus_nn_downloads_the_pinned_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stachelhaus_table
+) -> None:
+    """Setup fetches the table through a ``.part`` file and keeps it with the pinned sha256."""
+    import hashlib
+    import io
+
+    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np.setup_tools import bootstrap_stachelhaus_nn, check_tool_health
+
+    published = stachelhaus_table().encode()
+    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(tmp_path / "assets"))
+    monkeypatch.setattr(step2, "STACHELHAUS_REFERENCE_SHA256", hashlib.sha256(published).hexdigest())
+    target = tmp_path / "assets" / "adomain_context_training_data.tsv"
 
     reporter = MagicMock()
-    assert bootstrap_stachelhaus_nn(reporter=reporter) == STACHELHAUS_REFERENCE_TSV
-    reporter.initialization.assert_called_once()
-    assert "891 records" in reporter.initialization.call_args.args[0]
+    with patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen", return_value=io.BytesIO(published)) as urlopen:
+        assert bootstrap_stachelhaus_nn(reporter=reporter) == target
+    assert urlopen.call_args.args[0].full_url == step2.STACHELHAUS_REFERENCE_URL
+    assert target.read_bytes() == published
+    assert sorted(p.name for p in target.parent.iterdir()) == [target.name]  # no .part left
+    assert "table downloaded" in reporter.initialization.call_args.args[0]
+    assert "(3 records" in reporter.initialization.call_args.args[0]
+    assert check_tool_health("stachelhaus_nn")["ready"] is True
 
-    truncated = tmp_path / "truncated.tsv"
-    header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
-    truncated.write_text(header + "short\n", encoding="utf-8")
+    # Installed with the pinned checksum: kept, no network.
+    with patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen") as urlopen:
+        bootstrap_stachelhaus_nn()
+    urlopen.assert_not_called()
+
+    # An edited copy (the truncated table FunSuite used to ship, say) is replaced by a verified download.
+    target.write_text(stachelhaus_table(rows=[("DGWTGAILSK", "Phe")]), encoding="utf-8")
+    with patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen", return_value=io.BytesIO(published)) as urlopen:
+        bootstrap_stachelhaus_nn()
+    urlopen.assert_called_once()
+    assert target.read_bytes() == published
+
+
+def test_bootstrap_stachelhaus_nn_refuses_a_download_with_another_checksum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stachelhaus_table
+) -> None:
+    """A download whose sha256 is not the pinned one is deleted and fails setup; so does no network."""
+    import io
+    import urllib.error
+
+    from funsuite_bgc_np import step2_structure_predictor as step2
+    from funsuite_bgc_np.setup_tools import bootstrap_stachelhaus_nn
+
+    assets = tmp_path / "assets"
+    monkeypatch.setenv(step2.STACHELHAUS_NN_DIR_VAR, str(assets))
+    served = io.BytesIO(stachelhaus_table().encode())  # not the published bytes
     with (
-        patch("funsuite_bgc_np.setup_tools.STACHELHAUS_REFERENCE_TSV", truncated),
-        pytest.raises(ValueError, match="line 2 has 1 fields; expected 21"),
+        patch("funsuite_bgc_np.setup_tools.urllib.request.urlopen", return_value=served),
+        pytest.raises(RuntimeError, match="the download was deleted") as excinfo,
     ):
         bootstrap_stachelhaus_nn()
+    assert step2.STACHELHAUS_REFERENCE_SHA256 in str(excinfo.value)
+    assert list(assets.iterdir()) == []  # neither the table nor its .part
+
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.urllib.request.urlopen",
+            side_effect=urllib.error.URLError("offline"),
+        ),
+        pytest.raises(RuntimeError, match="Failed to download .*offline.*funsuite setup --tools stachelhaus_nn"),
+    ):
+        bootstrap_stachelhaus_nn()
+    assert list(assets.iterdir()) == []
 
 
 def test_register_step1_tools_records_import_failures() -> None:

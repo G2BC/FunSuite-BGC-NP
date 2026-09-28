@@ -732,7 +732,10 @@ def test_check_tools_health_with_answers_as_check_tool_health_does(tmp_path: Pat
     other.chmod(0o755)
     healths = setup_envs.check_tools_health_with(other, ["stachelhaus_nn", "no_such_tool_t87"])
     assert healths["stachelhaus_nn"] == {**check_tool_health("stachelhaus_nn"), "interpreter": str(other)}
-    assert healths["stachelhaus_nn"]["ready"] is True
+    # The probe inherits FUNSUITE_STACHELHAUS_NN_DIR (tests/conftest.py): the synthetic table there
+    # is not the pinned download, in either interpreter (T72).
+    assert healths["stachelhaus_nn"]["ready"] is False
+    assert "not the pinned" in healths["stachelhaus_nn"]["errors"][0]
     assert healths["no_such_tool_t87"]["ready"] is False
     assert "Unknown tool" in healths["no_such_tool_t87"]["errors"][0]
 

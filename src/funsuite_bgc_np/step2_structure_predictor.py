@@ -29,9 +29,10 @@ Prediction Engines:
    34-residue signatures (aa34), and PKS Minowa/ATSignature predictions directly from Step 1.
 2. Stachelhaus-NN matcher (FunSuite heuristic, ``method`` = ``funsuite-heuristic:stachelhaus-nn``):
    Nearest-neighbour matching of an A-domain's 10-residue Stachelhaus code against the
-   891-record A-domain reference table bundled as ``data/maspr/adomain_reference_data.tsv``
-   (exact match, else minimum Hamming distance). No sequence embedding or neural network
-   runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
+   2293-record A-domain table published with MASPR (``adomain_context_training_data.tsv`` at
+   commit ``bf975f7``), which ``funsuite setup`` downloads, sha256-checked, into
+   ``third_party/stachelhaus_nn/`` (exact match, else minimum Hamming distance). No sequence
+   embedding or neural network runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
 3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37):
    :class:`MasprRunner` sends every gene holding A domains to the upstream
    ``maspr_server.py`` (Adduri et al. 2025) launched in the ``funsuite-maspr`` helper
@@ -55,6 +56,7 @@ Prediction Engines:
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -69,6 +71,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 
 from .bgc_mac_map import METHOD_BGC_MAP
+from .cassis import third_party_dir
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ADomainFeature,
@@ -449,27 +452,92 @@ class AntiSmashHarvester:
 
 STACHELHAUS_NN_TOOL = "Stachelhaus-NN"
 STACHELHAUS_NN_METHOD = heuristic_method("stachelhaus-nn")
-#: Bundled A-domain reference table (891 records, 21 tab-separated columns).
-STACHELHAUS_REFERENCE_TSV = (
-    Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
+
+#: The matcher's A-domain reference table (T72, decision 8 of docs/remediation/README.md): the
+#: ``adomain_context_training_data.tsv`` published in the MASPR repository (Adduri et al. 2025),
+#: at the commit ``maspr.MASPR_PINNED_SHA`` pins too. 2293 records of 21 tab-separated columns.
+#: The MASPR repository declares no licence (no LICENSE file, GitHub reports ``license: null``),
+#: so FunSuite does not ship the table: ``funsuite setup`` downloads it for the user
+#: (``setup_tools.bootstrap_stachelhaus_nn``) and keeps it only with this sha256, and the
+#: ``stachelhaus_nn`` pre-flight requires the same checksum. Nothing is downloaded at run time.
+STACHELHAUS_REFERENCE_REPOSITORY = "https://github.com/abhinadduri/MASPR"
+STACHELHAUS_REFERENCE_COMMIT = "bf975f77b379245e0a98dbe17079389da80dbe99"
+STACHELHAUS_REFERENCE_FILE = "adomain_context_training_data.tsv"
+STACHELHAUS_REFERENCE_URL = (
+    "https://raw.githubusercontent.com/abhinadduri/MASPR/"
+    f"{STACHELHAUS_REFERENCE_COMMIT}/{STACHELHAUS_REFERENCE_FILE}"
 )
+STACHELHAUS_REFERENCE_SHA256 = "412e2879d9d92ecf40d08372176acc07b96927349e0cc129f63a7aeb3ed93b31"
+#: Header + 2293 data rows, 1,881,475 bytes (measured on the download, 2026-09-28).
+STACHELHAUS_REFERENCE_RECORDS = 2293
 STACHELHAUS_REFERENCE_COLUMNS = 21
+#: Overrides the directory the table is downloaded into and read from.
+STACHELHAUS_NN_DIR_VAR = "FUNSUITE_STACHELHAUS_NN_DIR"
+STACHELHAUS_NN_SETUP_HINT = "run 'funsuite setup --tools stachelhaus_nn'"
 
 
-def load_stachelhaus_reference(
-    path: Path | str = STACHELHAUS_REFERENCE_TSV,
-) -> list[dict[str, str]]:
-    """Load the A-domain reference table, validating every row.
+def stachelhaus_nn_assets_dir() -> Path:
+    """Directory of the reference table: ``FUNSUITE_STACHELHAUS_NN_DIR``, else ``third_party/stachelhaus_nn``."""
+    override = os.environ.get(STACHELHAUS_NN_DIR_VAR)
+    if override:
+        return Path(override).expanduser().resolve()
+    return third_party_dir() / "stachelhaus_nn"
+
+
+def stachelhaus_reference_tsv() -> Path:
+    """Path of the reference table ``funsuite setup`` downloads (it may not exist yet)."""
+    return stachelhaus_nn_assets_dir() / STACHELHAUS_REFERENCE_FILE
+
+
+def file_sha256(path: Path) -> str:
+    """Hex sha256 of a file."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def stachelhaus_reference_problem(path: Path | None = None) -> str | None:
+    """Why the installed reference table cannot be searched, or ``None`` when it can.
+
+    The pre-flight of the ``stachelhaus_nn`` tool id: the file must exist, have the pinned
+    sha256 (so a truncated or edited copy is refused) and parse with 21 fields per row.
+    """
+    table = path or stachelhaus_reference_tsv()
+    if not table.is_file():
+        return (
+            f"Stachelhaus-NN A-domain reference table not found: {table}. It is "
+            f"{STACHELHAUS_REFERENCE_FILE} of {STACHELHAUS_REFERENCE_REPOSITORY} (commit "
+            f"{STACHELHAUS_REFERENCE_COMMIT[:7]}), downloaded at installation: "
+            f"{STACHELHAUS_NN_SETUP_HINT}."
+        )
+    actual = file_sha256(table)
+    if actual != STACHELHAUS_REFERENCE_SHA256:
+        return (
+            f"Stachelhaus-NN A-domain reference table {table} has sha256 {actual}, not the "
+            f"pinned {STACHELHAUS_REFERENCE_SHA256} ({STACHELHAUS_REFERENCE_RECORDS} records "
+            f"of {STACHELHAUS_REFERENCE_URL}): {STACHELHAUS_NN_SETUP_HINT} to replace it."
+        )
+    try:
+        load_stachelhaus_reference(table)
+    except ValueError as exc:
+        return f"Stachelhaus-NN A-domain reference table unusable: {exc}"
+    return None
+
+
+def load_stachelhaus_reference(path: Path | str | None = None) -> list[dict[str, str]]:
+    """Load the A-domain reference table (default: :func:`stachelhaus_reference_tsv`), validating every row.
 
     The table is tab-separated with a 21-column header. A missing file, a header with
     another column count, or a data row whose field count differs from the header raises
     ``ValueError`` naming the offending line, so a truncated or re-vendored table is a
     loud pre-flight failure instead of a silently smaller search space. Blank lines are
-    ignored.
+    ignored. The checksum is the pre-flight's job (:func:`stachelhaus_reference_problem`).
     """
-    p = Path(path).expanduser().resolve()
+    p = Path(path).expanduser().resolve() if path else stachelhaus_reference_tsv()
     if not p.is_file():
-        raise ValueError(f"A-domain reference table not found: {p}")
+        raise ValueError(f"A-domain reference table not found: {p} ({STACHELHAUS_NN_SETUP_HINT})")
     with open(p, "r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f, delimiter="\t")
         header = next(reader, None)
@@ -500,9 +568,10 @@ class StachelhausNearestNeighbour:
     """Nearest-neighbour Stachelhaus-code matcher for NRPS A-domain specificity.
 
     A FunSuite heuristic (``method`` = ``funsuite-heuristic:stachelhaus-nn``), not an
-    upstream tool. The query's 10-residue Stachelhaus code is compared with the 891
-    reference A-domains in ``data/maspr/adomain_reference_data.tsv``: an exact code match
-    returns that substrate with similarity 1.0, otherwise substrates are ranked by the
+    upstream tool. The query's 10-residue Stachelhaus code is compared with the 2293
+    reference A-domains of MASPR's ``adomain_context_training_data.tsv``, which ``funsuite
+    setup`` downloads (:func:`stachelhaus_reference_tsv`): an exact code match returns the
+    substrate of the first such row with similarity 1.0, otherwise substrates are ranked by the
     minimum Hamming distance between codes and the similarity is
     ``1 - mismatches / len(code)``. That similarity is not a calibrated probability.
     """
@@ -513,14 +582,14 @@ class StachelhausNearestNeighbour:
         self.reference_path = (
             Path(ref_tsv_path).expanduser().resolve()
             if ref_tsv_path
-            else STACHELHAUS_REFERENCE_TSV
+            else stachelhaus_reference_tsv()
         )
         self._ref_data = load_stachelhaus_reference(self.reference_path)
 
     @classmethod
     def get_instance(cls) -> StachelhausNearestNeighbour:
-        """Singleton accessor (the reference table is parsed once per process)."""
-        if cls._instance is None:
+        """Shared matcher: the installed table is parsed once per process (again if its location changes)."""
+        if cls._instance is None or cls._instance.reference_path != stachelhaus_reference_tsv():
             cls._instance = cls()
         return cls._instance
 
@@ -659,7 +728,7 @@ class StachelhausNnRunner(BaseTierATool):
         return StachelhausNearestNeighbour.get_instance()
 
     def is_available(self) -> bool:
-        """True when the bundled reference table is present and every row has 21 fields."""
+        """True when the installed reference table is present and every row has 21 fields."""
         try:
             return self.matcher.reference_count > 0
         except ValueError as exc:

@@ -16,6 +16,7 @@ import importlib.util
 import os
 import shutil
 import sys
+import urllib.request
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -210,7 +211,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env (BGC-MAP scores its SMILES), Step 3 in bgc_mac_map.yaml.
     # The web runner runs Step 2 in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and
-    # checks all three Step 2 tools with that environment's interpreter.
+    # checks all three Step 2 tools with that environment's interpreter. stachelhaus_nn downloads
+    # one file of the MASPR repository (T72) and needs nothing of the `maspr` step.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
     SetupStep("raichu", env="raichu", rule_envs=("raichu.yaml",)),
     SetupStep("bgc_mac_map", rule_envs=("raichu.yaml", "bgc_mac_map.yaml")),
@@ -266,11 +268,6 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "admet_ai",
     }
 )
-
-#: Bundled A-domain reference table of the Stachelhaus-NN matcher (Step 2). It is the only
-#: asset behind the ``stachelhaus_nn`` tool id (docs/step_02_structure_prediction.md §4.2);
-#: ``maspr`` is the upstream MASPR predictor (§4.3, T37).
-STACHELHAUS_REFERENCE_TSV = Path(__file__).parent / "data" / "maspr" / "adomain_reference_data.tsv"
 
 
 def required_tools_for_step(
@@ -763,18 +760,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         return check_maspr_health()
 
     elif name == "stachelhaus_nn":
-        # The FunSuite Stachelhaus-NN matcher: its only asset is the bundled reference table
-        # (no packages, no weights). Every row must have 21 fields.
-        from .step2_structure_predictor import load_stachelhaus_reference
+        # The FunSuite Stachelhaus-NN matcher: its only asset is the A-domain reference table
+        # `funsuite setup` downloads from MASPR (T72; no packages, no weights). It must carry
+        # the pinned sha256 and 21 fields per row.
+        from .step2_structure_predictor import stachelhaus_reference_problem
 
-        try:
-            load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
-        except ValueError as exc:
-            status["assets"]["reference_tsv"] = False
+        problem = stachelhaus_reference_problem()
+        status["assets"]["reference_tsv"] = problem is None
+        if problem:
             status["ready"] = False
-            status["errors"].append(f"Stachelhaus-NN A-domain reference table unusable: {exc}")
-        else:
-            status["assets"]["reference_tsv"] = True
+            status["errors"].append(problem)
 
     elif name == "raichu":
         _check_packages(
@@ -1119,24 +1114,73 @@ def bootstrap_funbgcex(reporter: PipelineReporter | None = None) -> None:
 
 
 def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:
-    """Nothing to download: the Stachelhaus-NN matcher ships its reference table in the package.
+    """Download the Stachelhaus-NN A-domain reference table (T72, decision 8).
 
-    Validates the bundled table (21 fields per row) so a corrupt checkout fails at
-    installation rather than at run time; ``check_tool_health("maspr")`` repeats the check.
+    The table is MASPR's ``adomain_context_training_data.tsv`` at the pinned commit
+    (``step2_structure_predictor.STACHELHAUS_REFERENCE_URL``, 2293 records). The MASPR
+    repository declares no licence, so FunSuite downloads it for the user instead of shipping
+    it. It goes to ``third_party/stachelhaus_nn/`` (``FUNSUITE_STACHELHAUS_NN_DIR``). A table
+    already there with the pinned sha256 is kept; otherwise it is fetched through a ``.part``
+    file, and a download with any other sha256 is deleted and fails the installation.
+    Nothing of the ``maspr`` step (clone, model, helper environment) is needed.
     """
-    records = _load_stachelhaus_reference_for_setup()
+    from .step2_structure_predictor import (
+        STACHELHAUS_REFERENCE_SHA256,
+        file_sha256,
+        load_stachelhaus_reference,
+        stachelhaus_reference_tsv,
+    )
+
+    target = stachelhaus_reference_tsv()
+    if target.is_file() and file_sha256(target) == STACHELHAUS_REFERENCE_SHA256:
+        state = "present"
+    else:
+        if target.exists():
+            _say(f"{target} does not have the pinned sha256: downloading it again", reporter)
+        _download_stachelhaus_reference(target, reporter)
+        state = "downloaded"
+    records = load_stachelhaus_reference(target)
     _say(
-        f"Stachelhaus-NN reference table present: {STACHELHAUS_REFERENCE_TSV} "
-        f"({len(records)} records)",
+        f"Stachelhaus-NN reference table {state}: {target} ({len(records)} records, "
+        f"sha256 {STACHELHAUS_REFERENCE_SHA256[:12]}...)",
         reporter,
     )
-    return STACHELHAUS_REFERENCE_TSV
+    return target
 
 
-def _load_stachelhaus_reference_for_setup() -> list[dict[str, str]]:
-    from .step2_structure_predictor import load_stachelhaus_reference
+def _download_stachelhaus_reference(target: Path, reporter: PipelineReporter | None) -> None:
+    """Fetch the pinned table into ``target`` through a ``.part`` file; refuse any other sha256."""
+    from .step2_structure_predictor import (
+        STACHELHAUS_REFERENCE_SHA256,
+        STACHELHAUS_REFERENCE_URL,
+        file_sha256,
+    )
 
-    return load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
+    manual = (
+        f"Download {STACHELHAUS_REFERENCE_URL} (sha256 {STACHELHAUS_REFERENCE_SHA256}) by hand "
+        f"into {target.parent}, or rerun 'funsuite setup --tools stachelhaus_nn'."
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    _say(f"Downloading {STACHELHAUS_REFERENCE_URL} -> {target}", reporter)
+    try:
+        request = urllib.request.Request(
+            STACHELHAUS_REFERENCE_URL, headers={"User-Agent": "FunSuite-BGC-NP"}
+        )
+        with urllib.request.urlopen(request, timeout=60) as response, part.open("wb") as out:
+            shutil.copyfileobj(response, out)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to download {STACHELHAUS_REFERENCE_URL}: {exc}. {manual}") from exc
+    actual = file_sha256(part)
+    if actual != STACHELHAUS_REFERENCE_SHA256:
+        part.unlink()
+        raise RuntimeError(
+            f"{STACHELHAUS_REFERENCE_URL} has sha256 {actual}, not the pinned "
+            f"{STACHELHAUS_REFERENCE_SHA256}; the download was deleted and nothing was installed. "
+            "Review the pin in src/funsuite_bgc_np/step2_structure_predictor.py."
+        )
+    os.replace(part, target)
 
 
 def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:

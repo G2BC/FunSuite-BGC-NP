@@ -32,9 +32,11 @@ from funsuite_bgc_np.step2_structure_predictor import (
     RAICHU_NRPS_UNKNOWN,
     RAICHU_PINNED_VERSION,
     RAICHU_PKS_WILDCARD,
+    STACHELHAUS_NN_DIR_VAR,
     STACHELHAUS_NN_METHOD,
     STACHELHAUS_NN_TOOL,
-    STACHELHAUS_REFERENCE_TSV,
+    STACHELHAUS_REFERENCE_RECORDS,
+    STACHELHAUS_REFERENCE_SHA256,
     SUBSTRATE_SOURCE_DOMAIN_CALL,
     SUBSTRATE_SOURCE_NONE,
     SUBSTRATE_SOURCE_REGION_GBK,
@@ -47,10 +49,13 @@ from funsuite_bgc_np.step2_structure_predictor import (
     StachelhausNnRunner,
     Step2StructurePredictor,
     TractabilityGate,
+    file_sha256,
     load_stachelhaus_reference,
     locate_antismash_region,
     order_domain_features,
     predict_sample_with_maspr,
+    stachelhaus_reference_problem,
+    stachelhaus_reference_tsv,
 )
 
 # RAIChU is installed only in the funsuite-raichu env (workflow/envs/raichu.yaml, T05), never in
@@ -753,11 +758,41 @@ class TestAntiSmashHarvesterAndPksIntegration:
 class TestStachelhausNearestNeighbour:
     """Tests for the FunSuite Stachelhaus-code nearest-neighbour matcher and its reference table."""
 
-    def test_bundled_reference_table_has_891_validated_records(self):
-        records = load_stachelhaus_reference(STACHELHAUS_REFERENCE_TSV)
-        assert len(records) == 891
+    def test_matcher_reads_the_table_setup_installed(self, tmp_path: Path, monkeypatch, stachelhaus_table):
+        """The table lives where `funsuite setup` put it (FUNSUITE_STACHELHAUS_NN_DIR here), not in the package."""
+        records = load_stachelhaus_reference()  # the synthetic table of tests/conftest.py
+        assert (records[0]["stachelhaus_code"], records[0]["substrate"]) == ("DGWTGAILSK", "Phe")
         assert all(len(r) == 21 for r in records)
-        assert StachelhausNearestNeighbour.get_instance().reference_count == 891
+        matcher = StachelhausNearestNeighbour.get_instance()
+        assert matcher.reference_path == stachelhaus_reference_tsv()
+        assert matcher.reference_count == len(records) == 3
+
+        # Another installation directory is read again, not served from the first one.
+        (tmp_path / "adomain_context_training_data.tsv").write_text(
+            stachelhaus_table(rows=[("DAWTIAAVCK", "Leu")]), encoding="utf-8"
+        )
+        monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(tmp_path))
+        assert StachelhausNearestNeighbour.get_instance().reference_count == 1
+        assert StachelhausNearestNeighbour.get_instance().predict_a_domain("DGWTGAILSK")[0] == "Leu"
+
+        monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(tmp_path / "not-installed"))
+        with pytest.raises(ValueError, match="not found.*funsuite setup --tools stachelhaus_nn"):
+            StachelhausNearestNeighbour.get_instance()
+        assert StachelhausNnRunner().is_available() is False
+
+    @pytest.mark.integration
+    def test_installed_table_is_the_complete_published_one(self, host_stachelhaus_table: Path):
+        """The table `funsuite setup` downloaded is MASPR's complete one: 2293 records, pinned sha256 (T72)."""
+        table = host_stachelhaus_table
+        assert table == stachelhaus_reference_tsv()
+        assert file_sha256(table) == STACHELHAUS_REFERENCE_SHA256
+        assert stachelhaus_reference_problem() is None
+        records = load_stachelhaus_reference(table)
+        assert len(records) == STACHELHAUS_REFERENCE_RECORDS == 2293
+        assert all(len(r) == 21 for r in records)
+        matcher = StachelhausNearestNeighbour(table)
+        assert matcher.reference_count == 2293
+        assert matcher.predict_a_domain("DGWTGAILSK")[:3] == ("Phe", 1.0, "DGWTGAILSK")
 
     def test_loader_rejects_truncated_or_malformed_rows(self, tmp_path: Path):
         header = "\t".join(f"c{i}" for i in range(19)) + "\tsubstrate\tstachelhaus_code\n"
@@ -779,7 +814,7 @@ class TestStachelhausNearestNeighbour:
 
     def test_exact_code_match_and_no_code(self):
         matcher = StachelhausNearestNeighbour.get_instance()
-        # DGWTGAILSK -> Phe is a row of the bundled table
+        # DGWTGAILSK -> Phe is a row of the synthetic table (tests/conftest.py)
         sub, sim, code, alts = matcher.predict_a_domain("DGWTGAILSK")
         assert (sub, sim, code) == ("Phe", 1.0, "DGWTGAILSK")
         assert alts == [{"substrate": "Phe", "confidence": 1.0}]
@@ -793,8 +828,9 @@ class TestStachelhausNearestNeighbour:
         matcher = StachelhausNearestNeighbour.get_instance()
         sub, sim, _, alts = matcher.predict_a_domain("DGWTGAILSA")  # one mismatch vs the Phe code
         assert sim == 0.9
-        assert sub == alts[0]["substrate"]
-        assert {"substrate": "Phe", "confidence": 0.9} in alts
+        assert sub == alts[0]["substrate"] == "Phe"
+        assert alts[0] == {"substrate": "Phe", "confidence": 0.9}
+        assert [a["substrate"] for a in alts] == ["Phe", "Leu", "Val"]  # every substrate, ranked
         assert len(alts) <= 5
 
 

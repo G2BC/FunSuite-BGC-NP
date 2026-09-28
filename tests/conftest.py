@@ -18,15 +18,87 @@ behind a green run, so a skip outside the integration tier is reported as a fail
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 
+from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
+
 _NON_UNIT_TIERS = ("heuristic", "integration")
+#: Where this host's ``funsuite setup`` put the Stachelhaus-NN table, if the variable names it.
+_HOST_STACHELHAUS_NN_DIR = os.environ.get(STACHELHAUS_NN_DIR_VAR)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if not any(item.get_closest_marker(tier) for tier in _NON_UNIT_TIERS):
             item.add_marker(pytest.mark.unit)
+
+
+#: Columns of MASPR's ``adomain_context_training_data.tsv``, the Stachelhaus-NN reference table.
+STACHELHAUS_COLUMNS = (
+    "adomain_sequence", "large_cluster", "small_cluster", "substrate", "substrate_smiles",
+    "stachelhaus_indices", "stachelhaus_code", "signature", "domain", "kingdom", "phylum", "order",
+    "has_context", "has_cstarter", "cdomain_left", "cdomain_right", "has_epimerization",
+    "has_cyclization", "is_cal", "has_kr", "has_x",
+)
+#: Synthetic ``(stachelhaus_code, substrate)`` rows, not upstream records: the real table is
+#: downloaded by ``funsuite setup`` (T72) and MASPR declares no licence, so no part of it is stored.
+STACHELHAUS_SYNTHETIC_ROWS = (
+    ("DGWTGAILSK", "Phe"),
+    ("DAWTIAAVCK", "Leu"),
+    ("DVWHVSLVDK", "Val"),
+)
+
+
+def _stachelhaus_table_text(rows=STACHELHAUS_SYNTHETIC_ROWS) -> str:
+    """A 21-column table in the upstream layout holding ``rows`` (every other field ``x``)."""
+    lines = ["\t".join(STACHELHAUS_COLUMNS)]
+    for code, substrate in rows:
+        fields = dict.fromkeys(STACHELHAUS_COLUMNS, "x") | {"stachelhaus_code": code, "substrate": substrate}
+        lines.append("\t".join(fields[c] for c in STACHELHAUS_COLUMNS))
+    return "\n".join(lines) + "\n"
+
+
+@pytest.fixture
+def stachelhaus_table():
+    """Builder of reference tables in the upstream layout: ``stachelhaus_table(rows=...) -> str``."""
+    return _stachelhaus_table_text
+
+
+@pytest.fixture(scope="session")
+def synthetic_stachelhaus_dir(tmp_path_factory) -> Path:
+    """Directory holding a synthetic ``adomain_context_training_data.tsv`` (see above)."""
+    directory = tmp_path_factory.mktemp("stachelhaus_nn")
+    (directory / "adomain_context_training_data.tsv").write_text(_stachelhaus_table_text(), encoding="utf-8")
+    return directory
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_stachelhaus_table(monkeypatch: pytest.MonkeyPatch, synthetic_stachelhaus_dir: Path) -> None:
+    """Every test's Stachelhaus-NN matcher reads the synthetic table above, in every tier.
+
+    Tests run it on synthetic domains; none needs the downloaded table except
+    ``host_stachelhaus_table``'s. Its checksum is not the pinned one, so
+    ``check_tool_health("stachelhaus_nn")`` reports it not ready, as on a fresh checkout.
+    """
+    monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(synthetic_stachelhaus_dir))
+
+
+@pytest.fixture
+def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The table this host's ``funsuite setup`` downloaded (integration tests only); skips if absent."""
+    from funsuite_bgc_np.step2_structure_predictor import stachelhaus_reference_tsv
+
+    if _HOST_STACHELHAUS_NN_DIR:
+        monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, _HOST_STACHELHAUS_NN_DIR)
+    else:
+        monkeypatch.delenv(STACHELHAUS_NN_DIR_VAR, raising=False)
+    table = stachelhaus_reference_tsv()
+    if not table.is_file():
+        pytest.skip(f"{table} is not installed: run 'funsuite setup --tools stachelhaus_nn'")
+    return table
 
 
 @pytest.fixture(autouse=True)
