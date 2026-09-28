@@ -7,6 +7,12 @@
 # package is needed (no extras). bigscape is pinned: FunSuite parses the 2.0.3 output layout,
 # and big-scape 2.0.3 itself requires Python >= 3.11. Its Pfam-A.hmm is the one of the antiSMASH
 # databases (third_party/antismash/databases), pressed by `funsuite setup`.
+# sqlalchemy is pinned to 2.0.2, the version BiG-SCAPE's own environment.yml declares at tag
+# v2.0.3 (commit e137287b71bd07b5082a98da32442cd7cfbfc975; its pyproject.toml builds every hatch
+# env from that file). The bioconda recipe relaxes it to `sqlalchemy >=2.0.2`, so an unpinned env
+# resolves SQLAlchemy 2.1, where every run fails at start: `DB.init_run` passes a compiled
+# `insert(...).compile()` to `Connection.execute` -> `sqlalchemy.exc.ObjectNotExecutableError:
+# Not an executable object: StrSQLCompiler`. With the pin the solver picks Python 3.11, upstream's.
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -18,6 +24,7 @@ channels:
 dependencies:
   - python>=3.11
   - bigscape=2.0.3
+  - sqlalchemy=2.0.2
   - hmmer>=3.4
   - biopython>=1.78,<1.82
   - numpy>=1.26
