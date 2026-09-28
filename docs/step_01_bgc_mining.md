@@ -305,7 +305,8 @@ funsuite view results/GCA_014839625.1 --port 9000
 # InterProScan 6 (installed by `funsuite setup`, needs a container engine; or --smips-interproscan-tsv), and `cassis`, which needs
 # anchor genes (--cassis-anchor) and MEME 4.12.0 (FUNSUITE_MEME_DIR); a missing piece fails after pre-flight.
 # `icsbgc` delimits its PF05141 anchors with cassis.pl too (same MEME location, --cassis-meme-bin-dir);
-# --icsbgc-skip-cassis runs its anchor scan alone.
+# --icsbgc-skip-cassis runs its anchor scan alone; --icsbgc-evalue is its PF05141 threshold (default 1e-4, as
+# `funsuite icsbgc --evalue`; T104).
 funsuite mine data/genomes/GCA_014839625.1 --tools antismash,fbgm,funbgcex,icsbgc
 
 # icsbgc alone: PF05141 anchor scan, then the upstream cassis.pl around every anchor (funsuite-icsbgc env,
@@ -453,6 +454,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 - Unknown names in the `tools:` lists of `config/config.yaml` abort the pre-flight.
 - Python packages come from the base `funsuite-bgc-np` package plus the extras declared in `pyproject.toml`: `ml` (f-BGM, BGC-MAC/MAP; only in `workflow/envs/fbgm.yaml` and `workflow/envs/bgc_mac_map.yaml`, never in the root environment), `bgcmac` (BGC-MAC/MAP, only in `workflow/envs/bgc_mac_map.yaml`, T85), `corefinder` (CoreFinder, pinned to the upstream transformers 4.41.2 freeze and installed only by `workflow/envs/corefinder.yaml`), `structure` (RAIChU / PIKAChU) and `web` (f-BGM plots). Each `workflow/envs/<tool>.yaml` installs `-e ../..` with the extra its rule needs, so `funsuite <tool>` resolves inside the rule's env (README, “Optional dependency groups”).
 - A Step 1 tool module that fails to import is recorded as `tool_unavailable` (`funsuite_bgc_np.mining.TOOL_UNAVAILABLE`); `funsuite mine --tools all` and the web runner refuse to run a silently shorter list, and an explicit request for that tool fails with the recorded import error.
+- `mining.discover_bgcs` (`funsuite mine`, the web runner) hands one set of options to every Step 1 tool; each tool picks the ones it names (`BaseTool.run_options`: the `_ICSBGC_KWARG_MAP` / `_CASSIS_KWARG_MAP` / `_SMIPS_KWARG_MAP` keys, `STARFISH_RUN_OPTIONS`, and the parameters of `run_antismash`, `run_fbgm` and `run_funbgcex`) and the consolidation the ones `consolidate_sample` names (`CONSOLIDATE_SAMPLE_OPTIONS`, T97). A key that none of them takes, or one `discover_bgcs` sets itself (`log_file`, `assembly_path`, ...), is a `TypeError` raised before any tool runs, naming the key and the closest valid option (T104). Every tool's set includes `timeout_min` (the icsbgc, CASSIS, SMIPS and starfish maps dropped it before T104). The consolidation switches are resolved once: `run_<stage>` or `skip_<stage>` for `mibig_blast`, `bigscape` and `corefinder`, or both when they agree (contradicting values are a `ValueError`), so `consolidate_sample` receives each keyword once. Before T104, `funsuite mine` with consolidation failed with `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'` (it passed both CoreFinder spellings and the T97 filter forwarded the second again).
 
 ```bash
 conda activate funsuite-bgc-np

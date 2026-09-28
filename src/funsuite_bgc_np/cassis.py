@@ -3087,6 +3087,7 @@ _CASSIS_KWARG_MAP: dict[str, str] = {
     "cassis_meme_bin_dir": "meme_dir",
     "cpus": "cpus",
     "sample_name": "sample_name",
+    "timeout_min": "timeout_min",
 }
 
 
@@ -3126,6 +3127,8 @@ class CASSISTool(BaseTool):
     def prepare(self, reporter: PipelineReporter | None = None) -> None:
         prepare_cassis(reporter=reporter)
 
+    run_options = frozenset(_CASSIS_KWARG_MAP)
+
     def run(
         self,
         input_path: str | Path,
@@ -3162,6 +3165,7 @@ _SMIPS_KWARG_MAP: dict[str, str] = {
     "smips_precalc_lookup": "precalc_lookup",
     "cpus": "cpus",
     "sample_name": "sample_name",
+    "timeout_min": "timeout_min",
 }
 
 
@@ -3206,6 +3210,8 @@ class SMIPSTool(BaseTool):
             interproscan_tsv=options.get("interproscan_tsv"),
             applications=options.get("applications"),
         )
+
+    run_options = frozenset(_SMIPS_KWARG_MAP)
 
     def run(
         self,

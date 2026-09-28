@@ -12,16 +12,26 @@ installation and every run passes it as ``--databases``.
 
 from __future__ import annotations
 
+import difflib
 import importlib
 import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
+from .base import (
+    TOOL_RUN_ARGUMENTS,
+    BaseTool,
+    extract_sample_name,
+    keyword_options,
+    own_options,
+    registry,
+    resolve_tool_output_dir,
+)
 from .defaults import TOOL_DEFAULTS
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
@@ -492,6 +502,9 @@ class AntiSMASHTool(BaseTool):
     def bootstrap(self, reporter: PipelineReporter | None = None) -> None:
         setup_antismash(reporter=reporter)
 
+    # run_antismash reads ``sample_name`` from its **kwargs.
+    run_options = keyword_options(run_antismash) | {"sample_name"}
+
     def run(
         self,
         input_path: str | Path,
@@ -502,7 +515,8 @@ class AntiSMASHTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        cpus = kwargs.pop("cpus", 8)
+        options = own_options(kwargs, self.run_options)
+        cpus = options.pop("cpus", 8)
         return run_antismash(
             input_path,
             output_dir=output_dir,
@@ -511,7 +525,7 @@ class AntiSMASHTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **options,
         )
 
     def is_complete(self, result_dir: str | Path) -> bool:
@@ -561,6 +575,77 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
     )
 
 
+#: The consolidation keywords ``discover_bgcs`` sets itself for each genome: never an option.
+CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
+    {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file"}
+)
+
+def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) -> bool:
+    """Pop ``run_<stage>`` and ``skip_<stage>`` out of ``options``: whether the stage runs.
+
+    Either spelling, or both when they agree (``funsuite mine`` used to pass both for
+    CoreFinder); values that contradict each other are a ``ValueError``. Neither: ``default``.
+    """
+    run = options.pop(f"run_{stage}", None)
+    skip = options.pop(f"skip_{stage}", None)
+    if run is not None and skip is not None and bool(run) == bool(skip):
+        raise ValueError(f"discover_bgcs(): run_{stage}={run!r} contradicts skip_{stage}={skip!r}")
+    if run is not None:
+        return bool(run)
+    if skip is not None:
+        return not bool(skip)
+    return default
+
+
+def step1_option_names() -> frozenset[str]:
+    """Every option ``discover_bgcs`` accepts in its ``**kwargs``.
+
+    The ``run_options`` of the Step 1 tools it runs (CoreFinder runs only inside the
+    consolidation) and the options of ``consolidate_sample``, less what ``discover_bgcs`` sets
+    itself.
+    """
+    from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+
+    accepted = set(CONSOLIDATE_SAMPLE_OPTIONS - CONSOLIDATION_ARGUMENTS)
+    for tool in registry.list_tools(step=1):
+        if tool.name != "corefinder":
+            accepted |= tool.run_options
+    return frozenset(accepted - TOOL_RUN_ARGUMENTS)
+
+
+def check_step1_options(options: Mapping[str, Any]) -> None:
+    """Refuse an option that no Step 1 tool and not the consolidation takes (T104).
+
+    ``discover_bgcs`` hands one bag of every tool's options to every ``Tool.run``, and each
+    picks its own (``BaseTool.run_options``), so a misspelt key would otherwise be dropped by
+    all of them and the tool would run on its default. Raises ``TypeError`` naming the key.
+    """
+    reserved = sorted(options.keys() & (TOOL_RUN_ARGUMENTS | CONSOLIDATION_ARGUMENTS))
+    if reserved:
+        raise TypeError(
+            f"discover_bgcs() sets {', '.join(reserved)} itself for each tool and genome; "
+            "it is not an option"
+        )
+    accepted = step1_option_names()
+    unknown = sorted(set(options) - accepted)
+    if not unknown:
+        return
+    named = []
+    for key in unknown:
+        close = difflib.get_close_matches(key, sorted(accepted), n=1)
+        named.append(f"{key!r} (did you mean {close[0]!r}?)" if close else repr(key))
+    message = (
+        f"discover_bgcs() got option(s) that no Step 1 tool and not the consolidation takes: "
+        f"{', '.join(named)}"
+    )
+    if TOOL_UNAVAILABLE:
+        message += (
+            "; tool module(s) not importable here, whose options are unknown: "
+            + ", ".join(sorted(TOOL_UNAVAILABLE))
+        )
+    raise TypeError(message)
+
+
 def discover_bgcs(
     genomes: list[str] | list[Path],
     output_dir: str | Path = "results",
@@ -578,12 +663,17 @@ def discover_bgcs(
 
     With ``consolidate=True`` a consolidation error (BiG-SCAPE, MIBiG BLAST, a parser)
     for any genome raises ``RuntimeError`` naming every failed sample.
-    """
-    output_path = Path(output_dir).expanduser().resolve()
-    output_path.mkdir(parents=True, exist_ok=True)
 
+    ``kwargs`` holds every Step 1 tool's options and the consolidation's at once; each tool
+    picks its own (``BaseTool.run_options``) and the consolidation the ones
+    ``consolidate_sample`` names. A key that none of them takes is a ``TypeError`` raised
+    before any tool runs (T104), and ``run_<stage>`` / ``skip_<stage>`` for ``mibig_blast``,
+    ``bigscape`` and ``corefinder`` may be given in either spelling, or both when they agree.
+    """
     # Register Step 1 tools; an import failure is recorded, not hidden.
     unavailable = register_step1_tools()
+    # Every option is checked before any tool runs or anything is written (T104).
+    check_step1_options(kwargs)
 
     corefinder_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
@@ -622,6 +712,28 @@ def discover_bgcs(
     tool_objects = registry.resolve_tools_for_step(
         step=1, requested=requested_tools, default=["antismash"]
     )
+
+    # The consolidation's options, resolved once for every genome: each switch from either of
+    # its spellings, so consolidate_sample gets each keyword exactly once (T104; `funsuite
+    # mine` passed both run_corefinder and skip_corefinder, and the second one reached it twice).
+    from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+
+    consolidation_options = dict(kwargs)
+    run_mibig = _consolidation_switch(consolidation_options, "mibig_blast", True)
+    run_bs = _consolidation_switch(consolidation_options, "bigscape", True)
+    # CoreFinder is optional, not run by default unless explicitly requested.
+    run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested)
+    # `kwargs` holds every Step 1 tool's options at once; consolidate_sample takes only its own
+    # named ones (no **kwargs since T97), so the others (f-BGM, FunBGCeX, CASSIS, ... options)
+    # stay with the tools.
+    consolidation_options = own_options(consolidation_options, CONSOLIDATE_SAMPLE_OPTIONS)
+    # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the DIAMOND and
+    # BiG-SCAPE runs made inside consolidation (T88).
+    consolidation_options.setdefault("mibig_threads", cpus)
+    consolidation_options.setdefault("bigscape_cores", cpus)
+
+    output_path = Path(output_dir).expanduser().resolve()
+    output_path.mkdir(parents=True, exist_ok=True)
     total_tools = len(tool_objects) * len(genomes)
     tool_counter = 0
     results: dict[str, list[Path]] = {tool.name: [] for tool in tool_objects}
@@ -680,7 +792,6 @@ def discover_bgcs(
     # Automatic Step 1 Consensus Merging (Consolidate Stage)
     if consolidate:
         from .consolidation import consolidate_sample
-        from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
 
         # A failed consolidation fails the run: every genome is still attempted, then all
         # failures are raised together, so no caller can carry on with a stale dataset.
@@ -696,52 +807,17 @@ def discover_bgcs(
             )
             if sample_root.is_dir():
                 try:
-                    cons_kwargs = dict(kwargs)
-                    run_mibig = cons_kwargs.pop(
-                        "run_mibig_blast", not cons_kwargs.pop("skip_mibig_blast", False)
-                    )
-                    skip_mibig = not run_mibig
-                    run_bs = cons_kwargs.pop(
-                        "run_bigscape", not cons_kwargs.pop("skip_bigscape", False)
-                    )
-                    skip_bs = not run_bs
-                    # CoreFinder is optional, not run by default unless explicitly requested
-                    if "run_corefinder" in cons_kwargs:
-                        run_cf = bool(cons_kwargs.pop("run_corefinder"))
-                    elif "skip_corefinder" in cons_kwargs:
-                        run_cf = not bool(cons_kwargs.pop("skip_corefinder"))
-                    else:
-                        run_cf = corefinder_requested
-                    skip_cf = not run_cf
-
-                    # Remove parameters passed explicitly
-                    cons_kwargs.pop("sample_dir", None)
-                    cons_kwargs.pop("assembly_path", None)
-                    cons_kwargs.pop("reporter", None)
-                    # `kwargs` holds every Step 1 tool's options at once; consolidate_sample
-                    # takes only its own named ones (no **kwargs since T97), so the others
-                    # (f-BGM, FunBGCeX, CASSIS, ... options) stay with the tools.
-                    cons_kwargs = {
-                        key: value
-                        for key, value in cons_kwargs.items()
-                        if key in CONSOLIDATE_SAMPLE_OPTIONS
-                    }
-                    # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the
-                    # DIAMOND and BiG-SCAPE runs made inside consolidation (T88).
-                    cons_kwargs.setdefault("mibig_threads", cpus)
-                    cons_kwargs.setdefault("bigscape_cores", cpus)
-
                     consolidate_sample(
                         sample_dir=sample_root,
                         assembly_path=genome,
                         reporter=reporter,
                         run_mibig_blast=run_mibig,
-                        skip_mibig_blast=skip_mibig,
+                        skip_mibig_blast=not run_mibig,
                         run_bigscape=run_bs,
-                        skip_bigscape=skip_bs,
+                        skip_bigscape=not run_bs,
                         run_corefinder=run_cf,
-                        skip_corefinder=skip_cf,
-                        **cons_kwargs,
+                        skip_corefinder=not run_cf,
+                        **consolidation_options,
                     )
                 except (RuntimeError, ValueError, KeyError, OSError) as exc:
                     if reporter:

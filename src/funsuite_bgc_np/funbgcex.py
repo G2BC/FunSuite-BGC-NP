@@ -28,7 +28,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry, resolve_tool_output_dir
+from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .defaults import TOOL_DEFAULTS
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
@@ -545,6 +545,10 @@ class FunBGCeXTool(BaseTool):
     def prepare(self, reporter: PipelineReporter | None = None) -> None:
         prepare_funbgcex(reporter=reporter)
 
+    # run_funbgcex reads ``sample_name`` from its **kwargs; it takes no thread count (upstream
+    # always runs with -w 1, T74), so discover_bgcs's ``cpus`` is not one of its options.
+    run_options = keyword_options(run_funbgcex) | {"sample_name"}
+
     def run(
         self,
         input_path: str | Path,
@@ -562,7 +566,7 @@ class FunBGCeXTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            **kwargs,
+            **own_options(kwargs, self.run_options),
         )
 
     def is_complete(self, result_dir: str | Path) -> bool:

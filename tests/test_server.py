@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import os
@@ -996,6 +997,12 @@ class TestWorkerAnchorTools:
 
         def fake_discover(genomes, **kwargs):
             record["discover"].append(kwargs)
+            # T104: every option the runner passes is one a Step 1 tool or the consolidation takes.
+            from funsuite_bgc_np import mining
+
+            options = inspect.signature(mining.discover_bgcs).bind(genomes, **kwargs).arguments
+            mining.register_step1_tools()
+            mining.check_step1_options(options.get("kwargs", {}))
             raise RuntimeError("stopped after the Step 1 dispatch")
 
         monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)

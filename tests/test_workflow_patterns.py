@@ -1331,6 +1331,7 @@ _CLI_THRESHOLD_FLAGS = {
     **{("funbgcex", key): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
     **{("mine", f"funbgcex_{key}"): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
     ("icsbgc", "evalue"): ("icsbgc", "evalue"),
+    ("mine", "icsbgc_evalue"): ("icsbgc", "evalue"),
     ("mibig-blast", "evalue"): ("mibig_blast", "evalue"),
     ("bigscape", "cutoff"): ("bigscape", "cutoff"),
     ("bigscape", "classify"): ("bigscape", "classify"),

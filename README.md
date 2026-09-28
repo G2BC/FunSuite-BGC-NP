@@ -368,7 +368,7 @@ Two roots are still in use, `third_party/` and `~/.funsuite/`. Moving every tool
 | `admet_ai` (Step 4) | `admet_predict` in the `bin/` of the env `FUNSUITE_ADMET_AI_ENV` names (`funsuite-admet-ai`, `workflow/envs/admet_ai.yaml`; strictly, else on `PATH`) + probed in that env's interpreter: `admet-ai`, `chemprop`, `rdkit`, `torch`, `lightning` and the two Chemprop ensembles and DrugBank data inside the `admet_ai` package (T86); `--skip-admet-ai` drops the gate |
 | `consolidate` | `biopython`, `pydantic` packages |
 
-Two further rules apply: an unknown name in a `config/config.yaml` `tools:` list aborts the pre-flight instead of being skipped, and a Step 1 tool module that fails to import is recorded as `tool_unavailable`, so `funsuite mine --tools all` (and the web runner) refuse to run a silently shorter tool list.
+Three further rules apply: an unknown name in a `config/config.yaml` `tools:` list aborts the pre-flight instead of being skipped; a Step 1 tool module that fails to import is recorded as `tool_unavailable`, so `funsuite mine --tools all` (and the web runner) refuse to run a silently shorter tool list; and an option that no Step 1 tool and not the consolidation takes is refused before any tool runs (T104). `funsuite mine` and the web runner hand one set of options to every Step 1 tool through `mining.discover_bgcs`, and each tool picks its own (`BaseTool.run_options`); a key that none of them names, such as a misspelt `pred_score_top_rato`, is a `TypeError` naming it and the closest valid option, instead of being dropped while the tool runs on its default.
 
 With `use_container: true`, the Snakemake gate checks `starfish`, `cassis` and `icsbgc` in two parts instead: their assets, clones and packages on the host, and their binaries, perl modules and MEME inside the rule's local Apptainer image (T81; see "Containers for starfish and CASSIS").
 
@@ -971,7 +971,7 @@ Isocyanide synthases represent a chemically distinct natural product family (e.g
 - **Biosynthetic flags**: every anchor (and co-anchor) CDS carries `/gene_kind="biosynthetic"`, `/gene_functions="biosynthetic (rule-based-clusters) isocyanide: PF05141"` and its own `/sec_met_domain` E-value and bitscore; a flanking gene is tagged `/gene_kind="biosynthetic"` only when a Pfam accession in its input annotation (`db_xref`, `inference`, `sec_met_domain`, ...) appears in upstream's curated `pfam_biosynthetic.txt`; product names are never used.
 - **Standardized Export**: BiG-SCAPE and clinker-compatible GenBank files, with `/anchor_method`, `/boundary_method`, `/boundary_motif` (and `/boundary_note` when a locus was not delimited) on the `region` feature.
 - **Key Options**:
-  - `--evalue`: E-value threshold for `PF05141` anchor detection (default: `1e-4`).
+  - `--evalue`: E-value threshold for `PF05141` anchor detection (default: `1e-4`, `TOOL_DEFAULTS["icsbgc"]["evalue"]`). `funsuite mine` spells it `--icsbgc-evalue` (T104); the Snakemake key is `icsbgc.evalue`.
   - `--cpus`: `cassis.pl --num-cpus`, parallel MEME/FIMO processes per anchor (default: `1`).
   - `--meme-bin-dir`: the `bin/` of the `funsuite-meme` env when `meme`/`fimo` are not on `PATH` (same setting as `FUNSUITE_MEME_DIR`).
   - `--skip-cassis`: anchor scan only (`boundary_method = not_computed`; perl, the CASSIS clone and MEME are then not required). `funsuite mine` spells it `--icsbgc-skip-cassis`; the Snakemake key is `icsbgc.skip_cassis`.

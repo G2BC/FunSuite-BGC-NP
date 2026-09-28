@@ -28,7 +28,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, registry, resolve_tool_output_dir
+from .base import BaseTool, keyword_options, own_options, registry, resolve_tool_output_dir
 from .consolidation.parsers.fbgm import (
     FBGM_CSV_NAME,
     FBGM_MANIFEST_NAME,
@@ -841,6 +841,10 @@ class FBGMTool(BaseTool):
     ) -> tuple[Path, Path, Path]:
         return bootstrap_fbgm(reporter=reporter)
 
+    # ``cpus`` is the thread count discover_bgcs passes; run_fbgm reads ``sample_name`` from its
+    # **kwargs.
+    run_options = keyword_options(run_fbgm) | {"cpus", "sample_name"}
+
     def run(
         self,
         input_path: str | Path,
@@ -852,9 +856,10 @@ class FBGMTool(BaseTool):
         **kwargs: Any,
     ) -> Path:
         # The f-BGM options a caller leaves out (the web runner passes none) take run_fbgm's
-        # own defaults, which read TOOL_DEFAULTS["fbgm"] (T97).
-        fbgm_kwargs = dict(kwargs)
-        threads = fbgm_kwargs.pop("cpus", 1)
+        # own defaults, which read TOOL_DEFAULTS["fbgm"] (T97); the other tools' are dropped.
+        fbgm_kwargs = own_options(kwargs, self.run_options)
+        cpus = fbgm_kwargs.pop("cpus", 1)
+        threads = fbgm_kwargs.pop("threads", cpus)
         return run_fbgm(
             input_path,
             output_dir=output_dir,
