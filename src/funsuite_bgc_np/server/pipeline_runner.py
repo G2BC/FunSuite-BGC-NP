@@ -18,9 +18,10 @@ try:
 except Exception:
     pass
 
+from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
-from ..setup_tools import ensure_tool_ready, required_tools_for_step
+from ..setup_tools import check_tool_health, ensure_tool_ready, required_tools_for_step
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
 from ..step2_structure_predictor import Step2StructurePredictor
 from ..step3_chemical_classifier import Step3ChemicalClassifier
@@ -48,7 +49,9 @@ class JobPipelineReporter(PipelineReporter):
             return "corefinder"
         if "funbgcex" in n:
             return "funbgcex"
-        if "cassis" in n or "smips" in n:
+        if "smips" in n:
+            return "smips"
+        if "cassis" in n:
             return "cassis"
         if "starfish" in n:
             return "starfish"
@@ -351,6 +354,50 @@ def _preflight(
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
 
 
+def launcher_tool_availability() -> dict[str, Any]:
+    """What the launcher can offer for the two tools whose inputs it collects (T70).
+
+    The same checks as a job's pre-flight: CASSIS is ``check_tool_health("cassis")``; SMIPS is
+    reported for both of its inputs, the server's own InterProScan (``check_tool_health("smips")``)
+    and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone). Nothing is
+    installed; the launcher never takes a tool location from the client.
+    """
+    cassis = check_tool_health("cassis")
+    smips = check_tool_health("smips")
+    tsv_problems = smips_perl_problems()
+    return {
+        "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
+        "smips": {
+            "interproscan_ready": bool(smips["ready"]),
+            "interproscan_errors": list(smips["errors"]),
+            "tsv_ready": not tsv_problems,
+            "tsv_errors": tsv_problems,
+        },
+    }
+
+
+def _check_cassis_anchor_source(
+    tools: list[str], anchors: list[str] | None, from_smips: bool
+) -> None:
+    """Pre-flight of CASSIS's anchor genes: cassis.pl runs once per anchor and has no
+    genome-wide mode, so a job without anchors fails here, before any tool runs."""
+    if from_smips and "smips" not in tools:
+        raise RuntimeError(
+            "CASSIS takes its anchors from SMIPS, but SMIPS is not part of this run: select SMIPS "
+            "too (it runs first and lists <sample>_smips_anchors.txt)."
+        )
+    if not from_smips and not anchors:
+        raise RuntimeError(
+            "CASSIS needs anchor genes: take them from SMIPS or give their IDs (locus tags of "
+            "the genome annotation). cassis.pl has no genome-wide mode."
+        )
+    if anchors:
+        try:
+            resolve_anchors(anchors)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+
 def _file_signature(path: Path) -> tuple[int, int, int] | None:
     """``(inode, size, mtime_ns)`` of ``path``, or ``None`` when it does not exist."""
     try:
@@ -371,9 +418,17 @@ def run_pipeline_worker(
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
+    smips_interproscan_tsv: str | Path | None = None,
+    cassis_anchors: list[str] | None = None,
+    cassis_anchors_from_smips: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
-    """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread."""
+    """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
+
+    ``smips_interproscan_tsv`` (a TSV the server stored from an upload) replaces InterProScan for
+    SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, as the
+    ``funsuite mine`` options of the same names.
+    """
     input_p = Path(input_folder).resolve()
     out_root = Path(output_root).resolve()
     # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
@@ -407,7 +462,13 @@ def run_pipeline_worker(
         sanitized_tools = ",".join(mining_tools_list)
 
         # Pre-flight: every Step 1 tool this job will call, before anything is marked running.
-        step1_required = [*mining_tools_list, "consolidate"]
+        # SMIPS on a supplied InterProScan TSV needs smips.pl alone (prepare_smips below), as
+        # `funsuite mine --smips-interproscan-tsv` verifies it.
+        smips_on_tsv = "smips" in mining_tools_list and smips_interproscan_tsv is not None
+        step1_required = [
+            *(t for t in mining_tools_list if not (t == "smips" and smips_on_tsv)),
+            "consolidate",
+        ]
         if not skip_mibig_blast:
             step1_required.append("mibig_blast")
         if not skip_bigscape:
@@ -415,6 +476,11 @@ def run_pipeline_worker(
         if not skip_corefinder:
             step1_required.append("corefinder")
         _preflight(job_manager, job_id, reporter, 1, step1_required)
+        if smips_on_tsv:
+            job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
+            prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
+        if "cassis" in mining_tools_list:
+            _check_cassis_anchor_source(mining_tools_list, cassis_anchors, cassis_anchors_from_smips)
 
         # Mark active mining tools as running
         for t_id in mining_tools_list:
@@ -438,6 +504,9 @@ def run_pipeline_worker(
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
             starfish_sketch_merge_bp=starfish_sketch_merge_bp,
+            smips_interproscan_tsv=str(smips_interproscan_tsv) if smips_on_tsv else None,
+            cassis_anchors=list(cassis_anchors) if cassis_anchors else None,
+            cassis_anchors_from_smips=cassis_anchors_from_smips,
         )
 
         job = job_manager.get_job(job_id)
@@ -453,7 +522,7 @@ def run_pipeline_worker(
             )
 
         # Mark Step 1 tools as completed or bypassed
-        for t in ["antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc"]:
+        for t in ["antismash", "fbgm", "funbgcex", "smips", "cassis", "starfish", "icsbgc"]:
             if t in mining_tools_list:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
             else:
@@ -693,6 +762,9 @@ def launch_pipeline_async(
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
     starfish_sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
+    smips_interproscan_tsv: str | Path | None = None,
+    cassis_anchors: list[str] | None = None,
+    cassis_anchors_from_smips: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread."""
@@ -719,6 +791,9 @@ def launch_pipeline_async(
             "skip_bigscape": skip_bigscape,
             "skip_mibig_blast": skip_mibig_blast,
             "starfish_sketch_merge_bp": starfish_sketch_merge_bp,
+            "smips_interproscan_tsv": smips_interproscan_tsv,
+            "cassis_anchors": cassis_anchors,
+            "cassis_anchors_from_smips": cassis_anchors_from_smips,
             "job_manager": job_manager,
         },
         daemon=True,

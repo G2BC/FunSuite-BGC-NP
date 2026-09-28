@@ -141,8 +141,11 @@ icsbgc:
 # parser reads (CLUSTER/<first>_to_<last>/ and the PROMOTERS table, T33) into
 # `cassis_boundaries` and a `CASSIS` evidence record.
 # cassis.pl has no genome-wide mode: list the anchor gene IDs (locus tags of the genome
-# annotation) in `anchors` and/or `anchors_file` (one ID per line); SMIPS (T35) writes a
-# ready-made `<sample>_smips_anchors.txt`. icsbgc runs cassis.pl on its own PF05141 anchors
+# annotation) in `anchors` and/or `anchors_file` (one ID per line), or set
+# `anchors_from_smips: true` to take, per sample, the anchors SMIPS (T35) lists in
+# results/<sample>/smips/<sample>_smips_anchors.txt (needs "smips" in tools.step1; the
+# smips_mining rule then runs first). An active cassis without any of them stops the workflow
+# when it is parsed. icsbgc runs cassis.pl on its own PF05141 anchors
 # itself (T36) and does not use this block. The cut-offs are the upstream defaults
 # and are passed verbatim: --gap-length 0-5, --frequency as an integer percentage 1-99
 # (the former fraction `max_frequency` is still accepted and converted), --meme E-value,
@@ -152,6 +155,7 @@ icsbgc:
 cassis:
   anchors: []
   anchors_file: ""
+  anchors_from_smips: false
   gap_length: 2
   frequency: 14
   meme_evalue: 1.0e+5

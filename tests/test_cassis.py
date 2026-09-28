@@ -2206,11 +2206,13 @@ def test_run_smips_runs_interproscan_then_smips_pl(tmp_path: Path) -> None:
         cpus=3,
         work_dir=out / "interproscan_work",
         log_file=out / "interproscan_nextflow.log",
+        nextflow=str(nextflow),
     )
     calls = (nextflow.parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
     assert calls == [f"NXF_OFFLINE=true {' '.join(expected[1:])}"]  # nothing may reach GitHub
     assert not (out / "interproscan_work").exists()  # Nextflow's task directories are removed
-    assert (out / "interproscan.log").read_text(encoding="utf-8").startswith("$ nextflow -log ")
+    # the nextflow the pre-flight resolved (FUNSUITE_SMIPS_ENV, else PATH) is the one that runs
+    assert (out / "interproscan.log").read_text(encoding="utf-8").startswith(f"$ {nextflow} -log ")
     row = (out / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").rstrip("\n").split("\t")
     assert row[0] == "G1" and len(row) == 15  # the InterProScan 6 layout smips.pl accepts (11-15)
     manifest = load_smips_manifest(out)
@@ -2548,3 +2550,179 @@ def test_classify_smips_anchor_reproduces_upstream_quirks() -> None:
     assert classify_smips_anchor({"Prenyltransferase", "A"}) is None
     # The previous transliteration returned "DMATS-PKS hybrid" here; upstream never does.
     assert classify_smips_anchor({"Prenyltransferase", "AT", "KR"}) == "PKS-like*"
+
+
+# ------------------------------------------------------------------------------
+# The perl environments reached through FUNSUITE_CASSIS_ENV / FUNSUITE_SMIPS_ENV
+# ------------------------------------------------------------------------------
+
+
+def _fake_env_prefix(root: Path, *programs: str, jvm: bool = False) -> Path:
+    """A conda-like prefix whose bin/ holds executable stubs of ``programs``."""
+    for program in programs:
+        _executable(root / "bin" / program, "#!/bin/sh\nexit 0\n")
+    (root / "bin").mkdir(parents=True, exist_ok=True)
+    if jvm:
+        _executable(root / "lib" / "jvm" / "bin" / "java", "#!/bin/sh\nexit 0\n")
+    return root
+
+
+def test_perl_and_nextflow_come_from_the_env_their_variable_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.cassis import (
+        CASSIS_ENV_VAR,
+        SMIPS_ENV_VAR,
+        find_nextflow,
+        perl_run_environment,
+    )
+
+    cassis_env = _fake_env_prefix(tmp_path / "funsuite-cassis", "perl")
+    smips_env = _fake_env_prefix(tmp_path / "funsuite-smips", "perl", "nextflow", jvm=True)
+    monkeypatch.setenv(CASSIS_ENV_VAR, str(cassis_env))
+    monkeypatch.setenv(SMIPS_ENV_VAR, str(smips_env / "bin"))  # a bin/ is accepted too
+    monkeypatch.setenv("PYTHONPATH", "/somewhere/else")
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+
+    assert perl_executable(CASSIS_ENV_VAR) == str((cassis_env / "bin" / "perl").resolve())
+    assert perl_executable(SMIPS_ENV_VAR) == str((smips_env / "bin" / "perl").resolve())
+    assert find_nextflow() == str((smips_env / "bin" / "nextflow").resolve())
+    # Without a variable the lookup is the plain PATH one, as inside the tool's own env.
+    assert perl_executable() == shutil.which("perl")
+
+    smips_run = perl_run_environment(SMIPS_ENV_VAR)
+    assert smips_run["PATH"].split(os.pathsep)[0] == str((smips_env / "bin").resolve())
+    # conda's openjdk is found through JAVA_HOME only (its activation script exports it).
+    assert smips_run["JAVA_HOME"] == str((smips_env / "lib" / "jvm").resolve())
+    assert "PYTHONPATH" not in smips_run
+    cassis_run = perl_run_environment(CASSIS_ENV_VAR)
+    assert cassis_run["PATH"].split(os.pathsep)[0] == str((cassis_env / "bin").resolve())
+    assert "JAVA_HOME" not in cassis_run
+
+
+def test_a_variable_lookup_is_strict_and_named_in_the_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.cassis import CASSIS_ENV_VAR, SMIPS_ENV_VAR, find_nextflow
+
+    empty = _fake_env_prefix(tmp_path / "empty-env")
+    path_bin = tmp_path / "path-bin"
+    _executable(path_bin / "perl", "#!/bin/sh\nexit 0\n")
+    _executable(path_bin / "nextflow", "#!/bin/sh\nexit 0\n")
+    monkeypatch.setenv("PATH", f"{path_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv(CASSIS_ENV_VAR, str(empty))
+    monkeypatch.setenv(SMIPS_ENV_VAR, str(empty))
+
+    # A perl on PATH never stands in for the environment the variable names.
+    assert perl_executable(CASSIS_ENV_VAR) is None
+    assert perl_executable(SMIPS_ENV_VAR) is None
+    assert find_nextflow() is None
+    problems = verify_cassis_dependencies()
+    assert any(f"${CASSIS_ENV_VAR}" in p and "funsuite-cassis" in p for p in problems)
+    smips_problems = verify_smips_dependencies(interproscan_tsv=tmp_path / "missing.tsv")
+    assert any(f"${SMIPS_ENV_VAR}" in p and "funsuite-smips" in p for p in smips_problems)
+    assert nextflow_problem() is not None and f"${SMIPS_ENV_VAR}" in nextflow_problem()
+    health = check_tool_health("cassis")
+    assert not health["ready"] and health["binaries"]["perl"] is False
+    assert any(CASSIS_ENV_VAR in error for error in health["errors"])
+
+
+def test_run_cassis_runs_the_driver_with_the_cassis_env_first_on_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.cassis import CASSIS_ENV_VAR
+
+    cassis_env = _fake_env_prefix(tmp_path / "funsuite-cassis", "perl")
+    monkeypatch.setenv(CASSIS_ENV_VAR, str(cassis_env))
+    genome = _synthetic_genome(tmp_path)
+    calls: list[dict] = []
+    with _ready_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
+    ):
+        run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2"])
+    path = calls[0]["env"]["PATH"].split(os.pathsep)
+    # MEME's bin/ is prepended last (cassis.pl rebuilds PATH from it), the env's bin/ next.
+    assert path[1] == str((cassis_env / "bin").resolve())
+
+
+# ------------------------------------------------------------------------------
+# CASSIS anchors from a SMIPS run of the same sample
+# ------------------------------------------------------------------------------
+
+
+def test_resolve_anchors_adds_the_smips_anchors_file(tmp_path: Path) -> None:
+    smips_file = tmp_path / "s_smips_anchors.txt"
+    smips_file.write_text("G3\nG4\n", encoding="utf-8")
+    assert resolve_anchors(["G1", "G3"], None, smips_file) == ["G1", "G3", "G4"]
+    empty = tmp_path / "empty_smips_anchors.txt"
+    empty.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="smips.pl listed no anchor gene"):
+        resolve_anchors(None, None, empty)
+    assert resolve_anchors(["G1"], None, empty) == ["G1"]  # other anchors still run
+
+
+def test_run_cassis_takes_the_anchors_smips_listed_for_the_sample(tmp_path: Path) -> None:
+    genome = _synthetic_genome(tmp_path)
+    smips_dir = tmp_path / "results" / "sample" / "smips"
+    smips_dir.mkdir(parents=True)
+    (smips_dir / "sample_smips_anchors.txt").write_text("G5\nG2\n", encoding="utf-8")
+    calls: list[dict] = []
+    with _ready_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
+    ):
+        out = run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3"], anchors_from_smips=True)
+    assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["G3", "G5", "G2"]
+    manifest = load_cassis_manifest(out)
+    assert manifest["anchor_sources"] == {
+        "anchors_file": None,
+        "smips_anchors_file": str(smips_dir.resolve() / "sample_smips_anchors.txt"),
+    }
+
+
+def test_run_cassis_refuses_missing_smips_anchors_before_running(tmp_path: Path) -> None:
+    genome = _synthetic_genome(tmp_path)
+    calls: list[dict] = []
+    with _ready_environment(tmp_path), patch(
+        "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
+    ):
+        with pytest.raises(RuntimeError, match="run smips on this sample first"):
+            run_cassis(genome, output_dir=tmp_path / "results", anchors_from_smips=True)
+        with pytest.raises(ValueError, match="work_dir"):
+            run_cassis(genome, work_dir=tmp_path / "w", anchors=["G2"], anchors_from_smips=True)
+    assert calls == []
+
+
+def test_cli_cassis_anchor_sources(tmp_path: Path) -> None:
+    from funsuite_bgc_np.cli import main
+
+    parser = build_parser()
+    args = parser.parse_args(["cassis", "data/genomes/test", "--anchors-from-smips"])
+    assert args.anchors_from_smips is True and args.anchors is None
+    args_mine = parser.parse_args(
+        ["mine", "data/genomes/test", "--tools", "smips,cassis", "--cassis-anchors-from-smips"]
+    )
+    assert args_mine.cassis_anchors_from_smips is True
+    # cassis without any anchor source is refused before any tool (or pre-flight) runs.
+    with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, pytest.raises(SystemExit):
+        main(["mine", str(tmp_path), "--tools", "antismash,cassis", "--output-dir", str(tmp_path / "r")])
+    ready.assert_not_called()
+
+
+def test_a_perl_without_the_modules_points_at_the_unset_env_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The root env before `funsuite setup` stored the variables: say how to reach the envs."""
+    from funsuite_bgc_np.cassis import CASSIS_ENV_VAR, SMIPS_ENV_VAR
+
+    with patch("funsuite_bgc_np.cassis.perl_executable", return_value="/usr/bin/perl"), patch(
+        "funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=["Roman"]
+    ):
+        cassis_problem = next(p for p in verify_cassis_dependencies() if "Roman" in p)
+        smips_problem = next(
+            p for p in verify_smips_dependencies(interproscan_tsv=tmp_path / "x.tsv") if "Roman" in p
+        )
+    assert f"{CASSIS_ENV_VAR} is not set" in cassis_problem and "'funsuite-cassis'" in cassis_problem
+    assert f"{SMIPS_ENV_VAR} is not set" in smips_problem and "'funsuite-smips'" in smips_problem
+    monkeypatch.setenv(CASSIS_ENV_VAR, str(_fake_env_prefix(tmp_path / "env", "perl")))
+    with patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=["Roman"]):
+        assert not any("is not set" in p for p in verify_cassis_dependencies())

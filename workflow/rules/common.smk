@@ -122,6 +122,39 @@ def _active_step1_tools():
     return config.get("tools", {}).get("step1", ["antismash", "consolidate"])
 
 
+def _check_cassis_anchor_source():
+    """cassis.pl runs once per anchor gene and has no genome-wide mode: an active cassis needs
+    `cassis.anchors`, `cassis.anchors_file` or `cassis.anchors_from_smips`, and the last one
+    needs smips listed too, so that the onstart gate verifies it. Checked when the workflow is
+    parsed, before any job runs (as `funsuite mine` refuses cassis without anchors)."""
+    if "cassis" not in _active_step1_tools():
+        return
+    cfg = config.get("cassis") or {}
+    if cfg.get("anchors_from_smips"):
+        if "smips" not in _active_step1_tools():
+            raise WorkflowError(
+                "cassis.anchors_from_smips reads results/<sample>/smips/<sample>_smips_anchors.txt: "
+                "add 'smips' to tools.step1 (the onstart gate verifies only the listed tools)."
+            )
+    elif not (cfg.get("anchors") or cfg.get("anchors_file")):
+        raise WorkflowError(
+            "'cassis' is in tools.step1 but has no anchor genes: set cassis.anchors, "
+            "cassis.anchors_file or cassis.anchors_from_smips (with 'smips' in tools.step1)."
+        )
+
+
+_check_cassis_anchor_source()
+
+
+def get_cassis_smips_input(wildcards):
+    """The sample's SMIPS output when `cassis.anchors_from_smips` is set: cassis_mining reads its
+    <sample>_smips_anchors.txt (`funsuite cassis --anchors-from-smips`), so smips runs first.
+    """
+    if (config.get("cassis") or {}).get("anchors_from_smips"):
+        return [f"results/{wildcards.sample}/smips"]
+    return []
+
+
 def get_primary_mining_dirs(wildcards):
     """Active mining-tool output directories for a sample.
 

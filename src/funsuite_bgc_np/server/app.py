@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import socketserver
 import sys
@@ -32,8 +33,13 @@ except Exception:
     pass
 
 from ..base import extract_sample_name
+from ..cassis import resolve_anchors
 from .job_manager import JobManager, global_job_manager
-from .pipeline_runner import enrich_consolidated_json, launch_pipeline_async
+from .pipeline_runner import (
+    enrich_consolidated_json,
+    launch_pipeline_async,
+    launcher_tool_availability,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +66,68 @@ def is_allowed_step1_file(filename: str) -> bool:
         return True
     _, ext = os.path.splitext(fn_lower)
     return ext in STEP1_ALLOWED_EXTENSIONS
+
+
+#: Launcher inputs other than the genome (T70), kept per staged genome under
+#: ``<upload_dir>/.launcher_inputs/<staged sample>/`` so no mining tool ever sees them in the
+#: genome folder. The client names a kind, never a path: the server derives every location.
+LAUNCHER_INPUTS_DIR = ".launcher_inputs"
+INTERPROSCAN_TSV_NAME = "interproscan.tsv"
+
+#: Request fields that would name a tool installation or a server path. The server is
+#: unauthenticated and binds 0.0.0.0 by default, so an executable location from a request would
+#: let any client make it run a program of its choosing: InterProScan, MEME and the perl
+#: environments come only from the server's own installation (``funsuite setup``), and an
+#: InterProScan TSV only from ``POST /api/upload/interproscan-tsv``.
+LAUNCHER_PATH_FIELDS = frozenset(
+    {
+        "interproscan",
+        "interproscan_dir",
+        "smips_interproscan",
+        "interproscan_tsv",
+        "smips_interproscan_tsv",
+        "anchors_file",
+        "cassis_anchors_file",
+        "meme_dir",
+        "meme_bin_dir",
+        "cassis_meme_bin_dir",
+    }
+)
+SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
+CASSIS_ANCHOR_SOURCES = ("smips", "ids")
+
+
+def interproscan_tsv_summary(payload: bytes) -> tuple[int, int]:
+    """``(rows, proteins)`` of an InterProScan TSV, or ``ValueError`` naming the first bad row.
+
+    ``smips.pl`` reads TAB-separated rows of 11 to 15 columns (lines 355-391; InterProScan 5 and 6
+    write 15, without a header). Only the shape is checked here; the SMIPS wrapper keeps the rows
+    of this genome's proteins and refuses a TSV that matches none of them.
+    """
+    rows = 0
+    proteins: set[str] = set()
+    for number, line in enumerate(payload.decode("utf-8", errors="replace").splitlines(), start=1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        columns = line.split("\t")
+        if not 11 <= len(columns) <= 15:
+            raise ValueError(
+                f"line {number} has {len(columns)} TAB-separated column(s); an InterProScan TSV "
+                "has 11 to 15 (protein ID, MD5, length, analysis, signature, ...)"
+            )
+        rows += 1
+        proteins.add(columns[0].strip())
+    if rows == 0:
+        raise ValueError("the file holds no InterProScan row")
+    return rows, len(proteins)
+
+
+def parse_anchor_ids(raw: Any) -> list[str]:
+    """Anchor gene IDs from a request: a list, or text separated by commas, semicolons,
+    whitespace or new lines. Validated with the rules of ``cassis.pl --anchor``."""
+    items = raw if isinstance(raw, list) else [raw] if isinstance(raw, str) else []
+    ids = [part for item in items for part in re.split(r"[\s,;]+", str(item)) if part]
+    return resolve_anchors(ids)
 
 
 class FunSuiteServerHandler(SimpleHTTPRequestHandler):
@@ -186,6 +254,11 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self._handle_download(query)
             return
 
+        if path == "/api/tools/availability":
+            # The launcher's CASSIS / SMIPS cards (T70), from the job pre-flight's own checks.
+            self.send_json_response({"tools": launcher_tool_availability()})
+            return
+
         # Static assets fallback for SPA
         # If path does not have an extension and is not an existing file, serve index.html
         local_path = (self.dist_dir / path.lstrip("/")).resolve()
@@ -207,6 +280,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self._handle_upload()
             return
 
+        if path == "/api/upload/interproscan-tsv":
+            self._handle_interproscan_tsv_upload(urllib.parse.parse_qs(parsed_url.query))
+            return
+
         if path == "/api/pipeline/start":
             self._handle_pipeline_start()
             return
@@ -220,17 +297,18 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     # -----------------------------------------------------------------
     # HANDLERS
     # -----------------------------------------------------------------
-    def _handle_upload(self) -> None:
-        """Handle file upload with strict Step 1 extension validation."""
+    def _read_multipart_files(self) -> list[tuple[str, bytes]] | None:
+        """``(filename, bytes)`` of every file part of a multipart request; on a malformed or
+        empty request the error is sent and ``None`` returned."""
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type:
             self.send_error_json("Expected multipart/form-data request", status=400)
-            return
+            return None
 
         content_length = int(self.headers.get("Content-Length", 0))
         if content_length <= 0:
             self.send_error_json("Empty request payload", status=400)
-            return
+            return None
 
         body_bytes = self.rfile.read(content_length)
 
@@ -249,6 +327,74 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if not uploaded_files:
             self.send_error_json("No files found in upload payload", status=400)
+            return None
+        return uploaded_files
+
+    def _launcher_inputs_dir(self, staged_sample: str) -> Path:
+        return self.upload_dir / LAUNCHER_INPUTS_DIR / staged_sample
+
+    def _staged_launcher_input(self, input_path: Path, name: str) -> Path | None:
+        """A launcher input stored for the staged genome ``input_path`` (a directory directly
+        under the upload root), or ``None``."""
+        if input_path.parent != self.upload_dir.resolve():
+            return None
+        candidate = (self._launcher_inputs_dir(input_path.name) / name).resolve()
+        if self.upload_dir.resolve() not in candidate.parents or not candidate.is_file():
+            return None
+        return candidate
+
+    def _handle_interproscan_tsv_upload(self, query: dict[str, list[str]]) -> None:
+        """Store an InterProScan TSV for a staged genome: SMIPS then runs smips.pl on it instead
+        of InterProScan (T70). ``sample`` is the staged sample name ``/api/upload`` returned."""
+        raw_sample = (query.get("sample", [""])[0] or "").strip()
+        staged = os.path.basename(raw_sample)
+        if not staged or staged in (".", "..") or staged != raw_sample:
+            self.send_error_json("Missing or invalid 'sample' query parameter (the staged sample name)", status=400)
+            return
+        staging_dir = (self.upload_dir / staged).resolve()
+        if staging_dir.parent != self.upload_dir.resolve() or not staging_dir.is_dir():
+            self.send_error_json(
+                f"No staged genome named '{staged}': upload the genome first (POST /api/upload)",
+                status=404,
+            )
+            return
+
+        uploaded_files = self._read_multipart_files()
+        if uploaded_files is None:
+            return
+        if len(uploaded_files) != 1:
+            self.send_error_json("Upload exactly one InterProScan TSV file", status=400)
+            return
+        filename, payload = uploaded_files[0]
+        if not filename.lower().endswith(".tsv"):
+            self.send_error_json(
+                f"Invalid file '{filename}': SMIPS reads an InterProScan TSV (.tsv, --formats tsv)",
+                status=400,
+            )
+            return
+        try:
+            rows, proteins = interproscan_tsv_summary(payload)
+        except ValueError as err:
+            self.send_error_json(f"'{filename}' is not an InterProScan TSV: {err}", status=400)
+            return
+
+        target_dir = self._launcher_inputs_dir(staged)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / INTERPROSCAN_TSV_NAME).write_bytes(payload)
+        self.send_json_response(
+            {
+                "success": True,
+                "sample_name": staged,
+                "filename": filename,
+                "rows": rows,
+                "proteins": proteins,
+            }
+        )
+
+    def _handle_upload(self) -> None:
+        """Handle file upload with strict Step 1 extension validation."""
+        uploaded_files = self._read_multipart_files()
+        if uploaded_files is None:
             return
 
         # Strict validation: Check every uploaded file
@@ -279,6 +425,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         if staging_dir.exists():
             shutil.rmtree(staging_dir)
         staging_dir.mkdir(parents=True, exist_ok=True)
+        # Inputs uploaded for an earlier genome of the same name never apply to this one.
+        shutil.rmtree(self._launcher_inputs_dir(sample_name), ignore_errors=True)
 
         saved_files: list[str] = []
         detected_format = "GenBank"
@@ -336,6 +484,19 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"Invalid JSON body: {err}", status=400)
             return
 
+        if not isinstance(data, dict):
+            self.send_error_json("Invalid JSON body: expected an object", status=400)
+            return
+        path_fields = sorted(key for key in data if key in LAUNCHER_PATH_FIELDS)
+        if path_fields:
+            self.send_error_json(
+                f"The launcher never takes a tool location or a server path ({', '.join(path_fields)}): "
+                "InterProScan, MEME and the perl environments come from this server's installation "
+                "('funsuite setup'), and an InterProScan TSV from POST /api/upload/interproscan-tsv.",
+                status=400,
+            )
+            return
+
         sample_name = data.get("sample_name")
         input_folder = data.get("input_folder")
         tools = data.get("tools", "antismash")
@@ -372,6 +533,53 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"Staged input folder not found: {input_path}", status=400)
             return
 
+        # SMIPS and CASSIS run only with their inputs (T70), as `funsuite mine` requires them.
+        smips_tsv: Path | None = None
+        if "smips" in mining_tools_list:
+            smips_input = data.get("smips_input", "interproscan")
+            if smips_input not in SMIPS_INPUTS:
+                self.send_error_json(
+                    f"smips_input must be one of {', '.join(SMIPS_INPUTS)}: InterProScan installed "
+                    "on this server, or a TSV uploaded for the staged genome",
+                    status=400,
+                )
+                return
+            if smips_input == "uploaded_tsv":
+                smips_tsv = self._staged_launcher_input(input_path, INTERPROSCAN_TSV_NAME)
+                if smips_tsv is None:
+                    self.send_error_json(
+                        "SMIPS on an uploaded InterProScan TSV, but none was uploaded for this "
+                        "staged genome (POST /api/upload/interproscan-tsv?sample=<staged sample>)",
+                        status=400,
+                    )
+                    return
+        cassis_anchors: list[str] | None = None
+        cassis_from_smips = False
+        if "cassis" in mining_tools_list:
+            source = data.get("cassis_anchor_source")
+            if source == "smips":
+                if "smips" not in mining_tools_list:
+                    self.send_error_json(
+                        "CASSIS takes its anchors from SMIPS: select SMIPS too (it runs first)",
+                        status=400,
+                    )
+                    return
+                cassis_from_smips = True
+            elif source == "ids":
+                try:
+                    cassis_anchors = parse_anchor_ids(data.get("cassis_anchors"))
+                except ValueError as err:
+                    self.send_error_json(f"CASSIS anchor genes: {err}", status=400)
+                    return
+            else:
+                self.send_error_json(
+                    "CASSIS needs anchor genes: cassis_anchor_source 'smips' (with SMIPS selected) "
+                    "or 'ids' with cassis_anchors (locus tags of the genome annotation); cassis.pl "
+                    "has no genome-wide mode",
+                    status=400,
+                )
+                return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -381,6 +589,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             skip_corefinder=skip_corefinder,
             skip_bigscape=skip_bigscape,
             skip_mibig_blast=skip_mibig_blast,
+            smips_interproscan_tsv=smips_tsv,
+            cassis_anchors=cassis_anchors,
+            cassis_anchors_from_smips=cassis_from_smips,
             job_manager=self.job_manager,
         )
 

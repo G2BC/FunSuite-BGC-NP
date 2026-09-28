@@ -88,6 +88,7 @@ rule icsbgc_mining:
 rule cassis_mining:
     input:
         get_genome_input,
+        smips=get_cassis_smips_input,
     output:
         directory("results/{sample}/cassis"),
     log:

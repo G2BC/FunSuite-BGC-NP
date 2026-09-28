@@ -395,6 +395,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Text file with one CASSIS anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
     )
     mine_parser.add_argument(
+        "--cassis-anchors-from-smips",
+        action="store_true",
+        help="CASSIS: also take the anchors SMIPS listed for the sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); with 'smips' in --tools it runs first.",
+    )
+    mine_parser.add_argument(
         "--cassis-gap-length",
         type=int,
         default=CASSIS_DEFAULT_GAP_LENGTH,
@@ -799,7 +804,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cassis_parser = subparsers.add_parser(
         "cassis",
-        help="Step 1: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per --anchor; borders come only from cassis.pl (output parser pending, docs/remediation/tasks/T33).",
+        help="Step 1: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per anchor (--anchor, --anchors-file, --anchors-from-smips); borders come only from cassis.pl, read by the consolidation parser (T33).",
     )
     cassis_parser.add_argument(
         "genome_folder",
@@ -820,6 +825,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--anchors-file",
         default=None,
         help="Text file with one anchor gene ID per line (first column of a TSV/CSV; '#' lines are comments).",
+    )
+    cassis_parser.add_argument(
+        "--anchors-from-smips",
+        action="store_true",
+        help="Also take the anchors 'funsuite smips' listed for this sample (<output-dir>/<sample>/smips/<sample>_smips_anchors.txt); run smips first.",
     )
     cassis_parser.add_argument(
         "--gap-length",
@@ -1840,6 +1850,18 @@ def main(argv: list[str] | None = None) -> int:
 
         icsbgc_skip_cassis = bool(getattr(args, "icsbgc_skip_cassis", False))
 
+        # cassis.pl runs once per anchor gene and has no genome-wide mode: refuse before any
+        # tool runs, instead of failing after the others (run_cassis still validates the IDs).
+        if "cassis" in tool_names and not (
+            getattr(args, "cassis_anchors", None)
+            or getattr(args, "cassis_anchors_file", None)
+            or getattr(args, "cassis_anchors_from_smips", False)
+        ):
+            parser.error(
+                "cassis needs anchor genes: --cassis-anchor, --cassis-anchors-file or "
+                "--cassis-anchors-from-smips (with 'smips' in --tools)."
+            )
+
         # Pre-flight check: ensure all requested tools are verified (no downloads during initialization)
         for t in tool_names:
             if t == "smips" and smips_interproscan_tsv:
@@ -1887,6 +1909,7 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=getattr(args, "corefinder_model_dir", None),
             cassis_anchors=getattr(args, "cassis_anchors", None),
             cassis_anchors_file=getattr(args, "cassis_anchors_file", None),
+            cassis_anchors_from_smips=bool(getattr(args, "cassis_anchors_from_smips", False)),
             cassis_gap_length=getattr(args, "cassis_gap_length", CASSIS_DEFAULT_GAP_LENGTH),
             cassis_frequency=getattr(args, "cassis_frequency", CASSIS_DEFAULT_FREQUENCY),
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
@@ -2056,6 +2079,7 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=Path(args.output_dir),
             anchors=args.anchors,
             anchors_file=args.anchors_file,
+            anchors_from_smips=args.anchors_from_smips,
             gap_length=args.gap_length,
             frequency=args.frequency,
             max_frequency=args.max_frequency,

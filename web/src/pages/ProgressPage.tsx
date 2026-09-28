@@ -59,8 +59,16 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'funbgcex/funbgcex_clusters.json',
   },
   {
+    id: 'smips',
+    name: 'SMIPS (anchor genes from InterProScan domains)',
+    step: 1,
+    stageName: 'Step 1: BGC Mining',
+    status: 'pending',
+    outputArtifact: 'smips/<sample>_smips_anchors.txt',
+  },
+  {
     id: 'cassis',
-    name: 'CASSIS & SMIPS',
+    name: 'CASSIS (cluster borders around anchor genes)',
     step: 1,
     stageName: 'Step 1: BGC Mining',
     status: 'pending',
@@ -360,7 +368,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 1,
       title: 'BGC Mining & Mobilome',
       badge: 'Step 1',
-      tools: 'antiSMASH 8, f-BGM, FunBGCeX, icsbgc (PF05141 anchor scan, cassis.pl borders), FunSuite Consensus Merger (heuristic), MIBiG DIAMOND search (KnownClusterBlast scoring), BiG-SCAPE 2, CoreFinder (optional), starfish (optional: candidate captains in one genome, no element boundaries); CASSIS & SMIPS run from the CLI only',
+      tools: 'antiSMASH 8, f-BGM, FunBGCeX, icsbgc (PF05141 anchor scan, cassis.pl borders), FunSuite Consensus Merger (heuristic), MIBiG DIAMOND search (KnownClusterBlast scoring), BiG-SCAPE 2, CoreFinder (optional), starfish (optional: candidate captains in one genome, no element boundaries), SMIPS (optional: InterProScan domains, server install or uploaded TSV), CASSIS (optional: cassis.pl per anchor gene, from SMIPS or given IDs)',
       color: 'cyan',
     },
     {

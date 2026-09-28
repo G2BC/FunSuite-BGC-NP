@@ -158,6 +158,8 @@ def test_tool_envs_match_their_specs() -> None:
         "mibig_blast",
         "bigscape",
         "fbgm",
+        "cassis",
+        "smips",
     ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
     assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
@@ -165,6 +167,11 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["antismash"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["antismash"].file == "workflow/envs/antismash.yaml"
     assert all(TOOL_ENVS[k].carries_funsuite for k in ("antismash", "mibig_blast", "bigscape", "fbgm"))
+    # The two perl stacks (cassis.pl >= 5.30, smips.pl < 5.24) are launched from any env.
+    assert TOOL_ENVS["cassis"].variable == "FUNSUITE_CASSIS_ENV"
+    assert TOOL_ENVS["smips"].variable == "FUNSUITE_SMIPS_ENV"
+    assert TOOL_ENVS["smips"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["cassis"].carries_funsuite and TOOL_ENVS["smips"].carries_funsuite
     assert TOOL_ENVS["cassis"].post_deploy == REPO_ROOT / "workflow/envs/cassis.post-deploy.sh"
     assert TOOL_ENVS["meme"].post_deploy is None
 
@@ -225,6 +232,8 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MIBIG_BLAST_ENV": "/envs/funsuite-mibig-blast",
         "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",
         "FUNSUITE_FBGM_ENV": "/envs/funsuite-fbgm",
+        "FUNSUITE_CASSIS_ENV": "/envs/funsuite-cassis",
+        "FUNSUITE_SMIPS_ENV": "/envs/funsuite-smips",
     }
 
 
@@ -315,7 +324,10 @@ def test_a_helper_variable_already_set_is_used_instead_of_creating_its_env(phase
     monkeypatch.setenv("FUNSUITE_MEME_DIR", "/opt/meme-4.12.0/bin")
     assert setup_all_tools(tools=["cassis"]).ok
     assert [t for k, t in calls if k == "env"] == ["cassis"]
-    assert mocks.store.call_args.args[0] == {"FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin"}
+    assert mocks.store.call_args.args[0] == {
+        "FUNSUITE_MEME_DIR": "/opt/meme-4.12.0/bin",
+        "FUNSUITE_CASSIS_ENV": "/envs/funsuite-cassis",
+    }
 
 
 def test_a_helper_variable_stored_by_an_earlier_setup_does_not_skip_its_env(phases, monkeypatch) -> None:

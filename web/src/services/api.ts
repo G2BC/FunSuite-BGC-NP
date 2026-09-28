@@ -15,6 +15,11 @@ export interface StagedUploadResult {
   files: string[];
 }
 
+/** SMIPS input: InterProScan installed on the server, or a TSV uploaded for the staged genome. */
+export type SmipsInput = 'interproscan' | 'uploaded_tsv';
+/** CASSIS anchor genes: those SMIPS lists in the same run, or IDs typed by the user. */
+export type CassisAnchorSource = 'smips' | 'ids';
+
 export interface PipelineStartOptions {
   sample_name: string;
   input_folder: string;
@@ -23,6 +28,30 @@ export interface PipelineStartOptions {
   skip_corefinder?: boolean;
   skip_bigscape?: boolean;
   skip_mibig_blast?: boolean;
+  // The launcher names inputs by kind only: the server resolves every location itself and
+  // refuses a request that names a tool installation or a path (T70).
+  smips_input?: SmipsInput;
+  cassis_anchor_source?: CassisAnchorSource;
+  cassis_anchors?: string[];
+}
+
+/** What the server can run for the tools whose inputs the launcher collects (T70). */
+export interface LauncherToolAvailability {
+  cassis: { ready: boolean; errors: string[] };
+  smips: {
+    interproscan_ready: boolean;
+    interproscan_errors: string[];
+    tsv_ready: boolean;
+    tsv_errors: string[];
+  };
+}
+
+export interface InterproscanTsvUploadResult {
+  success: boolean;
+  sample_name: string;
+  filename: string;
+  rows: number;
+  proteins: number;
 }
 
 export interface PipelineStartResult {
@@ -116,6 +145,38 @@ export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> 
   }
 
   return data as StagedUploadResult;
+}
+
+/**
+ * Readiness of CASSIS and SMIPS on the server, from the checks a job's pre-flight runs
+ */
+export async function fetchLauncherToolAvailability(): Promise<LauncherToolAvailability> {
+  const res = await fetch(`${BASE_URL}/api/tools/availability`);
+  if (!res.ok) {
+    throw new Error(`Failed to check the server's CASSIS/SMIPS installation (HTTP ${res.status})`);
+  }
+  const data = await res.json();
+  return data.tools as LauncherToolAvailability;
+}
+
+/**
+ * Upload an InterProScan TSV for a staged genome (SMIPS then skips InterProScan)
+ */
+export async function uploadInterproscanTsv(
+  stagedSample: string,
+  file: File
+): Promise<InterproscanTsvUploadResult> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  const res = await fetch(
+    `${BASE_URL}/api/upload/interproscan-tsv?sample=${encodeURIComponent(stagedSample)}`,
+    { method: 'POST', body: formData }
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `InterProScan TSV upload failed with status ${res.status}`);
+  }
+  return data as InterproscanTsvUploadResult;
 }
 
 /**

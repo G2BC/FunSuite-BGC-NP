@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   UploadCloud,
   Dna,
@@ -14,7 +14,18 @@ import {
   Database,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
-import { uploadGenomeFile, startPipeline, StagedUploadResult } from '../services/api';
+import {
+  uploadGenomeFile,
+  startPipeline,
+  fetchLauncherToolAvailability,
+  uploadInterproscanTsv,
+  StagedUploadResult,
+  LauncherToolAvailability,
+  InterproscanTsvUploadResult,
+  PipelineStartOptions,
+  SmipsInput,
+  CassisAnchorSource,
+} from '../services/api';
 
 interface HomePageProps {
   navigate: (route: string) => void;
@@ -77,6 +88,8 @@ interface Step1ToolDef {
   badge: string;
   desc: string;
   disabled?: boolean;
+  /** Selectable only when the server's pre-flight checks for the tool pass (T70). */
+  gated?: boolean;
 }
 
 const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
@@ -112,11 +125,18 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Deep learning protein representations (ESM-2) for fungal genome window mining.',
   },
   {
+    id: 'smips',
+    name: 'SMIPS',
+    badge: 'Anchor Genes',
+    desc: 'Upstream smips.pl on InterProScan 6 domains: PKS, NRPS, DMATS and hybrid anchor genes (single-gene loci). Needs InterProScan on this server, or an InterProScan TSV you upload.',
+    gated: true,
+  },
+  {
     id: 'cassis',
-    name: 'CASSIS & SMIPS',
-    badge: 'Boundary Delimiter (Disabled)',
-    desc: 'Upstream cassis.pl (wrapped, T32: one run per anchor gene via funsuite cassis --anchor; consolidation reads the cluster it reports, T33) and smips.pl (not wrapped, T35). The launcher cannot supply anchor genes, so the tool cannot be selected here: run funsuite cassis and funsuite consolidate from the CLI.',
-    disabled: true,
+    name: 'CASSIS',
+    badge: 'Cluster Borders',
+    desc: 'Upstream cassis.pl (MEME/FIMO promoter motifs) delimits the cluster around each anchor gene, one run per anchor. Needs anchor genes: those SMIPS lists, or IDs you give.',
+    gated: true,
   },
   {
     id: 'corefinder',
@@ -125,6 +145,8 @@ const STEP1_TOOL_DEFINITIONS: Step1ToolDef[] = [
     desc: 'Language model token classifier predicting core biosynthetic enzymes (post-consolidation).',
   },
 ];
+
+const GATED_TOOL_IDS = new Set(STEP1_TOOL_DEFINITIONS.filter((t) => t.gated).map((t) => t.id));
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const { loadSampleById, availableSamples } = useBgcData();
@@ -142,10 +164,100 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     funbgcex: true,
     icsbgc: true,
     fbgm: false,
+    smips: false,
     cassis: false,
     corefinder: false,
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // SMIPS and CASSIS (T70): selectable only when the server's own pre-flight passes, and started
+  // only with their inputs. The launcher sends input kinds, never a path or a tool location.
+  const [availability, setAvailability] = useState<LauncherToolAvailability | null>(null);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const [smipsInput, setSmipsInput] = useState<SmipsInput>('interproscan');
+  const [tsvUpload, setTsvUpload] = useState<InterproscanTsvUploadResult | null>(null);
+  const [tsvError, setTsvError] = useState<string | null>(null);
+  const [isUploadingTsv, setIsUploadingTsv] = useState(false);
+  const [cassisAnchorSource, setCassisAnchorSource] = useState<CassisAnchorSource>('smips');
+  const [cassisAnchorText, setCassisAnchorText] = useState<string>('');
+
+  const isConfiguring = stagedInfo !== null;
+  useEffect(() => {
+    if (!isConfiguring) return;
+    let cancelled = false;
+    setAvailability(null);
+    setAvailabilityError(null);
+    fetchLauncherToolAvailability()
+      .then((result) => {
+        if (cancelled) return;
+        setAvailability(result);
+        // Default SMIPS input: the server's InterProScan when it is ready, else an uploaded TSV.
+        setSmipsInput(result.smips.interproscan_ready ? 'interproscan' : 'uploaded_tsv');
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setAvailabilityError(err instanceof Error ? err.message : "Could not check this server's CASSIS/SMIPS installation.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isConfiguring]);
+
+  /** Why a gated tool cannot be selected on this server, or null when it can. */
+  const gatedToolLock = (id: string): string | null => {
+    if (availabilityError) return availabilityError;
+    if (!availability) return "Checking this server's installation…";
+    if (id === 'cassis') {
+      return availability.cassis.ready ? null : availability.cassis.errors[0] ?? 'CASSIS is not ready on this server.';
+    }
+    if (id === 'smips') {
+      return availability.smips.tsv_ready ? null : availability.smips.tsv_errors[0] ?? 'SMIPS is not ready on this server.';
+    }
+    return null;
+  };
+
+  /** A tool is part of the run only while it is ticked and, if gated, not locked. */
+  const isSelected = (id: string): boolean =>
+    !!selectedTools[id] && !(GATED_TOOL_IDS.has(id) && gatedToolLock(id) !== null);
+
+  const cassisAnchorIds = cassisAnchorText.split(/[\s,;]+/).filter(Boolean);
+
+  /** What still blocks the launch for the selected SMIPS / CASSIS inputs, or null. */
+  const anchorToolsBlocker = ((): string | null => {
+    if (isSelected('smips')) {
+      if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
+        return 'InterProScan is not ready on this server: upload an InterProScan TSV for SMIPS instead.';
+      }
+      if (smipsInput === 'uploaded_tsv' && !tsvUpload) {
+        return 'Upload the InterProScan TSV that SMIPS should read.';
+      }
+    }
+    if (isSelected('cassis')) {
+      if (cassisAnchorSource === 'smips' && !isSelected('smips')) {
+        return 'CASSIS takes its anchors from SMIPS: select SMIPS too, or give anchor gene IDs.';
+      }
+      if (cassisAnchorSource === 'ids' && cassisAnchorIds.length === 0) {
+        return 'Give at least one CASSIS anchor gene ID (locus tag of the genome annotation).';
+      }
+    }
+    return null;
+  })();
+
+  const handleTsvChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files && e.target.files.length > 0 ? e.target.files[0] : null;
+    if (!file || !stagedInfo) return;
+    setTsvError(null);
+    setTsvUpload(null);
+    setIsUploadingTsv(true);
+    try {
+      setTsvUpload(await uploadInterproscanTsv(stagedInfo.sample_name, file));
+    } catch (err: unknown) {
+      setTsvError(err instanceof Error ? err.message : 'InterProScan TSV upload failed.');
+    } finally {
+      setIsUploadingTsv(false);
+    }
+  };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -174,6 +286,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     try {
       const staged = await uploadGenomeFile(file);
       setStagedInfo(staged);
+      setTsvUpload(null);
+      setTsvError(null);
       setSampleName(staged.sample_name);
       setUploadError(null);
     } catch (err: unknown) {
@@ -200,21 +314,25 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   };
 
   const handleStartPipeline = async () => {
-    if (!stagedInfo) return;
+    if (!stagedInfo || anchorToolsBlocker) return;
     setIsLaunching(true);
     setUploadError(null);
     try {
       const finalSampleName = sampleName.trim() || stagedInfo.sample_name;
-      const activeToolsList = Object.entries(selectedTools)
-        .filter(([_, active]) => active)
-        .map(([id]) => id);
+      const activeToolsList = Object.keys(selectedTools).filter((id) => isSelected(id));
 
-      const res = await startPipeline({
+      const options: PipelineStartOptions = {
         sample_name: finalSampleName,
         input_folder: stagedInfo.staging_dir,
         tools: activeToolsList.join(','),
         cpus: cpus,
-      });
+      };
+      if (isSelected('smips')) options.smips_input = smipsInput;
+      if (isSelected('cassis')) {
+        options.cassis_anchor_source = cassisAnchorSource;
+        if (cassisAnchorSource === 'ids') options.cassis_anchors = cassisAnchorIds;
+      }
+      const res = await startPipeline(options);
       sessionStorage.setItem('funsuite_active_job_id', res.job_id);
       sessionStorage.setItem('funsuite_active_sample_name', res.sample_name);
       sessionStorage.setItem('funsuite_active_sample', res.sample_name);
@@ -404,7 +522,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
                 <button
                   type="button"
-                  onClick={() => setStagedInfo(null)}
+                  onClick={() => {
+                    setStagedInfo(null);
+                    setTsvUpload(null);
+                    setTsvError(null);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -479,6 +601,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: false,
+                          smips: false,
                           cassis: false,
                           corefinder: false,
                         })
@@ -497,6 +620,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           funbgcex: true,
                           icsbgc: true,
                           fbgm: true,
+                          smips: false,
                           cassis: false,
                           corefinder: true,
                         })
@@ -510,7 +634,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {STEP1_TOOL_DEFINITIONS.map((tool) => {
-                    const isChecked = !!selectedTools[tool.id];
+                    const lockReason = tool.gated ? gatedToolLock(tool.id) : null;
+                    const isLocked = !!tool.disabled || lockReason !== null;
+                    const isChecked = isSelected(tool.id);
                     return (
                       <label
                         key={tool.id}
@@ -518,14 +644,14 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           isChecked
                             ? 'bg-cyan-50/70 border-cyan-400 dark:bg-cyan-950/25 dark:border-cyan-500/50 shadow-sm'
                             : 'bg-white dark:bg-dark-950/40 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-dark-900/50'
-                        } ${tool.disabled ? 'cursor-default' : 'cursor-pointer'}`}
+                        } ${isLocked ? 'cursor-default' : 'cursor-pointer'}`}
                       >
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          disabled={tool.disabled}
+                          disabled={isLocked}
                           onChange={(e) => {
-                            if (!tool.disabled) {
+                            if (!isLocked) {
                               setSelectedTools((prev) => ({
                                 ...prev,
                                 [tool.id]: e.target.checked,
@@ -550,11 +676,146 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             </span>
                           </div>
                           <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{tool.desc}</p>
+                          {tool.gated && lockReason !== null && (
+                            <p className="mt-1.5 text-caption text-rose-700 dark:text-rose-300 leading-snug break-words">
+                              Not available on this server: {lockReason}
+                            </p>
+                          )}
                         </div>
                       </label>
                     );
                   })}
                 </div>
+
+                {/* SMIPS & CASSIS inputs (T70): nothing starts without them */}
+                {(isSelected('smips') || isSelected('cassis')) && (
+                  <section
+                    aria-labelledby="anchor-tools-heading"
+                    className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                  >
+                    <h4 id="anchor-tools-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                      SMIPS &amp; CASSIS inputs
+                    </h4>
+
+                    {isSelected('smips') && (
+                      <fieldset className="space-y-2">
+                        <legend className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                          SMIPS: InterProScan domains of the proteome
+                        </legend>
+                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="smips-input"
+                            value="interproscan"
+                            checked={smipsInput === 'interproscan'}
+                            disabled={!availability?.smips.interproscan_ready}
+                            onChange={() => setSmipsInput('interproscan')}
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                          />
+                          <span>
+                            Run InterProScan 6 installed on this server (offline; a whole proteome can take an hour or more)
+                            {availability && !availability.smips.interproscan_ready && (
+                              <span className="block mt-0.5 text-caption text-rose-700 dark:text-rose-300 break-words">
+                                Not ready: {availability.smips.interproscan_errors[0] ?? 'InterProScan pre-flight failed.'}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="smips-input"
+                            value="uploaded_tsv"
+                            checked={smipsInput === 'uploaded_tsv'}
+                            onChange={() => setSmipsInput('uploaded_tsv')}
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                          />
+                          <span>Use an InterProScan TSV computed for this genome&apos;s proteins (IDs = locus tags)</span>
+                        </label>
+                        {smipsInput === 'uploaded_tsv' && (
+                          <div className="pl-6 space-y-1.5">
+                            <label htmlFor="smips-tsv-input" className="block text-caption font-semibold text-slate-700 dark:text-slate-300">
+                              InterProScan TSV file (.tsv)
+                            </label>
+                            <input
+                              id="smips-tsv-input"
+                              type="file"
+                              accept=".tsv"
+                              onChange={handleTsvChange}
+                              disabled={isUploadingTsv}
+                              className="block w-full text-caption text-slate-700 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-300 dark:file:border-slate-700 file:bg-white dark:file:bg-dark-900 file:text-slate-800 dark:file:text-slate-200 file:font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                            />
+                            {isUploadingTsv && (
+                              <p className="text-caption text-slate-600 dark:text-slate-400" role="status">Uploading and checking the TSV…</p>
+                            )}
+                            {tsvUpload && (
+                              <p className="text-caption text-emerald-800 dark:text-emerald-300" role="status">
+                                {tsvUpload.filename}: {tsvUpload.rows} row(s) for {tsvUpload.proteins} protein(s)
+                              </p>
+                            )}
+                            {tsvError && (
+                              <p className="text-caption text-rose-700 dark:text-rose-300 break-words" role="alert">{tsvError}</p>
+                            )}
+                          </div>
+                        )}
+                      </fieldset>
+                    )}
+
+                    {isSelected('cassis') && (
+                      <fieldset className="space-y-2">
+                        <legend className="text-caption font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                          CASSIS: anchor genes (one cassis.pl run each)
+                        </legend>
+                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="cassis-anchor-source"
+                            value="smips"
+                            checked={cassisAnchorSource === 'smips'}
+                            onChange={() => setCassisAnchorSource('smips')}
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                          />
+                          <span>
+                            The anchors SMIPS lists in this run (PKS, NRPS, hybrids, DMATS; SMIPS runs first)
+                            {!isSelected('smips') && (
+                              <span className="block mt-0.5 text-caption text-amber-800 dark:text-amber-300">Select SMIPS above to use this.</span>
+                            )}
+                          </span>
+                        </label>
+                        <label className="flex items-start gap-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="cassis-anchor-source"
+                            value="ids"
+                            checked={cassisAnchorSource === 'ids'}
+                            onChange={() => setCassisAnchorSource('ids')}
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                          />
+                          <span>Anchor gene IDs I give</span>
+                        </label>
+                        {cassisAnchorSource === 'ids' && (
+                          <div className="pl-6 space-y-1">
+                            <label htmlFor="cassis-anchor-ids" className="block text-caption font-semibold text-slate-700 dark:text-slate-300">
+                              Anchor gene IDs (locus tags; separated by commas, spaces or new lines)
+                            </label>
+                            <textarea
+                              id="cassis-anchor-ids"
+                              rows={3}
+                              value={cassisAnchorText}
+                              onChange={(e) => setCassisAnchorText(e.target.value)}
+                              className="w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                              placeholder="e.g. AFUA_5G02660, AFUA_6G09660"
+                            />
+                            <p className="text-caption text-slate-600 dark:text-slate-400">{cassisAnchorIds.length} anchor gene(s)</p>
+                          </div>
+                        )}
+                        <p className="text-caption text-amber-800 dark:text-amber-300 leading-snug">
+                          cassis.pl runs MEME and FIMO once per anchor gene; with the anchors SMIPS finds in a whole genome, CASSIS can take hours.
+                        </p>
+                      </fieldset>
+                    )}
+                  </section>
+                )}
 
                 {/* FunSuite Consensus & BiG-SCAPE 2.0 Automatic Stage Notice */}
                 <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-caption">
@@ -569,11 +830,16 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               </div>
 
               {/* Bottom Launch Bar */}
-              <div className="flex items-center justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                {anchorToolsBlocker && (
+                  <p className="text-caption text-amber-800 dark:text-amber-300 sm:mr-auto" role="status">
+                    {anchorToolsBlocker}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleStartPipeline}
-                  disabled={isLaunching}
+                  disabled={isLaunching || anchorToolsBlocker !== null}
                   className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
                   {isLaunching ? (

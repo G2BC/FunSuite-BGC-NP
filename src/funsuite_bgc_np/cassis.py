@@ -24,8 +24,8 @@ options to the exact spellings ``cassis.pl`` validates (lines 356-434: MEME E-va
 -revcomp -evt <e>``) and FIMO, counts binding sites per promoter and delimits the cluster;
 its results are the files it writes under ``<cluster>/`` (``CLUSTER/<anchor>_all_predictions
 .csv``, ``fimo/<motif>/bs_per_promoter_fimo.csv``) and ``PROMOTERS/all_promoter_positions.csv``.
-Nothing in this module scores a motif, counts a binding site or delimits a cluster, and
-those files are not parsed yet (T33): no ``cassis_boundaries`` value is derived from them.
+Nothing in this module scores a motif, counts a binding site or delimits a cluster; the
+cluster ``cassis.pl`` reports is read by ``consolidation/parsers/cassis.py`` (T33).
 
 **Verified on macOS/arm64.** bioconda builds MEME < 5 (the only versions whose FIMO writes
 the ``fimo.txt`` file ``cassis.pl`` reads, lines 1460-1518) for linux-64 and osx-64, so on
@@ -95,6 +95,17 @@ checks exactly what the pipeline would otherwise download: the pipeline release,
 directory ``FIND_DATABASES`` looks for, every image locally present, and Nextflow >= 25.10.4
 (whose launcher checks for Java 17-26).
 
+Environments. Both wrappers only launch programs: ``perl`` with the modules of its spec and, for
+SMIPS, Nextflow on the spec's Java; the Python side (biopython) runs wherever FunSuite runs. The
+two perl stacks cannot share an environment (``cassis.pl`` needs perl >= 5.30, ``smips.pl``
+perl < 5.24), so ``funsuite setup`` stores ``FUNSUITE_CASSIS_ENV`` and ``FUNSUITE_SMIPS_ENV``
+(the prefixes of ``funsuite-cassis`` and ``funsuite-smips``) in every funsuite environment, like
+the other ``FUNSUITE_<TOOL>_ENV`` variables (``tool_envs``). When one is set, its ``perl`` (and
+``nextflow`` with ``JAVA_HOME``) is used and nothing else: a program missing there is not looked
+up on ``PATH``. That lets the root environment (CLI, web runner, Snakemake ``onstart`` gate) run
+both tools. Unset, the ``perl`` / ``nextflow`` on ``PATH`` is used, as inside the tool's own
+environment or its Snakemake rule environment.
+
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation),
 2026-09-24: the installer (8.2 GB of data on disk, four images), the pre-flight, and a full
 ``funsuite smips`` run on the 1248 proteins of Af293 chromosome 6 (InterProScan 551-623 s, no
@@ -138,6 +149,7 @@ from .consolidation.parsers.smips import (
     read_smips_anchor_genes,
 )
 from .reporting import PipelineReporter
+from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +174,15 @@ CASSIS_CITATION = (
 
 #: Provenance label of everything ``cassis.pl`` writes (an upstream tool, not a heuristic).
 CASSIS_METHOD = "cassis"
+
+#: The perl environments of the two drivers (module docstring, "Environments"): the spec, the
+#: conda env ``funsuite setup`` creates from it, and the variable naming that env's prefix.
+CASSIS_ENV_FILE = "workflow/envs/cassis.yaml"
+CASSIS_ENV_NAME = "funsuite-cassis"
+CASSIS_ENV_VAR = "FUNSUITE_CASSIS_ENV"
+SMIPS_ENV_FILE = "workflow/envs/smips.yaml"
+SMIPS_ENV_NAME = "funsuite-smips"
+SMIPS_ENV_VAR = "FUNSUITE_SMIPS_ENV"
 
 # Upstream defaults (``cassis.pl`` lines 165-175 and 356-399).
 CASSIS_DEFAULT_GAP_LENGTH = 2
@@ -536,9 +557,60 @@ def check_cassis_assets() -> bool:
 # ==============================================================================
 
 
-def perl_executable() -> str | None:
-    """``perl`` on PATH (the one of the activated environment), or ``None``."""
-    return shutil.which("perl")
+def _env_program(variable: str | None, program: str) -> str | None:
+    """``program`` in the ``bin/`` of the environment ``variable`` names when it is set (strict:
+    no ``PATH`` fallback), else ``program`` on ``PATH``; ``None`` when not found."""
+    bin_dir = env_bin_dir(variable) if variable else None
+    if bin_dir is None:
+        return shutil.which(program)
+    candidate = bin_dir / program
+    return str(candidate) if candidate.is_file() and os.access(candidate, os.X_OK) else None
+
+
+def perl_executable(variable: str | None = None) -> str | None:
+    """The ``perl`` a driver runs with, or ``None``.
+
+    ``variable`` is :data:`CASSIS_ENV_VAR` or :data:`SMIPS_ENV_VAR`: when it is set, the perl of
+    that environment and nothing else; otherwise (or without ``variable``) the ``perl`` on PATH,
+    the one of the activated environment.
+    """
+    return _env_program(variable, "perl")
+
+
+def _perl_location(variable: str) -> str:
+    """Where :func:`perl_executable` looked, for the pre-flight messages."""
+    bin_dir = env_bin_dir(variable)
+    return f"{bin_dir} (${variable})" if bin_dir is not None else "PATH"
+
+
+def perl_env_hint(variable: str, env_name: str) -> str:
+    """The fix when the perl of ``PATH`` lacks what a driver needs because ``variable`` is unset
+    (e.g. the root environment before ``funsuite setup`` stored it); empty when it is set."""
+    if env_bin_dir(variable) is not None:
+        return ""
+    return (
+        f" {variable} is not set, so the perl on PATH was used: run 'funsuite setup' (it stores "
+        f"{variable}, the prefix of conda env '{env_name}', in every funsuite environment) and "
+        f"activate the environment again, or run inside '{env_name}'."
+    )
+
+
+def perl_run_environment(variable: str, base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment of a program run from the environment ``variable`` names.
+
+    Its ``bin/`` leads ``PATH`` (``tool_envs.tool_subprocess_env``) and, when it holds the conda
+    openjdk (``lib/jvm``, which that package's activation script exports), ``JAVA_HOME`` points at
+    it so the Nextflow launcher starts that Java. Unset, the current environment is returned.
+    """
+    env = dict(os.environ if base is None else base)
+    bin_dir = env_bin_dir(variable)
+    if bin_dir is None:
+        return env
+    env = tool_subprocess_env(bin_dir, env)
+    prefix = env_prefix(variable)
+    if prefix is not None and (prefix / "lib" / "jvm" / "bin" / "java").is_file():
+        env["JAVA_HOME"] = str(prefix / "lib" / "jvm")
+    return env
 
 
 def check_cassis_perl_modules(
@@ -550,7 +622,7 @@ def check_cassis_perl_modules(
     installed here: the modules come from ``workflow/envs/cassis.yaml`` / ``smips.yaml``
     (conda packages) and their ``*.post-deploy.sh`` (the CPAN-only ones) at env creation.
     """
-    perl = perl or perl_executable()
+    perl = perl or perl_executable(CASSIS_ENV_VAR)
     if perl is None:
         return list(modules)
     probe = 'for my $m (@ARGV) { eval "require $m; 1" or print "$m\\n" }'
@@ -576,10 +648,10 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
     so this catches both a missing module and the perl version: perl >= 5.24 aborts with
     ``Experimental keys on scalar is now forbidden`` (line 515), older perls only warn.
     """
-    perl = perl or perl_executable()
+    perl = perl or perl_executable(SMIPS_ENV_VAR)
     script = script or upstream_smips_script()
     if perl is None:
-        return "perl not found on PATH"
+        return f"perl not found on {_perl_location(SMIPS_ENV_VAR)}"
     if script is None:
         return f"smips.pl not found ({third_party_dir() / 'smips'})"
     try:
@@ -847,8 +919,14 @@ def interproscan_container_problems(
     return []
 
 
+def find_nextflow() -> str | None:
+    """``nextflow`` of the environment :data:`SMIPS_ENV_VAR` names (strict), else on PATH."""
+    return _env_program(SMIPS_ENV_VAR, "nextflow")
+
+
 def _nextflow_probe(nextflow: str) -> tuple[int, str]:
-    """Exit status and output of ``nextflow -version`` run offline (-1 when it cannot start)."""
+    """Exit status and output of ``nextflow -version`` run offline (-1 when it cannot start),
+    in the environment of a run (:func:`perl_run_environment`: the SMIPS env's Java)."""
     try:
         proc = subprocess.run(
             [nextflow, "-version"],
@@ -856,7 +934,7 @@ def _nextflow_probe(nextflow: str) -> tuple[int, str]:
             text=True,
             check=False,
             timeout=300,
-            env={**os.environ, "NXF_OFFLINE": "true"},
+            env={**perl_run_environment(SMIPS_ENV_VAR), "NXF_OFFLINE": "true"},
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return -1, str(exc)
@@ -864,8 +942,8 @@ def _nextflow_probe(nextflow: str) -> tuple[int, str]:
 
 
 def nextflow_version(nextflow: str | None = None) -> str | None:
-    """Version of the ``nextflow`` on PATH as ``major.minor.patch``, or ``None``."""
-    nextflow = nextflow or shutil.which("nextflow")
+    """Version of :func:`find_nextflow` as ``major.minor.patch``, or ``None``."""
+    nextflow = nextflow or find_nextflow()
     if nextflow is None:
         return None
     returncode, output = _nextflow_probe(nextflow)
@@ -881,15 +959,16 @@ def nextflow_problem() -> str | None:
     Nextflow >= 25.10.4 (``nextflowVersion = "!>=25.10.4"``).
     """
     provider = (
-        "Nextflow and the Java 17 it runs on come from workflow/envs/smips.yaml (conda env "
-        "'funsuite-smips') when that environment is created; nothing is installed at run time."
+        f"Nextflow and the Java 17 it runs on come from {SMIPS_ENV_FILE} (conda env "
+        f"'{SMIPS_ENV_NAME}', reached through {SMIPS_ENV_VAR}) when that environment is created; "
+        "nothing is installed at run time."
     )
     minimum = ".".join(map(str, NEXTFLOW_MIN_VERSION))
-    nextflow = shutil.which("nextflow")
+    nextflow = find_nextflow()
     if nextflow is None:
         return (
-            f"Required binary 'nextflow' (>= {minimum}) not found on PATH: InterProScan 6 is a "
-            f"Nextflow pipeline. {provider}"
+            f"Required binary 'nextflow' (>= {minimum}) not found on "
+            f"{_perl_location(SMIPS_ENV_VAR)}: InterProScan 6 is a Nextflow pipeline. {provider}"
         )
     returncode, output = _nextflow_probe(nextflow)
     match = re.search(r"version (\d+)\.(\d+)\.(\d+)", output)
@@ -1000,12 +1079,13 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
             "installation."
         )
 
-    perl = perl_executable()
+    perl = perl_executable(CASSIS_ENV_VAR)
     if perl is None:
         missing.append(
-            "Required binary 'perl' not found on PATH: it is installed when the environment is "
-            "created from workflow/envs/cassis.yaml (conda env 'funsuite-cassis'); nothing is "
-            "installed at run time."
+            f"Required binary 'perl' not found on {_perl_location(CASSIS_ENV_VAR)}: it comes from "
+            f"{CASSIS_ENV_FILE} (conda env '{CASSIS_ENV_NAME}'), which 'funsuite setup' creates "
+            f"and stores as {CASSIS_ENV_VAR} in every funsuite environment; nothing is installed "
+            "at run time."
         )
     else:
         modules = check_cassis_perl_modules(perl)
@@ -1015,6 +1095,7 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
                 f"{', '.join(modules)}. They are installed when workflow/envs/cassis.yaml is "
                 "created (conda packages, plus workflow/envs/cassis.post-deploy.sh for the "
                 "CPAN-only ones); nothing is installed at run time."
+                + perl_env_hint(CASSIS_ENV_VAR, CASSIS_ENV_NAME)
             )
 
     extra = meme_bin_dir(meme_dir)
@@ -1036,10 +1117,25 @@ def verify_smips_dependencies(
     interproscan_tsv: str | Path | None = None,
     applications: Sequence[str] | str | None = None,
 ) -> list[str]:
-    """Pre-flight of the SMIPS wrapper: biopython, the ``smips.pl`` clone, a perl that loads
-    its modules and compiles it, and InterProScan (:func:`check_interproscan` for
-    ``applications``: the pipeline release, its data, its images and Nextflow), or the TSV
-    supplied in its place, which needs none of it."""
+    """Pre-flight of the SMIPS wrapper: :func:`smips_perl_problems` and InterProScan
+    (:func:`check_interproscan` for ``applications``: the pipeline release, its data, its images
+    and Nextflow), or the TSV supplied in its place, which needs none of it."""
+    missing = smips_perl_problems()
+    if interproscan_tsv is not None:
+        tsv = Path(interproscan_tsv).expanduser()
+        if not tsv.is_file():
+            missing.append(f"InterProScan TSV not found: {tsv}")
+    else:
+        apps = normalise_interproscan_applications(applications)
+        for problems in check_interproscan(interproscan, apps).values():
+            missing.extend(problems)
+    return missing
+
+
+def smips_perl_problems() -> list[str]:
+    """What ``smips.pl`` itself needs, InterProScan aside: biopython (input preparation), the
+    clone, and a perl that loads its modules and compiles it (empty when ready). A run on a
+    supplied InterProScan TSV needs exactly this."""
     missing: list[str] = []
     if importlib.util.find_spec("Bio") is None:
         missing.append(
@@ -1052,12 +1148,13 @@ def verify_smips_dependencies(
             f"Upstream SMIPS clone missing ({third_party_dir() / 'smips'}). "
             "Run 'funsuite setup' or 'funsuite bootstrap-cassis' during installation."
         )
-    perl = perl_executable()
+    perl = perl_executable(SMIPS_ENV_VAR)
     if perl is None:
         missing.append(
-            "Required binary 'perl' not found on PATH: create workflow/envs/smips.yaml (conda "
-            f"env 'funsuite-smips', perl < {SMIPS_PERL_MAX_VERSION}) during installation and "
-            "rerun inside it."
+            f"Required binary 'perl' not found on {_perl_location(SMIPS_ENV_VAR)}: it comes from "
+            f"{SMIPS_ENV_FILE} (conda env '{SMIPS_ENV_NAME}', perl < {SMIPS_PERL_MAX_VERSION}), "
+            f"which 'funsuite setup' creates and stores as {SMIPS_ENV_VAR} in every funsuite "
+            "environment; nothing is installed at run time."
         )
     else:
         modules = check_cassis_perl_modules(perl, SMIPS_PERL_MODULES)
@@ -1066,6 +1163,7 @@ def verify_smips_dependencies(
                 f"Perl modules required by smips.pl are missing: {', '.join(modules)}. They are "
                 "installed when workflow/envs/smips.yaml is created (plus smips.post-deploy.sh "
                 "for Text::Autoformat); nothing is installed at run time."
+                + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
             )
         elif script is not None:
             error = smips_pl_compile_error(perl, script)
@@ -1073,17 +1171,10 @@ def verify_smips_dependencies(
                 missing.append(
                     f"smips.pl does not compile with {perl}: {error}. smips.pl uses "
                     f"'keys $hashref', which perl {SMIPS_PERL_MAX_VERSION}+ rejects; use the "
-                    f"perl < {SMIPS_PERL_MAX_VERSION} of workflow/envs/smips.yaml (conda env "
-                    "'funsuite-smips')."
+                    f"perl < {SMIPS_PERL_MAX_VERSION} of {SMIPS_ENV_FILE} (conda env "
+                    f"'{SMIPS_ENV_NAME}', {SMIPS_ENV_VAR})."
+                    + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
                 )
-    if interproscan_tsv is not None:
-        tsv = Path(interproscan_tsv).expanduser()
-        if not tsv.is_file():
-            missing.append(f"InterProScan TSV not found: {tsv}")
-    else:
-        apps = normalise_interproscan_applications(applications)
-        for problems in check_interproscan(interproscan, apps).values():
-            missing.extend(problems)
     return missing
 
 
@@ -1109,7 +1200,7 @@ def prepare_cassis(
         binaries = find_meme_binaries(meme_dir)
         reporter.initialization(
             "CASSIS pre-flight verified: "
-            f"cassis.pl={upstream_cassis_script()}, perl={perl_executable()}, "
+            f"cassis.pl={upstream_cassis_script()}, perl={perl_executable(CASSIS_ENV_VAR)}, "
             f"meme={binaries['meme']}, fimo={binaries['fimo']}."
         )
 
@@ -1132,7 +1223,7 @@ def prepare_smips(
         )
         reporter.initialization(
             f"SMIPS pre-flight verified: smips.pl={upstream_smips_script()}, "
-            f"perl={perl_executable()}, interproscan={source}."
+            f"perl={perl_executable(SMIPS_ENV_VAR)}, interproscan={source}."
         )
 
 
@@ -2005,11 +2096,19 @@ def read_anchors_file(path: str | Path) -> list[str]:
     return anchors
 
 
+def smips_anchors_path(sample_dir: str | Path, sample_name: str) -> Path:
+    """``<sample dir>/smips/<sample>_smips_anchors.txt``: the anchors :func:`run_smips` lists
+    for ``cassis.pl`` (``smips2cassis.pl`` anchor types), one gene ID per line."""
+    return Path(sample_dir) / "smips" / f"{sample_name}{SMIPS_ANCHORS_FILE_SUFFIX}"
+
+
 def resolve_anchors(
     anchors: Iterable[str] | str | None = None,
     anchors_file: str | Path | None = None,
+    smips_anchors_file: str | Path | None = None,
 ) -> list[str]:
-    """Merge explicit anchor IDs (comma-separated allowed) and an anchors file, in order."""
+    """Merge explicit anchor IDs (comma-separated allowed), an anchors file and the anchors file
+    of a SMIPS run (:func:`smips_anchors_path`), in that order, without duplicates."""
     collected: list[str] = []
     if isinstance(anchors, str):
         anchors = [anchors]
@@ -2020,12 +2119,21 @@ def resolve_anchors(
                 collected.append(part)
     if anchors_file:
         collected.extend(read_anchors_file(anchors_file))
+    if smips_anchors_file:
+        collected.extend(read_anchors_file(smips_anchors_file))
     unique = list(dict.fromkeys(collected))
+    if not unique and smips_anchors_file:
+        raise ValueError(
+            f"CASSIS takes its anchors from SMIPS, but smips.pl listed no anchor gene for "
+            f"cassis.pl in {smips_anchors_file} (no PKS, NRPS, hybrid or DMATS anchor in this "
+            "genome) and no other anchor was given: cassis.pl has nothing to delimit."
+        )
     if not unique:
         raise ValueError(
-            "CASSIS needs at least one anchor gene (--anchor / --anchors-file): cassis.pl "
-            "predicts the cluster around one anchor gene per run and has no genome-wide "
-            "mode. Anchor genes come from SMIPS (T35) or the icsbgc PF05141 scan (T36)."
+            "CASSIS needs at least one anchor gene (--anchor / --anchors-file / "
+            "--anchors-from-smips): cassis.pl predicts the cluster around one anchor gene per "
+            "run and has no genome-wide mode. Anchor genes come from SMIPS (T35) or the icsbgc "
+            "PF05141 scan (T36)."
         )
     return _validate_anchor_ids(unique, "Anchor gene ID(s)")
 
@@ -2201,6 +2309,7 @@ def run_cassis(
     *,
     anchors: Iterable[str] | str | None = None,
     anchors_file: str | Path | None = None,
+    anchors_from_smips: bool = False,
     gap_length: Any = CASSIS_DEFAULT_GAP_LENGTH,
     frequency: Any = CASSIS_DEFAULT_FREQUENCY,
     max_frequency: Any = None,
@@ -2222,10 +2331,14 @@ def run_cassis(
     legacy fraction spelling of ``frequency`` and wins when given. ``work_dir`` names the
     output directory explicitly instead of the ``<output_dir>/<sample>/cassis`` layout (the
     icsbgc boundary calling of T36 writes ``results/<sample>/icsbgc/boundaries/``).
+    ``anchors_from_smips`` adds the anchors a SMIPS run of the same sample listed
+    (:func:`smips_anchors_path`, next to this tool's directory), so ``smips`` must have run
+    first; a missing file is an error, never an empty anchor list.
     """
     prepare_cassis(reporter=None, meme_dir=meme_dir)
+    if anchors_from_smips and work_dir is not None:
+        raise ValueError("anchors_from_smips needs the <output_dir>/<sample>/cassis layout, not work_dir")
 
-    anchor_ids = resolve_anchors(anchors, anchors_file)
     parameters = {
         "gap_length": validate_gap_length(gap_length),
         "frequency": frequency_cutoff_percent(
@@ -2245,6 +2358,17 @@ def run_cassis(
         out_dir = resolve_tool_output_dir(genome_path, output_dir, "cassis", sample_name=sample_name)
         sample = out_dir.parent.name
     display_name = f"CASSIS ({sample})"
+
+    smips_anchors: Path | None = None
+    if anchors_from_smips:
+        smips_anchors = smips_anchors_path(out_dir.parent, sample)
+        if not smips_anchors.is_file():
+            raise RuntimeError(
+                f"CASSIS takes its anchors from SMIPS, but {smips_anchors} does not exist: run "
+                "smips on this sample first (funsuite smips, or 'smips' before 'cassis' in "
+                "--tools, which runs it first)."
+            )
+    anchor_ids = resolve_anchors(anchors, anchors_file, smips_anchors)
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
@@ -2281,11 +2405,11 @@ def run_cassis(
     for note in inputs.notes:
         _progress(f"Annotation note: {note}")
 
-    perl = perl_executable()
+    perl = perl_executable(CASSIS_ENV_VAR)
     cassis_script = upstream_cassis_script()
     meme_binaries = find_meme_binaries(meme_dir)
     assert perl is not None and cassis_script is not None  # guaranteed by prepare_cassis
-    env = dict(os.environ)
+    env = perl_run_environment(CASSIS_ENV_VAR)
     meme_path = meme_binaries.get("meme")
     if meme_path:
         # cassis.pl locates meme/fimo with File::Which and rebuilds PATH from their
@@ -2308,6 +2432,11 @@ def run_cassis(
             "notes": list(inputs.notes),
         },
         "parameters": parameters,
+        # Where the anchors came from besides --anchor: the files read, in resolve_anchors order.
+        "anchor_sources": {
+            "anchors_file": str(Path(anchors_file).resolve()) if anchors_file else None,
+            "smips_anchors_file": str(smips_anchors) if smips_anchors is not None else None,
+        },
         "runs": [],
     }
     manifest_file = cassis_manifest_path(out_dir, sample)
@@ -2375,10 +2504,13 @@ def run_cassis(
     return out_dir
 
 
-def interproscan_run_environment(install_dir: str | Path, engine: str) -> dict[str, str]:
-    """Environment of a run: ``NXF_OFFLINE`` stops Nextflow from contacting remote repositories,
-    and Apptainer/Singularity find the images ``funsuite setup`` pulled in their library dir."""
-    env = {**os.environ, "NXF_OFFLINE": "true"}
+def interproscan_run_environment(
+    install_dir: str | Path, engine: str, base: dict[str, str] | None = None
+) -> dict[str, str]:
+    """Environment of a run (``base``, default the current one): ``NXF_OFFLINE`` stops Nextflow
+    from contacting remote repositories, and Apptainer/Singularity find the images ``funsuite
+    setup`` pulled in their library dir."""
+    env = {**(os.environ if base is None else base), "NXF_OFFLINE": "true"}
     if engine in ("apptainer", "singularity"):
         env[f"NXF_{engine.upper()}_LIBRARYDIR"] = str(Path(install_dir) / INTERPROSCAN_IMAGES_DIR)
     return env
@@ -2634,10 +2766,12 @@ def run_smips(
     for note in inputs.notes:
         _progress(f"Proteome note: {note}")
 
-    perl = perl_executable()
+    perl = perl_executable(SMIPS_ENV_VAR)
     smips_script = upstream_smips_script()
     assert perl is not None and smips_script is not None  # guaranteed by prepare_smips
     interproscan_exe = find_interproscan(interproscan) if supplied is None else None
+    # perl, Nextflow and its Java come from the SMIPS environment when FUNSUITE_SMIPS_ENV is set.
+    run_env = perl_run_environment(SMIPS_ENV_VAR)
 
     tsv_file = out_dir / SMIPS_INTERPROSCAN_TSV
     tables = [
@@ -2718,6 +2852,8 @@ def run_smips(
         assert interproscan_exe is not None  # guaranteed by prepare_smips
         engine = (interproscan_install_record(interproscan_exe) or {})["container_engine"]
         work_dir = out_dir / SMIPS_WORK_DIR
+        nextflow = find_nextflow()
+        assert nextflow is not None  # guaranteed by prepare_smips
         cmd = build_interproscan_command(
             interproscan_exe,
             proteins_file,
@@ -2728,6 +2864,7 @@ def run_smips(
             work_dir=work_dir,
             log_file=out_dir / SMIPS_NEXTFLOW_LOG,
             precalc_lookup=parameters["precalc_lookup"],
+            nextflow=nextflow,
         )
         ipr_log = out_dir / SMIPS_INTERPROSCAN_LOG
         _progress(
@@ -2735,7 +2872,7 @@ def run_smips(
             f"({','.join(apps)}; log: {ipr_log})"
         )
         returncode, started, finished = _run_logged(
-            cmd, ipr_log, out_dir, env=interproscan_run_environment(interproscan_exe, engine)
+            cmd, ipr_log, out_dir, env=interproscan_run_environment(interproscan_exe, engine, run_env)
         )
         manifest["runs"].append(
             {
@@ -2769,7 +2906,7 @@ def run_smips(
     cmd = build_smips_command(smips_script, tsv_file, perl=perl)
     smips_log = out_dir / SMIPS_LOG
     _progress(f"smips.pl on {tsv_file.name} (log: {smips_log})")
-    returncode, started, finished = _run_logged(cmd, smips_log, out_dir)
+    returncode, started, finished = _run_logged(cmd, smips_log, out_dir, env=run_env)
     written = [table for table in tables if (out_dir / table).is_file()]
     manifest["runs"].append(
         {
@@ -2903,6 +3040,8 @@ _CASSIS_KWARG_MAP: dict[str, str] = {
     "cassis_anchors": "anchors",
     "anchors_file": "anchors_file",
     "cassis_anchors_file": "anchors_file",
+    "anchors_from_smips": "anchors_from_smips",
+    "cassis_anchors_from_smips": "anchors_from_smips",
     "gap_length": "gap_length",
     "cassis_gap_length": "gap_length",
     "frequency": "frequency",
@@ -2938,8 +3077,8 @@ class CASSISTool(BaseTool):
     step_name = "BGC Identification"
     description = (
         "Promoter-motif & island-gap BGC border prediction with the upstream cassis.pl "
-        "(MEME/FIMO) around user-supplied anchor genes; borders come only from cassis.pl "
-        "(output parser pending, docs/remediation/tasks/T33)"
+        "(MEME/FIMO) around anchor genes (given, or listed by SMIPS); borders come only from "
+        "cassis.pl, read by the consolidation parser (T33)"
     )
 
     def check_dependencies(self) -> bool:

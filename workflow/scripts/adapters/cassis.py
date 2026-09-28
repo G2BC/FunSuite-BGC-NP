@@ -12,7 +12,8 @@ class CassisAdapter(ToolAdapter):
     """Shell out to ``funsuite cassis``, which runs the upstream ``cassis.pl`` per anchor.
 
     Config keys (``config/config.yaml`` -> ``cassis:``): ``anchors`` (list of anchor gene
-    IDs) and/or ``anchors_file``; the upstream cut-offs ``gap_length`` (0-5), ``frequency``
+    IDs), ``anchors_file`` and/or ``anchors_from_smips`` (the sample's SMIPS anchors); the
+    upstream cut-offs ``gap_length`` (0-5), ``frequency``
     (integer percent, 1-99; the legacy fraction ``max_frequency`` is converted by the CLI),
     ``meme_evalue`` and ``fimo_pvalue``; ``meme_bin_dir`` when the MEME Suite lives in the
     ``funsuite-meme`` env rather than on PATH. ``threads`` becomes ``--cpus``. The adapter
@@ -48,6 +49,9 @@ class CassisAdapter(ToolAdapter):
             cmd += ["--anchor", str(anchor)]
         if cfg.get("anchors_file"):
             cmd += ["--anchors-file", str(cfg["anchors_file"])]
+        if cfg.get("anchors_from_smips"):
+            # results/<sample>/smips/<sample>_smips_anchors.txt, an input of the rule
+            cmd.append("--anchors-from-smips")
 
         if cfg.get("gap_length") is not None:
             cmd += ["--gap-length", str(cfg["gap_length"])]

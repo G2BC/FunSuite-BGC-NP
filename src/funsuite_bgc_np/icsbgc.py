@@ -81,6 +81,7 @@ from Bio.SeqRecord import SeqRecord
 from .base import BaseTool, registry, resolve_tool_output_dir
 from .cassis import (
     ANNOTATION_FILE_NAME,
+    CASSIS_ENV_VAR,
     find_meme_binaries,
     load_cassis_manifest,
     perl_executable,
@@ -268,7 +269,7 @@ def prepare_icsbgc(
             binaries = find_meme_binaries(meme_dir)
             reporter.initialization(
                 "icsbgc: CASSIS boundary calling verified: "
-                f"cassis.pl={upstream_cassis_script()}, perl={perl_executable()}, "
+                f"cassis.pl={upstream_cassis_script()}, perl={perl_executable(CASSIS_ENV_VAR)}, "
                 f"meme={binaries['meme']}, fimo={binaries['fimo']}"
             )
 
