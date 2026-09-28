@@ -894,6 +894,83 @@ class TestMasprWrapperWiring(unittest.TestCase):
         self.assertEqual(step2["maspr_flank"], 250)
 
 
+class TestMibigBlastWiring(unittest.TestCase):
+    """T73: the mibig_blast rule writes only the MIBiG summary and forwards an explicit database dir."""
+
+    def _run_adapter(self, config):
+        adapter = ToolAdapterFactory.get_adapter("mibig_blast")
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            out = adapter.run(Path("results/s1"), Path("results/s1/mibig_blast"), config=config, threads=3)
+        return out, captured["cmd"]
+
+    def test_adapter_forwards_the_database_dir_as_mibig_dir(self):
+        out, cmd = self._run_adapter({"evalue": 1e-10, "database_dir": "/db/antismash"})
+        self.assertEqual(out, Path("results/s1/mibig_blast"))
+        self.assertEqual(cmd[:3], ["funsuite", "mibig-blast", "results/s1"])
+        # the rule's declared output is the summary directory itself, never results/<sample>
+        self.assertEqual(cmd[cmd.index("--output-dir") + 1], "results/s1/mibig_blast")
+        self.assertEqual(cmd[cmd.index("--cpus") + 1], "3")
+        self.assertEqual(cmd[cmd.index("--evalue") + 1], "1e-10")
+        self.assertEqual(cmd[cmd.index("--mibig-dir") + 1], "/db/antismash")
+        options = TestMasprWrapperWiring._cli_options("mibig-blast")
+        for token in (t for t in cmd if t.startswith("--")):
+            self.assertIn(token, options, f"`funsuite mibig-blast` has no option {token}")
+
+    def test_empty_database_dir_keeps_the_setup_default(self):
+        _out, cmd = self._run_adapter({"evalue": 1e-5, "database_dir": ""})
+        self.assertNotIn("--mibig-dir", cmd)
+        _out, cmd = self._run_adapter({})
+        self.assertNotIn("--mibig-dir", cmd)
+
+    def test_rule_script_forwards_snakemake_params(self):
+        """The Params object Snakemake hands the script reaches the adapter as its config."""
+        import run_mibig_blast
+
+        try:
+            from snakemake.iocontainers import Params
+        except ImportError:  # Snakemake 8
+            from snakemake.io import Params
+        smk = types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample="s1"),
+            input=["results/s1/antismash"],
+            output=["results/s1/mibig_blast"],
+            log=["logs/s1/mibig_blast.log"],
+            threads=2,
+            params=Params(fromdict={"evalue": 1e-5, "database_dir": "/db/antismash"}),
+        )
+        adapter = ToolAdapterFactory.get_adapter("mibig_blast")
+        with mock.patch.object(ToolAdapterFactory, "get_adapter", return_value=adapter), mock.patch.object(
+            adapter, "run"
+        ) as run:
+            run_mibig_blast.main_snakemake(smk)
+        kwargs = run.call_args.kwargs
+        self.assertEqual(kwargs["input_path"], Path("results/s1"))
+        self.assertEqual(kwargs["output_dir"], Path("results/s1/mibig_blast"))
+        self.assertEqual(kwargs["config"], {"evalue": 1e-5, "database_dir": "/db/antismash"})
+
+    def test_rule_passes_the_config_key_and_onstart_exports_it_for_the_gate(self):
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["mibig_blast"]
+        self.assertIn('database_dir=config.get("mibig_blast", {}).get("database_dir", "")', block)
+        self.assertIn('directory("results/{sample}/mibig_blast")', block)
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        onstart = snakefile[snakefile.index("onstart:") :]
+        self.assertIn('(config.get("mibig_blast") or {}).get("database_dir")', onstart)
+        self.assertIn('os.environ["FUNSUITE_MIBIG_DIR"]', onstart)
+        self.assertLess(
+            onstart.index('os.environ["FUNSUITE_MIBIG_DIR"]'), onstart.index("preflight_check_tools(")
+        )
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_configs_declare_an_empty_database_dir(self):
+        for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
+            with self.subTest(config=str(path.relative_to(REPO_ROOT))):
+                mibig = yaml.safe_load(path.read_text(encoding="utf-8"))["mibig_blast"]
+                self.assertEqual(mibig["database_dir"], "")
+
+
 class TestCassisWrapperWiring(unittest.TestCase):
     """T32: cassis.pl runs from workflow/envs/cassis.yaml with MEME 4.12.0 in a helper env."""
 

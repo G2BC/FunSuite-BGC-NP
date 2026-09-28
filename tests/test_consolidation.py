@@ -1475,6 +1475,7 @@ class TestPostConsolidationCoreFinder:
             sample_dir=sample_dir,
             assembly_path=sample_dir / "genome.gbk",
             run_corefinder=True,
+            run_mibig_blast=False,
         )
 
         assert report.total_consolidated_bgcs == 1
@@ -1514,6 +1515,7 @@ class TestPostConsolidationCoreFinder:
             sample_dir=sample_dir,
             assembly_path=sample_dir / "genome.gbk",
             run_corefinder=True,
+            run_mibig_blast=False,
         )
 
         assert report.total_consolidated_bgcs == 1
@@ -1547,6 +1549,7 @@ class TestPostConsolidationCoreFinder:
                 sample_dir=sample_dir,
                 assembly_path=sample_dir / "genome.gbk",
                 run_corefinder=True,
+                run_mibig_blast=False,
             )
         assert calls == []
 
@@ -1566,6 +1569,7 @@ class TestPostConsolidationCoreFinder:
             sample_dir=sample_dir,
             assembly_path=sample_dir / "genome.gbk",
             sample_metadata={"organism": "Aspergillus niger", "strain": "TEST-01", "tax_id": "5061"},
+            run_mibig_blast=False,
         )
 
         assert report.total_consolidated_bgcs == 1

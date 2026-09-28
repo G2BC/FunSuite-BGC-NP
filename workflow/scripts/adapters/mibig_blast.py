@@ -1,4 +1,4 @@
-"""Adapter for MIBiG BLAST+ homology search tool."""
+"""Adapter for the MIBiG DIAMOND search (antiSMASH KnownClusterBlast scoring)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,13 @@ from .base import ToolAdapter
 
 
 class MibigBlastAdapter(ToolAdapter):
-    """Adapter wrapping MIBiG BLAST+ CLI invocation."""
+    """Shell out to ``funsuite mibig-blast``, which writes only its summary into ``output_dir``.
+
+    Config keys: ``evalue`` (``--evalue``) and ``database_dir`` (``--mibig-dir``, the
+    ``mibig_blast.database_dir`` workflow key; empty keeps the antiSMASH database root that
+    ``funsuite setup`` filled). The command writes ``<sample>_mibig_blast.tsv`` / ``.json`` into
+    ``output_dir`` and nothing else: no ``consolidated/`` set (T73).
+    """
 
     name: str = "mibig_blast"
 
@@ -35,7 +41,8 @@ class MibigBlastAdapter(ToolAdapter):
             "--evalue",
             str(evalue),
         ]
+        if cfg.get("database_dir"):
+            cmd += ["--mibig-dir", str(cfg["database_dir"])]
 
         self._execute_command(cmd, log_file=log_file)
         return output_dir
-

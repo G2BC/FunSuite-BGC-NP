@@ -90,6 +90,7 @@ corefinder:
 
 mibig_blast:
   evalue: 1.0e-5
+  database_dir: ""  # empty: the antiSMASH databases `funsuite setup` downloaded (T73)
   threads: 1
   mem_mb: 2000
   time_min: 10

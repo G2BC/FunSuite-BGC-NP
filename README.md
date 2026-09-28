@@ -208,7 +208,7 @@ results/
      ├── icsbgc/                # icsbgc: locus GenBank/FASTA/GFF3 + <sample>_ics_summary.{tsv,json}; boundaries/ = the cassis.pl working directory (annotation.tsv, genome.fasta, PROMOTERS/, <anchor>/CLUSTER/, <sample>_cassis_runs.json)
      ├── starfish/              # starfish: input/ (formatted genome, ID maps), geneFinder/ (annotate, sketch, family hmmsearch), funsuite_starfish_run.json
      ├── bigscape/              # BiG-SCAPE 2: bigscape.db, output_files/<label>_<timestamp>_c<cutoff>/<bin>/ (clustering TSV + network), funsuite_runs/ (cache manifests)
-     └── mibig_blast/           # MIBiG DIAMOND TSV and JSON summaries (FunSuite synteny scores)
+     └── mibig_blast/           # <sample>_mibig_blast.tsv/.json: MIBiG DIAMOND hits ranked with antiSMASH KnownClusterBlast scoring (funsuite mibig-blast, consolidation)
 ```
 
 - **Preservation of Version Dotted Accessions**: Inputs like `NC_007194.1` or `GCF_000002655.1` retain their full accession version string, preventing double-nested folders (e.g. `results/NC_007194.1/corefinder` instead of `results/NC_007194.1/NC_007194/corefinder`).
@@ -431,8 +431,10 @@ funsuite icsbgc data/genomes/NC_007194.1 --output-dir results --cpus 8
 funsuite starfish data/genomes/NC_007194.1 --output-dir results --threads 8 --sketch-merge-bp 10000
 funsuite bigscape results/NC_007194.1 --output-dir results/NC_007194.1/bigscape \
   --cutoff 0.30 --classify category --label funsuite   # python -m big_scape cluster (BiG-SCAPE 2.0.3)
+# mibig-blast writes only <sample>_mibig_blast.tsv/.json into --output-dir (no consolidated/ set) and exits
+# non-zero on any MIBiG error; --mibig-dir <dir> names the KnownClusterBlast database, used alone (T73)
 funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_blast \
-  --evalue 1e-10 --cpus 8            # --mibig-dir <dir> overrides the MIBiG database location
+  --evalue 1e-10 --cpus 8
 ```
 
 ### Step 1 Consensus Merging & Data Consolidation (`mine-consolidate`)

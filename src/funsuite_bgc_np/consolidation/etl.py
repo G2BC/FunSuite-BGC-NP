@@ -17,7 +17,7 @@ from ..bigscape import (
     stage_predicted_bgcs,
     staged_record_stem,
 )
-from ..mibig_blast import annotate_raw_bgcs_with_mibig
+from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
 from ..reporting import PipelineReporter
 from .genome_io import (
     export_cluster_genbanks,
@@ -169,92 +169,31 @@ class ConsolidationEngine:
             )
 
         # 2. Extract: parse all tool predictions
-        raw_bgcs: list[RawBGC] = []
-        starships: list[RawStarship] = []
-        captains: list[StarfishCaptain] = []
-        tools_detected: list[str] = []
-
-        # Find tool directories under sample_dir
-        # Can be sample_dir/<tool>/ or sample_dir itself if tools are subfolders
-        # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
-        ignored_names = {"consolidated", "logs", "structures", "bioactivity", "classification", "mibig_blast", "bigscape"}
-        candidate_dirs: list[Path] = []
-        for d in sample_dir.iterdir():
-            if d.is_dir() and d.name.lower() not in ignored_names:
-                candidate_dirs.append(d)
-                try:
-                    for sub in d.iterdir():
-                        if sub.is_dir() and sub.name.lower() not in ignored_names:
-                            candidate_dirs.append(sub)
-                except OSError:
-                    pass
-
-        for parser in self.parsers:
-            # Check candidate directories by the parser's tool name and by any legacy result
-            # directory name it declares (``BaseParser.output_dir_names``).
-            names = [parser.tool_name.lower(), *(n.lower() for n in parser.output_dir_names)]
-            matching_dirs = [d for d in candidate_dirs if any(n in d.name.lower() or d.name.lower() in n for n in names)]
-            if not matching_dirs:
-                # Also check direct folder name mapping
-                slugs = [n.replace("-", "").replace("_", "") for n in names]
-                matching_dirs = [d for d in candidate_dirs if any(s in d.name.lower().replace("-", "").replace("_", "") for s in slugs)]
-
-            # Filter to directories that actually contain valid, parsable outputs
-            valid_dirs = [d for d in matching_dirs if parser.can_parse(d)]
-            if valid_dirs:
-                # Prefer directories with more files / latest modification time
-                valid_dirs.sort(key=lambda d: (len(list(d.iterdir())), d.stat().st_mtime), reverse=True)
-                target_dir = valid_dirs[0]
-
-                tools_detected.append(parser.tool_name)
-                parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
-                raw_bgcs.extend(parsed)
-
-                if reporter:
-                    reporter.progress(
-                        f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
-                        log_file=log_file,
-                    )
-
-                if isinstance(parser, StarfishParser):
-                    # Element records need two genomes: parse_starships() is always [] here.
-                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
-                    captains.extend(
-                        StarfishCaptain.model_validate(c.model_dump())
-                        for c in parser.parse_candidate_captains(
-                            target_dir, sample_name, known_scaffolds=known_scaffolds
-                        )
-                    )
-                    if reporter:
-                        reporter.progress(
-                            f"Read {len(captains)} starfish candidate captain(s) (single-genome: "
-                            "no Starship element boundaries)",
-                            log_file=log_file,
-                        )
+        raw_bgcs, starships, captains, tools_detected = self.extract_predictions(
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
+        )
 
         # 2.5 Pre-Consolidation Enrichment:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
+        # Its failures propagate, as BiG-SCAPE's do: the hits were asked for, so consolidation
+        # stops rather than writing a dataset without them (``skip_mibig_blast`` skips the search).
         if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
-            try:
-                mibig_count = annotate_raw_bgcs_with_mibig(
-                    raw_bgcs=raw_bgcs,
-                    assembly_records=assembly_recs,
-                    output_dir=sample_dir / "mibig_blast",
-                    sample_name=sample_name,
-                    reporter=reporter,
-                    custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
-                    evalue=mibig_evalue,
-                    threads=mibig_threads,
+            mibig_count = annotate_raw_bgcs_with_mibig(
+                raw_bgcs=raw_bgcs,
+                assembly_records=assembly_recs,
+                output_dir=sample_dir / "mibig_blast",
+                sample_name=sample_name,
+                reporter=reporter,
+                custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
+                evalue=mibig_evalue,
+                threads=mibig_threads,
+            )
+            if reporter and mibig_count > 0:
+                reporter.progress(
+                    f"Enriched candidate BGCs with MIBiG DIAMOND hits ranked by "
+                    f"antiSMASH KnownClusterBlast scoring ({mibig_count} hit(s))",
+                    log_file=log_file,
                 )
-                if reporter and mibig_count > 0:
-                    reporter.progress(
-                        f"Enriched candidate BGCs with MIBiG DIAMOND hits ranked by "
-                        f"antiSMASH KnownClusterBlast scoring ({mibig_count} hit(s))",
-                        log_file=log_file,
-                    )
-            except Exception as err:
-                if reporter:
-                    reporter.warning(f"MIBiG BLAST evaluation encountered error: {err}")
 
         # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs. Its failures propagate:
         # the GCFs were asked for, so consolidation stops rather than writing a dataset
@@ -372,6 +311,135 @@ class ConsolidationEngine:
             )
 
         return report
+
+    def extract_predictions(
+        self,
+        sample_dir: Path,
+        sample_name: str,
+        known_scaffolds: set[str],
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+    ) -> tuple[list[RawBGC], list[RawStarship], list[StarfishCaptain], list[str]]:
+        """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
+
+        Returns the raw BGCs, the Starship element records, the starfish candidate captains and
+        the names of the tools detected. Nothing is written.
+        """
+        raw_bgcs: list[RawBGC] = []
+        starships: list[RawStarship] = []
+        captains: list[StarfishCaptain] = []
+        tools_detected: list[str] = []
+
+        # Find tool directories under sample_dir
+        # Can be sample_dir/<tool>/ or sample_dir itself if tools are subfolders
+        # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
+        ignored_names = {"consolidated", "logs", "structures", "bioactivity", "classification", "mibig_blast", "bigscape"}
+        candidate_dirs: list[Path] = []
+        for d in sample_dir.iterdir():
+            if d.is_dir() and d.name.lower() not in ignored_names:
+                candidate_dirs.append(d)
+                try:
+                    for sub in d.iterdir():
+                        if sub.is_dir() and sub.name.lower() not in ignored_names:
+                            candidate_dirs.append(sub)
+                except OSError:
+                    pass
+
+        for parser in self.parsers:
+            # Check candidate directories by the parser's tool name and by any legacy result
+            # directory name it declares (``BaseParser.output_dir_names``).
+            names = [parser.tool_name.lower(), *(n.lower() for n in parser.output_dir_names)]
+            matching_dirs = [d for d in candidate_dirs if any(n in d.name.lower() or d.name.lower() in n for n in names)]
+            if not matching_dirs:
+                # Also check direct folder name mapping
+                slugs = [n.replace("-", "").replace("_", "") for n in names]
+                matching_dirs = [d for d in candidate_dirs if any(s in d.name.lower().replace("-", "").replace("_", "") for s in slugs)]
+
+            # Filter to directories that actually contain valid, parsable outputs
+            valid_dirs = [d for d in matching_dirs if parser.can_parse(d)]
+            if valid_dirs:
+                # Prefer directories with more files / latest modification time
+                valid_dirs.sort(key=lambda d: (len(list(d.iterdir())), d.stat().st_mtime), reverse=True)
+                target_dir = valid_dirs[0]
+
+                tools_detected.append(parser.tool_name)
+                parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
+                raw_bgcs.extend(parsed)
+
+                if reporter:
+                    reporter.progress(
+                        f"Parsed {len(parsed)} prediction(s) from {parser.tool_name}",
+                        log_file=log_file,
+                    )
+
+                if isinstance(parser, StarfishParser):
+                    # Element records need two genomes: parse_starships() is always [] here.
+                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
+                    captains.extend(
+                        StarfishCaptain.model_validate(c.model_dump())
+                        for c in parser.parse_candidate_captains(
+                            target_dir, sample_name, known_scaffolds=known_scaffolds
+                        )
+                    )
+                    if reporter:
+                        reporter.progress(
+                            f"Read {len(captains)} starfish candidate captain(s) (single-genome: "
+                            "no Starship element boundaries)",
+                            log_file=log_file,
+                        )
+
+        return raw_bgcs, starships, captains, tools_detected
+
+    def mibig_blast_sample(
+        self,
+        sample_results_dir: str | Path,
+        output_dir: str | Path,
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+        mibig_db_dir: str | Path | None = None,
+        mibig_evalue: float = 1e-5,
+        mibig_threads: int = 4,
+    ) -> Path:
+        """``funsuite mibig-blast`` / the ``mibig_blast`` rule: the MIBiG search alone.
+
+        Parses the sample's tool predictions and locates its genome as
+        :meth:`consolidate_sample` does, runs
+        :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` and writes only its
+        summary (``<sample>_mibig_blast.tsv`` / ``.json``) into ``output_dir`` itself: no
+        consensus merge and no ``consolidated/`` set. Every MIBiG error propagates.
+
+        Returns:
+            Path: the summary JSON.
+        """
+        sample_dir = Path(sample_results_dir).expanduser().resolve()
+        sample_name = extract_sample_name(sample_dir)
+        out_dir = Path(output_dir).expanduser().resolve()
+
+        sources = resolve_sample_genome_sources(sample_dir=sample_dir, sample_name=sample_name)
+        assembly_recs, _orig_name, _was_synthesized = load_or_synthesize_genome_records(sources)
+        known_scaffolds = set(assembly_recs.keys()) if assembly_recs else {sample_name}
+        raw_bgcs, _starships, _captains, _tools = self.extract_predictions(
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
+        )
+
+        count = annotate_raw_bgcs_with_mibig(
+            raw_bgcs=raw_bgcs,
+            assembly_records=assembly_recs,
+            output_dir=out_dir,
+            sample_name=sample_name,
+            reporter=reporter,
+            custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
+            evalue=mibig_evalue,
+            threads=mibig_threads,
+        )
+        _tsv, summary_json = mibig_summary_paths(out_dir, sample_name)
+        if reporter:
+            reporter.progress(
+                f"{count} of {len(raw_bgcs)} candidate BGC(s) carry a MIBiG hit ranked by antiSMASH "
+                f"KnownClusterBlast scoring; summary written to {summary_json}",
+                log_file=log_file,
+            )
+        return summary_json
 
     def _export_json(self, report: ConsolidatedSampleReport, output_file: Path) -> None:
         """Write validated JSON database strictly matching schema."""

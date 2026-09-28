@@ -1475,7 +1475,11 @@ def build_parser() -> argparse.ArgumentParser:
     mibig_parser.add_argument(
         "--output-dir",
         default=None,
-        help="Directory for MIBiG BLAST outputs.",
+        help=(
+            "Directory that receives the summary <sample>_mibig_blast.tsv and .json, and nothing "
+            "else (default: <input_path>/mibig_blast). No consensus merge is run: use "
+            "`funsuite consolidate` for the consolidated/ set."
+        ),
     )
     mibig_parser.add_argument(
         "--mibig-dir",
@@ -1483,8 +1487,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "KnownClusterBlast database: the directory holding proteins.dmnd and clusters.txt, "
             "or an antiSMASH database root (antiSMASH's --databases; the newest "
-            "knownclusterblast/<version> is used). Default: FUNSUITE_MIBIG_DIR, then antiSMASH's "
-            "own database root."
+            "knownclusterblast/<version> is used). It is used alone, never replaced by a default. "
+            "Default: FUNSUITE_MIBIG_DIR, else the antiSMASH database root 'funsuite setup' "
+            "filled."
         ),
     )
     mibig_parser.add_argument(
@@ -2296,21 +2301,21 @@ def main(argv: list[str] | None = None) -> int:
         log = reporter.start_tool(1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)")
         from .consolidation import ConsolidationEngine
 
-        engine = ConsolidationEngine()
-        engine.consolidate_sample(
+        # Single-tool command (T73): parse the raw predictions, search and write only the
+        # MIBiG summary into out_dir. No consensus merge and no consolidated/ set, which is
+        # the declared output of `funsuite consolidate` and the bgc_consolidation rule. Any
+        # MIBiG error propagates and fails the command.
+        summary_json = ConsolidationEngine().mibig_blast_sample(
             sample_results_dir=in_p,
-            output_dir=out_dir.parent if out_dir.name == "mibig_blast" else out_dir,
+            output_dir=out_dir,
             reporter=reporter,
             log_file=log,
-            run_mibig_blast=True,
             mibig_db_dir=Path(args.mibig_dir).expanduser().resolve() if args.mibig_dir else None,
             mibig_evalue=args.evalue,
             mibig_threads=args.cpus,
-            skip_bigscape=True,
-            skip_corefinder=True,
         )
         reporter.complete_tool(
-            1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(out_dir)
+            1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
         )
         reporter.complete_step(1)
         reporter.close()
