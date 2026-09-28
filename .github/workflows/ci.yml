@@ -41,12 +41,15 @@ jobs:
       - name: pytest (unit and heuristic tiers)
         run: python -m pytest -m "not integration" -q
 
-      - name: ruff (blocking subset; syntax errors and undefined names)
-        run: ruff check --select E9,F63,F7,F82 src workflow tests
-
-      - name: ruff (full default rule set; advisory until T63 clears the baseline)
-        continue-on-error: true
+      # The selection pinned in pyproject.toml [tool.ruff.lint] (T63): E9, F, B, PLE.
+      - name: ruff (pinned selection; blocking)
         run: ruff check src workflow tests
+
+      # ruff's built-in default rules without the project config (blind excepts, try/except/pass,
+      # import order, ...): reported for information, never fails the job.
+      - name: ruff (built-in default rules; advisory)
+        continue-on-error: true
+        run: ruff check --isolated src workflow tests
 
       - name: snakefmt
         run: snakefmt --check workflow Snakefile

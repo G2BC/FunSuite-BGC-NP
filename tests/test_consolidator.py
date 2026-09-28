@@ -37,15 +37,11 @@ from funsuite_bgc_np.consolidation.merger import ConsensusMerger
 from funsuite_bgc_np.consolidation.models import (
     CaptainProximity,
     ConsolidatedBGC,
-    GeneFeature,
-    MobilomeContext,
     StarfishCaptain,
-    ToolEvidence,
 )
 from funsuite_bgc_np.consolidation.ontology import (
     CANONICAL_CLASSES,
     CLASS_MAP,
-    calculate_interval_overlap,
     standardize_product_class,
     synthesize_consensus_class,
 )

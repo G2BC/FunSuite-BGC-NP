@@ -560,7 +560,7 @@ def load_stachelhaus_reference(path: Path | str | None = None) -> list[dict[str,
                     f"A-domain reference table {p} line {line_no} has {len(row)} fields; "
                     f"expected {len(header)}"
                 )
-            records.append(dict(zip(header, row)))
+            records.append(dict(zip(header, row, strict=True)))
     return records
 
 
@@ -621,7 +621,7 @@ class StachelhausNearestNeighbour:
             sub = row.get("substrate") or ""
             if not sub or len(rcode) != len(code):
                 continue
-            mismatches = sum(a != b for a, b in zip(code, rcode))
+            mismatches = sum(a != b for a, b in zip(code, rcode, strict=True))
             sim = 1.0 - mismatches / len(code)
             if sim > best.get(sub, -1.0):
                 best[sub] = sim
@@ -1414,7 +1414,7 @@ class MasprRunner(BaseTierATool):
             if protein:
                 gene_result = self._query(protein)
                 if isinstance(gene_result, list) and len(gene_result) == len(doms):
-                    for dom, ranking in zip(doms, gene_result):
+                    for dom, ranking in zip(doms, gene_result, strict=True):
                         calls[dom.domain_id] = (ranking, "gene")
                     continue
             for dom in doms:

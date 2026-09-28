@@ -8,7 +8,6 @@ import os
 import socket
 import tarfile
 import threading
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -359,7 +358,7 @@ class TestServerEndpoints:
         )
 
         # Attach mock job with logs
-        job = jm.create_job(
+        jm.create_job(
             job_id="job-zip-test",
             sample_name="sample_zip_test",
             input_path="/tmp/inputs",
@@ -463,7 +462,7 @@ class TestServerEndpoints:
 
     def test_pipeline_status_and_logs(self, server):
         base_url, _, jm, _ = server
-        job = jm.create_job("job-live", "TestLive", "/in", "/out")
+        jm.create_job("job-live", "TestLive", "/in", "/out")
         jm.start_job("job-live")
         jm.append_log("job-live", "Step 1 started")
 

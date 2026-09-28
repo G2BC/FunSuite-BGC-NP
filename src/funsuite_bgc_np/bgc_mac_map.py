@@ -99,7 +99,9 @@ BIOSYNTHETIC_CLASSES: list[str] = [
 #: Column order written by ``experiment/predict_new.py`` (``biosyn_class`` there); "Polyketdie"
 #: is upstream's typo and is kept verbatim so the CSV parser matches the real file.
 UPSTREAM_MAC_COLUMNS: list[str] = ["NRP", "Other", "Polyketdie", "RiPP", "Saccharide", "Terpene"]
-UPSTREAM_TO_FUNSUITE_CLASS: dict[str, str] = dict(zip(UPSTREAM_MAC_COLUMNS, BIOSYNTHETIC_CLASSES))
+UPSTREAM_TO_FUNSUITE_CLASS: dict[str, str] = dict(
+    zip(UPSTREAM_MAC_COLUMNS, BIOSYNTHETIC_CLASSES, strict=True)
+)
 UPSTREAM_MAP_COLUMNS: list[str] = ["", "Gbk_file", "Prospective Product", "Probability"]
 
 #: The dedicated environment (T85) and the variable naming its prefix (or ``bin/``).
@@ -562,7 +564,8 @@ def parse_upstream_mac_csv(path: Path | str) -> list[dict[str, Any]]:
 
     The header is ``,NRP,Other,Polyketdie,RiPP,Saccharide,Terpene`` (unnamed index column holding
     the GenBank path; probabilities rounded to two decimals by upstream). Class names are
-    translated to FunSuite's spelling; anything else in the header is rejected.
+    translated to FunSuite's spelling; anything else in the header, or a row without exactly one
+    value per class, is rejected (``ValueError``).
     """
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle)
@@ -578,7 +581,7 @@ def parse_upstream_mac_csv(path: Path | str) -> list[dict[str, Any]]:
                 continue
             probabilities = {
                 UPSTREAM_TO_FUNSUITE_CLASS[col]: float(value)
-                for col, value in zip(UPSTREAM_MAC_COLUMNS, record[1:])
+                for col, value in zip(UPSTREAM_MAC_COLUMNS, record[1:], strict=True)
             }
             top_class = max(probabilities, key=probabilities.__getitem__)
             rows.append(
@@ -1093,7 +1096,8 @@ class BgcMacMapRunner:
         esm_rep = self.get_bgc_embedding(bgc, cache_dir=cache_dir)
         probabilities = self._mac_probabilities(frame, esm_rep)[0]
         prob_dict = {
-            name: round(float(value), 4) for name, value in zip(BIOSYNTHETIC_CLASSES, probabilities)
+            name: round(float(value), 4)
+            for name, value in zip(BIOSYNTHETIC_CLASSES, probabilities, strict=True)
         }
         top_class = max(prob_dict, key=prob_dict.__getitem__)
         result.update(
@@ -1121,7 +1125,7 @@ class BgcMacMapRunner:
         base = self._base_result(bgc, path, METHOD_BGC_MAP)
         results = [
             {**base, "warnings": list(base["warnings"]), "smiles": raw, "canonical_smiles": canon}
-            for raw, canon in zip(smiles_list, canonical)
+            for raw, canon in zip(smiles_list, canonical, strict=True)
         ]
         if base["n_sequences"] == 0:
             for item in results:
@@ -1138,7 +1142,7 @@ class BgcMacMapRunner:
             raise RuntimeError(
                 f"BGC-MAP returned {len(scores)} scores for {len(results)} SMILES ({path.name})"
             )
-        for item, score in zip(results, scores):
+        for item, score in zip(results, scores, strict=True):
             item["match_score"] = round(float(score), 4)
         return results
 

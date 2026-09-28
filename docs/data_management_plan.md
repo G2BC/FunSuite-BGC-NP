@@ -34,8 +34,6 @@ FunSuite-BGC-NP/
 │       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
 ├── logs/                     # Structured execution logs and telemetry
 │   └── run-<timestamp>-<pid>/ # Per-stage and per-tool execution logs
-├── scripts/
-│   └── run_step1_etl.py      # Standalone reproducible CLI execution script
 ├── docs/
 │   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)
 │   ├── step_02_structure_prediction.md        # Step 2: Chemical Structure Prediction

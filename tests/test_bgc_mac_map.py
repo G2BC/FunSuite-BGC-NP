@@ -311,6 +311,12 @@ def test_parse_upstream_mac_csv_fixture(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not a BGC-MAC prediction CSV"):
         parse_upstream_mac_csv(bad)
 
+    # A row without one value per class is refused, never read as a shorter class set (T63).
+    short = tmp_path / "MAC_short.csv"
+    short.write_text(",NRP,Other,Polyketdie,RiPP,Saccharide,Terpene\nx,0.1,0.9\n")
+    with pytest.raises(ValueError, match="shorter"):
+        parse_upstream_mac_csv(short)
+
 
 def test_parse_upstream_map_csv_fixture(tmp_path: Path) -> None:
     rows = parse_upstream_map_csv(FIXTURE_MAP_CSV)
@@ -909,7 +915,7 @@ def test_step2_scores_every_queued_bgc_in_one_driver_run_and_records_every_miss(
         patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=READY),
         patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", batch),
     ):
-        for pred, bgc, smiles in zip(preds[2:], bgcs[2:], ("bad", "CCO", "CC1=CCC2CC1C2(C)C")):
+        for pred, bgc, smiles in zip(preds[2:], bgcs[2:], ("bad", "CCO", "CC1=CCC2CC1C2(C)C"), strict=True):
             predictor._queue_bgc_map(pred, bgc, smiles, gbk, skip=False)
         assert predictor.score_pending_bgc_map() == 1
         assert predictor.score_pending_bgc_map() == 0  # the queue is empty: no second run

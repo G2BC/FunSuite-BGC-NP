@@ -228,7 +228,7 @@ def test_step2_routes_ripp_cluster():
     """Verify Step 2 routes RiPP clusters to Tier A and generates structure prediction."""
     with tempfile.TemporaryDirectory() as td:
         tmp_p = Path(td)
-        gbk = create_synthetic_ripp_genbank(tmp_p, include_msdin=True)
+        create_synthetic_ripp_genbank(tmp_p, include_msdin=True)
 
         from funsuite_bgc_np.consolidation.models import MobilomeContext
 

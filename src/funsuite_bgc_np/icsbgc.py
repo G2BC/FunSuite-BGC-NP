@@ -857,12 +857,13 @@ def _apply_cassis_boundary(
         locus.boundary_note = cassis.notes.get(anchor_tag, f"no CASSIS result for {anchor_tag}")
         return
     locus.cassis_predictions = boundary.predictions_total
-    rows = [cassis.annotation.get(g) for g in (boundary.first_gene, boundary.last_gene)]
+    border_genes = (boundary.first_gene, boundary.last_gene)
+    rows = [cassis.annotation.get(g) for g in border_genes]
     if rows[0] is None or rows[1] is None:
+        missing = [g for g, row in zip(border_genes, rows, strict=True) if row is None]
         raise ValueError(
             f"{boundary.anchor}{CASSIS_PREDICTIONS_SUFFIX} names gene(s) absent from "
-            f"{cassis.work_dir / ANNOTATION_FILE_NAME}: "
-            f"{', '.join(g for g, row in zip((boundary.first_gene, boundary.last_gene), rows) if row is None)}"
+            f"{cassis.work_dir / ANNOTATION_FILE_NAME}: {', '.join(missing)}"
         )
     first, last = rows
     if len({first.contig, last.contig, locus.contig_id}) != 1:

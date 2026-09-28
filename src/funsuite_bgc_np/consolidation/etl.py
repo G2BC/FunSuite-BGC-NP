@@ -948,7 +948,7 @@ class ConsolidationEngine:
                 bgc_tags = {g.locus_tag for g in bgc.genes}
                 best_overlap = 0
                 best_entry = None
-                for reg_k, rdata in regions_data.items():
+                for rdata in regions_data.values():
                     cf_tags = {
                         g.get("locus_tag")
                         for g in rdata.get("genes", [])

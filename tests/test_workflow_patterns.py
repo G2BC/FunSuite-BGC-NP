@@ -772,11 +772,6 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         self.assertIsNone(second["sample_metadata"])  # an empty sample-sheet row means "not provided"
         inspect.signature(real_consolidate_sample).bind(**first)
 
-    def test_standalone_etl_script_uses_sample_dir_keyword(self):
-        text = (REPO_ROOT / "scripts" / "run_step1_etl.py").read_text(encoding="utf-8")
-        self.assertIn("sample_dir=args.sample_dir", text)
-        self.assertNotIn("sample_results_dir=", text)
-
 
 class TestContainerSupport(unittest.TestCase):
     """The starfish and CASSIS rules carry a config-driven `container:` directive (T06)."""

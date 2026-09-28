@@ -669,7 +669,7 @@ def check_tools_health_with(python: Path, tools: Sequence[str]) -> dict[str, dic
         if line.startswith(_HEALTH_MARKER)
     ]
     healths: dict[str, dict[str, Any]] = {}
-    for tool, raw in zip(tools, reported):
+    for tool, raw in zip(tools, reported, strict=False):
         try:
             health = json.loads(raw)
         except ValueError:

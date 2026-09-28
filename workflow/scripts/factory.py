@@ -164,6 +164,11 @@ class StrategyFactory:
     that is not registered raises ``ValueError`` listing the valid choices.
     """
 
+    # No rule or script calls get_mining_strategy yet: `bgc_consolidation` runs
+    # run_consolidation.py, which calls consolidate_sample directly, and no config key selects a
+    # mining strategy. T63 kept the class rather than delete it because AGENTS.md requires a
+    # config-selectable strategy for each of Steps 1-4; wiring it in (or retiring it with an
+    # AGENTS.md change) is T96.
     _mining_strategies: dict[str, Type[MiningStrategy]] = {
         "consensus": ConsensusMiningStrategy,
     }

@@ -595,7 +595,7 @@ class TestStep4ProcessSample:
         assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
         assert rows[0] == TSV_HEADERS
-        row = dict(zip(rows[0], rows[1]))
+        row = dict(zip(rows[0], rows[1], strict=True))
         assert row["predicted_structure_smiles"] == GLY_ALA_SMILES
         assert row["molecular_weight"] == "146.15"
         assert row["logp"] == "-1.47" and row["tpsa"] == "92.4" and row["hbd"] == "3" and row["hba"] == "3"
@@ -790,7 +790,7 @@ class TestStep4CliIntegration:
         assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_predictions.csv").is_file()
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
-        row = dict(zip(rows[0], rows[1]))
+        row = dict(zip(rows[0], rows[1], strict=True))
         assert row["predicted_structure_smiles"] == PHE_SMILES
         assert row["molecular_weight"] == "165.19"
         assert row["qed"] == "0.55" and row["tpsa"] == "63.3" and row["lipinski_violations"] == "0"
@@ -807,7 +807,7 @@ class TestStep4CliIntegration:
         sp.run.assert_not_called()
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
         rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
-        row = dict(zip(rows[0], rows[1]))
+        row = dict(zip(rows[0], rows[1], strict=True))
         assert row["molecular_weight"] == "165.19" and row["qed"] == "N/A" and row["logp"] == "N/A"
 
     def test_cli_missing_admet_predict_fails_loudly(self, tmp_path: Path, capsys) -> None:

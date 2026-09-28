@@ -26,7 +26,6 @@ from .models import (
     ToolEvidence,
 )
 from .ontology import (
-    calculate_interval_overlap,
     synthesize_consensus_class,
 )
 from .parsers.base import RawBGC, RawStarship
