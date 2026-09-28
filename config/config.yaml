@@ -85,6 +85,10 @@ tools:
 # ------------------------------------------------------------------------------
 # Step 1: Tool-specific Parameters & Resource Allocations
 # ------------------------------------------------------------------------------
+# The tool thresholds below (antismash.annotation_profile, fbgm, funbgcex, icsbgc.evalue,
+# mibig_blast.evalue, bigscape.cutoff/classify, consolidation.min_overlap_*) state the defaults
+# of src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS), the one table the `funsuite` flags read;
+# a test keeps both equal. A key left out is not passed, so the same default applies (T62).
 antismash:
   annotation_profile: "comprehensive" # Options: comprehensive, standard, minimal
   extra_args: ""
@@ -92,8 +96,10 @@ antismash:
   mem_mb: 12000
   time_min: 240
 
+# fbgm: `pred_score_threshold` (null = unset) takes precedence over `pred_score_top_ratio`.
 fbgm:
   pred_score_top_ratio: 0.01
+  pred_score_threshold: null
   n_submodel: 16
   fbgm_script: ""
   threads: 4
@@ -102,9 +108,16 @@ fbgm:
 
 # funbgcex: `threads` only reserves cores for the rule. One GenBank file is staged and upstream
 # always runs with `-w 1` (T74: with more workers FunBGCeX 1.0.1 drops a genome whose analysis
-# crashes and reports "no BGC found"), so there is no workers key.
+# crashes and reports "no BGC found"), so there is no workers key. The numeric thresholds are
+# upstream's own defaults (funbgcex 1.0.1 -g, -bg, -ml, -n, -mi, -ag).
 funbgcex:
   mode: "all"
+  gap: 2500
+  bgc_gap: 15000
+  min_length: 200
+  num_checked: 20
+  min_identity: 50
+  additional_genes: 0
   funbgcex_script: ""
   threads: 2
   mem_mb: 8000
@@ -227,7 +240,8 @@ corefinder:
 # `--mibig-dir`: a knownclusterblast/<version> directory or an antiSMASH database root; empty
 # keeps the antiSMASH databases `funsuite setup` downloaded (third_party/antismash/databases or
 # FUNSUITE_ANTISMASH_DIR). When set it is exported as FUNSUITE_MIBIG_DIR for the onstart gate,
-# used alone (never replaced by the default) and never downloaded into.
+# used alone (never replaced by the default) and never downloaded into. `evalue` is also the
+# E-value of the MIBiG search that `bgc_consolidation` makes itself (`--mibig-evalue`).
 mibig_blast:
   evalue: 1.0e-5
   database_dir: ""
@@ -235,6 +249,9 @@ mibig_blast:
   mem_mb: 8000
   time_min: 60
 
+# bigscape: `cutoff` and `classify` set the `bigscape_clustering` rule and the BiG-SCAPE run
+# that `bgc_consolidation` makes itself (`--bigscape-cutoff` / `--bigscape-classify`), whose
+# cutoff the report records in metadata.bigscape.
 bigscape:
   cutoff: 0.30
   classify: "category"  # BiG-SCAPE --classify: category, class or legacy

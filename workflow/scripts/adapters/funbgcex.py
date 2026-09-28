@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class FunBgcExAdapter(ToolAdapter):
@@ -13,6 +13,9 @@ class FunBgcExAdapter(ToolAdapter):
 
     ``threads`` is only the rule's reservation: ``funsuite funbgcex`` stages one GenBank file
     and always runs upstream with ``-w 1`` (T74), so no worker count is forwarded.
+    ``mode`` and the numeric thresholds (``gap``, ``bgc_gap``, ``min_length``, ``num_checked``,
+    ``min_identity``, ``additional_genes``) are passed only when set; otherwise
+    ``funsuite funbgcex`` applies its defaults (``TOOL_DEFAULTS``, upstream's own; T62).
     """
 
     name: str = "funbgcex"
@@ -26,7 +29,6 @@ class FunBgcExAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        mode = cfg.get("mode", "all")
         script_path = cfg.get("funbgcex_script", "")
 
         cmd = [
@@ -35,8 +37,18 @@ class FunBgcExAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "-m",
-            str(mode),
+            *config_options(
+                cfg,
+                {
+                    "mode": "--mode",
+                    "gap": "--gap",
+                    "bgc_gap": "--bgc-gap",
+                    "min_length": "--min-length",
+                    "num_checked": "--num-checked",
+                    "min_identity": "--min-identity",
+                    "additional_genes": "--additional-genes",
+                },
+            ),
         ]
 
         if script_path:

@@ -68,6 +68,7 @@ from .deeppk import (
     check_deeppk_health,
     run_deeppk,
 )
+from .defaults import TOOL_DEFAULTS
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -138,6 +139,43 @@ def _sample_metadata_from_args(args: argparse.Namespace) -> dict[str, str] | Non
     meta = {key: getattr(args, key, None) for key in SAMPLE_METADATA_FLAGS}
     meta = {key: value for key, value in meta.items() if value}
     return meta or None
+
+
+BIGSCAPE_CLASSIFY_CHOICES = ("category", "class", "legacy")
+
+
+def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
+    """Settings of the BiG-SCAPE run and MIBiG search inside consolidation (`mine`, `consolidate`).
+
+    They are the `bigscape:` and `mibig_blast:` values of config/config.yaml, the same ones
+    `funsuite bigscape` and `funsuite mibig-blast` take, so one config value sets both (T62).
+    """
+    group = parser.add_argument_group(
+        "searches inside consolidation",
+        "The BiG-SCAPE run and the MIBiG DIAMOND search that consolidation makes over the "
+        "candidate BGCs (skipped with --skip-bigscape / --skip-mibig-blast).",
+    )
+    group.add_argument(
+        "--bigscape-cutoff",
+        type=float,
+        default=TOOL_DEFAULTS["bigscape"]["cutoff"],
+        help="BiG-SCAPE --gcf-cutoffs of that run, as `funsuite bigscape --cutoff` (default: %(default)s).",
+    )
+    group.add_argument(
+        "--bigscape-classify",
+        choices=BIGSCAPE_CLASSIFY_CHOICES,
+        default=TOOL_DEFAULTS["bigscape"]["classify"],
+        help="BiG-SCAPE --classify of that run, as `funsuite bigscape --classify` (default: %(default)s).",
+    )
+    group.add_argument(
+        "--mibig-evalue",
+        type=float,
+        default=TOOL_DEFAULTS["mibig_blast"]["evalue"],
+        help=(
+            "DIAMOND E-value of that MIBiG search, as `funsuite mibig-blast --evalue` "
+            "(default: %(default)s, antiSMASH's fixed value)."
+        ),
+    )
 
 
 def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
@@ -453,6 +491,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
     _add_sample_metadata_args(mine_parser)
+    _add_consolidation_search_args(mine_parser)
     mine_parser.add_argument(
         "--cpus",
         type=int,
@@ -462,8 +501,8 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--antismash-annotation-profile",
         choices=["comprehensive", "standard", "minimal"],
-        default="comprehensive",
-        help="Automated annotation profile for antiSMASH ('comprehensive', 'standard', 'minimal'). Default: comprehensive.",
+        default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
+        help="Automated annotation profile for antiSMASH ('comprehensive', 'standard', 'minimal'). Default: %(default)s.",
     )
     mine_parser.add_argument(
         "--antismash-fullhmmer",
@@ -554,22 +593,25 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--pred-score-top-ratio",
         type=float,
-        default=0.01,
-        help="f-BGM top ratio threshold.",
+        default=TOOL_DEFAULTS["fbgm"]["pred_score_top_ratio"],
+        help="f-BGM top ratio threshold (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--pred-score-threshold",
         type=float,
-        default=None,
-        help="f-BGM prediction threshold.",
+        default=TOOL_DEFAULTS["fbgm"]["pred_score_threshold"],
+        help="f-BGM prediction threshold; takes precedence over the top ratio (default: %(default)s).",
     )
     mine_parser.add_argument(
-        "--n-submodel", type=int, default=16, help="f-BGM submodel count (default: 16)."
+        "--n-submodel",
+        type=int,
+        default=TOOL_DEFAULTS["fbgm"]["n_submodel"],
+        help="f-BGM submodel count (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-mode",
-        default="all",
-        help="FunBGCeX mode: all, ripps, target, pfam, sre, human.",
+        default=TOOL_DEFAULTS["funbgcex"]["mode"],
+        help="FunBGCeX mode: all, ripps, target, pfam, sre, human (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-fasta", help="FunBGCeX target protein FASTA file (target mode)."
@@ -580,38 +622,38 @@ def build_parser() -> argparse.ArgumentParser:
     mine_parser.add_argument(
         "--funbgcex-gap",
         type=int,
-        default=2500,
-        help="FunBGCeX max allowed gap between adjacent genes.",
+        default=TOOL_DEFAULTS["funbgcex"]["gap"],
+        help="FunBGCeX max allowed gap between adjacent genes (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-bgc-gap",
         type=int,
-        default=15000,
-        help="FunBGCeX max allowed gap with weak correlation.",
+        default=TOOL_DEFAULTS["funbgcex"]["bgc_gap"],
+        help="FunBGCeX max allowed gap with weak correlation (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-min-length",
         type=int,
-        default=200,
-        help="FunBGCeX min protein length.",
+        default=TOOL_DEFAULTS["funbgcex"]["min_length"],
+        help="FunBGCeX min protein length (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-num-checked",
         type=int,
-        default=20,
-        help="FunBGCeX number of genes checked around core.",
+        default=TOOL_DEFAULTS["funbgcex"]["num_checked"],
+        help="FunBGCeX number of genes checked around core (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-min-identity",
         type=int,
-        default=50,
-        help="FunBGCeX min identity for duplication.",
+        default=TOOL_DEFAULTS["funbgcex"]["min_identity"],
+        help="FunBGCeX min identity for duplication (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-additional-genes",
         type=int,
-        default=0,
-        help="FunBGCeX additional genes outside BGC.",
+        default=TOOL_DEFAULTS["funbgcex"]["additional_genes"],
+        help="FunBGCeX additional genes outside BGC (default: %(default)s).",
     )
     mine_parser.add_argument(
         "--funbgcex-no-core",
@@ -661,11 +703,11 @@ def build_parser() -> argparse.ArgumentParser:
     antismash_parser.add_argument(
         "--annotation-profile",
         choices=["comprehensive", "standard", "minimal"],
-        default="comprehensive",
+        default=TOOL_DEFAULTS["antismash"]["annotation_profile"],
         help=(
             "Automated annotation depth: 'comprehensive' (all gene, domain, active site, and comparative "
             "annotations), 'standard' (all annotations except general 4.7 GB clusterblast), or 'minimal' "
-            "(detection only). Default: comprehensive."
+            "(detection only). Default: %(default)s."
         ),
     )
     antismash_parser.add_argument(
@@ -705,17 +747,20 @@ def build_parser() -> argparse.ArgumentParser:
     fbgm_parser.add_argument(
         "--pred-score-top-ratio",
         type=float,
-        default=0.01,
-        help="Top ratio threshold for putative BGCs.",
+        default=TOOL_DEFAULTS["fbgm"]["pred_score_top_ratio"],
+        help="Top ratio threshold for putative BGCs (default: %(default)s).",
     )
     fbgm_parser.add_argument(
         "--pred-score-threshold",
         type=float,
-        default=None,
-        help="Score threshold for putative BGCs.",
+        default=TOOL_DEFAULTS["fbgm"]["pred_score_threshold"],
+        help="Score threshold for putative BGCs; takes precedence over the top ratio (default: %(default)s).",
     )
     fbgm_parser.add_argument(
-        "--n-submodel", type=int, default=16, help="Submodel number for prediction."
+        "--n-submodel",
+        type=int,
+        default=TOOL_DEFAULTS["fbgm"]["n_submodel"],
+        help="Submodel number for prediction, 1-16 (default: %(default)s).",
     )
     fbgm_parser.add_argument(
         "--cpus",
@@ -756,8 +801,8 @@ def build_parser() -> argparse.ArgumentParser:
     funbgcex_parser.add_argument(
         "-m",
         "--mode",
-        default="all",
-        help="Search mode: all, ripps, target, pfam, sre, human.",
+        default=TOOL_DEFAULTS["funbgcex"]["mode"],
+        help="Search mode: all, ripps, target, pfam, sre, human (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-f", "--fasta", help="FASTA query file for target mode."
@@ -767,43 +812,43 @@ def build_parser() -> argparse.ArgumentParser:
         "-g",
         "--gap",
         type=int,
-        default=2500,
-        help="Max gap between adjacent genes in cluster (bp).",
+        default=TOOL_DEFAULTS["funbgcex"]["gap"],
+        help="Max gap between adjacent genes in cluster (bp) (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-bg",
         "--bgc-gap",
         type=int,
-        default=15000,
-        help="Max gap with weak correlation (bp).",
+        default=TOOL_DEFAULTS["funbgcex"]["bgc_gap"],
+        help="Max gap with weak correlation (bp) (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-ml",
         "--min-length",
         type=int,
-        default=200,
-        help="Min protein length considered.",
+        default=TOOL_DEFAULTS["funbgcex"]["min_length"],
+        help="Min protein length considered (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-n",
         "--num-checked",
         type=int,
-        default=20,
-        help="Number of genes checked around core.",
+        default=TOOL_DEFAULTS["funbgcex"]["num_checked"],
+        help="Number of genes checked around core (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-mi",
         "--min-identity",
         type=int,
-        default=50,
-        help="Min identity for duplication (percentage).",
+        default=TOOL_DEFAULTS["funbgcex"]["min_identity"],
+        help="Min identity for duplication (percentage) (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "-ag",
         "--additional-genes",
         type=int,
-        default=0,
-        help="Additional genes outside predicted BGC.",
+        default=TOOL_DEFAULTS["funbgcex"]["additional_genes"],
+        help="Additional genes outside predicted BGC (default: %(default)s).",
     )
     funbgcex_parser.add_argument(
         "--no-core", action="store_true", help="Extract BGCs without core enzyme."
@@ -849,8 +894,8 @@ def build_parser() -> argparse.ArgumentParser:
     icsbgc_parser.add_argument(
         "--evalue",
         type=float,
-        default=1e-4,
-        help="E-value threshold for PF05141 HMM search.",
+        default=TOOL_DEFAULTS["icsbgc"]["evalue"],
+        help="E-value threshold for PF05141 HMM search (default: %(default)s).",
     )
     icsbgc_parser.add_argument(
         "--skip-cassis",
@@ -1110,14 +1155,14 @@ def build_parser() -> argparse.ArgumentParser:
     consolidate_parser.add_argument(
         "--min-overlap-bp",
         type=int,
-        default=1,
-        help="Minimum base-pair overlap to cluster predictions (default: 1).",
+        default=TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+        help="Minimum base-pair overlap to cluster predictions (default: %(default)s).",
     )
     consolidate_parser.add_argument(
         "--min-overlap-fraction",
         type=float,
-        default=0.0,
-        help="Minimum reciprocal overlap fraction to cluster predictions (default: 0.0).",
+        default=TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
+        help="Minimum reciprocal overlap fraction to cluster predictions (default: %(default)s).",
     )
     consolidate_parser.add_argument(
         "--run-corefinder",
@@ -1146,6 +1191,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
     _add_sample_metadata_args(consolidate_parser)
+    _add_consolidation_search_args(consolidate_parser)
     consolidate_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1526,14 +1572,14 @@ def build_parser() -> argparse.ArgumentParser:
     bigscape_parser.add_argument(
         "--cutoff",
         type=float,
-        default=0.30,
-        help="Clustering cutoff distance (default: 0.30).",
+        default=TOOL_DEFAULTS["bigscape"]["cutoff"],
+        help="Clustering cutoff distance, BiG-SCAPE --gcf-cutoffs (default: %(default)s).",
     )
     bigscape_parser.add_argument(
         "--classify",
-        choices=["category", "class", "legacy"],
-        default="category",
-        help="BiG-SCAPE --classify binning mode (default: category, the upstream default).",
+        choices=BIGSCAPE_CLASSIFY_CHOICES,
+        default=TOOL_DEFAULTS["bigscape"]["classify"],
+        help="BiG-SCAPE --classify binning mode (default: %(default)s; category is the upstream default).",
     )
     bigscape_parser.add_argument(
         "--label",
@@ -1596,9 +1642,9 @@ def build_parser() -> argparse.ArgumentParser:
     mibig_parser.add_argument(
         "--evalue",
         type=float,
-        default=1e-5,
+        default=TOOL_DEFAULTS["mibig_blast"]["evalue"],
         help=(
-            "E-value threshold for DIAMOND BLAST (default: 1e-5, antiSMASH's fixed value; "
+            "E-value threshold for DIAMOND BLAST (default: %(default)s, antiSMASH's fixed value; "
             "another value makes the ranking differ from antiSMASH's)."
         ),
     )
@@ -2074,9 +2120,7 @@ def main(argv: list[str] | None = None) -> int:
             no_usty=args.funbgcex_no_usty,
             no_kexb=args.funbgcex_no_kexb,
             funbgcex_script=args.funbgcex_script,
-            annotation_profile=getattr(
-                args, "antismash_annotation_profile", "comprehensive"
-            ),
+            annotation_profile=args.antismash_annotation_profile,
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
@@ -2084,6 +2128,9 @@ def main(argv: list[str] | None = None) -> int:
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
+            bigscape_cutoff=args.bigscape_cutoff,
+            bigscape_classify=args.bigscape_classify,
+            mibig_evalue=args.mibig_evalue,
             sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.complete_step(1)
@@ -2362,6 +2409,9 @@ def main(argv: list[str] | None = None) -> int:
             skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
+            bigscape_cutoff=args.bigscape_cutoff,
+            bigscape_classify=args.bigscape_classify,
+            mibig_evalue=args.mibig_evalue,
             sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.progress(

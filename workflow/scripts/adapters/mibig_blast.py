@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class MibigBlastAdapter(ToolAdapter):
     """Shell out to ``funsuite mibig-blast``, which writes only its summary into ``output_dir``.
 
-    Config keys: ``evalue`` (``--evalue``) and ``database_dir`` (``--mibig-dir``, the
+    Config keys: ``evalue`` (``--evalue``; passed only when set, ``funsuite mibig-blast``
+    otherwise applies ``TOOL_DEFAULTS``, T62) and ``database_dir`` (``--mibig-dir``, the
     ``mibig_blast.database_dir`` workflow key; empty keeps the antiSMASH database root that
     ``funsuite setup`` filled). The command writes ``<sample>_mibig_blast.tsv`` / ``.json`` into
     ``output_dir`` and nothing else: no ``consolidated/`` set (T73).
@@ -28,7 +29,6 @@ class MibigBlastAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        evalue = cfg.get("evalue", 1e-5)
 
         cmd = [
             "funsuite",
@@ -38,8 +38,7 @@ class MibigBlastAdapter(ToolAdapter):
             str(output_dir),
             "--cpus",
             str(threads),
-            "--evalue",
-            str(evalue),
+            *config_options(cfg, {"evalue": "--evalue"}),
         ]
         if cfg.get("database_dir"):
             cmd += ["--mibig-dir", str(cfg["database_dir"])]

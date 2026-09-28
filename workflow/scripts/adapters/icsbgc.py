@@ -5,14 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class IcsBgcAdapter(ToolAdapter):
     """Shell out to ``funsuite icsbgc``.
 
     Config keys (``config/config.yaml`` -> ``icsbgc:``): ``evalue`` (PF05141 pyhmmer
-    threshold); ``skip_cassis`` (true emits anchor-only loci with
+    threshold, passed only when set: ``funsuite icsbgc`` otherwise applies ``TOOL_DEFAULTS``,
+    T62); ``skip_cassis`` (true emits anchor-only loci with
     ``boundary_method = not_computed`` instead of running the upstream ``cassis.pl`` per
     anchor); ``meme_bin_dir`` when the MEME Suite lives in the ``funsuite-meme`` env rather
     than on PATH. ``threads`` becomes ``--cpus`` (``cassis.pl --num-cpus``). The cassis.pl
@@ -30,7 +31,6 @@ class IcsBgcAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        evalue = cfg.get("evalue", 1e-4)
 
         cmd = [
             "funsuite",
@@ -38,8 +38,7 @@ class IcsBgcAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "--evalue",
-            str(evalue),
+            *config_options(cfg, {"evalue": "--evalue"}),
             "--cpus",
             str(threads),
         ]

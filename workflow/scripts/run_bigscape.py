@@ -45,9 +45,11 @@ def main_cli() -> None:
     parser = argparse.ArgumentParser(description="Run BiG-SCAPE adapter.")
     parser.add_argument("input", type=Path, help="Input sample directory")
     parser.add_argument("output", type=Path, help="Output directory")
-    parser.add_argument("--cutoff", type=float, default=0.30, help="Distance cutoff")
+    # No defaults here: an option left out is not passed, and `funsuite bigscape` applies
+    # its own (funsuite_bgc_np.defaults.TOOL_DEFAULTS, T62).
+    parser.add_argument("--cutoff", type=float, default=None, help="Distance cutoff")
     parser.add_argument(
-        "--classify", choices=["category", "class", "legacy"], default="category", help="BiG-SCAPE --classify mode"
+        "--classify", choices=["category", "class", "legacy"], default=None, help="BiG-SCAPE --classify mode"
     )
     parser.add_argument("--threads", type=int, default=4, help="Threads")
     parser.add_argument("--log", type=Path, default=None, help="Log file")

@@ -5,11 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class BigScapeAdapter(ToolAdapter):
-    """Adapter wrapping BiG-SCAPE 2 clustering invocation."""
+    """Adapter wrapping BiG-SCAPE 2 clustering invocation.
+
+    Config keys ``cutoff`` (``--cutoff``) and ``classify`` (``--classify``) are passed only
+    when set; otherwise ``funsuite bigscape`` applies its defaults (``TOOL_DEFAULTS``, T62).
+    """
 
     name: str = "bigscape"
 
@@ -22,8 +26,6 @@ class BigScapeAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        cutoff = cfg.get("cutoff", 0.30)
-        classify = cfg.get("classify", "category")
 
         cmd = [
             "funsuite",
@@ -33,10 +35,7 @@ class BigScapeAdapter(ToolAdapter):
             str(output_dir),
             "--cpus",
             str(threads),
-            "--cutoff",
-            str(cutoff),
-            "--classify",
-            str(classify),
+            *config_options(cfg, {"cutoff": "--cutoff", "classify": "--classify"}),
         ]
 
         self._execute_command(cmd, log_file=log_file)

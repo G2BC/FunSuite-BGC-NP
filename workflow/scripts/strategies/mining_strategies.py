@@ -26,21 +26,19 @@ class ConsensusMiningStrategy(MiningStrategy):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        min_overlap_bp = cfg.get("min_overlap_bp", 1)
-        min_overlap_fraction = cfg.get("min_overlap_fraction", 0.0)
         skip_bigscape = cfg.get("skip_bigscape", False)
         skip_mibig_blast = cfg.get("skip_mibig_blast", False)
         skip_corefinder = cfg.get("skip_corefinder", False)
 
-        cmd = [
-            "funsuite",
-            "consolidate",
-            str(genome_path),
-            "--min-overlap-bp",
-            str(min_overlap_bp),
-            "--min-overlap-fraction",
-            str(min_overlap_fraction),
-        ]
+        # Thresholds are passed only when set: `funsuite consolidate` otherwise applies its
+        # own defaults (funsuite_bgc_np.defaults.TOOL_DEFAULTS, T62).
+        cmd = ["funsuite", "consolidate", str(genome_path)]
+        for key, flag in (
+            ("min_overlap_bp", "--min-overlap-bp"),
+            ("min_overlap_fraction", "--min-overlap-fraction"),
+        ):
+            if cfg.get(key) is not None:
+                cmd += [flag, str(cfg[key])]
         if skip_bigscape:
             cmd.append("--skip-bigscape")
         if skip_mibig_blast:

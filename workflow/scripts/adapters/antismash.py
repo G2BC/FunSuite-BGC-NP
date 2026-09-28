@@ -5,11 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class AntiSmashAdapter(ToolAdapter):
-    """Adapter wrapping antiSMASH CLI invocation."""
+    """Adapter wrapping antiSMASH CLI invocation.
+
+    ``annotation_profile`` is passed only when set; otherwise ``funsuite antismash`` applies
+    its default (``TOOL_DEFAULTS``, T62).
+    """
 
     name: str = "antismash"
 
@@ -22,7 +26,6 @@ class AntiSmashAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        profile = cfg.get("annotation_profile", "comprehensive")
         extra_args = cfg.get("extra_args", "")
 
         cmd = [
@@ -33,8 +36,7 @@ class AntiSmashAdapter(ToolAdapter):
             str(output_dir.parent),
             "--cpus",
             str(threads),
-            "--annotation-profile",
-            str(profile),
+            *config_options(cfg, {"annotation_profile": "--annotation-profile"}),
         ]
 
         if extra_args:
