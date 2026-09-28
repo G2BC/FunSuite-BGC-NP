@@ -87,8 +87,9 @@ class ToolAdapterFactory:
         # standalone tool for any SMILES list.
         "admet_ai": AdmetAiAdapter,
         "antismash": AntiSmashAdapter,
-        # BGC-MAC / BGC-MAP (T43): `funsuite bgc-mac` / `funsuite bgc-map`, in-process upstream
-        # code or the unmodified experiment/predict_new.py with config {"upstream_cli": True}.
+        # BGC-MAC / BGC-MAP (T43): `funsuite bgc-mac` / `funsuite bgc-map`, the upstream code
+        # through its batch driver in funsuite-bgc-mac-map (T85) or the unmodified
+        # experiment/predict_new.py with config {"upstream_cli": True}.
         "bgc_mac_map": BgcMacMapAdapter,
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,

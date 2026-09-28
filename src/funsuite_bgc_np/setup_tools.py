@@ -209,13 +209,16 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     ),
     SetupStep("smips", helpers=("smips",), rule_envs=("smips.yaml",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
-    # Step 2 runs in the raichu rule env (BGC-MAP scores its SMILES), Step 3 in bgc_mac_map.yaml.
-    # The web runner runs Step 2 in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and
-    # checks all three Step 2 tools with that environment's interpreter. stachelhaus_nn downloads
-    # one file of the MASPR repository (T72) and needs nothing of the `maspr` step.
+    # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
+    # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
+    # with that environment's interpreter. stachelhaus_nn downloads one file of the MASPR
+    # repository (T72) and needs nothing of the `maspr` step. BGC-MAC/BGC-MAP runs, from both
+    # steps, in its own env through FUNSUITE_BGC_MAC_MAP_ENV (T85): its batch driver.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
     SetupStep("raichu", env="raichu", rule_envs=("raichu.yaml",)),
-    SetupStep("bgc_mac_map", rule_envs=("raichu.yaml", "bgc_mac_map.yaml")),
+    SetupStep(
+        "bgc_mac_map", helpers=("bgc_mac_map",), rule_envs=("raichu.yaml", "bgc_mac_map.yaml")
+    ),
     # MASPR reads the ESM-2 650M files that bgc_mac_map puts in the torch hub cache.
     SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
     SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
@@ -787,9 +790,10 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         return _composite_health(name, required_tools_for_step(2))
 
     elif name == "classify":
-        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights, plus the
-        # NPClassifier and ClassyFire REST adapters (endpoint URLs, cache directories and, for
-        # ClassyFire, the rdkit package; no local assets).
+        # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
+        # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), plus the NPClassifier and ClassyFire REST
+        # adapters (endpoint URLs, cache directories and, for ClassyFire, the rdkit package of
+        # the running environment; no local assets).
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
@@ -845,6 +849,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         _check_packages(status, {"Bio": "biopython", "pydantic": "pydantic"})
 
     elif name in ("bgc_mac_map", "bgc_mac", "bgc_map", "bgc_annotation"):
+        # The clone and the published weights here; the packages in the interpreter of
+        # FUNSUITE_BGC_MAC_MAP_ENV (the funsuite-bgc-mac-map env; unset, this one), T85.
         from .bgc_mac_map import check_bgc_annotation_assets
 
         return check_bgc_annotation_assets()
@@ -913,8 +919,8 @@ def ensure_tool_ready(
 def step2_python() -> Path:
     """Interpreter that runs Step 2 (``funsuite structure``) for the web runner (T87).
 
-    Step 2 imports RAIChU (and BGC-MAP) in-process, and RAIChU exists only in conda env
-    ``funsuite-raichu``: the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
+    Step 2 imports RAIChU in-process, and RAIChU exists only in conda env ``funsuite-raichu``
+    (BGC-MAP runs from there in ``funsuite-bgc-mac-map``, T85): the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
     is set (strict: a missing interpreter there fails the pre-flight), else this one, as inside
     that environment. The path may not exist; :func:`ensure_tools_ready_with` reports it.
     """
@@ -1554,7 +1560,8 @@ def setup_all_tools(
        (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MIBIG_BLAST_ENV``, ``FUNSUITE_BIGSCAPE_ENV``,
        ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_CASSIS_ENV``, ``FUNSUITE_SMIPS_ENV``,
        ``FUNSUITE_FUNBGCEX_ENV``, ``FUNSUITE_COREFINDER_ENV``, ``FUNSUITE_ADMET_AI_ENV``,
-       ``FUNSUITE_RAICHU_ENV``, ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``,
+       ``FUNSUITE_BGC_MAC_MAP_ENV``, ``FUNSUITE_RAICHU_ENV``, ``FUNSUITE_MEME_DIR``,
+       ``FUNSUITE_MASPR_ENV``,
        ``FUNSUITE_STARFISH_ENV``) are stored in the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
        (:func:`setup_plan`);

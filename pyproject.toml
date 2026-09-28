@@ -31,7 +31,8 @@ dependencies = [
 
 [project.optional-dependencies]
 # ml: PyTorch stack — f-BGM ESM-2 embeddings (fair-esm), BGC-MAC / BGC-MAP
-#     (hydra-core, omegaconf, rotary-embedding-torch).
+#     (hydra-core, omegaconf, rotary-embedding-torch). Installed by workflow/envs/fbgm.yaml and
+#     workflow/envs/bgc_mac_map.yaml only; the root environment.yml leaves it out (T85).
 ml = [
   "torch>=2.0",
   "fair-esm>=2.0.0",
@@ -44,8 +45,9 @@ ml = [
 #     and gradnorm-pytorch are imported by experiment/trainer.py, which the ensemble builder,
 #     the predictors and the SMILES tokenizer live behind (upstream environment.yml pins
 #     rdkit 2024.09.6 and gradnorm-pytorch 0.0.26); scikit-learn by experiment/trainer.py
-#     and experiment/dataloaders.py. Used by workflow/envs/bgc_mac_map.yaml,
-#     workflow/envs/raichu.yaml (Step 2 calls BGC-MAP) and the root environment.yml.
+#     and experiment/dataloaders.py. Installed only by workflow/envs/bgc_mac_map.yaml (conda env
+#     funsuite-bgc-mac-map), where Steps 2 and 3 run BGC-MAC / BGC-MAP through their batch
+#     driver (T85); the root environment.yml declares conda-forge rdkit itself for ClassyFire.
 bgcmac = [
   "rdkit>=2024.3",
   "scikit-learn>=1.4",
@@ -84,8 +86,9 @@ web = [
   "plotly>=5.18.0",
 ]
 # all: the ml, structure and web stacks in one environment (`corefinder` is excluded on
-# purpose: it lives only in its own env). The root environment.yml installs
-# `ml,bgcmac,structure,dev` instead: `web` belongs to f-BGM, which has its own env (fbgm.yaml).
+# purpose: it lives only in its own env). The root environment.yml installs `structure,dev`
+# instead: `ml` and `web` belong to f-BGM (fbgm.yaml) and `ml` + `bgcmac` to BGC-MAC / BGC-MAP
+# (bgc_mac_map.yaml), each in its own env.
 all = [
   "funsuite-bgc-np[ml,structure,web]",
 ]

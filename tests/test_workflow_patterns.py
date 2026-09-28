@@ -327,7 +327,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR server (T37)
     "mibig_blast.yaml": set(),
-    "raichu.yaml": {"ml", "structure", "bgcmac"},
+    # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
+    "raichu.yaml": {"structure"},
     # T35: perl < 5.24 + the smips.pl modules (Text::Autoformat via smips.post-deploy.sh);
     # InterProScan 6 is installed separately (T80).
     "smips.yaml": set(),
@@ -349,12 +350,18 @@ HEAVY_PACKAGES = {
 #: package directly reference the environment it creates by name (`conda: "funsuite-bgc-np"`).
 ROOT_ENV_FILE = REPO_ROOT / "environment.yml"
 ROOT_ENV_NAME = "funsuite-bgc-np"
-ROOT_ENV_EXTRAS = {"ml", "bgcmac", "structure", "dev"}
+#: T85: no `ml` / `bgcmac` (BGC-MAC/BGC-MAP runs in bgc_mac_map.yaml through its driver).
+ROOT_ENV_EXTRAS = {"structure", "dev"}
 PIP_ROOT_EDITABLE_RE = re.compile(r"^-e \.(?:\[([a-z,]+)\])?$")
 #: Never in the root environment: every third-party tool lives in its own workflow/envs/ spec
 #: (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM's AUGUSTUS and plotting stack, HMMER, raichu,
-#: funbgcex + tensorflow, CoreFinder's transformers, ADMET-AI).
+#: funbgcex + tensorflow, CoreFinder's transformers, ADMET-AI, BGC-MAC/BGC-MAP's torch stack).
 ROOT_ENV_EXCLUDED = {
+    "pytorch",
+    "torch",
+    "fair-esm",
+    "tensorboard",
+    "gradnorm-pytorch",
     "antismash",
     "bigscape",
     "diamond",
@@ -489,7 +496,9 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         self.assertEqual(env["name"], ROOT_ENV_NAME)
         deps = env["dependencies"]
         conda_specs = [d for d in deps if isinstance(d, str)]
-        for required in ("python>=3.11", "biopython=1.81", "pyhmmer>=0.12", "matplotlib-base>=3.7"):
+        # rdkit is a conda-forge package of the root env itself (decision 11, T85): ClassyFire
+        # runs in-process in Step 3 there and keys each SMILES by its RDKit InChIKey.
+        for required in ("python>=3.11", "biopython=1.81", "pyhmmer>=0.12", "matplotlib-base>=3.7", "rdkit>=2024.3"):
             self.assertIn(required, conda_specs)
         pip_lines = [str(line) for d in deps if isinstance(d, dict) for line in d.get("pip", [])]
         editable = [line for line in pip_lines if line.startswith("-e ")]
@@ -505,7 +514,7 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         needs = {
             "corefinder_annotation": {"corefinder"},
             "fbgm_mining": {"ml", "web"},
-            "step2_structure_prediction": {"ml", "structure"},
+            "step2_structure_prediction": {"structure"},
             "step3_chemical_classification": {"ml"},
             "step4_bioactivity_and_properties": {"structure"},
         }

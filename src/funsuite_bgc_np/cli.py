@@ -22,8 +22,8 @@ from .admet_ai import AdmetAiError, run_admet_ai_payload
 from .annotation import annotate_bgc
 from .base import registry
 from .bgc_mac_map import (
-    BgcMacMapRunner,
     bootstrap_bgc_annotation,
+    run_bgc_mac_map_batch,
 )
 from .bigscape import run_bigscape
 from .cassis import (
@@ -1551,7 +1551,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--upstream-cli",
         action="store_true",
         help="Ground-truth mode: run upstream's experiment/predict_new.py as a subprocess and parse "
-        "its MAC_*.csv instead of scoring in-process.",
+        "its MAC_*.csv instead of scoring through the batch driver (both run with the interpreter "
+        "of FUNSUITE_BGC_MAC_MAP_ENV, conda env funsuite-bgc-mac-map).",
     )
     mac_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -1591,7 +1592,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--upstream-cli",
         action="store_true",
         help="Ground-truth mode: run upstream's experiment/predict_new.py (--ckpt MAP_default) as a "
-        "subprocess and parse its MAP_*.csv instead of scoring in-process.",
+        "subprocess and parse its MAP_*.csv instead of scoring through the batch driver (both run "
+        "with the interpreter of FUNSUITE_BGC_MAC_MAP_ENV, conda env funsuite-bgc-mac-map).",
     )
     map_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -2847,9 +2849,19 @@ def main(argv: list[str] | None = None) -> int:
                 reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
                 results.extend(run["rows"])
         else:
-            runner = BgcMacMapRunner()
-            for f in files:
-                results.append(runner.predict_class(f, cache_dir=cache_dir))
+            # One driver process in funsuite-bgc-mac-map for every file (T85).
+            answer = run_bgc_mac_map_batch(
+                mac_jobs={str(i): f for i, f in enumerate(files)}, cache_dir=cache_dir
+            )
+            failures = []
+            for i, f in enumerate(files):
+                entry = answer["mac"][str(i)]
+                if "error" in entry:
+                    failures.append(f"{f.name}: {entry['error']}")
+                else:
+                    results.append(entry["result"])
+            if failures:
+                raise RuntimeError("upstream BGC-MAC failed on " + "; ".join(failures))
         for res in results:
             if res.get("top_class") is None:
                 print(f"[{res['bgc_id']}] Top Class: none ({'; '.join(res.get('warnings', []))})")
@@ -2919,8 +2931,14 @@ def main(argv: list[str] | None = None) -> int:
             reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
             results = run["rows"]
         else:
-            runner = BgcMacMapRunner()
-            results = runner.match_products_batch(gbk_p, smiles_list, cache_dir=cache_dir)
+            # The driver process in funsuite-bgc-mac-map (T85).
+            answer = run_bgc_mac_map_batch(
+                map_jobs={"0": (gbk_p, smiles_list)}, cache_dir=cache_dir
+            )
+            entry = answer["map"]["0"]
+            if "error" in entry:
+                raise RuntimeError(f"upstream BGC-MAP failed on {gbk_p.name}: {entry['error']}")
+            results = entry["result"]
 
         for r in results:
             if r.get("match_score") is None:

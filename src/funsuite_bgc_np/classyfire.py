@@ -1044,8 +1044,9 @@ def check_classyfire_health(config: ClassyFireConfig | None = None) -> dict[str,
         status["ready"] = False
         status["errors"].append(
             "Missing Python package: rdkit (ClassyFire keys structures by InChIKey). It is installed "
-            "when the environment is created from environment.yml (bgcmac extra) or "
-            "workflow/envs/classyfire.yaml; nothing is pip-installed at run time."
+            "when the environment is created from environment.yml (conda-forge rdkit), "
+            "workflow/envs/classyfire.yaml or workflow/envs/bgc_mac_map.yaml (Step 3 rule); nothing "
+            "is pip-installed at run time."
         )
     try:
         cfg = config or ClassyFireConfig()

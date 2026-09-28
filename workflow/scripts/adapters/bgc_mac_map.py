@@ -1,8 +1,9 @@
 """Adapter for BGC-MAC (class prediction) and BGC-MAP (product matching), Lu et al. 2025.
 
 Shells out to ``funsuite bgc-mac`` / ``funsuite bgc-map`` (T43), which run the upstream
-EvoCatalysis/BGC_annotation code in-process or, with ``upstream_cli``, the unmodified
-``experiment/predict_new.py`` as a subprocess. Nothing is downloaded at run time: the
+EvoCatalysis/BGC_annotation code through the batch driver or, with ``upstream_cli``, the
+unmodified ``experiment/predict_new.py`` as a subprocess, both with the interpreter of
+``FUNSUITE_BGC_MAC_MAP_ENV`` (conda env ``funsuite-bgc-mac-map``, T85). Nothing is downloaded at run time: the
 checkpoints and ESM-2 weights must have been installed by ``funsuite setup``.
 """
 
@@ -23,7 +24,7 @@ class BgcMacMapAdapter(ToolAdapter):
       directory of ``.gbk`` files) or ``"map"`` (BGC-MAP match probabilities of candidate SMILES
       against one GenBank file).
     * ``smiles`` (str) or ``smiles_file`` (path): candidates for ``mode="map"`` (required).
-    * ``cache_dir``: directory for the ESM-2 embedding cache (in-process mode only).
+    * ``cache_dir``: directory for the ESM-2 embedding cache (batch driver mode only).
     * ``upstream_cli``: ``True`` runs upstream's ``predict_new.py`` and parses its CSV.
     * ``output_name``: file name of the JSON written into ``output_dir``.
     """

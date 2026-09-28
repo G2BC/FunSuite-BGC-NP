@@ -1,6 +1,9 @@
 # Environment of RAIChU and of the `step2_structure_prediction` rule (T05). RAIChU is
-# imported in-process by `funsuite structure`, together with the Stachelhaus-NN matcher and BGC-MAP (extras
-# `ml` and `structure`), so Step 2 runs here rather than in the root environment.
+# imported in-process by `funsuite structure`, together with the Stachelhaus-NN matcher
+# (extra `structure`), so Step 2 runs here rather than in the root environment. BGC-MAP, which
+# scores the SMILES RAIChU assembles, runs in its own environment (workflow/envs/bgc_mac_map.yaml,
+# conda env `funsuite-bgc-mac-map`) through FUNSUITE_BGC_MAC_MAP_ENV (T85), so torch and the
+# `ml` / `bgcmac` extras are not installed here.
 # raichu is pinned to exactly 1.0.2 (1.0.3 and 1.0.4 require python <3.10, so neither can
 # be used here). 1.0.2 pins biopython==1.76, which cannot
 # resolve with the funsuite pin (>=1.78,<1.82, shared with antiSMASH). raichu.post-deploy.sh
@@ -15,12 +18,10 @@
 name: funsuite-raichu
 channels:
   - conda-forge
-  - pytorch
   - bioconda
   - defaults
 dependencies:
   - python>=3.11
-  - pytorch>=2.0
   - biopython=1.81
   - numpy>=1.26
   - pandas>=2.0
@@ -28,4 +29,4 @@ dependencies:
   - tqdm>=4.66
   - pip
   - pip:
-      - "-e ../..[ml,structure,bgcmac]"
+      - "-e ../..[structure]"

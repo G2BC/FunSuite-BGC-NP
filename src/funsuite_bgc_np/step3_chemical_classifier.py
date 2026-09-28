@@ -4,10 +4,12 @@ Consumes the Step 2 predictions (``structures/step2_predictions.json``) or the S
 consolidated report and writes one ``ChemicalClassification`` record per BGC:
 
 * ``bgc_mac_prediction`` / ``bgc_mac_probabilities``: BGC-MAC ensemble output (upstream
-  EvoCatalysis code run in-process, ``method: upstream:bgc-mac@zenodo-20688675``). ``None``
-  with ``--skip-bgc-mac`` or whenever upstream produced no value; every such miss (no region
-  GenBank file, assets not installed, upstream error, cluster without CDS translations) is
-  written to ``metadata.bgc_mac_warnings`` of the report and logged at WARNING level.
+  EvoCatalysis code, ``method: upstream:bgc-mac@zenodo-20688675``), for every region of the
+  sample in one run of the batch driver in conda env ``funsuite-bgc-mac-map``
+  (``FUNSUITE_BGC_MAC_MAP_ENV``, T85). ``None`` with ``--skip-bgc-mac`` or whenever upstream
+  produced no value; every such miss (no region GenBank file, host not ready, driver failure,
+  upstream error, cluster without CDS translations) is written to ``metadata.bgc_mac_warnings``
+  of the report and logged at WARNING level.
 * ``mibig_chemical_class``: copied verbatim from the Step 1 MIBiG top hit; ``None`` when the
   BGC has no hit.
 * ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the Step 1 consensus
@@ -263,51 +265,82 @@ class Step3ChemicalClassifier:
         log.warning("BGC-MAC: %s%s", f"{bgc_id}: " if bgc_id else "", message)
         return {"stage": "bgc-mac", "bgc_id": bgc_id, "message": message}
 
-    def _run_bgc_mac(
+    def _run_bgc_mac_batch(
         self,
-        mac_runner: Any,
+        records: list[dict[str, Any]],
         sample_dir: Path,
-        bgc_id: str,
         warnings: list[dict[str, Any]],
         log: logging.Logger,
-    ) -> tuple[str | None, dict[str, float] | None, str]:
-        """BGC-MAC ``(top_class, probabilities, method)`` for one BGC; every miss is a warning.
+    ) -> dict[int, tuple[str, dict[str, float] | None, str]]:
+        """BGC-MAC ``{record index: (top_class, probabilities, method)}`` for the whole sample.
 
-        Returns ``(None, None, "not_computed")`` when the runner is unavailable, no regional
-        GenBank file exists, upstream cannot score the cluster, or upstream raises; the reason
-        is appended to ``warnings`` (and logged at WARNING level), never swallowed.
+        Every region GenBank file found goes to one run of the batch driver in
+        ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``), so ESM-2 650M and the
+        ensemble are loaded once. A record is left out, and the reason appended to ``warnings``
+        (and logged at WARNING level), when the host is not ready, no regional GenBank file
+        exists, the driver fails, upstream raises or upstream cannot score the cluster; nothing
+        is swallowed.
         """
-        if mac_runner is None:
-            return None, None, METHOD_NOT_COMPUTED
-        gbk_file = self._find_bgc_genbank(sample_dir, bgc_id)
-        if not (gbk_file and gbk_file.is_file()):
-            warnings.append(
-                self._mac_warning(
-                    bgc_id,
-                    f"no regional GenBank file found under {sample_dir} (clusters/ or antismash/)",
-                    log,
-                )
-            )
-            return None, None, METHOD_NOT_COMPUTED
-        try:
-            res = mac_runner.predict_class(gbk_file)
-        except Exception as exc:  # noqa: BLE001  (recorded in the report, not hidden)
-            warnings.append(
-                self._mac_warning(
-                    bgc_id,
-                    f"upstream BGC-MAC failed on {gbk_file.name}: {type(exc).__name__}: {exc}",
-                    log,
-                )
-            )
-            return None, None, METHOD_NOT_COMPUTED
-        for message in res.get("warnings", []):
-            warnings.append(self._mac_warning(bgc_id, message, log))
-        if res.get("top_class") is None:
-            return None, None, METHOD_NOT_COMPUTED
-        log.info(
-            "BGC-MAC classified %s as %s (%s)", bgc_id, res["top_class"], res.get("confidence")
+        from .bgc_mac_map import (
+            BgcMacMapDriverError,
+            check_bgc_annotation_assets,
+            run_bgc_mac_map_batch,
         )
-        return res["top_class"], res.get("probabilities"), res.get("method", METHOD_BGC_MAC)
+
+        # The CLI, web and Snakemake gates fail loudly before this point when BGC-MAC is not
+        # ready; here a host that is not ready is recorded in the report, never skipped silently.
+        health = check_bgc_annotation_assets()
+        if not health["ready"]:
+            warnings.append(
+                self._mac_warning(None, "BGC-MAC not run: " + "; ".join(health["errors"]), log)
+            )
+            return {}
+        jobs: dict[str, Path] = {}
+        for index, rec in enumerate(records):
+            gbk_file = self._find_bgc_genbank(sample_dir, rec["bgc_id"])
+            if not (gbk_file and gbk_file.is_file()):
+                warnings.append(
+                    self._mac_warning(
+                        rec["bgc_id"],
+                        f"no regional GenBank file found under {sample_dir} (clusters/ or antismash/)",
+                        log,
+                    )
+                )
+                continue
+            jobs[str(index)] = gbk_file
+        if not jobs:
+            return {}
+        try:
+            answer = run_bgc_mac_map_batch(mac_jobs=jobs, log=log)
+        except BgcMacMapDriverError as exc:
+            warnings.append(self._mac_warning(None, f"BGC-MAC driver failed: {exc}", log))
+            return {}
+        results: dict[int, tuple[str, dict[str, float] | None, str]] = {}
+        for key, gbk_file in jobs.items():
+            index = int(key)
+            bgc_id = records[index]["bgc_id"]
+            entry = answer["mac"][key]
+            if "error" in entry:
+                warnings.append(
+                    self._mac_warning(
+                        bgc_id, f"upstream BGC-MAC failed on {gbk_file.name}: {entry['error']}", log
+                    )
+                )
+                continue
+            res = entry["result"]
+            for message in res.get("warnings", []):
+                warnings.append(self._mac_warning(bgc_id, message, log))
+            if res.get("top_class") is None:
+                continue
+            log.info(
+                "BGC-MAC classified %s as %s (%s)", bgc_id, res["top_class"], res.get("confidence")
+            )
+            results[index] = (
+                res["top_class"],
+                res.get("probabilities"),
+                res.get("method", METHOD_BGC_MAC),
+            )
+        return results
 
     @staticmethod
     def _record_inputs(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
@@ -403,31 +436,17 @@ class Step3ChemicalClassifier:
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
 
-        # BGC-MAC runner (upstream EvoCatalysis code, T43). The CLI, web and Snakemake gates
-        # fail loudly before this point when the assets are missing; here a host that is not
-        # ready, or a runner that cannot start, is recorded in the report, never skipped silently.
-        mac_runner = None
-        mac_warnings: list[dict[str, Any]] = []
-        if not skip_bgc_mac:
-            from .bgc_mac_map import BgcMacMapRunner, check_bgc_annotation_assets
-
-            health = check_bgc_annotation_assets()
-            if health["ready"]:
-                try:
-                    mac_runner = BgcMacMapRunner(lazy_load=True)
-                except Exception as exc:  # noqa: BLE001  (recorded in the report, not hidden)
-                    mac_warnings.append(
-                        self._mac_warning(None, f"BGC-MAC runner could not start: {exc}", log)
-                    )
-            else:
-                mac_warnings.append(
-                    self._mac_warning(None, "BGC-MAC not run: " + "; ".join(health["errors"]), log)
-                )
-
         with open(source_json, encoding="utf-8") as f:
             raw_data = json.load(f)
 
         records = self._record_inputs(raw_data, source_json)
+
+        # BGC-MAC (upstream EvoCatalysis code, T43): one driver run in funsuite-bgc-mac-map for
+        # every region of the sample (T85); every miss is recorded, never skipped silently.
+        mac_warnings: list[dict[str, Any]] = []
+        mac_results = (
+            {} if skip_bgc_mac else self._run_bgc_mac_batch(records, sample_dir, mac_warnings, log)
+        )
 
         # NPClassifier (T38): one request per unique Step 2 SMILES, cached on disk. A failed
         # or skipped call leaves the npclassifier_* fields None; the reason is recorded, never hidden.
@@ -476,9 +495,9 @@ class Step3ChemicalClassifier:
             )
 
         classifications: list[ChemicalClassification] = []
-        for rec in records:
-            mac_pred, mac_probs, mac_method = self._run_bgc_mac(
-                mac_runner, sample_dir, rec["bgc_id"], mac_warnings, log
+        for index, rec in enumerate(records):
+            mac_pred, mac_probs, mac_method = mac_results.get(
+                index, (None, None, METHOD_NOT_COMPUTED)
             )
             smiles = rec.get("smiles")
             classifications.append(

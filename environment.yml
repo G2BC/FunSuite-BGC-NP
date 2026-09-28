@@ -2,8 +2,7 @@
 # the CLI, the web server and the Snakemake rule `bgc_consolidation`, which references it by
 # name (`conda: "funsuite-bgc-np"`). Step 4 runs in workflow/envs/admet_ai.yaml since T40.
 # Create it once with `mamba env create -f environment.yml`; the pip section installs the
-# package in editable mode with the `ml`, `bgcmac`, `structure` and `dev` extras
-# (pyproject.toml); `bgcmac` is what the upstream BGC-MAC/BGC-MAP code imports (T43).
+# package in editable mode with the `structure` and `dev` extras (pyproject.toml).
 #
 # No third-party tool is installed here: every one lives in its own `workflow/envs/` spec,
 # which `funsuite setup` creates. antiSMASH 8.0.4 -> antismash.yaml, DIAMOND (KnownClusterBlast)
@@ -13,7 +12,10 @@
 # stores here. raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1 (biopython>=1.85,
 # tensorflow) -> funbgcex.yaml, CoreFinder (transformers) -> corefinder.yaml, ADMET-AI 2.0.1
 # (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml (T40; Step 4 runs there), and
-# the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml.
+# the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml, and BGC-MAC /
+# BGC-MAP (torch, fair-esm and the `ml` / `bgcmac` extras) -> bgc_mac_map.yaml, reached through
+# FUNSUITE_BGC_MAC_MAP_ENV (T85): Steps 2 and 3 run its batch driver with that environment's
+# interpreter.
 # The antiSMASH databases live outside every environment (third_party/antismash/databases, or
 # FUNSUITE_ANTISMASH_DIR).
 #
@@ -21,7 +23,9 @@
 # GenBank output this environment reads (conda-forge builds biopython 1.81 for python 3.12, so
 # the solver picks 3.12); pyhmmer >=0.12 (HMMER 3.4), because `funsuite setup` presses the
 # Pfam-A.hmm that BiG-SCAPE 2.0.3 (pyhmmer >=0.12) reads. matplotlib-base: PIKAChU requires it
-# and the RAIChU/PIKAChU drawings use it (headless Agg backend).
+# and the RAIChU/PIKAChU drawings use it (headless Agg backend). rdkit (conda-forge) is a library
+# FunSuite's own code calls, not a wrapped tool: ClassyFire, which Step 3 runs in-process here,
+# keys every SMILES by its RDKit InChIKey (decision 11 of docs/remediation/README.md, T85).
 # Nothing is pip-installed at run time: `funsuite setup` only downloads assets.
 name: funsuite-bgc-np
 channels:
@@ -38,10 +42,10 @@ dependencies:
   - scikit-learn>=1.4
   - snakemake-minimal>=8.0
   - pyyaml>=6.0
-  - pytorch>=2.0
+  - rdkit>=2024.3
   - tqdm>=4.66
   - matplotlib-base>=3.7
   - natsort>=8.4
   - pydantic>=2.0
   - pip:
-      - "-e .[ml,bgcmac,structure,dev]"
+      - "-e .[structure,dev]"

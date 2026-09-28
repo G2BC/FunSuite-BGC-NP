@@ -104,8 +104,11 @@ def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
         step = SETUP_STEP_BY_TOOL[tool]
         assert step.env is not None or step.helpers, f"{tool} has no dedicated environment"
     # The dedicated envs of the wrapped tools are the ones their Snakemake rules use too; the
-    # wrappers reach them through a variable, so the tool is verified from the root env (T86).
-    for tool in ("antismash", "mibig_blast", "bigscape", "fbgm", "funbgcex", "corefinder", "admet_ai"):
+    # wrappers reach them through a variable, so the tool is verified from the root env (T86;
+    # BGC-MAC/BGC-MAP's batch driver since T85).
+    for tool in (
+        "antismash", "mibig_blast", "bigscape", "fbgm", "funbgcex", "corefinder", "admet_ai", "bgc_mac_map",
+    ):
         step = SETUP_STEP_BY_TOOL[tool]
         assert step.env is None and step.helpers == (tool,)
         assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
@@ -169,6 +172,7 @@ def test_tool_envs_match_their_specs() -> None:
         "funbgcex",
         "corefinder",
         "admet_ai",
+        "bgc_mac_map",
         "raichu",
     ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
@@ -190,6 +194,11 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["admet_ai"].variable == "FUNSUITE_ADMET_AI_ENV"
     assert TOOL_ENVS["admet_ai"].variable_value(Path("/p")) == "/p"
     assert all(TOOL_ENVS[k].carries_funsuite for k in ("funbgcex", "corefinder", "admet_ai"))
+    # BGC-MAC/BGC-MAP (T85): Steps 2 and 3 run its batch driver with this env's interpreter.
+    assert TOOL_ENVS["bgc_mac_map"].variable == "FUNSUITE_BGC_MAC_MAP_ENV"
+    assert TOOL_ENVS["bgc_mac_map"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["bgc_mac_map"].name == "funsuite-bgc-mac-map"
+    assert TOOL_ENVS["bgc_mac_map"].carries_funsuite
     # RAIChU runs inside its env; the web runner reaches it through a variable for Step 2 (T87).
     assert TOOL_ENVS["raichu"].variable == "FUNSUITE_RAICHU_ENV"
     assert TOOL_ENVS["raichu"].variable_value(Path("/p")) == "/p"
@@ -257,6 +266,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_FUNBGCEX_ENV": "/envs/funsuite-funbgcex",
         "FUNSUITE_COREFINDER_ENV": "/envs/funsuite-corefinder",
         "FUNSUITE_ADMET_AI_ENV": "/envs/funsuite-admet-ai",
+        "FUNSUITE_BGC_MAC_MAP_ENV": "/envs/funsuite-bgc-mac-map",
         "FUNSUITE_RAICHU_ENV": "/envs/funsuite-raichu",
     }
 

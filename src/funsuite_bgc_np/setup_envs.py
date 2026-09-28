@@ -10,8 +10,9 @@ here from the pinned specs in ``workflow/envs/``:
   and runs Step 2 there), and the environments a wrapper reaches through a
   ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
-  with Nextflow, FunBGCeX, CoreFinder and ADMET-AI, plus the helper environments without the
-  funsuite package (MEME 4.12.0, the MASPR server, the starfish toolkit). Each is created with
+  with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
+  environments without the funsuite package (MEME 4.12.0, the MASPR server, the starfish
+  toolkit). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -45,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from .admet_ai import ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, ADMET_AI_ENV_VAR
+from .bgc_mac_map import BGC_MAC_MAP_ENV_FILE, BGC_MAC_MAP_ENV_NAME, BGC_MAC_MAP_ENV_VAR
 from .bigscape import BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, BIGSCAPE_ENV_VAR
 from .cassis import (
     CASSIS_ENV_FILE,
@@ -186,6 +188,11 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         "corefinder", COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, variable=COREFINDER_ENV_VAR
     ),
     CondaEnvSpec("admet_ai", ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, variable=ADMET_AI_ENV_VAR),
+    # BGC-MAC / BGC-MAP (T85): Steps 2 and 3 run their batch driver with this interpreter, so
+    # torch stays out of the root environment and of funsuite-raichu.
+    CondaEnvSpec(
+        "bgc_mac_map", BGC_MAC_MAP_ENV_FILE, BGC_MAC_MAP_ENV_NAME, variable=BGC_MAC_MAP_ENV_VAR
+    ),
     # RAIChU runs inside its environment (imported in-process by Step 2); the variable lets the
     # web runner launch `funsuite structure` there from the root environment (T87).
     CondaEnvSpec("raichu", RAICHU_ENV_FILE, RAICHU_ENV_NAME, variable=RAICHU_ENV_VAR),
