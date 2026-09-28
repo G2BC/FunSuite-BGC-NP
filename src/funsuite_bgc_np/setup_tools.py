@@ -22,7 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from .cassis import (
+    CASSIS_ENV_FILE,
+    CASSIS_ENV_NAME,
+    CASSIS_ENV_VAR,
     MEME_SUPPORTED_VERSION,
+    SMIPS_ENV_FILE,
+    SMIPS_ENV_NAME,
+    SMIPS_ENV_VAR,
     SMIPS_PERL_MAX_VERSION,
     SMIPS_PERL_MODULES,
     bootstrap_cassis,
@@ -30,6 +36,8 @@ from .cassis import (
     check_cassis_perl_modules,
     check_interproscan,
     find_meme_binaries,
+    perl_env_hint,
+    perl_executable,
     smips_pl_compile_error,
     upstream_cassis_meme_script,
     upstream_cassis_script,
@@ -111,10 +119,14 @@ _BINARY_INSTALL_HINTS: dict[str, str] = {
     "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
     "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
-    "perl": "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh)",
+    "perl": (
+        "perl >= 5.30 with the cassis.pl modules (workflow/envs/cassis.yaml + cassis.post-deploy.sh, "
+        "conda env 'funsuite-cassis', reached through FUNSUITE_CASSIS_ENV)"
+    ),
     "nextflow": (
         "Nextflow >= 25.10.4 on Java 17, which runs the InterProScan 6 pipeline (nextflow 26.04.3 + "
-        "openjdk 17 in workflow/envs/smips.yaml, conda env 'funsuite-smips')"
+        "openjdk 17 in workflow/envs/smips.yaml, conda env 'funsuite-smips', reached through "
+        "FUNSUITE_SMIPS_ENV)"
     ),
 }
 
@@ -169,18 +181,21 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
     SetupStep("funbgcex", env="funbgcex", rule_envs=("funbgcex.yaml",)),
     SetupStep("corefinder", env="corefinder", rule_envs=("corefinder.yaml",)),
-    SetupStep("cassis", env="cassis", helpers=("meme",), rule_envs=("cassis.yaml",)),
-    # cassis.pl delimits every PF05141 anchor (T36), so the CASSIS clone and MEME are icsbgc
-    # inputs. PF05141.hmm is cut from antiSMASH's Pfam-A.hmm, else fetched from InterPro.
+    # cassis.pl and smips.pl only need their perl (and SMIPS Nextflow), which the wrappers reach
+    # through FUNSUITE_CASSIS_ENV / FUNSUITE_SMIPS_ENV: both run, and are verified, from any
+    # funsuite environment, as the web runner and the Snakemake gate run them.
+    SetupStep("cassis", helpers=("cassis", "meme"), rule_envs=("cassis.yaml",)),
+    # cassis.pl delimits every PF05141 anchor (T36), so the CASSIS clone, its perl and MEME are
+    # icsbgc inputs. PF05141.hmm is cut from antiSMASH's Pfam-A.hmm, else fetched from InterPro.
     SetupStep(
         "icsbgc",
         requires=("cassis",),
         after=("antismash",),
         env="icsbgc",
-        helpers=("meme",),
+        helpers=("cassis", "meme"),
         rule_envs=("icsbgc.yaml",),
     ),
-    SetupStep("smips", env="smips", rule_envs=("smips.yaml",)),
+    SetupStep("smips", helpers=("smips",), rule_envs=("smips.yaml",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env (BGC-MAP scores its SMILES), Step 3 in bgc_mac_map.yaml.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
@@ -346,6 +361,12 @@ def _composite_health(name: str, components: list[str]) -> dict[str, Any]:
     return status
 
 
+def _env_location(variable: str) -> str:
+    """Where a program of the environment ``variable`` names was looked up, for messages."""
+    value = os.environ.get(variable)
+    return f"${variable} ({value})" if value else "PATH"
+
+
 def _check_cassis_stack(status: dict[str, Any]) -> None:
     """Record what the upstream ``cassis.pl`` needs (``cassis`` and, since T36, ``icsbgc``).
 
@@ -364,14 +385,17 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
             "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
         )
 
-    perl = shutil.which("perl")
+    # The perl of FUNSUITE_CASSIS_ENV when set (strict), else the one on PATH (inside
+    # funsuite-cassis / funsuite-icsbgc or their Snakemake rule environments).
+    perl = perl_executable(CASSIS_ENV_VAR)
     status["binaries"]["perl"] = perl is not None
     if perl is None:
+        where = _env_location(CASSIS_ENV_VAR)
         status["ready"] = False
         status["errors"].append(
-            "Required binary 'perl' not found on PATH: it comes from workflow/envs/cassis.yaml "
-            "(conda env 'funsuite-cassis') or workflow/envs/icsbgc.yaml (conda env "
-            "'funsuite-icsbgc'), which 'funsuite setup' creates; run the tool inside them."
+            f"Required binary 'perl' not found on {where}: it comes from {CASSIS_ENV_FILE} "
+            f"(conda env '{CASSIS_ENV_NAME}'), which 'funsuite setup' creates and stores as "
+            f"{CASSIS_ENV_VAR} in every funsuite environment."
         )
     else:
         missing_modules = check_cassis_perl_modules(perl)
@@ -384,6 +408,7 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
                 "workflow/envs/cassis.yaml or workflow/envs/icsbgc.yaml is created (plus "
                 "cassis.post-deploy.sh / icsbgc.post-deploy.sh for the CPAN-only ones), which "
                 "'funsuite setup' does; nothing is installed at run time."
+                + perl_env_hint(CASSIS_ENV_VAR, CASSIS_ENV_NAME)
             )
 
     # MEME/FIMO motif discovery is the CASSIS algorithm: required, not optional.
@@ -580,14 +605,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 "or 'funsuite bootstrap-cassis'."
             )
 
-        perl = shutil.which("perl")
+        # The perl of FUNSUITE_SMIPS_ENV when set (strict), else the one on PATH.
+        perl = perl_executable(SMIPS_ENV_VAR)
         status["binaries"]["perl"] = perl is not None
         if perl is None:
             status["ready"] = False
             status["errors"].append(
-                "Required binary 'perl' not found on PATH: it comes from workflow/envs/smips.yaml "
-                f"(conda env 'funsuite-smips', perl < {SMIPS_PERL_MAX_VERSION}), which "
-                "'funsuite setup' creates; run the tool inside it."
+                f"Required binary 'perl' not found on {_env_location(SMIPS_ENV_VAR)}: it comes "
+                f"from {SMIPS_ENV_FILE} (conda env '{SMIPS_ENV_NAME}', perl < "
+                f"{SMIPS_PERL_MAX_VERSION}), which 'funsuite setup' creates and stores as "
+                f"{SMIPS_ENV_VAR} in every funsuite environment."
             )
         else:
             missing_modules = check_cassis_perl_modules(perl, SMIPS_PERL_MODULES)
@@ -599,6 +626,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     f"{', '.join(missing_modules)}. They are installed when "
                     "workflow/envs/smips.yaml is created (plus smips.post-deploy.sh for "
                     "Text::Autoformat); nothing is installed at run time."
+                    + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
                 )
             elif smips_script is not None:
                 compile_error = smips_pl_compile_error(perl, smips_script)
@@ -608,8 +636,9 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     status["errors"].append(
                         f"smips.pl does not compile with {perl}: {compile_error}. smips.pl "
                         f"uses 'keys $hashref', which perl {SMIPS_PERL_MAX_VERSION}+ rejects; "
-                        f"use the perl < {SMIPS_PERL_MAX_VERSION} of workflow/envs/smips.yaml "
-                        "(conda env 'funsuite-smips')."
+                        f"use the perl < {SMIPS_PERL_MAX_VERSION} of {SMIPS_ENV_FILE} "
+                        f"(conda env '{SMIPS_ENV_NAME}', {SMIPS_ENV_VAR})."
+                        + perl_env_hint(SMIPS_ENV_VAR, SMIPS_ENV_NAME)
                     )
 
         interproscan = check_interproscan()

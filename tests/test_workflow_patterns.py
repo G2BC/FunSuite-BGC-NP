@@ -943,6 +943,19 @@ class TestCassisWrapperWiring(unittest.TestCase):
         _out, cmd = self._run_adapter({}, threads=2)
         self.assertEqual(cmd, ["funsuite", "cassis", "data/genomes/s1", "--output-dir", "results/s1", "--cpus", "2"])
 
+    def test_cassis_adapter_takes_the_smips_anchors_of_the_sample(self):
+        """`cassis.anchors_from_smips` -> --anchors-from-smips, and the rule waits for smips_mining."""
+        _out, cmd = self._run_adapter({"anchors_from_smips": True}, threads=2)
+        self.assertIn("--anchors-from-smips", cmd)
+        _out, cmd = self._run_adapter({"anchors_from_smips": False}, threads=2)
+        self.assertNotIn("--anchors-from-smips", cmd)
+        mining = (RULES_DIR / "step_01_bgc_mining.smk").read_text(encoding="utf-8")
+        cassis_rule = mining[mining.index("rule cassis_mining:") : mining.index("rule smips_mining:")]
+        self.assertIn("smips=get_cassis_smips_input", cassis_rule)
+        common = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        self.assertIn('return [f"results/{wildcards.sample}/smips"]', common)
+        self.assertIn("_check_cassis_anchor_source()", common)
+
     @unittest.skipIf(yaml is None, "PyYAML not installed")
     def test_meme_helper_env_pins_meme_4_12_without_the_package(self):
         """cassis.pl reads FIMO's fimo.txt, which only MEME < 5 writes; no pip/funsuite there."""

@@ -6,11 +6,11 @@ here from the pinned specs in ``workflow/envs/``:
 
 - the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): every third-party
   tool is installed in one of them, never in the root environment. The tools whose wrapper runs
-  inside them (RAIChU, FunBGCeX, CoreFinder, ADMET-AI, and the perl of ``cassis.pl`` and
-  ``smips.pl`` with Nextflow), and the environments a wrapper reaches through a
-  ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
-  (KnownClusterBlast), BiG-SCAPE and f-BGM, plus the helper environments without the funsuite
-  package (MEME 4.12.0, the MASPR server, the starfish toolkit). Each is created with
+  inside them (RAIChU, FunBGCeX, CoreFinder, ADMET-AI, icsbgc), and the environments a wrapper
+  reaches through a ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH,
+  DIAMOND (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of
+  ``smips.pl`` with Nextflow, plus the helper environments without the funsuite package (MEME
+  4.12.0, the MASPR server, the starfish toolkit). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -44,6 +44,14 @@ from pathlib import Path
 from typing import Any
 
 from .bigscape import BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, BIGSCAPE_ENV_VAR
+from .cassis import (
+    CASSIS_ENV_FILE,
+    CASSIS_ENV_NAME,
+    CASSIS_ENV_VAR,
+    SMIPS_ENV_FILE,
+    SMIPS_ENV_NAME,
+    SMIPS_ENV_VAR,
+)
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
@@ -156,10 +164,11 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
     ),
     CondaEnvSpec("bigscape", BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, variable=BIGSCAPE_ENV_VAR),
     CondaEnvSpec("fbgm", FBGM_ENV_FILE, FBGM_ENV_NAME, variable=FBGM_ENV_VAR),
-    CondaEnvSpec("cassis", "workflow/envs/cassis.yaml", "funsuite-cassis"),
+    # The perl of cassis.pl (>= 5.30) and that of smips.pl (< 5.24, conda-forge builds it for
+    # linux-64 and osx-64) with Nextflow: two environments the wrappers launch programs from.
+    CondaEnvSpec("cassis", CASSIS_ENV_FILE, CASSIS_ENV_NAME, variable=CASSIS_ENV_VAR),
+    CondaEnvSpec("smips", SMIPS_ENV_FILE, SMIPS_ENV_NAME, variable=SMIPS_ENV_VAR, rosetta=True),
     CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
-    # perl < 5.24 for smips.pl: conda-forge builds it for linux-64 and osx-64.
-    CondaEnvSpec("smips", "workflow/envs/smips.yaml", "funsuite-smips", rosetta=True),
     CondaEnvSpec("corefinder", "workflow/envs/corefinder.yaml", "funsuite-corefinder"),
     CondaEnvSpec("funbgcex", "workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
     CondaEnvSpec("raichu", "workflow/envs/raichu.yaml", "funsuite-raichu"),

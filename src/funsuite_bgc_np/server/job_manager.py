@@ -14,15 +14,16 @@ ALL_PIPELINE_TOOLS = [
     {"id": "antismash", "name": "antiSMASH 8.0", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "fbgm", "name": "f-BGM (Deep Learning)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "funbgcex", "name": "funbgcex (Domain-Less)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # cassis (upstream cassis.pl, T32; its clusters are read by consolidation since T33) needs
-    # anchor genes the launcher cannot supply; smips is disabled until smips.pl is wrapped (T35).
-    # Neither is selectable here.
-    {"id": "cassis", "name": "CASSIS & SMIPS (Boundary Delimiter — web launcher disabled: anchor genes required, run funsuite cassis from the CLI)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # smips (upstream smips.pl on InterProScan 6 output, T35/T80) and cassis (upstream cassis.pl
+    # once per anchor gene, T32/T33) run only with their inputs (T70): InterProScan installed on
+    # the server or an uploaded TSV; anchor gene IDs or the anchors SMIPS lists in the same run.
+    {"id": "smips", "name": "SMIPS (anchor genes from InterProScan domains)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "cassis", "name": "CASSIS (cluster borders around anchor genes)", "step": 1, "stageName": "Step 1: BGC Mining"},
     # starfish (T30, single-genome scope): the upstream Gene Finder chain finds and classifies
     # candidate captains; element boundaries need other genomes and are never computed. Optional
     # in the launcher (T78); the pre-flight fails without its toolkit env (FUNSUITE_STARFISH_ENV).
     {"id": "starfish", "name": "starfish (candidate captains, one genome)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan; boundaries not computed)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan + cassis.pl borders)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},

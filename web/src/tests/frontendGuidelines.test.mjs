@@ -533,3 +533,54 @@ describe('removed Pfam-window classifier', () => {
     assert.deepStrictEqual(hits, []);
   });
 });
+
+describe('SMIPS and CASSIS in the launcher (T70)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const toolBlock = (source, id) => {
+    const start = source.indexOf(`id: '${id}'`);
+    assert.ok(start >= 0, `launcher must list ${id}`);
+    return source.slice(start, source.indexOf('}', start));
+  };
+
+  it('offers SMIPS and CASSIS as two cards, gated by the server check, never hard-disabled', () => {
+    const home = read('pages/HomePage.tsx');
+    for (const id of ['smips', 'cassis']) {
+      const block = toolBlock(home, id);
+      assert.match(block, /gated:\s*true/, `${id} must be gated by the server pre-flight`);
+      assert.doesNotMatch(block, /disabled:\s*true/, `${id} must be selectable when the server is ready`);
+    }
+    assert.match(home, /fetchLauncherToolAvailability\(/, 'the cards must read /api/tools/availability');
+    // The About page keeps one reference entry for the paper both tools come from.
+    for (const rel of ['pages/HomePage.tsx', 'pages/ProgressPage.tsx']) {
+      assert.doesNotMatch(read(rel), /CASSIS & SMIPS/, `${rel} keeps the combined locked card`);
+    }
+    for (const rel of ['pages/HomePage.tsx', 'pages/ProgressPage.tsx', 'pages/AboutPipelinePage.tsx']) {
+      assert.doesNotMatch(read(rel), /run from the CLI only/, `${rel} keeps the old CLI-only text`);
+    }
+  });
+
+  it('never sends a tool location or a server path to the pipeline start', () => {
+    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|meme_dir)\b/;
+    for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
+      assert.doesNotMatch(read(rel), forbidden, `${rel} must name inputs by kind only`);
+    }
+    const api = read('services/api.ts');
+    assert.match(api, /smips_input\?: SmipsInput/);
+    assert.match(api, /cassis_anchor_source\?: CassisAnchorSource/);
+    assert.match(api, /\/api\/upload\/interproscan-tsv\?sample=/);
+  });
+
+  it('blocks the launch until SMIPS and CASSIS have their inputs', () => {
+    const home = read('pages/HomePage.tsx');
+    assert.match(home, /disabled=\{isLaunching \|\| anchorToolsBlocker !== null\}/);
+    assert.match(home, /if \(!stagedInfo \|\| anchorToolsBlocker\) return;/);
+    assert.match(home, /cassisAnchorSource === 'smips' && !isSelected\('smips'\)/);
+    assert.match(home, /smipsInput === 'uploaded_tsv' && !tsvUpload/);
+  });
+
+  it('tracks SMIPS and CASSIS as separate tools in the progress telemetry', () => {
+    const progress = read('pages/ProgressPage.tsx');
+    assert.match(toolBlock(progress, 'smips'), /smips\/<sample>_smips_anchors\.txt/);
+    assert.match(toolBlock(progress, 'cassis'), /cassis\/<sample>_cassis_runs\.json/);
+  });
+});

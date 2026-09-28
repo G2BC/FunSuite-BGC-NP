@@ -106,7 +106,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Promoter-motif islands (MEME/FIMO) & InterProScan anchors',
       role: 'Upstream tools delimit fungal BGC borders from shared promoter motifs around SMIPS anchor enzymes.',
       status: 'wrapped',
-      statusNote: 'CASSIS: the upstream cassis.pl is wrapped (T32) and runs once per anchor gene from the CLI; consolidation reads the cluster it reports into cassis_boundaries and a CASSIS evidence record (T33). SMIPS: not wrapped yet (T35).',
+      statusNote: 'CASSIS: the upstream cassis.pl (T32) runs once per anchor gene; consolidation reads the cluster it reports into cassis_boundaries and a CASSIS evidence record (T33). SMIPS: the upstream smips.pl (T35) on InterProScan 6 output (T80) lists anchor genes, which CASSIS can take in the same run. Both can be started from the launcher with their inputs (T70): InterProScan on the server or an uploaded TSV; anchors from SMIPS or given IDs.',
       citation: 'Wolf et al. (2016) Bioinformatics',
       doi: '10.1093/bioinformatics/btv713',
     },
@@ -321,7 +321,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">CASSIS/SMIPS</strong> run from the CLI only.
+                Combines profile HMMs (<strong className="text-cyan-700 dark:text-cyan-300">antiSMASH 8</strong>), fungal deep learning (<strong className="text-cyan-700 dark:text-cyan-300">f-BGM</strong>), curated-database mining (<strong className="text-cyan-700 dark:text-cyan-300">FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className="text-cyan-700 dark:text-cyan-300">icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className="text-cyan-700 dark:text-cyan-300">Starfish</strong> finds candidate Starship captains in the one genome analysed (no element boundaries: those need other genomes). <strong className="text-cyan-700 dark:text-cyan-300">SMIPS</strong> lists anchor genes from InterProScan domains and <strong className="text-cyan-700 dark:text-cyan-300">CASSIS</strong> delimits the cluster around each one.
               </p>
               <p>
                 Candidates are merged by the FunSuite Consensus Merger (an in-house interval sweep recorded as <code className="font-mono">funsuite-heuristic:consensus-sweep</code>, not an external tool), searched against MIBiG and clustered into GCFs with <strong className="text-cyan-700 dark:text-cyan-300">BiG-SCAPE 2</strong>; <strong className="text-cyan-700 dark:text-cyan-300">CoreFinder</strong> is optional.

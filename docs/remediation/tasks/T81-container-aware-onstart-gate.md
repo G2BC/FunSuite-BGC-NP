@@ -61,3 +61,6 @@ snakemake results/GCF_000002655.1/starfish --use-conda --use-apptainer --cores 8
 Done when: with `use_container: true`, the `onstart` gate verifies the containerized tools inside their images, so a host without the toolkits runs them, and a broken or missing image is still a loud pre-flight failure.
 
 Commit: `feat(workflow): verify containerized tools inside their images at onstart`
+
+Note (2026-09-25, T70): `funsuite setup` now also stores `FUNSUITE_CASSIS_ENV` (the perl of `cassis.pl`) next to `FUNSUITE_MEME_DIR`. Rules inherit both from the launching shell. So a containerized `cassis_mining` / `icsbgc_mining` job would use the host environments these name, where the container can see them, instead of the image's own perl and MEME. The container-aware gate should drop both variables from containerized jobs.
+
