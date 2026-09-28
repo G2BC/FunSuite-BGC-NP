@@ -83,9 +83,13 @@ from .mining import (
 )
 from .reporting import PipelineReporter
 from .setup_envs import (
+    RAICHU_ENV_FILE,
+    RAICHU_ENV_NAME,
+    RAICHU_ENV_VAR,
     TOOL_ENVS,
     CondaEnvSpec,
     check_tool_health_in_env,
+    check_tools_health_with,
     conda_env_prefixes,
     ensure_tool_env,
     find_env_prefix,
@@ -101,6 +105,7 @@ from .starfish import (
     get_starfish_db_dir,
     starfish_binaries_problem,
 )
+from .tool_envs import env_bin_dir, env_python, is_current_interpreter
 
 # ---------------------------------------------------------------------------
 # Readiness gates (AGENTS.md Mandatory Rule: a missing binary, package or model
@@ -204,6 +209,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("smips", helpers=("smips",), rule_envs=("smips.yaml",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env (BGC-MAP scores its SMILES), Step 3 in bgc_mac_map.yaml.
+    # The web runner runs Step 2 in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and
+    # checks all three Step 2 tools with that environment's interpreter.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
     SetupStep("raichu", env="raichu", rule_envs=("raichu.yaml",)),
     SetupStep("bgc_mac_map", rule_envs=("raichu.yaml", "bgc_mac_map.yaml")),
@@ -908,6 +915,64 @@ def ensure_tool_ready(
         )
 
 
+def step2_python() -> Path:
+    """Interpreter that runs Step 2 (``funsuite structure``) for the web runner (T87).
+
+    Step 2 imports RAIChU (and BGC-MAP) in-process, and RAIChU exists only in conda env
+    ``funsuite-raichu``: the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
+    is set (strict: a missing interpreter there fails the pre-flight), else this one, as inside
+    that environment. The path may not exist; :func:`ensure_tools_ready_with` reports it.
+    """
+    return env_python(RAICHU_ENV_VAR) or Path(sys.executable)
+
+
+def raichu_env_hint() -> str:
+    """Where the Step 2 pre-flight looked and where RAIChU lives: the line it adds to a failure."""
+    bin_dir = env_bin_dir(RAICHU_ENV_VAR)
+    where = (
+        f"{RAICHU_ENV_VAR} names {bin_dir}"
+        if bin_dir is not None
+        else f"{RAICHU_ENV_VAR} is not set, so this environment ({sys.prefix}) was checked"
+    )
+    return (
+        f"{where}. Step 2 runs where RAIChU is installed, only in conda env '{RAICHU_ENV_NAME}' "
+        f"({RAICHU_ENV_FILE} + raichu.post-deploy.sh), which 'funsuite setup --tools raichu' "
+        f"creates and stores in {RAICHU_ENV_VAR} (activate the environment again afterwards)."
+    )
+
+
+def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None = None) -> None:
+    """Pre-flight of a step that runs with the interpreter ``python``: ``ensure_tool_ready`` for
+    each of ``tools``, evaluated where the step will run (T87: Step 2 in ``funsuite-raichu``).
+
+    In this interpreter the checks run here; with another one they run in a subprocess of it
+    (``setup_envs.check_tools_health_with``). Nothing is downloaded: a tool that is not ready
+    raises ``RuntimeError`` naming the interpreter, every error, ``hint`` and the ``funsuite
+    setup`` instruction.
+    """
+    if is_current_interpreter(python):
+        healths = {tool: check_tool_health(tool) for tool in tools}
+    else:
+        healths = check_tools_health_with(python, tools)
+    failed = [tool for tool in tools if not healths[tool].get("ready")]
+    if not failed:
+        return
+    blocks = []
+    for tool in failed:
+        errors = healths[tool].get("errors") or ["not ready (no detail reported)"]
+        blocks.append(
+            f"Tool '{tool}' failed pre-flight verification with {python}:\n  - "
+            + "\n  - ".join(errors)
+        )
+    raise RuntimeError(
+        "\n".join(blocks)
+        + (f"\n{hint}" if hint else "")
+        + "\n\nRule: All downloads and configurations must occur during installation and NOT "
+        "during initialization.\nPlease run 'funsuite setup' during installation before starting "
+        "the pipeline."
+    )
+
+
 def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> bool:
     """Bootstrap assets and databases for a tool during installation."""
     name = tool_name.lower().strip()
@@ -1445,8 +1510,8 @@ def setup_all_tools(
        (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MIBIG_BLAST_ENV``, ``FUNSUITE_BIGSCAPE_ENV``,
        ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_CASSIS_ENV``, ``FUNSUITE_SMIPS_ENV``,
        ``FUNSUITE_FUNBGCEX_ENV``, ``FUNSUITE_COREFINDER_ENV``, ``FUNSUITE_ADMET_AI_ENV``,
-       ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``) are stored in
-       the environments so every activation sets them;
+       ``FUNSUITE_RAICHU_ENV``, ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``,
+       ``FUNSUITE_STARFISH_ENV``) are stored in the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
        (:func:`setup_plan`);
     3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing

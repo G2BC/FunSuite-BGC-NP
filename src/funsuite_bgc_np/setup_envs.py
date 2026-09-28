@@ -6,7 +6,8 @@ here from the pinned specs in ``workflow/envs/``:
 
 - the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): every third-party
   tool is installed in one of them, never in the root environment. The tools whose wrapper runs
-  inside them (RAIChU, icsbgc), and the environments a wrapper reaches through a
+  inside them (RAIChU, icsbgc; the web runner reaches RAIChU's through ``FUNSUITE_RAICHU_ENV``
+  and runs Step 2 there), and the environments a wrapper reaches through a
   ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder and ADMET-AI, plus the helper environments without the
@@ -66,11 +67,18 @@ from .starfish import (
     STARFISH_TOOLKIT_ENV_NAME,
     STARFISH_TOOLKIT_MACOS_ENV_FILE,
 )
+from .tool_envs import tool_subprocess_env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: The variable the CASSIS wrappers read for the MEME Suite ``bin/`` (``cassis.meme_bin_dir``).
 MEME_DIR_VAR = "FUNSUITE_MEME_DIR"
+
+#: RAIChU's environment, where Step 2 runs (T87): the web runner, which runs in the root
+#: environment, launches ``funsuite structure`` with its interpreter (``setup_tools.step2_python``).
+RAICHU_ENV_FILE = "workflow/envs/raichu.yaml"
+RAICHU_ENV_NAME = "funsuite-raichu"
+RAICHU_ENV_VAR = "FUNSUITE_RAICHU_ENV"
 
 #: conda platform of the ``rosetta`` environments on Apple silicon (x86-64, run by Rosetta 2).
 ROSETTA_PLATFORM = "osx-64"
@@ -178,18 +186,21 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         "corefinder", COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, variable=COREFINDER_ENV_VAR
     ),
     CondaEnvSpec("admet_ai", ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, variable=ADMET_AI_ENV_VAR),
+    # RAIChU runs inside its environment (imported in-process by Step 2); the variable lets the
+    # web runner launch `funsuite structure` there from the root environment (T87).
+    CondaEnvSpec("raichu", RAICHU_ENV_FILE, RAICHU_ENV_NAME, variable=RAICHU_ENV_VAR),
     CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
-    CondaEnvSpec("raichu", "workflow/envs/raichu.yaml", "funsuite-raichu"),
 )
 #: :data:`TOOL_ENV_SPECS` by key, each with the spec file this host creates it from.
 TOOL_ENVS: dict[str, CondaEnvSpec] = {spec.key: for_host(spec) for spec in TOOL_ENV_SPECS}
 
-#: Marker of the JSON line the in-environment health probe prints.
+#: Marker of the JSON lines the in-environment health probe prints, one per tool named.
 _HEALTH_MARKER = "FUNSUITE_HEALTH "
 _HEALTH_PROBE = (
     "import json, sys\n"
     "from funsuite_bgc_np.setup_tools import check_tool_health\n"
-    f"print({_HEALTH_MARKER!r} + json.dumps(check_tool_health(sys.argv[1])))\n"
+    "for tool in sys.argv[1:]:\n"
+    f"    print({_HEALTH_MARKER!r} + json.dumps(check_tool_health(tool)), flush=True)\n"
 )
 
 #: One throwaway rule whose only purpose is its ``conda:`` directive. Snakemake names a rule
@@ -613,6 +624,56 @@ def check_tool_health_in_env(tool: str, spec: CondaEnvSpec) -> dict[str, Any]:
         f"the check inside conda env '{spec.name}' failed (exit {proc.returncode}); recreate it "
         f"from {spec.file}:\n{_tail(proc.stderr or proc.stdout)}",
     )
+
+
+def check_tools_health_with(python: Path, tools: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """``check_tool_health`` of each of ``tools`` evaluated by the interpreter ``python``, in one
+    subprocess: with the funsuite package, the Python packages and the assets that interpreter
+    sees, as a step it runs would see them (T87: the web runner's Step 2 in ``funsuite-raichu``).
+
+    The probe runs with ``python``'s ``bin/`` first on ``PATH`` and without ``PYTHONPATH``
+    (:func:`tool_envs.tool_subprocess_env`), like the tool commands; the current variables (the
+    other ``FUNSUITE_<TOOL>_ENV``) are passed on. A missing interpreter, a probe that cannot run
+    or a tool it did not report is not ready, with the reason; nothing is skipped. Each result
+    records the interpreter as ``interpreter``.
+    """
+    if not python.is_file():
+        return {
+            tool: _not_ready(
+                tool,
+                f"interpreter {python} does not exist: the environment is missing or incomplete.",
+            )
+            for tool in tools
+        }
+    try:
+        proc = subprocess.run(
+            [str(python), "-c", _HEALTH_PROBE, *tools],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=600,
+            env=tool_subprocess_env(python.parent),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {tool: _not_ready(tool, f"cannot run the check with {python}: {exc}") for tool in tools}
+    reported = [
+        line[len(_HEALTH_MARKER) :]
+        for line in proc.stdout.splitlines()
+        if line.startswith(_HEALTH_MARKER)
+    ]
+    healths: dict[str, dict[str, Any]] = {}
+    for tool, raw in zip(tools, reported):
+        try:
+            health = json.loads(raw)
+        except ValueError:
+            break
+        health["interpreter"] = str(python)
+        healths[tool] = health
+    failure = (
+        f"the check with {python} failed (exit {proc.returncode}):\n"
+        f"{_tail(proc.stderr or proc.stdout)}"
+    )
+    return {tool: healths.get(tool) or _not_ready(tool, failure) for tool in tools}
 
 
 def _not_ready(tool: str, error: str) -> dict[str, Any]:

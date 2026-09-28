@@ -6,7 +6,10 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import threading
+from collections import deque
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,13 +22,23 @@ except Exception:
     pass
 
 from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
+from ..consolidation.models import Step2StructureReport
 from ..mining import discover_bgcs
 from ..reporting import PipelineReporter
-from ..setup_tools import check_tool_health, ensure_tool_ready, required_tools_for_step
+from ..setup_envs import RAICHU_ENV_VAR
+from ..setup_tools import (
+    check_tool_health,
+    ensure_tool_ready,
+    ensure_tools_ready_with,
+    raichu_env_hint,
+    required_tools_for_step,
+    step2_python,
+)
 from ..starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP
-from ..step2_structure_predictor import Step2StructurePredictor
+from ..step2_structure_predictor import STACHELHAUS_NN_TOOL
 from ..step3_chemical_classifier import Step3ChemicalClassifier
 from ..step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+from ..tool_envs import env_bin_dir, tool_subprocess_env
 from .job_manager import JobManager, global_job_manager
 
 logger = logging.getLogger(__name__)
@@ -35,6 +48,10 @@ logger = logging.getLogger(__name__)
 # `enrich_consolidated_json` looks up only these (T84), so a sample produced by any of the three
 # paths opens in the web with its Step 2-4 data.
 STEP2_PREDICTIONS_JSON = Path("structures") / "step2_predictions.json"
+STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
+STEP2_SVG_DIR = Path("structures") / "raichu"
+#: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
+STEP2_TOOL_CARDS = ("tractability", "maspr", "ripp", "raichu", "bgcmap")
 STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
 STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
 STEP4_BIOACTIVITY_JSON = Path("bioactivity") / "step4_bioactivity.json"
@@ -149,6 +166,41 @@ class JobPipelineReporter(PipelineReporter):
         self.job_manager.set_current_step(self.job_id, min(4, step + 1), step_progress)
         self.job_manager.append_log(self.job_id, f"✓ Successfully finished Step {step}/4")
 
+    def stream_command(
+        self,
+        command: Sequence[str],
+        *,
+        log_file: Path,
+        env: Mapping[str, str] | None = None,
+        prefix: str = "",
+    ) -> None:
+        """Run ``command`` as :meth:`PipelineReporter.run_command` does (merged output kept in
+        ``log_file``) and append each output line to the job log as it arrives, ``prefix`` first.
+
+        A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines.
+        """
+        self.record(log_file, "$ " + " ".join(command))
+        tail: deque[str] = deque(maxlen=12)
+        with log_file.open("a", encoding="utf-8") as handle:
+            process = subprocess.Popen(
+                list(command),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            assert process.stdout is not None
+            for line in process.stdout:
+                handle.write(line)
+                tail.append(line)
+                if line.strip():
+                    self.job_manager.append_log(self.job_id, f"{prefix}{line.rstrip()}")
+            exit_code = process.wait()
+        self.record(log_file, f"Exit code: {exit_code}")
+        if exit_code:
+            raise subprocess.CalledProcessError(exit_code, list(command), output="".join(tail))
+
 
 def enrich_consolidated_json(
     consolidated_json_path: Path,
@@ -205,7 +257,7 @@ def enrich_consolidated_json(
             step4_json_path = cand4
 
     if not svg_dir:
-        cand_svg = sample_dir / "structures" / "raichu"
+        cand_svg = sample_dir / STEP2_SVG_DIR
         if cand_svg.is_dir():
             svg_dir = cand_svg
 
@@ -374,22 +426,163 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
     )
 
 
+def step2_command(python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path) -> list[str]:
+    """The ``funsuite structure`` call of a web job (T87), run with ``python`` (``step2_python``).
+
+    The same run the runner made in-process before: the ensemble engine with RAIChU, BGC-MAP and
+    the RiPP hunter (no ``--skip-*``), the sample's antiSMASH directory, and the output-contract
+    paths the Snakemake rule declares. Its own run logs go under ``log_dir``.
+    """
+    return [
+        str(python),
+        "-m",
+        "funsuite_bgc_np.cli",
+        "structure",
+        str(consolidated_json),
+        "--output",
+        str(sample_out_dir / STEP2_PREDICTIONS_JSON),
+        "--output-tsv",
+        str(sample_out_dir / STEP2_STACHELHAUS_TSV),
+        "--engine",
+        "ensemble",
+        "--antismash-dir",
+        str(sample_out_dir / "antismash"),
+        "--svg-dir",
+        str(sample_out_dir / STEP2_SVG_DIR),
+        "--log-dir",
+        str(log_dir),
+    ]
+
+
+def _step2_env() -> dict[str, str]:
+    """Environment of the Step 2 subprocess: with ``FUNSUITE_RAICHU_ENV`` its ``bin/`` first on
+    ``PATH`` and no ``PYTHONPATH`` (``tool_subprocess_env``), else this one; unbuffered, so each
+    line reaches the job log when it is printed."""
+    bin_dir = env_bin_dir(RAICHU_ENV_VAR)
+    env = tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    return env
+
+
+def _report_step2_status(
+    job_manager: JobManager,
+    job_id: str,
+    report: Step2StructureReport,
+    report_json: Path,
+    specificity_tsv: Path,
+    svg_dir: Path,
+) -> None:
+    """The five Step 2 tool cards, from the report ``funsuite structure`` wrote (T87): every
+    figure is counted in ``report``, none is assumed."""
+    preds = report.predictions
+    job_manager.update_tool_status(
+        job_id,
+        "tractability",
+        "completed",
+        f"{report.tier_a_eligible_count} of {report.total_bgcs} BGC(s) routed to Tier A, "
+        f"{report.tier_a_bypassed_count} bypassed",
+        str(report_json),
+    )
+
+    a_domains = [d for p in preds for d in p.a_domains if d.domain_type == "A"]
+    matched = [d for d in a_domains if d.tool == STACHELHAUS_NN_TOOL]
+    called = sum(1 for d in matched if d.predicted_substrate)
+    if matched:
+        job_manager.update_tool_status(
+            job_id,
+            "maspr",
+            "completed",
+            f"{called} of the {len(matched)} A domain(s) antiSMASH left unassigned called from the "
+            f"reference table ({len(a_domains)} A domain(s) in Tier A BGCs)",
+            str(specificity_tsv) if specificity_tsv.is_file() else "",
+        )
+    else:
+        job_manager.update_tool_status(
+            job_id,
+            "maspr",
+            "bypassed",
+            f"No A domain left for the matcher ({len(a_domains)} A domain(s) in Tier A BGCs, "
+            "all called by antiSMASH)"
+            if a_domains
+            else "No A domain in a Tier A BGC",
+        )
+
+    hunted = sum(1 for p in preds if p.metadata.get("engine") == "ripp_hunter_raichu")
+    proposed = sum(1 for p in preds if p.raichu_details.get("source_mode") == "fungal_ripp_hunter")
+    if hunted:
+        job_manager.update_tool_status(
+            job_id,
+            "ripp",
+            "completed",
+            f"{proposed} of {hunted} RiPP BGC(s) searched gave a core peptide hypothesis",
+        )
+    else:
+        job_manager.update_tool_status(
+            job_id, "ripp", "bypassed", "No RiPP BGC with a region GenBank file reached the hunter"
+        )
+
+    drawn = sum(1 for p in preds if p.predicted_structure_smiles)
+    svgs = sum(1 for p in preds if p.raichu_product_svg)
+    job_manager.update_tool_status(
+        job_id,
+        "raichu",
+        "completed",
+        f"{drawn} SMILES and {svgs} product SVG(s) for {report.tier_a_eligible_count} Tier A BGC(s)",
+        str(svg_dir) if svgs and svg_dir.is_dir() else "",
+    )
+
+    meta = report.metadata
+    scored = int(meta.get("bgc_map_scored") or 0)
+    warnings = len(meta.get("bgc_map_warnings") or [])
+    if meta.get("bgc_map_skipped") or not drawn:
+        job_manager.update_tool_status(
+            job_id,
+            "bgcmap",
+            "bypassed",
+            "BGC-MAP skipped" if meta.get("bgc_map_skipped") else "No RAIChU SMILES to score",
+        )
+    elif scored == 0 and warnings:
+        job_manager.update_tool_status(
+            job_id,
+            "bgcmap",
+            "failed",
+            f"No structure scored: {warnings} warning(s) in metadata.bgc_map_warnings",
+        )
+    else:
+        job_manager.update_tool_status(
+            job_id,
+            "bgcmap",
+            "completed",
+            f"{scored} of {drawn} structure(s) scored"
+            + (f", {warnings} warning(s) in metadata.bgc_map_warnings" if warnings else ""),
+        )
+
+
 def _preflight(
     job_manager: JobManager,
     job_id: str,
     reporter: PipelineReporter,
     step: int,
     tools: list[str],
+    python: Path | None = None,
+    hint: str | None = None,
 ) -> None:
     """Verify every tool a step will call before it starts; a failure fails the job.
 
-    No downloads happen here: ``ensure_tool_ready`` raises ``RuntimeError`` with the
-    ``funsuite setup`` instruction, which the worker records via ``fail_job``.
+    ``python``: the interpreter the step runs with when it runs in another environment (Step 2
+    in ``funsuite-raichu``, T87); its tools are then checked with that interpreter, and a
+    failure ends with ``hint``. No downloads happen here: a tool that is not ready raises
+    ``RuntimeError`` with the ``funsuite setup`` instruction, which the worker records via
+    ``fail_job``.
     """
     job_manager.append_log(
         job_id,
-        f"Pre-flight verification (Step {step}/4): {', '.join(tools) if tools else 'no external tools'}",
+        f"Pre-flight verification (Step {step}/4): {', '.join(tools) if tools else 'no external tools'}"
+        + (f" (with {python})" if python is not None else ""),
     )
+    if python is not None:
+        ensure_tools_ready_with(python, tools, hint=hint)
+        return
     for tool in tools:
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
 
@@ -647,37 +840,54 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 2: CHEMICAL STRUCTURE PREDICTION & RIPP")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        _preflight(job_manager, job_id, reporter, 2, required_tools_for_step(2))
-
-        step2_out = sample_out_dir / STEP2_PREDICTIONS_JSON
-        step2_tsv = sample_out_dir / "structures" / "stachelhaus_nn_predictions.tsv"
-        step2_svg = sample_out_dir / "structures" / "raichu"
-        step2_svg.mkdir(parents=True, exist_ok=True)
-
-        job_manager.update_tool_status(job_id, "tractability", "running")
-        job_manager.update_tool_status(job_id, "maspr", "running")
-        job_manager.update_tool_status(job_id, "ripp", "running")
-        job_manager.update_tool_status(job_id, "raichu", "running")
-        job_manager.update_tool_status(job_id, "bgcmap", "running")
-
-        predictor2 = Step2StructurePredictor()
-        report2 = predictor2.process_sample(
-            input_path=consolidated_json,
-            output_path=step2_out,
-            output_tsv_path=step2_tsv,
-            antismash_dir=sample_out_dir / "antismash",
-            output_svg_dir=step2_svg,
-            skip_raichu=False,
-            skip_bgc_map=False,
-            skip_ripp=False,
+        # Step 2 imports RAIChU, which exists only in funsuite-raichu: it runs as `funsuite
+        # structure` with that environment's interpreter (FUNSUITE_RAICHU_ENV), and its three
+        # tools are verified with the same interpreter, not in the root environment (T87).
+        python2 = step2_python()
+        _preflight(
+            job_manager, job_id, reporter, 2, required_tools_for_step(2), python=python2, hint=raichu_env_hint()
         )
 
-        job_manager.update_tool_status(job_id, "tractability", "completed", f"{report2.tier_a_eligible_count} Tier A eligible")
-        job_manager.update_tool_status(job_id, "maspr", "completed", "A-domain Stachelhaus codes matched against the reference table")
-        job_manager.update_tool_status(job_id, "ripp", "completed", "RiPP precursor cleavage analyzed")
-        raichu_count = sum(1 for p in report2.predictions if p.predicted_structure_smiles)
-        job_manager.update_tool_status(job_id, "raichu", "completed", f"Synthesized {raichu_count} 2D SMILES & SVGs")
-        job_manager.update_tool_status(job_id, "bgcmap", "completed", "Cross-attention structure scores calculated")
+        step2_out = sample_out_dir / STEP2_PREDICTIONS_JSON
+        step2_tsv = sample_out_dir / STEP2_STACHELHAUS_TSV
+        step2_svg = sample_out_dir / STEP2_SVG_DIR
+        step2_svg.mkdir(parents=True, exist_ok=True)
+        stale_step2 = _file_signature(step2_out)
+
+        for t_id in STEP2_TOOL_CARDS:
+            job_manager.update_tool_status(job_id, t_id, "running")
+
+        step2_label = "Structure Prediction (funsuite structure)"
+        step2_log = reporter.start_tool(2, 1, 1, step2_label)
+        job_manager.append_log(job_id, f"Step 2 runs with {python2} (log: {step2_log})")
+        step2_error: str | None = None
+        try:
+            reporter.stream_command(
+                step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent),
+                log_file=step2_log,
+                env=_step2_env(),
+                prefix="[Step 2] ",
+            )
+        except subprocess.CalledProcessError as exc:
+            step2_error = (
+                f"Step 2 (funsuite structure with {python2}) exited with {exc.returncode} "
+                f"(log: {step2_log}):\n{(exc.output or '').strip()}"
+            )
+        else:
+            if _file_signature(step2_out) in (None, stale_step2):
+                step2_error = (
+                    f"Step 2 (funsuite structure with {python2}) did not write {step2_out} for this job."
+                )
+        if step2_error:
+            for t_id in STEP2_TOOL_CARDS:
+                job_manager.update_tool_status(job_id, t_id, "failed", "funsuite structure failed; see the Step 2 log")
+            raise RuntimeError(step2_error)
+        report2 = Step2StructureReport.model_validate_json(step2_out.read_text(encoding="utf-8"))
+
+        job_manager.append_log(
+            job_id, f"Completed Tool: {step2_label} (Step 2/4) -> {step2_out.name}, {step2_tsv.name}"
+        )
+        _report_step2_status(job_manager, job_id, report2, step2_out, step2_tsv, step2_svg)
 
         reporter.complete_step(2)
 
@@ -705,10 +915,12 @@ def run_pipeline_worker(
 
         # NPClassifier runs on the public GNPS2 endpoint and ClassyFire on the Fiehn mirror plus
         # the Wishart origin with the package defaults (NPClassifierConfig / ClassyFireConfig);
-        # the web runner exposes no endpoint/cache options yet.
+        # the web runner exposes no endpoint/cache options yet. Step 3 reads the Step 2 report,
+        # as `funsuite classify` and the Snakemake rule do: the consolidated JSON holds no
+        # predicted SMILES until the final enrichment below.
         classifier3 = Step3ChemicalClassifier()
         report3 = classifier3.process_sample(
-            input_path=consolidated_json,
+            input_path=step2_out,
             output_path=step3_out,
             output_tsv=step3_tsv,
         )
@@ -741,9 +953,11 @@ def run_pipeline_worker(
         job_manager.update_tool_status(job_id, "pikachu", "running")
         job_manager.update_tool_status(job_id, "admet_ai", "running")
 
+        # Step 4 reads the Step 3 report (what `funsuite bioactivity <sample>` picks), which
+        # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
         predictor4 = Step4BioactivityPropertiesPredictor()
         report4 = predictor4.process_sample(
-            input_path=consolidated_json,
+            input_path=step3_out,
             output_path=step4_out,
             output_tsv=step4_tsv,
         )
