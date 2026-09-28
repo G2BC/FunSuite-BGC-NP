@@ -32,6 +32,7 @@ def main_snakemake(smk: object) -> None:
 
     model = _param(params, "model", "ensemble")
     admet_ai_cfg = _param(params, "admet_ai", {}) or {}
+    deeppk_cfg = _param(params, "deeppk", {}) or {}
 
     strategy = StrategyFactory.get_bioactivity_strategy(model)
     logger.info(f"Executing Step 4 Bioactivity Prediction with strategy: {strategy.name}")
@@ -40,7 +41,7 @@ def main_snakemake(smk: object) -> None:
         classification_json=classification_json,
         output_json=output_json,
         output_tsv=output_tsv,
-        config={"admet_ai": dict(admet_ai_cfg)},
+        config={"admet_ai": dict(admet_ai_cfg), "deeppk": dict(deeppk_cfg)},
         log_file=log_file,
     )
 
@@ -58,6 +59,11 @@ def main_cli() -> None:
         action="store_true",
         help="Do not run ADMET-AI (logP/TPSA/HBD/HBA/QED/Lipinski stay null; PIKAChU molecular weight only).",
     )
+    parser.add_argument(
+        "--skip-deeppk",
+        action="store_true",
+        help="Send nothing to the Deep-PK web service (every deeppk block stays null).",
+    )
     args = parser.parse_args()
 
     strategy = StrategyFactory.get_bioactivity_strategy(args.model)
@@ -66,7 +72,7 @@ def main_cli() -> None:
         classification_json=args.classification,
         output_json=args.output,
         output_tsv=args.output_tsv,
-        config={"admet_ai": {"enabled": not args.skip_admet_ai}},
+        config={"admet_ai": {"enabled": not args.skip_admet_ai}, "deeppk": {"enabled": not args.skip_deeppk}},
         log_file=args.log,
     )
 

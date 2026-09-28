@@ -218,9 +218,13 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
     written: dict[int, tuple[Path, Path, Path]] = {}
+    constructed: dict[int, dict] = {}
 
     def stub(step, key, record, report):
         class Stub:
+            def __init__(self, **kwargs):
+                constructed[step] = kwargs
+
             def process_sample(self, input_path, output_path, **kwargs):
                 written[step] = (Path(input_path), Path(output_path), Path(kwargs["output_tsv"]))
                 Path(output_path).parent.mkdir(parents=True, exist_ok=True)
@@ -249,6 +253,8 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
         sample_dir / "bioactivity" / "step4_bioactivity.json",
         sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
     )
+    # The web runner does not call the Deep-PK web service yet (T95): nothing leaves the machine.
+    assert constructed[4] == {"skip_deeppk": True}
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"

@@ -25,5 +25,8 @@ rule step4_bioactivity_and_properties:
         # ADMET-AI settings (T40): forwarded to `funsuite bioactivity`; `enabled: false`
         # passes --skip-admet-ai (only the PIKAChU molecular weight is computed).
         admet_ai=lambda wildcards: config.get("step4", {}).get("admet_ai", {}),
+        # Deep-PK REST settings (T91): forwarded as `funsuite bioactivity --deeppk-*`;
+        # `enabled: false` passes --skip-deeppk (no SMILES is sent to the service).
+        deeppk=lambda wildcards: config.get("deeppk", {}),
     script:
         "../scripts/run_bioactivity_prediction.py"

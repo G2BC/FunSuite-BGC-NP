@@ -11,19 +11,23 @@ from .base import BioactivityPredictionStrategy
 
 try:
     from ..adapters.admet_ai import admet_ai_cli_options
+    from ..adapters.deeppk import deeppk_bioactivity_options
 except (ImportError, ValueError):
     from adapters.admet_ai import admet_ai_cli_options
+    from adapters.deeppk import deeppk_bioactivity_options
 
 logger = logging.getLogger(__name__)
 
 
 class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
-    """Step 4 via ``funsuite bioactivity``: ADMET-AI physicochemical/ADMET profile and PIKAChU
-    molecular weight per predicted SMILES.
+    """Step 4 via ``funsuite bioactivity``: ADMET-AI physicochemical/ADMET profile, Deep-PK
+    endpoints and PIKAChU molecular weight per predicted SMILES.
 
     ``config["admet_ai"]`` (the ``step4.admet_ai:`` section of ``config/config.yaml``) is
     forwarded: ``enabled: false`` passes ``--skip-admet-ai`` so ``admet_predict`` is not called
-    and only the PIKAChU molecular weight is computed.
+    and only the PIKAChU molecular weight is computed. ``config["deeppk"]`` (the ``deeppk:``
+    section) becomes ``--deeppk-*`` flags; ``enabled: false`` passes ``--skip-deeppk`` so no
+    SMILES is sent to the Deep-PK web service.
     """
 
     name: str = "ensemble"
@@ -49,6 +53,7 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
             str(output_tsv),
         ]
         cmd.extend(admet_ai_cli_options(cfg.get("admet_ai") or {}))
+        cmd.extend(deeppk_bioactivity_options(cfg.get("deeppk") or {}))
 
         logger.info(f"[EnsembleBioactivityStrategy] Executing: {' '.join(cmd)}")
         if log_file:

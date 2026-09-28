@@ -10,6 +10,7 @@ from .bigscape import BigScapeAdapter
 from .cassis import CassisAdapter
 from .classyfire import ClassyFireAdapter
 from .corefinder import CoreFinderAdapter
+from .deeppk import DeepPKAdapter
 from .fbgm import FbgmAdapter
 from .funbgcex import FunBgcExAdapter
 from .icsbgc import IcsBgcAdapter
@@ -29,6 +30,7 @@ __all__ = [
     "SmipsAdapter",
     "ClassyFireAdapter",
     "CoreFinderAdapter",
+    "DeepPKAdapter",
     "FbgmAdapter",
     "FunBgcExAdapter",
     "IcsBgcAdapter",

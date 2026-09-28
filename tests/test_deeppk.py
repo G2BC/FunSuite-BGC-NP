@@ -1,0 +1,564 @@
+"""Deep-PK REST adapter (T91): the client, Step 4 integration and the CLI.
+
+Every answer replayed here is a real one recorded from the public service on 2026-09-28
+(``tests/fixtures/deeppk/``, provenance in its README); no test touches the network except the
+``integration`` one at the end.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from funsuite_bgc_np import deeppk
+from funsuite_bgc_np.cli import main
+from funsuite_bgc_np.consolidation.models import Step4BioactivityReport
+from funsuite_bgc_np.deeppk import (
+    DeepPKClient,
+    DeepPKConfig,
+    DeepPKError,
+    DeepPKJobError,
+    DeepPKResponseError,
+    DeepPKUnavailableError,
+    check_deeppk_health,
+    parse_molecule_record,
+    parse_poll_response,
+    parse_submit_response,
+    run_deeppk,
+)
+from funsuite_bgc_np.step4_bioactivity_properties import (
+    Step4BioactivityPropertiesPredictor,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "deeppk"
+ASPIRIN = "CC(=O)Oc1ccccc1C(=O)O"
+ASPIRIN_OTHER_SPELLING = "OC(=O)c1ccccc1OC(C)=O"
+CAFFEINE = "Cn1cnc2c1c(=O)n(C)c(=O)n2C"
+ASPIRIN_JOB = "admet_1790618056.4380455"
+EXPECTED_CATEGORIES = {
+    "Absorption": 8,
+    "Distribution": 5,
+    "Metabolism": 13,
+    "Excretion": 3,
+    "Toxicity": 35,
+    "General Properties": 9,
+}
+
+
+def fx(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+def records(name: str) -> dict:
+    return json.loads(json.loads(fx(name)))
+
+
+class FakeService:
+    """Replays scripted ``(status, body)`` answers (or raises) and records every request."""
+
+    def __init__(self, script: list) -> None:
+        self.script = list(script)
+        self.requests: list[tuple[str, str, bytes, dict[str, str]]] = []
+
+    def __call__(self, method: str, url: str, body: bytes, headers: dict[str, str], timeout_s: float):
+        self.requests.append((method, url, body, headers))
+        if not self.script:
+            raise AssertionError(f"unexpected {method} request")
+        item = self.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        status, answer = item
+        return status, {"content-type": "application/json"}, answer
+
+
+class FakeTime:
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+    def clock(self) -> float:
+        return self.now
+
+
+def make_client(tmp_path: Path, script: list, **cfg) -> tuple[DeepPKClient, FakeService, FakeTime]:
+    service, fake_time = FakeService(script), FakeTime()
+    config = DeepPKConfig(cache_dir=tmp_path / "cache", **cfg)
+    client = DeepPKClient(config, transport=service, sleep=fake_time.sleep, clock=fake_time.clock, canonical_fn=lambda s: s)
+    return client, service, fake_time
+
+
+ASPIRIN_JOB_SCRIPT = [
+    (200, fx("submit_aspirin_job_id.json")),
+    (200, fx("poll_running.json")),
+    (200, fx("poll_done_aspirin.json")),
+]
+
+
+# ------------------------------------------------------------------------------ parsing
+
+
+class TestRecordedAnswers:
+    def test_finished_job_is_a_json_string_with_73_endpoints(self) -> None:
+        answer = parse_poll_response(200, fx("poll_done_aspirin.json"), ASPIRIN_JOB)
+        assert list(answer) == ["0"]
+        smiles, endpoints = parse_molecule_record(answer["0"])
+        assert smiles == ASPIRIN
+        assert len(endpoints) == 73
+        assert collections.Counter(e.category for e in endpoints) == EXPECTED_CATEGORIES
+        assert collections.Counter(e.task for e in endpoints) == {"classification": 49, "regression": 24}
+        by_name = {(e.category, e.name): e for e in endpoints}
+        herg = by_name[("Toxicity", "hERG Blockers")]
+        assert (herg.task, herg.prediction, herg.probability) == ("classification", "Safe", 0.003)
+        assert herg.interpretation == "Safe  (High Confidence)"
+        logp = by_name[("General Properties", "Log(P)")]
+        assert (logp.task, logp.prediction, logp.probability) == ("regression", 1.3, None)
+        assert logp.interpretation == "Proper Value: 0 to 3 log mol/L"
+        caco2 = by_name[("Absorption", "Caco-2 (logPaap)")]
+        assert (caco2.prediction, caco2.interpretation) == (-4.92, "None")  # verbatim, never cleaned
+
+    def test_batch_records_follow_submission_order_and_echo_the_smiles(self) -> None:
+        answer = parse_poll_response(200, fx("poll_done_caffeine_aspirin.json"), "admet_1790618415.4170666")
+        assert [answer[k]["SMILES"] for k in ("0", "1")] == [CAFFEINE, ASPIRIN_OTHER_SPELLING]
+        # Two spellings of aspirin: identical values for every endpoint (why the cache key is canonical).
+        _s, single = parse_molecule_record(records("poll_done_aspirin.json")["0"])
+        _s, batched = parse_molecule_record(answer["1"])
+        assert single == batched
+
+    def test_submission_answers(self) -> None:
+        assert parse_submit_response(200, fx("submit_aspirin_job_id.json")) == ASPIRIN_JOB
+        with pytest.raises(DeepPKJobError, match="No valid molecules were provided"):
+            parse_submit_response(200, fx("submit_invalid_smiles_refused.json"))
+        with pytest.raises(DeepPKResponseError, match="pred_type") as excinfo:
+            parse_submit_response(400, fx("submit_pred_type_ADMET_http400.json"))
+        assert excinfo.value.status == 400 and not excinfo.value.retryable
+
+    def test_poll_answers(self) -> None:
+        assert parse_poll_response(200, fx("poll_running.json"), ASPIRIN_JOB) is None
+        with pytest.raises(DeepPKJobError, match="ERROR while running!") as excinfo:
+            parse_poll_response(200, fx("poll_batch_with_invalid_smiles_error.json"), "admet_1790618172.9686368")
+        assert excinfo.value.job_id == "admet_1790618172.9686368"
+        for name in ("poll_unknown_job_http500.json", "poll_query_string_http500.json"):
+            with pytest.raises(DeepPKResponseError) as excinfo:
+                parse_poll_response(500, fx(name), "admet_1000000000.0")
+            assert excinfo.value.retryable
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            b"<html><body>Service Unavailable</body></html>",
+            b'{"unexpected": 1}',
+            b'"not json inside"',
+            b'{"a": {"SMILES": "C"}}',
+        ],
+    )
+    def test_a_malformed_answer_is_refused(self, body: bytes) -> None:
+        with pytest.raises(DeepPKResponseError):
+            parse_poll_response(200, body, "job")
+
+    @pytest.mark.parametrize(
+        "mutate, message",
+        [
+            (lambda r: r.pop("SMILES"), "lacks its SMILES"),
+            (lambda r: r.__setitem__("[Toxicity/hERG Blockers] Unit", "none"), "unexpected key"),
+            (lambda r: r.__setitem__("[Toxicity/hERG Blockers] Predictions", None), "prediction is None"),
+            (lambda r: r.__setitem__("[Toxicity/hERG Blockers] Probability", "high"), "probability is 'high'"),
+            (lambda r: r.pop("[Toxicity/hERG Blockers] Predictions"), "has no prediction"),
+        ],
+    )
+    def test_a_record_off_the_verified_shape_is_refused(self, mutate, message: str) -> None:
+        record = records("poll_done_aspirin.json")["0"]
+        mutate(record)
+        with pytest.raises(DeepPKResponseError, match=message):
+            parse_molecule_record(record)
+
+    def test_the_documented_dash_probability_reads_as_none(self) -> None:
+        _s, (endpoint,) = parse_molecule_record(
+            {"SMILES": "C", "[General Properties/Boiling Point] Predictions": 474.788,
+             "[General Properties/Boiling Point] Probability": "-"}
+        )
+        assert (endpoint.task, endpoint.probability, endpoint.interpretation) == ("regression", None, None)
+
+
+class TestConfig:
+    def test_pred_type_is_lower_cased_and_checked(self) -> None:
+        assert DeepPKConfig(pred_type="ADMET").pred_type == "admet"
+        with pytest.raises(ValueError, match="pred_type"):
+            DeepPKConfig(pred_type="general_properties")
+
+    def test_from_mapping(self, tmp_path: Path) -> None:
+        cfg = DeepPKConfig.from_mapping(
+            {"enabled": True, "endpoint": "http://dp.local/api/predict", "pred_type": "toxicity",
+             "timeout_s": 5, "max_retries": 2, "poll_interval_s": 3, "job_timeout_s": 90,
+             "cache_dir": str(tmp_path / "c")}
+        )
+        assert (cfg.endpoint, cfg.pred_type, cfg.timeout_s, cfg.max_retries) == ("http://dp.local/api/predict", "toxicity", 5.0, 2)
+        assert (cfg.poll_interval_s, cfg.job_timeout_s, cfg.cache_dir) == (3.0, 90.0, tmp_path / "c")
+        assert DeepPKConfig.from_mapping(None) == DeepPKConfig()
+        for bad in ({"poll_interval_s": 0}, {"job_timeout_s": -1}, {"max_retries": 0}, {"timeout_s": 0}):
+            with pytest.raises(ValueError):
+                DeepPKConfig.from_mapping(bad)
+
+
+# ------------------------------------------------------------------------------ client
+
+
+class TestClient:
+    def test_one_molecule_submit_poll_parse_and_cache(self, tmp_path: Path) -> None:
+        client, service, fake_time = make_client(tmp_path, ASPIRIN_JOB_SCRIPT, poll_interval_s=20)
+        results, failures = client.predict_many([ASPIRIN, ASPIRIN, None, "  "])
+        assert failures == []
+        result = results[ASPIRIN]
+        assert (result.job_id, result.submitted_smiles, result.from_cache) == (ASPIRIN_JOB, ASPIRIN, False)
+        assert len(result.endpoints) == 73
+        assert result.method.startswith("upstream:deep-pk@20") and len(result.method) == len("upstream:deep-pk@YYYY-MM-DD")
+
+        post, poll1, poll2 = service.requests
+        assert post[0] == "POST" and post[1] == deeppk.DEFAULT_ENDPOINT
+        assert post[3]["Content-Type"].startswith("multipart/form-data; boundary=")
+        assert b'name="smiles"\r\n\r\nCC(=O)Oc1ccccc1C(=O)O\r\n' in post[2]
+        assert b'name="pred_type"\r\n\r\nadmet\r\n' in post[2]
+        # The poll is a GET with the job id as a form body (a query string answers HTTP 500).
+        for poll in (poll1, poll2):
+            assert poll[:3] == ("GET", deeppk.DEFAULT_ENDPOINT, b"job_id=admet_1790618056.4380455")
+            assert poll[3]["Content-Type"] == "application/x-www-form-urlencoded"
+        assert fake_time.sleeps == [20, 20]
+        assert (client.requests_sent, client.cache_hits) == (3, 0)
+        assert client.jobs == [{"job_id": ASPIRIN_JOB, "molecules": 1, "status": "done", "seconds": 40.0, "records": 1}]
+
+        # A second run sends nothing: the answer comes from the cache with its original date.
+        again, service2, _t = make_client(tmp_path, [])
+        cached, failures = again.predict_many([ASPIRIN])
+        assert failures == [] and service2.requests == []
+        assert cached[ASPIRIN].from_cache and cached[ASPIRIN].retrieved_at == result.retrieved_at
+        assert cached[ASPIRIN].endpoints == result.endpoints
+        assert again.cache_hits == 1
+
+    def test_several_molecules_go_out_as_one_smiles_file_job(self, tmp_path: Path) -> None:
+        script = [(200, b'{"job_id": "admet_1790618415.4170666"}'), (200, fx("poll_done_caffeine_aspirin.json"))]
+        client, service, _t = make_client(tmp_path, script)
+        results, failures = client.predict_many([CAFFEINE, ASPIRIN_OTHER_SPELLING])
+        assert failures == [] and list(results) == [CAFFEINE, ASPIRIN_OTHER_SPELLING]
+        body = service.requests[0][2]
+        assert b'name="smiles_file"; filename="funsuite_deeppk.smi"' in body
+        assert f"SMILES\n{CAFFEINE}\n{ASPIRIN_OTHER_SPELLING}\n".encode() in body
+        assert b'name="smiles"\r\n' not in body
+        assert {r.job_id for r in results.values()} == {"admet_1790618415.4170666"}
+
+    def test_a_failed_batch_is_resubmitted_one_molecule_at_a_time(self, tmp_path: Path) -> None:
+        script = [
+            (200, b'{"job_id": "admet_1790618172.9686368"}'),
+            (200, fx("poll_batch_with_invalid_smiles_error.json")),
+            *ASPIRIN_JOB_SCRIPT,
+            (200, fx("submit_invalid_smiles_refused.json")),
+        ]
+        client, service, fake_time = make_client(tmp_path, script)
+        results, failures = client.predict_many([ASPIRIN, "not-a-smiles"])
+        assert list(results) == [ASPIRIN]
+        assert failures == [
+            {
+                "stage": "deeppk",
+                "smiles": "not-a-smiles",
+                "message": "Deep-PK refused the input: No valid molecules were provided. Or your input is not in the requested format",
+                "job_id": None,
+            }
+        ]
+        assert [j["status"] for j in client.jobs] == ["failed", "done", "failed"]
+        assert "ERROR while running!" in client.jobs[0]["message"]
+        assert len(service.requests) == 6 and fake_time.sleeps == [30.0, 30.0, 30.0]
+
+    def test_refused_molecules_are_each_named_and_submissions_spaced(self, tmp_path: Path) -> None:
+        refused = (200, fx("submit_invalid_smiles_refused.json"))
+        client, service, fake_time = make_client(tmp_path, [refused, refused, refused])
+        results, failures = client.predict_many(["not-a-smiles", "Xx"])
+        assert results == {} and [f["smiles"] for f in failures] == ["not-a-smiles", "Xx"]
+        assert len(service.requests) == 3
+        assert fake_time.sleeps == [deeppk.SUBMIT_SPACING_S, deeppk.SUBMIT_SPACING_S]
+
+    def test_a_single_molecule_failure_is_recorded_not_raised(self, tmp_path: Path) -> None:
+        client, _service, _t = make_client(tmp_path, [(200, fx("submit_invalid_smiles_refused.json"))])
+        results, failures = client.predict_many(["not-a-smiles"])
+        assert results == {} and failures[0]["smiles"] == "not-a-smiles"
+
+    def test_a_molecule_without_a_record_is_a_failure(self, tmp_path: Path) -> None:
+        script = [(200, b'{"job_id": "j"}'), (200, fx("poll_done_caffeine_aspirin.json"))]
+        client, _service, _t = make_client(tmp_path, script)
+        results, failures = client.predict_many([CAFFEINE, ASPIRIN_OTHER_SPELLING, "CCO"])
+        assert list(results) == [CAFFEINE, ASPIRIN_OTHER_SPELLING]
+        assert failures == [{"stage": "deeppk", "smiles": "CCO", "message": "Deep-PK job j returned no record for this molecule", "job_id": "j"}]
+
+    def test_a_record_for_another_smiles_stops_the_run(self, tmp_path: Path) -> None:
+        script = [(200, b'{"job_id": "j"}'), (200, fx("poll_done_caffeine_aspirin.json"))]
+        client, _service, _t = make_client(tmp_path, script)
+        with pytest.raises(DeepPKResponseError, match="not the submitted"):
+            client.predict_many([ASPIRIN_OTHER_SPELLING, CAFFEINE])
+        assert not list((tmp_path / "cache").rglob("*.json"))
+
+    def test_an_unreachable_service_fails_loudly_after_the_retries(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: <urlopen error [Errno 8] nodename nor servname provided>")
+        client, service, fake_time = make_client(tmp_path, [down, down, down])
+        with pytest.raises(DeepPKUnavailableError, match="after 3 attempt") as excinfo:
+            client.predict_many([ASPIRIN])
+        assert "--skip-deeppk" in str(excinfo.value)
+        assert len(service.requests) == 3 and fake_time.sleeps == [5.0, 10.0]
+        assert client.jobs[0]["status"] == "failed"
+
+    def test_a_persistent_server_error_while_polling_fails_loudly(self, tmp_path: Path) -> None:
+        error = (500, fx("poll_unknown_job_http500.json"))
+        client, _service, _t = make_client(tmp_path, [(200, fx("submit_aspirin_job_id.json")), error, error, error])
+        with pytest.raises(DeepPKUnavailableError, match="Internal Server Error"):
+            client.predict_many([ASPIRIN])
+
+    def test_a_transient_server_error_is_retried(self, tmp_path: Path) -> None:
+        script = [ASPIRIN_JOB_SCRIPT[0], (500, fx("poll_unknown_job_http500.json")), ASPIRIN_JOB_SCRIPT[2]]
+        client, _service, _t = make_client(tmp_path, script)
+        results, failures = client.predict_many([ASPIRIN])
+        assert ASPIRIN in results and failures == []
+
+    def test_a_bad_request_is_not_retried(self, tmp_path: Path) -> None:
+        client, service, _t = make_client(tmp_path, [(400, fx("submit_pred_type_ADMET_http400.json"))])
+        with pytest.raises(DeepPKResponseError, match="HTTP 400"):
+            client.predict_many([ASPIRIN])
+        assert len(service.requests) == 1
+
+    def test_a_job_past_its_deadline_fails_loudly(self, tmp_path: Path) -> None:
+        running = (200, fx("poll_running.json"))
+        client, service, _t = make_client(
+            tmp_path, [ASPIRIN_JOB_SCRIPT[0], running, running, running], poll_interval_s=30, job_timeout_s=90
+        )
+        with pytest.raises(DeepPKUnavailableError, match=f"{ASPIRIN_JOB} was still running after 90 s"):
+            client.predict_many([ASPIRIN])
+        assert len(service.requests) == 4
+
+    def test_the_cache_key_is_the_canonical_smiles(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")
+        client = DeepPKClient(
+            DeepPKConfig(cache_dir=tmp_path / "cache"), transport=FakeService(ASPIRIN_JOB_SCRIPT),
+            sleep=FakeTime().sleep, clock=FakeTime().clock,
+        )
+        client.predict_many([ASPIRIN])
+        other = DeepPKClient(DeepPKConfig(cache_dir=tmp_path / "cache"), transport=FakeService([]))
+        results, _failures = other.predict_many([ASPIRIN_OTHER_SPELLING])
+        hit = results[ASPIRIN_OTHER_SPELLING]
+        assert hit.from_cache and hit.smiles == ASPIRIN_OTHER_SPELLING and hit.submitted_smiles == ASPIRIN
+        # Another pred_type or endpoint is another cache entry.
+        assert DeepPKClient(DeepPKConfig(cache_dir=tmp_path / "cache", pred_type="toxicity"))._read_cache(ASPIRIN) is None
+
+    def test_run_deeppk_payload(self, tmp_path: Path) -> None:
+        client, _service, _t = make_client(tmp_path, ASPIRIN_JOB_SCRIPT)
+        payload = run_deeppk([ASPIRIN], client)
+        assert payload["tool"] == "deeppk" and payload["pred_type"] == "admet"
+        (result,) = payload["results"]
+        assert result["smiles"] == ASPIRIN and len(result["endpoints"]) == 73
+        assert payload["failures"] == [] and payload["requests_sent"] == 3
+
+
+class TestHealth:
+    def test_ready_offline(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")
+        status = check_deeppk_health(DeepPKConfig(cache_dir=tmp_path / "not" / "yet"))
+        assert status["ready"], status["errors"]
+        assert status["assets"] == {"endpoint": True, "cache_dir": True}
+
+    def test_bad_endpoint_and_unwritable_cache(self, tmp_path: Path) -> None:
+        locked = tmp_path / "locked"
+        locked.mkdir()
+        locked.chmod(0o500)
+        try:
+            status = check_deeppk_health(DeepPKConfig(endpoint="ftp://example.org", cache_dir=locked / "c"))
+        finally:
+            locked.chmod(0o700)
+        assert not status["ready"]
+        assert status["assets"]["endpoint"] is False
+        if os.geteuid() != 0:  # root writes anywhere
+            assert status["assets"]["cache_dir"] is False
+
+    def test_missing_rdkit_is_a_preflight_failure(self, tmp_path: Path) -> None:
+        with patch("importlib.util.find_spec", return_value=None):
+            status = check_deeppk_health(DeepPKConfig(cache_dir=tmp_path))
+        assert not status["ready"] and "rdkit" in status["errors"][0]
+
+
+# ------------------------------------------------------------------------------ Step 4
+
+
+def _write_step2(sample_dir: Path, predictions: list[dict]) -> Path:
+    path = sample_dir / "structures" / "step2_predictions.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"sample_id": sample_dir.name, "predictions": predictions}), encoding="utf-8")
+    return path
+
+
+class TestStep4:
+    def _sample(self, tmp_path: Path) -> Path:
+        sample_dir = tmp_path / "sample_dpk"
+        _write_step2(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_2", "consensus_class": "PKS", "predicted_structure_smiles": "not-a-smiles"},
+                {"bgc_id": "BGC_3", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_4", "consensus_class": "Terpene"},
+            ],
+        )
+        return sample_dir
+
+    def test_deeppk_block_beside_admet_fields_with_its_own_provenance(self, tmp_path: Path) -> None:
+        script = [
+            (200, b'{"job_id": "admet_batch"}'),
+            (200, fx("poll_batch_with_invalid_smiles_error.json")),
+            *ASPIRIN_JOB_SCRIPT,
+            (200, fx("submit_invalid_smiles_refused.json")),
+        ]
+        client, service, _t = make_client(tmp_path, script)
+        sample_dir = self._sample(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk_client=client).process_sample(sample_dir)
+
+        by_id = {p.bgc_id: p for p in report.predictions}
+        for bgc_id in ("BGC_1", "BGC_3"):
+            record = by_id[bgc_id]
+            assert record.deeppk is not None and record.deeppk.job_id == ASPIRIN_JOB
+            assert len(record.deeppk.endpoints) == 73
+            assert record.metadata["provenance"]["deeppk"] == record.deeppk.method
+            # ADMET-AI was skipped: Deep-PK fills none of its fields, and the record method is PIKAChU's.
+            assert record.logp is None and record.tpsa is None and record.qed is None
+            assert record.method.startswith("upstream:pikachu-chem@")
+        assert by_id["BGC_2"].deeppk is None
+        assert by_id["BGC_2"].metadata["provenance"]["deeppk"] == "not_computed"
+        assert "No valid molecules" in by_id["BGC_2"].metadata["deeppk_error"]
+        assert by_id["BGC_4"].deeppk is None and "deeppk_error" not in by_id["BGC_4"].metadata
+
+        meta = report.metadata["deeppk"]
+        assert meta["enabled"] and meta["smiles_submitted"] == 2 and meta["smiles_predicted"] == 1
+        assert meta["pred_type"] == "admet" and meta["methods"] == [by_id["BGC_1"].deeppk.method]
+        assert [f["smiles"] for f in meta["failures"]] == ["not-a-smiles"]
+        assert report.metadata["deeppk_profiles"] == 2
+        assert sum(1 for r in service.requests if r[0] == "POST") == 3
+
+        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        reloaded = Step4BioactivityReport.model_validate(written)
+        assert reloaded.predictions[0].deeppk.endpoints[0].category == "Absorption"
+        herg = next(e for e in written["predictions"][0]["deeppk"]["endpoints"] if e["name"] == "hERG Blockers")
+        assert herg == {"category": "Toxicity", "name": "hERG Blockers", "task": "classification",
+                        "prediction": "Safe", "probability": 0.003, "interpretation": "Safe  (High Confidence)"}
+
+    def test_skip_deeppk_sends_nothing(self, tmp_path: Path) -> None:
+        client, service, _t = make_client(tmp_path, [])
+        report = Step4BioactivityPropertiesPredictor(
+            skip_admet_ai=True, skip_deeppk=True, deeppk_client=client
+        ).process_sample(self._sample(tmp_path))
+        assert service.requests == []
+        assert all(p.deeppk is None for p in report.predictions)
+        assert report.metadata["deeppk"]["enabled"] is False
+        assert "skipped" in report.metadata["deeppk"]["reason"]
+        assert all(p.metadata["provenance"]["deeppk"] == "not_computed" for p in report.predictions)
+
+    def test_an_unreachable_service_stops_step4_without_a_report(self, tmp_path: Path) -> None:
+        down = DeepPKUnavailableError("URLError: timed out")
+        client, _service, _t = make_client(tmp_path, [down, down, down])
+        sample_dir = self._sample(tmp_path)
+        with pytest.raises(DeepPKUnavailableError):
+            Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk_client=client).process_sample(sample_dir)
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+
+
+class TestCli:
+    def test_parsers(self) -> None:
+        from funsuite_bgc_np.cli import build_parser
+
+        parser = build_parser()
+        args = parser.parse_args(["bioactivity", "results/s", "--skip-deeppk"])
+        assert args.skip_deeppk is True
+        args = parser.parse_args(["bioactivity", "results/s", "--deeppk-pred-type", "toxicity", "--deeppk-poll-interval", "5"])
+        assert (args.skip_deeppk, args.deeppk_pred_type, args.deeppk_poll_interval) == (False, "toxicity", 5.0)
+        args = parser.parse_args(["deeppk", "--smiles", ASPIRIN, "--job-timeout", "60", "--cache-dir", "/tmp/c"])
+        assert (args.deeppk_job_timeout, args.deeppk_cache_dir) == (60.0, "/tmp/c")
+        assert parser.parse_args(["deeppk", "--smiles", ASPIRIN, "--pred-type", "ADMET"]).deeppk_pred_type == "admet"
+        with pytest.raises(SystemExit):
+            parser.parse_args(["deeppk", "--smiles", ASPIRIN, "--pred-type", "general_properties"])
+
+    def test_deeppk_command(self, tmp_path: Path, capsys) -> None:
+        pytest.importorskip("rdkit")
+        out = tmp_path / "dpk.json"
+        with patch.object(deeppk, "urllib_transport", FakeService(ASPIRIN_JOB_SCRIPT)):
+            rc = main(["deeppk", "--smiles", ASPIRIN, "-o", str(out), "--poll-interval", "0.001",
+                       "--cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        assert payload["results"][0]["job_id"] == ASPIRIN_JOB and len(payload["results"][0]["endpoints"]) == 73
+        assert "73 endpoint(s)" in capsys.readouterr().out
+
+    def test_deeppk_command_unreachable_returns_1(self, tmp_path: Path, capsys) -> None:
+        pytest.importorskip("rdkit")
+        down = DeepPKUnavailableError("URLError: offline")
+        with patch.object(deeppk, "urllib_transport", FakeService([down])):
+            rc = main(["deeppk", "--smiles", ASPIRIN, "--retries", "1", "--cache-dir", str(tmp_path / "cache"),
+                       "--log-dir", str(tmp_path / "logs")])
+        assert rc == 1
+        assert "gave no usable answer" in capsys.readouterr().err
+
+    def test_bioactivity_with_deeppk(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")
+        sample_dir = tmp_path / "cli_sample"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready,
+            patch.object(deeppk, "urllib_transport", FakeService(ASPIRIN_JOB_SCRIPT)),
+        ):
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-poll-interval", "0.001",
+                       "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        # Deep-PK's pre-flight runs with the given settings (no network); PIKAChU's through ensure_tool_ready.
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
+        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert written["predictions"][0]["deeppk"]["job_id"] == ASPIRIN_JOB
+        assert written["metadata"]["deeppk"]["smiles_predicted"] == 1
+
+    def test_bioactivity_unreachable_deeppk_returns_1(self, tmp_path: Path, capsys) -> None:
+        pytest.importorskip("rdkit")
+        sample_dir = tmp_path / "cli_sample_down"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        down = DeepPKUnavailableError("URLError: offline")
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready"),
+            patch.object(deeppk, "urllib_transport", FakeService([down])),
+        ):
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-retries", "1",
+                       "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
+        assert rc == 1
+        assert "Deep-PK" in capsys.readouterr().err
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+
+    def test_invalid_deeppk_settings_fail_the_preflight(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "cli_sample_bad"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="deeppk"):
+            main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-endpoint", "not-a-url",
+                  "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
+
+
+@pytest.mark.integration
+def test_live_service_predicts_aspirin(tmp_path: Path) -> None:
+    """One real job on the public service (about a minute); skipped offline."""
+    import urllib.request
+
+    try:
+        urllib.request.urlopen("https://biosig.lab.uq.edu.au/deeppk/api_docs", timeout=15).close()
+    except OSError as exc:
+        pytest.skip(f"Deep-PK is not reachable from this host: {exc}")
+    client = DeepPKClient(DeepPKConfig(cache_dir=tmp_path / "cache", poll_interval_s=15, job_timeout_s=900))
+    try:
+        results, failures = client.predict_many([ASPIRIN])
+    except DeepPKError as exc:  # the service itself is down: report, do not hide
+        pytest.fail(f"Deep-PK answered but gave no usable result: {exc}")
+    assert failures == []
+    endpoints = results[ASPIRIN].endpoints
+    assert collections.Counter(e.category for e in endpoints) == EXPECTED_CATEGORIES

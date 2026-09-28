@@ -1033,7 +1033,9 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & PROPERTIES (ADMET-AI + PIKAChU)")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4))
+        # The web runner does not call the Deep-PK web service yet (its stage card and the UI
+        # are T95): Step 4 runs with skip_deeppk=True, so no SMILES leaves the machine here.
+        _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4, skip_deeppk=True))
 
         step4_out = sample_out_dir / STEP4_BIOACTIVITY_JSON
         step4_tsv = sample_out_dir / STEP4_BIOACTIVITY_TSV
@@ -1043,7 +1045,7 @@ def run_pipeline_worker(
 
         # Step 4 reads the Step 3 report (what `funsuite bioactivity <sample>` picks), which
         # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
-        predictor4 = Step4BioactivityPropertiesPredictor()
+        predictor4 = Step4BioactivityPropertiesPredictor(skip_deeppk=True)
         report4 = predictor4.process_sample(
             input_path=step3_out,
             output_path=step4_out,

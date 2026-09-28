@@ -45,6 +45,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             "smips",
             "classyfire",
             "corefinder",
+            "deeppk",
             "fbgm",
             "funbgcex",
             "icsbgc",
@@ -204,6 +205,34 @@ class TestWorkflowPatterns(unittest.TestCase):
             self.assertIn(alias, str(ctx.exception))
             self.assertIn("step3.method", str(ctx.exception))
             self.assertIn("bgc_mac", str(ctx.exception))
+
+    def test_bioactivity_strategy_forwards_deeppk_config(self):
+        """The `deeppk:` config section becomes --deeppk-* flags; enabled=false skips (T91)."""
+        strat = StrategyFactory.get_bioactivity_strategy("ensemble")
+        calls = []
+        with mock.patch("strategies.bioactivity_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+            strat.predict_bioactivity(
+                Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"),
+                config={"deeppk": {"endpoint": "http://dp.local/api/predict", "pred_type": "toxicity",
+                                   "poll_interval_s": 10, "job_timeout_s": 600, "cache_dir": "/tmp/dpk"}},
+            )
+            strat.predict_bioactivity(
+                Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"),
+                config={"deeppk": {"enabled": False, "endpoint": "http://dp.local/api/predict"}, "admet_ai": {"enabled": False}},
+            )
+            strat.predict_bioactivity(Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"))
+        self.assertEqual(calls[0][:3], ["funsuite", "bioactivity", "s.json"])
+        self.assertEqual(calls[0][calls[0].index("--deeppk-endpoint") + 1], "http://dp.local/api/predict")
+        self.assertEqual(calls[0][calls[0].index("--deeppk-pred-type") + 1], "toxicity")
+        self.assertEqual(calls[0][calls[0].index("--deeppk-poll-interval") + 1], "10")
+        self.assertEqual(calls[0][calls[0].index("--deeppk-job-timeout") + 1], "600")
+        self.assertIn("--deeppk-cache-dir", calls[0])
+        self.assertNotIn("--skip-deeppk", calls[0])
+        self.assertIn("--skip-deeppk", calls[1])
+        self.assertIn("--skip-admet-ai", calls[1])
+        self.assertNotIn("--deeppk-endpoint", calls[1])
+        self.assertNotIn("--skip-deeppk", calls[2])
+        self.assertFalse([a for a in calls[2] if a.startswith("--deeppk-")])
 
     def test_strategy_factory_bioactivity(self):
         """Verify Step 4 bioactivity prediction strategies."""

@@ -548,7 +548,7 @@ class TestStep4ProcessSample:
             ],
         )
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         assert isinstance(report, Step4BioactivityReport)
         assert report.total_evaluated_bgcs == 4
         assert report.metadata["raichu_structures_profiled"] == 3
@@ -609,7 +609,7 @@ class TestStep4ProcessSample:
         sample_dir = tmp_path / "sample_skip"
         _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         with patch.object(admet_mod, "subprocess") as sp, patch.object(admet_mod, "shutil") as sh:
-            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True, skip_deeppk=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         sh.which.assert_not_called()
         assert report.metadata["admet_ai"]["enabled"] is False
@@ -625,7 +625,7 @@ class TestStep4ProcessSample:
         sample_dir = tmp_path / "sample_nosmiles"
         _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "Terpene", "predicted_structure_smiles": None}])
         with patch.object(admet_mod, "subprocess") as sp:
-            report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+            report = Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         assert report.metadata["admet_ai"] == {
             "enabled": True,
@@ -641,7 +641,7 @@ class TestStep4ProcessSample:
         with patch.object(admet_mod, "shutil") as sh:
             sh.which.return_value = None
             with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml"):
-                Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+                Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
 
     def test_process_sample_from_step3_classification(self, tmp_path: Path, fake_admet_predict) -> None:
@@ -663,7 +663,7 @@ class TestStep4ProcessSample:
         }
         (classif_dir / "step3_classification.json").write_text(json.dumps(step3_payload), encoding="utf-8")
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         assert report.total_evaluated_bgcs == 1
         record = report.predictions[0]
         assert record.predicted_structure_smiles == PHE_SMILES
@@ -694,7 +694,7 @@ class TestStep4ProcessSample:
         }
         (consolidated_dir / "fungi_bgc_consolidated.json").write_text(json.dumps(payload), encoding="utf-8")
 
-        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        report = Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         assert [p.bgc_id for p in report.predictions] == ["BGC_001", "BGC_002"]
         assert 165.0 < report.predictions[0].molecular_weight < 165.4
         assert report.predictions[0].logp == -0.6
@@ -711,7 +711,7 @@ class TestPredictionEntryPoint:
             [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}],
         )
         target = tmp_path / "out" / "predictions.tsv"
-        assert predict_bioactivity(step2_json, output_path=target) == target
+        assert predict_bioactivity(step2_json, output_path=target, skip_deeppk=True) == target
         assert target.is_file()
         assert "146.15" in target.read_text(encoding="utf-8")
         assert "\t92.4\t" in target.read_text(encoding="utf-8")
@@ -722,7 +722,7 @@ class TestPredictionEntryPoint:
         step2_json = _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         target = tmp_path / "out" / "predictions.tsv"
         with patch.object(admet_mod, "subprocess") as sp:
-            predict_bioactivity(step2_json, output_path=target, skip_admet_ai=True)
+            predict_bioactivity(step2_json, output_path=target, skip_admet_ai=True, skip_deeppk=True)
         sp.run.assert_not_called()
         assert "\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\t" in target.read_text(encoding="utf-8")
 
@@ -783,7 +783,7 @@ class TestStep4CliIntegration:
 
         # Pre-flight is host-dependent (pikachu-chem, admet_predict); it has its own tests.
         with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready:
-            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity", str(sample_dir), "--skip-deeppk", "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity", "admet_ai"]
         assert (sample_dir / "bioactivity" / "step4_bioactivity.json").is_file()
@@ -802,7 +802,7 @@ class TestStep4CliIntegration:
         sample_dir = tmp_path / "test_sample_skip"
         _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, patch.object(admet_mod, "subprocess") as sp:
-            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--skip-deeppk", "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         sp.run.assert_not_called()
         assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
@@ -815,7 +815,7 @@ class TestStep4CliIntegration:
         _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(admet_mod, "shutil") as sh:
             sh.which.return_value = None
-            rc = main(["bioactivity", str(sample_dir), "--log-dir", str(tmp_path / "logs")])
+            rc = main(["bioactivity", str(sample_dir), "--skip-deeppk", "--log-dir", str(tmp_path / "logs")])
         assert rc == 1
         assert "admet_ai.yaml" in capsys.readouterr().err
         assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()

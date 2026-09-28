@@ -145,7 +145,7 @@ Settings of the ClassyFire REST adapter (Step 3, T39; Djoumbou Feunang et al. 20
 The integration config sets `enabled: false` as well.
 
 ### `step4.model`
-Bioactivity prediction strategy. The only registered value is `ensemble`, which runs `funsuite bioactivity` (ADMET-AI physicochemical/ADMET profile and PIKAChU molecular weight per predicted SMILES; no bioactivity-propensity model is wired). The former `chemprop` name was an alias of the same code and was removed: any name other than `ensemble` now aborts the run with a `ValueError` listing the valid choices.
+Bioactivity prediction strategy. The only registered value is `ensemble`, which runs `funsuite bioactivity` (ADMET-AI physicochemical/ADMET profile, the Deep-PK web service's endpoints and PIKAChU molecular weight per predicted SMILES; no bioactivity-propensity model is wired). The former `chemprop` name was an alias of the same code and was removed: any name other than `ensemble` now aborts the run with a `ValueError` listing the valid choices.
 
 ### `step4.admet_ai`
 ADMET-AI settings (T40). The rule runs in `workflow/envs/admet_ai.yaml`, where the upstream `admet_predict` command (PyPI `admet_ai` 2.0.1, weights inside the wheel) is on PATH; the Snakemake pre-flight verifies it together with `bioactivity`, from the root environment through `FUNSUITE_ADMET_AI_ENV` (T86).
@@ -154,3 +154,18 @@ ADMET-AI settings (T40). The rule runs in `workflow/envs/admet_ai.yaml`, where t
 | :--- | :--- | :--- |
 | `enabled` | `true` | `false` passes `--skip-admet-ai` to `funsuite bioactivity` and drops `admet_ai` from the pre-flight: `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` stay `null` (`not_computed`) and only the PIKAChU molecular weight is computed. |
 
+### `deeppk`
+Settings of the Deep-PK REST adapter (Step 4, T91; Myung, de Sá & Ascher 2024, [10.1093/nar/gkae254](https://doi.org/10.1093/nar/gkae254)). The `step4_bioactivity_and_properties` rule forwards them to `funsuite bioactivity` as `--deeppk-*` flags. Nothing is installed locally (the pre-flight checks the settings, the cache directory and rdkit, without touching the network). **The unique Step 2 SMILES of each sample are sent to the University of Queensland server** (<https://biosig.lab.uq.edu.au/deeppk/>, "free for all users"; its privacy page says submitted molecules are deleted 7 days after the results are ready). One job per sample is submitted and polled; each BGC gets the service's own prediction, probability and interpretation per endpoint in `deeppk` (`upstream:deep-pk@<retrieval date>`), beside the ADMET-AI fields, never over them. A molecule the service refuses or cannot process keeps `deeppk: null` with the reason in `metadata.deeppk_error` (when a job of several molecules fails, they are re-submitted one at a time to name them); an unreachable service, an HTTP error that persists after the retries, a job past `job_timeout_s` or an answer that does not follow the verified shape stops Step 4 with an error.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | `false` passes `--skip-deeppk` and drops `deeppk` from the pre-flight: nothing is sent and every `deeppk` block stays `null`. |
+| `endpoint` | `https://biosig.lab.uq.edu.au/deeppk/api/predict` | Job URL: `POST` (multipart: `smiles` or a `smiles_file` with a `SMILES` header line, and `pred_type`) answers a `job_id`; `GET` with the form body `job_id=<id>` answers `{"status": "running"}` until the records are ready. The pre-flight requires an `http(s)` URL with a host. |
+| `pred_type` | `admet` | Prediction mode. The service accepts only `absorption`, `distribution`, `metabolism`, `excretion`, `toxicity` and `admet` (lower case: the documented `ADMET` is refused with HTTP 400, 2026-09-28); `admet` returns all 73 endpoints (Absorption 8, Distribution 5, Metabolism 13, Excretion 3, Toxicity 35, General Properties 9). |
+| `timeout_s` | `60` | Per-request timeout in seconds. |
+| `max_retries` | `3` | Attempts per HTTP request on a network error, `5xx` or `429` (5 s / 10 s back-off); other answers are not retried. |
+| `poll_interval_s` | `30` | Seconds between two polls of a job. Jobs took 66-110 s for one or two molecules on 2026-09-28; the service publishes no rate limit, so requests are sequential and two submissions are at least 5 s apart. |
+| `job_timeout_s` | `1800` | Deadline of one job from submission to answer; past it Step 4 stops (the service is considered unavailable). A job whose input holds one molecule the service cannot process ended in error after about 3.5 minutes. |
+| `cache_dir` | `~/.funsuite/deeppk/cache` | On-disk cache of answers, one JSON file per `(endpoint, pred_type, RDKit canonical SMILES)`, written atomically so concurrent jobs can share it; a molecule is sent once across samples and runs. Must be writable (pre-flight). |
+
+The integration config sets `enabled: false`, so the test workflow never touches the network. The web runner does not call Deep-PK yet (it runs Step 4 with `skip_deeppk=True`; T95).
