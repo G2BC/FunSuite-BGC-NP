@@ -596,10 +596,14 @@ class TestPreflight:
         with pytest.raises(RuntimeError, match="BiG-SCAPE 1.1.9"):
             verify_bigscape_dependencies()
 
-    def test_env_spec_pins_python_311_and_bigscape_203(self):
+    def test_env_spec_pins_python_311_bigscape_203_and_sqlalchemy_202(self):
         deps = yaml.safe_load((REPO / "workflow" / "envs" / "bigscape.yaml").read_text())["dependencies"]
         assert "python>=3.11" in deps  # big-scape 2.0.3 declares Requires-Python >=3.11
         assert "bigscape=2.0.3" in deps
+        # BiG-SCAPE 2.0.3's own environment.yml pins sqlalchemy=2.0.2; bioconda relaxes it to
+        # >=2.0.2 and SQLAlchemy 2.1 rejects the compiled insert `DB.init_run` executes (T94).
+        sqlalchemy = [dep for dep in deps if isinstance(dep, str) and dep.startswith("sqlalchemy")]
+        assert sqlalchemy == ["sqlalchemy=2.0.2"]
 
 
 def _real_bigscape_available() -> bool:
