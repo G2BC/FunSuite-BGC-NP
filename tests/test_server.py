@@ -906,6 +906,20 @@ def test_tool_ids_of_smips_and_cassis_are_separate_cards() -> None:
     assert {"smips", "cassis"} <= set(job.tools)
 
 
+def test_step2_log_names_reach_the_matcher_card_never_a_maspr_one() -> None:
+    """The Stachelhaus-NN matcher has its own card (T68); upstream MASPR has none, so a MASPR
+    name is credited to no card, neither the matcher's nor RAIChU's."""
+    from funsuite_bgc_np.server.pipeline_runner import JobPipelineReporter
+
+    reporter = JobPipelineReporter.__new__(JobPipelineReporter)
+    assert reporter._map_tool_id("Stachelhaus-NN matcher") == "stachelhaus_nn"
+    assert reporter._map_tool_id("Structure Prediction (funsuite structure)") == "raichu"
+    assert reporter._map_tool_id("MASPR (upstream maspr_server.py)") is None
+    job = JobManager().create_job("j", "S1", "/in", "/out")
+    assert "stachelhaus_nn" in job.tools and "maspr" not in job.tools
+    assert job.tools["stachelhaus_nn"].name.startswith("Stachelhaus-NN")
+
+
 def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> None:
     from funsuite_bgc_np.server import pipeline_runner
 

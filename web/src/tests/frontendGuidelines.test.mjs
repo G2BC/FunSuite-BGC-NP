@@ -657,3 +657,30 @@ describe('GCF network draws real BiG-SCAPE distances; one novelty definition (T6
     assert.doesNotMatch(network, /mibigHitScore\([^)]*\)\s*\?\?\s*0/);
   });
 });
+
+describe('the Stachelhaus-NN matcher has its own stage id (T68)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const jobManager = fs.readFileSync(
+    path.resolve(webDir, '..', 'src/funsuite_bgc_np/server/job_manager.py'),
+    'utf-8'
+  );
+  const progress = read('pages/ProgressPage.tsx');
+
+  it('names the matcher card stachelhaus_nn in the job manager and the progress telemetry', () => {
+    const entry = jobManager.split('\n').find((l) => l.includes('"id": "stachelhaus_nn"'));
+    assert.ok(entry, 'job_manager.py must list the stachelhaus_nn stage');
+    assert.match(entry, /"name": "Stachelhaus-NN \(A-domain code matcher, FunSuite heuristic\)"/);
+    const start = progress.indexOf("id: 'stachelhaus_nn'");
+    assert.ok(start >= 0, 'progress telemetry must list stachelhaus_nn');
+    const block = progress.slice(start, progress.indexOf('}', start));
+    assert.match(block, /name: 'Stachelhaus-NN \(A-domain code matcher, FunSuite heuristic\)'/);
+    assert.match(block, /outputArtifact: 'structures\/stachelhaus_nn_predictions\.tsv'/);
+  });
+
+  it('keeps no stage called maspr: that id names only the upstream MASPR wrapper', () => {
+    assert.doesNotMatch(jobManager, /"id": "maspr"/);
+    assert.doesNotMatch(progress, /id: 'maspr'/);
+    // The A-domain table lists each domain's producer; MASPR is only one of them.
+    assert.doesNotMatch(read('components/inspector/ChemicalDiscoveryCockpit.tsx'), /MASPR & Harvester/);
+  });
+});

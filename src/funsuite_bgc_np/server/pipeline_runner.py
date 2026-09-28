@@ -51,7 +51,7 @@ STEP2_PREDICTIONS_JSON = Path("structures") / "step2_predictions.json"
 STEP2_STACHELHAUS_TSV = Path("structures") / "stachelhaus_nn_predictions.tsv"
 STEP2_SVG_DIR = Path("structures") / "raichu"
 #: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
-STEP2_TOOL_CARDS = ("tractability", "maspr", "ripp", "raichu", "bgcmap")
+STEP2_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
 STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
 STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
 STEP4_BIOACTIVITY_JSON = Path("bioactivity") / "step4_bioactivity.json"
@@ -111,7 +111,11 @@ class JobPipelineReporter(PipelineReporter):
             return "consensus"
         if "bigscape" in n:
             return "bigscape"
-        if "maspr" in n or "stachelhaus" in n or "raichu" in n or "structure" in n:
+        # The matcher has its own card (T68). Upstream MASPR has none (web jobs run the ensemble
+        # engine without it), so a MASPR name is credited to no card.
+        if "stachelhaus" in n:
+            return "stachelhaus_nn"
+        if "raichu" in n or "structure" in n:
             return "raichu"
         if "bgc-mac" in n or "bgc_mac" in n or "classification" in n:
             return "bgcmac"
@@ -490,7 +494,7 @@ def _report_step2_status(
     if matched:
         job_manager.update_tool_status(
             job_id,
-            "maspr",
+            "stachelhaus_nn",
             "completed",
             f"{called} of the {len(matched)} A domain(s) antiSMASH left unassigned called from the "
             f"reference table ({len(a_domains)} A domain(s) in Tier A BGCs)",
@@ -499,7 +503,7 @@ def _report_step2_status(
     else:
         job_manager.update_tool_status(
             job_id,
-            "maspr",
+            "stachelhaus_nn",
             "bypassed",
             f"No A domain left for the matcher ({len(a_domains)} A domain(s) in Tier A BGCs, "
             "all called by antiSMASH)"
