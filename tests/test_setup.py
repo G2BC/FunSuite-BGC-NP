@@ -98,10 +98,11 @@ def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
     for tool in THIRD_PARTY_TOOLS:
         step = SETUP_STEP_BY_TOOL[tool]
         assert step.env is not None or step.helpers, f"{tool} has no dedicated environment"
-    # The dedicated envs of the wrapped tools are the ones their Snakemake rules use too.
-    for tool in ("antismash", "mibig_blast", "bigscape", "fbgm"):
+    # The dedicated envs of the wrapped tools are the ones their Snakemake rules use too; the
+    # wrappers reach them through a variable, so the tool is verified from the root env (T86).
+    for tool in ("antismash", "mibig_blast", "bigscape", "fbgm", "funbgcex", "corefinder", "admet_ai"):
         step = SETUP_STEP_BY_TOOL[tool]
-        assert step.helpers == (tool,)
+        assert step.env is None and step.helpers == (tool,)
         assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
 
 
@@ -160,6 +161,9 @@ def test_tool_envs_match_their_specs() -> None:
         "fbgm",
         "cassis",
         "smips",
+        "funbgcex",
+        "corefinder",
+        "admet_ai",
     ]
     assert TOOL_ENVS["meme"].variable_value(Path("/p")) == "/p/bin"
     assert TOOL_ENVS["maspr"].variable_value(Path("/p")) == "/p"
@@ -174,6 +178,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["cassis"].carries_funsuite and TOOL_ENVS["smips"].carries_funsuite
     assert TOOL_ENVS["cassis"].post_deploy == REPO_ROOT / "workflow/envs/cassis.post-deploy.sh"
     assert TOOL_ENVS["meme"].post_deploy is None
+    # The three tools whose wrappers already ran a subprocess (T86): prefix variables.
+    assert TOOL_ENVS["funbgcex"].variable == "FUNSUITE_FUNBGCEX_ENV"
+    assert TOOL_ENVS["corefinder"].variable == "FUNSUITE_COREFINDER_ENV"
+    assert TOOL_ENVS["admet_ai"].variable == "FUNSUITE_ADMET_AI_ENV"
+    assert TOOL_ENVS["admet_ai"].variable_value(Path("/p")) == "/p"
+    assert all(TOOL_ENVS[k].carries_funsuite for k in ("funbgcex", "corefinder", "admet_ai"))
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +244,9 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_FBGM_ENV": "/envs/funsuite-fbgm",
         "FUNSUITE_CASSIS_ENV": "/envs/funsuite-cassis",
         "FUNSUITE_SMIPS_ENV": "/envs/funsuite-smips",
+        "FUNSUITE_FUNBGCEX_ENV": "/envs/funsuite-funbgcex",
+        "FUNSUITE_COREFINDER_ENV": "/envs/funsuite-corefinder",
+        "FUNSUITE_ADMET_AI_ENV": "/envs/funsuite-admet-ai",
     }
 
 
@@ -379,6 +392,11 @@ def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPa
         there.assert_called_once_with("raichu", TOOL_ENVS["raichu"])
         verify_tool(SETUP_STEP_BY_TOOL["antismash"])
         here.assert_called_once_with("antismash")
+        # Reached through FUNSUITE_<TOOL>_ENV: checked here, as the web runner checks them (T86).
+        for tool in ("funbgcex", "corefinder", "admet_ai"):
+            verify_tool(SETUP_STEP_BY_TOOL[tool])
+            here.assert_called_with(tool)
+        there.assert_called_once()
         # Inside its own env (e.g. `conda run -n funsuite-raichu funsuite setup --check-only`).
         monkeypatch.setattr(sys, "prefix", "/envs/funsuite-raichu")
         assert "environment" not in verify_tool(SETUP_STEP_BY_TOOL["raichu"])
@@ -630,6 +648,33 @@ def test_check_tool_health_in_env_reads_the_probe_line(tmp_path: Path) -> None:
     with patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=None):
         missing = setup_envs.check_tool_health_in_env("cassis", SPEC)
     assert missing["ready"] is False and "does not exist" in missing["errors"][0]
+
+
+def test_env_probes_answer_as_the_other_interpreter_does(tmp_path: Path) -> None:
+    """The probes FunBGCeX and ADMET-AI use to check their env from another one (T86) give the
+    same answers in a subprocess as in this interpreter; a broken probe is never "all fine"."""
+    import json
+
+    from funsuite_bgc_np.tool_envs import module_location, unmet_requirements
+
+    other = tmp_path / "env" / "bin" / "python"  # another path to this interpreter: a subprocess
+    other.parent.mkdir(parents=True)
+    other.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+    other.chmod(0o755)
+    here = Path(sys.executable)
+
+    assert module_location(other, "json") == module_location(here, "json") == Path(json.__file__).parent
+    assert module_location(other, "no_such_module_t86") is None
+    assert unmet_requirements(other, "pydantic") == unmet_requirements(here, "pydantic")
+
+    broken = tmp_path / "broken" / "bin" / "python"
+    broken.parent.mkdir(parents=True)
+    broken.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    broken.chmod(0o755)
+    assert module_location(broken, "json") is None
+    assert unmet_requirements(broken, "funbgcex") == [
+        f"the requirements of funbgcex could not be checked with {broken}"
+    ]
 
 
 def test_prebuild_snakemake_env_builds_the_rule_env_from_the_repository_root() -> None:

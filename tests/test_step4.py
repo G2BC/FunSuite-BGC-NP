@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -311,6 +312,92 @@ class TestAdmetAiContract:
         assert payload["results"][0]["physchem"]["tpsa"] == 63.32
         assert list(payload["failures"]) == ["not-a-smiles"]
         assert payload["output_csv"].endswith("admet_ai_predictions.csv")
+
+
+class TestAdmetAiEnvironment:
+    """T86: ADMET-AI is reached through FUNSUITE_ADMET_AI_ENV from any funsuite environment."""
+
+    @staticmethod
+    def _env(root: Path, *programs: str) -> Path:
+        bin_dir = root / "bin"
+        bin_dir.mkdir(parents=True)
+        for name in ("python", *programs):
+            (bin_dir / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (bin_dir / name).chmod(0o755)
+        return bin_dir
+
+    def test_admet_predict_runs_from_the_named_env_only(self, tmp_path: Path, monkeypatch) -> None:
+        elsewhere = self._env(tmp_path / "elsewhere", "admet_predict")
+        env_bin = self._env(tmp_path / "funsuite-admet-ai", "admet_predict")
+        monkeypatch.setenv("PATH", f"{elsewhere}{os.pathsep}{os.environ['PATH']}")
+        monkeypatch.setenv("FUNSUITE_ADMET_AI_ENV", str(env_bin.parent))
+        monkeypatch.setenv("PYTHONPATH", "/root-env/leak")
+        calls: list[tuple[list[str], dict]] = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append((list(cmd), kwargs["env"]))
+            _write_fake_preds(list(cmd))
+            return _FakeProc(0)
+
+        with (
+            patch.object(admet_mod, "distribution_version", return_value="2.0.1") as version,
+            patch.object(admet_mod.subprocess, "run", side_effect=fake_run),
+        ):
+            run = run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
+
+        version.assert_called_once_with(env_bin / "python", "admet_ai")
+        assert run.method == ADMET_METHOD
+        [(cmd, env)] = calls
+        assert cmd[0] == str(env_bin / "admet_predict")
+        assert env["PATH"].split(os.pathsep)[0] == str(env_bin)
+        assert "PYTHONPATH" not in env
+
+        # Strict: an env without admet_predict is not completed from PATH.
+        (env_bin / "admet_predict").unlink()
+        with pytest.raises(AdmetAiUnavailableError, match="FUNSUITE_ADMET_AI_ENV names"):
+            run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
+
+    def test_health_probes_the_named_env(self, tmp_path: Path, monkeypatch) -> None:
+        from funsuite_bgc_np.setup_tools import check_tool_health
+
+        env_bin = self._env(tmp_path / "funsuite-admet-ai", "admet_predict")
+        monkeypatch.setenv("FUNSUITE_ADMET_AI_ENV", str(env_bin.parent))
+        package = tmp_path / "site-packages" / "admet_ai"
+        for ensemble in ("admet_classification", "admet_regression"):
+            (package / "resources" / "models" / ensemble).mkdir(parents=True)
+            (package / "resources" / "models" / ensemble / "model_0.pt").write_bytes(b"x")
+        (package / "resources" / "data").mkdir()
+        for name in ("admet.csv", "drugbank_approved.csv"):
+            (package / "resources" / "data" / name).write_text("smiles\n", encoding="utf-8")
+        probed: list[Path] = []
+
+        def status(python: Path, modules: dict[str, str]) -> dict[str, bool]:
+            probed.append(python)
+            return {pip: True for pip in modules.values()}
+
+        with (
+            patch.object(admet_mod, "module_status", side_effect=status),
+            patch.object(admet_mod, "module_location", return_value=package) as location,
+            patch.object(admet_mod, "distribution_version", return_value="2.0.1"),
+        ):
+            health = check_tool_health("admet_ai")
+            assert health["ready"] is True, health["errors"]
+            assert health["version"] == "2.0.1"
+            assert health["binaries"] == {"admet_predict": True}
+            assert probed == [env_bin / "python"]
+            location.assert_called_with(env_bin / "python", "admet_ai")
+
+            (package / "resources" / "data" / "admet.csv").unlink()
+            health = check_tool_health("admet_ai")
+            assert health["ready"] is False
+            assert any("data/admet.csv" in err for err in health["errors"])
+
+        monkeypatch.setenv("FUNSUITE_ADMET_AI_ENV", str(tmp_path / "missing-env"))
+        health = check_tool_health("admet_ai")
+        assert health["ready"] is False
+        assert health["binaries"] == {"admet_predict": False}
+        assert not any(health["packages"].values())
+        assert all("FUNSUITE_ADMET_AI_ENV names" in err for err in health["errors"])
 
 
 class TestStep4Record:

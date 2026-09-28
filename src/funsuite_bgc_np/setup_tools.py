@@ -46,6 +46,9 @@ from .cassis import (
 from .corefinder import (
     bootstrap_corefinder,
     corefinder_assets_dir,
+    corefinder_env_hint,
+    corefinder_package_status,
+    corefinder_python,
     missing_esm_files,
     missing_model_files,
     transformers_pin_error,
@@ -58,10 +61,13 @@ from .fbgm import (
 )
 from .funbgcex import (
     FUNBGCEX_DATA_FILES,
-    FUNBGCEX_RUNTIME_BINARIES,
-    FUNBGCEX_RUNTIME_MODULES,
     check_funbgcex_assets,
+    funbgcex_binaries,
+    funbgcex_binaries_problem,
+    funbgcex_env_hint,
     funbgcex_package_problem,
+    funbgcex_package_status,
+    funbgcex_python,
 )
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, icsbgc_assets_dir
 from .maspr import bootstrap_maspr, check_maspr_health
@@ -104,7 +110,6 @@ from .starfish import (
 #: Binaries a tool cannot run without. Each is recorded in ``status["binaries"]``
 #: and a missing one sets ``ready=False``.
 REQUIRED_BINARIES: dict[str, tuple[str, ...]] = {
-    "admet_ai": ("admet_predict",),
     "cassis": ("perl", "meme", "fimo"),
     "smips": ("perl", "nextflow"),
 }
@@ -115,7 +120,6 @@ OPTIONAL_BINARIES: dict[str, tuple[str, ...]] = {
 }
 
 _BINARY_INSTALL_HINTS: dict[str, str] = {
-    "admet_predict": "ADMET-AI (pip package admet-ai==2.0.1, installed only by workflow/envs/admet_ai.yaml)",
     "meme": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "fimo": "the MEME Suite 4.12.0 (workflow/envs/meme.yaml, conda env 'funsuite-meme'; set FUNSUITE_MEME_DIR to its bin/)",
     "perl": (
@@ -178,8 +182,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     ),
     SetupStep("bigscape", requires=("antismash",), helpers=("bigscape",), rule_envs=("bigscape.yaml",)),
     SetupStep("fbgm", helpers=("fbgm",), rule_envs=("fbgm.yaml",)),
-    SetupStep("funbgcex", env="funbgcex", rule_envs=("funbgcex.yaml",)),
-    SetupStep("corefinder", env="corefinder", rule_envs=("corefinder.yaml",)),
+    # The FunBGCeX launcher and the CoreFinder driver run with their environment's interpreter
+    # (FUNSUITE_FUNBGCEX_ENV / FUNSUITE_COREFINDER_ENV), so both run, and are verified, from any
+    # funsuite environment (T86).
+    SetupStep("funbgcex", helpers=("funbgcex",), rule_envs=("funbgcex.yaml",)),
+    SetupStep("corefinder", helpers=("corefinder",), rule_envs=("corefinder.yaml",)),
     # cassis.pl and smips.pl only need their perl (and SMIPS Nextflow), which the wrappers reach
     # through FUNSUITE_CASSIS_ENV / FUNSUITE_SMIPS_ENV: both run, and are verified, from any
     # funsuite environment, as the web runner and the Snakemake gate run them.
@@ -204,7 +211,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
     SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
-    SetupStep("admet_ai", env="admet_ai", rule_envs=("admet_ai.yaml",)),
+    # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
+    SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -458,18 +466,17 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             )
 
     elif name == "corefinder":
-        cf_modules = {
-            "torch": "torch",
-            "transformers": "transformers",
-            "huggingface_hub": "huggingface_hub",
-            "tqdm": "tqdm",
-            "Bio": "biopython",
-            "pandas": "pandas",
-            "pkg_resources": "setuptools<81",
-        }
-        _check_packages(status, cf_modules)
-        # The pin is a package requirement: in the root environment (transformers 5) it is
-        # deferred to the funsuite-corefinder env like any other missing package.
+        # The driver's runtime, probed in the interpreter of FUNSUITE_COREFINDER_ENV (the
+        # funsuite-corefinder env; else this one), with the transformers<5 pin (T86).
+        packages = corefinder_package_status()
+        status["packages"].update(packages)
+        missing = [pkg for pkg, present in packages.items() if not present]
+        if missing:
+            status["ready"] = False
+            status["errors"].append(
+                f"CoreFinder packages missing for {corefinder_python()}: {', '.join(missing)}. "
+                + corefinder_env_hint()
+            )
         if status["packages"]["transformers"]:
             pin_error = transformers_pin_error()
             status["packages"]["transformers<5"] = pin_error is None
@@ -526,16 +533,23 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 status["errors"].extend(problems)
 
     elif name == "funbgcex":
-        for binary in FUNBGCEX_RUNTIME_BINARIES:
-            found = shutil.which(binary) is not None
-            status["binaries"][binary] = found
-            if not found:
-                status["ready"] = False
-                status["errors"].append(
-                    f"Binary '{binary}' not found on PATH. Install via conda: conda install -c bioconda {binary}"
-                )
+        # Binaries in the bin/ of FUNSUITE_FUNBGCEX_ENV (the funsuite-funbgcex env; else on
+        # PATH) and packages probed in its interpreter (T86).
+        found = funbgcex_binaries()
+        status["binaries"].update({binary: path is not None for binary, path in found.items()})
+        binaries_problem = funbgcex_binaries_problem(found)
+        if binaries_problem:
+            status["ready"] = False
+            status["errors"].append(binaries_problem)
 
-        _check_packages(status, FUNBGCEX_RUNTIME_MODULES)
+        packages = funbgcex_package_status()
+        status["packages"].update(packages)
+        missing = [pkg for pkg, present in packages.items() if not present]
+        if missing:
+            status["ready"] = False
+            status["errors"].append(
+                f"FunBGCeX packages missing for {funbgcex_python()}: {', '.join(missing)}."
+            )
 
         # Only the pinned package runs (T47); its wheel ships the databases, so they are
         # checked only where the package is installed.
@@ -553,6 +567,8 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                     "FunBGCeX package data incomplete (funbgcex/data lacks one of "
                     f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
                 )
+        if not status["ready"]:
+            status["errors"].append(funbgcex_env_hint())
 
     elif name == "icsbgc":
         ics_modules = {
@@ -783,21 +799,35 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         # ADMET-AI (T40): the upstream `admet_predict` console script and the packages it imports.
         # The Chemprop ensembles and the DrugBank reference set ship inside the admet-ai wheel
         # (nothing is downloaded), so the asset check only confirms the installed package is
-        # complete. All of it lives in workflow/envs/admet_ai.yaml.
-        _check_binaries(status, "admet_ai")
-        _check_packages(
-            status,
-            {
-                "admet_ai": "admet-ai",
-                "chemprop": "chemprop",
-                "rdkit": "rdkit",
-                "torch": "torch",
-                "lightning": "lightning",
-            },
+        # complete. All of it lives in workflow/envs/admet_ai.yaml, reached through
+        # FUNSUITE_ADMET_AI_ENV: the binary is looked up in its bin/ and the packages are probed
+        # in its interpreter (T86); unset, in the running environment.
+        from .admet_ai import (
+            admet_ai_env_hint,
+            admet_ai_package_status,
+            admet_ai_python,
+            admet_ai_version,
+            admet_predict_path,
+            missing_admet_ai_assets,
         )
-        if status["packages"]["admet-ai"]:
-            from .admet_ai import admet_ai_version, missing_admet_ai_assets
 
+        found = admet_predict_path() is not None
+        status["binaries"]["admet_predict"] = found
+        if not found:
+            status["ready"] = False
+            status["errors"].append(
+                f"Required binary 'admet_predict' not found: {admet_ai_env_hint()}."
+            )
+        packages = admet_ai_package_status()
+        status["packages"].update(packages)
+        absent = [pkg for pkg, present in packages.items() if not present]
+        if absent:
+            status["ready"] = False
+            status["errors"].append(
+                f"ADMET-AI packages missing for {admet_ai_python()}: {', '.join(absent)}. "
+                f"{admet_ai_env_hint()}."
+            )
+        if status["packages"]["admet-ai"]:
             missing = missing_admet_ai_assets()
             status["assets"]["bundled_models_and_data"] = not missing
             status["version"] = admet_ai_version()
@@ -996,7 +1026,14 @@ def _report_no_assets(name: str, reporter: PipelineReporter | None = None) -> No
     Nothing is pip-installed here (T05): the packages come from the environment spec when
     the environment is created, and ``check_tool_health`` reports any that are missing.
     """
-    _say(f"{name}: no assets to download; Python packages come from {package_env_hint(name)}", reporter)
+    step = SETUP_STEP_BY_TOOL.get(name)
+    if step is not None and step.env is None and name in step.helpers:
+        # The tool's own environment, reached through its variable (FunBGCeX, ADMET-AI).
+        spec = TOOL_ENVS[name]
+        source = f"{spec.file} (conda env '{spec.name}', reached through {spec.variable})"
+    else:
+        source = package_env_hint(name)
+    _say(f"{name}: no assets to download; Python packages come from {source}", reporter)
 
 
 def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
@@ -1009,8 +1046,9 @@ def bootstrap_funbgcex(reporter: PipelineReporter | None = None) -> None:
 
     Its DIAMOND databases, HMMs and signal-peptide model ship in the pinned ``funbgcex``
     wheel that ``workflow/envs/funbgcex.post-deploy.sh`` installs when phase 1 creates the
-    ``funsuite-funbgcex`` environment; ``check_tool_health`` verifies them there. No source
-    clone is made: a ``third_party/funbgcex/`` left by an older setup is unused.
+    ``funsuite-funbgcex`` environment; ``check_tool_health`` verifies them there, through
+    ``FUNSUITE_FUNBGCEX_ENV`` (T86). No source clone is made: a ``third_party/funbgcex/`` left
+    by an older setup is unused.
     """
     _report_no_assets("funbgcex", reporter=reporter)
 
@@ -1405,8 +1443,10 @@ def setup_all_tools(
     1. the named conda environments the tools run in (``setup_envs.TOOL_ENVS``), created from
        ``workflow/envs/`` with their post-deploy scripts; the variables that locate them
        (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MIBIG_BLAST_ENV``, ``FUNSUITE_BIGSCAPE_ENV``,
-       ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``,
-       ``FUNSUITE_STARFISH_ENV``) are stored in the environments so every activation sets them;
+       ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_CASSIS_ENV``, ``FUNSUITE_SMIPS_ENV``,
+       ``FUNSUITE_FUNBGCEX_ENV``, ``FUNSUITE_COREFINDER_ENV``, ``FUNSUITE_ADMET_AI_ENV``,
+       ``FUNSUITE_MEME_DIR``, ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``) are stored in
+       the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
        (:func:`setup_plan`);
     3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing

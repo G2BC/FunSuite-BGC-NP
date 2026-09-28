@@ -13,6 +13,13 @@ checkpoint and prefetches the ESM-2 embedder into ``third_party/corefinder/``.
 :func:`locate_corefinder_assets` only verifies those assets and fails with an actionable
 message; the run itself sets ``HF_HUB_OFFLINE=1`` so nothing is downloaded.
 
+Environment (T86): torch and the pinned transformers live only in
+``workflow/envs/corefinder.yaml`` (conda env ``funsuite-corefinder``). ``funsuite setup`` stores
+its prefix as ``FUNSUITE_COREFINDER_ENV``; when it is set, the driver runs with that
+environment's interpreter and the package checks probe it (:func:`corefinder_python`), so the
+root environment (consolidation in ``funsuite mine`` / ``mine-consolidate``, the web runner, the
+Snakemake ``onstart`` gate) runs CoreFinder. Unset, the running environment must carry it.
+
 Input cap
 ---------
 The published classifier (``KangHuggingface/BGC-Finder``, ``corefinder_model/config.json``)
@@ -28,7 +35,6 @@ truncating or splitting the cluster, which upstream never does.
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
 import os
 import pickle
@@ -38,12 +44,23 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
+from .tool_envs import (
+    distribution_version,
+    env_bin_dir,
+    env_python,
+    module_status,
+    tool_subprocess_env,
+)
+
+#: The dedicated CoreFinder environment and the variable naming its prefix (or ``bin/``).
+COREFINDER_ENV_FILE = "workflow/envs/corefinder.yaml"
+COREFINDER_ENV_NAME = "funsuite-corefinder"
+COREFINDER_ENV_VAR = "FUNSUITE_COREFINDER_ENV"
 
 # BGC-Finder accepts GenBank suffixes (.gb, .gbk), with staging support for .gbff and .genbank.
 GENBANK_EXTENSIONS = (".gb", ".gbk", ".gbff", ".genbank")
@@ -68,14 +85,18 @@ ESM_FILES = (
     "tokenizer_config.json",
     "vocab.txt",
 )
-COREFINDER_RUNTIME_MODULES = (
-    "pkg_resources",
-    "torch",
-    "transformers",
-    "tqdm",
-    "pandas",
-    "Bio",
-)
+#: ``{module: pip name}`` the driver's interpreter must import (``pkg_resources`` is imported by
+#: upstream ``main.py``; ``funsuite_bgc_np`` holds the driver it runs with ``-m``).
+COREFINDER_RUNTIME_MODULES: dict[str, str] = {
+    "torch": "torch",
+    "transformers": "transformers",
+    "huggingface_hub": "huggingface_hub",
+    "tqdm": "tqdm",
+    "Bio": "biopython",
+    "pandas": "pandas",
+    "pkg_resources": "setuptools<81",
+    "funsuite_bgc_np": "funsuite-bgc-np",
+}
 #: transformers 5 renames checkpoint keys; the upstream freeze is 4.41.2 (requirements.txt).
 TRANSFORMERS_MAX_MAJOR = 4
 #: Upstream label vocabularies (annotate.py ``prod_dict`` and model_utils.py ``label_dict``).
@@ -154,11 +175,42 @@ def missing_model_files(model_dir: Path) -> list[str]:
     return [name for name in COREFINDER_MODEL_FILES if not (classifier / name).is_file()]
 
 
+def corefinder_python() -> Path:
+    """Interpreter that runs the CoreFinder driver: the ``funsuite-corefinder`` environment's
+    when ``FUNSUITE_COREFINDER_ENV`` is set (strict), else this one (inside that environment or
+    its Snakemake rule environment). The path may not exist; the checks report it."""
+    return env_python(COREFINDER_ENV_VAR) or Path(sys.executable)
+
+
+def corefinder_env_hint() -> str:
+    """Where CoreFinder's runtime was looked up and where it lives, for the pre-flight messages."""
+    bin_dir = env_bin_dir(COREFINDER_ENV_VAR)
+    where = (
+        f"{COREFINDER_ENV_VAR} names {bin_dir}"
+        if bin_dir is not None
+        else f"{COREFINDER_ENV_VAR} is not set, so this environment ({sys.prefix}) was checked"
+    )
+    return (
+        f"{where}. CoreFinder's runtime (torch, transformers 4.41.2) lives only in conda env "
+        f"'{COREFINDER_ENV_NAME}' ({COREFINDER_ENV_FILE}), which 'funsuite setup --tools "
+        f"corefinder' creates and stores in {COREFINDER_ENV_VAR} (activate the environment "
+        "again afterwards); the root environment.yml does not carry transformers."
+    )
+
+
+def corefinder_package_status() -> dict[str, bool]:
+    """``{pip name: importable}`` of :data:`COREFINDER_RUNTIME_MODULES` in :func:`corefinder_python`."""
+    python = corefinder_python()
+    if not python.is_file():
+        return {pip: False for pip in COREFINDER_RUNTIME_MODULES.values()}
+    return module_status(python, COREFINDER_RUNTIME_MODULES)
+
+
 def transformers_pin_error() -> str | None:
-    """Message when the installed transformers violates the ``<5`` pin, else ``None``."""
-    try:
-        installed = version("transformers")
-    except PackageNotFoundError:
+    """Message when the transformers of :func:`corefinder_python` violates the ``<5`` pin."""
+    python = corefinder_python()
+    installed = distribution_version(python, "transformers") if python.is_file() else None
+    if installed is None:
         return None
     try:
         major = int(installed.split(".", 1)[0])
@@ -167,26 +219,20 @@ def transformers_pin_error() -> str | None:
     if major <= TRANSFORMERS_MAX_MAJOR:
         return None
     return (
-        f"transformers {installed} is installed, but CoreFinder is pinned to transformers<5 "
-        "(upstream freeze 4.41.2): a transformers 5 build renames checkpoint keys and would "
-        "re-initialise weights of the published network. Run CoreFinder inside the "
-        "workflow/envs/corefinder.yaml environment (conda env 'funsuite-corefinder')."
+        f"transformers {installed} is installed ({python}), but CoreFinder is pinned to "
+        "transformers<5 (upstream freeze 4.41.2): a transformers 5 build renames checkpoint "
+        "keys and would re-initialise weights of the published network. "
+        + corefinder_env_hint()
     )
 
 
 def verify_corefinder_dependencies() -> None:
     """Fail before analysis if CoreFinder's Python runtime is incomplete or unpinned."""
-    missing = [
-        module
-        for module in COREFINDER_RUNTIME_MODULES
-        if importlib.util.find_spec(module) is None
-    ]
+    missing = [pkg for pkg, present in corefinder_package_status().items() if not present]
     if missing:
-        packages = ", ".join(missing)
         raise RuntimeError(
-            f"CoreFinder dependencies are missing: {packages}. "
-            "Create workflow/envs/corefinder.yaml (conda env 'funsuite-corefinder') and run "
-            "CoreFinder inside it; the root environment.yml does not carry transformers."
+            f"CoreFinder dependencies are missing for {corefinder_python()}: "
+            f"{', '.join(missing)}. {corefinder_env_hint()}"
         )
     pin_error = transformers_pin_error()
     if pin_error:
@@ -287,12 +333,11 @@ def prepare_corefinder(reporter: PipelineReporter | None = None) -> tuple[Path, 
     assets = locate_corefinder_assets()
 
     if reporter:
-        reporter.initialization(f"Python: {sys.version.split()[0]}")
+        python = corefinder_python()
+        reporter.initialization(f"CoreFinder interpreter: {python}")
         for package in ("torch", "transformers", "huggingface-hub"):
-            try:
-                reporter.initialization(f"{package}: {version(package)}")
-            except PackageNotFoundError:
-                reporter.initialization(f"{package}: version unavailable")
+            found = distribution_version(python, package)
+            reporter.initialization(f"{package}: {found or 'version unavailable'}")
         reporter.initialization(f"CoreFinder script: {assets.script}")
         reporter.initialization(
             f"CoreFinder source commit: {corefinder_source_commit(assets.script.parent) or 'unknown'}"
@@ -705,6 +750,8 @@ def annotate_with_corefinder(
 
     rows: list[tuple[str, str]] = []
     staged_dir = output_path / ".staged_inputs"
+    python = corefinder_python()
+    env_bin = env_bin_dir(COREFINDER_ENV_VAR)
     for source in inputs:
         target_source = source
         # Upstream BGC-Finder annotate.py only recognizes .gb/.gbk; stage if other GenBank format
@@ -718,7 +765,7 @@ def annotate_with_corefinder(
                     shutil.copyfile(source, target_source)
 
         command = [
-            sys.executable,
+            str(python),
             "-m",
             "funsuite_bgc_np.corefinder_driver",
             str(script.parent),
@@ -737,7 +784,9 @@ def annotate_with_corefinder(
             "-gf",
             str(output_path),
         ]
-        environment = os.environ.copy()
+        # From another environment, the CoreFinder env's bin/ leads PATH and none of this
+        # environment's PYTHONPATH reaches its interpreter; inside it, everything is inherited.
+        environment = tool_subprocess_env(env_bin) if env_bin is not None else os.environ.copy()
         # The prefetched cache is the only source of the ESM-2 weights: never download.
         environment["HF_HOME"] = str(esm_cache_home(assets.assets))
         environment["HF_HUB_OFFLINE"] = "1"

@@ -1,4 +1,5 @@
 import json
+import os
 import pickle
 import sys
 from pathlib import Path
@@ -273,25 +274,87 @@ def test_locate_assets_prefers_explicit_script_and_environment_variable(
 
 def test_corefinder_dependency_check_reports_missing_modules() -> None:
     with (
-        patch("funsuite_bgc_np.corefinder.importlib.util.find_spec", return_value=None),
-        pytest.raises(RuntimeError, match="CoreFinder dependencies are missing"),
+        patch("importlib.util.find_spec", return_value=None),
+        pytest.raises(RuntimeError, match="CoreFinder dependencies are missing") as excinfo,
     ):
         verify_corefinder_dependencies()
+    # Without FUNSUITE_COREFINDER_ENV the running env was checked; the message says so (T86).
+    assert "FUNSUITE_COREFINDER_ENV is not set" in str(excinfo.value)
+    assert "funsuite setup --tools corefinder" in str(excinfo.value)
 
 
 def test_corefinder_dependency_check_enforces_transformers_pin() -> None:
     with (
-        patch("funsuite_bgc_np.corefinder.importlib.util.find_spec", return_value=MagicMock()),
-        patch("funsuite_bgc_np.corefinder.version", return_value="5.16.1"),
+        patch("importlib.util.find_spec", return_value=MagicMock()),
+        patch("funsuite_bgc_np.corefinder.distribution_version", return_value="5.16.1"),
         pytest.raises(RuntimeError, match="pinned to transformers<5"),
     ):
         verify_corefinder_dependencies()
 
     with (
-        patch("funsuite_bgc_np.corefinder.importlib.util.find_spec", return_value=MagicMock()),
-        patch("funsuite_bgc_np.corefinder.version", return_value="4.41.2"),
+        patch("importlib.util.find_spec", return_value=MagicMock()),
+        patch("funsuite_bgc_np.corefinder.distribution_version", return_value="4.41.2"),
     ):
         verify_corefinder_dependencies()
+
+
+def _fake_env(root: Path) -> Path:
+    """A conda-env layout whose ``bin/python`` is not this interpreter (never executed here)."""
+    python = root / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    python.chmod(0o755)
+    return python
+
+
+def test_dependency_check_probes_the_interpreter_of_funsuite_corefinder_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T86: the packages and the transformers pin are checked in FUNSUITE_COREFINDER_ENV's python."""
+    python = _fake_env(tmp_path / "funsuite-corefinder")
+    monkeypatch.setenv("FUNSUITE_COREFINDER_ENV", str(python.parent.parent))
+    probed: list[Path] = []
+
+    def status(interpreter: Path, modules: dict[str, str]) -> dict[str, bool]:
+        probed.append(interpreter)
+        return {pip: True for pip in modules.values()}
+
+    with (
+        patch("funsuite_bgc_np.corefinder.module_status", side_effect=status),
+        patch("funsuite_bgc_np.corefinder.distribution_version", return_value="4.41.2") as version,
+    ):
+        verify_corefinder_dependencies()
+    assert probed == [python]
+    version.assert_called_once_with(python, "transformers")
+
+    # Strict: a variable naming a directory without an interpreter fails, never falls back.
+    monkeypatch.setenv("FUNSUITE_COREFINDER_ENV", str(tmp_path / "missing-env"))
+    with pytest.raises(RuntimeError, match="FUNSUITE_COREFINDER_ENV names") as excinfo:
+        verify_corefinder_dependencies()
+    assert "transformers" in str(excinfo.value)
+
+
+def test_annotation_runs_the_driver_with_the_funsuite_corefinder_env_interpreter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T86: from the root environment the driver runs in funsuite-corefinder, bin/ first."""
+    fake_assets(tmp_path, monkeypatch)
+    python = _fake_env(tmp_path / "funsuite-corefinder")
+    monkeypatch.setenv("FUNSUITE_COREFINDER_ENV", str(python.parent.parent))
+    monkeypatch.setenv("PYTHONPATH", "/root-env/leak")
+    source = tmp_path / "sample.region001.gbk"
+    write_genbank(source, 2)
+    stub = upstream_stub()
+
+    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=stub):
+        annotate_with_corefinder(source, tmp_path / "out")
+
+    [command] = stub.commands
+    assert command[:3] == [str(python), "-m", "funsuite_bgc_np.corefinder_driver"]
+    [env] = stub.environments
+    assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
+    assert "PYTHONPATH" not in env
+    assert env["HF_HUB_OFFLINE"] == "1" and env["TRANSFORMERS_OFFLINE"] == "1"
 
 
 def test_source_commit_is_read_without_git(tmp_path: Path) -> None:

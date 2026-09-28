@@ -39,6 +39,30 @@ _VERSION_PROBE = (
     "except importlib.metadata.PackageNotFoundError:\n"
     "    pass\n"
 )
+#: Probe run in another interpreter: the file a module is loaded from, or nothing.
+_ORIGIN_PROBE = (
+    "import importlib.util, sys\n"
+    "spec = importlib.util.find_spec(sys.argv[1])\n"
+    "print(spec.origin if spec is not None and spec.origin else '')\n"
+)
+#: Probe run in another interpreter: :func:`_unmet_requirements_here` for one distribution.
+_UNMET_PROBE = (
+    "import importlib.metadata, json, sys\n"
+    "from packaging.requirements import Requirement\n"
+    "unmet = []\n"
+    "for spec in importlib.metadata.requires(sys.argv[1]) or []:\n"
+    "    req = Requirement(spec)\n"
+    "    if req.marker is not None and not req.marker.evaluate({'extra': ''}):\n"
+    "        continue\n"
+    "    try:\n"
+    "        installed = importlib.metadata.version(req.name)\n"
+    "    except importlib.metadata.PackageNotFoundError:\n"
+    "        unmet.append(f'{spec} (not installed)')\n"
+    "        continue\n"
+    "    if not req.specifier.contains(installed, prereleases=True):\n"
+    "        unmet.append(f'{spec} (installed {installed})')\n"
+    "print(json.dumps(unmet))\n"
+)
 
 
 def env_bin_dir(variable: str) -> Path | None:
@@ -115,6 +139,73 @@ def distribution_version(python: Path, distribution: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return (res.stdout.strip() or None) if res.returncode == 0 else None
+
+
+def module_location(python: Path, module: str) -> Path | None:
+    """Directory ``module`` is loaded from in the interpreter ``python`` (a package's own
+    directory), or ``None`` when it is not importable there. Nothing is imported."""
+    if is_current_interpreter(python):
+        spec = importlib.util.find_spec(module)
+        origin = spec.origin if spec is not None else None
+    else:
+        try:
+            res = subprocess.run(
+                [str(python), "-c", _ORIGIN_PROBE, module],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        origin = res.stdout.strip() if res.returncode == 0 else None
+    return Path(origin).parent if origin else None
+
+
+def _unmet_requirements_here(distribution: str) -> list[str]:
+    """What :data:`_UNMET_PROBE` prints, computed in this interpreter."""
+    try:
+        from packaging.requirements import Requirement
+    except ImportError:
+        return ["packaging (needed to check the requirements)"]
+    unmet: list[str] = []
+    for spec in importlib.metadata.requires(distribution) or []:
+        requirement = Requirement(spec)
+        if requirement.marker is not None and not requirement.marker.evaluate({"extra": ""}):
+            continue
+        try:
+            installed = importlib.metadata.version(requirement.name)
+        except importlib.metadata.PackageNotFoundError:
+            unmet.append(f"{spec} (not installed)")
+            continue
+        if not requirement.specifier.contains(installed, prereleases=True):
+            unmet.append(f"{spec} (installed {installed})")
+    return unmet
+
+
+def unmet_requirements(python: Path, distribution: str) -> list[str]:
+    """Requirements ``distribution`` declares that the interpreter ``python`` does not satisfy.
+
+    The run-time counterpart of ``pip check`` for one installed distribution: each entry is the
+    requirement with the version found (or ``not installed``). Markers are evaluated in
+    ``python``. A probe that cannot run is reported as one entry, never as "all satisfied".
+    """
+    if is_current_interpreter(python):
+        return _unmet_requirements_here(distribution)
+    try:
+        res = subprocess.run(
+            [str(python), "-c", _UNMET_PROBE, distribution],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        found = json.loads(res.stdout.strip()) if res.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        found = None
+    if not isinstance(found, list):
+        return [f"the requirements of {distribution} could not be checked with {python}"]
+    return [str(entry) for entry in found]
 
 
 def tool_subprocess_env(bin_dir: Path, base: Mapping[str, str] | None = None) -> dict[str, str]:

@@ -38,9 +38,9 @@ Step 4 is the last pipeline step. It reads the Step 3 classification report (`cl
          • raw ADMET-AI row per SMILES        [admet_ai/admet_ai_predictions.csv]
 ```
 
-**Environment.** ADMET-AI's stack (torch ≥ 2.8, chemprop ≥ 2.2.2, lightning, rdkit ≥ 2025.9.5) never enters the root `environment.yml`: it lives only in `workflow/envs/admet_ai.yaml` (conda env `funsuite-admet-ai`), which also installs the funsuite package with the `structure` extra (PIKAChU). The Chemprop ensembles and the DrugBank reference set ship inside the `admet_ai` wheel, so `funsuite setup` downloads nothing for it; it only verifies. rdkit must be the PyPI wheel in that environment: chemprop depends on `cuik_molmaker_pin`, a compiled extension linked against the libraries bundled inside the PyPI rdkit wheel, which the conda-forge build does not ship (verified 2026-09-23). Step 4 therefore runs inside that environment: the Snakemake rule `step4_bioactivity_and_properties` declares `conda: "../envs/admet_ai.yaml"`, and `funsuite bioactivity` / the web runner must be started from it (or from any environment where `admet_predict` is on PATH).
+**Environment.** ADMET-AI's stack (torch ≥ 2.8, chemprop ≥ 2.2.2, lightning, rdkit ≥ 2025.9.5) never enters the root `environment.yml`: it lives only in `workflow/envs/admet_ai.yaml` (conda env `funsuite-admet-ai`), which also installs the funsuite package with the `structure` extra (PIKAChU). The Chemprop ensembles and the DrugBank reference set ship inside the `admet_ai` wheel, so `funsuite setup` downloads nothing for it; it only verifies. rdkit must be the PyPI wheel in that environment: chemprop depends on `cuik_molmaker_pin`, a compiled extension linked against the libraries bundled inside the PyPI rdkit wheel, which the conda-forge build does not ship (verified 2026-09-23). `funsuite setup` stores the environment's prefix as `FUNSUITE_ADMET_AI_ENV` in every funsuite environment (T86). When it is set, `admet_predict` is taken from that environment's `bin/` only (never from `PATH`), runs with that `bin/` first on `PATH` and without the caller's `PYTHONPATH`, and the version and packages are probed with that environment's interpreter, so `funsuite bioactivity`, `funsuite admet-ai` and the web runner run ADMET-AI from the root environment. Unset, the running environment must carry `admet_predict` (inside `funsuite-admet-ai`). The Snakemake rule `step4_bioactivity_and_properties` declares `conda: "../envs/admet_ai.yaml"`.
 
-**Pre-flight.** `required_tools_for_step(4)` is `["bioactivity", "admet_ai"]`: `pikachu-chem`, then the `admet_predict` binary, the `admet_ai` / `chemprop` / `rdkit` / `torch` / `lightning` packages and the bundled `resources/models/admet_{classification,regression}/*.pt` and `resources/data/*.csv` files. `funsuite bioactivity`, the web runner and the Snakemake `onstart:` pre-flight verify them before any work starts and abort with a message naming `workflow/envs/admet_ai.yaml` when something is missing; nothing is downloaded or installed at run time. `--skip-admet-ai` (Snakemake: `step4.admet_ai.enabled: false`) removes `admet_ai` from the gate and leaves its six fields `null`; it is the only way to run Step 4 without ADMET-AI. Inside the step a missing binary raises `AdmetAiUnavailableError` and a missing `pikachu-chem` raises `PikachuUnavailableError`; neither is ever a silent empty result.
+**Pre-flight.** `required_tools_for_step(4)` is `["bioactivity", "admet_ai"]`: `pikachu-chem`, then the `admet_predict` binary (in the `bin/` of `FUNSUITE_ADMET_AI_ENV` when it is set), the `admet_ai` / `chemprop` / `rdkit` / `torch` / `lightning` packages and the bundled `resources/models/admet_{classification,regression}/*.pt` and `resources/data/*.csv` files, all probed in that environment's interpreter. `funsuite bioactivity`, the web runner and the Snakemake `onstart:` pre-flight verify them before any work starts and abort with a message naming `workflow/envs/admet_ai.yaml` when something is missing; nothing is downloaded or installed at run time. `--skip-admet-ai` (Snakemake: `step4.admet_ai.enabled: false`) removes `admet_ai` from the gate and leaves its six fields `null`; it is the only way to run Step 4 without ADMET-AI. Inside the step a missing binary raises `AdmetAiUnavailableError` and a missing `pikachu-chem` raises `PikachuUnavailableError`; neither is ever a silent empty result.
 
 ---
 
@@ -176,11 +176,12 @@ Standardized 16-column tab-delimited file. `molecular_weight`, `logp`, `tpsa`, `
 
 ## 4. Command-Line Execution Reference
 
-**Environment.** `funsuite setup` creates the ADMET-AI environment (`funsuite-admet-ai`, from `workflow/envs/admet_ai.yaml`) during installation and checks `admet_ai` inside it; run Step 4 inside it:
+**Environment.** `funsuite setup` creates the ADMET-AI environment (`funsuite-admet-ai`, from `workflow/envs/admet_ai.yaml`) during installation and stores its prefix as `FUNSUITE_ADMET_AI_ENV` in the root environment, which reaches ADMET-AI through it (activate the root environment again after setup):
 
 ```bash
-funsuite setup --tools bioactivity                            # installation: creates funsuite-admet-ai (admet-ai==2.0.1, weights in the wheel)
-conda run -n funsuite-admet-ai funsuite setup --check-only --tools admet_ai   # verification only
+funsuite setup --tools bioactivity                            # installation: creates funsuite-admet-ai (admet-ai==2.0.1, weights in the wheel), stores FUNSUITE_ADMET_AI_ENV
+conda activate funsuite-bgc-np
+funsuite setup --check-only --tools admet_ai                  # verification only, through FUNSUITE_ADMET_AI_ENV
 conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI (flags verified 2026-09-23)
 ```
 
@@ -189,26 +190,26 @@ conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI 
 Step 4 accepts a sample results directory or one of the Step 1/2/3 JSON reports. There is no "feature file" mode: any other input is rejected with a usage error (and `funsuite_bgc_np.prediction.predict_bioactivity` raises `ValueError`).
 
 ```bash
-# Standard invocation on a sample results directory (inside the ADMET-AI environment):
-conda run -n funsuite-admet-ai funsuite bioactivity results/GCA_014839625.1
+# Standard invocation on a sample results directory (root environment; ADMET-AI through FUNSUITE_ADMET_AI_ENV):
+funsuite bioactivity results/GCA_014839625.1
 
 # With command aliases:
-conda run -n funsuite-admet-ai funsuite predict results/GCA_014839625.1
-conda run -n funsuite-admet-ai funsuite predict-bioactivity results/GCA_014839625.1
-conda run -n funsuite-admet-ai funsuite step4 results/GCA_014839625.1
+funsuite predict results/GCA_014839625.1
+funsuite predict-bioactivity results/GCA_014839625.1
+funsuite step4 results/GCA_014839625.1
 
 # Direct custom paths:
-conda run -n funsuite-admet-ai funsuite bioactivity results/GCA_014839625.1/structures/step2_predictions.json \
+funsuite bioactivity results/GCA_014839625.1/structures/step2_predictions.json \
     --output results/GCA_014839625.1/bioactivity/step4_bioactivity.json \
     --output-tsv results/GCA_014839625.1/bioactivity/bioactivity_predictions.tsv
 
-# Without ADMET-AI (root environment, offline hosts): PIKAChU molecular weight only,
+# Without ADMET-AI (no funsuite-admet-ai env, offline hosts): PIKAChU molecular weight only,
 # logp/tpsa/hbd/hba/qed/lipinski_violations stay null (not_computed).
 funsuite bioactivity results/GCA_014839625.1 --skip-admet-ai
 
 # Standalone ADMET-AI on one SMILES or on any Step 1/2/3 report (JSON to stdout or --output):
-conda run -n funsuite-admet-ai funsuite admet-ai --smiles "NC(Cc1ccccc1)C(=O)O"
-conda run -n funsuite-admet-ai funsuite admet-ai --input results/GCA_014839625.1/structures/step2_predictions.json \
+funsuite admet-ai --smiles "NC(Cc1ccccc1)C(=O)O"
+funsuite admet-ai --input results/GCA_014839625.1/structures/step2_predictions.json \
     --output results/GCA_014839625.1/bioactivity/admet_ai_results.json --workdir results/GCA_014839625.1/bioactivity/admet_ai
 
 # Snakemake (the rule creates the environment from workflow/envs/admet_ai.yaml):

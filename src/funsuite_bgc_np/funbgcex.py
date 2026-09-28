@@ -6,12 +6,18 @@ requirements resolved against ``workflow/envs/funbgcex.yaml``. The wheel ships i
 databases, HMMs and signal-peptide model in ``funbgcex/data``, so installation downloads
 nothing else and no source clone is made (T74). The run path downloads, patches and rewrites
 nothing: its only runtime guards live in ``funbgcex_launcher``.
+
+The package, TensorFlow, DIAMOND and HMMER live only in ``workflow/envs/funbgcex.yaml`` (conda
+env ``funsuite-funbgcex``). ``funsuite setup`` stores its prefix as ``FUNSUITE_FUNBGCEX_ENV``
+(T86): when it is set, the launcher runs with that environment's interpreter, its ``bin/``
+leads ``PATH`` (upstream calls ``diamond`` / ``hmmscan`` by name) and every check probes that
+environment, so the root environment (``funsuite mine``, the web runner, the Snakemake
+``onstart`` gate) runs FunBGCeX. Unset, the running environment must carry it, as inside
+``funsuite-funbgcex`` or the ``funbgcex_mining`` rule environment.
 """
 
 from __future__ import annotations
 
-import importlib.metadata
-import importlib.util
 import json
 import os
 import shutil
@@ -26,6 +32,20 @@ from .base import BaseTool, registry, resolve_tool_output_dir
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter
+from .tool_envs import (
+    distribution_version,
+    env_bin_dir,
+    env_python,
+    module_location,
+    module_status,
+    tool_subprocess_env,
+    unmet_requirements,
+)
+
+#: The dedicated FunBGCeX environment and the variable naming its prefix (or ``bin/``).
+FUNBGCEX_ENV_FILE = "workflow/envs/funbgcex.yaml"
+FUNBGCEX_ENV_NAME = "funsuite-funbgcex"
+FUNBGCEX_ENV_VAR = "FUNSUITE_FUNBGCEX_ENV"
 
 #: The only FunBGCeX release the wrapper runs (pinned in funbgcex.post-deploy.sh).
 FUNBGCEX_VERSION = "1.0.1"
@@ -66,6 +86,8 @@ FUNBGCEX_RUNTIME_MODULES = {
     "pandas": "pandas",
     "natsort": "natsort",
     "tensorflow": "tensorflow",
+    # The launcher module the interpreter runs (`-m funsuite_bgc_np.funbgcex_launcher`).
+    "funsuite_bgc_np": "funsuite-bgc-np",
 }
 
 FUNBGCEX_RUNTIME_BINARIES = [
@@ -76,22 +98,76 @@ FUNBGCEX_RUNTIME_BINARIES = [
 ]
 
 
+def funbgcex_python() -> Path:
+    """Interpreter that runs FunBGCeX: the ``funsuite-funbgcex`` environment's when
+    ``FUNSUITE_FUNBGCEX_ENV`` is set (strict), else this one (inside that environment or its
+    Snakemake rule environment). The path may not exist; the checks report it."""
+    return env_python(FUNBGCEX_ENV_VAR) or Path(sys.executable)
+
+
+def funbgcex_binaries() -> dict[str, str | None]:
+    """:data:`FUNBGCEX_RUNTIME_BINARIES` in the ``bin/`` of ``FUNSUITE_FUNBGCEX_ENV`` only when it
+    is set, else on ``PATH``; ``None`` for a binary not found."""
+    bin_dir = env_bin_dir(FUNBGCEX_ENV_VAR)
+    return {
+        binary: shutil.which(binary, path=str(bin_dir)) if bin_dir else shutil.which(binary)
+        for binary in FUNBGCEX_RUNTIME_BINARIES
+    }
+
+
+def funbgcex_package_status() -> dict[str, bool]:
+    """``{pip name: importable}`` of :data:`FUNBGCEX_RUNTIME_MODULES` in :func:`funbgcex_python`."""
+    python = funbgcex_python()
+    if not python.is_file():
+        return {pip: False for pip in FUNBGCEX_RUNTIME_MODULES.values()}
+    return module_status(python, FUNBGCEX_RUNTIME_MODULES)
+
+
+def funbgcex_env_hint() -> str:
+    """Where FunBGCeX's stack was looked up and where it lives: the one line the pre-flight adds
+    after what it found missing."""
+    bin_dir = env_bin_dir(FUNBGCEX_ENV_VAR)
+    where = (
+        f"{FUNBGCEX_ENV_VAR} names {bin_dir}"
+        if bin_dir is not None
+        else f"{FUNBGCEX_ENV_VAR} is not set, so this environment ({sys.prefix}) was checked"
+    )
+    return (
+        f"{where}. FunBGCeX lives only in conda env '{FUNBGCEX_ENV_NAME}' ({FUNBGCEX_ENV_FILE} + "
+        f"funbgcex.post-deploy.sh), which 'funsuite setup --tools funbgcex' creates and stores in "
+        f"{FUNBGCEX_ENV_VAR} (activate the environment again afterwards)."
+    )
+
+
+def funbgcex_binaries_problem(found: dict[str, str | None] | None = None) -> str | None:
+    """The binaries :func:`funbgcex_binaries` did not find, where they were looked up, or ``None``."""
+    found = funbgcex_binaries() if found is None else found
+    missing = [binary for binary, path in found.items() if path is None]
+    if not missing:
+        return None
+    bin_dir = env_bin_dir(FUNBGCEX_ENV_VAR)
+    where = f"in {bin_dir} (${FUNBGCEX_ENV_VAR})" if bin_dir is not None else "on PATH"
+    return f"Binaries not found {where}: {', '.join(missing)}."
+
+
 def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[str]:
     """Locate the FunBGCeX entrypoint.
 
     Search order:
     1. Explicit path parameter or FUNSUITE_FUNBGCEX_SCRIPT env var: a user-supplied script
        whose version is not verified, so its output is labelled ``upstream:funbgcex@unknown``.
+       A ``.py`` script runs with :func:`funbgcex_python`.
     2. The installed ``funbgcex`` package, run through ``funsuite_bgc_np.funbgcex_launcher``
-       (runtime guards only, see that module). There is no other fallback: no source
-       clone is made or run (T74).
+       by :func:`funbgcex_python` (runtime guards only, see that module). There is no other
+       fallback: no source clone is made or run (T74).
     """
+    python = funbgcex_python()
     if explicit_path:
         path = Path(explicit_path).expanduser().resolve()
         if not path.exists():
             raise FileNotFoundError(f"FunBGCeX script does not exist: {path}")
         if path.suffix == ".py":
-            return [sys.executable, str(path)]
+            return [str(python), str(path)]
         return [str(path)]
 
     env_path = os.environ.get("FUNSUITE_FUNBGCEX_SCRIPT")
@@ -100,104 +176,84 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
         if not path.exists():
             raise FileNotFoundError(f"FUNSUITE_FUNBGCEX_SCRIPT does not exist: {path}")
         if path.suffix == ".py":
-            return [sys.executable, str(path)]
+            return [str(python), str(path)]
         return [str(path)]
 
-    if importlib.util.find_spec("funbgcex") is not None:
-        return [sys.executable, "-m", FUNBGCEX_LAUNCHER_MODULE]
+    if python.is_file() and module_status(python, {"funbgcex": "funbgcex"})["funbgcex"]:
+        return [str(python), "-m", FUNBGCEX_LAUNCHER_MODULE]
 
     raise FileNotFoundError(
-        "Could not locate FunBGCeX executable: the funbgcex package is not installed.\n"
-        "It is installed only when workflow/envs/funbgcex.yaml is created "
-        "(funbgcex.post-deploy.sh); run inside conda env 'funsuite-funbgcex'."
+        "Could not locate FunBGCeX executable: the funbgcex package is not installed for "
+        f"{python}. {funbgcex_env_hint()}"
     )
 
 
 def installed_funbgcex_version() -> str | None:
-    """Version of the installed ``funbgcex`` distribution, or ``None`` when it is absent."""
-    try:
-        return importlib.metadata.version("funbgcex")
-    except importlib.metadata.PackageNotFoundError:
-        return None
+    """Version of ``funbgcex`` in :func:`funbgcex_python`, or ``None`` when it is absent."""
+    python = funbgcex_python()
+    return distribution_version(python, "funbgcex") if python.is_file() else None
 
 
 def funbgcex_package_problem() -> str | None:
-    """Why the pinned FunBGCeX package cannot run here, or ``None`` when it can."""
+    """Why the pinned FunBGCeX package cannot run in :func:`funbgcex_python`, or ``None``."""
     version = installed_funbgcex_version()
     if version is None:
         return (
-            f"FunBGCeX package (funbgcex=={FUNBGCEX_VERSION}) is not installed. It is installed "
-            "only when workflow/envs/funbgcex.yaml is created (funbgcex.post-deploy.sh); run "
-            "inside conda env 'funsuite-funbgcex'."
+            f"FunBGCeX package (funbgcex=={FUNBGCEX_VERSION}) is not installed for "
+            f"{funbgcex_python()}."
         )
     if version != FUNBGCEX_VERSION:
         return (
-            f"FunBGCeX {version} is installed, but the wrapper runs only the pinned "
-            f"funbgcex=={FUNBGCEX_VERSION}. Recreate workflow/envs/funbgcex.yaml and run "
+            f"FunBGCeX {version} is installed ({funbgcex_python()}), but the wrapper runs only "
+            f"the pinned funbgcex=={FUNBGCEX_VERSION}. Recreate {FUNBGCEX_ENV_FILE} and run "
             "workflow/envs/funbgcex.post-deploy.sh."
         )
     unmet = unmet_funbgcex_requirements()
     if unmet:
         return (
-            f"funbgcex=={FUNBGCEX_VERSION} is installed, but requirements it declares are not "
-            f"met here: {'; '.join(unmet)}. It runs only in workflow/envs/funbgcex.yaml "
-            "(conda env 'funsuite-funbgcex')."
+            f"funbgcex=={FUNBGCEX_VERSION} is installed ({funbgcex_python()}), but requirements "
+            f"it declares are not met there: {'; '.join(unmet)}. It runs only in "
+            f"{FUNBGCEX_ENV_FILE} (conda env '{FUNBGCEX_ENV_NAME}')."
         )
     return None
 
 
 def unmet_funbgcex_requirements() -> list[str]:
-    """Requirements of the installed ``funbgcex`` that this environment does not satisfy.
+    """Requirements of the installed ``funbgcex`` that :func:`funbgcex_python` does not satisfy.
 
     The run-time counterpart of the ``pip check`` in funbgcex.post-deploy.sh. ``packaging``
     is present wherever funbgcex is properly installed (tensorflow requires it).
     """
-    try:
-        from packaging.requirements import Requirement
-    except ImportError:
-        return ["packaging (needed to check the requirements; tensorflow installs it)"]
-
-    unmet: list[str] = []
-    for spec in importlib.metadata.requires("funbgcex") or []:
-        requirement = Requirement(spec)
-        if requirement.marker is not None and not requirement.marker.evaluate({"extra": ""}):
-            continue
-        try:
-            installed = importlib.metadata.version(requirement.name)
-        except importlib.metadata.PackageNotFoundError:
-            unmet.append(f"{spec} (not installed)")
-            continue
-        if not requirement.specifier.contains(installed, prereleases=True):
-            unmet.append(f"{spec} (installed {installed})")
-    return unmet
+    return unmet_requirements(funbgcex_python(), "funbgcex")
 
 
 def check_funbgcex_assets() -> bool:
-    """True when the installed ``funbgcex`` package carries every file of ``FUNBGCEX_DATA_FILES``."""
-    spec = importlib.util.find_spec("funbgcex")
-    if spec is None or not spec.origin:
+    """True when the ``funbgcex`` package of :func:`funbgcex_python` carries every file of
+    ``FUNBGCEX_DATA_FILES``."""
+    python = funbgcex_python()
+    package = module_location(python, "funbgcex") if python.is_file() else None
+    if package is None:
         return False
-    data_dir = Path(spec.origin).parent / "data"
-    return all((data_dir / relative).is_file() for relative in FUNBGCEX_DATA_FILES)
+    return all((package / "data" / relative).is_file() for relative in FUNBGCEX_DATA_FILES)
 
 
 def verify_funbgcex_dependencies() -> list[str]:
-    """Verify that all required binaries and Python packages for FunBGCeX are present."""
+    """Verify the binaries, Python packages and package data FunBGCeX needs, where it runs."""
     missing: list[str] = []
 
-    # Check required binaries
-    for binary in FUNBGCEX_RUNTIME_BINARIES:
-        if not shutil.which(binary):
-            missing.append(
-                f"Binary '{binary}' not found on PATH (install via conda: conda install -c bioconda {binary})"
-            )
+    binaries_problem = funbgcex_binaries_problem()
+    if binaries_problem:
+        missing.append(binaries_problem)
 
-    # Check Python modules
-    for mod, pkg in FUNBGCEX_RUNTIME_MODULES.items():
-        if importlib.util.find_spec(mod) is None:
+    python = funbgcex_python()
+    if not python.is_file():
+        missing.append(f"No Python interpreter at {python}.")
+    else:
+        absent = [pkg for pkg, present in funbgcex_package_status().items() if not present]
+        if absent:
             missing.append(
-                f"Python package '{pkg}' is missing (workflow/envs/funbgcex.yaml installs it "
-                "when that environment is created)"
+                f"Python packages missing for {python}: {', '.join(absent)} "
+                f"({FUNBGCEX_ENV_FILE} installs them when that environment is created)."
             )
 
     # The pinned package, and the databases its wheel ships
@@ -210,6 +266,8 @@ def verify_funbgcex_dependencies() -> list[str]:
             f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
         )
 
+    if missing:
+        missing.append(funbgcex_env_hint())
     return missing
 
 
@@ -225,8 +283,8 @@ def prepare_funbgcex(
             f"FunBGCeX dependencies or assets are missing:\n  - {errors}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup --tools funbgcex' during installation: it creates "
-            "workflow/envs/funbgcex.yaml (conda env 'funsuite-funbgcex'), then run FunBGCeX "
-            "inside that environment."
+            f"{FUNBGCEX_ENV_FILE} (conda env '{FUNBGCEX_ENV_NAME}') and stores "
+            f"{FUNBGCEX_ENV_VAR}, through which every funsuite environment runs FunBGCeX."
         )
 
     cmd = find_funbgcex_executable(explicit_path=explicit_path)
@@ -399,12 +457,16 @@ def run_funbgcex(
             command.append("--csv")
 
         cmd_log = log_file or (sample_out / f"{sample_name}.log")
+        # From another environment, the FunBGCeX env's bin/ leads PATH: upstream runs diamond,
+        # hmmscan, hmmfetch and hmmpress by name. Inside it, the environment is inherited.
+        env_bin = env_bin_dir(FUNBGCEX_ENV_VAR)
+        run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
         if reporter and log_file:
             reporter.progress(
                 f"Mode: {mode} | Staged input: {clean_input_dir.name}",
                 log_file=log_file,
             )
-            reporter.run_command(command, log_file=cmd_log, cwd=sample_out)
+            reporter.run_command(command, log_file=cmd_log, cwd=sample_out, env=run_env)
         else:
             with cmd_log.open("w", encoding="utf-8") as fh:
                 subprocess.run(
@@ -413,6 +475,7 @@ def run_funbgcex(
                     stderr=subprocess.STDOUT,
                     check=True,
                     cwd=sample_out,
+                    env=run_env,
                 )
 
     csv_file = sample_out / "allBGCs.csv"

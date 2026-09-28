@@ -33,6 +33,13 @@ Verified against admet_ai 2.0.1 on 2026-09-23 (wheel inspected: ``admet_ai/admet
 * A SMILES RDKit cannot parse is filtered out before prediction
   (``ADMETModel._filter_valid_molecules``); the merge with the input frame keeps its row with
   every prediction column empty. Such a row is reported as a failure here, never filled.
+
+Environment (T86): ``admet_predict`` and its stack live only in ``workflow/envs/admet_ai.yaml``
+(conda env ``funsuite-admet-ai``). ``funsuite setup`` stores its prefix as
+``FUNSUITE_ADMET_AI_ENV``; when it is set, ``admet_predict`` is taken from that environment's
+``bin/`` only and the version and package checks probe its interpreter, so the root environment
+(``funsuite bioactivity``, the web runner, the Snakemake ``onstart`` gate) runs ADMET-AI. Unset,
+the running environment must carry it (inside ``funsuite-admet-ai`` or the Step 4 rule env).
 """
 
 from __future__ import annotations
@@ -42,17 +49,29 @@ import logging
 import math
 import shutil
 import subprocess
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from importlib import metadata as importlib_metadata
-from importlib import resources as importlib_resources
 from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
+from .tool_envs import (
+    distribution_version,
+    env_bin_dir,
+    env_python,
+    module_location,
+    module_status,
+    tool_subprocess_env,
+)
 
 logger = logging.getLogger("funsuite.admet_ai")
+
+#: The dedicated ADMET-AI environment and the variable naming its prefix (or ``bin/``).
+ADMET_AI_ENV_FILE = "workflow/envs/admet_ai.yaml"
+ADMET_AI_ENV_NAME = "funsuite-admet-ai"
+ADMET_AI_ENV_VAR = "FUNSUITE_ADMET_AI_ENV"
 
 #: Tool name used in ``method`` labels (``upstream:admet-ai@<version>``).
 ADMET_AI_TOOL = "admet-ai"
@@ -90,15 +109,60 @@ class AdmetAiError(RuntimeError):
 
 
 class AdmetAiUnavailableError(AdmetAiError):
-    """``admet_predict`` is not on PATH (the package lives only in workflow/envs/admet_ai.yaml)."""
+    """``admet_predict`` is not found (the package lives only in workflow/envs/admet_ai.yaml)."""
+
+
+#: ``{module: pip name}`` that ``admet_predict`` imports (checked in :func:`admet_ai_python`).
+ADMET_AI_RUNTIME_MODULES: dict[str, str] = {
+    "admet_ai": "admet-ai",
+    "chemprop": "chemprop",
+    "rdkit": "rdkit",
+    "torch": "torch",
+    "lightning": "lightning",
+}
+
+
+def admet_ai_python() -> Path:
+    """Interpreter of the ADMET-AI environment: ``funsuite-admet-ai``'s when
+    ``FUNSUITE_ADMET_AI_ENV`` is set (strict), else this one. The path may not exist."""
+    return env_python(ADMET_AI_ENV_VAR) or Path(sys.executable)
+
+
+def admet_predict_path(binary: str = ADMET_PREDICT_BINARY) -> str | None:
+    """``binary`` in the ``bin/`` of ``FUNSUITE_ADMET_AI_ENV`` only when it is set, else on
+    ``PATH``; ``None`` when it is not found."""
+    bin_dir = env_bin_dir(ADMET_AI_ENV_VAR)
+    return shutil.which(binary, path=str(bin_dir)) if bin_dir is not None else shutil.which(binary)
+
+
+def admet_ai_env_hint() -> str:
+    """Where ADMET-AI was looked up and where it lives, for the pre-flight messages."""
+    bin_dir = env_bin_dir(ADMET_AI_ENV_VAR)
+    where = (
+        f"{ADMET_AI_ENV_VAR} names {bin_dir}"
+        if bin_dir is not None
+        else f"{ADMET_AI_ENV_VAR} is not set, so this environment's PATH ({sys.prefix}) was used"
+    )
+    return (
+        f"{where}. ADMET-AI is installed only by {ADMET_AI_ENV_FILE} (conda env "
+        f"'{ADMET_AI_ENV_NAME}'), which 'funsuite setup --tools admet_ai' creates and stores in "
+        f"{ADMET_AI_ENV_VAR} (activate the environment again afterwards)"
+    )
+
+
+def admet_ai_package_status() -> dict[str, bool]:
+    """``{pip name: importable}`` of :data:`ADMET_AI_RUNTIME_MODULES` in :func:`admet_ai_python`."""
+    python = admet_ai_python()
+    if not python.is_file():
+        return {pip: False for pip in ADMET_AI_RUNTIME_MODULES.values()}
+    return module_status(python, ADMET_AI_RUNTIME_MODULES)
 
 
 def admet_ai_version() -> str:
-    """Installed ``admet_ai`` distribution version, or ``unknown`` when not installed."""
-    try:
-        return importlib_metadata.version(ADMET_AI_DIST)
-    except importlib_metadata.PackageNotFoundError:
-        return "unknown"
+    """``admet_ai`` version in :func:`admet_ai_python`, or ``unknown`` when not installed."""
+    python = admet_ai_python()
+    found = distribution_version(python, ADMET_AI_DIST) if python.is_file() else None
+    return found or "unknown"
 
 
 def admet_ai_method_label(version: str | None = None) -> str:
@@ -301,17 +365,20 @@ def run_admet_predict(
     if output_csv.exists():
         output_csv.unlink()
 
-    resolved = shutil.which(binary)
+    resolved = admet_predict_path(binary)
     if resolved is None:
         raise AdmetAiUnavailableError(
-            f"'{binary}' is not on PATH: ADMET-AI is installed only by workflow/envs/admet_ai.yaml "
-            "(conda env 'funsuite-admet-ai'). Create that environment during installation and run "
-            "Step 4 inside it, or pass --skip-admet-ai; nothing is installed at run time."
+            f"'{binary}' was not found: {admet_ai_env_hint()}. Create that environment during "
+            "installation, or pass --skip-admet-ai; nothing is installed at run time."
         )
     version = admet_ai_version()
     method = admet_ai_method_label(version)
     cmd = admet_predict_command(input_csv, output_csv, binary=resolved, num_workers=num_workers)
     logger.info("ADMET-AI %s: %s", version, " ".join(cmd))
+    # From another environment, the ADMET-AI env's bin/ leads PATH and none of this
+    # environment's PYTHONPATH reaches its interpreter; inside it, everything is inherited.
+    env_bin = env_bin_dir(ADMET_AI_ENV_VAR)
+    run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
 
     if log_file:
         log_file = Path(log_file)
@@ -319,10 +386,14 @@ def run_admet_predict(
         with open(log_file, "a", encoding="utf-8") as fh:
             fh.write(f"\n--- [admet-ai {version}] {' '.join(cmd)} ---\n")
             fh.flush()
-            proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, check=False, timeout=timeout_s)
+            proc = subprocess.run(
+                cmd, stdout=fh, stderr=subprocess.STDOUT, check=False, timeout=timeout_s, env=run_env
+            )
         tail = f"see {log_file}"
     else:
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout_s)
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, check=False, timeout=timeout_s, env=run_env
+        )
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:]
     if proc.returncode != 0:
         raise AdmetAiError(f"admet_predict exited with code {proc.returncode}: {' '.join(cmd)}\n{tail}")
@@ -347,16 +418,18 @@ def run_admet_predict(
 
 
 def missing_admet_ai_assets() -> list[str]:
-    """Bundled weights and data of the installed ``admet_ai`` package that are absent.
+    """Bundled weights and data of the ``admet_ai`` package of :func:`admet_ai_python` that
+    are absent.
 
     Empty when the package is importable and complete. Nothing is downloaded: the wheel
     carries the two Chemprop ensembles and the DrugBank reference set, so a missing file
     means a broken installation to repair by recreating ``workflow/envs/admet_ai.yaml``.
     """
-    try:
-        root = importlib_resources.files(ADMET_AI_DIST) / "resources"
-    except ModuleNotFoundError:
-        return ["package admet_ai is not importable"]
+    python = admet_ai_python()
+    package = module_location(python, ADMET_AI_DIST) if python.is_file() else None
+    if package is None:
+        return [f"package admet_ai is not importable by {python}"]
+    root = package / "resources"
     missing: list[str] = []
     for ensemble in ("admet_classification", "admet_regression"):
         model_dir = root / "models" / ensemble

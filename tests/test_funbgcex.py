@@ -15,8 +15,10 @@ from funsuite_bgc_np.funbgcex import (
     FUNBGCEX_DATA_FILES,
     FUNBGCEX_LAUNCHER_MODULE,
     FUNBGCEX_RUN_ENTRIES,
+    FUNBGCEX_RUNTIME_BINARIES,
     check_funbgcex_assets,
     find_funbgcex_executable,
+    funbgcex_binaries,
     funbgcex_package_problem,
     is_funbgcex_complete,
     run_funbgcex,
@@ -212,12 +214,113 @@ def test_verify_funbgcex_dependencies_reports_incomplete_package_data():
         patch("funsuite_bgc_np.funbgcex.unmet_funbgcex_requirements", return_value=[]),
         patch("funsuite_bgc_np.funbgcex.check_funbgcex_assets", return_value=False),
     ):
-        assert verify_funbgcex_dependencies() == [
-            (
-                "FunBGCeX package data incomplete (funbgcex/data lacks one of "
-                f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
-            )
-        ]
+        problem, hint = verify_funbgcex_dependencies()
+    assert problem == (
+        "FunBGCeX package data incomplete (funbgcex/data lacks one of "
+        f"{', '.join(FUNBGCEX_DATA_FILES)}). Recreate workflow/envs/funbgcex.yaml."
+    )
+    # One line says where it was checked and where FunBGCeX lives (T86).
+    assert hint.startswith("FUNSUITE_FUNBGCEX_ENV is not set") and "funsuite-funbgcex" in hint
+
+
+# --- FUNSUITE_FUNBGCEX_ENV (T86) -----------------------------------------------------------
+
+
+def _funbgcex_env(root: Path, binaries=FUNBGCEX_RUNTIME_BINARIES) -> Path:
+    """A funsuite-funbgcex layout: ``bin/python`` (never executed here) and the binaries."""
+    bin_dir = root / "bin"
+    bin_dir.mkdir(parents=True)
+    for name in ("python", *binaries):
+        (bin_dir / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    return bin_dir / "python"
+
+
+def test_the_funbgcex_env_is_probed_and_runs_the_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """From another env, FunBGCeX runs with funsuite-funbgcex's interpreter, bin/ first."""
+    python = _funbgcex_env(tmp_path / "funsuite-funbgcex")
+    monkeypatch.setenv("FUNSUITE_FUNBGCEX_ENV", str(python.parent.parent))
+    monkeypatch.delenv("FUNSUITE_FUNBGCEX_SCRIPT", raising=False)
+    monkeypatch.setenv("PYTHONPATH", "/root-env/leak")
+    package = tmp_path / "site-packages" / "funbgcex"
+    for relative in FUNBGCEX_DATA_FILES:
+        (package / "data" / relative).parent.mkdir(parents=True, exist_ok=True)
+        (package / "data" / relative).write_bytes(b"x")
+    probed: list[Path] = []
+
+    def status(interpreter: Path, modules: dict[str, str]) -> dict[str, bool]:
+        probed.append(interpreter)
+        return {pip: True for pip in modules.values()}
+
+    def fake_run(cmd, **kwargs):
+        runs.append((cmd, kwargs.get("env")))
+        (out_dir / "allBGCs.csv").write_text(ALLBGCS_HEADER, encoding="utf-8")
+        return MagicMock(returncode=0)
+
+    runs: list = []
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
+    with (
+        patch("funsuite_bgc_np.funbgcex.module_status", side_effect=status),
+        patch("funsuite_bgc_np.funbgcex.distribution_version", return_value="1.0.1") as version,
+        patch("funsuite_bgc_np.funbgcex.unmet_requirements", return_value=[]) as unmet,
+        patch("funsuite_bgc_np.funbgcex.module_location", return_value=package) as location,
+        patch("subprocess.run", side_effect=fake_run),
+    ):
+        assert verify_funbgcex_dependencies() == []
+        run_funbgcex(_genome(tmp_path), output_dir=tmp_path / "results")
+
+    assert set(probed) == {python}
+    version.assert_called_with(python, "funbgcex")
+    unmet.assert_called_with(python, "funbgcex")
+    location.assert_called_with(python, "funbgcex")
+    [(cmd, env)] = runs
+    assert cmd[:3] == [str(python), "-m", FUNBGCEX_LAUNCHER_MODULE]
+    # upstream calls diamond/hmmscan by name: the env's bin/ leads PATH; no PYTHONPATH leaks
+    assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
+    assert "PYTHONPATH" not in env
+    manifest = json.loads((out_dir / "funbgcex_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == "1.0.1"
+
+
+def test_the_funbgcex_env_variable_is_strict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A binary or interpreter missing from the named env is not looked up elsewhere."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    for name in FUNBGCEX_RUNTIME_BINARIES:
+        (elsewhere / name).write_text("#!/bin/sh\n", encoding="utf-8")
+        (elsewhere / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{elsewhere}{os.pathsep}{os.environ['PATH']}")
+    python = _funbgcex_env(tmp_path / "funsuite-funbgcex", binaries=("hmmscan", "hmmfetch", "hmmpress"))
+    monkeypatch.setenv("FUNSUITE_FUNBGCEX_ENV", str(python.parent.parent))
+
+    binaries = funbgcex_binaries()
+    assert binaries["diamond"] is None
+    assert binaries["hmmscan"] == str(python.parent / "hmmscan")
+
+    monkeypatch.setenv("FUNSUITE_FUNBGCEX_ENV", str(tmp_path / "missing-env"))
+    missing = verify_funbgcex_dependencies()
+    assert any(m.startswith("No Python interpreter at") for m in missing)
+    assert f"in {tmp_path / 'missing-env'} ($FUNSUITE_FUNBGCEX_ENV): diamond, hmmscan" in missing[0]
+    assert any("funbgcex==1.0.1" in m and "not installed" in m for m in missing)
+    assert missing[-1].startswith("FUNSUITE_FUNBGCEX_ENV names")
+    with pytest.raises(FileNotFoundError, match="FUNSUITE_FUNBGCEX_ENV names"):
+        find_funbgcex_executable()
+
+
+def test_without_the_variable_the_message_names_the_setup_step(monkeypatch: pytest.MonkeyPatch):
+    with (
+        patch("shutil.which", return_value=None),
+        patch("importlib.util.find_spec", return_value=None),
+        patch("funsuite_bgc_np.funbgcex.installed_funbgcex_version", return_value=None),
+    ):
+        missing = verify_funbgcex_dependencies()
+    assert all("conda install" not in m for m in missing)
+    assert any(
+        "FUNSUITE_FUNBGCEX_ENV is not set" in m and "funsuite setup --tools funbgcex" in m
+        for m in missing
+    )
 
 
 def _genome(tmp_path: Path) -> Path:
