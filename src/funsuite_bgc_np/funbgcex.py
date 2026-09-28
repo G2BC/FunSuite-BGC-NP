@@ -31,7 +31,7 @@ from typing import Any
 from .base import BaseTool, registry, resolve_tool_output_dir
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -370,9 +370,13 @@ def run_funbgcex(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run FunBGCeX on a genome input directory.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["funbgcex"]``) stops the run
+    past that many minutes, killing FunBGCeX and its DIAMOND/HMMER children (T88).
 
     FunBGCeX extracts fungal secondary metabolite BGCs by searching for core enzymes
     and cluster-correlated genes using profile HMMs and DIAMOND alignments against the
@@ -461,21 +465,23 @@ def run_funbgcex(
         # hmmscan, hmmfetch and hmmpress by name. Inside it, the environment is inherited.
         env_bin = env_bin_dir(FUNBGCEX_ENV_VAR)
         run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
+        limit = TimeLimit.start("funbgcex", timeout_min, tool=f"FunBGCeX ({sample_name})")
         if reporter and log_file:
             reporter.progress(
                 f"Mode: {mode} | Staged input: {clean_input_dir.name}",
                 log_file=log_file,
             )
-            reporter.run_command(command, log_file=cmd_log, cwd=sample_out, env=run_env)
+            reporter.run_command(command, log_file=cmd_log, cwd=sample_out, env=run_env, limit=limit)
         else:
             with cmd_log.open("w", encoding="utf-8") as fh:
-                subprocess.run(
+                run_process(
                     command,
                     stdout=fh,
                     stderr=subprocess.STDOUT,
                     check=True,
                     cwd=sample_out,
                     env=run_env,
+                    limit=limit,
                 )
 
     csv_file = sample_out / "allBGCs.csv"

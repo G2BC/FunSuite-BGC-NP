@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import shutil
 import sqlite3
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -39,7 +40,7 @@ from funsuite_bgc_np.consolidation.genome_io import derive_cds_translation
 from funsuite_bgc_np.consolidation.merger import RawBGC
 
 REPO = Path(__file__).resolve().parents[1]
-_real_subprocess_run = bigscape.subprocess.run
+_real_subprocess_run = subprocess.run
 FIXTURE = REPO / "tests" / "fixtures" / "bigscape"
 RUN_C03 = "funsuite_candidates_2026-09-24_11-15-30"
 RUN_C07 = "funsuite_candidates_2026-09-24_11-15-34"
@@ -375,7 +376,7 @@ class TestParseRealOutput:
 
 
 class _FakeBigscape:
-    """Stands in for ``subprocess.run``: writes what BiG-SCAPE 2.0.3 writes for a run."""
+    """Stands in for ``run_process``: writes what BiG-SCAPE 2.0.3 writes for a run."""
 
     def __init__(self, returncode: int = 0, write_output: bool = True, stderr: str = ""):
         self.calls: list[list[str]] = []
@@ -421,7 +422,7 @@ class TestRunBigscape:
     def test_command_line(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        monkeypatch.setattr(bigscape, "run_process", fake)
 
         run = run_bigscape(input_dir=in_dir, output_dir=out_dir, pfam_path=pfam, cutoff=0.30, cores=2)
 
@@ -448,7 +449,7 @@ class TestRunBigscape:
     def test_mix_classify_and_label_options(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        monkeypatch.setattr(bigscape, "run_process", fake)
         run_bigscape(in_dir, out_dir, pfam_path=pfam, classify="none", mix=True, include_singletons=True, label="sampleA")
         (cmd,) = fake.calls
         assert cmd[cmd.index("--classify") + 1] == "none"
@@ -458,7 +459,7 @@ class TestRunBigscape:
     def test_cache_is_keyed_on_label_cutoff_and_input_content(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        monkeypatch.setattr(bigscape, "run_process", fake)
 
         first = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
         again = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
@@ -477,7 +478,7 @@ class TestRunBigscape:
     def test_cache_ignores_a_run_the_database_does_not_record_as_finished(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        monkeypatch.setattr(bigscape, "run_process", fake)
         first = run_bigscape(in_dir, out_dir, pfam_path=pfam)
         with sqlite3.connect(out_dir / "bigscape.db") as conn:
             conn.execute("UPDATE run SET end_time = NULL WHERE label = ?", (first.run_label,))
@@ -486,21 +487,21 @@ class TestRunBigscape:
 
     def test_nonzero_exit_raises_with_upstream_message(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
-        monkeypatch.setattr(bigscape.subprocess, "run", _FakeBigscape(returncode=1, stderr="InvalidGBKError: boom"))
+        monkeypatch.setattr(bigscape, "run_process", _FakeBigscape(returncode=1, stderr="InvalidGBKError: boom"))
         with pytest.raises(RuntimeError, match="exit 1.*InvalidGBKError: boom"):
             run_bigscape(in_dir, out_dir, pfam_path=pfam)
         assert not (out_dir / "funsuite_runs").exists()
 
     def test_exit_zero_without_run_output_raises(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
-        monkeypatch.setattr(bigscape.subprocess, "run", _FakeBigscape(write_output=False))
+        monkeypatch.setattr(bigscape, "run_process", _FakeBigscape(write_output=False))
         with pytest.raises(RuntimeError, match="wrote no output_files/funsuite_<timestamp>_c0.3"):
             run_bigscape(in_dir, out_dir, pfam_path=pfam)
 
     def test_invalid_options_and_empty_input_raise_before_running(self, fake_env, monkeypatch, tmp_path: Path):
         in_dir, out_dir, pfam = fake_env
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", fake)
+        monkeypatch.setattr(bigscape, "run_process", fake)
         with pytest.raises(ValueError, match="needs mix=True"):
             run_bigscape(in_dir, out_dir, pfam_path=pfam, classify="none")
         with pytest.raises(ValueError, match="--classify"):
@@ -537,7 +538,7 @@ class TestDedicatedEnvironment:
         monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(pfam))
         monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
         fake = _FakeBigscape()
-        monkeypatch.setattr(bigscape.subprocess, "run", _VersionThenFake(fake))
+        monkeypatch.setattr(bigscape, "run_process", _VersionThenFake(fake))
 
         run = run_bigscape(in_dir, tmp_path / "bigscape", pfam_path=pfam, cutoff=0.30, cores=2)
 
@@ -569,7 +570,7 @@ class TestDedicatedEnvironment:
 
 
 class _VersionThenFake:
-    """``subprocess.run`` for a fake env: answers the version probe, then runs the fake BiG-SCAPE."""
+    """``run_process`` for a fake env: runs the fake BiG-SCAPE; anything else runs for real."""
 
     def __init__(self, fake: _FakeBigscape):
         self.fake = fake
@@ -578,6 +579,7 @@ class _VersionThenFake:
         if cmd[1:3] == ["-m", "big_scape"]:
             assert kwargs["env"]["PATH"].split(":")[0] == str(Path(cmd[0]).parent)
             return self.fake(cmd, *args, **kwargs)
+        kwargs.pop("limit")
         return _real_subprocess_run(cmd, *args, **kwargs)
 
 

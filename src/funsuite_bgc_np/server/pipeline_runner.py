@@ -8,7 +8,6 @@ import os
 import shutil
 import subprocess
 import threading
-from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -30,7 +29,7 @@ from ..icsbgc import (
     verify_icsbgc_dependencies,
 )
 from ..mining import discover_bgcs
-from ..reporting import PipelineReporter
+from ..reporting import PipelineReporter, TimeLimit, ToolTimeoutError
 from ..setup_envs import RAICHU_ENV_VAR
 from ..setup_tools import (
     check_tool_health,
@@ -181,35 +180,24 @@ class JobPipelineReporter(PipelineReporter):
         command: Sequence[str],
         *,
         log_file: Path,
+        limit: TimeLimit,
         env: Mapping[str, str] | None = None,
         prefix: str = "",
     ) -> None:
         """Run ``command`` as :meth:`PipelineReporter.run_command` does (merged output kept in
-        ``log_file``) and append each output line to the job log as it arrives, ``prefix`` first.
+        ``log_file``, bounded by ``limit``) and append each output line to the job log as it
+        arrives, ``prefix`` first.
 
-        A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines.
+        A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a
+        run past ``limit`` raises ``ToolTimeoutError`` once its process group is killed.
         """
-        self.record(log_file, "$ " + " ".join(command))
-        tail: deque[str] = deque(maxlen=12)
-        with log_file.open("a", encoding="utf-8") as handle:
-            process = subprocess.Popen(
-                list(command),
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-            assert process.stdout is not None
-            for line in process.stdout:
-                handle.write(line)
-                tail.append(line)
-                if line.strip():
-                    self.job_manager.append_log(self.job_id, f"{prefix}{line.rstrip()}")
-            exit_code = process.wait()
-        self.record(log_file, f"Exit code: {exit_code}")
-        if exit_code:
-            raise subprocess.CalledProcessError(exit_code, list(command), output="".join(tail))
+        self.run_command(
+            command,
+            log_file=log_file,
+            limit=limit,
+            env=env,
+            on_line=lambda line: self.job_manager.append_log(self.job_id, f"{prefix}{line}"),
+        )
 
 
 def enrich_consolidated_json(
@@ -953,9 +941,14 @@ def run_pipeline_worker(
             reporter.stream_command(
                 step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent),
                 log_file=step2_log,
+                # The web runner passes no --timeout-min: `funsuite structure` bounds its BGC-MAP
+                # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["step2"], T88).
+                limit=TimeLimit.start("step2", tool=f"Step 2 (funsuite structure with {python2})"),
                 env=_step2_env(),
                 prefix="[Step 2] ",
             )
+        except ToolTimeoutError as exc:
+            step2_error = f"{exc} (log: {step2_log})"
         except subprocess.CalledProcessError as exc:
             step2_error = (
                 f"Step 2 (funsuite structure with {python2}) exited with {exc.returncode} "

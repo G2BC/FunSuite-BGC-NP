@@ -68,7 +68,7 @@ from .deeppk import (
     check_deeppk_health,
     run_deeppk,
 )
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -84,7 +84,7 @@ from .npclassifier import (
     run_npclassifier,
     smiles_from_input,
 )
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit
 from .server import run_server
 from .setup_tools import (
     bootstrap_bigscape,
@@ -142,6 +142,26 @@ def _sample_metadata_from_args(args: argparse.Namespace) -> dict[str, str] | Non
 
 
 BIGSCAPE_CLASSIFY_CHOICES = ("category", "class", "legacy")
+
+
+def _positive_minutes(value: str) -> float:
+    minutes = float(value)
+    if not minutes > 0:
+        raise argparse.ArgumentTypeError(f"must be a positive number of minutes, got {value}")
+    return minutes
+
+
+def _add_timeout_option(parser: argparse.ArgumentParser, key: str, what: str) -> None:
+    """``--timeout-min`` of one command (T88), its default read from ``TOOL_TIMEOUTS_MIN[key]``."""
+    parser.add_argument(
+        "--timeout-min",
+        type=_positive_minutes,
+        default=TOOL_TIMEOUTS_MIN[key],
+        help=(
+            f"Stop {what} past this many minutes, killing every process it started, and fail "
+            f"(default: %(default)s; timeouts.{key} in config/config.yaml)."
+        ),
+    )
 
 
 def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
@@ -1190,6 +1210,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
+    consolidate_parser.add_argument(
+        "--cpus",
+        type=int,
+        default=4,
+        help=(
+            "CPU cores of the BiG-SCAPE run and threads of the DIAMOND search made inside the "
+            "consolidation (default: %(default)s)."
+        ),
+    )
     _add_sample_metadata_args(consolidate_parser)
     _add_consolidation_search_args(consolidate_parser)
     consolidate_parser.add_argument(
@@ -1931,6 +1960,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    # One time limit per command (T88): it bounds every external program the command runs.
+    for command_parser, key, what in (
+        (antismash_parser, "antismash", "antiSMASH"),
+        (fbgm_parser, "fbgm", "f-BGM"),
+        (funbgcex_parser, "funbgcex", "FunBGCeX"),
+        (icsbgc_parser, "icsbgc", "the cassis.pl runs of every anchor"),
+        (cassis_parser, "cassis", "the cassis.pl runs of every anchor"),
+        (smips_parser, "smips", "InterProScan and smips.pl"),
+        (starfish_parser, "starfish", "the starfish chain"),
+        (corefinder_parser, "corefinder", "CoreFinder"),
+        (consolidate_parser, "consolidation", "the DIAMOND, BiG-SCAPE and CoreFinder runs of the consolidation"),
+        (bigscape_parser, "bigscape", "BiG-SCAPE"),
+        (mibig_parser, "mibig_blast", "the DIAMOND search"),
+        (structure_parser, "step2", "the BGC-MAP runs of Step 2"),
+        (classify_parser, "step3", "the BGC-MAC run of Step 3"),
+        (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
+        (mac_parser, "bgc_mac_map", "BGC-MAC"),
+        (map_parser, "bgc_mac_map", "BGC-MAP"),
+        (admet_parser, "admet_ai", "admet_predict"),
+    ):
+        _add_timeout_option(command_parser, key, what)
+
     return parser
 
 
@@ -2155,6 +2206,7 @@ def main(argv: list[str] | None = None) -> int:
             fullhmmer=args.fullhmmer,
             clusterblast=args.clusterblast,
             smcog_trees=args.smcog_trees,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2173,6 +2225,7 @@ def main(argv: list[str] | None = None) -> int:
             n_submodel=args.n_submodel,
             threads=args.cpus,
             reporter=reporter,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2209,6 +2262,7 @@ def main(argv: list[str] | None = None) -> int:
             no_kexb=args.no_kexb,
             csv=not args.no_csv,
             reporter=reporter,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2230,6 +2284,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_cassis=args.skip_cassis,
             cpus=args.cpus,
             meme_dir=args.meme_bin_dir,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2261,6 +2316,7 @@ def main(argv: list[str] | None = None) -> int:
             fimo_pvalue=args.fimo_pvalue,
             cpus=args.cpus,
             reporter=reporter,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2296,6 +2352,7 @@ def main(argv: list[str] | None = None) -> int:
             precalc_lookup=args.precalc_lookup,
             cpus=args.cpus,
             reporter=reporter,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2311,6 +2368,7 @@ def main(argv: list[str] | None = None) -> int:
             threads=args.threads,
             sketch_merge_bp=args.sketch_merge_bp,
             reporter=reporter,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2348,6 +2406,7 @@ def main(argv: list[str] | None = None) -> int:
                 run_corefinder=True,
                 corefinder_script=args.corefinder_script,
                 model_dir=args.model_dir,
+                timeout_min=args.timeout_min,
             )
         else:
             annotate_with_corefinder(
@@ -2356,6 +2415,7 @@ def main(argv: list[str] | None = None) -> int:
                 corefinder_script=args.corefinder_script,
                 model_dir=args.model_dir,
                 reporter=reporter,
+                timeout_min=args.timeout_min,
             )
         reporter.complete_step(1)
         reporter.close()
@@ -2412,6 +2472,9 @@ def main(argv: list[str] | None = None) -> int:
             bigscape_cutoff=args.bigscape_cutoff,
             bigscape_classify=args.bigscape_classify,
             mibig_evalue=args.mibig_evalue,
+            mibig_threads=args.cpus,
+            bigscape_cores=args.cpus,
+            timeout_min=args.timeout_min,
             sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.progress(
@@ -2445,6 +2508,7 @@ def main(argv: list[str] | None = None) -> int:
             label=args.label,
             reporter=reporter,
             log_file=log,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_tool(1, 1, 1, "BiG-SCAPE Clustering", details=str(bs_run.cutoff_dir))
         reporter.complete_step(1)
@@ -2481,6 +2545,7 @@ def main(argv: list[str] | None = None) -> int:
             mibig_db_dir=Path(args.mibig_dir).expanduser().resolve() if args.mibig_dir else None,
             mibig_evalue=args.evalue,
             mibig_threads=args.cpus,
+            timeout_min=args.timeout_min,
         )
         reporter.complete_tool(
             1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)
@@ -2560,7 +2625,7 @@ def main(argv: list[str] | None = None) -> int:
             if engine == "maspr"
             else None
         )
-        predictor = Step2StructurePredictor(maspr=maspr_runner)
+        predictor = Step2StructurePredictor(maspr=maspr_runner, timeout_min=args.timeout_min)
         report = predictor.process_sample(
             input_path=consolidated_json,
             output_path=out_p,
@@ -2640,7 +2705,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        classifier = Step3ChemicalClassifier()
+        classifier = Step3ChemicalClassifier(timeout_min=args.timeout_min)
         report = classifier.process_sample(
             input_path=in_p,
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
@@ -2752,6 +2817,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_admet_ai=skip_admet_ai,
             skip_deeppk=skip_deeppk,
             deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
+            timeout_min=args.timeout_min,
         )
         out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
         tsv_p = (
@@ -2866,6 +2932,7 @@ def main(argv: list[str] | None = None) -> int:
                 admet_workdir,
                 log_file=log,
                 num_workers=getattr(args, "num_workers", None),
+                timeout_min=args.timeout_min,
             )
         except AdmetAiError as exc:
             reporter.progress(f"ADMET-AI failed: {exc}", log_file=log)
@@ -3125,17 +3192,18 @@ def main(argv: list[str] | None = None) -> int:
         mode = "upstream predict_new.py" if upstream_cli else "BGC-MAC"
         reporter.progress(f"Evaluating {len(files)} GenBank file(s) with {mode}...", log_file=log)
         results = []
+        limit = TimeLimit.start("bgc_mac_map", args.timeout_min, tool=mode)
         if upstream_cli:
             from .bgc_mac_map import run_upstream_predict
 
             for f in files:
-                run = run_upstream_predict(f)
+                run = run_upstream_predict(f, time_limit=limit)
                 reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
                 results.extend(run["rows"])
         else:
             # One driver process in funsuite-bgc-mac-map for every file (T85).
             answer = run_bgc_mac_map_batch(
-                mac_jobs={str(i): f for i, f in enumerate(files)}, cache_dir=cache_dir
+                mac_jobs={str(i): f for i, f in enumerate(files)}, cache_dir=cache_dir, time_limit=limit
             )
             failures = []
             for i, f in enumerate(files):
@@ -3206,18 +3274,19 @@ def main(argv: list[str] | None = None) -> int:
         reporter.progress(f"Scoring {len(smiles_list)} candidate structure(s) against {gbk_p.name} with BGC-MAP...", log_file=log)
 
         cache_dir = getattr(args, "cache_dir", None)
+        limit = TimeLimit.start("bgc_mac_map", args.timeout_min, tool="BGC-MAP")
         if getattr(args, "upstream_cli", False):
             from .bgc_mac_map import run_upstream_predict
 
             run = run_upstream_predict(
-                gbk_p, smiles=smiles_list[0] if len(smiles_list) == 1 else smiles_list
+                gbk_p, smiles=smiles_list[0] if len(smiles_list) == 1 else smiles_list, time_limit=limit
             )
             reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
             results = run["rows"]
         else:
             # The driver process in funsuite-bgc-mac-map (T85).
             answer = run_bgc_mac_map_batch(
-                map_jobs={"0": (gbk_p, smiles_list)}, cache_dir=cache_dir
+                map_jobs={"0": (gbk_p, smiles_list)}, cache_dir=cache_dir, time_limit=limit
             )
             entry = answer["map"]["0"]
             if "error" in entry:

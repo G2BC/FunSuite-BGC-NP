@@ -18,7 +18,7 @@ from ..bigscape import (
     staged_record_stem,
 )
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
-from ..reporting import PipelineReporter
+from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
     export_cluster_genbanks,
     export_consolidated_genbank,
@@ -106,9 +106,16 @@ class ConsolidationEngine:
         run_corefinder: bool = False,
         skip_corefinder: bool = False,
         sample_metadata: Mapping[str, Any] | None = None,
+        timeout_min: float | None = None,
         **kwargs: Any,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
+
+        ``timeout_min`` (``funsuite consolidate --timeout-min``; default
+        ``TOOL_TIMEOUTS_MIN["consolidation"]``) is one budget for the DIAMOND, BiG-SCAPE and
+        CoreFinder runs made here; past it the running program's process group is killed and
+        the consolidation fails (T88). ``bigscape_cores`` (in ``kwargs``) and ``mibig_threads``
+        are the CPU counts of BiG-SCAPE and DIAMOND.
 
         ``sample_metadata`` carries the explicit ``organism`` / ``strain`` / ``taxonomy`` /
         ``tax_id`` values from the sample sheet or CLI flags; they take precedence over the
@@ -120,6 +127,7 @@ class ConsolidationEngine:
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         sample_name = extract_sample_name(sample_dir)
+        limit = TimeLimit.start("consolidation", timeout_min, tool=f"Consolidation of {sample_name}")
 
         if output_dir is None:
             target_out = sample_dir / "consolidated"
@@ -185,6 +193,7 @@ class ConsolidationEngine:
                 custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
                 evalue=mibig_evalue,
                 threads=mibig_threads,
+                time_limit=limit,
             )
             if reporter and mibig_count > 0:
                 reporter.progress(
@@ -206,6 +215,7 @@ class ConsolidationEngine:
                     sample_name=sample_name,
                     reporter=reporter,
                     log_file=log_file,
+                    time_limit=limit,
                     **kwargs,
                 )
             else:
@@ -269,6 +279,7 @@ class ConsolidationEngine:
                 sample_name=sample_name,
                 reporter=reporter,
                 log_file=log_file,
+                time_limit=limit,
                 **kwargs,
             )
             tier_counts = {"High": 0, "Medium": 0, "Low": 0}
@@ -391,8 +402,12 @@ class ConsolidationEngine:
         mibig_db_dir: str | Path | None = None,
         mibig_evalue: float = 1e-5,
         mibig_threads: int = 4,
+        timeout_min: float | None = None,
     ) -> Path:
         """``funsuite mibig-blast`` / the ``mibig_blast`` rule: the MIBiG search alone.
+
+        ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["mibig_blast"]``) bounds
+        the DIAMOND run (T88).
 
         Parses the sample's tool predictions and locates its genome as
         :meth:`consolidate_sample` does, runs
@@ -423,6 +438,7 @@ class ConsolidationEngine:
             custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
             evalue=mibig_evalue,
             threads=mibig_threads,
+            time_limit=TimeLimit.start("mibig_blast", timeout_min, tool=f"DIAMOND (MIBiG search of {sample_name})"),
         )
         _tsv, summary_json = mibig_summary_paths(out_dir, sample_name)
         if reporter:
@@ -564,6 +580,7 @@ class ConsolidationEngine:
         bigscape_cores: int = 4,
         bigscape_cutoff: float = 0.30,
         bigscape_classify: str = "category",
+        time_limit: TimeLimit | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
@@ -601,6 +618,7 @@ class ConsolidationEngine:
             label=CANDIDATES_LABEL,
             reporter=reporter,
             log_file=log_file,
+            time_limit=time_limit,
         )
         gcf_map, edges = parse_bigscape_results(
             run.output_dir, cutoff=run.cutoff, run_label=run.run_label, mix=run.mix
@@ -1045,6 +1063,7 @@ def consolidate_sample(
     run_corefinder: bool = False,
     skip_corefinder: bool = False,
     sample_metadata: Mapping[str, Any] | None = None,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
@@ -1075,5 +1094,6 @@ def consolidate_sample(
         run_corefinder=run_corefinder,
         skip_corefinder=skip_corefinder,
         sample_metadata=sample_metadata,
+        timeout_min=timeout_min,
         **kwargs,
     )

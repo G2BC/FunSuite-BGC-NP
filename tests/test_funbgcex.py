@@ -266,7 +266,7 @@ def test_the_funbgcex_env_is_probed_and_runs_the_launcher(
         patch("funsuite_bgc_np.funbgcex.distribution_version", return_value="1.0.1") as version,
         patch("funsuite_bgc_np.funbgcex.unmet_requirements", return_value=[]) as unmet,
         patch("funsuite_bgc_np.funbgcex.module_location", return_value=package) as location,
-        patch("subprocess.run", side_effect=fake_run),
+        patch("funsuite_bgc_np.funbgcex.run_process", side_effect=fake_run),
     ):
         assert verify_funbgcex_dependencies() == []
         run_funbgcex(_genome(tmp_path), output_dir=tmp_path / "results")
@@ -340,7 +340,7 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
 
     with (
         patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=["funbgcex"]),
-        patch("subprocess.run", mock_run),
+        patch("funsuite_bgc_np.funbgcex.run_process", mock_run),
     ):
         # Simulate output creation by writing allBGCs.csv during execution
         def fake_run(cmd, **kwargs):
@@ -390,7 +390,7 @@ def test_run_funbgcex_records_the_pinned_version_for_the_launcher(tmp_path: Path
     with (
         patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=launcher),
         patch("funsuite_bgc_np.funbgcex.installed_funbgcex_version", return_value="1.0.1"),
-        patch("subprocess.run", side_effect=fake_run),
+        patch("funsuite_bgc_np.funbgcex.run_process", side_effect=fake_run),
     ):
         run_funbgcex(genome_dir, output_dir=tmp_path / "results")
 
@@ -410,7 +410,7 @@ def test_run_funbgcex_fails_when_allbgcs_csv_is_missing(tmp_path: Path):
     genome_dir = _genome(tmp_path)
     with (
         patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=["funbgcex"]),
-        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+        patch("funsuite_bgc_np.funbgcex.run_process", return_value=MagicMock(returncode=0)),
         pytest.raises(RuntimeError, match="exited without writing .*allBGCs.csv"),
     ):
         run_funbgcex(genome_dir, output_dir=tmp_path / "results")
@@ -547,7 +547,7 @@ def test_run_funbgcex_clears_an_incomplete_earlier_run(tmp_path: Path):
 
     with (
         patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=["funbgcex"]),
-        patch("subprocess.run", side_effect=fake_run),
+        patch("funsuite_bgc_np.funbgcex.run_process", side_effect=fake_run),
     ):
         run_funbgcex(genome_dir, output_dir=tmp_path / "results")
 

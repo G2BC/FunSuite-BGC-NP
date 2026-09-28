@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
 
@@ -210,11 +210,12 @@ def setup_antismash(reporter: PipelineReporter | None = None) -> None:
     db_dir.mkdir(parents=True, exist_ok=True)
     command = [downloader_path, "--database-dir", str(db_dir)]
     env = tool_subprocess_env(Path(downloader_path).parent)
+    limit = TimeLimit.installation("the antiSMASH database download")
     if reporter:
         reporter.initialization(f"antiSMASH database setup: {found['antismash']} -> {db_dir}")
-        reporter.run_command(command, log_file=reporter.initialization_log, env=env)
+        reporter.run_command(command, log_file=reporter.initialization_log, env=env, limit=limit)
     else:
-        subprocess.run(command, env=env, check=True)
+        run_installation(command, what="The antiSMASH database download", env=env, check=True)
 
 
 def prepare_antismash(
@@ -322,9 +323,13 @@ def run_antismash(
     pfam2go: bool = True,
     cc_mibig: bool = True,
     extra_args: list[str] | None = None,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run antiSMASH from its dedicated environment with automated annotation.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["antismash"]``) stops the run
+    past that many minutes, killing antiSMASH and every worker it started (T88).
 
     The binary comes from :func:`find_antismash_binaries` (``FUNSUITE_ANTISMASH_ENV``) and the
     databases from :func:`antismash_database_dir` (``--databases``). The input folder contains
@@ -438,13 +443,14 @@ def run_antismash(
 
     # antiSMASH calls hmmscan, diamond, prodigal, ... from its own environment's bin/.
     env = tool_subprocess_env(Path(antismash_path).parent)
+    limit = TimeLimit.start("antismash", timeout_min, tool=f"antiSMASH ({sample_name})")
 
     if reporter and log_file:
         reporter.progress(
             f"Profile: {profile} | Input: {genome_file.name}",
             log_file=log_file,
         )
-        reporter.run_command(command, log_file=log_file, env=env)
+        reporter.run_command(command, log_file=log_file, env=env, limit=limit)
 
         region_files = sorted(sample_output.glob("*.region*.gbk"))
         reporter.progress(
@@ -460,7 +466,7 @@ def run_antismash(
                 details=str(sample_output),
             )
     else:
-        subprocess.run(command, env=env, check=True)
+        run_process(command, env=env, check=True, limit=limit)
     return sample_output
 
 
@@ -710,6 +716,10 @@ def discover_bgcs(
                     cons_kwargs.pop("sample_dir", None)
                     cons_kwargs.pop("assembly_path", None)
                     cons_kwargs.pop("reporter", None)
+                    # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the
+                    # DIAMOND and BiG-SCAPE runs made inside consolidation (T88).
+                    cons_kwargs.setdefault("mibig_threads", cpus)
+                    cons_kwargs.setdefault("bigscape_cores", cpus)
 
                     consolidate_sample(
                         sample_dir=sample_root,

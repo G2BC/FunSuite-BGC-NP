@@ -1,4 +1,5 @@
-"""Default thresholds of the Step 1 tools: the one table every entry point reads (T62).
+"""Default thresholds of the Step 1 tools (T62) and time limits of every tool (T88): the tables
+every entry point reads.
 
 A value flows config -> CLI flag -> adapter/rule -> package. ``config/config.yaml`` states
 the same values under the same section and key names (pinned by
@@ -47,3 +48,40 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # Consensus sweep merge thresholds of `funsuite consolidate`.
     "consolidation": {"min_overlap_bp": 1, "min_overlap_fraction": 0.0},
 }
+
+# Wall-clock limit of one run of a tool or step on one sample, in minutes (T88). It flows the
+# same way: `timeouts:` in config/config.yaml states these values, the rule scripts pass a set
+# key as `--timeout-min` and stop the job past it, and each `funsuite` command takes its
+# `--timeout-min` default from here. The limit covers every external program the command runs
+# (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
+# `funsuite consolidate`; `step2`/`step3`/`step4` the BGC-MAP, BGC-MAC and ADMET-AI runs made
+# by `funsuite structure`/`classify`/`bioactivity`). Past it the program's whole process group
+# is killed and the run fails naming the tool, the limit and this key. The values are hang
+# guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
+# upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
+TOOL_TIMEOUTS_MIN: dict[str, int] = {
+    "antismash": 2880,
+    "fbgm": 1440,
+    "funbgcex": 1440,
+    # cassis.pl runs once per anchor: the limit covers every anchor of the sample.
+    "icsbgc": 2880,
+    "cassis": 2880,
+    "smips": 1440,
+    "starfish": 1440,
+    "corefinder": 1440,
+    "mibig_blast": 1440,
+    "bigscape": 1440,
+    "consolidation": 2880,
+    "step2": 1440,
+    "step3": 1440,
+    "step4": 1440,
+    # The standalone `funsuite bgc-mac` / `bgc-map` and `funsuite admet-ai` commands.
+    "bgc_mac_map": 1440,
+    "admet_ai": 1440,
+}
+
+# Short probes (a `--version`, a health check, `conda env list`) and installation commands
+# (a clone, an archive extraction, an image pull, a conda environment build) are not tool runs:
+# they get these fixed limits, in seconds.
+PROBE_TIMEOUT_S = 120
+INSTALL_TIMEOUT_S = 6 * 3600

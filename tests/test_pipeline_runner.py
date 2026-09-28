@@ -75,17 +75,19 @@ def _step2_preflight_only(jm, jid, rep, step, tools, python=None, hint=None):
         REAL_PREFLIGHT(jm, jid, rep, step, tools, python=python, hint=hint)
 
 
-def _fake_raichu_env(root: Path, *, exit_code: int = 0) -> Path:
+def _fake_raichu_env(root: Path, *, exit_code: int = 0, hang_pid_file: Path | None = None) -> Path:
     """A stand-in for conda env funsuite-raichu: its ``bin/python`` answers the health probe
     (every tool ready) and, run as ``-m funsuite_bgc_np.cli structure``, records its argv and
-    environment, prints two lines and writes :data:`STEP2_REPORT` to ``--output`` (or fails)."""
+    environment, prints two lines and writes :data:`STEP2_REPORT` to ``--output`` (or fails).
+    With ``hang_pid_file`` it starts a worker, writes the worker's pid there and never ends."""
     prefix = root / "funsuite-raichu"
     (prefix / "bin").mkdir(parents=True)
-    run = (
-        'echo "Traceback (most recent call last):"\necho "RuntimeError: boom"\nexit ' + str(exit_code)
-        if exit_code
-        else 'mkdir -p "$(dirname "$out")"\ncat > "$out" <<\'JSON\'\n' + json.dumps(STEP2_REPORT) + "\nJSON"
-    )
+    if hang_pid_file is not None:
+        run = f'sleep 300 &\necho $! > "{hang_pid_file}"\nwait'
+    elif exit_code:
+        run = 'echo "Traceback (most recent call last):"\necho "RuntimeError: boom"\nexit ' + str(exit_code)
+    else:
+        run = 'mkdir -p "$(dirname "$out")"\ncat > "$out" <<\'JSON\'\n' + json.dumps(STEP2_REPORT) + "\nJSON"
     script = prefix / "bin" / "python"
     script.write_text(
         "#!/bin/sh\n"
@@ -354,6 +356,36 @@ def test_a_failing_step2_fails_the_job_with_its_output(step2_job, tmp_path, monk
     assert job.status == "failed"
     assert "exited with 2" in job.error_message and "RuntimeError: boom" in job.error_message
     assert {status for status, _, _ in _cards(job).values()} == {"failed"}
+
+
+def test_a_step2_past_its_time_limit_fails_the_job_and_stops_its_processes(step2_job, tmp_path, monkeypatch):
+    """T88: `funsuite structure` is bounded by TOOL_TIMEOUTS_MIN["step2"]; past it its whole
+    process group is killed and the job fails naming the limit, never with a partial report."""
+    import time
+
+    from funsuite_bgc_np import defaults
+
+    run, _results = step2_job
+    pid_file = tmp_path / "step2-worker.pid"
+    monkeypatch.setenv("FUNSUITE_RAICHU_ENV", str(_fake_raichu_env(tmp_path, hang_pid_file=pid_file)))
+    monkeypatch.setitem(defaults.TOOL_TIMEOUTS_MIN, "step2", 0.02)
+
+    job = run()
+
+    assert job.status == "failed"
+    assert "did not finish within its time limit of 1.2 s" in job.error_message
+    assert "timeouts.step2" in job.error_message
+    assert {status for status, _, _ in _cards(job).values()} == {"failed"}
+    worker = int(pid_file.read_text())
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(worker, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("the Step 2 worker outlived the time limit")
 
 
 def test_step2_preflight_fails_without_the_raichu_interpreter(step2_job, tmp_path, monkeypatch):

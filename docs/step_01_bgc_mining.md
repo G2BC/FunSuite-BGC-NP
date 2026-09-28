@@ -375,6 +375,16 @@ funsuite consolidate results/GCA_014839625.1 \
   --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff \
   --skip-bigscape --skip-corefinder --skip-mibig-blast
 
+# Consolidation with 8 cores for its BiG-SCAPE run and DIAMOND search (default 4; `funsuite mine
+# --cpus` and the web job's CPUs reach them too) and a 12 h limit for everything it runs (T88)
+funsuite consolidate results/GCA_014839625.1 \
+  --assembly data/genomes/GCA_014839625.1/GCA_014839625.1_genomic.gbff --cpus 8 --timeout-min 720
+
+# Time limits (T88): every command that runs an external program takes --timeout-min (minutes; defaults
+# in src/funsuite_bgc_np/defaults.py, the `timeouts:` section of config/config.yaml for Snakemake).
+# Past it the program and every process it started are killed and the command fails naming the limit.
+funsuite antismash data/genomes/GCA_014839625.1 --output-dir results --cpus 8 --timeout-min 4320
+
 # Launch interactive web platform & discovery studio
 funsuite server
 # or specify results directory and port:

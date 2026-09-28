@@ -58,6 +58,7 @@ from .consolidation.models import (
     heuristic_method,
 )
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
+from .reporting import TimeLimit
 
 logger = logging.getLogger("funsuite.step3")
 
@@ -110,8 +111,14 @@ def rule_based_class(consensus_class: str | None) -> str | None:
 class Step3ChemicalClassifier:
     """Step 3 orchestrator: BGC-MAC, NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels."""
 
-    def __init__(self, logger_instance: logging.Logger | None = None) -> None:
+    def __init__(
+        self, logger_instance: logging.Logger | None = None, timeout_min: float | None = None
+    ) -> None:
+        """``timeout_min`` (``funsuite classify --timeout-min``; default
+        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run of each
+        :meth:`process_sample` (T88)."""
         self.logger = logger_instance or logger
+        self.timeout_min = timeout_min
 
     def classify_bgc(
         self,
@@ -311,7 +318,11 @@ class Step3ChemicalClassifier:
         if not jobs:
             return {}
         try:
-            answer = run_bgc_mac_map_batch(mac_jobs=jobs, log=log)
+            answer = run_bgc_mac_map_batch(
+                mac_jobs=jobs,
+                log=log,
+                time_limit=TimeLimit.start("step3", self.timeout_min, tool="BGC-MAC (Step 3, funsuite classify)"),
+            )
         except BgcMacMapDriverError as exc:
             warnings.append(self._mac_warning(None, f"BGC-MAC driver failed: {exc}", log))
             return {}

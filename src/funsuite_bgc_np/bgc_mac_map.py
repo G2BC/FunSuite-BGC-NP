@@ -83,6 +83,7 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .reporting import TimeLimit, guard_process, run_installation, run_process
 from .tool_assets import (
     HOME,
     asset_dir_override,
@@ -476,8 +477,9 @@ def bootstrap_bgc_annotation(
     if not (root / "experiment" / "predict_new.py").is_file():
         if reporter:
             reporter.initialization(f"Cloning {UPSTREAM_REPO_URL} into {root}...")
-        res = subprocess.run(
+        res = run_installation(
             ["git", "clone", UPSTREAM_REPO_URL, str(root)],
+            what="The BGC_annotation clone",
             capture_output=True,
             text=True,
             check=False,
@@ -650,9 +652,12 @@ def run_upstream_predict(
     smiles: str | Sequence[str] | None = None,
     output_dir: Path | str | None = None,
     esm_cache: Path | str | None = None,
-    timeout: float | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> dict[str, Any]:
     """Run ``experiment/predict_new.py`` on one GenBank file and parse its CSV.
+
+    ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["bgc_mac_map"]``
+    budget); past it the script and its children are killed (``ToolTimeoutError``, T88).
 
     ``smiles`` switches the script to BGC-MAP: a string is passed with ``--smiles``, a list is
     written as the pickle ``[[smiles, ...]]`` the script expects for one GenBank file (it
@@ -707,14 +712,14 @@ def run_upstream_predict(
             cmd += ["--smiles", str(smiles_pkl)]
         env = {**bgc_mac_map_subprocess_env(), "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
         logger.info("Running upstream predict_new.py: %s", " ".join(cmd))
-        proc = subprocess.run(
+        proc = run_process(
             cmd,
             cwd=str(root / "experiment"),
             env=env,
             capture_output=True,
             text=True,
-            timeout=timeout,
             check=False,
+            limit=time_limit or TimeLimit.start("bgc_mac_map", tool=f"predict_new.py ({gbk.name})"),
         )
     if proc.returncode != 0:
         tail = "\n".join(proc.stderr.strip().splitlines()[-15:])
@@ -757,6 +762,7 @@ def run_bgc_mac_map_batch(
     map_jobs: Mapping[str, tuple[Path | str, Sequence[str]]] | None = None,
     cache_dir: Path | str | None = None,
     log: logging.Logger | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> dict[str, Any]:
     """Score a whole batch with one ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process.
 
@@ -770,7 +776,12 @@ def run_bgc_mac_map_batch(
 
     Raises :class:`BgcMacMapDriverError` when the process cannot start, exits non-zero (for
     example a checkpoint that fails its md5 check) or writes no answer; nothing is scored then.
+    ``time_limit`` bounds the process (default: a fresh ``TOOL_TIMEOUTS_MIN["bgc_mac_map"]``
+    budget; Steps 2 and 3 pass theirs): past it the process group is killed and
+    :class:`~funsuite_bgc_np.reporting.ToolTimeoutError` (not a driver error the steps record
+    and continue past) is raised (T88).
     """
+    limit = time_limit or TimeLimit.start("bgc_mac_map", tool="the BGC-MAC/BGC-MAP driver")
     log = log or logger
     mac_jobs = dict(mac_jobs or {})
     map_jobs = dict(map_jobs or {})
@@ -804,16 +815,19 @@ def run_bgc_mac_map_batch(
                 stderr=subprocess.STDOUT,
                 text=True,
                 env=env,
+                start_new_session=True,
             )
         except OSError as exc:
             raise BgcMacMapDriverError(f"cannot run {python}: {exc}") from exc
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            line = line.rstrip()
-            if line:
-                tail.append(line)
-                log.info("[bgc-mac-map driver] %s", line)
-        returncode = proc.wait()
+        with proc:
+            assert proc.stdout is not None
+            with guard_process(proc, limit, cmd):
+                for line in proc.stdout:
+                    line = line.rstrip()
+                    if line:
+                        tail.append(line)
+                        log.info("[bgc-mac-map driver] %s", line)
+                returncode = proc.wait()
         if returncode != 0:
             raise BgcMacMapDriverError(
                 f"{' '.join(cmd[:3])} exited with {returncode}:\n" + "\n".join(tail)

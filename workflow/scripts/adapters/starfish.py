@@ -52,5 +52,6 @@ class StarfishAdapter(ToolAdapter):
         if cfg.get("sketch_merge_bp") is not None:
             cmd += ["--sketch-merge-bp", str(cfg["sketch_merge_bp"])]
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir

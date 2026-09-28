@@ -2,8 +2,8 @@
 
 ``funsuite_bgc_np.starfish`` formats one genome for starfish and runs ``annotate →
 consolidate → sketch`` plus the tutorial's captain-family ``hmmsearch`` through
-``subprocess.run``. These unit tests mock ``subprocess.run`` with a fake that writes the
-files each upstream command writes (``main/annotate``, ``main/consolidate``, ``main/sketch``
+``run_process`` (its version probes through ``subprocess.run``). These unit tests mock both
+with a fake that writes the files each upstream command writes (``main/annotate``, ``main/consolidate``, ``main/sketch``
 of clone ``37a0544``); only the integration test at the end runs the real binaries. The T79
 tests point ``FUNSUITE_STARFISH_ENV`` at a directory of executable stubs.
 """
@@ -120,7 +120,8 @@ def _write_genome(folder: Path, *, gff: bool = True) -> Path:
 
 
 class FakeChain:
-    """Stand-in for ``subprocess.run`` writing the outputs of each upstream command.
+    """Stand-in for ``run_process`` (and ``subprocess.run`` for the version probes) writing
+    the outputs of each upstream command.
 
     ``intersect``: annotate writes ``.filt_intersect.*`` when given ``-g`` (a YR gene
     overlapped an existing gene model); ``captains``: rows of the ``.ids`` file; ``fail``:
@@ -201,11 +202,22 @@ class FakeChain:
 
 
 @contextmanager
+def _fake_commands(fake: FakeChain) -> Iterator[FakeChain]:
+    """The chain steps (``run_process``) and the version probes (``subprocess.run``) go to
+    ``fake``."""
+    with (
+        patch("funsuite_bgc_np.starfish.run_process", side_effect=fake),
+        patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake),
+    ):
+        yield fake
+
+
+@contextmanager
 def _chain(fake: FakeChain) -> Iterator[FakeChain]:
-    """Every chain binary "on PATH" and ``subprocess.run`` replaced by ``fake``."""
+    """Every chain binary "on PATH" and every command replaced by ``fake``."""
     with (
         patch("funsuite_bgc_np.starfish.shutil.which", side_effect=lambda b: f"/opt/sf/bin/{b}"),
-        patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake),
+        _fake_commands(fake),
     ):
         yield fake
 
@@ -475,6 +487,7 @@ def test_cli_options_are_exactly_the_single_genome_ones() -> None:
         "--threads",
         "--sketch-merge-bp",
         "--log-dir",
+        "--timeout-min",  # the chain's time limit (T88)
     }
     assert {s for s in _option_strings(_subparser("mine")) if "starfish" in s} == {
         "--starfish-sketch-merge-bp"
@@ -853,7 +866,7 @@ def test_toolkit_env_alone_passes_preflight_and_leads_every_chain_path(
 
     fake = FakeChain()
     genome = _write_genome(tmp_path / "genomes" / SAMPLE)
-    with patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake):
+    with _fake_commands(fake):
         out = run_starfish(genome, output_dir=tmp_path / "results")
 
     assert [cmd[1] if cmd[0] == "starfish" else cmd[0] for cmd, _ in fake.chain] == [
@@ -892,7 +905,7 @@ def test_toolkit_env_without_the_binaries_fails_and_names_the_variable(
     fake = FakeChain()
     genome = _write_genome(tmp_path / "genomes" / SAMPLE)
     with (
-        patch("funsuite_bgc_np.starfish.subprocess.run", side_effect=fake),
+        _fake_commands(fake),
         pytest.raises(RuntimeError) as excinfo,
     ):
         run_starfish(genome, output_dir=tmp_path / "results")
@@ -966,11 +979,11 @@ def test_rule_adapter_passes_the_variable_through_its_path_rebuild(
     monkeypatch.setenv(STARFISH_ENV_VAR, "/opt/conda/envs/starfish")
     captured: dict[str, Any] = {}
 
-    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+    def fake_run(cmd: list[str], **kwargs: Any) -> int:
         captured.update(cmd=cmd, env=kwargs["env"])
-        return subprocess.CompletedProcess(cmd, 0)
+        return 0
 
-    with patch("adapters.base.subprocess.run", side_effect=fake_run):
+    with patch("adapters.base.run_logged_command", side_effect=fake_run):
         StarfishAdapter().run(Path("data/genomes") / SAMPLE, tmp_path / SAMPLE / "starfish")
     assert captured["cmd"][:2] == ["funsuite", "starfish"]
     assert captured["env"][STARFISH_ENV_VAR] == "/opt/conda/envs/starfish"

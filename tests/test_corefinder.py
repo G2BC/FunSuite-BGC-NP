@@ -239,7 +239,7 @@ def test_locate_assets_reports_every_missing_piece_and_never_downloads(
     monkeypatch.setenv("FUNSUITE_COREFINDER_DIR", str(tmp_path / "empty"))
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run") as run,
+        patch("funsuite_bgc_np.corefinder.run_installation") as run,
         pytest.raises(RuntimeError) as error,
     ):
         locate_corefinder_assets()
@@ -346,7 +346,7 @@ def test_annotation_runs_the_driver_with_the_funsuite_corefinder_env_interpreter
     write_genbank(source, 2)
     stub = upstream_stub()
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=stub):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub):
         annotate_with_corefinder(source, tmp_path / "out")
 
     [command] = stub.commands
@@ -390,7 +390,7 @@ def test_annotation_runs_the_driver_offline_and_records_provenance(
     output = tmp_path / "out"
     stub = upstream_stub()
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=stub):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub):
         manifest = annotate_with_corefinder(source, output)
 
     out_dir = manifest.parent
@@ -459,7 +459,7 @@ def test_annotation_records_unknown_commit_for_a_checkout_without_git(
     source = tmp_path / "sample.region001.gbk"
     write_genbank(source, 1)
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=upstream_stub()):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=upstream_stub()):
         manifest = annotate_with_corefinder(source, tmp_path / "out")
 
     summary = json.loads((manifest.parent / "sample_corefinder_summary.json").read_text())
@@ -475,7 +475,7 @@ def test_annotation_uses_the_explicit_sample_name_for_the_summary(
     clusters.mkdir(parents=True)
     write_genbank(clusters / "SAMPLE_X_BGC001.gbk", 2)
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=upstream_stub()):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=upstream_stub()):
         manifest = annotate_with_corefinder(
             clusters, tmp_path / "SAMPLE_X" / "corefinder", sample_name="SAMPLE_X"
         )
@@ -495,7 +495,7 @@ def test_annotation_processes_region_files_in_order(
         write_genbank(source, 2)
     stub = upstream_stub()
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=stub):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub):
         manifest = annotate_with_corefinder(source_dir, tmp_path / "out")
 
     assert [command[command.index("-i") + 1] for command in stub.commands] == [
@@ -512,7 +512,7 @@ def test_annotation_rejects_missing_upstream_output(
     write_genbank(source, 1)
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run"),
+        patch("funsuite_bgc_np.corefinder.run_process"),
         pytest.raises(RuntimeError, match="without creating"),
     ):
         annotate_with_corefinder(source, tmp_path / "out")
@@ -536,7 +536,7 @@ def test_annotation_rejects_outputs_outside_the_upstream_contract(
     write_genbank(source, 2)
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=stub),
+        patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub),
         pytest.raises(RuntimeError, match=message),
     ):
         annotate_with_corefinder(source, tmp_path / "out")
@@ -562,7 +562,7 @@ def test_annotation_rejects_oversized_input_before_running_upstream(
     write_genbank(source, MAX_CDS_PER_INPUT + 1)
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run") as run,
+        patch("funsuite_bgc_np.corefinder.run_process") as run,
         pytest.raises(RuntimeError, match="127-CDS cap"),
     ):
         annotate_with_corefinder(source, tmp_path / "out")
@@ -577,7 +577,7 @@ def test_annotation_fails_loudly_when_assets_are_missing(
     write_genbank(source, 1)
 
     with (
-        patch("funsuite_bgc_np.corefinder.subprocess.run") as run,
+        patch("funsuite_bgc_np.corefinder.run_process") as run,
         pytest.raises(RuntimeError, match="funsuite setup"),
     ):
         annotate_with_corefinder(source, tmp_path / "out")
@@ -617,7 +617,7 @@ def test_bootstrap_downloads_source_model_and_esm_once(tmp_path: Path) -> None:
 
     with (
         patch(
-            "funsuite_bgc_np.corefinder.subprocess.run", side_effect=clone_source
+            "funsuite_bgc_np.corefinder.run_installation", side_effect=clone_source
         ) as clone,
         patch.dict(
             sys.modules,
@@ -684,7 +684,7 @@ def test_corefinder_tool_run_and_is_complete(
     assert tool.step == 1
     assert tool.step_name == "BGC Identification"
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run", side_effect=upstream_stub()):
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=upstream_stub()):
         result_dir = tool.run(source, output_dir=output)
 
     assert result_dir.is_dir()
@@ -708,7 +708,7 @@ def test_corefinder_reuses_completed_output(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path / "logs")
     log_file = reporter.start_tool(1, 1, 1, "CoreFinder (sample)")
 
-    with patch("funsuite_bgc_np.corefinder.subprocess.run") as run:
+    with patch("funsuite_bgc_np.corefinder.run_process") as run:
         manifest = annotate_with_corefinder(
             tmp_path / "sample",
             output_dir=out_dir,

@@ -135,8 +135,12 @@ class ToolAdapterFactory:
         logger.info(f"Registered tool adapter '{name}' -> {adapter_cls.__name__}")
 
     @classmethod
-    def get_adapter(cls, name: str) -> ToolAdapter:
-        """Instantiate and return the requested tool adapter by canonical name."""
+    def get_adapter(cls, name: str, timeout_min: float | None = None) -> ToolAdapter:
+        """Instantiate and return the requested tool adapter by canonical name.
+
+        ``timeout_min`` is the rule's ``timeouts.<name>`` config value (``None``: not set), which
+        the adapter applies to its command and forwards as ``--timeout-min`` (T88).
+        """
         key = name.lower().strip()
         adapter_cls = cls._adapters.get(key)
         if not adapter_cls:
@@ -144,7 +148,7 @@ class ToolAdapterFactory:
             raise ValueError(
                 f"Unknown tool adapter '{name}'. Available registered tools: [{available}]"
             )
-        return adapter_cls()
+        return adapter_cls(timeout_min=timeout_min)
 
     @classmethod
     def list_tools(cls) -> list[str]:

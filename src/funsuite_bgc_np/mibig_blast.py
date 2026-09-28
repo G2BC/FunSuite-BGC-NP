@@ -44,7 +44,6 @@ import csv
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from collections import defaultdict
@@ -56,7 +55,7 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 from .mining import antismash_database_dir
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import env_bin_dir
 
 #: The environment that carries DIAMOND for KnownClusterBlast (the root environment does not)
@@ -476,8 +475,12 @@ def run_diamond_search(
     dmnd_path: Path,
     evalue: float = KCB_EVALUE,
     threads: int = 4,
+    time_limit: TimeLimit | None = None,
 ) -> list[dict[str, Any]]:
     """Run DIAMOND blastp against the KnownClusterBlast database; hits in output order.
+
+    ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["mibig_blast"]``
+    budget); past it DIAMOND is killed and ``ToolTimeoutError`` raised (T88).
 
     Raises:
         RuntimeError: If ``diamond`` is not installed or exits with an error. There is no
@@ -492,7 +495,8 @@ def run_diamond_search(
         cmd = diamond_command(
             diamond_bin, query_fasta, dmnd_path, out_path, Path(tmp), evalue=evalue, threads=threads
         )
-        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        limit = time_limit or TimeLimit.start("mibig_blast", tool="DIAMOND (MIBiG search)")
+        result = run_process(cmd, capture_output=True, text=True, check=False, limit=limit)
         if result.returncode != 0:
             raise RuntimeError(
                 f"DIAMOND blastp failed (exit {result.returncode}): {result.stderr.strip()[-500:]}"
@@ -802,8 +806,12 @@ def annotate_raw_bgcs_with_mibig(
     custom_db_dir: Path | None = None,
     evalue: float = KCB_EVALUE,
     threads: int = 4,
+    time_limit: TimeLimit | None = None,
 ) -> int:
     """Run DIAMOND against MIBiG for all candidate BGCs and decorate RawBGC instances.
+
+    ``time_limit`` bounds the DIAMOND run (T88): the ``mibig_blast`` or ``consolidation``
+    budget of the command that asked for the search.
 
     ``evalue`` and ``threads`` are forwarded to DIAMOND; ``custom_db_dir`` overrides the
     database discovery of :func:`find_mibig_database`. All three are exposed as
@@ -854,7 +862,9 @@ def annotate_raw_bgcs_with_mibig(
                 qf.write(f">{qid}\n{seq}\n")
 
         try:
-            blast_hits = run_diamond_search(query_fasta, dmnd_path, evalue=evalue, threads=threads)
+            blast_hits = run_diamond_search(
+                query_fasta, dmnd_path, evalue=evalue, threads=threads, time_limit=time_limit
+            )
             ranked_results = score_knownclusterblast_hits(
                 blast_hits,
                 clusters,

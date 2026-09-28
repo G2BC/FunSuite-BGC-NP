@@ -266,6 +266,11 @@ To evaluate the Tractability Gate, harvest antiSMASH catalytic predictions (A an
 ```bash
 # Pass the sample directory directly (automatically resolves consolidated JSON, antiSMASH, and outputs)
 funsuite structure results/GCA_014839625.1
+
+# The BGC-MAP driver runs of the sample are bounded by --timeout-min (default 1440 min, `timeouts.step2`
+# for Snakemake; the web runner bounds the whole `funsuite structure` run by the same value): past it
+# their process group is killed and the command fails (T88). MASPR keeps --maspr-startup-timeout.
+funsuite structure results/GCA_014839625.1 --timeout-min 2880
 ```
 
 Or target the consolidated JSON explicitly with custom output:

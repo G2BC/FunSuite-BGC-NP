@@ -106,7 +106,7 @@ def _fake_cassis_run(
     rows: dict[str, list[str]] | None = None,
     write_table: bool = True,
 ):
-    """Stand in for ``subprocess.run``: record the command and write what cassis.pl would write.
+    """Stand in for ``run_process``: record the command and write what cassis.pl would write.
 
     ``rows`` maps an anchor to the prediction rows of its table (default: header only).
     """
@@ -632,7 +632,7 @@ def test_delimit_anchors_with_cassis_runs_the_wrapper_with_upstream_cut_offs(tmp
 
     with (
         _ready_cassis_environment(tmp_path),
-        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls, rows)),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, rows)),
     ):
         result = delimit_anchors_with_cassis(
             genome_dir.resolve(),
@@ -686,7 +686,7 @@ def test_delimit_anchors_with_cassis_notes_anchors_without_a_prediction(tmp_path
     calls: list[dict] = []
     with (
         _ready_cassis_environment(tmp_path),
-        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)),
     ):
         header_only = delimit_anchors_with_cassis(
             genome_dir.resolve(), ["gene2"], tmp_path / "a" / CASSIS_WORK_DIR_NAME, "genome"
@@ -694,7 +694,7 @@ def test_delimit_anchors_with_cassis_notes_anchors_without_a_prediction(tmp_path
     with (
         _ready_cassis_environment(tmp_path),
         patch(
-            "funsuite_bgc_np.cassis.subprocess.run",
+            "funsuite_bgc_np.cassis.run_process",
             side_effect=_fake_cassis_run(calls, write_table=False),
         ),
     ):
@@ -711,7 +711,7 @@ def test_delimit_anchors_with_cassis_notes_anchors_without_a_prediction(tmp_path
     assert header_only.method == no_table.method == "upstream:cassis@aacb854"
 
     # No anchor of the annotation at all: cassis.pl is not started.
-    with _ready_cassis_environment(tmp_path), patch("funsuite_bgc_np.cassis.subprocess.run") as run:
+    with _ready_cassis_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process") as run:
         nothing = delimit_anchors_with_cassis(
             genome_dir.resolve(), ["orphan"], tmp_path / "c" / CASSIS_WORK_DIR_NAME, "genome"
         )
@@ -1013,7 +1013,7 @@ def test_run_icsbgc_reruns_when_the_other_mode_is_asked_for(tmp_path: Path) -> N
     def run(**kwargs) -> list[dict[str, str]]:
         with (
             _ready_cassis_environment(tmp_path),
-            patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(
+            patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(
                 calls, {"gene3": [same_borders], "gene4": [same_borders]}
             )),
             patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
@@ -1048,7 +1048,7 @@ def test_run_icsbgc_reruns_when_the_other_mode_is_asked_for(tmp_path: Path) -> N
     assert "Not reusing the ICS-BGC output" in log and "anchor scan only (--skip-cassis)" in log
 
     # 3. The same mode again is reused: cassis.pl does not run and no pre-flight is needed.
-    with patch("funsuite_bgc_np.cassis.subprocess.run") as sub, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+    with patch("funsuite_bgc_np.cassis.run_process") as sub, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
         assert run_icsbgc(genome_dir, output_dir=results) == res
     sub.assert_not_called()
     prep.assert_not_called()
@@ -1127,7 +1127,7 @@ def test_run_icsbgc_delimits_each_anchor_with_the_upstream_cassis_pl(tmp_path: P
     reporter = PipelineReporter(tmp_path / "logs")
     with (
         _ready_cassis_environment(tmp_path),
-        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls, rows)),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, rows)),
         patch("funsuite_bgc_np.icsbgc.find_ics_anchors", side_effect=fake_scan),
     ):
         res = run_icsbgc(
@@ -1192,7 +1192,7 @@ def test_run_icsbgc_delimits_each_anchor_with_the_upstream_cassis_pl(tmp_path: P
     assert (raw[0].metadata["boundary_motif"], raw[0].metadata["cassis_predictions"]) == ("+3_-0", 1)
 
     # A second run reuses the complete output: cassis.pl is not started again.
-    with patch("funsuite_bgc_np.cassis.subprocess.run") as run, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
+    with patch("funsuite_bgc_np.cassis.run_process") as run, patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as prep:
         assert run_icsbgc(genome_dir, output_dir=tmp_path / "results") == res
     run.assert_not_called()
     prep.assert_not_called()

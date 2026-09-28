@@ -269,6 +269,68 @@ def test_discover_bgcs_with_single_and_multiple_tools(tmp_path: Path) -> None:
         mock_icsbgc.assert_called_once()
 
 
+def test_discover_bgcs_gives_its_cpus_to_the_consolidation_searches(tmp_path: Path) -> None:
+    """`mine --cpus` and a web job's cpus also size the DIAMOND and BiG-SCAPE runs made inside
+    consolidation (T88; they were a fixed 4 before)."""
+    sample = tmp_path / "sample_01"
+    sample.mkdir()
+    (sample / "sample.gbk").touch()
+    out_root = tmp_path / "results"
+    (out_root / "sample_01").mkdir(parents=True)
+    with (
+        patch("funsuite_bgc_np.mining.run_antismash", return_value=out_root / "sample_01" / "antismash") as run,
+        patch("funsuite_bgc_np.consolidation.consolidate_sample") as consolidate,
+    ):
+        discover_bgcs([sample], output_dir=out_root, cpus=6, tools="antismash", consolidate=True)
+    assert run.call_args.kwargs["cpus"] == 6
+    assert consolidate.call_args.kwargs["mibig_threads"] == 6
+    assert consolidate.call_args.kwargs["bigscape_cores"] == 6
+    # No time limit is passed: each tool and the consolidation apply their table default.
+    assert "timeout_min" not in consolidate.call_args.kwargs
+
+
+@pytest.mark.parametrize(
+    ("module", "function", "key", "setup"),
+    [
+        ("mining", "run_antismash", "antismash", "genome.gbff"),
+        ("fbgm", "run_fbgm", "fbgm", "genome.gbff"),
+        ("funbgcex", "run_funbgcex", "funbgcex", "genome.gbk"),
+    ],
+)
+def test_tool_runs_are_bounded_by_their_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module: str, function: str, key: str, setup: str
+) -> None:
+    """The package default is TOOL_TIMEOUTS_MIN[key]; `timeout_min` (`--timeout-min`) replaces
+    it, and the limit reaches the run of the upstream command (T88)."""
+    import importlib
+
+    from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+    mod = importlib.import_module(f"funsuite_bgc_np.{module}")
+    genome = tmp_path / "genome"
+    genome.mkdir()
+    (genome / setup).write_text("LOCUS       g 10 bp DNA linear\n//\n")
+    if module == "mining":
+        monkeypatch.setattr(mod, "find_antismash_binaries", lambda: {"antismash": "/env/bin/antismash"})
+    elif module == "fbgm":
+        monkeypatch.setattr(mod, "find_fbgm_script", lambda script=None: tmp_path / "f-bgm.py")
+        monkeypatch.setattr(mod, "fbgm_python", lambda: Path("/env/bin/python"))
+    else:
+        monkeypatch.setattr(mod, "prepare_funbgcex", lambda **kw: ["funbgcex"])
+    limits = []
+
+    def fake_run(cmd, **kwargs):
+        limits.append(kwargs["limit"])
+        raise RuntimeError("stop after the command")
+
+    monkeypatch.setattr(mod, "run_process", fake_run)
+    for timeout_min, expected in ((None, TOOL_TIMEOUTS_MIN[key]), (7.5, 7.5)):
+        with pytest.raises(RuntimeError, match="stop after the command"):
+            getattr(mod, function)(genome, output_dir=tmp_path / f"results-{timeout_min}", timeout_min=timeout_min)
+        assert limits[-1].minutes == expected
+        assert f"timeouts.{key}" in limits[-1].setting
+
+
 _ANTISMASH_FOUND = {
     "antismash": "/envs/funsuite-antismash/bin/antismash",
     "download-antismash-databases": "/envs/funsuite-antismash/bin/download-antismash-databases",

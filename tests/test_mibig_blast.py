@@ -25,6 +25,7 @@ from Bio.SeqRecord import SeqRecord
 from funsuite_bgc_np.consolidation.merger import RawBGC
 from funsuite_bgc_np.consolidation.models import validate_method_label
 from funsuite_bgc_np.consolidation.parsers.antismash import AntiSMASHParser
+from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.mibig_blast import (
     KCB_METHOD,
     annotate_raw_bgcs_with_mibig,
@@ -676,7 +677,10 @@ class TestMibigBlastCommand:
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond) as search:
             assert self._run(sample, "--output-dir", str(out_dir), "--mibig-dir", str(db)) == 0
 
+        limit = search.call_args.kwargs.pop("time_limit")
         assert search.call_args.kwargs == {"evalue": 1e-5, "threads": 2}
+        # T88: `funsuite mibig-blast --timeout-min` (default TOOL_TIMEOUTS_MIN) bounds DIAMOND.
+        assert limit.minutes == TOOL_TIMEOUTS_MIN["mibig_blast"]
         assert _tree(sample) == before  # consolidated/ and the tool outputs untouched, nothing added
         assert sorted(p.name for p in out_dir.iterdir()) == [
             f"{self.SAMPLE}_mibig_blast.json",

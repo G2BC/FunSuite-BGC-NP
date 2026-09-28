@@ -74,6 +74,7 @@ from .consolidation.models import (
 )
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
+from .reporting import TimeLimit
 
 logger = logging.getLogger("funsuite.step4")
 
@@ -252,11 +253,16 @@ class Step4BioactivityPropertiesPredictor:
         skip_admet_ai: bool = False,
         skip_deeppk: bool = False,
         deeppk_client: DeepPKClient | None = None,
+        timeout_min: float | None = None,
     ) -> None:
+        """``timeout_min`` (``funsuite bioactivity --timeout-min``; default
+        ``TOOL_TIMEOUTS_MIN["step4"]``) bounds the ADMET-AI run of each sample (T88); Deep-PK is
+        bounded by its own request and job timeouts."""
         self.logger = logger_instance or logger
         self.skip_admet_ai = skip_admet_ai
         self.skip_deeppk = skip_deeppk
         self.deeppk_client = deeppk_client
+        self.timeout_min = timeout_min
 
     def predict_for_bgc(
         self,
@@ -409,7 +415,14 @@ class Step4BioactivityPropertiesPredictor:
         else:
             workdir = Path(out_json).parent / ADMET_AI_WORKDIR_NAME
             log.info("Running ADMET-AI (admet_predict) on %d unique SMILES in %s", len(smiles_list), workdir)
-            admet_run = run_admet_predict(smiles_list, workdir, log_file=log_file)
+            admet_run = run_admet_predict(
+                smiles_list,
+                workdir,
+                log_file=log_file,
+                time_limit=TimeLimit.start(
+                    "step4", self.timeout_min, tool="ADMET-AI (Step 4, funsuite bioactivity)"
+                ),
+            )
             admet_meta.update(admet_run.summary())
             log.info(
                 "ADMET-AI %s: %d of %d SMILES profiled (%s)",

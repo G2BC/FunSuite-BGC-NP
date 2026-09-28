@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import subprocess
 import sys
+import threading
+import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
@@ -63,6 +66,122 @@ def build_subprocess_env(
     return env
 
 
+# Seconds a terminated process group gets before it is killed. Longer than the grace of the
+# `funsuite` command itself (funsuite_bgc_np.reporting.TERMINATE_GRACE_S, 10 s), so that command
+# first stops the tool it runs in its own process group.
+TERMINATE_GRACE_S = 30.0
+
+
+class CommandTimeoutError(RuntimeError):
+    """A rule's command ran past ``timeouts.<key>``; its process group was killed (T88)."""
+
+
+def terminate_process_group(proc: subprocess.Popen, grace_s: float = TERMINATE_GRACE_S) -> None:
+    """SIGTERM the process group led by ``proc``; SIGKILL what is left after ``grace_s``."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline:
+        proc.poll()
+        try:
+            os.killpg(proc.pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.1)
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _raise_system_exit(signum: int, _frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
+def run_logged_command(
+    cmd: list[str],
+    *,
+    name: str,
+    log_file: Path | None = None,
+    timeout_min: float | None = None,
+    timeout_key: str | None = None,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> int:
+    """Run ``cmd`` in its own process group and return its exit code (T88).
+
+    stdout/stderr are appended to ``log_file`` (else inherited). With ``timeout_min`` (the
+    ``timeouts.<timeout_key>`` config value) the command is stopped past that many minutes: its
+    whole process group gets SIGTERM, then SIGKILL after :data:`TERMINATE_GRACE_S`, and
+    :class:`CommandTimeoutError` names the tool, the limit and the config key. ``None`` sets no
+    limit here; the ``funsuite`` command still applies its own default. Ctrl-C or SIGTERM while
+    waiting stops the group too. ``env=None`` inherits this process's environment.
+    """
+    cmd = [str(x) for x in cmd]
+    timeout_s = None if timeout_min is None else float(timeout_min) * 60
+    if timeout_s is not None and not timeout_s > 0:
+        raise ValueError(
+            f"timeouts.{timeout_key or name} must be a positive number of minutes, got {timeout_min!r}"
+        )
+    handle = None
+    if log_file:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(log_file, "a", encoding="utf-8")  # noqa: SIM115  (closed below)
+        handle.write(f"\n--- [{name}] Starting: {' '.join(cmd)} ---\n")
+        handle.flush()
+    main_thread = threading.current_thread() is threading.main_thread()
+    restore_sigterm = main_thread and signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=handle,
+            stderr=subprocess.STDOUT if handle else None,
+            env=env,
+            cwd=cwd,
+            start_new_session=True,
+        )
+        if restore_sigterm:
+            signal.signal(signal.SIGTERM, _raise_system_exit)
+        try:
+            return proc.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            terminate_process_group(proc)
+            proc.wait()
+            limit = f"{timeout_min:g} min"
+            message = (
+                f"Tool '{name}' did not finish within its time limit of {limit} "
+                f"(timeouts.{timeout_key or name} in config/config.yaml) and was stopped; its "
+                "process group was killed and its output is incomplete. To allow more time, raise "
+                f"timeouts.{timeout_key or name}.\nCommand: {' '.join(cmd)}\n"
+            )
+            if handle:
+                handle.write(f"\n--- [{name}] Stopped: time limit of {limit} reached ---\n")
+                message += f"Inspect log file for details: {log_file}\n"
+            logger.error(message)
+            raise CommandTimeoutError(message) from None
+        except BaseException:
+            terminate_process_group(proc)
+            raise
+    finally:
+        if restore_sigterm:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        if handle:
+            handle.close()
+
+
+def rule_timeout_min(smk: object, key: str) -> float | None:
+    """``timeouts.<key>`` of the config a Snakemake job runs with, in minutes (``None``: unset).
+
+    Read from ``snakemake.config`` rather than declared as a rule param, so changing a time limit
+    never makes Snakemake rerun a finished job (T88).
+    """
+    config = getattr(smk, "config", None) or {}
+    value = (config.get("timeouts") or {}).get(key)
+    return None if value is None else float(value)
+
+
 def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
     """``[flag, value, ...]`` for every key of ``flags`` that ``cfg`` sets (not ``None``).
 
@@ -78,13 +197,24 @@ def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
 
 
 class ToolAdapter(ABC):
-    """Abstract base class defining the uniform tool adapter interface."""
+    """Abstract base class defining the uniform tool adapter interface.
+
+    ``timeout_min`` is the rule's ``timeouts.<name>`` config value (T88): :meth:`_execute_command`
+    stops the command past it, and :meth:`timeout_options` forwards it as ``--timeout-min`` so the
+    ``funsuite`` command bounds the tool it runs by the same value. ``None`` (no config key) sets
+    no limit in the adapter and passes no flag: the command applies its own default.
+    """
 
     name: str = "base_tool"
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(self, name: str | None = None, timeout_min: float | None = None) -> None:
         if name:
             self.name = name
+        self.timeout_min = timeout_min
+
+    def timeout_options(self) -> list[str]:
+        """``["--timeout-min", <value>]`` when a time limit is configured, else nothing."""
+        return [] if self.timeout_min is None else ["--timeout-min", str(self.timeout_min)]
 
     @abstractmethod
     def run(
@@ -120,7 +250,8 @@ class ToolAdapter(ABC):
 
         The subprocess environment comes from :func:`build_subprocess_env`: the binary
         must live in the rule's own environment. Raises ``RuntimeError`` when it is not
-        present there or when it exits non-zero; nothing is downloaded or substituted.
+        present there or when it exits non-zero, and :class:`CommandTimeoutError` past
+        ``timeout_min``; nothing is downloaded or substituted.
         """
         prefix = active_env_prefix()
         run_env = build_subprocess_env(env, prefix=prefix)
@@ -129,21 +260,14 @@ class ToolAdapter(ABC):
         logger.info(f"[{self.name}] Executing in {prefix}: {cmd_str}")
 
         try:
-            if log_file:
-                log_file.parent.mkdir(parents=True, exist_ok=True)
-                with open(log_file, "a", encoding="utf-8") as f:
-                    f.write(f"\n--- [{self.name}] Starting: {cmd_str} ---\n")
-                    f.flush()
-                    proc = subprocess.run(
-                        cmd,
-                        stdout=f,
-                        stderr=subprocess.STDOUT,
-                        env=run_env,
-                        cwd=cwd,
-                        check=False,
-                    )
-            else:
-                proc = subprocess.run(cmd, env=run_env, cwd=cwd, check=False)
+            returncode = run_logged_command(
+                cmd,
+                name=self.name,
+                log_file=log_file,
+                timeout_min=self.timeout_min,
+                env=run_env,
+                cwd=cwd,
+            )
         except FileNotFoundError as exc:
             if cwd is not None and not Path(cwd).is_dir():
                 raise RuntimeError(
@@ -160,9 +284,9 @@ class ToolAdapter(ABC):
             logger.error(err_msg)
             raise RuntimeError(err_msg) from exc
 
-        if proc.returncode != 0:
+        if returncode != 0:
             err_msg = (
-                f"Tool '{self.name}' failed with return code {proc.returncode}.\n"
+                f"Tool '{self.name}' failed with return code {returncode}.\n"
                 f"Command: {cmd_str}\n"
             )
             if log_file and log_file.is_file():

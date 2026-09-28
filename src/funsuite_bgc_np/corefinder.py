@@ -39,7 +39,6 @@ import json
 import os
 import pickle
 import shutil
-import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -48,7 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
     distribution_version,
@@ -387,11 +386,12 @@ def bootstrap_corefinder(
                 COREFINDER_REPOSITORY,
                 str(source_dir),
             ]
+            limit = TimeLimit.installation("the CoreFinder clone")
             if reporter:
                 reporter.initialization("downloading CoreFinder source")
-                reporter.run_command(command, log_file=reporter.initialization_log)
+                reporter.run_command(command, log_file=reporter.initialization_log, limit=limit)
             else:
-                subprocess.run(command, check=True)
+                run_installation(command, what="The CoreFinder clone", check=True)
 
         need_model = bool(missing_model_files(model_dir))
         need_esm = bool(missing_esm_files(assets))
@@ -671,9 +671,15 @@ def annotate_with_corefinder(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
+    timeout_min: float | None = None,
+    time_limit: TimeLimit | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["corefinder"]``) bounds all
+    the CoreFinder runs of the call together (T88); ``time_limit`` is a budget already running
+    (consolidation's), used instead.
 
     Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
     <sample>_corefinder_summary.json alongside upstream pickle outputs. The summary JSON
@@ -737,6 +743,7 @@ def annotate_with_corefinder(
     staged_dir = output_path / ".staged_inputs"
     python = corefinder_python()
     env_bin = env_bin_dir(COREFINDER_ENV_VAR)
+    limit = time_limit or TimeLimit.start("corefinder", timeout_min, tool=display_name)
     for source in inputs:
         target_source = source
         # Upstream BGC-Finder annotate.py only recognizes .gb/.gbk; stage if other GenBank format
@@ -779,10 +786,10 @@ def annotate_with_corefinder(
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
         if reporter and log_file:
             reporter.run_command(
-                command, log_file=log_file, cwd=script.parent, env=environment
+                command, log_file=log_file, cwd=script.parent, env=environment, limit=limit
             )
         else:
-            subprocess.run(command, check=True, cwd=script.parent, env=environment)
+            run_process(command, check=True, cwd=script.parent, env=environment, limit=limit)
 
         output_file = output_path / f"{target_source.name}_annotations.pkl"
         read_corefinder_predictions(output_file, expected_genes=cds_counts[source])

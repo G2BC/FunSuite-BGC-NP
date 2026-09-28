@@ -7,9 +7,45 @@ hardcoded branching in Snakemake rules or monolithic scripts.
 
 from __future__ import annotations
 
+import logging
+import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
+
+try:
+    from ..adapters.base import run_logged_command
+except (ImportError, ValueError):
+    from adapters.base import run_logged_command
+
+logger = logging.getLogger(__name__)
+
+
+def run_step_command(
+    cmd: list[str],
+    *,
+    name: str,
+    timeout_key: str,
+    config: dict[str, Any] | None,
+    log_file: Path | None = None,
+) -> None:
+    """Run a strategy's ``funsuite`` command, output appended to ``log_file`` (T88).
+
+    ``config["timeout_min"]`` is the rule's ``timeouts.<timeout_key>`` value: it is forwarded as
+    ``--timeout-min`` (the command bounds every program it runs by it) and the command itself is
+    stopped past it, its whole process group killed, with an error naming the step and the key.
+    Unset, the command applies its own default and no limit is added here. A non-zero exit
+    raises ``CalledProcessError``.
+    """
+    timeout_min = (config or {}).get("timeout_min")
+    if timeout_min is not None:
+        cmd = [*cmd, "--timeout-min", str(timeout_min)]
+    logger.info(f"[{name}] Executing: {' '.join(str(c) for c in cmd)}")
+    returncode = run_logged_command(
+        cmd, name=name, log_file=log_file, timeout_min=timeout_min, timeout_key=timeout_key
+    )
+    if returncode != 0:
+        raise subprocess.CalledProcessError(returncode, cmd)
 
 
 class MiningStrategy(ABC):

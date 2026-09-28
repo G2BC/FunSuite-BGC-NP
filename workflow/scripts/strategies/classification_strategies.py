@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from .base import ChemicalClassificationStrategy
+from .base import run_step_command, ChemicalClassificationStrategy
 
 try:
     from ..adapters.classyfire import classyfire_cli_options
@@ -61,12 +60,6 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
         else:
             cmd.extend(classyfire_cli_options(cf_cfg, prefix="--classyfire-"))
 
-        logger.info(f"[BgcMacClassificationStrategy] Executing: {' '.join(cmd)}")
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, check=True)
-        else:
-            subprocess.run(cmd, check=True)
+        run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="step3", config=config, log_file=log_file)
 
         return output_json, output_tsv

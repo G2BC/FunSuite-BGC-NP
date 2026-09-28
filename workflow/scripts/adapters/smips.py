@@ -57,5 +57,6 @@ class SmipsAdapter(ToolAdapter):
         if cfg.get("precalc_lookup"):
             cmd.append("--precalc-lookup")
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir
