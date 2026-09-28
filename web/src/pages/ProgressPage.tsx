@@ -176,7 +176,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     step: 4,
     stageName: 'Step 4: Bioactivity & Properties',
     status: 'pending',
-    outputArtifact: 'bioactivity/step4_bioactivity.tsv',
+    outputArtifact: 'bioactivity/bioactivity_predictions.tsv',
   },
   {
     id: 'admet_ai',

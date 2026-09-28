@@ -618,17 +618,17 @@ FunSuite-BGC-NP/
 │       │   ├── raichu/*.svg                  # Synthesized 2D chemical structure diagrams & pathways
 │       │   └── ripp_precursors.json          # Fungal RiPP smORF precursor cleavage hypotheses
 │       ├── classification/                   # Step 3: Chemical Classification
-│       │   ├── step3_chemical_classifications.json  # Structured taxonomy report
+│       │   ├── step3_classification.json     # Structured taxonomy report
 │       │   └── chemical_classification.tsv   # BGC-MAC scores, MIBiG-hit and rule-based class, provenance
 │       └── bioactivity/                      # Step 4: Bioactivity & Properties
-│           ├── step4_bioactivity_properties.json    # PIKAChU molecular weight + per-field provenance
-│           └── step4_bioactivity.tsv         # 16 columns; MW and the ADMET-AI fields when computed, rest N/A
+│           ├── step4_bioactivity.json        # PIKAChU molecular weight, ADMET-AI profile, per-field provenance
+│           └── bioactivity_predictions.tsv   # 16 columns; MW and the ADMET-AI fields when computed, rest N/A
 └── logs/                                     # Structured execution logs (--log-dir logs)
     └── run-<timestamp>-<pid>/                # Tool-specific stdout/stderr and stage benchmarks
 ```
 
 > [!NOTE]
-> When the 4-step pipeline finishes, `results/<sample_name>/consolidated/fungi_bgc_consolidated.json` is enriched in-place with all Step 2–4 payloads and embedded RAIChU SVGs. The Web UI loads this consolidated file via `/api/results?sample=<sample_name>` to render all tabs seamlessly. The server matches `sample` against the exact directory name under the results root and answers 404 for anything else: no prefix or suffix matching and no fallback to the most recently modified run. A web job likewise carries into Steps 2–4 only the consolidated JSON its own Step 1 wrote in `results/<sample_name>/consolidated/`; a failed or missing consolidation ends the job `failed` with the consolidation's message, never with an older or another sample's dataset. No demo dataset ships with the UI (`web/public/data/` is git-ignored), so only genuine pipeline output can ever be displayed; an unknown sample shows an explicit empty state.
+> When the 4-step pipeline finishes, `results/<sample_name>/consolidated/fungi_bgc_consolidated.json` is enriched in-place with all Step 2–4 payloads and embedded RAIChU SVGs. The Web UI loads this consolidated file via `/api/results?sample=<sample_name>` to render all tabs seamlessly. The server repeats that enrichment before serving, from `structures/step2_predictions.json`, `classification/step3_classification.json` and `bioactivity/step4_bioactivity.json`: the names the web runner, `funsuite structure` / `classify` / `bioactivity` and the Snakemake rules all write, so a sample produced by the CLI or by Snakemake opens with its Step 2–4 data too (T84). Web runs before T84 wrote `step3_chemical_classifications.json`, `step4_bioactivity_properties.json` and `step4_bioactivity.tsv` instead; those names are not read. A finished older web run keeps showing its data, which is already embedded in its consolidated JSON; for one stopped before the end, rename the two JSON files to the names above. The server matches `sample` against the exact directory name under the results root and answers 404 for anything else: no prefix or suffix matching and no fallback to the most recently modified run. A web job likewise carries into Steps 2–4 only the consolidated JSON its own Step 1 wrote in `results/<sample_name>/consolidated/`; a failed or missing consolidation ends the job `failed` with the consolidation's message, never with an older or another sample's dataset. No demo dataset ships with the UI (`web/public/data/` is git-ignored), so only genuine pipeline output can ever be displayed; an unknown sample shows an explicit empty state.
 
 ### Documentation & Specifications
 

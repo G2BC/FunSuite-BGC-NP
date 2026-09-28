@@ -30,6 +30,16 @@ from .job_manager import JobManager, global_job_manager
 
 logger = logging.getLogger(__name__)
 
+# Step 2-4 outputs inside <results>/<sample>/, named as `funsuite structure`, `funsuite classify`,
+# `funsuite bioactivity` and the Snakemake rules write them. The web runner writes these and
+# `enrich_consolidated_json` looks up only these (T84), so a sample produced by any of the three
+# paths opens in the web with its Step 2-4 data.
+STEP2_PREDICTIONS_JSON = Path("structures") / "step2_predictions.json"
+STEP3_CLASSIFICATION_JSON = Path("classification") / "step3_classification.json"
+STEP3_CLASSIFICATION_TSV = Path("classification") / "chemical_classification.tsv"
+STEP4_BIOACTIVITY_JSON = Path("bioactivity") / "step4_bioactivity.json"
+STEP4_BIOACTIVITY_TSV = Path("bioactivity") / "bioactivity_predictions.tsv"
+
 
 def plain_name(raw: Any) -> str | None:
     """``raw`` when it is a plain file or directory name, else ``None``.
@@ -147,7 +157,14 @@ def enrich_consolidated_json(
     step4_json_path: Path | None = None,
     svg_dir: Path | None = None,
 ) -> None:
-    """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs."""
+    """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs.
+
+    A report path not given is looked up in the sample directory under the output-contract name
+    only (``STEP2_PREDICTIONS_JSON``, ``STEP3_CLASSIFICATION_JSON``, ``STEP4_BIOACTIVITY_JSON``);
+    the names web runs wrote before T84 (``step3_chemical_classifications.json``,
+    ``step4_bioactivity_properties.json``) are not read. A payload already embedded in the JSON is
+    kept when no report is found, so a finished older web run still shows its Step 3/4 data.
+    """
     consolidated_p = Path(consolidated_json_path)
     if not consolidated_p.is_file():
         return
@@ -173,17 +190,17 @@ def enrich_consolidated_json(
         sample_dir = sample_dir.parent
 
     if not step2_json_path:
-        cand2 = sample_dir / "structures" / "step2_predictions.json"
+        cand2 = sample_dir / STEP2_PREDICTIONS_JSON
         if cand2.is_file():
             step2_json_path = cand2
 
     if not step3_json_path:
-        cand3 = sample_dir / "classification" / "step3_chemical_classifications.json"
+        cand3 = sample_dir / STEP3_CLASSIFICATION_JSON
         if cand3.is_file():
             step3_json_path = cand3
 
     if not step4_json_path:
-        cand4 = sample_dir / "bioactivity" / "step4_bioactivity_properties.json"
+        cand4 = sample_dir / STEP4_BIOACTIVITY_JSON
         if cand4.is_file():
             step4_json_path = cand4
 
@@ -632,7 +649,7 @@ def run_pipeline_worker(
 
         _preflight(job_manager, job_id, reporter, 2, required_tools_for_step(2))
 
-        step2_out = sample_out_dir / "structures" / "step2_predictions.json"
+        step2_out = sample_out_dir / STEP2_PREDICTIONS_JSON
         step2_tsv = sample_out_dir / "structures" / "stachelhaus_nn_predictions.tsv"
         step2_svg = sample_out_dir / "structures" / "raichu"
         step2_svg.mkdir(parents=True, exist_ok=True)
@@ -679,8 +696,8 @@ def run_pipeline_worker(
 
         _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3))
 
-        step3_out = sample_out_dir / "classification" / "step3_chemical_classifications.json"
-        step3_tsv = sample_out_dir / "classification" / "chemical_classification.tsv"
+        step3_out = sample_out_dir / STEP3_CLASSIFICATION_JSON
+        step3_tsv = sample_out_dir / STEP3_CLASSIFICATION_TSV
 
         job_manager.update_tool_status(job_id, "bgcmac", "running")
         job_manager.update_tool_status(job_id, "npclassifier", "running")
@@ -718,8 +735,8 @@ def run_pipeline_worker(
 
         _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4))
 
-        step4_out = sample_out_dir / "bioactivity" / "step4_bioactivity_properties.json"
-        step4_tsv = sample_out_dir / "bioactivity" / "step4_bioactivity.tsv"
+        step4_out = sample_out_dir / STEP4_BIOACTIVITY_JSON
+        step4_tsv = sample_out_dir / STEP4_BIOACTIVITY_TSV
 
         job_manager.update_tool_status(job_id, "pikachu", "running")
         job_manager.update_tool_status(job_id, "admet_ai", "running")

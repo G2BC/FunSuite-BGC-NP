@@ -584,3 +584,26 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
     assert.match(toolBlock(progress, 'cassis'), /cassis\/<sample>_cassis_runs\.json/);
   });
 });
+
+describe('Step 3/4 artifacts carry the output-contract file names (T84)', () => {
+  const progress = fs.readFileSync(path.join(webSrcDir, 'pages/ProgressPage.tsx'), 'utf-8');
+  const toolBlock = (id) => {
+    const start = progress.indexOf(`id: '${id}'`);
+    assert.ok(start >= 0, `progress telemetry must list ${id}`);
+    return progress.slice(start, progress.indexOf('}', start));
+  };
+
+  it('names the files funsuite classify, funsuite bioactivity and Snakemake write', () => {
+    assert.match(toolBlock('bgcmac'), /outputArtifact: 'classification\/chemical_classification\.tsv'/);
+    assert.match(toolBlock('pikachu'), /outputArtifact: 'bioactivity\/bioactivity_predictions\.tsv'/);
+  });
+
+  it('keeps none of the names web runs wrote before T84', () => {
+    const hits = [];
+    for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+      const m = fs.readFileSync(file, 'utf-8').match(/step3_chemical_classifications|step4_bioactivity_properties|step4_bioactivity\.tsv/);
+      if (m) hits.push(`${path.relative(webSrcDir, file)}: "${m[0]}"`);
+    }
+    assert.deepStrictEqual(hits, []);
+  });
+});

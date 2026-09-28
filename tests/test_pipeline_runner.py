@@ -1,8 +1,9 @@
-"""Unit tests for the web worker's Step 1 hand-off in ``run_pipeline_worker``.
+"""Unit tests for the web worker ``run_pipeline_worker``.
 
 The worker must fail the job when consolidation fails, and must only carry the
 consolidated JSON this job wrote into Steps 2-4: never an older run's dataset for
-the same sample, nor another sample's newer one.
+the same sample, nor another sample's newer one. Its Step 2-4 files carry the names
+the CLI and the Snakemake rules write (T84).
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -114,3 +116,72 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
     assert written == [results / SAMPLE / CONSOLIDATED]
     assert job.status == "failed"
     assert job.error_message == "Step 2 started"
+
+
+def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, monkeypatch):
+    """The web runner writes `funsuite classify` / `funsuite bioactivity`'s file names and the
+    final enrichment reads them back into the consolidated JSON."""
+    run, results = worker
+    sample_dir = results / SAMPLE
+
+    def consolidate(sample_dir, **kwargs):
+        (Path(sample_dir) / CONSOLIDATED).write_text(
+            json.dumps({"sample_id": SAMPLE, "bgcs": [{"consolidated_id": "BGC_1"}], "metadata": {}})
+        )
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+    written: dict[int, tuple[Path, Path]] = {}
+
+    def stub(step, key, record, report):
+        class Stub:
+            def process_sample(self, input_path, output_path, **kwargs):
+                tsv = kwargs.get("output_tsv") or kwargs.get("output_tsv_path")
+                written[step] = (Path(output_path), Path(tsv))
+                Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+                Path(output_path).write_text(json.dumps({key: [record]}))
+                return report
+
+        return Stub
+
+    monkeypatch.setattr(pipeline_runner, "Step2StructurePredictor", stub(
+        2, "predictions", {"bgc_id": "BGC_1"}, SimpleNamespace(tier_a_eligible_count=0, predictions=[])
+    ))
+    monkeypatch.setattr(pipeline_runner, "Step3ChemicalClassifier", stub(
+        3, "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"},
+        SimpleNamespace(classifications=[], metadata={}),
+    ))
+    monkeypatch.setattr(pipeline_runner, "Step4BioactivityPropertiesPredictor", stub(
+        4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15},
+        SimpleNamespace(predictions=[], metadata={}),
+    ))
+
+    job = run()
+
+    assert job.status == "completed", job.error_message
+    assert written[3] == (
+        sample_dir / "classification" / "step3_classification.json",
+        sample_dir / "classification" / "chemical_classification.tsv",
+    )
+    assert written[4] == (
+        sample_dir / "bioactivity" / "step4_bioactivity.json",
+        sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
+    )
+    bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
+    assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
+    assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
+
+
+def test_runner_file_names_are_the_snakemake_rule_paths():
+    """One set of Step 2-4 names: every file the runner writes is a path the Snakemake rules declare."""
+    rules = "".join(
+        p.read_text(encoding="utf-8")
+        for p in (Path(__file__).resolve().parent.parent / "workflow" / "rules").glob("step_0[234]_*.smk")
+    )
+    for rel in (
+        pipeline_runner.STEP2_PREDICTIONS_JSON,
+        pipeline_runner.STEP3_CLASSIFICATION_JSON,
+        pipeline_runner.STEP3_CLASSIFICATION_TSV,
+        pipeline_runner.STEP4_BIOACTIVITY_JSON,
+        pipeline_runner.STEP4_BIOACTIVITY_TSV,
+    ):
+        assert f'"results/{{sample}}/{rel.as_posix()}"' in rules, rel
