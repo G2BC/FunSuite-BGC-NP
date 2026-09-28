@@ -9,14 +9,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.consolidation.parsers.funbgcex import FunBGCeXParser
 from funsuite_bgc_np.funbgcex import (
     FUNBGCEX_DATA_FILES,
     FUNBGCEX_LAUNCHER_MODULE,
-    bootstrap_funbgcex,
+    FUNBGCEX_RUN_ENTRIES,
     check_funbgcex_assets,
     find_funbgcex_executable,
-    funbgcex_assets_dir,
     funbgcex_package_problem,
     is_funbgcex_complete,
     run_funbgcex,
@@ -24,6 +24,7 @@ from funsuite_bgc_np.funbgcex import (
     unmet_funbgcex_requirements,
     verify_funbgcex_dependencies,
 )
+from funsuite_bgc_np.setup_tools import bootstrap_tool
 
 #: Header upstream's BGCeXtractorMain writes (pandas index column first).
 ALLBGCS_HEADER = (
@@ -35,15 +36,6 @@ ALLBGCS_ROW = (
     '0,Aspergillus fumigatus Af293,1,NC_007194.1,1000,9000,AFUA_1G00100,AFUA_1G00140,5,'
     'PKS,none,none,BGC0000001,80,fumagillin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
 )
-BGFINDER_LINE = 'df.loc[df["locus_tag"] == locus_tag_list[i], "repeat_count"] = count'
-
-
-def test_funbgcex_assets_dir_environment_override(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-):
-    target = tmp_path / "custom_funbgcex"
-    monkeypatch.setenv("FUNSUITE_FUNBGCEX_DIR", str(target))
-    assert funbgcex_assets_dir() == target
 
 
 def test_find_funbgcex_executable_prefers_explicit(tmp_path: Path):
@@ -74,7 +66,7 @@ def test_find_funbgcex_executable_runs_installed_package_through_launcher(
 def test_find_funbgcex_executable_never_runs_the_clone_or_a_path_binary(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    """T47: the third_party clone is not the pinned release, so it is no fallback."""
+    """T47/T74: no source clone is a fallback; the retired FUNSUITE_FUNBGCEX_DIR is ignored."""
     clone_main = tmp_path / "source" / "funbgcex" / "main.py"
     clone_main.parent.mkdir(parents=True)
     clone_main.write_text("def main():\n    pass\n", encoding="utf-8")
@@ -229,6 +221,7 @@ def test_verify_funbgcex_dependencies_reports_incomplete_package_data():
 
 
 def _genome(tmp_path: Path) -> Path:
+    """A GenBank record cut short (no ORIGIN): real FunBGCeX 1.0.1 raises on it."""
     genome_dir = tmp_path / "genome"
     genome_dir.mkdir()
     (genome_dir / "test.gbk").write_text(
@@ -260,7 +253,6 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
             gap=3000,
             bgc_gap=12000,
             min_length=150,
-            workers=2,
         )
         assert res == out_dir
         assert mock_run.called
@@ -272,7 +264,8 @@ def test_run_funbgcex_constructs_command(tmp_path: Path):
             "-bg" in called_cmd and called_cmd[called_cmd.index("-bg") + 1] == "12000"
         )
         assert "-ml" in called_cmd and called_cmd[called_cmd.index("-ml") + 1] == "150"
-        assert "-w" in called_cmd and called_cmd[called_cmd.index("-w") + 1] == "2"
+        # T74: always one worker, the only setting under which upstream reports a crash
+        assert "-w" in called_cmd and called_cmd[called_cmd.index("-w") + 1] == "1"
 
     # A user-supplied entrypoint is not version-checked: no version in the manifest
     manifest = json.loads((out_dir / "funbgcex_manifest.json").read_text(encoding="utf-8"))
@@ -366,28 +359,114 @@ def test_parser_labels_output_without_manifest_as_unknown_version(tmp_path: Path
     assert [b.method for b in bgcs] == ["upstream:funbgcex@unknown"]
 
 
-def test_bootstrap_funbgcex_clones_source(tmp_path: Path):
-    target = tmp_path / "funbgcex_assets"
-    with patch("subprocess.run") as mock_run:
-        bootstrap_funbgcex(assets_dir=target, clone_repo=True)
-        assert mock_run.call_count == 1  # the clone only: the package is never pip-installed (T05)
-        clone_cmd = mock_run.call_args[0][0]
-        assert clone_cmd[0] == "git"
-        assert clone_cmd[1] == "clone"
-        assert str(target / "source") in clone_cmd
+def test_setup_downloads_nothing_for_funbgcex(capsys: pytest.CaptureFixture[str]):
+    """T74: the databases ship in the pinned wheel, so setup neither clones nor downloads."""
+    with patch("subprocess.run") as mock_run, patch("urllib.request.urlopen") as mock_urlopen:
+        assert bootstrap_tool("funbgcex") is True
+    mock_run.assert_not_called()
+    mock_urlopen.assert_not_called()
+    assert "funbgcex: no assets to download" in capsys.readouterr().out
 
 
-def test_bootstrap_funbgcex_rewrites_no_upstream_file(tmp_path: Path):
-    """T47: the in-place BGfinder.py rewrite is gone; only the launcher guards pandas."""
-    target = tmp_path / "funbgcex_assets"
-    bgfinder = target / "source" / "funbgcex" / "BGfinder.py"
-    bgfinder.parent.mkdir(parents=True)
-    (bgfinder.parent / "main.py").write_text("def main():\n    pass\n", encoding="utf-8")
-    bgfinder.write_text(BGFINDER_LINE + "\n", encoding="utf-8")
-    with patch("subprocess.run") as mock_run:
-        bootstrap_funbgcex(assets_dir=target, clone_repo=True)
-    mock_run.assert_not_called()  # already cloned
-    assert bgfinder.read_text(encoding="utf-8") == BGFINDER_LINE + "\n"
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["bootstrap-funbgcex"],
+        ["funbgcex", "genome", "-w", "2"],
+        ["funbgcex", "genome", "--workers", "2"],
+        ["mine", "genome", "--funbgcex-workers", "2"],
+    ],
+)
+def test_cli_has_no_funbgcex_clone_or_workers_option(argv: list[str]):
+    """T74: nothing to bootstrap, and the worker count is not the user's to raise."""
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(argv)
+
+
+#: Stands in for upstream 1.0.1's ``main`` on a genome whose analysis raises: one worker lets
+#: the exception end the process; ``-w > 1`` loses it in ``ProcessPoolExecutor.map`` and
+#: writes the header-only ``allBGCs.csv`` (``BGCeXtractorMain``, checked on the real wheel).
+FAKE_CRASHING_FUNBGCEX = f"""\
+import argparse
+import os
+
+parser = argparse.ArgumentParser()
+parser.add_argument("gbk_dir")
+parser.add_argument("output_dir")
+parser.add_argument("-w", "--workers", type=int, default=1)
+args, _ = parser.parse_known_args()
+os.makedirs(os.path.join(args.output_dir, "results", "test_results", "temp"))
+if args.workers == 1:
+    raise ValueError("Premature end of sequence data marker '//' found")
+with open(os.path.join(args.output_dir, "allBGCs.csv"), "w") as fh:
+    fh.write({ALLBGCS_HEADER!r})
+"""
+
+
+def test_run_funbgcex_fails_when_upstream_crashes_on_the_genome(tmp_path: Path):
+    """T74: a crashed genome fails the run instead of reading as "no BGC found"."""
+    genome_dir = _genome(tmp_path)
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
+    script = tmp_path / "fake_funbgcex.py"
+    script.write_text(FAKE_CRASHING_FUNBGCEX, encoding="utf-8")
+
+    with (
+        patch("funsuite_bgc_np.funbgcex.verify_funbgcex_dependencies", return_value=[]),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results", funbgcex_script=script)
+
+    assert "Premature end of sequence data" in (out_dir / "genome.log").read_text(encoding="utf-8")
+    assert not is_funbgcex_complete(out_dir)
+    assert not (out_dir / "funbgcex_manifest.json").exists()
+
+
+def test_run_funbgcex_clears_an_incomplete_earlier_run(tmp_path: Path):
+    """T74: upstream merges every **/BGCs.csv below the output dir, so leftovers must go."""
+    genome_dir = _genome(tmp_path)
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
+    for name in FUNBGCEX_RUN_ENTRIES:
+        if "." in name:
+            (out_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (out_dir / name).write_text("", encoding="utf-8")  # e.g. an empty allBGCs.csv
+        else:
+            (out_dir / name).mkdir(parents=True)
+    stale = out_dir / "results" / "old_input_results" / "BGCs.csv"
+    stale.parent.mkdir(parents=True)
+    stale.write_text(ALLBGCS_HEADER + ALLBGCS_ROW, encoding="utf-8")
+    (out_dir / "notes.txt").write_text("not FunBGCeX's", encoding="utf-8")
+
+    def fake_run(cmd, **kwargs):
+        left = sorted(p.name for p in out_dir.iterdir())
+        assert left == ["_staged_gbk", "genome.log", "notes.txt"]  # staged input, open log
+        (out_dir / "allBGCs.csv").write_text(ALLBGCS_HEADER, encoding="utf-8")
+        return MagicMock(returncode=0)
+
+    with (
+        patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=["funbgcex"]),
+        patch("subprocess.run", side_effect=fake_run),
+    ):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results")
+
+    manifest = json.loads((out_dir / "funbgcex_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["bgc_count"] == 0
+    assert (out_dir / "notes.txt").read_text(encoding="utf-8") == "not FunBGCeX's"
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    bool(verify_funbgcex_dependencies()),
+    reason="needs funbgcex==1.0.1 with its requirements and binaries (conda env funsuite-funbgcex)",
+)
+def test_real_funbgcex_crash_fails_the_run(tmp_path: Path):
+    """Real FunBGCeX 1.0.1 raises on a truncated GenBank record; with -w 1 the run fails."""
+    genome_dir = _genome(tmp_path)
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
+    with pytest.raises(subprocess.CalledProcessError):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results")
+    assert "Premature end of sequence data" in (out_dir / "genome.log").read_text(encoding="utf-8")
+    assert not (out_dir / "allBGCs.csv").exists()
+    assert not (out_dir / "funbgcex_manifest.json").exists()
 
 
 # --- funbgcex_launcher ------------------------------------------------------------------

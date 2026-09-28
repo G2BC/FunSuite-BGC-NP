@@ -9,7 +9,11 @@ from .base import ToolAdapter
 
 
 class FunBgcExAdapter(ToolAdapter):
-    """Adapter wrapping FunBGCeX CLI invocation."""
+    """Adapter wrapping FunBGCeX CLI invocation.
+
+    ``threads`` is only the rule's reservation: ``funsuite funbgcex`` stages one GenBank file
+    and always runs upstream with ``-w 1`` (T74), so no worker count is forwarded.
+    """
 
     name: str = "funbgcex"
 

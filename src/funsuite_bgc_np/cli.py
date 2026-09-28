@@ -57,7 +57,7 @@ from .corefinder import (
     prepare_corefinder,
 )
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
-from .funbgcex import bootstrap_funbgcex, prepare_funbgcex, run_funbgcex
+from .funbgcex import prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
 from .maspr import MASPR_DEFAULT_FLANK, MASPR_DEFAULT_K, MASPR_ENV_VAR, bootstrap_maspr
 from .mining import discover_bgcs, prepare_antismash
@@ -532,9 +532,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="FunBGCeX extract RiPPs without KexB cleavage.",
     )
-    mine_parser.add_argument(
-        "--funbgcex-workers", type=int, default=1, help="FunBGCeX concurrent workers."
-    )
+    # No --funbgcex-workers (T74): upstream always runs with -w 1, see run_funbgcex.
     mine_parser.add_argument(
         "--funbgcex-script", help="Custom path to funbgcex executable or main.py."
     )
@@ -720,9 +718,8 @@ def build_parser() -> argparse.ArgumentParser:
     funbgcex_parser.add_argument(
         "--no-kexb", action="store_true", help="Extract RiPPs without KexB cleavage."
     )
-    funbgcex_parser.add_argument(
-        "-w", "--workers", type=int, default=1, help="Concurrent worker count."
-    )
+    # No -w/--workers (T74): one GenBank file is staged, and upstream 1.0.1 drops a genome
+    # whose analysis raises when -w > 1, so run_funbgcex always passes -w 1.
     funbgcex_parser.add_argument(
         "--funbgcex-script", help="Custom path to funbgcex executable or main.py."
     )
@@ -734,17 +731,8 @@ def build_parser() -> argparse.ArgumentParser:
     funbgcex_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
-
-    bootstrap_funbgcex_parser = subparsers.add_parser(
-        "bootstrap-funbgcex",
-        help="Download FunBGCeX source repository into third_party/funbgcex.",
-    )
-    bootstrap_funbgcex_parser.add_argument(
-        "--assets-dir", help="Directory for FunBGCeX managed assets."
-    )
-    bootstrap_funbgcex_parser.add_argument(
-        "--log-dir", default="logs", help="Directory for structured run logs."
-    )
+    # No bootstrap-funbgcex (T74): FunBGCeX has nothing to download (its databases ship in
+    # the pinned wheel); `funsuite setup --tools funbgcex` creates its environment.
 
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
@@ -1945,7 +1933,6 @@ def main(argv: list[str] | None = None) -> int:
             no_core=args.funbgcex_no_core,
             no_usty=args.funbgcex_no_usty,
             no_kexb=args.funbgcex_no_kexb,
-            workers=args.funbgcex_workers,
             funbgcex_script=args.funbgcex_script,
             annotation_profile=getattr(
                 args, "antismash_annotation_profile", "comprehensive"
@@ -2033,19 +2020,10 @@ def main(argv: list[str] | None = None) -> int:
             no_core=args.no_core,
             no_usty=args.no_usty,
             no_kexb=args.no_kexb,
-            workers=args.workers,
             csv=not args.no_csv,
             reporter=reporter,
         )
         reporter.complete_step(1)
-        reporter.close()
-
-    elif args.command == "bootstrap-funbgcex":
-        reporter = PipelineReporter(args.log_dir, stage="Installation")
-        bootstrap_funbgcex(
-            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
-            reporter=reporter,
-        )
         reporter.close()
 
     elif args.command == "icsbgc":

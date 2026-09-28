@@ -3,8 +3,9 @@
 Runs only the pinned ``funbgcex`` release (:data:`FUNBGCEX_VERSION`) that
 ``workflow/envs/funbgcex.post-deploy.sh`` installs, hash-checked and with its declared
 requirements resolved against ``workflow/envs/funbgcex.yaml``. The wheel ships its DIAMOND
-databases, HMMs and signal-peptide model in ``funbgcex/data``. The run path downloads,
-patches and rewrites nothing: its only runtime guards live in ``funbgcex_launcher``.
+databases, HMMs and signal-peptide model in ``funbgcex/data``, so installation downloads
+nothing else and no source clone is made (T74). The run path downloads, patches and rewrites
+nothing: its only runtime guards live in ``funbgcex_launcher``.
 """
 
 from __future__ import annotations
@@ -26,10 +27,29 @@ from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOO
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter
 
-FUNBGCEX_REPOSITORY = "https://github.com/ydmatsd/funbgcex.git"
 #: The only FunBGCeX release the wrapper runs (pinned in funbgcex.post-deploy.sh).
 FUNBGCEX_VERSION = "1.0.1"
 FUNBGCEX_LAUNCHER_MODULE = "funsuite_bgc_np.funbgcex_launcher"
+#: Directory, inside the output directory, holding the one staged GenBank file (the input
+#: directory upstream scans); upstream names its main log after it (``_staged_gbk.log``).
+FUNBGCEX_STAGE_DIR = "_staged_gbk"
+#: What a run leaves in the output directory: upstream 1.0.1's ``BGCeXtractorMain`` and
+#: ``HTMLgenerator`` (``temp/``, ``results/<stem>_results/``, ``all_clusters/``, ``data/``,
+#: ``allBGCs.html``, ``allBGCs.csv``, the main log) plus this wrapper's staging directory and
+#: manifest. Upstream merges every ``**/BGCs.csv`` below the output directory into
+#: ``allBGCs.csv`` and appends rows to an existing ``allBGCs.html``, so an interrupted run's
+#: entries are removed before a rerun (T74).
+FUNBGCEX_RUN_ENTRIES = (
+    "allBGCs.csv",
+    "allBGCs.html",
+    "all_clusters",
+    "data",
+    "results",
+    "temp",
+    FUNBGCEX_STAGE_DIR,
+    f"{FUNBGCEX_STAGE_DIR}.log",
+    FUNBGCEX_MANIFEST_NAME,
+)
 #: Databases the pinned wheel ships under ``funbgcex/data`` and the run modes read.
 FUNBGCEX_DATA_FILES = (
     "proteins.csv",
@@ -56,14 +76,6 @@ FUNBGCEX_RUNTIME_BINARIES = [
 ]
 
 
-def funbgcex_assets_dir() -> Path:
-    """Directory holding downloaded FunBGCeX source and models."""
-    override = os.environ.get("FUNSUITE_FUNBGCEX_DIR")
-    if override:
-        return Path(override).expanduser().resolve()
-    return Path(__file__).resolve().parents[2] / "third_party" / "funbgcex"
-
-
 def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[str]:
     """Locate the FunBGCeX entrypoint.
 
@@ -71,8 +83,8 @@ def find_funbgcex_executable(explicit_path: str | Path | None = None) -> list[st
     1. Explicit path parameter or FUNSUITE_FUNBGCEX_SCRIPT env var: a user-supplied script
        whose version is not verified, so its output is labelled ``upstream:funbgcex@unknown``.
     2. The installed ``funbgcex`` package, run through ``funsuite_bgc_np.funbgcex_launcher``
-       (runtime guards only, see that module). The third_party clone is never run: its
-       HEAD is not the pinned release.
+       (runtime guards only, see that module). There is no other fallback: no source
+       clone is made or run (T74).
     """
     if explicit_path:
         path = Path(explicit_path).expanduser().resolve()
@@ -201,46 +213,6 @@ def verify_funbgcex_dependencies() -> list[str]:
     return missing
 
 
-def bootstrap_funbgcex(
-    assets_dir: Path | None = None,
-    reporter: PipelineReporter | None = None,
-    clone_repo: bool = True,
-) -> Path:
-    """Clone the FunBGCeX source repository during installation.
-
-    Mandatory Rule:
-    All downloads and configurations must occur during installation and NOT during initialization.
-    The ``funbgcex`` Python package is never pip-installed here (T05): it comes from
-    ``workflow/envs/funbgcex.post-deploy.sh`` (pinned, hash-checked) when that environment
-    is created, because its ``biopython>=1.85`` pin cannot coexist with antiSMASH's.
-    Nothing is patched (T47), and the run path neither executes nor reads this clone: it
-    runs the pinned package, whose wheel ships the databases (removal of the clone: T74).
-    """
-    target = assets_dir or funbgcex_assets_dir()
-    source_dir = target / "source"
-
-    if reporter:
-        reporter.initialization(f"Bootstrapping FunBGCeX into: {target}")
-
-    if clone_repo and not (source_dir / "funbgcex" / "main.py").is_file():
-        if reporter:
-            reporter.initialization(
-                f"Cloning FunBGCeX repository: {FUNBGCEX_REPOSITORY}"
-            )
-        else:
-            print(f"  ➜ Cloning FunBGCeX repository into {source_dir}...")
-        source_dir.parent.mkdir(parents=True, exist_ok=True)
-        if source_dir.exists():
-            shutil.rmtree(source_dir, ignore_errors=True)
-        command = ["git", "clone", "--depth", "1", FUNBGCEX_REPOSITORY, str(source_dir)]
-        if reporter:
-            reporter.run_command(command, log_file=reporter.initialization_log)
-        else:
-            subprocess.run(command, check=True)
-
-    return target
-
-
 def prepare_funbgcex(
     reporter: PipelineReporter | None = None,
     explicit_path: str | Path | None = None,
@@ -252,7 +224,9 @@ def prepare_funbgcex(
         raise RuntimeError(
             f"FunBGCeX dependencies or assets are missing:\n  - {errors}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
-            "Please run 'funsuite setup' or 'funsuite bootstrap-funbgcex' during installation."
+            "Please run 'funsuite setup --tools funbgcex' during installation: it creates "
+            "workflow/envs/funbgcex.yaml (conda env 'funsuite-funbgcex'), then run FunBGCeX "
+            "inside that environment."
         )
 
     cmd = find_funbgcex_executable(explicit_path=explicit_path)
@@ -270,6 +244,20 @@ def is_funbgcex_complete(output_dir: Path) -> bool:
     """
     summary_csv = output_dir / "allBGCs.csv"
     return summary_csv.is_file() and summary_csv.stat().st_size > 0
+
+
+def clear_incomplete_funbgcex_run(output_dir: Path) -> None:
+    """Remove what an interrupted run left (:data:`FUNBGCEX_RUN_ENTRIES`), and nothing else.
+
+    Otherwise upstream would merge the stale per-genome ``results/<stem>_results/BGCs.csv``
+    of an earlier input into the new ``allBGCs.csv``.
+    """
+    for name in FUNBGCEX_RUN_ENTRIES:
+        entry = output_dir / name
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -318,7 +306,6 @@ def run_funbgcex(
     no_core: bool = False,
     no_usty: bool = False,
     no_kexb: bool = False,
-    workers: int = 1,
     csv: bool = True,
     reporter: PipelineReporter | None = None,
     auto_download: bool = False,
@@ -332,6 +319,13 @@ def run_funbgcex(
     FunBGCeX extracts fungal secondary metabolite BGCs by searching for core enzymes
     and cluster-correlated genes using profile HMMs and DIAMOND alignments against the
     manually curated FunBGCs database.
+
+    Upstream always runs with ``-w 1`` (T74). ``-w`` is "Number of concurrently analyzed
+    genomes" and only one GenBank file is staged, so more workers gain nothing; and upstream
+    1.0.1 hands ``-w > 1`` to ``ProcessPoolExecutor.map`` without reading its results, so a
+    genome whose analysis raises is dropped silently and the header-only ``allBGCs.csv``
+    written afterwards reads as "no BGC found" (``-w < 1`` analyses nothing at all). With one
+    worker the exception propagates and the run fails.
     """
     genome_path = Path(genome_folder).expanduser().resolve()
     sample_out = resolve_tool_output_dir(
@@ -364,8 +358,9 @@ def run_funbgcex(
                 )
         return sample_out
 
+    clear_incomplete_funbgcex_run(sample_out)
     sample_out.mkdir(parents=True, exist_ok=True)
-    staging_dir = sample_out / "_staged_gbk"
+    staging_dir = sample_out / FUNBGCEX_STAGE_DIR
 
     with stage_genbank_inputs(genome_path, staging_dir) as clean_input_dir:
         command = [
@@ -387,7 +382,7 @@ def run_funbgcex(
             "-ag",
             str(additional_genes),
             "-w",
-            str(workers),
+            "1",  # see the docstring: more workers would hide a crashed genome
         ]
 
         if fasta:
@@ -476,9 +471,6 @@ class FunBGCeXTool(BaseTool):
                 + "\n  - ".join(missing)
             )
         return True
-
-    def bootstrap(self, reporter: PipelineReporter | None = None) -> Any:
-        return bootstrap_funbgcex(reporter=reporter)
 
     def prepare(self, reporter: PipelineReporter | None = None) -> None:
         prepare_funbgcex(reporter=reporter)
