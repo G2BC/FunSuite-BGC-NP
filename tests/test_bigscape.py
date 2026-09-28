@@ -18,7 +18,7 @@ import pytest
 import yaml
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import bigscape
@@ -35,6 +35,7 @@ from funsuite_bgc_np.bigscape import (
     staged_record_stem,
     verify_bigscape_dependencies,
 )
+from funsuite_bgc_np.consolidation.genome_io import derive_cds_translation
 from funsuite_bgc_np.consolidation.merger import RawBGC
 
 REPO = Path(__file__).resolve().parents[1]
@@ -73,6 +74,27 @@ def _raw(tool: str, original_id: str, scaffold: str = "scaffold_1", start: int =
     return RawBGC(tool_name=tool, original_id=original_id, scaffold=scaffold, start=start, end=end, raw_class="NRPS", **kw)
 
 
+def _record_with_minus_two_exon_cds() -> tuple[SeqRecord, SeqFeature]:
+    """145-nt scaffold with CODING split by a 20-nt intron on the minus strand.
+
+    Exon 1 is 0-based 85..105 and exon 2 is 40..65, listed in transcript order as a minus-strand
+    Biopython ``CompoundLocation`` (GenBank ``complement(join(41..65,86..105))``).
+    """
+    gene = "C" * 10 + CODING[:20] + "GTAAGTTAACTAACTTGCAG" + CODING[20:] + "G" * 10
+    rec = SeqRecord(
+        Seq("A" * 30 + str(Seq(gene).reverse_complement()) + "A" * 30),
+        id="scaffold_1",
+        annotations={"molecule_type": "DNA"},
+    )
+    cds = SeqFeature(
+        CompoundLocation([FeatureLocation(85, 105, strand=-1), FeatureLocation(40, 65, strand=-1)]),
+        type="CDS",
+        qualifiers={"locus_tag": ["TWO_EXON"]},
+    )
+    rec.features.append(cds)
+    return rec, cds
+
+
 class TestStaging:
     def test_sanitize_locus_tag(self):
         assert sanitize_locus_tag("antismash_region01") == "antismash_region"
@@ -107,7 +129,7 @@ class TestStaging:
     def test_stage_slice_adds_no_gene_kind_and_keeps_source_date(self, tmp_path: Path):
         rec = SeqRecord(Seq(CODING), id="scaffold_1", annotations={"date": "11-DEC-2025"})
         rec.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_001"]}))
-        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged")
+        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged").files
 
         assert [p.name for p in staged] == ["fbgm_scaffold_1_bgc_01.gbk"]
         parsed = SeqIO.read(str(staged[0]), "genbank")
@@ -121,7 +143,7 @@ class TestStaging:
     def test_stage_slice_of_undated_record_does_not_invent_a_date(self, tmp_path: Path):
         rec = SeqRecord(Seq(CODING), id="scaffold_1")
         rec.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"]}))
-        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged")
+        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_01")], {"scaffold_1": rec}, tmp_path / "staged").files
         assert "01-JAN-2026" not in staged[0].read_text()
 
     def test_stage_keeps_declared_gene_kind_only(self, tmp_path: Path):
@@ -135,7 +157,7 @@ class TestStaging:
         raw_from_file = _raw("antiSMASH_8", "region001", end=90, gbk_path=region_gbk)
         raw_slice = _raw("fbgm", "bgc_01", end=90)
 
-        staged = stage_predicted_bgcs([raw_from_file, raw_slice], {"scaffold_1": rec}, tmp_path / "staged")
+        staged = stage_predicted_bgcs([raw_from_file, raw_slice], {"scaffold_1": rec}, tmp_path / "staged").files
         for path in staged:
             cds = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(path), "genbank").features if f.type == "CDS"}
             assert cds["CORE"].qualifiers["gene_kind"] == ["biosynthetic"], path.name
@@ -153,12 +175,92 @@ class TestStaging:
             ),
             SeqFeature(FeatureLocation(90, 135, strand=1), type="CDS", qualifiers={"locus_tag": ["UPSTREAM"], "translation": ["MKVLVLGSGGIGSR"]}),
         ]
-        staged = stage_predicted_bgcs([_raw("fbgm", "bgc_02", end=135)], {"scaffold_1": rec}, tmp_path / "staged")
-        parsed = SeqIO.read(str(staged[0]), "genbank")
+        result = stage_predicted_bgcs([_raw("fbgm", "bgc_02", end=135)], {"scaffold_1": rec}, tmp_path / "staged")
+        parsed = SeqIO.read(str(result.files[0]), "genbank")
         cds = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
         assert set(cds) == {"GOOD", "UPSTREAM"}
         assert all("translation" in f.qualifiers and "pseudo" not in f.qualifiers for f in cds.values())
         assert cds["UPSTREAM"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
+        assert result.skipped_cds == {"fbgm_scaffold_1_bgc_02": ["PSEUDO: flagged /pseudo (no functional translation)"]}
+        assert result.cds_skipped == 1
+
+    def test_stage_slice_keeps_a_minus_strand_two_exon_cds(self, tmp_path: Path):
+        """The slice keeps both exons, re-based, in transcript order; the protein is the spliced one."""
+        rec, parent_cds = _record_with_minus_two_exon_cds()
+        # 1-based 21..125 holds the whole gene (0-based parts 85..105 and 40..65 on the scaffold)
+        result = stage_predicted_bgcs([_raw("fbgm", "bgc_10", start=21, end=125)], {"scaffold_1": rec}, tmp_path / "staged")
+
+        parsed = SeqIO.read(str(result.files[0]), "genbank")
+        (cds,) = [f for f in parsed.features if f.type == "CDS"]
+        assert cds.location.strand == -1
+        assert [(int(p.start), int(p.end)) for p in cds.location.parts] == [(65, 85), (20, 45)]
+        assert str(cds.extract(parsed.seq)) == str(parent_cds.extract(rec.seq)) == CODING
+        # Done-when of T66: equal to derive_cds_translation of the same feature on the scaffold
+        assert cds.qualifiers["translation"] == [derive_cds_translation(parent_cds, rec.seq)[0]] == ["MKVLVLGSGGIGSR"]
+        assert result.skipped_cds == {}
+        assert "translation" not in parent_cds.qualifiers  # the assembly record is left unchanged
+
+    def test_stage_slice_leaves_out_cds_crossing_the_candidate_boundary(self, tmp_path: Path):
+        """A clipped CDS is not staged, and the parent's full-length /translation never reaches it."""
+        rec = SeqRecord(Seq(CODING + CODING), id="scaffold_1")
+        rec.features = [
+            SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["FIRST"]}),
+            SeqFeature(FeatureLocation(45, 90, strand=1), type="CDS", qualifiers={"locus_tag": ["SECOND"], "translation": ["MKVLVLGSGGIGSR"]}),
+        ]
+        raws = [_raw("fbgm", "bgc_03", end=60), _raw("fbgm", "bgc_04", start=20, end=90)]
+        result = stage_predicted_bgcs(raws, {"scaffold_1": rec}, tmp_path / "staged")
+
+        staged_cds = {
+            path.stem: [(f.qualifiers["locus_tag"][0], f.qualifiers["translation"]) for f in SeqIO.read(str(path), "genbank").features if f.type == "CDS"]
+            for path in result.files
+        }
+        assert staged_cds == {
+            "fbgm_scaffold_1_bgc_03": [("FIRST", ["MKVLVLGSGGIGSR"])],
+            "fbgm_scaffold_1_bgc_04": [("SECOND", ["MKVLVLGSGGIGSR"])],
+        }
+        assert result.skipped_cds == {
+            "fbgm_scaffold_1_bgc_03": ["SECOND: crosses the candidate boundary scaffold_1:1-60"],
+            "fbgm_scaffold_1_bgc_04": ["FIRST: crosses the candidate boundary scaffold_1:20-90"],
+        }
+
+    def test_stage_slice_honours_codon_start_and_skips_internal_stops(self, tmp_path: Path):
+        """``/codon_start=2`` shifts the frame; a frame with an internal stop is not truncated but left out."""
+        rec = SeqRecord(Seq("C" + CODING + "ATGTAAAAGTGA"), id="scaffold_1")
+        rec.features = [
+            SeqFeature(FeatureLocation(0, 46, strand=1), type="CDS", qualifiers={"locus_tag": ["PHASED"], "codon_start": ["2"]}),
+            SeqFeature(FeatureLocation(46, 58, strand=1), type="CDS", qualifiers={"locus_tag": ["INTERNAL_STOP"]}),
+        ]
+        result = stage_predicted_bgcs([_raw("fbgm", "bgc_05", end=58)], {"scaffold_1": rec}, tmp_path / "staged")
+
+        parsed = SeqIO.read(str(result.files[0]), "genbank")
+        cds = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
+        assert set(cds) == {"PHASED"}
+        assert cds["PHASED"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
+        assert cds["PHASED"].qualifiers["codon_start"] == ["2"]
+        assert result.skipped_cds == {"fbgm_scaffold_1_bgc_05": ["INTERNAL_STOP: no derivable translation (internal stop codon)"]}
+
+    def test_stage_from_gbk_path_derives_missing_translations(self, tmp_path: Path):
+        """The candidate's own GenBank: exon order, /codon_start and internal stops as for a slice."""
+        rec, two_exon = _record_with_minus_two_exon_cds()
+        tail = len(rec.seq)
+        rec.seq = rec.seq + Seq("C" + CODING + "ATGTAAAAGTGA")
+        rec.annotations["molecule_type"] = "DNA"
+        phased = SeqFeature(FeatureLocation(tail, tail + 46, strand=1), type="CDS", qualifiers={"locus_tag": ["PHASED"], "codon_start": ["2"]})
+        stop = SeqFeature(FeatureLocation(tail + 46, tail + 58, strand=1), type="CDS", qualifiers={"locus_tag": ["INTERNAL_STOP"]})
+        rec.features += [phased, stop]
+        region_gbk = tmp_path / "scaffold_1.region001.gbk"
+        SeqIO.write(rec, str(region_gbk), "genbank")
+
+        raw = _raw("antiSMASH_8", "region001", end=len(rec.seq), gbk_path=region_gbk)
+        result = stage_predicted_bgcs([raw], None, tmp_path / "staged")
+
+        parsed = SeqIO.read(str(result.files[0]), "genbank")
+        cds = {f.qualifiers["locus_tag"][0]: f for f in parsed.features if f.type == "CDS"}
+        assert set(cds) == {"TWO_EXON", "PHASED"}
+        assert len(cds["TWO_EXON"].location.parts) == 2
+        for tag, feature in (("TWO_EXON", two_exon), ("PHASED", phased)):
+            assert cds[tag].qualifiers["translation"] == [derive_cds_translation(feature, rec.seq)[0]] == ["MKVLVLGSGGIGSR"]
+        assert result.skipped_cds == {"antiSMASH_8_scaffold_1_region001": ["INTERNAL_STOP: no derivable translation (internal stop codon)"]}
 
     def test_stage_same_region_number_on_two_scaffolds_gives_two_records(self, tmp_path: Path):
         records = {}
@@ -166,7 +268,7 @@ class TestStaging:
             records[name] = SeqRecord(Seq(CODING), id=name)
             records[name].features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": [f"{name}_g1"]}))
         raws = [_raw("antiSMASH_8", "region001", scaffold="scaffold_1"), _raw("antiSMASH_8", "region001", scaffold="scaffold_2")]
-        staged = stage_predicted_bgcs(raws, records, tmp_path / "staged")
+        staged = stage_predicted_bgcs(raws, records, tmp_path / "staged").files
         assert len({p.name for p in staged}) == 2
 
         gcf_map = {"antiSMASH_8_scaffold_1_region001": "FAM_00001", "antiSMASH_8_scaffold_2_region001": "FAM_00002"}
@@ -519,7 +621,7 @@ def test_real_bigscape_run_parse_and_reuse(tmp_path: Path):
         _raw(tool, "region001", scaffold="KV441386.1", start=1, end=len(SeqIO.read(region, "genbank")), gbk_path=region)
         for tool in ("tool_a", "tool_b")
     ]
-    staged = stage_predicted_bgcs(raws, None, tmp_path / "predicted_bgcs")
+    staged = stage_predicted_bgcs(raws, None, tmp_path / "predicted_bgcs").files
     assert len(staged) == 2
 
     run = run_bigscape(tmp_path / "predicted_bgcs", tmp_path / "bigscape", cores=2, label="funsuite_candidates")
@@ -538,11 +640,13 @@ def _sample_with_one_antismash_region(tmp_path: Path) -> tuple[Path, Path]:
     (sample_dir / "antismash").mkdir(parents=True)
     seq = Seq((CODING + "TAG") * 20)
     genome = SeqRecord(seq, id="scaffold_1", name="scaffold_1", annotations={"molecule_type": "DNA"})
-    genome.features.append(SeqFeature(FeatureLocation(0, 60, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_E1"], "translation": ["MKVLVLGSGGIGSR"]}))
+    genome.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_E1"], "translation": ["MKVLVLGSGGIGSR"]}))
     SeqIO.write(genome, str(sample_dir / "genome.gbk"), "genbank")
     region = SeqRecord(seq[:100], id="as_bgc1", name="as_bgc1", annotations={"molecule_type": "DNA"})
     region.features.append(SeqFeature(FeatureLocation(0, 100), type="region", qualifiers={"product": ["NRPS"]}))
-    region.features.append(SeqFeature(FeatureLocation(0, 60), type="CDS", qualifiers={"locus_tag": ["GENE_E1"]}))
+    region.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_E1"]}))
+    # TAG ATG AAG GTC CTC: the frame opens on a stop, so no protein can be derived for BiG-SCAPE
+    region.features.append(SeqFeature(FeatureLocation(45, 60, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_E2"]}))
     SeqIO.write(region, str(sample_dir / "antismash" / "sample.region001.gbk"), "genbank")
     return sample_dir, sample_dir / "genome.gbk"
 
@@ -589,16 +693,23 @@ class TestConsolidationIntegration:
 
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", fake_run)
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.parse_bigscape_results", fake_parse)
-        report = consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=False)
+        reporter = MagicMock()
+        report = consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=False, reporter=reporter)
 
+        (stem,) = seen["stems"]
+        staged = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(sample_dir / "predicted_bgcs" / f"{stem}.gbk"), "genbank").features if f.type == "CDS"}
+        assert list(staged) == ["GENE_E1"] and staged["GENE_E1"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
+        warnings = [c.args[0] for c in reporter.warning.call_args_list]
+        assert f"{stem}: 1 CDS left out of the BiG-SCAPE input: GENE_E2: no derivable translation (internal stop codon)" in warnings
         assert seen["kwargs"]["label"] == "funsuite_candidates"
         assert seen["kwargs"]["classify"] == "category" and seen["kwargs"]["cutoff"] == 0.30
         (bgc,) = report.bgcs
         assert bgc.gcf_id == "FAM_00001"
         meta = report.metadata["bigscape"]
         assert meta["status"] == "completed" and meta["method"] == "upstream:big-scape@2.0.3"
-        assert (meta["run_label"], meta["records_staged"], meta["records_in_gcfs"], meta["gcf_count"]) == (
+        assert (meta["run_label"], meta["records_staged"], meta["cds_skipped"], meta["records_in_gcfs"], meta["gcf_count"]) == (
             "funsuite_candidates_2026-09-24_12-00-00",
+            1,
             1,
             1,
             1,

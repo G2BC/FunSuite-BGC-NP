@@ -280,19 +280,72 @@ def _cds_has_translation(feat: SeqFeature) -> bool:
     return any(v is not None and str(v).strip() for v in feat.qualifiers.get("translation", []))
 
 
+def _cds_label(feat: SeqFeature) -> str:
+    """Name of a CDS in a skip reason: its locus tag, protein id or gene, else its 1-based span."""
+    for key in ("locus_tag", "protein_id", "gene"):
+        value = feat.qualifiers.get(key, [None])[0]
+        if value:
+            return str(value)
+    return f"CDS {int(feat.location.start) + 1}..{int(feat.location.end)}"
+
+
+def _stage_cds(feat: SeqFeature, record_seq: Any) -> str | None:
+    """Give a CDS the ``/translation`` BiG-SCAPE reads, or return why it cannot be staged.
+
+    A declared ``/translation`` is kept (the assembly's own annotation). Otherwise the protein is
+    derived from ``record_seq`` by ``consolidation.genome_io.derive_cds_translation``: exons in
+    transcript order, ``/codon_start`` and ``/transl_table`` honoured, no truncation at an
+    internal stop. A CDS flagged ``/pseudo`` or without a derivable protein is left out.
+    """
+    # Imported here: consolidation.etl imports this module at import time.
+    from .consolidation.genome_io import derive_cds_translation
+
+    if _cds_is_pseudo(feat):
+        return "flagged /pseudo (no functional translation)"
+    if _cds_has_translation(feat):
+        return None
+    protein, reason = derive_cds_translation(feat, record_seq)
+    if protein is None:
+        return f"no derivable translation ({reason})"
+    feat.qualifiers["translation"] = [protein]
+    return None
+
+
+@dataclass
+class StagingResult:
+    """What :func:`stage_predicted_bgcs` wrote, and the CDS it left out of each staged record.
+
+    ``skipped_cds`` maps a staged record stem to ``"<CDS>: <reason>"`` entries: CDS flagged
+    ``/pseudo``, CDS without a derivable translation and, for a slice of the assembly, CDS that
+    cross the candidate's boundary (a partial gene is not staged).
+    """
+
+    files: list[Path] = field(default_factory=list)
+    skipped_cds: dict[str, list[str]] = field(default_factory=dict)
+
+    @property
+    def cds_skipped(self) -> int:
+        return sum(len(reasons) for reasons in self.skipped_cds.values())
+
+
 def stage_predicted_bgcs(
     raw_bgcs: list[Any],
     assembly_records: dict[str, SeqRecord] | None,
     staging_dir: Path,
-) -> list[Path]:
+) -> StagingResult:
     """Stage candidate BGCs as standardized BiG-SCAPE compliant GenBank files.
 
     Ensures every staged .gbk record:
     - Is named ``<tool>_<scaffold>_<original id>.gbk`` (``staged_record_stem``) and has a
       valid LOCUS line <= 16 characters; two candidates with the same name raise
       ``ValueError`` instead of overwriting each other.
-    - Has CDS features with a /translation; CDS flagged /pseudo or lacking a /translation
-      are left out rather than staged with an empty or invented sequence.
+    - Has CDS features with a /translation (BiG-SCAPE's Pfam scan reads it): the declared one,
+      or one derived by ``derive_cds_translation`` (:func:`_stage_cds`). CDS flagged /pseudo
+      or without a derivable translation are left out rather than staged with an empty,
+      truncated or invented sequence.
+    - Keeps the exon structure of a slice of the assembly: Biopython record slicing re-bases
+      every location (``CompoundLocation`` parts included) and keeps only the CDS lying wholly
+      inside the candidate; a CDS crossing its boundary is left out, not clipped.
     - Keeps ``/gene_kind`` only where the source annotation declares it. BiG-SCAPE treats
       ``gene_kind="biosynthetic"`` as a core gene (``CDS.is_core``), so FunSuite never
       adds it: a record without it is compared on its full length, as upstream does.
@@ -300,12 +353,13 @@ def stage_predicted_bgcs(
       an undated assembly record.
 
     BiG-SCAPE reads every ``.gbk`` under ``staging_dir``, so ``.gbk`` files left there by
-    an earlier staging are removed first.
+    an earlier staging are removed first. The CDS left out are listed per record in the
+    returned :class:`StagingResult`.
     """
     staging_dir.mkdir(parents=True, exist_ok=True)
     for stale in staging_dir.glob("*.gbk"):
         stale.unlink()
-    staged_files: list[Path] = []
+    result = StagingResult()
 
     staged_by_stem: dict[str, str] = {}
 
@@ -330,24 +384,21 @@ def stage_predicted_bgcs(
                 if recs:
                     rec = recs[0]
                     rec.name = sanitize_locus_tag(file_stem)
-                    # Standardize CDS qualifiers; drop CDS without a usable protein
+                    # Keep the CDS with a declared or derivable protein; drop the others
                     kept_features = []
+                    skipped: list[str] = []
                     for feat in rec.features:
                         if feat.type == "CDS":
-                            if _cds_is_pseudo(feat):
-                                continue
-                            if "translation" not in feat.qualifiers and feat.location:
-                                try:
-                                    subseq = feat.extract(rec.seq)
-                                    feat.qualifiers["translation"] = [str(subseq.translate(to_stop=True))]
-                                except Exception:
-                                    pass
-                            if not _cds_has_translation(feat):
+                            reason = _stage_cds(feat, rec.seq)
+                            if reason is not None:
+                                skipped.append(f"{_cds_label(feat)}: {reason}")
                                 continue
                         kept_features.append(feat)
                     rec.features = kept_features
                     SeqIO.write(rec, str(out_file), "genbank")
-                    staged_files.append(out_file)
+                    result.files.append(out_file)
+                    if skipped:
+                        result.skipped_cds[file_stem] = skipped
                     continue
             except Exception:
                 pass
@@ -360,7 +411,10 @@ def stage_predicted_bgcs(
             parent_rec = assembly_records[scaffold]
             s_idx = max(0, start - 1)
             e_idx = min(len(parent_rec.seq), end)
-            sub_seq = parent_rec.seq[s_idx:e_idx]
+            # Biopython slicing keeps only the features lying wholly inside the window and
+            # re-bases their locations, the parts of a CompoundLocation (exons) included.
+            window = parent_rec[s_idx:e_idx]
+            sub_seq = window.seq
 
             rec = SeqRecord(
                 sub_seq,
@@ -384,36 +438,32 @@ def stage_predicted_bgcs(
                 )
             )
 
-            # Slice intersecting CDS
-            for feat in parent_rec.features:
-                if feat.type == "CDS" and feat.location and not _cds_is_pseudo(feat):
-                    f_start = int(feat.location.start)
-                    f_end = int(feat.location.end)
-                    if f_start < e_idx and f_end > s_idx:
-                        new_s = max(0, f_start - s_idx)
-                        new_e = min(len(sub_seq), f_end - s_idx)
-                        if new_e > new_s:
-                            new_feat = SeqFeature(
-                                FeatureLocation(new_s, new_e, strand=feat.location.strand),
-                                type="CDS",
-                                qualifiers=dict(feat.qualifiers),
-                            )
-                            lt = new_feat.qualifiers.get("locus_tag", [None])[0] or f"{file_stem}_cds_{new_s}"
-                            new_feat.qualifiers["locus_tag"] = [lt]
-                            if "translation" not in new_feat.qualifiers:
-                                try:
-                                    cds_seq = new_feat.extract(sub_seq)
-                                    new_feat.qualifiers["translation"] = [str(cds_seq.translate(to_stop=True))]
-                                except Exception:
-                                    pass
-                            if not _cds_has_translation(new_feat):
-                                continue
-                            rec.features.append(new_feat)
+            skipped = [
+                f"{_cds_label(feat)}: crosses the candidate boundary {scaffold}:{start}-{end}"
+                for feat in parent_rec.features
+                if feat.type == "CDS"
+                and int(feat.location.start) < e_idx
+                and int(feat.location.end) > s_idx
+                and not (s_idx <= int(feat.location.start) and int(feat.location.end) <= e_idx)
+            ]
+            for feat in window.features:
+                if feat.type != "CDS":
+                    continue
+                # _shift copied the qualifier dict: these assignments leave the parent unchanged.
+                lt = feat.qualifiers.get("locus_tag", [None])[0] or f"{file_stem}_cds_{int(feat.location.start)}"
+                feat.qualifiers["locus_tag"] = [lt]
+                reason = _stage_cds(feat, sub_seq)
+                if reason is not None:
+                    skipped.append(f"{lt}: {reason}")
+                    continue
+                rec.features.append(feat)
 
             SeqIO.write(rec, str(out_file), "genbank")
-            staged_files.append(out_file)
+            result.files.append(out_file)
+            if skipped:
+                result.skipped_cds[file_stem] = skipped
 
-    return staged_files
+    return result
 
 
 def find_bigscape_db(bs_dir: str | Path) -> Path | None:

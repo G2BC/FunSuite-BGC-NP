@@ -72,7 +72,7 @@ def main(work: Path) -> None:
         )
     )
 
-    staged = stage_predicted_bgcs(raw, {"NC_007198.1": chrom5}, work / "predicted_bgcs")
+    staged = stage_predicted_bgcs(raw, {"NC_007198.1": chrom5}, work / "predicted_bgcs").files
     subset = work / "predicted_bgcs_subset"
     subset.mkdir()
     for p in staged:
