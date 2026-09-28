@@ -60,7 +60,6 @@ from .funbgcex import (
     FUNBGCEX_DATA_FILES,
     FUNBGCEX_RUNTIME_BINARIES,
     FUNBGCEX_RUNTIME_MODULES,
-    bootstrap_funbgcex,
     check_funbgcex_assets,
     funbgcex_package_problem,
 )
@@ -1003,6 +1002,17 @@ def _report_no_assets(name: str, reporter: PipelineReporter | None = None) -> No
 def bootstrap_raichu(reporter: PipelineReporter | None = None) -> None:
     """RAIChU has no downloadable assets; its packages come from workflow/envs/raichu.yaml."""
     _report_no_assets("raichu", reporter=reporter)
+
+
+def bootstrap_funbgcex(reporter: PipelineReporter | None = None) -> None:
+    """FunBGCeX has no downloadable assets (T74).
+
+    Its DIAMOND databases, HMMs and signal-peptide model ship in the pinned ``funbgcex``
+    wheel that ``workflow/envs/funbgcex.post-deploy.sh`` installs when phase 1 creates the
+    ``funsuite-funbgcex`` environment; ``check_tool_health`` verifies them there. No source
+    clone is made: a ``third_party/funbgcex/`` left by an older setup is unused.
+    """
+    _report_no_assets("funbgcex", reporter=reporter)
 
 
 def bootstrap_stachelhaus_nn(reporter: PipelineReporter | None = None) -> Path:

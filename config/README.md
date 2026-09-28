@@ -40,6 +40,18 @@ Options of the upstream `f-bgm.py` (f-BGM, Zhou et al. 2025; clone pinned at `1d
 
 The rule runs in `workflow/envs/fbgm.yaml` (`funsuite-fbgm`). Only the newest `results/<sample>/fbgm/prediction_result/<unix time>/putative_BGC.csv` is consolidated; see the f-BGM section of the root `README.md`.
 
+### `funbgcex`
+
+Options of the upstream `funbgcex` 1.0.1 CLI (Tang & Matsuda 2024; the pinned wheel that `workflow/envs/funbgcex.yaml` installs), passed by the `funbgcex_mining` rule through `funsuite funbgcex`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `mode` | `"all"` | `-m`: `all`, `ripps`, `target`, `pfam`, `sre` or `human`. |
+| `funbgcex_script` | `""` | `--funbgcex-script`: another FunBGCeX entrypoint, not version-checked, so its evidence is labelled `upstream:funbgcex@unknown`; empty runs the pinned package. |
+| `threads` | `2` | Rule threads only (a reservation). There is no workers key: one GenBank file is staged and upstream always runs with `-w 1`, because FunBGCeX 1.0.1 drops a genome whose analysis crashes when `-w` > 1 and then reports "no BGC found" (`T74`). |
+
+The rule runs in `workflow/envs/funbgcex.yaml` (`funsuite-funbgcex`). An incomplete `results/<sample>/funbgcex/` (no `allBGCs.csv`) has upstream's and the wrapper's entries removed before the rerun, so stale per-genome `BGCs.csv` files are not merged into the new summary.
+
 ### `icsbgc`
 
 The PF05141 anchor scan followed by the upstream `cassis.pl` around every anchor (Fungal_ICSBGCs, Nickles et al. 2023; `T36`), through `funsuite icsbgc`. The `cassis.pl` cut-offs are upstream's (`--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2 --prediction`) and are not configurable; the borders are the first row of each `<anchor>_all_predictions.csv`, as upstream's `CassisToClusters.py` reads them.

@@ -100,6 +100,9 @@ fbgm:
   mem_mb: 8000
   time_min: 120
 
+# funbgcex: `threads` only reserves cores for the rule. One GenBank file is staged and upstream
+# always runs with `-w 1` (T74: with more workers FunBGCeX 1.0.1 drops a genome whose analysis
+# crashes and reports "no BGC found"), so there is no workers key.
 funbgcex:
   mode: "all"
   funbgcex_script: ""
