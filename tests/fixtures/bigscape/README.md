@@ -23,6 +23,12 @@ Seven records staged by `stage_predicted_bgcs` (`predicted_bgcs/<tool>_<scaffold
 Two genomes are mixed on purpose so that real families form; a consolidation stages the
 candidates of one sample only.
 
+The records were staged on 2026-09-24, before T66: the `assembly_slice` record then carried
+every CDS as one span (exons merged) and `AFUA_5G02570`, which crosses the slice's left
+boundary, clipped to it. Since T66 staging keeps the exons and leaves that CDS out, so a
+rebuild may change the slice's distances as well as the run labels. The parsing tests read
+only the output files and the database, so they do not depend on it.
+
 ## Runs
 
 | Run label | Command options | Families |

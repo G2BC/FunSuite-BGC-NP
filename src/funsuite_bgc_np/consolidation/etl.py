@@ -582,11 +582,18 @@ class ConsolidationEngine:
         candidate could be staged. Errors of BiG-SCAPE or of its output contract propagate.
         """
         staging_dir = sample_dir / "predicted_bgcs"
-        staged_files = stage_predicted_bgcs(
+        staging = stage_predicted_bgcs(
             raw_bgcs=raw_bgcs,
             assembly_records=assembly_records,
             staging_dir=staging_dir,
         )
+        staged_files = staging.files
+        if reporter:
+            for stem, skipped in staging.skipped_cds.items():
+                reporter.warning(
+                    f"{stem}: {len(skipped)} CDS left out of the BiG-SCAPE input: {'; '.join(skipped)}",
+                    log_file=log_file,
+                )
         if not staged_files:
             reason = "no candidate BGC has a GenBank file or an assembly scaffold to stage"
             if reporter:
@@ -624,6 +631,7 @@ class ConsolidationEngine:
             "classify": run.classify,
             "mix": run.mix,
             "records_staged": len(staged_files),
+            "cds_skipped": staging.cds_skipped,
             "records_in_gcfs": annotated,
             "gcf_count": gcf_count,
             "edges": edges,
