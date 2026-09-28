@@ -23,6 +23,20 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 - Upstream 1.0.1 `BGCeXtractor.py`, `BGCeXtractorMain`: with `workers > 1` the genomes go through `concurrent.futures.ProcessPoolExecutor.map(...)` whose results are never consumed, so an exception raised for a genome is swallowed; `allBGCs.csv` is still written afterwards (header only), which the T47 completeness gate accepts as "no BGC found". With `workers == 1` the exception propagates and the process exits non-zero. The wrapper stages exactly one GenBank file (`stage_genbank_inputs`), so `-w` (upstream: "Number of concurrently analyzed genomes") cannot speed a FunSuite run up.
 - Upstream collects `glob(f"{results_dir}/**/BGCs.csv", recursive=True)` into `allBGCs.csv`. An incomplete output directory (no `allBGCs.csv`) is rerun in place by `run_funbgcex`, so per-genome `results/<stem>_results/BGCs.csv` left by an interrupted earlier run on a differently named input file would be merged into the new summary.
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`)
+
+Still valid; nothing is done. Current locations:
+- Clone: `bootstrap_funbgcex` at `funbgcex.py:204-241` (`git clone` at `:235`, `FUNBGCEX_REPOSITORY` at `:29`); `funbgcex_assets_dir` / `FUNSUITE_FUNBGCEX_DIR` at `:59-64`, tested at `tests/test_funbgcex.py:19,41-46,81`. Setup dispatches at `setup_tools.py:898-899`. `bootstrap_raichu` (`setup_tools.py:1004`) is the no-asset model to copy.
+- CLI: `bootstrap-funbgcex --assets-dir` (`cli.py:738-747`, dispatch `:2034-2040`), `mine --funbgcex-workers` (`:535-537`, used at `:1939`), `funbgcex -w/--workers` (`:721-723`, used at `:2027`). `run_funbgcex` always passes `-w` (`funbgcex.py:389-390`).
+- Reruns: `run_funbgcex` only `mkdir`s (`:367`); completeness is `is_funbgcex_complete` (`:264-272`).
+- "removal: T74" mentions: `README.md:306,752,853`, `funbgcex.py:217`.
+
+Corrections:
+- The workers option exists only in the CLI. The adapter (`workflow/scripts/adapters/funbgcex.py`) and `config/config.yaml:103-108` have no workers key (`threads` there is Snakemake's own), so "retire across CLI, adapter and config" means the CLI only.
+- `prepare_funbgcex`'s error still tells the user to run `funsuite bootstrap-funbgcex` (`funbgcex.py:255`). Point it at `funsuite setup --tools funbgcex`, which creates the env.
+- `FUNSUITE_FUNBGCEX_SCRIPT` / `--funbgcex-script` are a separate knob and stay.
+- Order: before T86. T86 changes how `run_funbgcex` finds the `funsuite-funbgcex` interpreter, and this card removes code T86 would otherwise have to carry.
+
 ## Task card
 
 **T74 · FunBGCeX: drop the unused source clone; surface worker crashes** — S · spec C3.7 · depends T47

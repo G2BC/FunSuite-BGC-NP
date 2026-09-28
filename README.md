@@ -181,7 +181,7 @@ Every tool named in this README, on the web About page and in the pipeline tool 
 | PIKAChU | 4 | wrapped (molecular weight only) | Terlouw et al. 2022, *J. Cheminform.*, [10.1186/s13321-022-00616-5](https://doi.org/10.1186/s13321-022-00616-5) |
 | ADMET-AI | 4 | wrapped (upstream `admet_predict` 2.0.1 in `workflow/envs/admet_ai.yaml`; weights ship in the wheel; `null` for a SMILES RDKit rejects) | Swanson et al. 2024, *Bioinformatics*, [10.1093/bioinformatics/btae416](https://doi.org/10.1093/bioinformatics/btae416) |
 
-No Deep-PK, Riedling et al. or Chemprop model is wired (T53 decides whether one ever will be), so none is cited anywhere in the suite.
+No Deep-PK or Riedling et al. model is wired yet, so neither is cited anywhere in the suite; both are planned (remediation tasks T91 and T92). No standalone Chemprop model is planned: ADMET-AI already runs Chemprop ensembles.
 
 ## Results Directory Hierarchy & Idempotent Reuse
 

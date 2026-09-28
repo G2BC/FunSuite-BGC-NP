@@ -1,6 +1,6 @@
-# T86 · Web runner: reach FunBGCeX, CoreFinder, RAIChU and ADMET-AI from the root environment
+# T86 · Reach FunBGCeX, CoreFinder and ADMET-AI from any environment (`FUNSUITE_<TOOL>_ENV`)
 
-Phase 4 · effort M · depends on: T70, T85 · spec: every third-party tool in a dedicated env (found in T70, 2026-09-25)
+Phase 4 · effort M · depends on: T70 (do T74 first) · spec: every third-party tool in a dedicated env (found in T70, 2026-09-25; narrowed 2026-09-28, RAIChU split to T87)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
@@ -34,23 +34,26 @@ in-process, so the root environment reports them not ready (`check_tool_health`,
 Seen live in T70: a SMIPS + CASSIS web job (no FunBGCeX) completed Step 1 and then failed at
 "Tool 'raichu' failed pre-flight verification".
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`): narrowed; RAIChU split to T87
+
+Nothing is done. The original card ran all four tools as `funsuite <tool>` subprocesses in their envs. How the web runner invokes them today makes that heavier than needed:
+- **funbgcex** runs through `discover_bgcs` (`pipeline_runner.py:495-510`) → `run_funbgcex`, already a **subprocess** of the current interpreter (`[sys.executable, "-m", "funsuite_bgc_np.funbgcex_launcher"]`, `funbgcex.py:94-95,371-421`). Its checks look in the current interpreter (`funbgcex.py:172-201`: `shutil.which`, `find_spec`).
+- **corefinder** runs inside consolidation (`etl.py:330` → `:564-`) → `annotate_with_corefinder`, already a **subprocess** (`sys.executable -m funsuite_bgc_np.corefinder_driver`, `corefinder.py:720-751`). It is not a separate web step, so running `funsuite corefinder` apart would mean splitting consolidation.
+- **admet_ai**: Step 4 runs in-process (`pipeline_runner.py:700-705`), and `run_admet_predict` launches `shutil.which("admet_predict")` as a **subprocess** (`admet_ai.py:304-310`). Its package check runs in the current interpreter (`setup_tools.py` ≈`:783-797`).
+- **raichu** is the only real in-process import (`step2_structure_predictor.py:1770-1777`). It moves to **T87**.
+
+All three subprocess tools can take the rule `.claude/rules/backend.md` already states for launch-only wrappers: reach the tool through `FUNSUITE_<TOOL>_ENV` (`tool_envs.py`, strict when set). Their `TOOL_ENVS` entries exist (`setup_envs.py:172-175`) but have no `variable`. This also fixes `funsuite mine` and `funsuite bioactivity` from the root env. The helpers exist: `tool_envs.env_python` / `env_bin_dir` / `module_status` / `distribution_version` / `tool_subprocess_env` (`tool_envs.py:44-133`), `setup_envs.check_tool_health_in_env` (`:573-608`), `setup_tools.verify_tool` (`:1157-1176`).
+
+T85 is not a dependency: none of the three needs it.
+
 ## Task card
 
-**T86 · Web runner reaches the in-process tools through their environments** — M · depends T70, T85
-Files: `src/funsuite_bgc_np/server/pipeline_runner.py`, `src/funsuite_bgc_np/setup_envs.py` / `tool_envs.py`
-(the prefix of each named env: a variable, or `find_env_prefix`), `src/funsuite_bgc_np/setup_tools.py`
-(`check_tool_health` of these tools through their env, as `check_tool_health_in_env` does at setup),
-`tests/test_server.py`, `README.md` § "Isolated Tool Environments" and "Web platform",
-`docs/step_01_bgc_mining.md`.
-Do: run each of the four as the Snakemake adapters do, `funsuite <tool>` (`funbgcex`, `corefinder`,
-`structure`, `bioactivity`) inside its named environment in a subprocess, reading the same output files;
-the job's pre-flight verifies each tool inside that environment; no silent skip, and a tool whose
-environment is missing fails the pre-flight with the `funsuite setup` hint. Share the driver with T85 if
-T85 lands first.
-Verify: `pytest tests/test_server.py -q`; launch `funsuite view --host 127.0.0.1` from the root env and
-complete a default run (antiSMASH + FunBGCeX + icsbgc, Steps 1-4) on `data/genomes/NC_007199.1`.
-Done when: a default web run completes Steps 1-4 from the root environment.
-Commit: `feat(web): run FunBGCeX, CoreFinder, RAIChU and ADMET-AI from their environments`
+**T86 · FunBGCeX, CoreFinder and ADMET-AI through `FUNSUITE_<TOOL>_ENV`** — M · depends T70; after T74
+Files: `src/funsuite_bgc_np/setup_envs.py` (`variable=` on the `funbgcex`, `corefinder` and `admet_ai` specs: `FUNSUITE_FUNBGCEX_ENV`, `FUNSUITE_COREFINDER_ENV`, `FUNSUITE_ADMET_AI_ENV`), `src/funsuite_bgc_np/funbgcex.py` (launcher interpreter and the `diamond`/`hmmscan`/`hmmfetch`/`hmmpress` lookup from that env), `src/funsuite_bgc_np/corefinder.py` (driver interpreter), `src/funsuite_bgc_np/admet_ai.py` (`admet_predict` from that env's `bin/`), `src/funsuite_bgc_np/setup_tools.py` (the three health branches probe that env with `module_status` / `distribution_version`; `SetupStep` `env=` → `helpers=` where the tool no longer needs to run inside it), `tests/test_funbgcex.py`, `tests/test_corefinder.py`, `tests/test_step4.py` / `tests/test_setup.py`, `README.md` § "Isolated Tool Environments" and "Web platform", `docs/step_01_bgc_mining.md`.
+Do: follow the bigscape/fbgm pattern (strict when the variable is set; the same lookup inside the tool's own env, where Snakemake runs the rule). A missing env fails the pre-flight with the `funsuite setup` hint; no silent skip. The job pre-flight (`pipeline_runner.py:337-354`) needs no change if `check_tool_health` becomes env-aware for these three. Update the `CLAUDE.md` Layout sentence that lists the `FUNSUITE_*_ENV` variables.
+Verify: `python -m pytest tests/test_funbgcex.py tests/test_corefinder.py tests/test_step4.py tests/test_setup.py tests/test_server.py -q`; `python -m pytest -m "not integration" -q`; rerun `funsuite setup --tools funbgcex,corefinder,admet_ai` to store the variables, then from the root env `funsuite setup --check-only` reports the three ready and `funsuite funbgcex data/genomes/NC_007194.1 --output-dir results` runs (T47: 7 BGCs in ~48 s); launch `funsuite view --host 127.0.0.1 --port 8080 --no-browser` from the root env and complete Step 1 of a default run (antiSMASH + FunBGCeX + icsbgc) on `data/genomes/NC_007199.1`. Steps 2-4 of that run need T87.
+Done when: FunBGCeX, CoreFinder and ADMET-AI pass their pre-flight and run from the root env, the web runner included.
+Commit: `feat(envs): reach FunBGCeX, CoreFinder and ADMET-AI through FUNSUITE_<TOOL>_ENV`
 
 ## Reporting
 

@@ -8,7 +8,7 @@ Tests:
 4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
    including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
 5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold
-   (inert: a single-genome run has no element records; deletion is T63's cleanup).
+   (inert: a single-genome run has no element records; deletion is T90's cleanup).
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
 7. Merger Provenance: every consolidated record carries ``method = funsuite-heuristic:consensus-sweep``
    and keeps every raw prediction (Zero Data Loss).
@@ -604,7 +604,7 @@ class TestStarshipMobilomeLinking:
     """Test Starfish mobile element proximity calculations and 50kb threshold.
 
     ``link_starship_elements`` is inert in the single-genome scope (the consolidation only
-    ever passes it an empty list); these tests pin the function until T63 deletes it.
+    ever passes it an empty list); these tests pin the function until T90 deletes it.
     """
 
     def test_within_50kb_threshold_links(self):

@@ -1,6 +1,6 @@
 # T85 · BGC-MAC / BGC-MAP in their own environment (subprocess driver)
 
-Phase 3 · effort M · depends on: T43 · spec: every third-party tool in a dedicated env (split from branch `dedicated-tool-envs`)
+Phase 3 · effort M · depends on: T43 · reviewed 2026-09-28 · spec: every third-party tool in a dedicated env (split from branch `dedicated-tool-envs`)
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
@@ -34,6 +34,18 @@ rotary-embedding-torch, rdkit, tensorboard, gradnorm-pytorch) therefore stay in 
 in `workflow/envs/raichu.yaml`. The only subprocess path is `run_upstream_predict`
 (`predict_new.py`, behind `--upstream-cli`).
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`)
+
+Still open. `workflow/envs/bgc_mac_map.yaml` already exists (env `funsuite-bgc-mac-map`, `-e ../..[ml,bgcmac]`) as the Step 3 rule env (`step_03_chemical_classification.smk:15`), but there is no `TOOL_ENVS["bgc_mac_map"]` (`setup_envs.py:123-176`). `SetupStep("bgc_mac_map", rule_envs=("raichu.yaml","bgc_mac_map.yaml"))` (`setup_tools.py:203`) has neither `env` nor `helpers`. The package probe `check_bgc_annotation_assets` uses the in-process `find_spec` (`bgc_mac_map.py:260-280`). The in-process call sites are `step2_structure_predictor.py:2853-2865` and `step3_chemical_classifier.py:411-417`. The torch stack is still in `environment.yml` (`pytorch>=2.0`, `-e .[ml,bgcmac,structure,dev]`) and `raichu.yaml` (`pytorch>=2.0`, `[ml,structure,bgcmac]`).
+
+Added by the review:
+- **rdkit (from T52, closed).** rdkit reaches the root env only through the `bgcmac` extra. ClassyFire runs in-process in Step 3 from the root env (CLI and web runner) and needs it for InChIKeys (`classyfire.py:617-623,1041-1049`). Dropping `bgcmac` from `environment.yml` would break its pre-flight. rdkit is a library FunSuite's own code calls, not a wrapped tool, so it is declared directly in `environment.yml` (conda-forge `rdkit`, as `classyfire.yaml` does; **decided by the user on 2026-09-28**), and the hints at `classyfire.py:1046-1048` and `setup_tools.py:959` ("bgcmac extra") are updated to name `environment.yml`.
+- **The `ml` extra stays:** `fbgm.yaml` installs `[ml,web]`. Only `bgcmac` and `pytorch` leave.
+- **Web runner Step 3 belongs to this card, not T86.** `pipeline_runner.py:665-670` reaches BGC-MAC through `Step3ChemicalClassifier`, so the driver covers it once `FUNSUITE_BGC_MAC_MAP_ENV` is stored in the root env and in `funsuite-raichu` (`CondaEnvSpec.variable`, stored by `funsuite setup` in every funsuite env).
+- **Templates.** `corefinder_driver` is only a partial model: it runs with `sys.executable`, once per GenBank (`corefinder.py:720-751`). For `env_python` + `module_status`, copy `fbgm.py:120-124,250-255`, `bigscape.py:109` or `maspr.py:192,384`. `run_upstream_predict` is at `bgc_mac_map.py:559`.
+- **Coordinate with T87** (web runner Step 2 in `funsuite-raichu`): BGC-MAP runs wherever Step 2 runs.
+- Docs: `README.md:372` (the T85 mention), the `bgcmac` comment in `pyproject.toml`, the `environment.yml` header, the `CLAUDE.md` Layout line ("BGC-MAC/MAP is still imported in-process, T85").
+
 ## Task card
 
 **T85 · Run BGC-MAC / BGC-MAP in `funsuite-bgc-mac-map` through a driver** — M · depends T43
@@ -41,7 +53,7 @@ Files: `src/funsuite_bgc_np/bgc_mac_map.py`, a new `src/funsuite_bgc_np/bgc_mac_
 `src/funsuite_bgc_np/step2_structure_predictor.py` (`_bgc_map_runner`),
 `src/funsuite_bgc_np/step3_chemical_classifier.py`, `src/funsuite_bgc_np/setup_envs.py`
 (`TOOL_ENVS`), `src/funsuite_bgc_np/setup_tools.py` (`SetupStep("bgc_mac_map")`, health),
-`environment.yml`, `workflow/envs/bgc_mac_map.yaml`, `workflow/envs/raichu.yaml`, `tests/`.
+`environment.yml`, `workflow/envs/bgc_mac_map.yaml`, `workflow/envs/raichu.yaml`, `src/funsuite_bgc_np/classyfire.py` (hint text only), `tests/`, `README.md`.
 
 Do:
 - Add `TOOL_ENVS["bgc_mac_map"]` (`workflow/envs/bgc_mac_map.yaml`, `funsuite-bgc-mac-map`,
@@ -54,10 +66,11 @@ Do:
 - Probe the packages in that interpreter (`tool_envs.module_status`), as f-BGM does.
 - Then drop the `bgcmac` extra and torch from `environment.yml` and `raichu.yaml` if nothing else
   there imports them.
+- Add conda-forge `rdkit` to `environment.yml` (decided 2026-09-28) before dropping `bgcmac` there, so ClassyFire keeps it in the root env.
 
 Verify: `python -m pytest -m "not integration" -q`; the BGC-MAC fixture test through the driver
 with `FUNSUITE_BGC_MAC_MAP_ENV` set; `funsuite classify results/GCA_014839625.1` from the root env
-with the same `bgc_mac` values as before.
+with the same `bgc_mac` values as before; `funsuite setup --check-only` from the root env reports `classyfire` ready after `bgcmac` is gone.
 
 Done when: no BGC-MAC/BGC-MAP package is installed in the root env and Steps 2 and 3 run it from
 `funsuite-bgc-mac-map`.
