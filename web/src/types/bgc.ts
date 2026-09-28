@@ -391,21 +391,6 @@ export interface StarfishCaptain {
   scope: 'single-genome';
 }
 
-/** Starship element record: always an empty list in the single-genome scope. */
-export interface MobilomeElementRecord {
-  element_id: string;
-  scaffold: string;
-  start: number;
-  end: number;
-  strand?: number;
-  captain_locus?: string;
-  captain_family?: string;
-  bgc_classes?: string[];
-  dr_sequence?: string;
-  cargo_genes?: string[];
-  [key: string]: unknown;
-}
-
 /**
  * One pair of the BiG-SCAPE run's `<bin>_c<cutoff>.network` files (`metadata.bigscape.edges`,
  * T48). Every value is upstream's: BiG-SCAPE selects the pairs with `distance < cutoff` and writes
@@ -461,8 +446,6 @@ export interface ConsolidatedSampleReport {
   tier_summary: Record<string, number>;
   class_summary: Record<string, number>;
   bgcs: ConsolidatedBGC[];
-  /** Always `[]`: element records need at least two genomes. */
-  mobilome_elements?: MobilomeElementRecord[];
   /** Candidate captains of the starfish run; absent in reports written before T77. */
   starfish_captains?: StarfishCaptain[];
   species?: string;

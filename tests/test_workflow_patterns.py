@@ -325,10 +325,10 @@ def _parse_rule_blocks(smk_path: Path) -> dict[str, str]:
 
 
 def _load_step1_input_functions(config: dict):
-    """Execute the Step 1 producer helpers of common.smk against a given config."""
+    """Execute the Step 1 producer helpers and parse-time checks of common.smk against a config."""
     text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
     start = text.index("STEP1_MINING_TOOLS = [")
-    namespace = {"config": config}
+    namespace = {"config": config, "WorkflowError": _FakeWorkflowError}
     exec(compile(text[start:], str(RULES_DIR / "common.smk"), "exec"), namespace)
     return namespace
 
@@ -731,7 +731,7 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         from funsuite_bgc_np.consolidation import consolidate_sample
 
         params = inspect.signature(consolidate_sample).parameters
-        for name in ("sample_dir", "min_overlap_bp", "min_overlap_fraction", "starship_distance_cutoff"):
+        for name in ("sample_dir", "min_overlap_bp", "min_overlap_fraction"):
             self.assertIn(name, params)
         self.assertNotIn("sample_results_dir", params)
 
@@ -742,11 +742,11 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         report = types.SimpleNamespace(total_consolidated_bgcs=0)
         with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
             result = run_consolidation.run_consolidation_job(
-                sample_dir=Path("/tmp/sample"), starship_cutoff=12345, min_overlap_fraction=0.25
+                sample_dir=Path("/tmp/sample"), min_overlap_bp=7, min_overlap_fraction=0.25
             )
         kwargs = fake.call_args.kwargs
         self.assertEqual(kwargs["sample_dir"], Path("/tmp/sample"))
-        self.assertEqual(kwargs["starship_distance_cutoff"], 12345)
+        self.assertEqual(kwargs["min_overlap_bp"], 7)
         self.assertEqual(kwargs["min_overlap_fraction"], 0.25)
         self.assertNotIn("sample_results_dir", kwargs)
         # Every keyword the runner passes must be accepted by the real function.
@@ -771,6 +771,42 @@ class TestConsolidationRunnerWiring(unittest.TestCase):
         self.assertEqual(first["sample_metadata"], {"organism": "Aspergillus niger TEST", "strain": "TEST-01"})
         self.assertIsNone(second["sample_metadata"])  # an empty sample-sheet row means "not provided"
         inspect.signature(real_consolidate_sample).bind(**first)
+
+
+class TestConsolidationConfigKeys(unittest.TestCase):
+    """A `consolidation:` key the bgc_consolidation rule does not read stops the workflow (T90)."""
+
+    RULE_KEY_RE = re.compile(r'config\.get\("consolidation", \{\}\)\.get\(\s*"(\w+)"')
+
+    def _check(self, config: dict):
+        """Run the parse-time checks of common.smk (the key check among them) on a config."""
+        return _load_step1_input_functions(config)
+
+    def test_known_keys_are_exactly_what_the_rule_reads(self):
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        read = set(self.RULE_KEY_RE.findall(block))
+        self.assertIn("min_overlap_fraction", read)  # split over two lines by snakefmt
+        self.assertEqual(set(self._check({})["CONSOLIDATION_CONFIG_KEYS"]), read)
+
+    def test_shipped_configs_pass(self):
+        if yaml is None:
+            self.skipTest("pyyaml is not installed")
+        for config_path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            self._check(yaml.safe_load(config_path.read_text(encoding="utf-8")))
+        self._check({})
+        self._check({"consolidation": None})
+
+    def test_the_retired_element_cutoff_fails_loudly(self):
+        retired = "starship_cutoff"  # the Starship element distance cutoff, removed in T90
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            self._check({"consolidation": {"min_overlap_bp": 1, retired: 50000}})
+        message = str(ctx.exception)
+        self.assertIn(f"Unknown key(s) in the 'consolidation' config section: {retired}.", message)
+        self.assertIn("min_overlap_bp", message)
+        self.assertIn("config/README.md", message)
 
 
 class TestContainerSupport(unittest.TestCase):

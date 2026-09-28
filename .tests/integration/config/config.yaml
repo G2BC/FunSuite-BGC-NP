@@ -105,7 +105,6 @@ bigscape:
 consolidation:
   min_overlap_bp: 1
   min_overlap_fraction: 0.0
-  starship_cutoff: 50000
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false

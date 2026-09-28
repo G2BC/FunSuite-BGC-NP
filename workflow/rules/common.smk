@@ -145,6 +145,36 @@ def _check_cassis_anchor_source():
 
 _check_cassis_anchor_source()
 
+#: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
+CONSOLIDATION_CONFIG_KEYS = (
+    "min_overlap_bp",
+    "min_overlap_fraction",
+    "skip_bigscape",
+    "skip_mibig_blast",
+    "skip_corefinder",
+    "threads",
+    "mem_mb",
+    "time_min",
+)
+
+
+def _check_consolidation_keys():
+    """Any other `consolidation:` key (a typo, or a setting that was removed, such as the
+    Starship element distance cutoff retired in T90) stops the workflow when it is parsed,
+    instead of being ignored silently."""
+    unknown = sorted(
+        set(config.get("consolidation") or {}) - set(CONSOLIDATION_CONFIG_KEYS)
+    )
+    if unknown:
+        raise WorkflowError(
+            f"Unknown key(s) in the 'consolidation' config section: {', '.join(unknown)}. "
+            f"The bgc_consolidation rule reads only {', '.join(CONSOLIDATION_CONFIG_KEYS)} "
+            "(config/README.md); remove the other keys."
+        )
+
+
+_check_consolidation_keys()
+
 
 def get_cassis_smips_input(wildcards):
     """The sample's SMIPS output when `cassis.anchors_from_smips` is set: cassis_mining reads its

@@ -87,25 +87,6 @@ class RawBGC(BaseModel):
         )
 
 
-class RawStarship(BaseModel):
-    """Raw Starship giant mobile element extracted from Starfish."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    element_id: str
-    scaffold: str
-    start: int
-    end: int
-    strand: int = 1
-    captain_locus: str | None = None
-    captain_family: str | None = None
-    dr_sequence: str | None = None
-    has_dr: bool = False
-    cargo_genes: list[str] = Field(default_factory=list)
-    bgc_classes: list[str] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
 class RawStarfishCaptain(StarfishCaptain):
     """Candidate Starship captain from a single-genome ``starfish`` run (T31).
 

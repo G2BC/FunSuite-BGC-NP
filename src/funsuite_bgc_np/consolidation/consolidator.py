@@ -1,4 +1,4 @@
-"""FunSuite consensus sweep: pure functional interval sweeping and mobilome linking.
+"""FunSuite consensus sweep: pure functional interval sweeping and captain proximity.
 
 This module provides pure, testable, and memory-optimized functional units for Step 1
 consensus merging of fungal Biosynthetic Gene Cluster (BGC) predictions across an
@@ -24,9 +24,9 @@ from __future__ import annotations
 from collections.abc import Generator, Sequence
 from pathlib import Path
 
-from .models import CaptainProximity, MobilomeContext, StarfishCaptain, heuristic_method
+from .models import CaptainProximity, StarfishCaptain, heuristic_method
 from .ontology import calculate_interval_overlap
-from .parsers.base import RawBGC, RawStarship
+from .parsers.base import RawBGC
 
 #: Provenance label written to ``ConsolidatedBGC.method`` for every record produced by
 #: the FunSuite consensus sweep (see docs/data_dictionary.md §0).
@@ -228,83 +228,6 @@ def nearest_captain_proximity(
                 ),
             )
     return best[1] if best else None
-
-
-def link_starship_elements(
-    scaffold: str,
-    start: int,
-    end: int,
-    starships: Sequence[RawStarship],
-    distance_cutoff: int = 50000,
-) -> MobilomeContext:
-    """Evaluate genomic proximity between a BGC and mobile Starship elements.
-
-    Inert in the single-genome scope: element records need at least two genomes, so the
-    consolidation only ever passes an empty ``starships`` list and every BGC gets the unlinked
-    context. Candidate captains go through :func:`nearest_captain_proximity` instead.
-
-    Calculates the shortest distance between the BGC coordinates [start, end]
-    and any candidate Starship element on the same scaffold. If the distance
-    falls within the distance_cutoff (default 50,000 bp), the BGC is marked as
-    starship-linked. Multiple candidate elements are ranked first by proximity
-    and secondly by whether they carry annotated secondary metabolism cargo.
-
-    Time Complexity:
-        O(K log K) where K is the number of Starships on the target scaffold.
-
-    Args:
-        scaffold: Scaffold / contig identifier.
-        start: BGC start coordinate (1-based inclusive).
-        end: BGC end coordinate (1-based inclusive).
-        starships: Sequence of all identified Starship elements in the genome.
-        distance_cutoff: Maximum distance in base pairs for mobilome association
-            (default: 50,000 bp).
-
-    Returns:
-        A populated MobilomeContext schema detailing association status, distance,
-        element identifier, captain locus, and terminal inverted repeat boundaries.
-    """
-    candidates = [s for s in starships if s.scaffold == scaffold]
-    if not candidates:
-        return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
-
-    linked_ships: list[tuple[int, RawStarship]] = []
-    for s in candidates:
-        # Check direct coordinate overlap
-        if start <= s.end and end >= s.start:
-            dist = 0
-        else:
-            dist = min(abs(start - s.end), abs(s.start - end))
-
-        if dist <= distance_cutoff:
-            linked_ships.append((int(dist), s))
-
-    if not linked_ships:
-        return MobilomeContext(is_starship_linked=False, distance_to_bgc=-1)
-
-    # Sort: closest distance first, then prefer elements carrying secondary metabolism cargo
-    linked_ships.sort(
-        key=lambda item: (
-            item[0],
-            0
-            if (
-                item[1].bgc_classes
-                and any("unclassified" not in c.lower() for c in item[1].bgc_classes)
-            )
-            else 1,
-        )
-    )
-
-    best_dist, best_ship = linked_ships[0]
-    all_ids = [s.element_id for _, s in linked_ships]
-
-    return MobilomeContext(
-        is_starship_linked=True,
-        element_id=", ".join(all_ids),
-        captain_gene=best_ship.captain_locus,
-        distance_to_bgc=best_dist,
-        tir_boundaries=(best_ship.start, best_ship.end),
-    )
 
 
 # =============================================================================
