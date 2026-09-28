@@ -98,7 +98,9 @@ from .consolidation.genome_io import (
     load_or_synthesize_genome_records,
 )
 from .consolidation.models import upstream_method
+from . import tool_assets
 from .reporting import PipelineReporter
+from .tool_assets import HOME, asset_dir_override, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir
 
 logger = logging.getLogger(__name__)
@@ -241,11 +243,9 @@ class StarfishCommandError(subprocess.CalledProcessError):
 
 
 def starfish_assets_dir() -> Path:
-    """Directory where managed starfish assets (the upstream ``db/`` files) are stored."""
-    override = os.environ.get("FUNSUITE_STARFISH_DIR")
-    if override:
-        return Path(override).expanduser().resolve()
-    return Path.home() / ".funsuite" / "starfish"
+    """Managed starfish assets (the upstream ``db/`` files): ``FUNSUITE_STARFISH_DIR``, else
+    ``~/.funsuite/starfish`` (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("starfish", HOME)
 
 
 def get_packaged_starfish_dir() -> Path | None:
@@ -259,11 +259,12 @@ def get_packaged_starfish_dir() -> Path | None:
 def get_starfish_db_dir() -> Path:
     """Return the directory containing the starfish profile HMMs and YR references.
 
-    Checks, in order: the bundled package data in ``funsuite_bgc_np/data/starfish``, then
-    ``$FUNSUITE_STARFISH_DIR/db`` (default ``~/.funsuite/starfish/db``), then
-    ``$FUNSUITE_STARFISH_DIR`` itself.
+    With ``FUNSUITE_STARFISH_DIR`` set, only the directory it names: its ``db/`` when that holds
+    the YR profiles, else the directory itself (T89: the bundled copy no longer overrides an
+    explicit directory). Unset: the bundled package data in ``funsuite_bgc_np/data/starfish``,
+    then ``~/.funsuite/starfish/db``, then ``~/.funsuite/starfish``.
     """
-    pkg_dir = get_packaged_starfish_dir()
+    pkg_dir = None if asset_dir_override("starfish") else get_packaged_starfish_dir()
     if pkg_dir and (pkg_dir / STARFISH_YR_HMM).is_file():
         return pkg_dir
 
@@ -350,7 +351,8 @@ def verify_starfish_dependencies() -> None:
     if not check_starfish_assets():
         db_dir = get_starfish_db_dir()
         raise RuntimeError(
-            f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) were not found in {db_dir}.\n\n"
+            f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) were not found in {db_dir}."
+            f"{asset_root_hint('starfish')}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             "Please run 'funsuite setup' or 'funsuite bootstrap-starfish' during installation."
         )
@@ -389,8 +391,7 @@ def bootstrap_starfish(
         if reporter:
             reporter.initialization(f"Copied bundled starfish db/ files to {db_target}")
 
-    project_root = Path(__file__).parent.parent.parent
-    tp_dir = project_root / "third_party"
+    tp_dir = tool_assets.third_party_dir()
     tp_dir.mkdir(exist_ok=True)
 
     starfish_tp = tp_dir / "starfish"

@@ -517,7 +517,7 @@ def test_smips_pl_compile_error_reports_the_perl_diagnostic(tmp_path: Path) -> N
 def test_find_interproscan_resolution(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
     third_party = tmp_path / "third_party"
-    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: third_party)
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: third_party)
     # The default is the install of `funsuite setup`, named after the pinned release.
     managed = third_party / f"interproscan-{INTERPROSCAN_VERSION}"
     assert managed_interproscan_dir() == managed
@@ -811,7 +811,7 @@ def test_nextflow_problem_without_nextflow_and_its_version(
 
 def test_check_interproscan_items(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
-    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
     monkeypatch.setattr("funsuite_bgc_np.cassis.nextflow_problem", lambda: None)
     managed = tmp_path / "third_party" / f"interproscan-{INTERPROSCAN_VERSION}"
 
@@ -929,7 +929,7 @@ def _pinned(archives: dict[tuple[str, str], bytes]) -> dict[tuple[str, str], tup
 
 def _bootstrap_context(tmp_path: Path, ebi: _FakeEbi, host: _FakeHost, archives) -> ExitStack:
     stack = ExitStack()
-    stack.enter_context(patch("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party"))
+    stack.enter_context(patch("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party"))
     stack.enter_context(patch.dict(os.environ, {}, clear=False))
     os.environ.pop("FUNSUITE_INTERPROSCAN_DIR", None)
     stack.enter_context(patch("funsuite_bgc_np.cassis.container_engine_problem", return_value=None))
@@ -943,7 +943,7 @@ def test_bootstrap_interproscan_downloads_nothing_without_a_container_engine(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
-    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
     with (
         patch("funsuite_bgc_np.cassis.detect_container_engine", return_value=None),
         patch("funsuite_bgc_np.cassis.urllib.request.urlopen") as urlopen,
@@ -1168,7 +1168,7 @@ def test_bootstrap_cassis_clones_both_upstream_repositories_at_their_pins(tmp_pa
     calls: list[list[str]] = []
     heads = {"cassis": CASSIS_COMMIT, "smips": SMIPS_COMMIT}
     with (
-        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
+        patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=third_party),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
         out = bootstrap_cassis(assets_dir=assets)
@@ -1186,7 +1186,7 @@ def test_bootstrap_cassis_clones_both_upstream_repositories_at_their_pins(tmp_pa
 def test_bootstrap_cassis_clones_only_the_selected_repository(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     with (
-        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=tmp_path),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({"smips": SMIPS_COMMIT}, calls)),
     ):
         bootstrap_cassis(assets_dir=tmp_path / "managed", clones=("smips",))
@@ -1201,7 +1201,7 @@ def test_bootstrap_cassis_keeps_clones_at_the_pin_and_moves_others_to_it(tmp_pat
     calls: list[list[str]] = []
     heads = {"cassis": CASSIS_COMMIT, "smips": "0" * 40}
     with (
-        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=third_party),
+        patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=third_party),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
         bootstrap_cassis(assets_dir=tmp_path / "managed")
@@ -1216,7 +1216,7 @@ def test_bootstrap_cassis_keeps_clones_at_the_pin_and_moves_others_to_it(tmp_pat
 def test_bootstrap_cassis_raises_with_gits_message_instead_of_warning(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     with (
-        patch("funsuite_bgc_np.cassis.third_party_dir", return_value=tmp_path),
+        patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=tmp_path),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({}, calls, fail="clone")),
         pytest.raises(RuntimeError, match="CASSIS: 'git clone .*' failed: fatal: clone refused"),
     ):
@@ -1319,7 +1319,7 @@ def test_check_tool_health_smips_gate(monkeypatch: pytest.MonkeyPatch, tmp_path:
     """The shared gate (details in tests/test_tools.py): perl compiling smips.pl + InterProScan 6
     (T80: the pipeline release, its data, its images and Nextflow)."""
     monkeypatch.delenv("FUNSUITE_INTERPROSCAN_DIR", raising=False)
-    monkeypatch.setattr("funsuite_bgc_np.cassis.third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: tmp_path / "third_party")
     monkeypatch.setattr("funsuite_bgc_np.cassis.nextflow_problem", lambda: None)
     monkeypatch.setattr("funsuite_bgc_np.cassis.interproscan_container_problems", lambda *_: [])
     _fake_interproscan_install(tmp_path / "third_party")

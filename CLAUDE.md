@@ -39,7 +39,26 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
 - Install/download/configure: `setup_all_tools` in `src/funsuite_bgc_np/setup_tools.py` (`funsuite setup [--tools a,b] [--skip-snakemake-envs]`) follows the dependency graph `SETUP_STEPS` (`requires` blocks on failure, `after` only orders) in four phases: the named tool envs of `setup_envs.TOOL_ENVS` (conda env create + post-deploy, helper variables stored with `conda env config vars`), each tool's `bootstrap_tool` in plan order, Snakemake's rule envs pre-built with `--conda-create-envs-only`, and `check_tool_health` inside the env each tool runs in. It exits 1 when a tool is not ready. A named env is reused unless its recorded spec fingerprint (`<prefix>/share/funsuite/env-spec.sha256`: sha256 of the parsed yaml + the post-deploy without comments) or its platform no longer matches, then it is rebuilt. `funsuite bootstrap-<tool>` runs one tool's assets. A new tool needs a `SetupStep` (plus a `TOOL_ENVS` entry if it runs in its own env).
 - Verify only: `check_tool_health`, `ensure_tool_ready` (used per CLI command), `preflight_check_tools` (called with `auto_download=False` from the `onstart:` block of `workflow/Snakefile`).
 - The antiSMASH databases live outside every env, in `third_party/antismash/databases` (override `FUNSUITE_ANTISMASH_DIR`): setup downloads with `--database-dir`, every run passes `--databases`, and `mibig_blast`, `bigscape` and `icsbgc` read it through `mining.antismash_database_dir()`; never `import antismash` to find them.
-- Tool locations can be overridden with `FUNSUITE_<TOOL>_DIR` (incl. `FUNSUITE_MASPR_DIR` for the MASPR clone), `FUNSUITE_MEME_DIR` (the `bin/` holding `meme`/`fimo` for CASSIS), `FUNSUITE_MASPR_ENV` (prefix or `bin/` of the `funsuite-maspr` helper env whose interpreter runs `maspr_server.py`), `FUNSUITE_STARFISH_ENV` (prefix or `bin/` of the `funsuite-starfish-toolkit` helper env: `starfish`, `metaeuk`, `hmmsearch` and `bedtools` must all be there and its `bin/` leads the chain's `PATH`; `FUNSUITE_STARFISH_DIR` stays the profile-HMM directory), `FUNSUITE_PFAM_HMM`, `FUNSUITE_MIBIG_DIR`, `AUGUSTUS_CONFIG_PATH`. Read these through the existing helpers; do not add new lookup paths.
+- Asset roots go through one helper, `tool_assets.tool_asset_root(tool, default, relative)` (T89). It returns `FUNSUITE_<TOOL>_DIR` when set. That value is strict: a wrong directory fails the pre-flight with `asset_root_hint(tool)` naming the variable, and the default is never used in its place. Unset, it returns the tool's default under `third_party/` of the checkout (`tool_assets.third_party_dir()`, independent of the cwd) or `~/.funsuite/`. The variables and their defaults:
+  - `FUNSUITE_ANTISMASH_DIR`: `third_party/antismash/databases`.
+  - `FUNSUITE_BGC_MAC_MAP_DIR` (new in T89): `third_party/bgc_annotation` if it exists, else `~/.funsuite/bgc_annotation`.
+  - `FUNSUITE_CASSIS_DIR`: `~/.funsuite/cassis`, created but never read. The clones `third_party/cassis` and `third_party/smips` have no override.
+  - `FUNSUITE_COREFINDER_DIR` and `FUNSUITE_FBGM_DIR`: `third_party/<tool>`.
+  - `FUNSUITE_ICSBGC_DIR`: `~/.funsuite/icsbgc`.
+  - `FUNSUITE_INTERPROSCAN_DIR`: `third_party/interproscan-6.0.2.2`.
+  - `FUNSUITE_MASPR_DIR` and `FUNSUITE_STACHELHAUS_NN_DIR`: `third_party/<tool>`.
+  - `FUNSUITE_STARFISH_DIR`: `~/.funsuite/starfish`. This is the profile-HMM directory. When set it replaces the bundled `data/starfish` copy; unset, the bundled copy is read first.
+
+  Tests relocate the defaults by patching `funsuite_bgc_np.tool_assets.third_party_dir` / `home_assets_dir`. Other lookups are not asset roots:
+  - `FUNSUITE_MEME_DIR`: the `bin/` holding `meme`/`fimo` for CASSIS.
+  - `FUNSUITE_MASPR_ENV`: prefix or `bin/` of the `funsuite-maspr` helper env whose interpreter runs `maspr_server.py`.
+  - `FUNSUITE_STARFISH_ENV`: prefix or `bin/` of the `funsuite-starfish-toolkit` helper env. `starfish`, `metaeuk`, `hmmsearch` and `bedtools` must all be there, and its `bin/` leads the chain's `PATH`.
+  - `FUNSUITE_PFAM_PATH` / `PFAM_PATH` and `FUNSUITE_BIGSCAPE_MIBIG`: BiG-SCAPE inputs. When the named path is missing they still fall back to other candidates (T99).
+  - `FUNSUITE_MIBIG_DIR` (T73).
+  - `AUGUSTUS_CONFIG_PATH`.
+  - the REST caches (`--cache-dir`).
+
+  Read all of these through the existing helpers and do not add new lookup paths.
 
 ## Verification commands
 

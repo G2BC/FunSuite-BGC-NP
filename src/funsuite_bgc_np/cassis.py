@@ -148,7 +148,9 @@ from .consolidation.parsers.smips import (
     SMIPS_ANCHOR_GENES_SUFFIX,
     read_smips_anchor_genes,
 )
+from . import tool_assets
 from .reporting import PipelineReporter
+from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env
 
 logger = logging.getLogger(__name__)
@@ -484,7 +486,6 @@ __all__ = [
     "smips_manifest_path",
     "smips_options_from_kwargs",
     "smips_pl_compile_error",
-    "third_party_dir",
     "upstream_cassis_dir",
     "upstream_cassis_meme_script",
     "upstream_cassis_script",
@@ -504,11 +505,10 @@ __all__ = [
 
 
 def cassis_assets_dir() -> Path:
-    """Directory where managed CASSIS/SMIPS assets are stored (``FUNSUITE_CASSIS_DIR``)."""
-    override = os.environ.get("FUNSUITE_CASSIS_DIR")
-    if override:
-        return Path(override).expanduser().resolve()
-    return Path.home() / ".funsuite" / "cassis"
+    """Managed CASSIS/SMIPS directory ``bootstrap_cassis`` creates: ``FUNSUITE_CASSIS_DIR``, else
+    ``~/.funsuite/cassis`` (:func:`tool_assets.tool_asset_root`). Nothing is read from it: the
+    upstream clones live in ``third_party/cassis`` and ``third_party/smips``."""
+    return tool_asset_root("cassis", HOME)
 
 
 def get_packaged_cassis_dir() -> Path | None:
@@ -519,14 +519,9 @@ def get_packaged_cassis_dir() -> Path | None:
     return None
 
 
-def third_party_dir() -> Path:
-    """Repository-level ``third_party/`` directory holding the upstream clones."""
-    return Path(__file__).resolve().parents[2] / "third_party"
-
-
 def upstream_cassis_dir() -> Path:
     """Upstream CASSIS clone (``third_party/cassis``)."""
-    return third_party_dir() / "cassis"
+    return tool_assets.third_party_dir() / "cassis"
 
 
 def upstream_cassis_script() -> Path | None:
@@ -543,7 +538,7 @@ def upstream_cassis_meme_script() -> Path | None:
 
 def upstream_smips_script() -> Path | None:
     """Path to the upstream ``smips.pl`` (``third_party/smips``), or ``None``."""
-    script = third_party_dir() / "smips" / "smips.pl"
+    script = tool_assets.third_party_dir() / "smips" / "smips.pl"
     return script if script.is_file() else None
 
 
@@ -653,7 +648,7 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
     if perl is None:
         return f"perl not found on {_perl_location(SMIPS_ENV_VAR)}"
     if script is None:
-        return f"smips.pl not found ({third_party_dir() / 'smips'})"
+        return f"smips.pl not found ({tool_assets.third_party_dir() / 'smips'})"
     try:
         proc = subprocess.run(
             [perl, "-c", str(script)], capture_output=True, text=True, check=False, timeout=120
@@ -671,17 +666,15 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
 
 
 def managed_interproscan_dir() -> Path:
-    """Where ``bootstrap_interproscan`` installs InterProScan (``third_party/interproscan-<v>/``)."""
-    return third_party_dir() / f"interproscan-{INTERPROSCAN_VERSION}"
+    """Default InterProScan install of ``bootstrap_interproscan`` (``third_party/interproscan-<v>/``)."""
+    return default_asset_root("interproscan", relative=f"interproscan-{INTERPROSCAN_VERSION}")
 
 
 def interproscan_dir() -> Path:
     """The InterProScan install: ``FUNSUITE_INTERPROSCAN_DIR``, else the install of
-    ``funsuite setup`` (:func:`managed_interproscan_dir`). ``funsuite setup`` installs into it."""
-    override = os.environ.get("FUNSUITE_INTERPROSCAN_DIR")
-    if override:
-        return Path(override).expanduser().resolve()
-    return managed_interproscan_dir()
+    ``funsuite setup`` (:func:`managed_interproscan_dir`; :func:`tool_assets.tool_asset_root`).
+    ``funsuite setup`` installs into it."""
+    return tool_asset_root("interproscan", relative=f"interproscan-{INTERPROSCAN_VERSION}")
 
 
 def find_interproscan(explicit: str | Path | None = None) -> str | None:
@@ -738,12 +731,13 @@ def canonical_interproscan_application(name: str) -> str | None:
 
 def interproscan_setup_hint() -> str:
     """The installation step that provides InterProScan (nothing is downloaded at run time)."""
+    where = asset_root_hint("interproscan") or " FUNSUITE_INTERPROSCAN_DIR can name another location."
     return (
         f"Run 'funsuite setup' during installation: it installs InterProScan {INTERPROSCAN_VERSION} "
-        f"into {interproscan_dir()} (FUNSUITE_INTERPROSCAN_DIR names another location) with the "
-        f"InterPro {INTERPRO_DATA_VERSION} data of the SMIPS member databases (about 1.9 GB) and "
-        "the member-tool images, which InterProScan 6 would otherwise download at run time. A TSV "
-        "computed elsewhere (--interproscan-tsv / smips.interproscan_tsv) needs no InterProScan."
+        f"into {interproscan_dir()} with the InterPro {INTERPRO_DATA_VERSION} data of the SMIPS "
+        "member databases (about 1.9 GB) and the member-tool images, which InterProScan 6 would "
+        "otherwise download at run time. A TSV computed elsewhere (--interproscan-tsv / "
+        f"smips.interproscan_tsv) needs no InterProScan.{where}"
     )
 
 
@@ -1145,7 +1139,7 @@ def smips_perl_problems() -> list[str]:
     script = upstream_smips_script()
     if script is None:
         missing.append(
-            f"Upstream SMIPS clone missing ({third_party_dir() / 'smips'}). "
+            f"Upstream SMIPS clone missing ({tool_assets.third_party_dir() / 'smips'}). "
             "Run 'funsuite setup' or 'funsuite bootstrap-cassis' during installation."
         )
     perl = perl_executable(SMIPS_ENV_VAR)
@@ -1285,7 +1279,7 @@ def bootstrap_cassis(
             f"sources (managed dir: {target_dir})"
         )
 
-    tp_dir = third_party_dir()
+    tp_dir = tool_assets.third_party_dir()
     tp_dir.mkdir(exist_ok=True)
 
     for key in clones:
