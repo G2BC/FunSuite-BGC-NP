@@ -128,6 +128,14 @@ onstart:
         os.environ["FUNSUITE_INTERPROSCAN_DIR"] = str(
             Path(str(smips_config["interproscan"])).expanduser().resolve()
         )
+    # `mibig_blast.database_dir` names the KnownClusterBlast database for the gate, as
+    # `funsuite mibig-blast --mibig-dir` does; the adapter passes it to the rule itself (T73).
+    # Empty keeps the antiSMASH database root `funsuite setup` filled. Nothing is downloaded.
+    mibig_database_dir = (config.get("mibig_blast") or {}).get("database_dir")
+    if mibig_database_dir:
+        os.environ["FUNSUITE_MIBIG_DIR"] = str(
+            Path(str(mibig_database_dir)).expanduser().resolve()
+        )
     if "smips" in step1_gate:
         from funsuite_bgc_np.cassis import prepare_smips
 

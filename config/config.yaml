@@ -218,8 +218,16 @@ corefinder:
   mem_mb: 8000
   time_min: 60
 
+# `funsuite mibig-blast` (rule mibig_blast): DIAMOND against antiSMASH's KnownClusterBlast
+# database, ranked with antiSMASH 8.0.4's KnownClusterBlast scoring. The rule writes only
+# <sample>_mibig_blast.tsv/.json into results/<sample>/mibig_blast (T73). `database_dir` is
+# `--mibig-dir`: a knownclusterblast/<version> directory or an antiSMASH database root; empty
+# keeps the antiSMASH databases `funsuite setup` downloaded (third_party/antismash/databases or
+# FUNSUITE_ANTISMASH_DIR). When set it is exported as FUNSUITE_MIBIG_DIR for the onstart gate,
+# used alone (never replaced by the default) and never downloaded into.
 mibig_blast:
   evalue: 1.0e-5
+  database_dir: ""
   threads: 4
   mem_mb: 8000
   time_min: 60

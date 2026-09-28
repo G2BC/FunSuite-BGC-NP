@@ -608,3 +608,175 @@ class TestAnnotation:
         assert mock_find_db.call_args.args[0] == tmp_path
         assert mock_search.call_args.kwargs["evalue"] == 1e-12
         assert mock_search.call_args.kwargs["threads"] == 9
+
+
+def _kcb_database(root: Path, version: str = "4.0") -> Path:
+    """An antiSMASH database root holding the fixture ``clusters.txt`` as KnownClusterBlast ``version``.
+
+    ``proteins.dmnd`` is a placeholder: the tests below replace the DIAMOND search itself.
+    """
+    version_dir = root / "knownclusterblast" / version
+    version_dir.mkdir(parents=True)
+    (version_dir / "clusters.txt").write_bytes((MIBIG_FIXTURES / "clusters.txt").read_bytes())
+    (version_dir / "proteins.dmnd").write_text("placeholder")
+    return root
+
+
+def _fixture_diamond(query_fasta: Path, _dmnd: Path, **_kwargs) -> list[dict]:
+    """The real DIAMOND rows of the gliotoxin region, renamed to the query key of this run."""
+    headers = [line[1:].strip() for line in query_fasta.read_text().splitlines() if line.startswith(">")]
+    keys = {h.split("___", 1)[0] for h in headers}
+    assert len(keys) == 1, keys
+    key = keys.pop()
+    rows = parse_blast_tabular(MIBIG_FIXTURES / "gliotoxin_region_diamond.m8")
+    for row in rows:
+        row["qseqid"] = row["qseqid"].replace("gliotoxin___", f"{key}___", 1)
+    return rows
+
+
+def _tree(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file under ``root`` with its size and mtime, to prove nothing else was written."""
+    return {
+        str(p.relative_to(root)): (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+class TestMibigBlastCommand:
+    """T73: `funsuite mibig-blast` writes only the MIBiG summary, into --output-dir, and fails loudly."""
+
+    SAMPLE = "NC_007199.1"
+
+    @pytest.fixture
+    def sample(self, tmp_path: Path, monkeypatch) -> Path:
+        """A sample holding a real antiSMASH region (GenBank only: no KnownClusterBlast of its own)
+        and an earlier consolidation that the command must leave alone."""
+        monkeypatch.delenv("FUNSUITE_MIBIG_DIR", raising=False)
+        monkeypatch.delenv("MIBIG_DB_DIR", raising=False)
+        # The gate needs the real diamond, absent from the unit tier; the search is replaced below.
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
+        sample_dir = tmp_path / "results" / self.SAMPLE
+        (sample_dir / "antismash").mkdir(parents=True)
+        region = FIXTURES / "antismash" / "NC_007199.1.region001.gbk"
+        (sample_dir / "antismash" / region.name).write_bytes(region.read_bytes())
+        (sample_dir / "consolidated").mkdir()
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text('{"earlier": "run"}')
+        return sample_dir
+
+    def _run(self, sample: Path, *extra: str) -> int:
+        from funsuite_bgc_np.cli import main
+
+        return main(["mibig-blast", str(sample), "--cpus", "2", "--log-dir", str(sample.parent.parent / "logs"), *extra])
+
+    def test_writes_only_the_summary_into_the_output_dir(self, sample: Path, tmp_path: Path):
+        db = _kcb_database(tmp_path / "databases")
+        out_dir = tmp_path / "elsewhere" / "out"
+        before = _tree(sample)
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond) as search:
+            assert self._run(sample, "--output-dir", str(out_dir), "--mibig-dir", str(db)) == 0
+
+        assert search.call_args.kwargs == {"evalue": 1e-5, "threads": 2}
+        assert _tree(sample) == before  # consolidated/ and the tool outputs untouched, nothing added
+        assert sorted(p.name for p in out_dir.iterdir()) == [
+            f"{self.SAMPLE}_mibig_blast.json",
+            f"{self.SAMPLE}_mibig_blast.tsv",
+        ]
+        summary = json.loads((out_dir / f"{self.SAMPLE}_mibig_blast.json").read_text(encoding="utf-8"))
+        assert summary["data_version"] == "4.0"
+        assert summary["method"] == KCB_METHOD
+        (ranking,) = summary["bgcs"].values()
+        expected = json.loads((MIBIG_FIXTURES / "gliotoxin_region_antismash_kcb.json").read_text(encoding="utf-8"))
+        assert [h["accession"] for h in ranking] == [h["accession"] for h in expected["ranking"]]
+        rows = (out_dir / f"{self.SAMPLE}_mibig_blast.tsv").read_text(encoding="utf-8").splitlines()
+        assert len(rows) == 2 and expected["ranking"][0]["accession"] in rows[1]
+
+    def test_default_output_is_the_sample_mibig_blast_dir(self, sample: Path, tmp_path: Path):
+        """The Snakemake case: results/<sample>/mibig_blast gets the summary, consolidated/ nothing."""
+        db = _kcb_database(tmp_path / "databases")
+        before = _tree(sample)
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            assert self._run(sample, "--mibig-dir", str(db)) == 0
+        after = _tree(sample)
+        added = sorted(set(after) - set(before))
+        assert added == [
+            f"mibig_blast/{self.SAMPLE}_mibig_blast.json",
+            f"mibig_blast/{self.SAMPLE}_mibig_blast.tsv",
+        ]
+        assert {k: v for k, v in after.items() if k in before} == before
+
+    def test_a_mibig_error_fails_the_command(self, sample: Path, tmp_path: Path):
+        db = _kcb_database(tmp_path / "databases")
+        out_dir = tmp_path / "out"
+        with (
+            patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=RuntimeError("DIAMOND exited 1")),
+            pytest.raises(RuntimeError, match="DIAMOND exited 1"),
+        ):
+            self._run(sample, "--output-dir", str(out_dir), "--mibig-dir", str(db))
+        assert not out_dir.exists()
+
+    def test_an_explicit_database_dir_is_never_replaced_by_the_default(self, sample: Path, tmp_path: Path, monkeypatch):
+        """--mibig-dir without a database fails, although the setup default holds one."""
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(_kcb_database(tmp_path / "setup-default")))
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        with (
+            patch("funsuite_bgc_np.mibig_blast.run_diamond_search") as search,
+            pytest.raises(FileNotFoundError, match="never replaced by the default"),
+        ):
+            self._run(sample, "--output-dir", str(tmp_path / "out"), "--mibig-dir", str(empty))
+        search.assert_not_called()
+
+    def test_summary_is_written_when_no_bgc_needs_a_search(self, tmp_path: Path):
+        """A BGC carrying its tool's own KnownClusterBlast hit is not searched; the summary still exists."""
+        db = _kcb_database(tmp_path / "databases")
+        own = RawBGC(tool_name="antiSMASH_8", original_id="region001", scaffold="chr1", start=1, end=9, raw_class="NRPS")
+        own.mibig_top_hit = {"accession": "BGC0000361.5", "method": "upstream:antiSMASH@8.0.4"}
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search") as search:
+            count = annotate_raw_bgcs_with_mibig([own], output_dir=tmp_path / "out", sample_name="s", custom_db_dir=db)
+        search.assert_not_called()
+        assert count == 1
+        summary = json.loads((tmp_path / "out" / "s_mibig_blast.json").read_text(encoding="utf-8"))
+        assert (summary["data_version"], summary["bgcs"]) == ("4.0", {})
+
+
+class TestExplicitDatabaseDir:
+    def test_environment_variable_is_used_alone(self, monkeypatch, tmp_path: Path):
+        """FUNSUITE_MIBIG_DIR (set by --mibig-dir or mibig_blast.database_dir) is strict."""
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(_kcb_database(tmp_path / "setup-default")))
+        monkeypatch.setenv("FUNSUITE_MIBIG_DIR", str(tmp_path / "missing"))
+        with pytest.raises(FileNotFoundError) as err:
+            find_mibig_database()
+        assert str(tmp_path / "missing") in str(err.value)
+        assert "funsuite setup" in str(err.value)
+        monkeypatch.delenv("FUNSUITE_MIBIG_DIR")
+        assert find_mibig_database()[2] == tmp_path / "setup-default" / "knownclusterblast" / "4.0" / "clusters.txt"
+
+    def test_health_gate_names_the_explicit_directory(self, monkeypatch, tmp_path: Path):
+        """The gate (onstart, `funsuite mibig-blast`) says which explicit directory lacks the database."""
+        from funsuite_bgc_np.setup_tools import check_tool_health
+
+        monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(_kcb_database(tmp_path / "setup-default")))
+        monkeypatch.setenv("FUNSUITE_MIBIG_DIR", str(tmp_path / "missing"))
+        status = check_tool_health("mibig_blast")
+        assert status["ready"] is False and status["assets"]["mibig_dmnd"] is False
+        assert any(str(tmp_path / "missing") in error for error in status["errors"])
+
+
+class TestConsolidationPropagatesMibigErrors:
+    def test_a_mibig_error_fails_consolidation(self, tmp_path: Path, monkeypatch):
+        """The hits were asked for: consolidation stops instead of warning (docs §6, T73)."""
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        sample_dir = tmp_path / "S1"
+        (sample_dir / "antismash").mkdir(parents=True)
+        region = FIXTURES / "antismash" / "NC_007199.1.region001.gbk"
+        (sample_dir / "antismash" / region.name).write_bytes(region.read_bytes())
+
+        def failing(**_kwargs):
+            raise RuntimeError("DIAMOND exited 1")
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", failing)
+        with pytest.raises(RuntimeError, match="DIAMOND exited 1"):
+            consolidate_sample(sample_dir=sample_dir, run_bigscape=False)
+        assert not (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").exists()

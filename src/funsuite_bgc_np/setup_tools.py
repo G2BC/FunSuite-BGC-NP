@@ -728,13 +728,12 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             dmnd, _, clusters = find_mibig_database()
             status["assets"]["mibig_dmnd"] = dmnd.is_file()
             status["assets"]["clusters_txt"] = clusters.is_file()
-        except FileNotFoundError:
+        except FileNotFoundError as err:
+            # The lookup's own message names what was searched, including an explicit
+            # --mibig-dir / FUNSUITE_MIBIG_DIR / mibig_blast.database_dir that lacks it (T73).
             status["assets"]["mibig_dmnd"] = False
             status["ready"] = False
-            status["errors"].append(
-                "MIBiG database (proteins.dmnd, clusters.txt) not found in the antiSMASH databases "
-                f"({antismash_database_dir()}) or FUNSUITE_MIBIG_DIR. Run 'funsuite setup'."
-            )
+            status["errors"].append(str(err))
 
     elif name == "maspr":
         # Upstream MASPR (T37): pinned clone, model, platform aden_predict, ESM-2 650M in the

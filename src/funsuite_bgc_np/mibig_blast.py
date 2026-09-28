@@ -267,10 +267,12 @@ def _knownclusterblast_dir(candidate: Path) -> Path | None:
 def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Path]:
     """Locate the KnownClusterBlast DIAMOND database, FASTA and cluster definitions.
 
-    Searched in order: ``custom_dir`` (``--mibig-dir``), ``FUNSUITE_MIBIG_DIR`` /
-    ``MIBIG_DB_DIR``, ``~/.funsuite/mibig`` and the antiSMASH database root that ``funsuite
-    setup`` fills (``FUNSUITE_ANTISMASH_DIR``, else ``third_party/antismash/databases``). Each
-    may name the KnownClusterBlast version directory or an antiSMASH ``--databases`` root.
+    An explicit directory is used alone, never replaced by a default: ``custom_dir``
+    (``--mibig-dir``), else ``FUNSUITE_MIBIG_DIR`` / ``MIBIG_DB_DIR`` (which the
+    ``mibig_blast.database_dir`` workflow key sets). Without one, ``~/.funsuite/mibig`` and then
+    the antiSMASH database root that ``funsuite setup`` fills (``FUNSUITE_ANTISMASH_DIR``, else
+    ``third_party/antismash/databases``) are searched. Each may name the KnownClusterBlast
+    version directory or an antiSMASH ``--databases`` root.
 
     Returns:
         tuple[Path, Path, Path]: (proteins.dmnd, proteins.fasta, clusters.txt)
@@ -278,22 +280,30 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
     Raises:
         FileNotFoundError: If database files are missing.
     """
+    explicit = custom_dir or os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")
     candidates: list[Path] = []
-    if custom_dir:
-        candidates.append(Path(custom_dir))
-    env_db = os.environ.get("FUNSUITE_MIBIG_DIR") or os.environ.get("MIBIG_DB_DIR")
-    if env_db:
-        candidates.append(Path(env_db))
-    candidates.append(Path.home() / ".funsuite" / "mibig")
-    antismash_root = antismash_default_database_dir()
-    if antismash_root:
-        candidates.append(antismash_root)
+    if explicit:
+        candidates.append(Path(explicit).expanduser())
+    else:
+        candidates.append(Path.home() / ".funsuite" / "mibig")
+        antismash_root = antismash_default_database_dir()
+        if antismash_root:
+            candidates.append(antismash_root)
 
     for candidate in candidates:
         kcb_dir = _knownclusterblast_dir(candidate)
         if kcb_dir:
             return kcb_dir / "proteins.dmnd", kcb_dir / "proteins.fasta", kcb_dir / "clusters.txt"
 
+    if explicit:
+        raise FileNotFoundError(
+            f"MIBiG KnownClusterBlast database not found in {candidates[0]}, the directory named "
+            "by --mibig-dir, FUNSUITE_MIBIG_DIR / MIBIG_DB_DIR or the mibig_blast.database_dir "
+            "workflow key: it holds neither proteins.dmnd + clusters.txt nor an antiSMASH "
+            "database root with knownclusterblast/<version>. An explicit directory is never "
+            "replaced by the default one. Point it at the antiSMASH databases 'funsuite setup' "
+            f"downloaded ({antismash_default_database_dir()}), or unset it."
+        )
     searched = ", ".join(str(c) for c in candidates)
     raise FileNotFoundError(
         "MIBiG KnownClusterBlast database not found on local disk "
@@ -777,6 +787,12 @@ def bgc_query_key(bgc: Any, index: int, taken: set[str] | dict[str, Any]) -> str
     return key if key not in taken else f"{key}_{index + 1}"
 
 
+def mibig_summary_paths(output_dir: Path, sample_name: str) -> tuple[Path, Path]:
+    """The ``<sample>_mibig_blast.tsv`` / ``.json`` summary files, directly in ``output_dir``."""
+    out_p = Path(output_dir)
+    return out_p / f"{sample_name}_mibig_blast.tsv", out_p / f"{sample_name}_mibig_blast.json"
+
+
 def annotate_raw_bgcs_with_mibig(
     raw_bgcs: list[Any],
     assembly_records: dict[str, SeqRecord] | None = None,
@@ -794,19 +810,14 @@ def annotate_raw_bgcs_with_mibig(
     ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. BGCs that already carry a
     MIBiG hit from their own tool (antiSMASH's KnownClusterBlast) are not searched again.
 
+    With ``output_dir`` the summary (:func:`mibig_summary_paths`) is written into that very
+    directory, also when no BGC was searched. Every error propagates: a missing database or
+    ``diamond``, a failed search or an unknown reference cluster is never a skipped search.
+
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
     """
-    if not raw_bgcs:
-        return 0
-
-    try:
-        dmnd_path, _fasta_path, clusters_path = find_mibig_database(custom_db_dir)
-    except FileNotFoundError as err:
-        if reporter:
-            reporter.warning(f"Skipping MIBiG BLAST: {err}")
-        return 0
-
+    dmnd_path, _fasta_path, clusters_path = find_mibig_database(custom_db_dir)
     clusters = parse_mibig_clusters_txt(clusters_path)
     data_version = kcb_data_version(clusters_path)
 
@@ -827,34 +838,33 @@ def annotate_raw_bgcs_with_mibig(
         all_queries.extend(extract_bgc_cds_proteins(bgc_key, bgc, assembly_records))
         core_genes[bgc_key] = set(getattr(bgc, "core_genes", None) or [])
 
-    if not all_queries:
-        return sum(1 for b in raw_bgcs if getattr(b, "mibig_top_hit", None))
+    # 2. DIAMOND search of the collected proteins, ranked with KnownClusterBlast scoring
+    ranked_results: dict[str, list[dict[str, Any]]] = {}
+    if all_queries:
+        if reporter:
+            reporter.progress(
+                f"Running DIAMOND against MIBiG for {len(all_queries)} proteins across candidate BGCs "
+                f"(E-value {evalue}, {threads} thread(s); antiSMASH KnownClusterBlast scoring, "
+                f"database {data_version or 'unversioned'})..."
+            )
 
-    if reporter:
-        reporter.progress(
-            f"Running DIAMOND against MIBiG for {len(all_queries)} proteins across candidate BGCs "
-            f"(E-value {evalue}, {threads} thread(s); antiSMASH KnownClusterBlast scoring, "
-            f"database {data_version or 'unversioned'})..."
-        )
+        with tempfile.NamedTemporaryFile("w", suffix=".faa", delete=False) as qf:
+            query_fasta = Path(qf.name)
+            for qid, seq in all_queries:
+                qf.write(f">{qid}\n{seq}\n")
 
-    # 2. Write queries to temporary FASTA
-    with tempfile.NamedTemporaryFile("w", suffix=".faa", delete=False) as qf:
-        query_fasta = Path(qf.name)
-        for qid, seq in all_queries:
-            qf.write(f">{qid}\n{seq}\n")
-
-    try:
-        blast_hits = run_diamond_search(query_fasta, dmnd_path, evalue=evalue, threads=threads)
-        ranked_results = score_knownclusterblast_hits(
-            blast_hits,
-            clusters,
-            {qid: len(seq) for qid, seq in all_queries},
-            core_genes=core_genes,
-            data_version=data_version,
-        )
-    finally:
-        if query_fasta.is_file():
-            query_fasta.unlink()
+        try:
+            blast_hits = run_diamond_search(query_fasta, dmnd_path, evalue=evalue, threads=threads)
+            ranked_results = score_knownclusterblast_hits(
+                blast_hits,
+                clusters,
+                {qid: len(seq) for qid, seq in all_queries},
+                core_genes=core_genes,
+                data_version=data_version,
+            )
+        finally:
+            if query_fasta.is_file():
+                query_fasta.unlink()
 
     # 3. Decorate RawBGC instances
     annotated_count = 0
@@ -883,13 +893,10 @@ def annotate_raw_bgcs_with_mibig(
                 }
             )
 
-    # 4. Save summary artifacts if output_dir provided
-    if output_dir:
-        out_p = Path(output_dir)
-        mibig_out_dir = out_p if ("mibig" in out_p.name.lower()) else out_p / "mibig_blast"
-        mibig_out_dir.mkdir(parents=True, exist_ok=True)
-
-        summary_tsv = mibig_out_dir / f"{sample_name}_mibig_blast.tsv"
+    # 4. Save the summary into output_dir itself
+    if output_dir is not None:
+        summary_tsv, summary_json = mibig_summary_paths(output_dir, sample_name)
+        summary_tsv.parent.mkdir(parents=True, exist_ok=True)
         with open(summary_tsv, "w", newline="", encoding="utf-8") as fh:
             fieldnames = [
                 "bgc_key",
@@ -908,7 +915,6 @@ def annotate_raw_bgcs_with_mibig(
             for row in all_summary_rows:
                 writer.writerow(row)
 
-        summary_json = mibig_out_dir / f"{sample_name}_mibig_blast.json"
         with open(summary_json, "w", encoding="utf-8") as fh:
             json.dump(
                 {
@@ -921,5 +927,6 @@ def annotate_raw_bgcs_with_mibig(
                 indent=2,
             )
 
+    if not all_queries:
+        return sum(1 for b in raw_bgcs if getattr(b, "mibig_top_hit", None))
     return annotated_count
-

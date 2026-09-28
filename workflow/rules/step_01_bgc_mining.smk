@@ -185,6 +185,7 @@ rule mibig_blast:
         time_min=config.get("mibig_blast", {}).get("time_min", 60),
     params:
         evalue=config.get("mibig_blast", {}).get("evalue", 1.0e-5),
+        database_dir=config.get("mibig_blast", {}).get("database_dir", ""),
     script:
         "../scripts/run_mibig_blast.py"
 
