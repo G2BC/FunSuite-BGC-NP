@@ -6,11 +6,11 @@ here from the pinned specs in ``workflow/envs/``:
 
 - the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): every third-party
   tool is installed in one of them, never in the root environment. The tools whose wrapper runs
-  inside them (RAIChU, FunBGCeX, CoreFinder, ADMET-AI, icsbgc), and the environments a wrapper
-  reaches through a ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH,
-  DIAMOND (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of
-  ``smips.pl`` with Nextflow, plus the helper environments without the funsuite package (MEME
-  4.12.0, the MASPR server, the starfish toolkit). Each is created with
+  inside them (RAIChU, icsbgc), and the environments a wrapper reaches through a
+  ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
+  (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
+  with Nextflow, FunBGCeX, CoreFinder and ADMET-AI, plus the helper environments without the
+  funsuite package (MEME 4.12.0, the MASPR server, the starfish toolkit). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -43,6 +43,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from .admet_ai import ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, ADMET_AI_ENV_VAR
 from .bigscape import BIGSCAPE_ENV_FILE, BIGSCAPE_ENV_NAME, BIGSCAPE_ENV_VAR
 from .cassis import (
     CASSIS_ENV_FILE,
@@ -52,7 +53,9 @@ from .cassis import (
     SMIPS_ENV_NAME,
     SMIPS_ENV_VAR,
 )
+from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
+from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
 from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
@@ -168,11 +171,15 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
     # linux-64 and osx-64) with Nextflow: two environments the wrappers launch programs from.
     CondaEnvSpec("cassis", CASSIS_ENV_FILE, CASSIS_ENV_NAME, variable=CASSIS_ENV_VAR),
     CondaEnvSpec("smips", SMIPS_ENV_FILE, SMIPS_ENV_NAME, variable=SMIPS_ENV_VAR, rosetta=True),
+    # Three tools the wrappers already ran in a subprocess (T86): the FunBGCeX launcher and the
+    # CoreFinder driver with the environment's interpreter, ADMET-AI's `admet_predict`.
+    CondaEnvSpec("funbgcex", FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, variable=FUNBGCEX_ENV_VAR),
+    CondaEnvSpec(
+        "corefinder", COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, variable=COREFINDER_ENV_VAR
+    ),
+    CondaEnvSpec("admet_ai", ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, variable=ADMET_AI_ENV_VAR),
     CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
-    CondaEnvSpec("corefinder", "workflow/envs/corefinder.yaml", "funsuite-corefinder"),
-    CondaEnvSpec("funbgcex", "workflow/envs/funbgcex.yaml", "funsuite-funbgcex"),
     CondaEnvSpec("raichu", "workflow/envs/raichu.yaml", "funsuite-raichu"),
-    CondaEnvSpec("admet_ai", "workflow/envs/admet_ai.yaml", "funsuite-admet-ai"),
 )
 #: :data:`TOOL_ENV_SPECS` by key, each with the spec file this host creates it from.
 TOOL_ENVS: dict[str, CondaEnvSpec] = {spec.key: for_host(spec) for spec in TOOL_ENV_SPECS}

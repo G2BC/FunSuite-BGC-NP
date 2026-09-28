@@ -1368,7 +1368,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-admet-ai",
         dest="skip_admet_ai",
         action="store_true",
-        help="Do not run ADMET-AI (e.g. outside workflow/envs/admet_ai.yaml): logP, TPSA, HBD/HBA, "
+        help="Do not run ADMET-AI (e.g. without the funsuite-admet-ai env that FUNSUITE_ADMET_AI_ENV "
+        "names): logP, TPSA, HBD/HBA, "
         "QED and Lipinski stay null (not_computed); only the PIKAChU molecular weight is computed.",
     )
     bioactivity_parser.add_argument(
