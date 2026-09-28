@@ -1,6 +1,6 @@
-# T68 · Rename the `maspr` identifiers; relabel the remaining web pages
+# T68 · Name the Stachelhaus-NN matcher's own web identifiers
 
-Phase 2 · effort S · depends on: T13 · spec: C1.6 (split from T13)
+Phase 2 · effort S · depends on: T13, T37, T72 · spec: C1.6 (split from T13) · reviewed 2026-09-28
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
@@ -33,30 +33,27 @@ The id was **split**, not renamed:
 pre-flight and its Snakemake gate. What is left for this card is only the spellings that still
 name the *matcher* with MASPR's name, listed below.
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`)
+
+Nothing has been renamed yet. Two changes to the scope:
+- **The data directory moves to T72.** T72 decides whether `src/funsuite_bgc_np/data/maspr/` survives at all: the recommended option fetches the full table at setup and deletes the bundled one. So do T72 first; this card no longer touches `data/maspr/` or `STACHELHAUS_REFERENCE_TSV`.
+- **The flag rename is optional and out of this card's budget.** `--maspr-output` / `maspr_output` / `maspr_file` appear in about 15 files (`cli.py:1138-1139,1224,2345-2346,2390,3049`; `step2_structure_predictor.py:40,1058,1200,1325,1456,1494,2557,2570,2752,2760,2994,3009,3063`; `workflow/scripts/factory.py:109`; `workflow/scripts/strategies/structure_strategies.py:19`; `workflow/scripts/adapters/maspr.py:17`; `config/README.md:95`; `web/src/pages/AboutPipelinePage.tsx:177`; `tests/test_step2.py`; `docs/step_02_structure_prediction.md` §4.3, §5.6, §5.8; `README.md:672-677,997`). Since T37 the flag's main documented producer is `funsuite maspr`'s own JSON, so the name is no longer misleading, and a rename without an alias breaks existing command lines. The internal parameter is already `precomputed_file`. Recommendation: drop it. If the user wants it, split it into its own card first.
+
 ## Task card
 
-**T68 · Rename the `maspr` identifiers; relabel the remaining web pages** — S · spec C1.6 · depends T13, T37
-Files (matcher spellings that still carry MASPR's name): `src/funsuite_bgc_np/data/maspr/` →
-`data/stachelhaus_nn/` (with `STACHELHAUS_REFERENCE_TSV` in `src/funsuite_bgc_np/step2_structure_predictor.py`
-and `src/funsuite_bgc_np/setup_tools.py`; coordinate with **T72**, which may replace that file
-entirely), `src/funsuite_bgc_np/server/job_manager.py` + `web/src/pages/ProgressPage.tsx` (the
-step-2 stage card whose id is `maspr` but whose name is the Stachelhaus-NN matcher — it should be
-`stachelhaus_nn`, and a separate MASPR card may be added when the web launcher exposes the engine),
-`src/funsuite_bgc_np/server/pipeline_runner.py` (the `update_tool_status(job_id, "maspr", ...)`
-calls describing the matcher), `web/src/components/inspector/ChemicalDiscoveryCockpit.tsx:82`
-(comment naming MASPR for the harvester table).
-Also rename the *external predictions file* flag and parameters, which are named after MASPR but
-accept any producer: `--maspr-output` / `maspr_output` / `maspr_file` → `--specificity-file` /
-`specificity_file` (`src/funsuite_bgc_np/cli.py`, `src/funsuite_bgc_np/step2_structure_predictor.py`,
-`tests/test_step2.py`, `docs/step_02_structure_prediction.md` §5.6, `README.md`). Do **not** touch
-`--maspr-env` / `--maspr-k` / `--maspr-flank` / `--maspr-startup-timeout` / `funsuite maspr`: those
-are the upstream wrapper's.
-Do: apply those renames with no alias for the old names (T12 rule: unknown names fail loudly), and
-check the web pages describe the matcher and MASPR as the two distinct producers they now are
-(`docs/step_02_structure_prediction.md` §4.2 and §4.3).
-Verify: `pytest tests/test_step2.py tests/test_tools.py tests/test_workflow_patterns.py -q`; `snakemake -n --configfile .tests/integration/config/config.yaml`; `npm --prefix web test && npm --prefix web run build`; `grep -rni "maspr" src/ web/src/ workflow/ config/ docs/ README.md | grep -v docs/remediation` → every remaining hit names the upstream wrapper of §4.3, never the matcher.
-Done when: no identifier, option, file or UI string names the Stachelhaus-NN matcher `maspr`, and every surviving `maspr` spelling belongs to the upstream MASPR wrapper.
-Commit: `refactor(step2): name the Stachelhaus-NN matcher's own identifiers`
+**T68 · Name the Stachelhaus-NN matcher's own web identifiers** — S · spec C1.6 · depends T13, T37, T72
+Files (line numbers as of `cb5c3ea`):
+- `src/funsuite_bgc_np/server/job_manager.py:32`: the Step 2 stage card whose id is `maspr` but whose name is the Stachelhaus-NN matcher becomes `stachelhaus_nn`. A separate MASPR card belongs to the launcher card that exposes `--engine maspr`, not to this one.
+- `web/src/pages/ProgressPage.tsx:128` (same stage id).
+- `src/funsuite_bgc_np/server/pipeline_runner.py:614,632` (`update_tool_status(job_id, "maspr", ...)` describing the matcher) and `:64` (the log classifier's `"maspr" in n`).
+- `web/src/components/inspector/ChemicalDiscoveryCockpit.tsx:82` (comment "MASPR & Harvester").
+- `src/funsuite_bgc_np/setup_tools.py:1012` (docstring: `check_tool_health("maspr")` should read `stachelhaus_nn`).
+- `tests/test_server.py` / `tests/test_pipeline_runner.py`: pin the new stage id (no test pins it today); `web/src/tests/frontendGuidelines.test.mjs` if a static check fits.
+- `docs/step_02_structure_prediction.md:143` (it says "renamed in T68"), §4.2 and §4.3.
+Do: rename with no alias for the old id (T12 rule), and check that the web pages present the matcher and upstream MASPR as the two distinct producers they are. Do **not** touch any identifier that names the upstream wrapper: `check_maspr_health`, `bootstrap_maspr`, `--engine maspr`, `funsuite maspr`, `MasprStructureStrategy`, `ToolAdapterFactory["maspr"]`, `step2.engine: maspr`, `step2.maspr_*`, `FUNSUITE_MASPR_ENV`, `--maspr-env/-k/-flank/-startup-timeout`.
+Verify: `python -m pytest tests/test_server.py tests/test_pipeline_runner.py tests/test_step2.py -q`; `npm --prefix web test && npm --prefix web run build`; `grep -rni "maspr" src/funsuite_bgc_np/server web/src` → every hit names the upstream wrapper or the `--maspr-output` flag, never the matcher; start a Step 2 web run and check the stage card label (or say it was not rendered).
+Done when: no web stage id, status call or UI string names the Stachelhaus-NN matcher `maspr`.
+Commit: `refactor(web): name the Stachelhaus-NN matcher's own stage id`
 
 ## Reporting
 

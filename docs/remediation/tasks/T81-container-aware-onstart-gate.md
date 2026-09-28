@@ -64,3 +64,13 @@ Commit: `feat(workflow): verify containerized tools inside their images at onsta
 
 Note (2026-09-25, T70): `funsuite setup` now also stores `FUNSUITE_CASSIS_ENV` (the perl of `cassis.pl`) next to `FUNSUITE_MEME_DIR`. Rules inherit both from the launching shell. So a containerized `cassis_mining` / `icsbgc_mining` job would use the host environments these name, where the container can see them, instead of the image's own perl and MEME. The container-aware gate should drop both variables from containerized jobs.
 
+
+## Review (2026-09-28, `origin/main` `cb5c3ea`)
+
+Still valid; nothing is done. No image probe exists anywhere (no `apptainer`/`singularity exec` in `src/` or the Snakefile). The `if USE_CONTAINER` block (`Snakefile:169-175`) only logs. `CONTAINERIZED_TOOLS = ("starfish", "cassis", "icsbgc")` (`common.smk:82`, `get_container` `:85-104`); smips is correctly absent since T80. `workflow/containers/` holds `cassis2.def` and `starfish.def`; the icsbgc entry reuses `cassis2.sif`.
+
+Corrections and additions:
+- **Where to drop the host variables.** Not in `onstart`: it runs in the Snakemake process and would strip them from host-run jobs too. `build_subprocess_env` (`workflow/scripts/adapters/base.py:44-63`) passes every `FUNSUITE_*` into the job. `starfish.def` overrides the host value through `%environment`; `cassis2.def` has none. Preferred fix: give `cassis2.def` a `%environment` that sets `FUNSUITE_CASSIS_ENV` and `FUNSUITE_MEME_DIR` to the image's own paths.
+- **Same leak through config:** `cassis.meme_bin_dir` / `icsbgc.meme_bin_dir` are forwarded as `--meme-bin-dir` (`adapters/cassis.py:66-67`, `adapters/icsbgc.py:48-49`). With a container active, a host MEME path must not reach the job.
+- **Stale text in files this card touches:** the README § Containers paragraph at `README.md:1095` still says CASSIS "needs … its output parser (T33)" and "consolidation adds nothing from it until T77". The `cassis2.def` header still says "once T36 lands" and that `cassis`/`smips` cannot run on the development host.
+- **Priority.** Since T70 and `66cbb42`, starfish, cassis and icsbgc all run from conda envs on Linux and macOS (osx-64 under Rosetta on Apple silicon). The container route is now optional, so this card goes last, and its live part still needs a Linux host with Apptainer.

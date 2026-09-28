@@ -1,4 +1,6 @@
-# T53 · Chemprop / Riedling / Deep-PK
+# T53 · Chemprop / Riedling / Deep-PK (dropped)
+
+**Dropped by the user on 2026-09-28 and superseded by two cards:** T91 (Deep-PK) and T92 (Riedling et al. 2024 fungal model), both in Step 4. No standalone Chemprop model is planned (ADMET-AI already runs Chemprop ensembles). The README and `docs/step_04_bioactivity_and_properties.md` sentences that said "T53 decides" now point at T91/T92. Do not run this card.
 
 Phase 3 · effort M · depends on: T11 · spec: C2.5
 
@@ -25,6 +27,20 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 ## Specification (from the audit report, Section C2.5)
 
 - **C2.5 Chemprop / Riedling model / Deep-PK — effort M each, only if wanted.** Chemprop 2.3.1 (`python>=3.11,<3.15`): `chemprop predict --test-path in.csv --model-paths model.ckpt --preds-path preds.csv` (plural flag verified in docs; singular unverified). Riedling et al. 2024, Microbiol Spectr, DOI 10.1128/spectrum.03400-23: availability of a public checkpoint unverified. Otherwise delete the names from UI/config.
+
+## Review (2026-09-28, `origin/main` `cb5c3ea`): re-scoped to a decision + wording fix (S)
+
+The "otherwise delete the names" branch is done. At `1e68edb` there were 36 references, including Deep-PK and Riedling stage cards, status calls in `server/pipeline_runner.py`, cards in `ProgressPage.tsx` and `AboutPipelinePage.tsx`, and a `HomePage.tsx` claim. T11, T40 and T67 removed every one that presented a standalone model as wired. What remains says the model is **not** wired, and should stay: `server/job_manager.py:47`, `web/src/pages/ProgressPage.tsx:171`, `web/src/pages/AboutPipelinePage.tsx:269`, the absence guard in `tests/test_server.py:89-94`, and the rejected `chemprop` strategy alias in `config/README.md:133` / `tests/test_workflow_patterns.py:215`. ADMET-AI's own Chemprop ensembles (`admet_ai.py`, `workflow/envs/admet_ai.yaml`, `setup_tools.py`) are legitimate.
+
+**Decision first (the user's):** implement a standalone model, or close.
+- **Recommendation: close.** A Chemprop "bioactivity" model needs a trained checkpoint for named targets, and no card names one. No public Riedling et al. 2024 checkpoint has been verified. ADMET-AI already covers the ADMET endpoints with Chemprop.
+- If a model is wanted, write a new Phase 3 card: its own env (`chemprop.yaml`, `TOOL_ENVS`, `SetupStep`, `FUNSUITE_…_ENV`, PyPI rdkit as in `admet_ai.yaml`), checkpoint fetched in `funsuite setup` with a checksum, and the five `*_score` fields that are `not_computed` today (the radar in `web/src/components/bioactivity/BioactivityRadar.tsx` already renders their empty state).
+
+Task card if closed (S):
+Files: `README.md:184,1031`, `docs/step_04_bioactivity_and_properties.md:12`, `web/src/pages/AboutPipelinePage.tsx:269` (only if its wording changes).
+Do: replace the two "T53 decides…" sentences with the decision. `README.md:184` says "no … Chemprop model is wired", which is wrong because ADMET-AI is built from Chemprop ensembles; make it "no standalone Chemprop, Riedling et al. or Deep-PK model". Keep the absence guards in the tests.
+Verify: `grep -rni "deep-pk\|deeppk\|riedling\|T53" README.md docs/step_04_bioactivity_and_properties.md web/src src config` shows only "not wired" statements; `python -m pytest tests/test_server.py -q`; `npm --prefix web test` if a web file changed.
+Commit: `docs(step4): record that no standalone Chemprop, Riedling or Deep-PK model is planned`.
 
 ## Reporting
 

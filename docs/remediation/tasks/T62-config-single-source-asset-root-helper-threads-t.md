@@ -1,4 +1,4 @@
-# T62 · Config single-source, asset roots, threads, timeouts
+# T62 · Thresholds defined once (config → CLI, adapters, rules)
 
 Phase 4 · effort M · depends on: — · spec: C4.4
 
@@ -18,13 +18,30 @@ Dependencies are minimal by design: Phase 1 cards unblock everything; Phase 2 ca
 
 never reimplement a wrapped tool's core algorithm; a missing binary/package/weight is a loud preflight failure, never a silent fallback; any value not produced by the upstream tool says so in its `method`/provenance field; a wrapper that cannot be exercised on this host is marked **unverified pending an environment where the real tool is present**. Efforts: S < 1 day, M 1–3 days, L 3–7 days, XL > 1 week.
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`): split into T62, T88, T89
+
+Still valid; nothing is done. The CLI never loads `config.yaml` (it only names it in error strings, `cli.py:194,297`). `cli.py:643-666` pointed at the deleted starfish reimplementation's flags (T17). `reporting.py` still exists (`run_command` at `:158`). The C4.4 web items (bundled-JSON fallback, substring sample matching) were done by T07 (`f26ac7d`) and the exact-match lookup at `app.py:678-698`.
+
+The four concerns of the original card touch far more than ten files, so they are split:
+- **T62 (this card):** thresholds defined once.
+- **T88:** threads honoured and a timeout on every subprocess call.
+- **T89:** one asset-root helper honouring `FUNSUITE_<TOOL>_DIR`.
+
+Where the same thresholds live today:
+- CLI, each defined twice: f-BGM `top_ratio`/`n_submodel` in `mine` (`cli.py:458-471`) and `fbgm` (`:611-624`); the FunBGCeX gap/bgc_gap/min_length/num_checked/min_identity/additional_genes in `mine` (`:485-520`) and `funbgcex` (`:675-713`). Also icsbgc evalue `:766-769`, consolidate overlap `:1027-1036`, bigscape cutoff `:1428-1431`, mibig evalue `:1493-1500`.
+- Adapter fallbacks: `workflow/scripts/adapters/bigscape.py:25` (0.30), `fbgm.py:28-29`, `icsbgc.py:33` (1e-4), `mibig_blast.py:25` (1e-5), `funbgcex.py:25`, `antismash.py:25`.
+- Rule fallbacks: `workflow/rules/step_01_bgc_mining.smk:187,206,226,230`; `workflow/scripts/run_consolidation.py:24-26,71-73`.
+- Library signatures: `bigscape.py:533,711`, `fbgm.py:639-641`, `funbgcex.py:313-316`, `icsbgc.py:105`, `consolidation/etl.py:72-74,104,505,968-974`, `consolidation/merger.py:50-52`, `consolidation/consolidator.py:45-46,238`.
+- Missing from `config.yaml` (`:95-107`): the FunBGCeX numeric thresholds and f-BGM `pred_score_threshold`, so Snakemake cannot set them.
+- The server repeats the `cpus` default of 8 (`app.py:504`, `pipeline_runner.py:416,760`).
+
 ## Task card
 
-**T62 · Config single-source, asset roots, threads, timeouts** — M · spec C4.4
-Files: `src/funsuite_bgc_np/cli.py:643-666`, `workflow/scripts/adapters/*.py` (fallback defaults), `config/config.yaml`, one new helper in `src/funsuite_bgc_np/setup_tools.py` (`tool_asset_root(tool)` honouring `FUNSUITE_<TOOL>_DIR`) used by the `~/.funsuite` sites, `src/funsuite_bgc_np/reporting.py:165`, `workflow/scripts/strategies/mining_strategies.py:35-43`.
-Do: thresholds defined once; threads honoured; every subprocess gets a timeout from config.
-Verify: `pytest tests -q`; `funsuite <tool> --help` shows config-derived defaults.
-Commit: `refactor(config): single source for thresholds, asset roots, threads and timeouts`
+**T62 · Thresholds defined once** — M · spec C4.4
+Files: new `src/funsuite_bgc_np/defaults.py` (one table of tool defaults, the single source), `src/funsuite_bgc_np/cli.py`, `workflow/scripts/adapters/{bigscape,fbgm,icsbgc,mibig_blast,funbgcex,antismash}.py`, `workflow/rules/step_01_bgc_mining.smk`, `workflow/scripts/run_consolidation.py`, `config/config.yaml` + `config/README.md`, `tests/test_workflow_patterns.py` (a test that every `config.yaml` threshold equals the table and every CLI default comes from it).
+Do: CLI defaults, adapter fallbacks and rule fallbacks read the table; `config.yaml` states the same values and gains the missing FunBGCeX and f-BGM keys; library signatures keep their defaults only where they read the table. Leave `starship_cutoff` alone (T90 deletes it). Do not change any value: this is a refactor, and a changed default is a behaviour change to report separately.
+Verify: `python -m pytest tests -q`; `python -m pytest -m "not integration" -q`; `funsuite fbgm --help`, `funsuite funbgcex --help` and `funsuite bigscape --help` show the table's values; `snakemake -n --configfile .tests/integration/config/config.yaml`.
+Commit: `refactor(config): define tool thresholds once`
 
 ## Specification (from the audit report, Section C4.4)
 

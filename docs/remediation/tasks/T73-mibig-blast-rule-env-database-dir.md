@@ -1,6 +1,6 @@
-# T73 · The `mibig_blast` rule env cannot find the KnownClusterBlast database
+# T73 · `funsuite mibig-blast` / the `mibig_blast` rule: write only the summary; forward the database dir
 
-Phase 3 · effort S · depends on: T41 · spec: C3.2 (split from T41)
+Phase 3 · effort S · depends on: T41 · spec: C3.2 (split from T41) · reviewed 2026-09-28
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
@@ -47,42 +47,26 @@ root env has no antiSMASH any more, and the default lookup already works in ever
 The same shape was solved for MASPR (`step2.maspr_env`: exported in `onstart` for the gate and
 passed to the rule as a flag) and for MEME (`cassis.meme_bin_dir` / `FUNSUITE_MEME_DIR`).
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`)
+
+The Update above is right. The default lookup works in the rule env: `find_mibig_database` (`mibig_blast.py:267-304`) ends with `antismash_default_database_dir()` (`:220-226`) → `mining.antismash_database_dir()` (`mining.py:78-89`). A missing database already fails the `onstart` gate through `check_tool_health("mibig_blast")` (`setup_tools.py:713-737`). The second Background paragraph (antiSMASH in the root env, `find_spec`) is history. The DAG-time root-env lookup is gone from the Do list.
+
+The **output bug is the main remaining defect**, and it is worse than first described:
+- `cli.py:2281-2312` passes `output_dir=out_dir.parent if out_dir.name == "mibig_blast" else out_dir` (`:2298`) into a full `consolidate_sample`. That writes `<that>/consolidated/` (`etl.py:126-131`) and sends the summary to `sample_dir / "mibig_blast"` (`etl.py:239-247`, summary files at `mibig_blast.py:892,911`).
+- In Snakemake, `results/{sample}/mibig_blast` therefore writes `results/{sample}/consolidated/`, the declared output of `bgc_consolidation`. With any other `--output-dir` the set lands in `<output-dir>/consolidated/`.
+- MIBiG errors are swallowed as a warning (`etl.py:255-257`), so the command and the rule can exit 0 with no summary.
+
 ## Task card
 
-**T73 · Forward the KnownClusterBlast database location into the `mibig_blast` rule** — S · spec C3.2 · depends T41
-Files: `config/config.yaml` (`mibig_blast`), `config/README.md`, `workflow/Snakefile` (`onstart`),
-`workflow/rules/step_01_bgc_mining.smk` (`rule mibig_blast`), `workflow/scripts/adapters/mibig_blast.py`,
-`workflow/scripts/run_mibig_blast.py` (standalone CLI mode), `tests/test_workflow_patterns.py`,
-`src/funsuite_bgc_np/cli.py` (`mibig-blast`), `src/funsuite_bgc_np/consolidation/etl.py`,
-`docs/step_01_bgc_mining.md` §5.
-
+**T73 · `mibig-blast` writes only its summary; forward the database dir** — S · spec C3.2 · depends T41
+Files (line numbers as of `cb5c3ea`): `src/funsuite_bgc_np/cli.py` (`mibig-blast` dispatch `:2281-2312`; `_apply_mibig_dir` `:1793-1801`), `src/funsuite_bgc_np/consolidation/etl.py` (`:239-257`), `src/funsuite_bgc_np/mibig_blast.py` (only if the summary writer needs an explicit directory), `config/config.yaml` (`mibig_blast:` `:221-225`) + `config/README.md`, `.tests/integration/config/config.yaml` (`:91`), `workflow/Snakefile` (`onstart` `:100-176`), `workflow/rules/step_01_bgc_mining.smk` (`rule mibig_blast` `:173-189`), `workflow/scripts/adapters/mibig_blast.py` (`:25-39`) + `workflow/scripts/run_mibig_blast.py` (`main_cli` `:44-60`), `tests/test_mibig_blast.py`, `tests/test_workflow_patterns.py`, `docs/step_01_bgc_mining.md` (§5; `:228` names this card).
 Do:
-- Add `mibig_blast.database_dir` (default empty): the KnownClusterBlast directory or antiSMASH
-  `--databases` root, same meaning as `--mibig-dir` / `FUNSUITE_MIBIG_DIR`.
-- When it is empty, resolve a default **in the root env** at DAG time (the Snakefile process has
-  antiSMASH): `find_mibig_database()` there, using its version directory. Never download.
-- Export it as `FUNSUITE_MIBIG_DIR` in `onstart` for the gate, pass it to the rule as a `params:`
-  entry, and have `MibigBlastAdapter` forward it as `--mibig-dir`.
-- If neither the key nor the root-env lookup yields a database, fail in `onstart` with the
-  `funsuite setup` message, not in the job.
-- Output location (found while verifying T41, 2026-09-24): `funsuite mibig-blast <sample>
-  --output-dir <dir>` runs `ConsolidationEngine.consolidate_sample`, which writes the MIBiG summary
-  to `<sample>/mibig_blast/` whatever `--output-dir` says (`consolidation/etl.py`, the
-  `annotate_raw_bgcs_with_mibig(output_dir=sample_dir / "mibig_blast")` call) and also writes a
-  full `consolidated/` set under the parent of `--output-dir`. In Snakemake the summary lands in
-  the declared `results/{sample}/mibig_blast` by coincidence, but the `consolidated/` files are
-  written outside the rule's declared output and collide with `bgc_consolidation`. Make the
-  command write only the summary, to `--output-dir`.
-
-Verify: `snakemake -n --configfile .tests/integration/config/config.yaml` (shows the forwarded
-`--mibig-dir`); `pytest tests/test_workflow_patterns.py tests/test_mibig_blast.py -q`; a real
-`snakemake results/<sample>/mibig_blast --use-conda --configfile ...` run in the
-`funsuite-mibig-blast` env writes `<sample>_mibig_blast.json` with `data_version` set.
-
-Done when: the `mibig_blast` rule finds the database installed by `funsuite setup` without any
-manual environment variable, and a missing database fails the pre-flight.
-
-Commit: `fix(workflow): forward the KnownClusterBlast database dir into the mibig_blast rule`
+1. **Output.** `funsuite mibig-blast <sample> --output-dir <dir>` parses the raw BGCs, runs the MIBiG annotation and writes only the summary, into `<dir>`. No consensus merge, no `consolidated/` set: the same fix T45 made for `funsuite antismash` (`consolidate=False`).
+2. **Failures.** A MIBiG error fails the command (non-zero exit) instead of a warning. Consolidation keeps its current behaviour only if a test shows it must.
+3. **Database dir.** Add `mibig_blast.database_dir` (default empty: the `funsuite setup` location). When set, export it as `FUNSUITE_MIBIG_DIR` in `onstart` for the gate, pass it to the rule as a `params:` entry, and have `MibigBlastAdapter` and `run_mibig_blast.py` forward it as `--mibig-dir`. Never download.
+Verify: `python -m pytest tests/test_mibig_blast.py tests/test_workflow_patterns.py -q`; `snakemake -n --configfile .tests/integration/config/config.yaml` (with and without the key); a real `funsuite mibig-blast results/<sample> --output-dir /tmp/mibig_out` writes `<sample>_mibig_blast.json` with `data_version` set and nothing else; a real `snakemake results/<sample>/mibig_blast --use-conda --configfile ...` leaves `results/<sample>/consolidated/` untouched.
+Done when: the command and the rule write only the MIBiG summary to their declared output, a MIBiG failure fails them, and an explicit database dir reaches the rule env.
+Commit: `fix(mibig): write only the KnownClusterBlast summary; forward the database dir`
 
 ## Reporting
 

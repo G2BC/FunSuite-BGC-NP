@@ -26,6 +26,16 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 - **C2.4 RDKit — effort S.** Add to `pyproject.toml` and the step-3/4 envs; make the `bgc_mac_map.py:380-386` import hard.
 
+## Review (2026-09-28, `origin/main` `cb5c3ea`): closed, remainder folded into T85
+
+The card is obsolete as written. T43 (commit `14d6bc5`) did what it asked:
+
+- rdkit is declared in `pyproject.toml` (`bgcmac` extra, `rdkit>=2024.3`). The root `environment.yml` (`-e .[ml,bgcmac,structure,dev]`), `workflow/envs/bgc_mac_map.yaml` (Step 3 rule) and `workflow/envs/raichu.yaml` (Step 2) install it through that extra. `workflow/envs/classyfire.yaml` has conda `rdkit` (T39).
+- The soft `try/except ImportError` at `bgc_mac_map.py:380-386` is gone. The import is lazy but hard (`canonical_smiles`), and rdkit is in `REQUIRED_PACKAGES` for the pre-flight. ClassyFire raises when rdkit is missing and checks it in `check_classyfire_health`.
+- Do **not** add a conda rdkit to the Step 4 env: `admet_ai.yaml` needs the PyPI wheel, because chemprop's `cuik_molmaker` links against its dylibs.
+
+What is left belongs to T85. When T85 drops the `bgcmac` extra from `environment.yml`, the root env loses rdkit. ClassyFire runs in-process in Step 3 from the root env (CLI and web runner), and its InChIKey code needs rdkit, so its pre-flight would fail there. T85's card now carries that item. T39 listed T52 as a dependency; T39 is done and got rdkit from the `bgcmac` extra.
+
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.
