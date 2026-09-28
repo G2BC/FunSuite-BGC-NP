@@ -5,6 +5,7 @@ import { ConsensusBadge } from '../common/ConsensusBadge';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
+import { knownClusterHit, NOVEL_CANDIDATE_LABEL, NOVELTY_RULE } from '../../utils/novelty';
 import { useBgcData } from '../../context/BgcDataContext';
 
 interface TopHitsTableProps {
@@ -37,7 +38,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
           </h3>
         </div>
         <span className="text-xs text-slate-600 dark:text-slate-400">
-          Top prioritized BGCs by consensus &amp; novelty
+          Top 7 by consensus tier, then length
         </span>
       </div>
 
@@ -63,9 +64,10 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               </tr>
             ) : (
               topHits.map((bgc) => {
-                const sim = mibigHitScore(bgc.mibig_top_hit) ?? 0;
+                const hit = knownClusterHit(bgc);
+                const sim = mibigHitScore(hit);
               const lengthBp = Math.abs(bgc.max_end - bgc.max_start + 1);
-              const compoundName = bgc.mibig_top_hit?.compound || bgc.mibig_top_hit?.description || 'Known BGC';
+              const compoundName = hit?.compound || hit?.description || hit?.accession || 'Reference cluster';
               return (
                 <tr
                   key={bgc.consolidated_id}
@@ -96,23 +98,29 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     <NearestCaptainCell bgc={bgc} />
                   </td>
                   <td className="py-3 whitespace-nowrap text-xs">
-                    {bgc.mibig_top_hit ? (
+                    {hit ? (
                       <div
                         className="inline-flex items-center gap-2 cursor-help"
-                        title={`${compoundName}${bgc.mibig_top_hit.accession ? ` (${bgc.mibig_top_hit.accession})` : ''} • ${sim}% ${mibigHitScoreLabel(bgc.mibig_top_hit)}`}
+                        title={`${compoundName}${hit.accession ? ` (${hit.accession})` : ''} • ${sim !== null ? `${sim}% ` : ''}${mibigHitScoreLabel(hit)}`}
                       >
-                        <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
-                          <div
-                            className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
-                            style={{ width: `${sim}%` }}
-                          />
-                        </div>
-                        <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">
-                          {sim}%
-                        </span>
+                        {sim !== null ? (
+                          <>
+                            <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">
+                              <div
+                                className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-full"
+                                style={{ width: `${Math.min(100, Math.max(0, sim))}%` }}
+                              />
+                            </div>
+                            <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                              {sim}%
+                            </span>
+                          </>
+                        ) : (
+                          <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{hit.accession} · score not reported</span>
+                        )}
                       </div>
                     ) : (
-                      <span className="text-slate-600 dark:text-slate-400 italic" title="No significant known cluster match">Novel candidate</span>
+                      <span className="text-slate-600 dark:text-slate-400 italic" title={NOVELTY_RULE}>{NOVEL_CANDIDATE_LABEL}</span>
                     )}
                   </td>
                   <td className="py-3 text-right pr-2 whitespace-nowrap">

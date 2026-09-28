@@ -378,6 +378,52 @@ export interface MobilomeElementRecord {
   [key: string]: unknown;
 }
 
+/**
+ * One pair of the BiG-SCAPE run's `<bin>_c<cutoff>.network` files (`metadata.bigscape.edges`,
+ * T48). Every value is upstream's: BiG-SCAPE selects the pairs with `distance < cutoff` and writes
+ * the four metrics rounded to two decimals, so a written `distance` can equal the cutoff.
+ * `source` / `target` are staged records (`<tool>_<scaffold>_<original id>`); `source_bgc` /
+ * `target_bgc` the `consolidated_id` holding each record, or null when none does.
+ */
+export interface BigscapeEdge {
+  source: string;
+  target: string;
+  distance: number;
+  jaccard: number;
+  adjacency: number;
+  dss: number;
+  bin: string;
+  source_bgc?: string | null;
+  target_bgc?: string | null;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.bigscape`: the consolidation's BiG-SCAPE run (data
+ * dictionary §1.A). `completed` carries the run and its below-cutoff `edges`; `skipped` only a
+ * `reason`. Absent when the consolidation ran with `--skip-bigscape` or predates T48.
+ */
+export interface BigscapeMetadata {
+  status: 'completed' | 'skipped';
+  reason?: string | null;
+  /** `upstream:big-scape@<version>` on a completed run. */
+  method?: MethodLabel | null;
+  reused?: boolean | null;
+  output_dir?: string | null;
+  run_label?: string | null;
+  /** The `--gcf-cutoffs` value of the run; an edge exists when `distance < cutoff`. */
+  cutoff?: number | null;
+  classify?: string | null;
+  mix?: boolean | null;
+  records_staged?: number | null;
+  cds_skipped?: number | null;
+  records_in_gcfs?: number | null;
+  gcf_count?: number | null;
+  edges?: BigscapeEdge[];
+}
+
+/** Free-form report provenance; `bigscape` is the one typed key (T64). */
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null };
+
 export interface ConsolidatedSampleReport {
   sample_id: string;
   assembly_id: string;
@@ -396,29 +442,5 @@ export interface ConsolidatedSampleReport {
   organism?: string;
   taxonomy?: string[];
   tax_id?: string;
-  metadata?: JsonObject;
-}
-
-export interface GcfNode {
-  id: string;
-  bgc_id: string;
-  label: string;
-  cluster_class: string;
-  tier: string;
-  scaffold: string;
-  gcf_id: string;
-  similarity_to_mibig: number;
-  length_kb: number;
-  tools_count: number;
-}
-
-export interface GcfEdge {
-  source: string;
-  target: string;
-  weight: number; // 0 to 1
-}
-
-export interface GcfNetworkData {
-  nodes: GcfNode[];
-  edges: GcfEdge[];
+  metadata?: ReportMetadata;
 }

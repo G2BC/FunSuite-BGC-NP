@@ -43,7 +43,46 @@ The root object representing all consolidated biosynthetic gene cluster predicti
 | `bgcs` | `list[ConsolidatedBGC]` | Yes | Array of consolidated BGC objects. |
 | `mobilome_elements` | `list[object]` | No | Starship element records. **Always `[]`**: FunSuite runs starfish on one genome (T30: `annotate → consolidate → sketch` + the captain-family `hmmsearch`), and starfish delimits an element only against the same site left empty in another genome (single-genome scope, `docs/remediation/README.md` decision 7). No view reads it (T78); it goes with the T90 deletion of `RawStarship`. |
 | `starfish_captains` | `list[StarfishCaptain]` | No | Every candidate Starship captain of the sample's starfish run, in `sketch` BED order (§4.B). `[]` when starfish did not run or found none; absent in reports written before T77. Upstream values, never elements. |
-| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "output_dir", "bgcs_enriched"}`, `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run: `{"status": "completed", "method": "upstream:big-scape@<version>", "reused", "output_dir", "run_label" (`<label>_<YYYY-MM-DD_HH-MM-SS>`), "cutoff", "classify", "mix", "records_staged", "cds_skipped", "records_in_gcfs", "gcf_count", "edges"}` or `{"status": "skipped", "reason"}` (no candidate BGC, or none could be staged). `cds_skipped` counts the CDS left out of the staged records (`predicted_bgcs/`): flagged `/pseudo`, without a derivable translation, or crossing a candidate's boundary (the log names each one). `edges` are the run's below-cutoff pairs `{source, target, distance, jaccard, adjacency, dss, bin, source_bgc, target_bgc}`: `source` / `target` are staged records (`<tool>_<scaffold>_<original id>`), `source_bgc` / `target_bgc` the `consolidated_id` holding that record or `null`. A BiG-SCAPE failure fails the consolidation, so there is no `failed` status. |
+| `metadata` | `dict[string, any]` | No | Additional pipeline provenance, parameters, and environment logs. When CoreFinder was requested (`--run-corefinder`), `metadata.corefinder` records the outcome: `{"status": "completed", "reused": bool, "output_dir", "bgcs_enriched"}`, `{"status": "skipped", "reason"}` (no cluster GenBank with a translated CDS) or `{"status": "failed", "output_dir", "error"}` (the upstream run or its output contract failed; the report then carries no CoreFinder evidence). Missing CoreFinder packages or assets are a pre-flight failure, not a status. Unless `--skip-bigscape`, `metadata.bigscape` records the BiG-SCAPE run as a `BigscapeMetadata` record (§1.A), with its below-cutoff pairs as `BigscapeEdge` records (§1.B). |
+
+### A. Sub-Entity: `BigscapeMetadata` (`metadata.bigscape`)
+
+The consolidation's BiG-SCAPE run (T48; typed in T64). Absent when the consolidation ran with `--skip-bigscape` (and in reports written before T48). The Pydantic model `BigscapeMetadata` checks it when the consolidation writes it and whenever a report is loaded (`ConsolidatedSampleReport`); the web reads it through `web/src/utils/bigscapeNetwork.ts`. A BiG-SCAPE failure fails the consolidation, so there is no `failed` status.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `status` | `"completed" \| "skipped"` | Yes | `skipped` when there was no candidate BGC, or none could be staged; the other fields are then absent except `reason`. |
+| `reason` | `string \| null` | Only when skipped | Why BiG-SCAPE did not run. |
+| `method` | `string \| null` | When completed | `upstream:big-scape@<version>` (`2.0.3`). |
+| `reused` | `boolean \| null` | No | `true` when a finished run with the same inputs and options was read back instead of running again (FunSuite manifest + the database's `run.end_time`). |
+| `output_dir` | `string \| null` | No | The BiG-SCAPE output directory (`results/<sample>/bigscape`). |
+| `run_label` | `string \| null` | When completed | `<label>_<YYYY-MM-DD_HH-MM-SS>`, the run whose files were read. |
+| `cutoff` | `float \| null` | When completed | The run's `--gcf-cutoffs` value: `0.3`, the default of `ConsolidationEngine.run_and_integrate_bigscape` (`bigscape.cutoff` in `config/config.yaml` reaches only the standalone `bigscape_clustering` rule, not the consolidation). BiG-SCAPE keeps a pair as an edge when `distance < cutoff`, computed on the unrounded distance. |
+| `classify` | `string \| null` | No | The run's `--classify` mode (`category`, `class` or `legacy`). |
+| `mix` | `boolean \| null` | No | Whether the run used `--mix` (then only the `mix` bin is read). |
+| `records_staged` | `integer \| null` | No | Candidate records staged in `predicted_bgcs/` and given to BiG-SCAPE. |
+| `cds_skipped` | `integer \| null` | No | CDS left out of the staged records: flagged `/pseudo`, without a derivable translation, or crossing a candidate's boundary (the log names each one). |
+| `records_in_gcfs` | `integer \| null` | No | Tool predictions that received a family (the rest are singletons). |
+| `gcf_count` | `integer \| null` | No | Distinct families of the run. |
+| `edges` | `list[BigscapeEdge]` | No | The run's below-cutoff pairs (§1.B); `[]` when skipped. |
+
+### B. Sub-Entity: `BigscapeEdge`
+
+One row of the run's `<bin>_c<cutoff>.network` files. Every value is BiG-SCAPE's: it selects the pairs with `distance < cutoff` and writes the four metrics with two decimals (`f"{distance:.2f}"`, `big_scape/output/legacy_output.py`, 2.0.3), so a written `distance` can equal the cutoff.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `source` | `string` | Yes | Staged record (`<tool>_<scaffold>_<original id>`, the GBK stem `GBK_a`). |
+| `target` | `string` | Yes | Staged record at the other end (`GBK_b`). |
+| `distance` | `float` | Yes | BiG-SCAPE distance, `0` (identical) to `1`. |
+| `jaccard` | `float` | Yes | Jaccard index of the two records' domain sets. |
+| `adjacency` | `float` | Yes | Adjacency index (shared adjacent domain pairs). |
+| `dss` | `float` | Yes | Domain sequence similarity. |
+| `bin` | `string` | Yes | BiG-SCAPE bin of the pair (e.g. `NRPS`, `other`, `Categoryless`, `mix`). |
+| `source_bgc` | `string \| null` | No | `consolidated_id` of the BGC whose `tool_predictions` include `source`, or `null` when none does. |
+| `target_bgc` | `string \| null` | No | Same for `target`. |
+
+The GCF network (`web/src/components/network/GcfNetworkGraph.tsx`) draws these edges and nothing else: record pairs are collapsed to one edge per pair of consolidated BGCs, keeping the smallest distance; a pair with a `null` end or with both ends in the same BGC is not drawn, only counted. A family without an edge between its BGCs is drawn without one and the page says so; the cutoff label shows the run's `cutoff` with BiG-SCAPE's `<` rule and is absent when the run recorded none.
 
 ---
 
@@ -66,7 +105,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `tool_predictions` | `list[ToolEvidence]` | Yes | Lossless provenance of every individual tool prediction forming this cluster. |
 | `mobilome` | `MobilomeContext` | Yes | Mobilome context (§4): the nearest starfish candidate captain (`nearest_captain`, `funsuite-heuristic:captain-proximity`). The element fields are always unlinked in the single-genome scope. |
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID (`FAM_xxxxx`, the `family.id` of BiG-SCAPE's database) that the upstream BiG-SCAPE 2.0.3 run of the consolidation gave the first tool prediction of this BGC that has one; the run is described in the report's `metadata.bigscape`. `null` when BiG-SCAPE was skipped or culled every prediction of the BGC as a singleton. |
-| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Taken from antiSMASH / FunBGCeX when the hit came with the tool's own output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). |
+| `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database. Taken from antiSMASH / FunBGCeX when the hit came with the tool's own output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). `null` makes the BGC a *novel candidate* (§5, Novelty). |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Step 2 chemical structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Step 3 class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class and ClassyFire ChemOnt kingdom/superclass/class/subclass of the predicted SMILES (both REST services), MIBiG-hit class and FunSuite rule-based class. |
 | `bioactivity_properties` | `BioactivityProperties \| null` | No | Step 4 record: PIKAChU molecular weight of the predicted SMILES; every other physicochemical and bioactivity field is `null` (`not_computed`) since T11. |
@@ -191,6 +230,8 @@ A match against the MIBiG reference database. A record comes from one of three p
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field): `upstream:antiSMASH@<version>`, `upstream:antismash-kcb-algorithm@8.0.4` or `upstream:funbgcex@<version>`. |
 
 A hit counts only if DIAMOND's percent identity, rounded to an integer, is above 45 and the alignment covers more than 40 % of the query protein; of several rows for one query/reference-gene pair, only the first DIAMOND reports is used.
+
+**Novelty.** A BGC is a *novel candidate* when its `mibig_top_hit` is `null`: none of the three producers above matched it to a reference cluster. No similarity threshold applies; a hit counts whatever its score, because each producer already applied its own acceptance rules and FunSuite configures no threshold of its own. This is the only novelty definition: every web view that counts or labels novelty (dashboard KPI, top-hits table, BGC explorer, GCF network) reads it from `web/src/utils/novelty.ts` (T64). A score threshold, if one is ever wanted, has to come from `config/config.yaml` through the API.
 
 **Legacy fields.** Records written before T41 by the retired FunSuite gene-overlap heuristic (`method: funsuite-heuristic:mibig-synteny`) carry `funsuite_synteny_score`, `funsuite_jaccard_score`, `funsuite_ranking_score`, `query_coverage`, `reference_coverage`, `matched_genes_count`, `matched_mibig_count`, `total_query_genes`, `total_mibig_genes`, `matched_genes`, `bitscore` and `evalue` instead of the KnownClusterBlast fields. They are no longer produced and still load; `funsuite_synteny_score` is never a KnownClusterBlast similarity, so consumers read the comparable percentage through `mibigHitScore()` (`web/src/utils/mibigScore.ts`) and never mix the two.
 

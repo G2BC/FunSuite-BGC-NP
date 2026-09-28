@@ -268,6 +268,66 @@ class ConsolidatedBGC(BaseModel):
         return value
 
 
+class BigscapeEdge(BaseModel):
+    """One pair of the BiG-SCAPE run's ``<bin>_c<cutoff>.network`` files (T48).
+
+    Every value is upstream's: BiG-SCAPE writes only the pairs whose ``distance`` is below the
+    run's cutoff (``distance < cutoff``). ``source`` / ``target`` are staged records
+    (``<tool>_<scaffold>_<original id>``); ``source_bgc`` / ``target_bgc`` name the
+    ``consolidated_id`` holding each record, or ``None`` when no consolidated BGC does.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    source: str
+    target: str
+    distance: float = Field(ge=0.0)
+    jaccard: float
+    adjacency: float
+    dss: float
+    bin: str
+    source_bgc: str | None = None
+    target_bgc: str | None = None
+
+
+class BigscapeMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["bigscape"]``: the consolidation's BiG-SCAPE run.
+
+    ``status: "completed"`` carries the run (``method``, ``run_label``, ``cutoff``, ...) and its
+    below-cutoff ``edges``; ``status: "skipped"`` carries only a ``reason``. A BiG-SCAPE failure
+    fails the consolidation, so there is no ``failed`` status. Absent with ``--skip-bigscape``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["completed", "skipped"]
+    reason: str | None = None
+    method: MethodLabel | None = None
+    reused: bool | None = None
+    output_dir: str | None = None
+    run_label: str | None = None
+    cutoff: float | None = Field(default=None, gt=0.0)
+    classify: str | None = None
+    mix: bool | None = None
+    records_staged: int | None = None
+    cds_skipped: int | None = None
+    records_in_gcfs: int | None = None
+    gcf_count: int | None = None
+    edges: list[BigscapeEdge] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_status(self) -> BigscapeMetadata:
+        if self.status == "completed":
+            missing = [name for name in ("method", "run_label", "cutoff") if getattr(self, name) is None]
+            if missing:
+                raise ValueError(f"a completed BiG-SCAPE run needs {', '.join(missing)}")
+        elif not self.reason:
+            raise ValueError("a skipped BiG-SCAPE run needs a reason")
+        elif self.edges:
+            raise ValueError("a skipped BiG-SCAPE run has no edges")
+        return self
+
+
 class ConsolidatedSampleReport(BaseModel):
     """Top-level database container for a consolidated sample."""
 
@@ -288,7 +348,16 @@ class ConsolidatedSampleReport(BaseModel):
     # Starship element records: always [] in the single-genome scope (see MobilomeContext).
     mobilome_elements: list[dict[str, Any]] = Field(default_factory=list)
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
+    # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
+    # ``BigscapeMetadata`` (checked here, kept as written).
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("metadata")
+    @classmethod
+    def _validate_bigscape_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if value.get("bigscape") is not None:
+            BigscapeMetadata.model_validate(value["bigscape"])
+        return value
 
 
 class Step2StructureReport(BaseModel):
