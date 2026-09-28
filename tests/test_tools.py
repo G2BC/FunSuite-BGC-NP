@@ -976,11 +976,14 @@ def test_npclassifier_is_a_known_step3_tool_with_a_local_only_gate(tmp_path) -> 
     )
 
     assert "npclassifier" in KNOWN_TOOLS
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
-    assert required_tools_for_step(3, skip_npclassifier=True) == ["bgc_mac_map", "classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step(3, skip_chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_chamois=True) == ["npclassifier", "classyfire"]
+    assert required_tools_for_step(3, skip_npclassifier=True, skip_chamois=True) == ["bgc_mac_map", "classyfire"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_chamois=True) == ["classyfire"]
+    assert required_tools_for_step(
+        3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+    ) == []
 
     with patch("funsuite_bgc_np.npclassifier.urllib_transport", side_effect=AssertionError("no network in pre-flight")):
         ok = check_tool_health("npclassifier")
@@ -1097,10 +1100,14 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step(2, engine="raichu") == ["raichu", "bgc_mac_map"]
     assert required_tools_for_step(2, engine="antismash", skip_bgc_map=True) == []
     assert required_tools_for_step(2, skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
-    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire"]
-    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == []
+    # CHAMOIS (T51) is part of Step 3 unless --skip-chamois.
+    assert required_tools_for_step(3) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step(3, skip_bgc_mac=True) == ["npclassifier", "classyfire", "chamois"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True) == ["classyfire", "chamois"]
+    assert required_tools_for_step(3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True) == ["chamois"]
+    assert required_tools_for_step(
+        3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+    ) == []
     assert required_tools_for_step(4) == ["bioactivity", "admet_ai", "deeppk"]
     assert required_tools_for_step(4, skip_admet_ai=True) == ["bioactivity", "deeppk"]
     assert required_tools_for_step(4, skip_admet_ai=True, skip_deeppk=True) == ["bioactivity"]

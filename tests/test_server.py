@@ -326,9 +326,9 @@ class TestServerEndpoints:
             ),
             encoding="utf-8",
         )
-        # The CLI defaults, offline: no BGC-MAC, NPClassifier, ClassyFire or ADMET-AI call.
+        # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
         Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
         )
         Step4BioactivityPropertiesPredictor(skip_admet_ai=True, skip_deeppk=True).process_sample(sample_dir)
         step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))

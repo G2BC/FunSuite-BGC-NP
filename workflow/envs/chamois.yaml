@@ -1,0 +1,19 @@
+# The dedicated CHAMOIS environment (conda env `funsuite-chamois`, T51): a helper environment
+# without the funsuite package. CHAMOIS (Larralde & Zeller, bioRxiv 2025,
+# doi:10.1101/2025.03.13.642868; https://github.com/zellerlab/CHAMOIS, GPL-3.0-or-later) predicts
+# ChemOnt classes from the genes of a BGC. `funsuite classify` and `funsuite chamois` run its
+# `chamois predict` command from this env's bin/, and read the AnnData HDF5 it writes with this
+# env's interpreter (anndata), from any funsuite environment, through FUNSUITE_CHAMOIS_ENV,
+# which `funsuite setup` stores after creating it. FunSuite never imports chamois.
+# bioconda's noarch chamois 0.2.2 (build pyhdfd78af_0) ships everything a prediction reads: the
+# trained model (chamois/predictor/predictor.json) and the Pfam 38.0 profile HMMs of its features
+# (chamois/domains/Pfam38.0.hmm.zst, fetched when the package was built). Nothing is downloaded at
+# setup or run time. PyPI's 0.3.x (2026-09-28) adds an NP.classifier model; bioconda stops at
+# 0.2.2, the release this environment and the parser were verified with.
+name: funsuite-chamois
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.10,<3.13
+  - chamois=0.2.2

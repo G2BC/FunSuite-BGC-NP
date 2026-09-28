@@ -1,7 +1,8 @@
 """Step 3 Chemical Classification runner using StrategyFactory.
 
 The rule's ``threads`` is a reservation only: `funsuite classify` and the programs it runs (the
-BGC-MAC driver, the NPClassifier and ClassyFire web services) have no CPU-count option. The
+BGC-MAC driver, CHAMOIS, the NPClassifier and ClassyFire web services) have no CPU-count option
+(CHAMOIS' HMMER search uses every CPU, upstream's default; T100). The
 time limit is ``timeouts.step3`` of the workflow config, passed as ``--timeout-min`` (T88).
 """
 
@@ -38,6 +39,7 @@ def main_snakemake(smk: object) -> None:
     method = _param(params, "method", "bgc_mac")
     npclassifier_cfg = _param(params, "npclassifier", {}) or {}
     classyfire_cfg = _param(params, "classyfire", {}) or {}
+    chamois_cfg = _param(params, "chamois", {}) or {}
 
     strategy = StrategyFactory.get_classification_strategy(method)
     logger.info(f"Executing Step 3 Chemical Classification with strategy: {strategy.name}")
@@ -48,6 +50,7 @@ def main_snakemake(smk: object) -> None:
         config={
             "npclassifier": dict(npclassifier_cfg),
             "classyfire": dict(classyfire_cfg),
+            "chamois": dict(chamois_cfg),
             "timeout_min": rule_timeout_min(smk, "step3"),
         },
         log_file=log_file,
@@ -92,6 +95,11 @@ def main_cli() -> None:
         default=None,
         help="On-disk cache of ClassyFire answers (default ~/.funsuite/classyfire/cache).",
     )
+    parser.add_argument(
+        "--skip-chamois",
+        action="store_true",
+        help="Do not run CHAMOIS (every chamois block stays null).",
+    )
     args = parser.parse_args()
 
     npclassifier_cfg: dict[str, object] = {"enabled": not args.skip_npclassifier}
@@ -111,7 +119,12 @@ def main_cli() -> None:
         structures_json=args.structures_json,
         output_json=args.output,
         output_tsv=args.output_tsv,
-        config={"npclassifier": npclassifier_cfg, "classyfire": classyfire_cfg, "timeout_min": args.timeout_min},
+        config={
+            "npclassifier": npclassifier_cfg,
+            "classyfire": classyfire_cfg,
+            "chamois": {"enabled": not args.skip_chamois},
+            "timeout_min": args.timeout_min,
+        },
         log_file=args.log,
     )
 

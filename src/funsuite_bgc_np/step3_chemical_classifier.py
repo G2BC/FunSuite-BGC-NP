@@ -10,6 +10,16 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   produced no value; every such miss (no region GenBank file, host not ready, driver failure,
   upstream error, cluster without CDS translations) is written to ``metadata.bgc_mac_warnings``
   of the report and logged at WARNING level.
+* ``chamois``: the ChemOnt classes CHAMOIS (Larralde & Zeller 2025; ``chamois.py``, T51)
+  predicts from the genes of the BGC's region GenBank, for every region of the sample in one
+  ``chamois predict --cds`` run in conda env ``funsuite-chamois`` (``FUNSUITE_CHAMOIS_ENV``).
+  It needs no predicted structure and is a producer separate from ClassyFire: it never fills
+  the ``classyfire_*`` fields. Provenance ``method: upstream:chamois@<version>`` in the block
+  and in ``metadata.provenance.chamois``; the run (command, predictor checksum, the staged
+  input, the HDF5 output) is in the report's ``metadata.chamois``. ``None`` with
+  ``--skip-chamois`` or whenever CHAMOIS produced no value; every miss (no unambiguous region
+  GenBank file, a record without CDS translations, host not ready, a failed run) is one entry of
+  ``metadata.chamois_warnings`` and is logged at WARNING level.
 * ``mibig_chemical_class``: copied verbatim from the Step 1 MIBiG top hit; ``None`` when the
   BGC has no hit.
 * ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the Step 1 consensus
@@ -53,6 +63,7 @@ from .bgc_mac_map import METHOD_BGC_MAC
 from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
+    ChamoisPrediction,
     ChemicalClassification,
     Step3ClassificationReport,
     heuristic_method,
@@ -109,14 +120,15 @@ def rule_based_class(consensus_class: str | None) -> str | None:
 
 
 class Step3ChemicalClassifier:
-    """Step 3 orchestrator: BGC-MAC, NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels."""
+    """Step 3 orchestrator: BGC-MAC, CHAMOIS, NPClassifier and ClassyFire answers plus MIBiG-hit
+    and rule-based labels."""
 
     def __init__(
         self, logger_instance: logging.Logger | None = None, timeout_min: float | None = None
     ) -> None:
         """``timeout_min`` (``funsuite classify --timeout-min``; default
-        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run of each
-        :meth:`process_sample` (T88)."""
+        ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run and the CHAMOIS run of
+        each :meth:`process_sample`, each with its own budget (T88)."""
         self.logger = logger_instance or logger
         self.timeout_min = timeout_min
 
@@ -134,10 +146,12 @@ class Step3ChemicalClassifier:
         bgc_mac_method: str | None = None,
         npclassifier: NPClassifierResult | None = None,
         classyfire: ClassyFireResult | None = None,
+        chamois: ChamoisPrediction | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
-        Five sources fill the record: the BGC-MAC prediction passed in by the caller, the
+        Six sources fill the record: the BGC-MAC prediction and the CHAMOIS prediction
+        (``chamois``, from ``chamois.run_chamois_predict``) passed in by the caller, the
         chemical class of the Step 1 MIBiG top hit, ``funsuite_rule_based_class`` from
         ``rule_based_class``, the NPClassifier answer for ``smiles`` (``npclassifier``,
         obtained by the caller from ``NPClassifierClient``) and the ClassyFire answer for the
@@ -191,6 +205,7 @@ class Step3ChemicalClassifier:
                 "scaffold_family": METHOD_NOT_COMPUTED,
                 "funsuite_rule_based_class": rule_method,
                 "bgc_mac": bgc_mac_method,
+                "chamois": chamois.method if chamois is not None else METHOD_NOT_COMPUTED,
             },
         }
         if smiles:
@@ -231,6 +246,7 @@ class Step3ChemicalClassifier:
             confidence=None,
             bgc_mac_prediction=bgc_mac_prediction,
             bgc_mac_probabilities=bgc_mac_probabilities,
+            chamois=chamois,
             method=rule_method,
             metadata=meta,
         )
@@ -240,28 +256,36 @@ class Step3ChemicalClassifier:
         sample_dir: Path,
         bgc_id: str,
     ) -> Path | None:
-        """Find regional or sliced GenBank file for a BGC in sample directory."""
+        """Find the regional or sliced GenBank file of a BGC in the sample directory.
+
+        ``clusters/<bgc_id>.gbk``, else the one file of ``clusters/`` or ``antismash/`` whose
+        name holds the BGC id, else the one antiSMASH region file of the BGC's scaffold (the
+        last ``_`` field of the id). A glob matching several files is ambiguous and gives
+        ``None``: its first match handed every BGC of a scaffold with several regions the same
+        region (Step 2 dropped that glob for the same reason; T102 locates the region by the
+        BGC's coordinates instead).
+        """
         # 1. Check clusters/
         clusters_dir = sample_dir / "clusters"
         if clusters_dir.is_dir():
             target = clusters_dir / f"{bgc_id}.gbk"
             if target.is_file():
                 return target
-            matches = list(clusters_dir.glob(f"*{bgc_id}*.gbk"))
-            if matches:
+            matches = sorted(clusters_dir.glob(f"*{bgc_id}*.gbk"))
+            if len(matches) == 1:
                 return matches[0]
 
         # 2. Check antismash/
         as_dir = sample_dir / "antismash"
         if as_dir.is_dir():
-            matches = list(as_dir.glob(f"*{bgc_id}*.gbk"))
-            if matches:
+            matches = sorted(as_dir.glob(f"*{bgc_id}*.gbk"))
+            if len(matches) == 1:
                 return matches[0]
             parts = bgc_id.split("_")
-            if len(parts) > 1:
+            if not matches and len(parts) > 1:
                 sub = parts[-1]
-                matches = list(as_dir.glob(f"*{sub}*.gbk"))
-                if matches:
+                matches = sorted(p for p in as_dir.glob(f"*{sub}*.gbk") if ".region" in p.name)
+                if len(matches) == 1:
                     return matches[0]
 
         return None
@@ -309,7 +333,8 @@ class Step3ChemicalClassifier:
                 warnings.append(
                     self._mac_warning(
                         rec["bgc_id"],
-                        f"no regional GenBank file found under {sample_dir} (clusters/ or antismash/)",
+                        f"no regional GenBank file found under {sample_dir} (clusters/ or "
+                        "antismash/), or several candidates for its scaffold",
                         log,
                     )
                 )
@@ -352,6 +377,108 @@ class Step3ChemicalClassifier:
                 res.get("method", METHOD_BGC_MAC),
             )
         return results
+
+    @staticmethod
+    def _chamois_warning(bgc_id: str | None, message: str, log: logging.Logger) -> dict[str, Any]:
+        """Log a CHAMOIS warning and return the record written into the report metadata."""
+        log.warning("CHAMOIS: %s%s", f"{bgc_id}: " if bgc_id else "", message)
+        return {"stage": "chamois", "bgc_id": bgc_id, "message": message}
+
+    def _run_chamois_batch(
+        self,
+        records: list[dict[str, Any]],
+        sample_dir: Path,
+        workdir: Path,
+        warnings: list[dict[str, Any]],
+        log: logging.Logger,
+        log_file: Path | None = None,
+    ) -> tuple[dict[int, ChamoisPrediction], dict[str, Any] | None]:
+        """CHAMOIS ``({record index: prediction}, run summary)`` for the whole sample.
+
+        The region GenBank record of every BGC goes to one ``chamois predict --cds`` run in
+        ``funsuite-chamois`` (``chamois.run_chamois_predict``), its files kept in ``workdir``.
+        A record is left out, and the reason appended to ``warnings`` (and logged at WARNING
+        level), when the host is not ready, no unambiguous region GenBank file exists, the file
+        does not hold exactly one readable record, a CDS lacks its ``/translation``, the run
+        fails or its output has no row for the record; nothing is swallowed.
+        """
+        from .chamois import (
+            ChamoisError,
+            ChamoisInput,
+            check_chamois_health,
+            read_genbank_records,
+            record_input_problem,
+            run_chamois_predict,
+        )
+
+        # The CLI and Snakemake gates fail loudly before this point when CHAMOIS is not ready;
+        # here a host that is not ready is recorded in the report, never skipped silently.
+        health = check_chamois_health()
+        if not health["ready"]:
+            warnings.append(
+                self._chamois_warning(None, "CHAMOIS not run: " + "; ".join(health["errors"]), log)
+            )
+            return {}, None
+        inputs: list[ChamoisInput] = []
+        index_of: dict[str, int] = {}
+        for index, rec in enumerate(records):
+            bgc_id = rec["bgc_id"]
+            gbk_file = self._find_bgc_genbank(sample_dir, bgc_id)
+            if not (gbk_file and gbk_file.is_file()):
+                warnings.append(
+                    self._chamois_warning(
+                        bgc_id,
+                        f"no regional GenBank file found under {sample_dir} (clusters/ or "
+                        "antismash/), or several candidates for its scaffold",
+                        log,
+                    )
+                )
+                continue
+            try:
+                gbk_records = read_genbank_records(gbk_file)
+            except (OSError, ValueError) as exc:
+                warnings.append(self._chamois_warning(bgc_id, f"{gbk_file.name} is not readable GenBank: {exc}", log))
+                continue
+            if len(gbk_records) != 1:
+                warnings.append(
+                    self._chamois_warning(
+                        bgc_id,
+                        f"{gbk_file.name} holds {len(gbk_records)} records; CHAMOIS predicts one BGC "
+                        "per record, so the region of this BGC is ambiguous",
+                        log,
+                    )
+                )
+                continue
+            problem = record_input_problem(gbk_records[0])
+            if problem:
+                warnings.append(self._chamois_warning(bgc_id, f"{gbk_file.name}: {problem}", log))
+                continue
+            key = f"bgc{index + 1:05d}"
+            index_of[key] = index
+            inputs.append(ChamoisInput(key=key, genbank_file=gbk_file, record=gbk_records[0]))
+        if not inputs:
+            return {}, None
+        try:
+            run = run_chamois_predict(
+                inputs,
+                workdir,
+                log_file=log_file,
+                time_limit=TimeLimit.start("step3", self.timeout_min, tool="CHAMOIS (Step 3, funsuite classify)"),
+            )
+        except ChamoisError as exc:
+            warnings.append(self._chamois_warning(None, f"CHAMOIS run failed: {exc}", log))
+            return {}, None
+        for key, reason in run.failures.items():
+            warnings.append(self._chamois_warning(records[index_of[key]]["bgc_id"], reason, log))
+        results: dict[int, ChamoisPrediction] = {}
+        for key, prediction in run.predictions.items():
+            index = index_of[key]
+            results[index] = prediction
+            log.info(
+                "CHAMOIS predicted %d ChemOnt class(es) for %s (%s)",
+                len(prediction.classes), records[index]["bgc_id"], prediction.genbank_file,
+            )
+        return results, run.summary()
 
     @staticmethod
     def _record_inputs(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
@@ -403,9 +530,12 @@ class Step3ChemicalClassifier:
         npclassifier_client: NPClassifierClient | None = None,
         skip_classyfire: bool = False,
         classyfire_client: ClassyFireClient | None = None,
+        skip_chamois: bool = False,
     ) -> Step3ClassificationReport:
         """Process a sample results directory or JSON file through Step 3 Chemical Classification.
 
+        ``skip_chamois`` runs no CHAMOIS; otherwise its staged input, HDF5 output and JSON
+        export are kept in ``chamois/`` next to the JSON report.
         ``npclassifier_client`` defaults to a client on the public GNPS2 endpoint
         (``NPClassifierConfig()``) and ``classyfire_client`` to one on the Fiehn mirror plus
         the Wishart origin (``ClassyFireConfig()``); pass clients built from
@@ -458,6 +588,18 @@ class Step3ChemicalClassifier:
         mac_results = (
             {} if skip_bgc_mac else self._run_bgc_mac_batch(records, sample_dir, mac_warnings, log)
         )
+
+        # CHAMOIS (T51): one `chamois predict --cds` run in funsuite-chamois for every region of
+        # the sample; ChemOnt classes from the genes, beside (never into) ClassyFire's fields.
+        chamois_warnings: list[dict[str, Any]] = []
+        chamois_results: dict[int, ChamoisPrediction] = {}
+        chamois_run: dict[str, Any] | None = None
+        if skip_chamois:
+            log.info("CHAMOIS skipped (--skip-chamois); every chamois block stays null")
+        else:
+            chamois_results, chamois_run = self._run_chamois_batch(
+                records, sample_dir, Path(out_json).parent / "chamois", chamois_warnings, log, log_file
+            )
 
         # NPClassifier (T38): one request per unique Step 2 SMILES, cached on disk. A failed
         # or skipped call leaves the npclassifier_* fields None; the reason is recorded, never hidden.
@@ -525,6 +667,7 @@ class Step3ChemicalClassifier:
                     bgc_mac_method=mac_method,
                     npclassifier=np_results.get(smiles.strip()) if smiles else None,
                     classyfire=cf_results.get(smiles.strip()) if smiles else None,
+                    chamois=chamois_results.get(index),
                 )
             )
 
@@ -545,6 +688,10 @@ class Step3ChemicalClassifier:
                 "bgc_mac_classified": sum(1 for c in classifications if c.bgc_mac_prediction),
                 "bgc_mac_skipped": skip_bgc_mac,
                 "bgc_mac_warnings": mac_warnings,
+                "chamois": chamois_run,
+                "chamois_classified": len(chamois_results),
+                "chamois_skipped": skip_chamois,
+                "chamois_warnings": chamois_warnings,
                 "npclassifier_endpoint": np_client.config.endpoint if np_client else None,
                 "npclassifier_skipped": skip_npclassifier,
                 "npclassifier_unique_smiles": len(unique_smiles),
@@ -582,9 +729,11 @@ class Step3ChemicalClassifier:
 
         The ``classyfire_*`` columns hold the ChemOnt label names ClassyFire returned (their
         ``chemont_id`` is in the JSON record's ``metadata.classyfire``) or ``N/A``; the
-        ``npclassifier_*`` columns hold the "; "-joined service answer or ``N/A``; ``method``
-        carries the provenance of the rule-based class (per-source provenance is in the JSON
-        record's ``metadata.provenance``).
+        ``npclassifier_*`` columns hold the "; "-joined service answer or ``N/A``;
+        ``chamois_classes`` holds the ChemOnt classes CHAMOIS predicted, "; "-joined as
+        ``<CHEMONTID> <name> (<probability>)``, or ``N/A`` when CHAMOIS gave no value (an empty
+        string when it predicted no class); ``method`` carries the provenance of the rule-based
+        class (per-source provenance is in the JSON record's ``metadata.provenance``).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -603,6 +752,7 @@ class Step3ChemicalClassifier:
             "confidence",
             "bgc_mac_prediction",
             "bgc_mac_probabilities",
+            "chamois_classes",
             "method",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
@@ -625,6 +775,11 @@ class Step3ChemicalClassifier:
                     f"{c.confidence:.4f}" if c.confidence is not None else "N/A",
                     c.bgc_mac_prediction or "N/A",
                     json.dumps(c.bgc_mac_probabilities) if c.bgc_mac_probabilities else "N/A",
+                    (
+                        "; ".join(f"{k.chemont_id} {k.name} ({k.probability:.3f})" for k in c.chamois.classes)
+                        if c.chamois is not None
+                        else "N/A"
+                    ),
                     c.method or "N/A",
                 ])
         return tsv_path

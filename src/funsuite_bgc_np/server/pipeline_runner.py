@@ -985,7 +985,9 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 3: CHEMICAL CLASSIFICATION & TAXONOMY")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3))
+        # The web runner does not run CHAMOIS yet (its stage card and the inspector display are
+        # T101): Step 3 runs with skip_chamois=True, so the chamois blocks stay null here.
+        _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3, skip_chamois=True))
 
         step3_out = sample_out_dir / STEP3_CLASSIFICATION_JSON
         step3_tsv = sample_out_dir / STEP3_CLASSIFICATION_TSV
@@ -1004,6 +1006,7 @@ def run_pipeline_worker(
             input_path=step2_out,
             output_path=step3_out,
             output_tsv=step3_tsv,
+            skip_chamois=True,
         )
 
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)

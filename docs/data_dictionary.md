@@ -19,7 +19,7 @@ Several records carry an optional `method` label (`string | null`) that states w
 
 Regular expression (identical in the Python model, the TypeScript type and the ingestion test): `^(?:upstream:[^\s@]+@\S+|funsuite-heuristic:\S+|not_computed)$`.
 
-Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `ADomainFeature`, `TierAStructurePrediction`, `ChemicalClassification`, `BioactivityProperties`. The tabular deliverables (`*.tsv`) do not carry `method`; consult the JSON record.
+Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `ADomainFeature`, `TierAStructurePrediction`, `ChemicalClassification`, `ChamoisPrediction`, `BioactivityProperties`. The tabular deliverables (`*.tsv`) do not carry `method`; consult the JSON record.
 
 ---
 
@@ -345,7 +345,7 @@ Exported to `<sample_dir>/structures/stachelhaus_nn_predictions.tsv` on every ex
 
 ## 8. Step 3 Chemical Classification Entities
 
-Step 3 attaches five kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the NPClassifier natural-product taxonomy of the predicted SMILES (one REST call per unique SMILES to `https://npclassifier.gnps2.org`, cached on disk), the ClassyFire ChemOnt taxonomy of the same SMILES (RDKit InChIKey, one lookup per unique SMILES on `https://cfb.fiehnlab.ucdavis.edu` then `http://classyfire.wishartlab.com`, query submission on a miss, cached on disk), the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. Each service's slots stay `null` and are declared `not_computed` in `metadata.provenance` whenever that service was not called or gave no answer (see [Step 3 guide](step_03_chemical_classification.md)).
+Step 3 attaches six kinds of class labels to each BGC: the BGC-MAC ensemble prediction, the ChemOnt classes CHAMOIS predicts from the genes of the BGC's region GenBank (`chamois` block, T51; one upstream `chamois predict --cds` run per sample in conda env `funsuite-chamois`), the NPClassifier natural-product taxonomy of the predicted SMILES (one REST call per unique SMILES to `https://npclassifier.gnps2.org`, cached on disk), the ClassyFire ChemOnt taxonomy of the same SMILES (RDKit InChIKey, one lookup per unique SMILES on `https://cfb.fiehnlab.ucdavis.edu` then `http://classyfire.wishartlab.com`, query submission on a miss, cached on disk), the chemical class of the Step 1 MIBiG top hit, and a FunSuite string rule over the consensus class. Each service's slots stay `null` and are declared `not_computed` in `metadata.provenance` whenever that service was not called or gave no answer (see [Step 3 guide](step_03_chemical_classification.md)).
 
 ### A. Sub-Entity: `ChemicalClassification`
 
@@ -366,10 +366,33 @@ Step 3 attaches five kinds of class labels to each BGC: the BGC-MAC ensemble pre
 | `confidence` | `float \| null` | No | Taxonomy assignment confidence. Always `null`: no service reports one. |
 | `bgc_mac_prediction` | `string \| null` | No | Biosynthetic class predicted by the upstream BGC-MAC attention ensemble (`NRP`, `Other`, `Polyketide`, `RiPP`, `Saccharide`, `Terpene`); `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`. `null` with provenance `not_computed` whenever upstream produced no value (skipped, no region GenBank, assets missing, upstream error, no CDS translation); the reason is one entry of the Step 3 report's `metadata.bgc_mac_warnings` (`{stage: "bgc-mac", bgc_id, message}`). Never a placeholder `Other`. |
 | `bgc_mac_probabilities` | `dict[string, float] \| null` | No | Ensemble-mean sigmoid probability per class from the upstream BGC-MAC ensemble, four decimals (upstream's own CSV rounds to two). `null` together with `bgc_mac_prediction`. |
+| `chamois` | `ChamoisPrediction \| null` | No | The ChemOnt classes CHAMOIS (Larralde & Zeller 2025) predicts from the genes of the BGC's region GenBank (T51; see [`ChamoisPrediction`](#b-sub-entity-chamoisprediction-chemicalclassificationchamois)). It needs no predicted structure and is a producer separate from ClassyFire: it never fills the `classyfire_*` fields. `metadata.provenance.chamois = upstream:chamois@<version>`. `null` with provenance `not_computed` with `--skip-chamois` (the web runner always skips it until T101) or whenever CHAMOIS produced no value (no unambiguous region GenBank file, a file without exactly one record, a CDS without `/translation`, CHAMOIS not installed, a failed run); the reason is one entry of the report's `metadata.chamois_warnings` (`{stage: "chamois", bgc_id, message}`). |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `funsuite-heuristic:class-rule` when `funsuite_rule_based_class` is set, otherwise `not_computed`. |
-| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`, `bgc_mac`) using the §0 vocabulary, and, when the services answered, `npclassifier`: the verbatim answer `{smiles, pathway_results, superclass_results, class_results, isglycoside, endpoint, retrieved_at, from_cache, method}`, and `classyfire`: `{smiles, inchikey, classification_version, kingdom, superclass, class, subclass, direct_parent (each {name, chemont_id} or null), intermediate_nodes, alternative_parents (lists of {name, chemont_id}), molecular_framework, substituents, description, entity_smiles, source (host that answered), via ("entity" lookup or "query" submission), retrieved_at, from_cache, method}`. |
+| `metadata` | `dict[string, any]` | No | `consensus_class`, `monomers`, `monomer_count`, optional SMILES/cyclicity details, `provenance`: a per-source map (`classyfire`, `npclassifier`, `scaffold_family`, `funsuite_rule_based_class`, `bgc_mac`, `chamois`) using the §0 vocabulary, and, when the services answered, `npclassifier`: the verbatim answer `{smiles, pathway_results, superclass_results, class_results, isglycoside, endpoint, retrieved_at, from_cache, method}`, and `classyfire`: `{smiles, inchikey, classification_version, kingdom, superclass, class, subclass, direct_parent (each {name, chemont_id} or null), intermediate_nodes, alternative_parents (lists of {name, chemont_id}), molecular_framework, substituents, description, entity_smiles, source (host that answered), via ("entity" lookup or "query" submission), retrieved_at, from_cache, method}`. |
 
-### B. Top-Level Entity: `Step3ClassificationReport`
+### B. Sub-Entity: `ChamoisPrediction` (`ChemicalClassification.chamois`)
+
+CHAMOIS' answer for the region GenBank record of one BGC (T51; CHAMOIS 0.2.2, Larralde & Zeller 2025, bioRxiv [10.1101/2025.03.13.642868](https://doi.org/10.1101/2025.03.13.642868), https://github.com/zellerlab/CHAMOIS, GPL-3.0-or-later). The whole probability matrix (539 ChemOnt classes per record) stays in the run's `chamois_predictions.hdf5` (`metadata.chamois.output_hdf5` of the report); this block keeps the classes upstream calls predicted.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | Yes | `upstream:chamois@<version>`, the version CHAMOIS wrote into its output (`uns["chamois"]["version"]`). |
+| `genbank_file` | `string` | Yes | Name of the region GenBank file the prediction was made from (under `antismash/` or `clusters/`). |
+| `record_name` | `string` | Yes | LOCUS name of that record (FunSuite submits it under a unique key: two regions of one contig share this name). |
+| `genes` | `integer \| null` | No | CDS features CHAMOIS took as genes (`chamois predict --cds`: their `/translation`), upstream's `obs.genes`. |
+| `information_content` | `float \| null` | No | Upstream's `obs.ic`: the information content of the predicted classes. |
+| `probability_threshold` | `float` | Yes | `0.5`, upstream's own call (`predict.py` and `render.py` count a class above it as predicted). |
+| `classes` | `list[ChamoisClass]` | Yes | Every class whose probability is above `probability_threshold`, in the model's class order (ChemOnt id). Empty when CHAMOIS predicted no class. |
+
+### C. Sub-Entity: `ChamoisClass`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `chemont_id` | `string` | Yes | ChemOnt id as CHAMOIS' model names the class (e.g. `CHEMONTID:0000323`). |
+| `name` | `string` | Yes | Class name from the model (`var.name`, e.g. `Organooxygen compounds`). |
+| `probability` | `float` | Yes | CHAMOIS' probability for the class, in (0.5, 1]. |
+
+### D. Top-Level Entity: `Step3ClassificationReport`
 
 Container for Step 3 results (`step3_classification.json`):
 
@@ -380,9 +403,9 @@ Container for Step 3 results (`step3_classification.json`):
 | `total_classified_bgcs` | `integer` | Yes | Count of classified BGC natural products. |
 | `classifications` | `list[ChemicalClassification]` | Yes | Array of cluster chemical classification records. |
 | `classification_tsv_path` | `string \| null` | No | Path to exported `chemical_classification.tsv`. |
-| `metadata` | `dict[string, any]` | No | Runtime metadata: `source_file`, `raichu_structures_classified`, `bgc_mac_method`, `bgc_mac_classified`, `bgc_mac_skipped`, `bgc_mac_warnings`, and the NPClassifier run summary `npclassifier_endpoint` (`null` when no request was made), `npclassifier_skipped`, `npclassifier_unique_smiles`, `npclassifier_classified` (records that received an answer), `npclassifier_requests_sent`, `npclassifier_cache_hits`, `npclassifier_warnings` (`[{stage: "npclassifier", smiles, message, attempts, http_status}]`, one per SMILES the service could not classify), and the ClassyFire run summary `classyfire_mirror` / `classyfire_endpoint` (`null` when no request was made or the host is disabled), `classyfire_submit_queries`, `classyfire_skipped`, `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted`, `classyfire_cache_hits`, `classyfire_warnings` (`[{stage: "classyfire", smiles, inchikey, message, attempts, http_status}]`, one per SMILES ClassyFire could not classify or was not asked about). |
+| `metadata` | `dict[string, any]` | No | Runtime metadata: `source_file`, `raichu_structures_classified`, `bgc_mac_method`, `bgc_mac_classified`, `bgc_mac_skipped`, `bgc_mac_warnings`, the CHAMOIS run `chamois` (`null` when it did not run; else `version`, `method`, `predictor_sha256` (the model's checksum), `command`, `staged_input`, `output_hdf5`, `export_json` (all under `classification/chamois/`), `probability_threshold`, `records_submitted`, `records_predicted`), `chamois_classified`, `chamois_skipped`, `chamois_warnings` (`[{stage: "chamois", bgc_id, message}]`), and the NPClassifier run summary `npclassifier_endpoint` (`null` when no request was made), `npclassifier_skipped`, `npclassifier_unique_smiles`, `npclassifier_classified` (records that received an answer), `npclassifier_requests_sent`, `npclassifier_cache_hits`, `npclassifier_warnings` (`[{stage: "npclassifier", smiles, message, attempts, http_status}]`, one per SMILES the service could not classify), and the ClassyFire run summary `classyfire_mirror` / `classyfire_endpoint` (`null` when no request was made or the host is disabled), `classyfire_submit_queries`, `classyfire_skipped`, `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted`, `classyfire_cache_hits`, `classyfire_warnings` (`[{stage: "classyfire", smiles, inchikey, message, attempts, http_status}]`, one per SMILES ClassyFire could not classify or was not asked about). |
 
-### C. Tabular Deliverable: `chemical_classification.tsv`
+### E. Tabular Deliverable: `chemical_classification.tsv`
 
 Exported to `<sample_dir>/classification/chemical_classification.tsv` on every execution of `funsuite classify`.
 
@@ -403,6 +426,7 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 | `confidence` | `string` | Always `N/A`. |
 | `bgc_mac_prediction` | `string` | Top biosynthetic class from BGC-MAC attention ensemble, or `N/A`. |
 | `bgc_mac_probabilities` | `string` | JSON-encoded probability dictionary across all 6 classes from BGC-MAC. |
+| `chamois_classes` | `string` | The CHAMOIS classes, `"; "`-joined as `<chemont_id> <name> (<probability, 3 decimals>)`; empty when CHAMOIS predicted no class, `N/A` when it gave no value. |
 | `method` | `string` | Record provenance label (`funsuite-heuristic:class-rule` or `not_computed`). |
 
 ---

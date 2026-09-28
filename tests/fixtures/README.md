@@ -11,6 +11,7 @@ the tests themselves, not stored here.
 | [`antismash/`](antismash/README.md) | antiSMASH 8.0.4 JSON slice and `region001.gbk` (*A. fumigatus* Af293, gliotoxin region) | `test_consolidation.py`, `test_consolidator.py`, `test_step2.py` |
 | [`bgc_mac/`](bgc_mac/README.md) | an antiSMASH region and the BGC-MAC / BGC-MAP CSVs upstream `experiment/predict_new.py` wrote for it | `test_bgc_mac_map.py`, `test_bigscape.py` |
 | [`bigscape/`](bigscape/README.md) | BiG-SCAPE 2.0.3 `bigscape.db` and `output_files/` of four runs sharing one database | `test_bigscape.py` |
+| [`chamois/`](chamois/README.md) | CHAMOIS 0.2.2 `chamois predict --cds` on the two fixture antiSMASH regions (gliotoxin, terpene) through the FunSuite wrapper: the AnnData HDF5 output, its JSON export and the `funsuite chamois` payload | `test_chamois.py` |
 | [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
 | [`deeppk/`](deeppk/README.md) | raw HTTP bodies of the public Deep-PK web service (submission, running / failed / finished polls, refused input, HTTP 400 and 500 answers), recorded with `curl` on 2026-09-28; the finished jobs hold aspirin alone and caffeine + aspirin | `test_deeppk.py` |
 | [`mibig/`](mibig/README.md) | DIAMOND hits and antiSMASH KnownClusterBlast rankings for the gliotoxin region | `test_mibig_blast.py` |

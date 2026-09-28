@@ -12,10 +12,11 @@
 # stores here. raichu 1.0.2 (biopython==1.76) -> raichu.yaml, funbgcex 1.0.1 (biopython>=1.85,
 # tensorflow) -> funbgcex.yaml, CoreFinder (transformers) -> corefinder.yaml, ADMET-AI 2.0.1
 # (torch>=2.8, chemprop, lightning, PyPI rdkit) -> admet_ai.yaml (T40; Step 4 runs there), and
-# the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml, and BGC-MAC /
+# the cassis.pl / smips.pl perl stacks -> cassis.yaml, icsbgc.yaml, smips.yaml, BGC-MAC /
 # BGC-MAP (torch, fair-esm and the `ml` / `bgcmac` extras) -> bgc_mac_map.yaml, reached through
 # FUNSUITE_BGC_MAC_MAP_ENV (T85): Steps 2 and 3 run its batch driver with that environment's
-# interpreter.
+# interpreter, and CHAMOIS 0.2.2 (anndata, pyhmmer, gb-io) -> chamois.yaml, reached through
+# FUNSUITE_CHAMOIS_ENV (T51): Step 3 runs its `chamois` command from there.
 # The antiSMASH databases live outside every environment (third_party/antismash/databases, or
 # FUNSUITE_ANTISMASH_DIR).
 #

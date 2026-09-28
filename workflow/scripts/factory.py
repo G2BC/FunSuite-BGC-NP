@@ -18,6 +18,7 @@ try:
         BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
+        ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
         DeepPKAdapter,
@@ -50,6 +51,7 @@ except (ImportError, ValueError):
         BgcMacMapAdapter,
         BigScapeAdapter,
         CassisAdapter,
+        ChamoisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
         DeepPKAdapter,
@@ -95,6 +97,11 @@ class ToolAdapterFactory:
         "bgc_mac_map": BgcMacMapAdapter,
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,
+        # CHAMOIS (T51): `funsuite chamois`, the upstream `chamois predict --cds` command over
+        # region GenBank files (FUNSUITE_CHAMOIS_ENV, workflow/envs/chamois.yaml). Step 3 itself
+        # (`funsuite classify`) runs the same command in-process; this adapter is the standalone
+        # tool for any region GenBank files.
+        "chamois": ChamoisAdapter,
         # SMIPS (T35): `funsuite smips`, InterProScan 6 on the proteome then the upstream
         # smips.pl on its TSV (workflow/envs/smips.yaml; T80: Nextflow + a container engine).
         "smips": SmipsAdapter,

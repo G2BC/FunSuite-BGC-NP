@@ -224,6 +224,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
     SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
+    # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
+    # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package.
+    SetupStep("chamois", helpers=("chamois",), rule_envs=("bgc_mac_map.yaml",)),
     # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
     SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
     # Deep-PK (T91) is a web service: nothing to install; the Step 4 rule env is admet_ai.yaml.
@@ -271,6 +274,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "bgc_annotation",
         "npclassifier",
         "classyfire",
+        "chamois",
         "admet_ai",
         "deeppk",
     }
@@ -286,6 +290,7 @@ def required_tools_for_step(
     skip_bgc_mac: bool = False,
     skip_npclassifier: bool = False,
     skip_classyfire: bool = False,
+    skip_chamois: bool = False,
     skip_admet_ai: bool = False,
     skip_deeppk: bool = False,
 ) -> list[str]:
@@ -314,6 +319,8 @@ def required_tools_for_step(
             tools.append("npclassifier")
         if not skip_classyfire:
             tools.append("classyfire")
+        if not skip_chamois:
+            tools.append("chamois")
         return tools
     if step == 4:
         # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai; the Deep-PK
@@ -806,7 +813,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
         # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), plus the NPClassifier and ClassyFire REST
         # adapters (endpoint URLs, cache directories and, for ClassyFire, the rdkit package of
-        # the running environment; no local assets).
+        # the running environment; no local assets), plus CHAMOIS through FUNSUITE_CHAMOIS_ENV.
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
@@ -891,6 +898,16 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
         from .deeppk import check_deeppk_health
 
         return check_deeppk_health()
+
+    elif name == "chamois":
+        # CHAMOIS (T51): the upstream `chamois` command, the packages it and the AnnData export
+        # import, and the model and Pfam HMMs bundled in the package (nothing is downloaded).
+        # All of it lives in workflow/envs/chamois.yaml, reached through FUNSUITE_CHAMOIS_ENV:
+        # the binary is looked up in its bin/ and the packages are probed in its interpreter;
+        # unset, in the running environment.
+        from .chamois import check_chamois_health
+
+        return check_chamois_health()
 
     else:
         status["ready"] = False
@@ -1069,6 +1086,11 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
     elif name == "admet_ai":
         # ADMET-AI (T40): nothing to download, the Chemprop ensembles and the DrugBank reference
         # set ship inside the admet-ai wheel that workflow/envs/admet_ai.yaml installs.
+        _report_no_assets(name, reporter=reporter)
+        return True
+    elif name == "chamois":
+        # CHAMOIS (T51): nothing to download, the trained model and the Pfam 38.0 HMMs of its
+        # features ship inside the bioconda package that workflow/envs/chamois.yaml installs.
         _report_no_assets(name, reporter=reporter)
         return True
     elif name == "classyfire":
@@ -1583,8 +1605,8 @@ def setup_all_tools(
        ``FUNSUITE_FBGM_ENV``, ``FUNSUITE_CASSIS_ENV``, ``FUNSUITE_SMIPS_ENV``,
        ``FUNSUITE_FUNBGCEX_ENV``, ``FUNSUITE_COREFINDER_ENV``, ``FUNSUITE_ADMET_AI_ENV``,
        ``FUNSUITE_BGC_MAC_MAP_ENV``, ``FUNSUITE_RAICHU_ENV``, ``FUNSUITE_MEME_DIR``,
-       ``FUNSUITE_MASPR_ENV``,
-       ``FUNSUITE_STARFISH_ENV``) are stored in the environments so every activation sets them;
+       ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``,
+       ``FUNSUITE_CHAMOIS_ENV``) are stored in the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
        (:func:`setup_plan`);
     3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing

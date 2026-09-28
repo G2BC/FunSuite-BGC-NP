@@ -194,6 +194,7 @@ TIMEOUT_CONFIG_KEYS = (
     "step4",
     "bgc_mac_map",
     "admet_ai",
+    "chamois",
 )
 
 

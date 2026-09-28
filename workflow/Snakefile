@@ -173,11 +173,27 @@ onstart:
             for t in required_tools_for_step(2, engine=step2_engine)
             if t not in step2_gate
         )
+    # CHAMOIS (T51) is part of Step 3's composite "classify" gate unless step3.chamois.enabled
+    # is false, which makes the rule pass --skip-chamois: the gate then verifies the other Step 3
+    # tools only, exactly as `funsuite classify --skip-chamois` does.
+    step3_gate = list(STEP3_TOOLS)
+    if (
+        "classify" in step3_gate
+        and config.get("step3", {}).get("chamois", {}).get("enabled", True) is False
+    ):
+        from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+        step3_gate.remove("classify")
+        step3_gate.extend(
+            t
+            for t in required_tools_for_step(3, skip_chamois=True)
+            if t not in step3_gate
+        )
     preflight_check_tools(
         tools={
             "step1": step1_gate,
             "step2": step2_gate,
-            "step3": STEP3_TOOLS,
+            "step3": step3_gate,
             "step4": STEP4_TOOLS,
         },
         auto_download=False,
