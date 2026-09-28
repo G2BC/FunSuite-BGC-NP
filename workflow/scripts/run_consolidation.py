@@ -13,6 +13,12 @@ The rule's ``threads`` become the cores of the BiG-SCAPE run and the DIAMOND thr
 MIBiG search made inside consolidation (``funsuite consolidate --cpus``); CoreFinder has no
 CPU-count option. ``timeouts.consolidation`` bounds every external program the consolidation
 runs (``funsuite consolidate --timeout-min``, T88).
+
+The KnownClusterBlast database of that search is the rule's ``mibig_db_dir`` param
+(``mibig_blast.database_dir``, ``--mibig-dir``), passed explicitly rather than only through the
+``FUNSUITE_MIBIG_DIR`` the onstart block exports (T98). Consolidation writes its MIBiG summary
+under ``consolidated/``; it only reads ``results/<sample>/mibig_blast/``, the ``mibig_blast``
+rule's output, and reuses that summary when it records the same search.
 """
 
 import argparse
@@ -41,14 +47,17 @@ def run_consolidation_job(
     bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
+    mibig_db_dir: Path | None = None,
     threads: int = 4,
     timeout_min: float = TOOL_TIMEOUTS_MIN["consolidation"],
 ) -> Path:
     """Execute the FunSuite consensus consolidation and return the output JSON path.
 
-    ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue``
-    the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and `mibig_blast:`
-    config values, as for the `bigscape_clustering` and `mibig_blast` rules.
+    ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue`` /
+    ``mibig_db_dir`` the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and
+    `mibig_blast:` config values, as for the `bigscape_clustering` and `mibig_blast` rules.
+    ``mibig_db_dir`` ``None`` keeps the database lookup of ``funsuite mibig-blast``
+    (``FUNSUITE_MIBIG_DIR``, else the antiSMASH databases ``funsuite setup`` downloaded).
 
     ``threads`` is the BiG-SCAPE cores and DIAMOND threads; ``timeout_min`` bounds every
     external program the consolidation runs.
@@ -73,6 +82,7 @@ def run_consolidation_job(
         bigscape_cutoff=bigscape_cutoff,
         bigscape_classify=bigscape_classify,
         mibig_evalue=mibig_evalue,
+        mibig_db_dir=mibig_db_dir,
         mibig_threads=threads,
         bigscape_cores=threads,
         timeout_min=timeout_min,
@@ -112,6 +122,8 @@ def main_snakemake(smk: object) -> None:
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
     sample_metadata = dict(_get_param("sample_metadata", None) or {})
+    # `mibig_blast.database_dir`; empty keeps the setup default, as for the mibig_blast rule (T98).
+    mibig_db_dir = _get_param("mibig_db_dir", None)
     # `timeouts.consolidation` when the config sets it, else the table default (T88); read from
     # the config, not a param, so a new limit never reruns a finished job.
     configured = ((getattr(smk, "config", None) or {}).get("timeouts") or {}).get("consolidation")
@@ -124,6 +136,7 @@ def main_snakemake(smk: object) -> None:
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata,
+        mibig_db_dir=Path(str(mibig_db_dir)).expanduser().resolve() if mibig_db_dir else None,
         threads=int(getattr(smk, "threads", 1) or 1),
         **limit,
         **thresholds,
@@ -163,6 +176,12 @@ def main_cli() -> int:
         "--mibig-evalue", type=float, default=mibig["evalue"], help="MIBiG DIAMOND E-value"
     )
     parser.add_argument(
+        "--mibig-dir",
+        type=Path,
+        default=None,
+        help="KnownClusterBlast database of the MIBiG search (funsuite consolidate --mibig-dir)",
+    )
+    parser.add_argument(
         "--threads", type=int, default=4, help="BiG-SCAPE cores and DIAMOND threads (default: 4)"
     )
     parser.add_argument(
@@ -197,6 +216,7 @@ def main_cli() -> int:
         bigscape_cutoff=args.bigscape_cutoff,
         bigscape_classify=args.bigscape_classify,
         mibig_evalue=args.mibig_evalue,
+        mibig_db_dir=args.mibig_dir.expanduser().resolve() if args.mibig_dir else None,
         threads=args.threads,
         timeout_min=args.timeout_min,
         sample_metadata={

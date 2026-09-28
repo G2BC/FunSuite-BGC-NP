@@ -10,6 +10,7 @@ installed in the root environment; ``FUNSUITE_ANTISMASH_ENV`` names it).
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -522,6 +523,7 @@ class TestAnnotation:
     def test_annotate_raw_bgcs_with_mibig(
         self, mock_search, mock_find_db, tmp_path: Path, sample_clusters_txt: Path
     ):
+        (tmp_path / "proteins.dmnd").write_text("placeholder")  # hashed into the summary's search record
         mock_find_db.return_value = (
             tmp_path / "proteins.dmnd",
             tmp_path / "proteins.fasta",
@@ -573,6 +575,12 @@ class TestAnnotation:
         summary = json.loads((out_dir / "sample_test_mibig_blast.json").read_text(encoding="utf-8"))
         assert summary["method"] == KCB_METHOD
         assert summary["bgcs"][key][0]["accession"] == "BGC0000001.5"
+        # T98: the summary records what the rankings were made from, and that they were searched.
+        search = summary["search"]
+        assert (search["method"], search["evalue"], search["query_proteins"]) == (KCB_METHOD, 1e-5, 2)
+        assert search["proteins_dmnd_sha256"] == hashlib.sha256(b"placeholder").hexdigest()
+        assert search["clusters_txt_sha256"] == hashlib.sha256(sample_clusters_txt.read_bytes()).hexdigest()
+        assert summary["reused_from"] is None
 
     @patch("funsuite_bgc_np.mibig_blast.find_mibig_database")
     @patch("funsuite_bgc_np.mibig_blast.run_diamond_search")
@@ -580,6 +588,7 @@ class TestAnnotation:
         self, mock_search, mock_find_db, tmp_path: Path, sample_clusters_txt: Path
     ):
         """``--evalue`` / ``--cpus`` must reach DIAMOND, not be silently dropped."""
+        (tmp_path / "proteins.dmnd").write_text("placeholder")  # hashed into the summary's search record
         mock_find_db.return_value = (
             tmp_path / "proteins.dmnd",
             tmp_path / "proteins.fasta",
@@ -784,3 +793,215 @@ class TestConsolidationPropagatesMibigErrors:
         with pytest.raises(RuntimeError, match="DIAMOND exited 1"):
             consolidate_sample(sample_dir=sample_dir, run_bigscape=False)
         assert not (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").exists()
+
+
+def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
+    """Every file under ``root`` with its bytes and mtime: proves a directory was left alone."""
+    return {
+        str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mtime_ns)
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+class TestSearchRecord:
+    """T98: a summary records what its rankings were made from, and only an equal search reuses it."""
+
+    QUERIES = [("k1___G1", "MAAAK"), ("k1___G2", "MCCCK")]
+
+    def _record(self, db_dir: Path, **changes) -> dict:
+        from funsuite_bgc_np.mibig_blast import mibig_search_record
+
+        args = {"evalue": 1e-5, "queries": list(self.QUERIES), "core_genes": {"k1": {"G1"}}, **changes}
+        return mibig_search_record(db_dir / "proteins.dmnd", db_dir / "clusters.txt", **args)
+
+    @pytest.fixture
+    def db_dir(self, tmp_path: Path) -> Path:
+        db = tmp_path / "knownclusterblast" / "4.0"
+        db.mkdir(parents=True)
+        (db / "proteins.dmnd").write_bytes(b"dmnd v1")
+        (db / "clusters.txt").write_bytes((MIBIG_FIXTURES / "clusters.txt").read_bytes())
+        return db
+
+    def test_every_input_of_the_ranking_changes_the_record(self, db_dir: Path):
+        from funsuite_bgc_np.mibig_blast import MIBIG_REUSE_FIELDS
+
+        base = self._record(db_dir)
+        assert base == self._record(db_dir)  # deterministic
+        assert (base["data_version"], base["query_proteins"], base["database_dir"]) == ("4.0", 2, str(db_dir))
+        assert set(MIBIG_REUSE_FIELDS) <= set(base)
+        changed = {
+            "evalue": self._record(db_dir, evalue=1e-10),
+            "queries_sha256 (translation)": self._record(db_dir, queries=[self.QUERIES[0], ("k1___G2", "MCCCW")]),
+            "queries_sha256 (query id)": self._record(db_dir, queries=[self.QUERIES[0], ("k2___G2", "MCCCK")]),
+            "queries_sha256 (core genes)": self._record(db_dir, core_genes={"k1": {"G2"}}),
+        }
+        for what, record in changed.items():
+            field = what.split(" ")[0]
+            assert record[field] != base[field], what
+            assert [k for k in MIBIG_REUSE_FIELDS if record[k] != base[k]] == [field], what
+        (db_dir / "proteins.dmnd").write_bytes(b"dmnd v2")
+        assert [k for k in MIBIG_REUSE_FIELDS if self._record(db_dir)[k] != base[k]] == ["proteins_dmnd_sha256"]
+        # The database directory and the thread count are not compared: only the content is.
+        assert "database_dir" not in MIBIG_REUSE_FIELDS and "threads" not in base
+
+    def test_only_a_summary_of_the_same_search_is_reusable(self, db_dir: Path, tmp_path: Path):
+        from funsuite_bgc_np.mibig_blast import reusable_mibig_rankings
+
+        search = self._record(db_dir)
+        rankings = {"k1": [{"accession": "BGC0000001.5"}]}
+        summary = tmp_path / "s_mibig_blast.json"
+
+        summary.write_text(json.dumps({"search": search, "bgcs": rankings}))
+        assert reusable_mibig_rankings(summary, search) == (rankings, "")
+
+        summary.write_text(json.dumps({"search": {**search, "evalue": 1e-10}, "bgcs": rankings}))
+        assert reusable_mibig_rankings(summary, search) == (None, "its search differs in evalue")
+
+        summary.write_text(json.dumps({"method": KCB_METHOD, "data_version": "4.0", "bgcs": rankings}))
+        assert reusable_mibig_rankings(summary, search) == (None, "it records no search (written before T98)")
+
+        summary.write_text("{not json")
+        reused, why = reusable_mibig_rankings(summary, search)
+        assert reused is None and why.startswith("it cannot be read")
+
+
+class TestConsolidationKeepsOutOfTheMibigBlastOutput:
+    """T98: consolidation writes its MIBiG summary under consolidated/ and never into
+    <sample>/mibig_blast/, the output of `funsuite mibig-blast` and the `mibig_blast` rule; it
+    reuses that summary only when it records the same search."""
+
+    SAMPLE = "NC_007199.1"
+
+    @pytest.fixture
+    def sample(self, tmp_path: Path, monkeypatch) -> Path:
+        """A sample holding a real antiSMASH region (GenBank only: no KnownClusterBlast of its own)."""
+        monkeypatch.delenv("FUNSUITE_MIBIG_DIR", raising=False)
+        monkeypatch.delenv("MIBIG_DB_DIR", raising=False)
+        sample_dir = tmp_path / "results" / self.SAMPLE
+        (sample_dir / "antismash").mkdir(parents=True)
+        region = FIXTURES / "antismash" / "NC_007199.1.region001.gbk"
+        (sample_dir / "antismash" / region.name).write_bytes(region.read_bytes())
+        return sample_dir
+
+    @pytest.fixture
+    def db(self, tmp_path: Path) -> Path:
+        return _kcb_database(tmp_path / "databases")
+
+    def _consolidate(self, sample: Path, db: Path, **kwargs):
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        return consolidate_sample(sample_dir=sample, run_bigscape=False, mibig_db_dir=db, **kwargs)
+
+    def _search_with_mibig_blast(self, sample: Path, db: Path, evalue: float = 1e-5) -> Path:
+        """`funsuite mibig-blast` into the sample's mibig_blast/ (what the mibig_blast rule does)."""
+        from funsuite_bgc_np.consolidation import ConsolidationEngine
+
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            return ConsolidationEngine().mibig_blast_sample(
+                sample, sample / "mibig_blast", mibig_db_dir=db, mibig_evalue=evalue
+            )
+
+    def _summary(self, sample: Path) -> dict:
+        path = sample / "consolidated" / f"{self.SAMPLE}_mibig_blast.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_without_the_rule_output_it_searches_and_writes_under_consolidated(self, sample: Path, db: Path):
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond) as search:
+            report = self._consolidate(sample, db)
+        search.assert_called_once()
+        assert not (sample / "mibig_blast").exists()  # consolidation creates no mibig_blast/ (T62's finding)
+        assert sorted(p.name for p in (sample / "consolidated").glob("*_mibig_blast.*")) == [
+            f"{self.SAMPLE}_mibig_blast.json",
+            f"{self.SAMPLE}_mibig_blast.tsv",
+        ]
+        summary = self._summary(sample)
+        assert summary["reused_from"] is None
+        assert summary["search"]["evalue"] == 1e-5
+        assert summary["search"]["database_dir"] == str(db / "knownclusterblast" / "4.0")
+        expected = json.loads((MIBIG_FIXTURES / "gliotoxin_region_antismash_kcb.json").read_text(encoding="utf-8"))
+        (bgc,) = report.bgcs
+        assert bgc.mibig_top_hit["accession"] == expected["ranking"][0]["accession"]
+
+    def test_the_rule_summary_of_the_same_search_is_reused_and_left_untouched(self, sample: Path, db: Path, tmp_path: Path):
+        rule_summary = self._search_with_mibig_blast(sample, db)
+        before = _snapshot(sample / "mibig_blast")
+
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=AssertionError("searched again")):
+            report = self._consolidate(sample, db)
+
+        assert _snapshot(sample / "mibig_blast") == before  # same files, bytes and mtimes
+        summary = self._summary(sample)
+        assert summary["reused_from"] == str(rule_summary)
+        rule = json.loads(rule_summary.read_text(encoding="utf-8"))
+        assert (summary["search"], summary["bgcs"]) == (rule["search"], rule["bgcs"])
+
+        # The reused rankings are those a fresh search inside consolidation gives.
+        fresh = tmp_path / "fresh" / self.SAMPLE
+        (fresh / "antismash").mkdir(parents=True)
+        for gbk in (sample / "antismash").iterdir():
+            (fresh / "antismash" / gbk.name).write_bytes(gbk.read_bytes())
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            fresh_report = self._consolidate(fresh, db)
+        assert [b.mibig_top_hit for b in report.bgcs] == [b.mibig_top_hit for b in fresh_report.bgcs]
+        assert report.bgcs[0].mibig_top_hit
+        assert self._summary(fresh)["bgcs"] == summary["bgcs"]
+
+    def test_a_summary_of_another_search_is_reported_and_searched_again(self, sample: Path, db: Path, caplog):
+        self._search_with_mibig_blast(sample, db, evalue=1e-5)
+        before = _snapshot(sample / "mibig_blast")
+
+        with (
+            caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"),
+            patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond) as search,
+        ):
+            self._consolidate(sample, db, mibig_evalue=1e-10)
+
+        assert search.call_args.kwargs["evalue"] == 1e-10
+        assert "its search differs in evalue" in caplog.text
+        assert _snapshot(sample / "mibig_blast") == before
+        summary = self._summary(sample)
+        assert (summary["reused_from"], summary["search"]["evalue"]) == (None, 1e-10)
+
+    def test_a_summary_written_before_t98_is_not_reused(self, sample: Path, db: Path, caplog):
+        rule_summary = self._search_with_mibig_blast(sample, db)
+        legacy = json.loads(rule_summary.read_text(encoding="utf-8"))
+        del legacy["search"], legacy["reused_from"]
+        rule_summary.write_text(json.dumps(legacy), encoding="utf-8")
+
+        with (
+            caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"),
+            patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond) as search,
+        ):
+            self._consolidate(sample, db)
+        search.assert_called_once()
+        assert "it records no search (written before T98)" in caplog.text
+        assert self._summary(sample)["reused_from"] is None
+
+    def test_cli_mibig_dir_reaches_the_search_inside_consolidation(self, sample: Path, db: Path, tmp_path: Path, monkeypatch):
+        """`funsuite consolidate --mibig-dir` names the database, ahead of FUNSUITE_MIBIG_DIR."""
+        from funsuite_bgc_np.cli import main
+
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        monkeypatch.setenv("FUNSUITE_MIBIG_DIR", str(empty))  # would fail: the flag must win
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            argv = ["consolidate", str(sample), "--skip-bigscape", "--log-dir", str(tmp_path / "logs")]
+            assert main([*argv, "--mibig-dir", str(db)]) == 0
+        assert self._summary(sample)["search"]["database_dir"] == str(db.resolve() / "knownclusterblast" / "4.0")
+        assert not (sample / "mibig_blast").exists()
+
+    def test_cli_mine_forwards_mibig_dir_to_the_consolidation(self, tmp_path: Path, monkeypatch, db: Path):
+        from funsuite_bgc_np import cli
+
+        captured: dict = {}
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+        monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+        monkeypatch.setattr(cli, "discover_bgcs", lambda *a, **k: captured.update(k))
+        genome = tmp_path / "genome"
+        genome.mkdir()
+        argv = ["mine", str(genome), "--tools", "antismash"]
+        assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1"), "--mibig-dir", str(db)]) == 0
+        assert captured["mibig_db_dir"] == db.resolve()
+        assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0
+        assert captured["mibig_db_dir"] is None

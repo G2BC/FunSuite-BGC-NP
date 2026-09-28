@@ -197,6 +197,15 @@ def _add_consolidation_search_args(parser: argparse.ArgumentParser) -> None:
             "(default: %(default)s, antiSMASH's fixed value)."
         ),
     )
+    group.add_argument(
+        "--mibig-dir",
+        default=None,
+        help=(
+            "KnownClusterBlast database of that MIBiG search, as `funsuite mibig-blast "
+            "--mibig-dir` (mibig_blast.database_dir): used alone, never replaced by a default. "
+            "Default: FUNSUITE_MIBIG_DIR, else the antiSMASH database root 'funsuite setup' filled."
+        ),
+    )
 
 
 def _add_npclassifier_options(parser: argparse.ArgumentParser, prefix: str) -> None:
@@ -2080,6 +2089,11 @@ def _apply_mibig_dir(value: str | None) -> None:
         os.environ["FUNSUITE_MIBIG_DIR"] = str(Path(value).expanduser().resolve())
 
 
+def _mibig_dir_arg(value: str | None) -> Path | None:
+    """``--mibig-dir`` as the absolute directory the MIBiG search uses alone, or ``None``."""
+    return Path(value).expanduser().resolve() if value else None
+
+
 def _resolve_consolidated_input(
     parser: argparse.ArgumentParser, raw_input: str
 ) -> tuple[Path, Path]:
@@ -2227,6 +2241,7 @@ def main(argv: list[str] | None = None) -> int:
             bigscape_cutoff=args.bigscape_cutoff,
             bigscape_classify=args.bigscape_classify,
             mibig_evalue=args.mibig_evalue,
+            mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             sample_metadata=_sample_metadata_from_args(args),
         )
         reporter.complete_step(1)
@@ -2517,6 +2532,7 @@ def main(argv: list[str] | None = None) -> int:
             bigscape_cutoff=args.bigscape_cutoff,
             bigscape_classify=args.bigscape_classify,
             mibig_evalue=args.mibig_evalue,
+            mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             mibig_threads=args.cpus,
             bigscape_cores=args.cpus,
             timeout_min=args.timeout_min,
@@ -2587,7 +2603,7 @@ def main(argv: list[str] | None = None) -> int:
             output_dir=out_dir,
             reporter=reporter,
             log_file=log,
-            mibig_db_dir=Path(args.mibig_dir).expanduser().resolve() if args.mibig_dir else None,
+            mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             mibig_evalue=args.evalue,
             mibig_threads=args.cpus,
             timeout_min=args.timeout_min,

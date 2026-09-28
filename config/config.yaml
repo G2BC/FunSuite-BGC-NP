@@ -275,8 +275,11 @@ corefinder:
 # `--mibig-dir`: a knownclusterblast/<version> directory or an antiSMASH database root; empty
 # keeps the antiSMASH databases `funsuite setup` downloaded (third_party/antismash/databases or
 # FUNSUITE_ANTISMASH_DIR). When set it is exported as FUNSUITE_MIBIG_DIR for the onstart gate,
-# used alone (never replaced by the default) and never downloaded into. `evalue` is also the
-# E-value of the MIBiG search that `bgc_consolidation` makes itself (`--mibig-evalue`).
+# used alone (never replaced by the default) and never downloaded into. `evalue` and
+# `database_dir` also set the MIBiG search that `bgc_consolidation` makes itself
+# (`--mibig-evalue`, `--mibig-dir`); that search writes its summary under
+# results/<sample>/consolidated and reuses this rule's summary when it records the same search
+# (T98).
 mibig_blast:
   evalue: 1.0e-5
   database_dir: ""

@@ -24,10 +24,12 @@ FunSuite-BGC-NP/
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
 │       ├── smips/            # Raw SMIPS anchor predictions
+│       ├── mibig_blast/      # funsuite mibig-blast / the mibig_blast rule: <sample_id>_mibig_blast.tsv/.json only
 │       ├── consolidated/     # Step 1 Final consolidated consensus outputs
 │       │   ├── fungi_bgc_consolidated.json  # Primary database schema for FungiBGC-View (enriched with Steps 2–4)
 │       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with consensus annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
+│       │   ├── <sample_id>_mibig_blast.tsv/.json  # The MIBiG search behind the consolidated hits (searched here, or reused from mibig_blast/)
 │       │   └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
 │       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)
 │       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)

@@ -1131,6 +1131,45 @@ class TestMibigBlastWiring(unittest.TestCase):
             onstart.index('os.environ["FUNSUITE_MIBIG_DIR"]'), onstart.index("preflight_check_tools(")
         )
 
+    def test_consolidation_rule_passes_the_database_dir_explicitly(self):
+        """T98: bgc_consolidation receives mibig_blast.database_dir as a param, not only through
+        the FUNSUITE_MIBIG_DIR that onstart exports (a cluster executor may not pass it on)."""
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        self.assertIn('mibig_db_dir=config.get("mibig_blast", {}).get("database_dir", ""),', block)
+
+    def test_consolidation_rule_script_forwards_the_database_dir(self):
+        import run_consolidation
+        from funsuite_bgc_np.consolidation import consolidate_sample as real_consolidate_sample
+
+        try:
+            from snakemake.iocontainers import Params
+        except ImportError:  # Snakemake 8
+            from snakemake.io import Params
+
+        def run(database_dir):
+            smk = types.SimpleNamespace(
+                wildcards=types.SimpleNamespace(sample="s1"),
+                input=["results/s1/antismash", "results/s1/mibig_blast"],
+                output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
+                params=Params(fromdict={"mibig_db_dir": database_dir, "sample_metadata": {}}),
+            )
+            report = types.SimpleNamespace(total_consolidated_bgcs=0)
+            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+                run_consolidation.main_snakemake(smk)
+            return fake.call_args.kwargs
+
+        kwargs = run("/db/antismash")
+        self.assertEqual(kwargs["mibig_db_dir"], Path("/db/antismash").resolve())
+        inspect.signature(real_consolidate_sample).bind(**kwargs)
+        self.assertIsNone(run("")["mibig_db_dir"])  # empty keeps the setup default, as the mibig_blast rule
+
+        report = types.SimpleNamespace(total_consolidated_bgcs=0)
+        argv = ["run_consolidation.py", "results/s1", "--mibig-dir", "/db/antismash"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "argv", [*argv[:1], tmp, *argv[2:]]), \
+                mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+            self.assertEqual(run_consolidation.main_cli(), 0)
+        self.assertEqual(fake.call_args.kwargs["mibig_db_dir"], Path("/db/antismash").resolve())
+
     @unittest.skipIf(yaml is None, "PyYAML not installed")
     def test_configs_declare_an_empty_database_dir(self):
         for path in (REPO_ROOT / "config" / "config.yaml", REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml"):
