@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
+from .defaults import TOOL_DEFAULTS
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
@@ -312,7 +313,7 @@ def run_antismash(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
-    annotation_profile: str = "comprehensive",
+    annotation_profile: str = TOOL_DEFAULTS["antismash"]["annotation_profile"],
     fullhmmer: bool = False,
     clusterblast: bool = True,
     subclusters: bool = True,
@@ -399,7 +400,7 @@ def run_antismash(
     ]
 
     # Automated annotation flags based on profile
-    profile = (annotation_profile or "comprehensive").lower().strip()
+    profile = (annotation_profile or TOOL_DEFAULTS["antismash"]["annotation_profile"]).lower().strip()
     if profile in ("comprehensive", "standard"):
         if fullhmmer:
             command.append("--fullhmmer")
@@ -679,6 +680,7 @@ def discover_bgcs(
     # Automatic Step 1 Consensus Merging (Consolidate Stage)
     if consolidate:
         from .consolidation import consolidate_sample
+        from .consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
 
         # A failed consolidation fails the run: every genome is still attempted, then all
         # failures are raised together, so no caller can carry on with a stale dataset.
@@ -716,6 +718,14 @@ def discover_bgcs(
                     cons_kwargs.pop("sample_dir", None)
                     cons_kwargs.pop("assembly_path", None)
                     cons_kwargs.pop("reporter", None)
+                    # `kwargs` holds every Step 1 tool's options at once; consolidate_sample
+                    # takes only its own named ones (no **kwargs since T97), so the others
+                    # (f-BGM, FunBGCeX, CASSIS, ... options) stay with the tools.
+                    cons_kwargs = {
+                        key: value
+                        for key, value in cons_kwargs.items()
+                        if key in CONSOLIDATE_SAMPLE_OPTIONS
+                    }
                     # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the
                     # DIAMOND and BiG-SCAPE runs made inside consolidation (T88).
                     cons_kwargs.setdefault("mibig_threads", cpus)

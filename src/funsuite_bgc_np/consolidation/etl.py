@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import inspect
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from ..bigscape import (
     stage_predicted_bgcs,
     staged_record_stem,
 )
+from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
@@ -69,8 +71,8 @@ class ConsolidationEngine:
 
     def __init__(
         self,
-        min_overlap_bp: int = 1,
-        min_overlap_fraction: float = 0.0,
+        min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+        min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
     ) -> None:
         self.merger = ConsensusMerger(
             min_overlap_bp=min_overlap_bp,
@@ -99,23 +101,33 @@ class ConsolidationEngine:
         run_mibig_blast: bool = True,
         skip_mibig_blast: bool = False,
         mibig_db_dir: str | Path | None = None,
-        mibig_evalue: float = 1e-5,
+        mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
         mibig_threads: int = 4,
         run_bigscape: bool = True,
         skip_bigscape: bool = False,
+        bigscape_cores: int = 4,
+        bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
+        bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         run_corefinder: bool = False,
         skip_corefinder: bool = False,
+        corefinder_script: str | Path | None = None,
+        model_dir: str | Path | None = None,
         sample_metadata: Mapping[str, Any] | None = None,
         timeout_min: float | None = None,
-        **kwargs: Any,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
         ``timeout_min`` (``funsuite consolidate --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["consolidation"]``) is one budget for the DIAMOND, BiG-SCAPE and
         CoreFinder runs made here; past it the running program's process group is killed and
-        the consolidation fails (T88). ``bigscape_cores`` (in ``kwargs``) and ``mibig_threads``
-        are the CPU counts of BiG-SCAPE and DIAMOND.
+        the consolidation fails (T88). ``bigscape_cores`` and ``mibig_threads`` are the CPU
+        counts of BiG-SCAPE and DIAMOND.
+
+        ``bigscape_cutoff`` / ``bigscape_classify`` (``funsuite consolidate --bigscape-cutoff /
+        --bigscape-classify``) set the BiG-SCAPE run and default to ``TOOL_DEFAULTS["bigscape"]``;
+        ``corefinder_script`` / ``model_dir`` locate CoreFinder when ``run_corefinder`` is set.
+        Every option is a named parameter (T97): a misspelt keyword is a ``TypeError``, never
+        silently ignored.
 
         ``sample_metadata`` carries the explicit ``organism`` / ``strain`` / ``taxonomy`` /
         ``tax_id`` values from the sample sheet or CLI flags; they take precedence over the
@@ -215,8 +227,10 @@ class ConsolidationEngine:
                     sample_name=sample_name,
                     reporter=reporter,
                     log_file=log_file,
+                    bigscape_cores=bigscape_cores,
+                    bigscape_cutoff=bigscape_cutoff,
+                    bigscape_classify=bigscape_classify,
                     time_limit=limit,
-                    **kwargs,
                 )
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
@@ -279,8 +293,9 @@ class ConsolidationEngine:
                 sample_name=sample_name,
                 reporter=reporter,
                 log_file=log_file,
+                corefinder_script=corefinder_script,
+                model_dir=model_dir,
                 time_limit=limit,
-                **kwargs,
             )
             tier_counts = {"High": 0, "Medium": 0, "Low": 0}
             class_counts = {}
@@ -400,7 +415,7 @@ class ConsolidationEngine:
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         mibig_db_dir: str | Path | None = None,
-        mibig_evalue: float = 1e-5,
+        mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
         mibig_threads: int = 4,
         timeout_min: float | None = None,
     ) -> Path:
@@ -578,10 +593,9 @@ class ConsolidationEngine:
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
         bigscape_cores: int = 4,
-        bigscape_cutoff: float = 0.30,
-        bigscape_classify: str = "category",
+        bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
+        bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         time_limit: TimeLimit | None = None,
-        **kwargs: Any,
     ) -> dict[str, Any]:
         """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
 
@@ -656,7 +670,9 @@ class ConsolidationEngine:
         sample_name: str,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
-        **kwargs: Any,
+        corefinder_script: str | Path | None = None,
+        model_dir: str | Path | None = None,
+        time_limit: TimeLimit | None = None,
     ) -> None:
         """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs.
 
@@ -728,7 +744,7 @@ class ConsolidationEngine:
 
         # 3. Pre-flight: packages and assets must be present (verification only, no downloads)
         verify_corefinder_dependencies()
-        locate_corefinder_assets(kwargs.get("corefinder_script"), kwargs.get("model_dir"))
+        locate_corefinder_assets(corefinder_script, model_dir)
 
         if reporter and log_file:
             reporter.progress(
@@ -737,14 +753,16 @@ class ConsolidationEngine:
             )
 
         # 4. Run the upstream tool; its own failures are recorded, not hidden
-        kwargs.setdefault("sample_name", sample_name)
         try:
             annotate_with_corefinder(
                 clusters_dir,
                 output_dir=cf_dir,
+                corefinder_script=corefinder_script,
+                model_dir=model_dir,
                 reporter=reporter,
                 log_file=log_file,
-                **kwargs,
+                time_limit=time_limit,
+                sample_name=sample_name,
             )
         except (RuntimeError, subprocess.CalledProcessError, FileNotFoundError) as exc:
             report.metadata["corefinder"] = {
@@ -1051,26 +1069,31 @@ def consolidate_sample(
     gff_path: str | Path | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
-    min_overlap_bp: int = 1,
-    min_overlap_fraction: float = 0.0,
+    min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+    min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
     run_mibig_blast: bool = True,
     skip_mibig_blast: bool = False,
     mibig_db_dir: str | Path | None = None,
-    mibig_evalue: float = 1e-5,
+    mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
     mibig_threads: int = 4,
     run_bigscape: bool = True,
     skip_bigscape: bool = False,
+    bigscape_cores: int = 4,
+    bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
+    bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     run_corefinder: bool = False,
     skip_corefinder: bool = False,
+    corefinder_script: str | Path | None = None,
+    model_dir: str | Path | None = None,
     sample_metadata: Mapping[str, Any] | None = None,
     timeout_min: float | None = None,
-    **kwargs: Any,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
     The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``) configure the
-    :class:`ConsolidationEngine`; they are forwarded explicitly because the engine's
-    ``consolidate_sample`` method would otherwise swallow them silently through ``**kwargs``.
+    :class:`ConsolidationEngine`; every other option is forwarded to its
+    ``consolidate_sample`` method by name. Every default reads ``TOOL_DEFAULTS`` and there is
+    no ``**kwargs``: a misspelt keyword is a ``TypeError`` (T97).
     """
     engine = ConsolidationEngine(
         min_overlap_bp=min_overlap_bp,
@@ -1091,9 +1114,18 @@ def consolidate_sample(
         mibig_threads=mibig_threads,
         run_bigscape=run_bigscape,
         skip_bigscape=skip_bigscape,
+        bigscape_cores=bigscape_cores,
+        bigscape_cutoff=bigscape_cutoff,
+        bigscape_classify=bigscape_classify,
         run_corefinder=run_corefinder,
         skip_corefinder=skip_corefinder,
+        corefinder_script=corefinder_script,
+        model_dir=model_dir,
         sample_metadata=sample_metadata,
         timeout_min=timeout_min,
-        **kwargs,
     )
+
+
+#: The keyword names :func:`consolidate_sample` accepts. ``mining.discover_bgcs`` receives every
+#: Step 1 tool's options in one ``**kwargs`` and forwards only these to the consolidation.
+CONSOLIDATE_SAMPLE_OPTIONS: frozenset[str] = frozenset(inspect.signature(consolidate_sample).parameters)

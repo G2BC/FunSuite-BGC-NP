@@ -30,6 +30,7 @@ from typing import Any
 
 from .base import BaseTool, registry, resolve_tool_output_dir
 from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOOL
+from .defaults import TOOL_DEFAULTS
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import (
@@ -352,15 +353,15 @@ def run_funbgcex(
     genome_folder: str | Path,
     output_dir: str | Path = "results",
     funbgcex_script: str | Path | None = None,
-    mode: str = "all",
+    mode: str = TOOL_DEFAULTS["funbgcex"]["mode"],
     fasta: str | Path | None = None,
     pfam: str | None = None,
-    gap: int = 2500,
-    bgc_gap: int = 15000,
-    min_length: int = 200,
-    num_checked: int = 20,
-    min_identity: int = 50,
-    additional_genes: int = 0,
+    gap: int = TOOL_DEFAULTS["funbgcex"]["gap"],
+    bgc_gap: int = TOOL_DEFAULTS["funbgcex"]["bgc_gap"],
+    min_length: int = TOOL_DEFAULTS["funbgcex"]["min_length"],
+    num_checked: int = TOOL_DEFAULTS["funbgcex"]["num_checked"],
+    min_identity: int = TOOL_DEFAULTS["funbgcex"]["min_identity"],
+    additional_genes: int = TOOL_DEFAULTS["funbgcex"]["additional_genes"],
     no_core: bool = False,
     no_usty: bool = False,
     no_kexb: bool = False,

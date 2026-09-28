@@ -96,13 +96,15 @@ from .consolidation.parsers.cassis import (
     read_cassis_annotation,
     read_cassis_predictions,
 )
+from .defaults import TOOL_DEFAULTS
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_installation
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
 
 # Standard constants
 PF05141_ACCESSION = "PF05141"
-DEFAULT_EVALUE_THRESHOLD = 1e-4
+#: PF05141 E-value cut-off of the anchor scan: ``TOOL_DEFAULTS["icsbgc"]["evalue"]`` (T97).
+DEFAULT_EVALUE_THRESHOLD = TOOL_DEFAULTS["icsbgc"]["evalue"]
 
 #: Boundary provenance of a locus that cassis.pl did not delimit (``boundary_note`` says why).
 BOUNDARY_NOT_COMPUTED = "not_computed"

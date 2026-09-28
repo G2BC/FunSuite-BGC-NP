@@ -6,7 +6,8 @@ the same values under the same section and key names (pinned by
 ``tests/test_workflow_patterns.py``), the ``funsuite`` flags take their defaults from here,
 and the Snakemake adapters and rules pass a flag only when its config key is set, so they
 keep no copy of their own. The web runner passes none of these values, so it runs with the
-package defaults, which equal this table (the same test pins the library signatures).
+package's own signature defaults, which read this table too (T97; the same test proves it by
+importing the package against a table of sentinels).
 
 This module imports nothing from the package, so any module can import it.
 """

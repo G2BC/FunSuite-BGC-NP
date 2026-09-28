@@ -35,6 +35,7 @@ from .consolidation.parsers.fbgm import (
     FBGM_TOOL,
     latest_fbgm_run_dir,
 )
+from .defaults import TOOL_DEFAULTS
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
@@ -625,9 +626,9 @@ def run_fbgm(
     input_path: str | Path,
     output_dir: str | Path = "results",
     fbgm_script: str | Path | None = None,
-    pred_score_top_ratio: float | None = 0.01,
-    pred_score_threshold: float | None = None,
-    n_submodel: int = 16,
+    pred_score_top_ratio: float | None = TOOL_DEFAULTS["fbgm"]["pred_score_top_ratio"],
+    pred_score_threshold: float | None = TOOL_DEFAULTS["fbgm"]["pred_score_threshold"],
+    n_submodel: int = TOOL_DEFAULTS["fbgm"]["n_submodel"],
     threads: int = 1,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
@@ -644,7 +645,7 @@ def run_fbgm(
         fbgm_script: Path to ``f-bgm.py`` (default: ``FBGM_SCRIPT``, then the managed clone).
         pred_score_top_ratio: ``--pred_score_top_ratio`` (used when no threshold is given).
         pred_score_threshold: ``--pred_score_threshold`` (takes precedence over the ratio).
-        n_submodel: ``--n_submodel`` (1-16, default 16).
+        n_submodel: ``--n_submodel`` (1-16).
         threads: CPUs for HMMER and AUGUSTUS (``--n_thread_hmmer`` / ``--n_thread_augustus``).
         reporter: Pipeline reporter instance.
         log_file: Dedicated tool log file.
@@ -850,11 +851,9 @@ class FBGMTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
+        # The f-BGM options a caller leaves out (the web runner passes none) take run_fbgm's
+        # own defaults, which read TOOL_DEFAULTS["fbgm"] (T97).
         fbgm_kwargs = dict(kwargs)
-        fbgm_script = fbgm_kwargs.pop("fbgm_script", None)
-        pred_score_top_ratio = fbgm_kwargs.pop("pred_score_top_ratio", 0.01)
-        pred_score_threshold = fbgm_kwargs.pop("pred_score_threshold", None)
-        n_submodel = fbgm_kwargs.pop("n_submodel", 16)
         threads = fbgm_kwargs.pop("cpus", 1)
         return run_fbgm(
             input_path,
@@ -863,10 +862,6 @@ class FBGMTool(BaseTool):
             log_file=log_file,
             tool_idx=tool_idx,
             total_tools=total_tools,
-            fbgm_script=fbgm_script,
-            pred_score_top_ratio=pred_score_top_ratio,
-            pred_score_threshold=pred_score_threshold,
-            n_submodel=n_submodel,
             threads=threads,
             **fbgm_kwargs,
         )
