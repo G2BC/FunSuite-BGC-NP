@@ -56,6 +56,19 @@ from .corefinder import (
     bootstrap_corefinder,
     prepare_corefinder,
 )
+from .deeppk import (
+    DEFAULT_ENDPOINT as DEEPPK_DEFAULT_ENDPOINT,
+)
+from .deeppk import (
+    PRED_TYPES as DEEPPK_PRED_TYPES,
+)
+from .deeppk import (
+    DeepPKClient,
+    DeepPKConfig,
+    DeepPKError,
+    check_deeppk_health,
+    run_deeppk,
+)
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -193,6 +206,90 @@ def _ensure_npclassifier_ready(config: NPClassifierConfig) -> None:
             f"Tool 'npclassifier' failed pre-flight verification:\n  - {errors_str}\n\n"
             "Fix the --npclassifier-* flags (or the npclassifier: section of config/config.yaml), "
             "or pass --skip-npclassifier to make no request."
+        )
+
+
+def _add_deeppk_options(parser: argparse.ArgumentParser, prefix: str) -> None:
+    """Deep-PK REST options of ``funsuite bioactivity`` (``--deeppk-*``) and ``funsuite deeppk`` (``--*``)."""
+    group = parser.add_argument_group(
+        "Deep-PK REST service (Myung et al. 2024; default: the University of Queensland server)"
+    )
+    group.add_argument(
+        f"{prefix}endpoint",
+        dest="deeppk_endpoint",
+        default=None,
+        help=f"Job submission/polling URL (default {DEEPPK_DEFAULT_ENDPOINT}).",
+    )
+    group.add_argument(
+        f"{prefix}pred-type",
+        dest="deeppk_pred_type",
+        default=None,
+        type=str.lower,
+        choices=DEEPPK_PRED_TYPES,
+        help="Deep-PK prediction mode (default admet: all 73 endpoints; sent in lower case, the only "
+        "spelling the service accepts).",
+    )
+    group.add_argument(
+        f"{prefix}timeout",
+        dest="deeppk_timeout",
+        type=float,
+        default=None,
+        help="Per-request timeout in seconds (default 60).",
+    )
+    group.add_argument(
+        f"{prefix}retries",
+        dest="deeppk_retries",
+        type=int,
+        default=None,
+        help="Attempts per HTTP request on a network error, 5xx or 429 (default 3).",
+    )
+    group.add_argument(
+        f"{prefix}poll-interval",
+        dest="deeppk_poll_interval",
+        type=float,
+        default=None,
+        help="Seconds between two polls of a job (default 30; a job took 1-2 minutes on 2026-09-28).",
+    )
+    group.add_argument(
+        f"{prefix}job-timeout",
+        dest="deeppk_job_timeout",
+        type=float,
+        default=None,
+        help="Deadline of one job, from submission to answer, in seconds (default 1800).",
+    )
+    group.add_argument(
+        f"{prefix}cache-dir",
+        dest="deeppk_cache_dir",
+        default=None,
+        help="On-disk cache of service answers (default ~/.funsuite/deeppk/cache): a molecule is "
+        "sent once across samples and runs.",
+    )
+
+
+def _deeppk_config_from_args(args: argparse.Namespace) -> DeepPKConfig:
+    """``DeepPKConfig`` from the ``_add_deeppk_options`` flags (unset flags keep the defaults)."""
+    return DeepPKConfig.from_mapping(
+        {
+            "endpoint": getattr(args, "deeppk_endpoint", None),
+            "pred_type": getattr(args, "deeppk_pred_type", None),
+            "timeout_s": getattr(args, "deeppk_timeout", None),
+            "max_retries": getattr(args, "deeppk_retries", None),
+            "poll_interval_s": getattr(args, "deeppk_poll_interval", None),
+            "job_timeout_s": getattr(args, "deeppk_job_timeout", None),
+            "cache_dir": getattr(args, "deeppk_cache_dir", None),
+        }
+    )
+
+
+def _ensure_deeppk_ready(config: DeepPKConfig) -> None:
+    """Pre-flight of the Deep-PK REST adapter with the settings actually given (no network)."""
+    health = check_deeppk_health(config)
+    if not health["ready"]:
+        errors_str = "\n  - ".join(health["errors"])
+        raise RuntimeError(
+            f"Tool 'deeppk' failed pre-flight verification:\n  - {errors_str}\n\n"
+            "Fix the --deeppk-* flags (or the deeppk: section of config/config.yaml), "
+            "or pass --skip-deeppk to send nothing to Deep-PK."
         )
 
 
@@ -1333,7 +1430,9 @@ def build_parser() -> argparse.ArgumentParser:
         aliases=["predict", "predict-bioactivity", "step4"],
         help=(
             "Step 4: Bioactivity and Properties — ADMET-AI (upstream admet_predict: logP, TPSA, "
-            "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints) and PIKAChU molecular weight per "
+            "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints), the Deep-PK web service's 73 "
+            "pharmacokinetic and toxicity endpoints (the SMILES are sent to the University of "
+            "Queensland server; --skip-deeppk sends nothing) and PIKAChU molecular weight per "
             "predicted SMILES. The bioactivity propensity scores are null (not_computed): no "
             "predictor is wired."
         ),
@@ -1372,6 +1471,14 @@ def build_parser() -> argparse.ArgumentParser:
         "names): logP, TPSA, HBD/HBA, "
         "QED and Lipinski stay null (not_computed); only the PIKAChU molecular weight is computed.",
     )
+    bioactivity_parser.add_argument(
+        "--skip-deeppk",
+        dest="skip_deeppk",
+        action="store_true",
+        help="Send nothing to the Deep-PK web service (offline hosts, or molecules that must not "
+        "leave the machine): every deeppk block stays null.",
+    )
+    _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
     bioactivity_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1657,6 +1764,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_classyfire_options(cf_parser, prefix="--")
     cf_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
+    # Deep-PK Standalone Command (T91)
+    deeppk_parser = subparsers.add_parser(
+        "deeppk",
+        help="Deep-PK: 73 pharmacokinetic and toxicity endpoints (64 ADMET, 9 general properties) of "
+        "SMILES from the Deep-PK web service (Myung et al. 2024): one job over the unique SMILES, "
+        "polled to a deadline, cached on disk. The SMILES are sent to the University of Queensland.",
+    )
+    deeppk_parser.add_argument(
+        "--smiles",
+        default=None,
+        help="One SMILES string to profile.",
+    )
+    deeppk_parser.add_argument(
+        "-i",
+        "--input",
+        dest="input_path",
+        default=None,
+        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        "with one SMILES per line (first token; '#' lines ignored).",
+    )
+    deeppk_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (results + failures + jobs). Defaults to stdout.",
+    )
+    _add_deeppk_options(deeppk_parser, prefix="--")
+    deeppk_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
@@ -2523,29 +2661,49 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         skip_admet_ai = bool(getattr(args, "skip_admet_ai", False))
+        skip_deeppk = bool(getattr(args, "skip_deeppk", False))
+        try:
+            deeppk_config = None if skip_deeppk else _deeppk_config_from_args(args)
+        except ValueError as exc:
+            parser.error(str(exc))
         reporter = PipelineReporter(args.log_dir)
-        # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
-        # before any work starts; nothing is installed at run time.
-        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai):
+        # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command and the
+        # Deep-PK settings are verified before any work starts; nothing is installed at run time.
+        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai, skip_deeppk=skip_deeppk):
+            if tool == "deeppk":
+                _ensure_deeppk_ready(deeppk_config)
+                continue
             ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        tool_label = (
-            "Bioactivity and Properties (PIKAChU molecular weight; ADMET-AI skipped)"
-            if skip_admet_ai
-            else "Bioactivity and Properties (ADMET-AI + PIKAChU)"
-        )
+        engines = ["PIKAChU"]
+        if not skip_admet_ai:
+            engines.insert(0, "ADMET-AI")
+        if not skip_deeppk:
+            engines.append("Deep-PK")
+        tool_label = f"Bioactivity and Properties ({' + '.join(engines)})"
         log = reporter.start_tool(4, 1, 1, tool_label)
         reporter.progress(
             f"Profiling the predicted SMILES in {in_p.name}: PIKAChU molecular weight"
             + (
-                " only (ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null)..."
+                " (ADMET-AI skipped: logP/TPSA/HBD/HBA/QED/Lipinski stay null)"
                 if skip_admet_ai
-                else " and ADMET-AI physicochemical/ADMET profile (bioactivity scores are not computed)..."
-            ),
+                else " and ADMET-AI physicochemical/ADMET profile"
+            )
+            + (
+                "; Deep-PK skipped (nothing sent)"
+                if skip_deeppk
+                else f"; Deep-PK endpoints from {deeppk_config.endpoint} (the SMILES leave this machine; "
+                f"one job, polled every {deeppk_config.poll_interval_s:.0f} s)"
+            )
+            + " (bioactivity scores are not computed)...",
             log_file=log,
         )
 
-        predictor = Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai)
+        predictor = Step4BioactivityPropertiesPredictor(
+            skip_admet_ai=skip_admet_ai,
+            skip_deeppk=skip_deeppk,
+            deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
+        )
         out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
         tsv_p = (
             Path(args.output_tsv).expanduser().resolve()
@@ -2559,12 +2717,24 @@ def main(argv: list[str] | None = None) -> int:
                 output_tsv=tsv_p,
                 log_file=log,
             )
-        except AdmetAiError as exc:
+        except (AdmetAiError, DeepPKError) as exc:
             reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
             reporter.close()
             print(f"error: {exc}", file=sys.stderr)
             return 1
         mw_computed = sum(1 for p in report.predictions if p.molecular_weight is not None)
+        deeppk_info = report.metadata.get("deeppk") or {}
+        if skip_deeppk:
+            deeppk_msg = "Deep-PK skipped (nothing sent; deeppk blocks are null)"
+        elif not deeppk_info.get("smiles_submitted"):
+            deeppk_msg = "Deep-PK not called (no predicted SMILES)"
+        else:
+            deeppk_msg = (
+                f"{report.metadata.get('deeppk_profiles', 0)} Deep-PK profile(s) "
+                f"({deeppk_info.get('smiles_predicted')}/{deeppk_info.get('smiles_submitted')} unique SMILES, "
+                f"{len(deeppk_info.get('failures') or [])} failed, {deeppk_info.get('cache_hits', 0)} cached, "
+                f"{len(deeppk_info.get('jobs') or [])} job(s))"
+            )
         admet_info = report.metadata.get("admet_ai") or {}
         if skip_admet_ai:
             admet_msg = "ADMET-AI skipped (logP/TPSA/HBD/HBA/QED/Lipinski are null)"
@@ -2578,7 +2748,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         step4_msg = (
             f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
-            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}. "
+            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}. "
             "Bioactivity propensity scores are not computed (null)."
         )
         reporter.progress(
@@ -2748,6 +2918,71 @@ def main(argv: list[str] | None = None) -> int:
         )
         reporter.close()
         if smiles_list and n_ok == 0:
+            return 1
+
+    elif args.command == "deeppk":
+        dp_smiles: list[str] = []
+        if getattr(args, "smiles", None):
+            dp_smiles = [args.smiles.strip()]
+        elif getattr(args, "input_path", None):
+            in_file = Path(args.input_path).expanduser().resolve()
+            if not in_file.is_file():
+                parser.error(f"Input file does not exist: {in_file}")
+            try:
+                dp_smiles = smiles_from_input(in_file)
+            except (ValueError, json.JSONDecodeError) as exc:
+                parser.error(f"Cannot read SMILES from {in_file}: {exc}")
+        else:
+            parser.error("Either --smiles or --input must be provided for deeppk.")
+        try:
+            dp_config = _deeppk_config_from_args(args)
+        except ValueError as exc:
+            parser.error(str(exc))
+        _ensure_deeppk_ready(dp_config)
+
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        reporter.complete_initialization()
+        log = reporter.start_tool(4, 1, 1, "Deep-PK (REST service)")
+        reporter.progress(
+            f"Sending {len(dp_smiles)} unique SMILES to Deep-PK at {dp_config.endpoint} "
+            f"(pred_type {dp_config.pred_type}, poll every {dp_config.poll_interval_s:.0f} s, "
+            f"cache {dp_config.cache_dir})...",
+            log_file=log,
+        )
+        try:
+            dp_payload = run_deeppk(dp_smiles, DeepPKClient(dp_config))
+        except DeepPKError as exc:
+            reporter.progress(f"Deep-PK aborted: {exc}", log_file=log)
+            reporter.close()
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(dp_payload, jf, indent=2)
+            for r in dp_payload["results"]:
+                cached = ", cached" if r["from_cache"] else ""
+                print(f"[{r['smiles']}] {len(r['endpoints'])} endpoint(s), job {r['job_id']} ({r['method']}{cached})")
+            for f_rec in dp_payload["failures"]:
+                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+            reporter.progress(f"Saved Deep-PK results to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(dp_payload, indent=2))
+
+        n_ok, n_failed = len(dp_payload["results"]), len(dp_payload["failures"])
+        reporter.complete_tool(
+            4,
+            1,
+            1,
+            "Deep-PK (REST service)",
+            details=f"{n_ok} profiled, {n_failed} failed, {len(dp_payload['jobs'])} job(s), "
+            f"{dp_payload['cache_hits']} cache hit(s)",
+        )
+        reporter.close()
+        if dp_smiles and n_ok == 0:
             return 1
 
     elif args.command == "classyfire":

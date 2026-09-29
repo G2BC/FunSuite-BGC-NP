@@ -34,6 +34,14 @@ if (
     and config.get("step4", {}).get("admet_ai", {}).get("enabled", True) is not False
 ):
     STEP4_TOOLS = [*STEP4_TOOLS, "admet_ai"]
+# The Deep-PK REST adapter (T91) is verified with Step 4 (settings, cache directory, rdkit; no
+# network) unless deeppk.enabled is false, which makes the rule pass --skip-deeppk.
+if (
+    ("bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS)
+    and "deeppk" not in STEP4_TOOLS
+    and config.get("deeppk", {}).get("enabled", True) is not False
+):
+    STEP4_TOOLS = [*STEP4_TOOLS, "deeppk"]
 
 # Build pipeline target list across detected samples
 TARGETS = []

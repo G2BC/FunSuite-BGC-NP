@@ -266,7 +266,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Chemprop message-passing GNN ensembles (TDC ADMET data) + RDKit physicochemical block',
       role: 'Fills logP, TPSA, HBD/HBA, QED and Lipinski violations from the upstream admet_predict command (upstream:admet-ai@2.0.1); stereo centres, PAINS/BRENK/NIH alerts, the 41 TDC ADMET endpoints and DrugBank percentiles are kept in metadata.admet_ai.',
       status: 'wrapped',
-      statusNote: 'Upstream admet_predict CLI (admet_ai 2.0.1, weights inside the wheel) in its own environment (workflow/envs/admet_ai.yaml); null for a SMILES RDKit rejects or when run with --skip-admet-ai. No Deep-PK or bioactivity-propensity model is wired.',
+      statusNote: 'Upstream admet_predict CLI (admet_ai 2.0.1, weights inside the wheel) in its own environment (workflow/envs/admet_ai.yaml); null for a SMILES RDKit rejects or when run with --skip-admet-ai. The Deep-PK web service (T91) runs beside it in funsuite bioactivity and Snakemake, with its own deeppk block and provenance, but not in the web runner yet (T95). No bioactivity-propensity model is wired.',
       citation: 'Swanson et al. (2024) Bioinformatics',
       doi: '10.1093/bioinformatics/btae416',
     },

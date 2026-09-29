@@ -331,7 +331,7 @@ class TestServerEndpoints:
         Step3ChemicalClassifier().process_sample(
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
-        Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        Step4BioactivityPropertiesPredictor(skip_admet_ai=True, skip_deeppk=True).process_sample(sample_dir)
         step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
         step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()

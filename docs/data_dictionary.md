@@ -410,7 +410,7 @@ Exported to `<sample_dir>/classification/chemical_classification.tsv` on every e
 
 ## 9. Step 4 Bioactivity and Properties Entities
 
-Step 4 computes, per BGC with a predicted SMILES, the PIKAChU average molecular mass (`metadata.provenance.molecular_weight` = `upstream:pikachu-chem@<version>`) and, through the upstream `admet_predict` command of ADMET-AI (T40), `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` (`upstream:admet-ai@<version>`; the whole upstream row is kept in `metadata.admet_ai`). `rotatable_bonds`, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` (no tool produces them; T11); the ADMET-AI fields are `null` as well when it was skipped (`--skip-admet-ai`) or could not parse the SMILES (`metadata.admet_ai_error`). The keys stay in the schema so older outputs load and the frontend contract is stable.
+Step 4 computes, per BGC with a predicted SMILES, the PIKAChU average molecular mass (`metadata.provenance.molecular_weight` = `upstream:pikachu-chem@<version>`) and, through the upstream `admet_predict` command of ADMET-AI (T40), `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` (`upstream:admet-ai@<version>`; the whole upstream row is kept in `metadata.admet_ai`). The Deep-PK web service (T91) adds its own 73 pharmacokinetic and toxicity endpoints in the `deeppk` block (`upstream:deep-pk@<retrieval date>`, `metadata.provenance.deeppk`); it never fills or overrides an ADMET-AI field, even where both predict the same property (e.g. BBB penetration, hERG, solubility), and is `null` when Deep-PK was skipped (`--skip-deeppk`; the web runner always skips it until T95) or did not predict the SMILES (`metadata.deeppk_error`). `rotatable_bonds`, the five bioactivity propensity scores and `predicted_targets` are `null` / empty and declared `not_computed` in `metadata.provenance` (no tool produces them; T11); the ADMET-AI fields are `null` as well when it was skipped (`--skip-admet-ai`) or could not parse the SMILES (`metadata.admet_ai_error`). The keys stay in the schema so older outputs load and the frontend contract is stable.
 
 In the web (T67), a `null` Step 4 value is never drawn as a number. While the five scores are `not_computed`, the per-BGC and genome bioactivity radars, the discovery funnel's "High Bioactivity Hits" stage and the top-bioactivity cells (molecule gallery, Step 4 table, BGC Explorer) show one empty state: "Not computed: no bioactivity predictor is wired." The five scores are read as one unit, as their single `metadata.provenance.bioactivity_scores` label declares. A BGC without an ADMET-AI profile gets a "Not computed" Lipinski card (with `metadata.admet_ai_error` as the reason when present), a rule-of-five row with a null input is marked not computed instead of passed, the Lipinski badge and the visualizer's Step 4 tab highlight need a real value, and the funnel's "Drug-Like Scaffolds" stage and the chemical-space scatter show "Not computed" when no BGC has a QED.
 
@@ -434,10 +434,35 @@ In the web (T67), a `null` Step 4 value is never drawn as a number. While the fi
 | `antiviral_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `immunosuppressive_score` | `float \| null` | No | Always `null` since T11 (see `antibacterial_score`). |
 | `predicted_targets` | `list[string]` | No | Always `[]` (`not_computed`) since T11. |
-| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:admet-ai@<version>` when ADMET-AI predicted the SMILES, else `upstream:pikachu-chem@<version>` when only `molecular_weight` was computed, else `not_computed`. |
-| `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `admet_ai` (the raw ADMET-AI row: `method`, `physchem` = the 11 upstream physicochemical columns incl. `stereo_centers` and the PAINS/BRENK/NIH alert counts, `admet` = the 41 TDC endpoint predictions, `drugbank_percentiles`; `null` when ADMET-AI did not predict the SMILES), `consensus_class`, `monomer_count`, `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `bioactivity_scores`, `predicted_targets`) and, on failure, `molecular_weight_error` / `admet_ai_error`. |
+| `deeppk` | `DeepPKProfile \| null` | No | The Deep-PK web service's answer for the predicted SMILES (T91; see [`DeepPKProfile`](#b-sub-entity-deeppkprofile-bioactivitypropertiesdeeppk)). `null` when Deep-PK was skipped, there is no SMILES, or the service refused or could not process it (reason in `metadata.deeppk_error`). Its values never fill the ADMET-AI fields above. |
+| `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field). `upstream:admet-ai@<version>` when ADMET-AI predicted the SMILES, else `upstream:pikachu-chem@<version>` when only `molecular_weight` was computed, else `not_computed`. Deep-PK has its own label in `deeppk.method`. |
+| `metadata` | `dict[string, any]` | No | `source`, `chemoinformatics_engine` (`pikachu-chem@<version>` or `null`), `admet_ai` (the raw ADMET-AI row: `method`, `physchem` = the 11 upstream physicochemical columns incl. `stereo_centers` and the PAINS/BRENK/NIH alert counts, `admet` = the 41 TDC endpoint predictions, `drugbank_percentiles`; `null` when ADMET-AI did not predict the SMILES), `consensus_class`, `monomer_count`, `provenance` (one label per field group: `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `rotatable_bonds`, `qed`, `lipinski_violations`, `deeppk`, `bioactivity_scores`, `predicted_targets`) and, on failure, `molecular_weight_error` / `admet_ai_error` / `deeppk_error`. |
 
-### B. Top-Level Entity: `Step4BioactivityReport`
+### B. Sub-Entity: `DeepPKProfile` (`BioactivityProperties.deeppk`)
+
+Deep-PK's answer for one SMILES (T91; Myung, de Sá & Ascher 2024, *Nucleic Acids Res.* 52(W1): W469-W475, [10.1093/nar/gkae254](https://doi.org/10.1093/nar/gkae254)), as returned by `https://biosig.lab.uq.edu.au/deeppk/api/predict`. The SMILES was sent to the University of Queensland server.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | Yes | `upstream:deep-pk@<YYYY-MM-DD>`: the API exposes no version, so the retrieval date. |
+| `submitted_smiles` | `string` | Yes | The SMILES the service predicted, as it echoed it: the record's SMILES, or another spelling of the same molecule when the answer came from the cache (keyed by RDKit canonical SMILES). |
+| `pred_type` | `string` | Yes | The Deep-PK prediction mode (`admet` by default: all 73 endpoints; or `absorption`, `distribution`, `metabolism`, `excretion`, `toxicity`). |
+| `job_id` | `string` | Yes | Deep-PK job identifier (e.g. `admet_1790618056.4380455`). |
+| `retrieved_at` | `string` (ISO 8601) | Yes | UTC time the answer was received (kept for cached answers). |
+| `endpoints` | `list[DeepPKEndpointPrediction]` | Yes | One entry per endpoint of the answer, in the service's order. |
+
+### C. Sub-Entity: `DeepPKEndpointPrediction`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `category` | `string` | Yes | Deep-PK category: `Absorption`, `Distribution`, `Metabolism`, `Excretion`, `Toxicity` or `General Properties`. |
+| `name` | `string` | Yes | Endpoint name as Deep-PK spells it (e.g. `hERG Blockers`, `Caco-2 (logPaap)`, `Log(P)`); a unit, when Deep-PK states one, is in the name or the interpretation (the API has no unit field; see the Deep-PK Theory page). |
+| `task` | `string` | Yes | `classification` when the service returned a probability for the endpoint, else `regression` (the API has no task field). |
+| `prediction` | `float \| string` | Yes | Deep-PK's prediction: a number for a regression endpoint, a label (e.g. `Safe`, `Toxic`, `Non-Inhibitor`, `Bioavailable`) for a classification endpoint. |
+| `probability` | `float \| null` | No | Deep-PK's `Probability` for a classification endpoint (the API documentation calls it the confidence score); `null` for a regression endpoint. |
+| `interpretation` | `string \| null` | No | Deep-PK's interpretation text verbatim (e.g. `Safe  (High Confidence)`; it can contain HTML line breaks, and is the string `None` when the service gives none). |
+
+### D. Top-Level Entity: `Step4BioactivityReport`
 
 Container for Step 4 results (`step4_bioactivity.json`):
 
@@ -448,11 +473,11 @@ Container for Step 4 results (`step4_bioactivity.json`):
 | `total_evaluated_bgcs` | `integer` | Yes | Total count of evaluated natural product compounds. |
 | `predictions` | `list[BioactivityProperties]` | Yes | Array of cluster bioactivity and property records. |
 | `bioactivity_tsv_path` | `string \| null` | No | Path to exported `bioactivity_predictions.tsv`. |
-| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `admet_ai` (`enabled`, `version`, `method`, `command`, `input_csv`, `output_csv`, `smiles_submitted`, `smiles_predicted`, `failures` {SMILES: reason}; or `reason` when skipped / no SMILES), `raichu_structures_profiled` (records with a SMILES), `molecular_weights_computed`, `admet_ai_profiles`, and `not_computed` (the field names this run never filled). |
+| `metadata` | `dict[string, any]` | No | `source_file`, `chemoinformatics_engine`, `admet_ai` (`enabled`, `version`, `method`, `command`, `input_csv`, `output_csv`, `smiles_submitted`, `smiles_predicted`, `failures` {SMILES: reason}; or `reason` when skipped / no SMILES), `deeppk` (`enabled`, `endpoint`, `pred_type`, `smiles_submitted`, `smiles_predicted`, `methods`, `jobs` [{`job_id`, `molecules`, `status`, `seconds`, `records` or `message`}], `requests_sent`, `cache_hits`, `failures` [{`stage`, `smiles`, `message`, `job_id`}]; or `reason` when skipped / no SMILES), `raichu_structures_profiled` (records with a SMILES), `molecular_weights_computed`, `admet_ai_profiles`, `deeppk_profiles`, and `not_computed` (the field names this run never filled). |
 
-### C. Tabular Deliverable: `bioactivity_predictions.tsv`
+### E. Tabular Deliverable: `bioactivity_predictions.tsv`
 
-Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every execution of `funsuite bioactivity`.
+Exported to `<sample_dir>/bioactivity/bioactivity_predictions.tsv` on every execution of `funsuite bioactivity`. The Deep-PK endpoints are not in this table; they are only in the JSON (`deeppk`).
 
 | Column | Type | Description |
 | :--- | :--- | :--- |

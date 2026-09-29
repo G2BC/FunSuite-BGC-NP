@@ -437,6 +437,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(dictionarySection(dictionary, 'ConsolidatedSampleReport'), /\| `starfish_captains` \|/);
   });
 
+  // T91: the Deep-PK block of the Step 4 record is typed and documented in all three places.
+  it('should type and document the Deep-PK profile of the Step 4 record (T91)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    for (const entity of ['DeepPKEndpointPrediction', 'DeepPKProfile', 'BioactivityProperties']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.ok(pydanticFields(models, 'BioactivityProperties').includes('deeppk'));
+    assert.match(types, /\n {2}deeppk\?: DeepPKProfile \| null;/);
+    assert.match(types, /task: 'classification' \| 'regression';/);
+  });
+
   // T64: `metadata.bigscape` is typed in all three places, like the starfish records.
   it('should type and document the BiG-SCAPE run record and its edges (T64)', () => {
     const models = fs.readFileSync(

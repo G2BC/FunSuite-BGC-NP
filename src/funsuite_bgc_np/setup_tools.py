@@ -225,6 +225,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
     SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
+    # Deep-PK (T91) is a web service: nothing to install; the Step 4 rule env is admet_ai.yaml.
+    SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
 
@@ -269,6 +271,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "npclassifier",
         "classyfire",
         "admet_ai",
+        "deeppk",
     }
 )
 
@@ -283,6 +286,7 @@ def required_tools_for_step(
     skip_npclassifier: bool = False,
     skip_classyfire: bool = False,
     skip_admet_ai: bool = False,
+    skip_deeppk: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -311,10 +315,13 @@ def required_tools_for_step(
             tools.append("classyfire")
         return tools
     if step == 4:
-        # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai.
+        # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai; the Deep-PK
+        # REST adapter (T91) unless --skip-deeppk.
         tools = ["bioactivity"]
         if not skip_admet_ai:
             tools.append("admet_ai")
+        if not skip_deeppk:
+            tools.append("deeppk")
         return tools
     raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
 
@@ -871,6 +878,14 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
 
         return check_classyfire_health()
 
+    elif name == "deeppk":
+        # REST service (T91): nothing is installed locally beyond rdkit (cache keys). The check
+        # validates the package, the endpoint URL, pred_type and the cache directory without
+        # touching the network; an unreachable service stops Step 4 at run time.
+        from .deeppk import check_deeppk_health
+
+        return check_deeppk_health()
+
     else:
         status["ready"] = False
         status["errors"].append(
@@ -1039,9 +1054,10 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         for component in required_tools_for_step(2 if name == "structure" else 3):
             bootstrap_tool(component, reporter=reporter)
         return True
-    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "npclassifier"):
-        # Pure-Python pipeline steps and the NPClassifier REST adapter: nothing to download;
-        # packages come from environment.yml (NPClassifier uses only the stdlib).
+    elif name in ("bioactivity", "predict", "consolidate", "consolidation", "npclassifier", "deeppk"):
+        # Pure-Python pipeline steps and the NPClassifier / Deep-PK REST adapters: nothing to
+        # download; packages come from environment.yml (both clients use the stdlib; Deep-PK's
+        # cache keys use rdkit).
         _report_no_assets(name, reporter=reporter)
         return True
     elif name == "admet_ai":
@@ -1231,7 +1247,7 @@ def _expand_setup_name(name: str) -> list[str]:
     if name == "classify":
         return required_tools_for_step(3)
     if name in ("bioactivity", "predict"):
-        return ["admet_ai"]
+        return ["admet_ai", "deeppk"]
     return [name]
 
 

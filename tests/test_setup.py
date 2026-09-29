@@ -121,7 +121,7 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
     assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
-    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai"]
+    assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
     with pytest.raises(ValueError, match="no-such-tool"):
         setup_plan(["no-such-tool"])
 

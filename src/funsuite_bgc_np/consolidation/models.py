@@ -419,6 +419,42 @@ class Step3ClassificationReport(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class DeepPKEndpointPrediction(BaseModel):
+    """One Deep-PK endpoint for one SMILES, as the Deep-PK service returned it (T91).
+
+    ``prediction`` is the service's value (a number, or a label such as ``Safe``); ``probability``
+    its ``Probability`` (classification endpoints only); ``interpretation`` its text verbatim.
+    The API returns no task field: ``task`` is ``classification`` when it returned a probability
+    for the endpoint and ``regression`` otherwise. It returns no unit either.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    category: str
+    name: str
+    task: Literal["classification", "regression"]
+    prediction: float | str
+    probability: float | None = None
+    interpretation: str | None = None
+
+
+class DeepPKProfile(BaseModel):
+    """Deep-PK's answer for the predicted SMILES of one BGC (``BioactivityProperties.deeppk``, T91).
+
+    ``method`` is ``upstream:deep-pk@<retrieval date>`` (the API exposes no version);
+    ``submitted_smiles`` is the SMILES the service predicted, ``job_id`` its job.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel
+    submitted_smiles: str
+    pred_type: str
+    job_id: str
+    retrieved_at: str
+    endpoints: list[DeepPKEndpointPrediction] = Field(default_factory=list)
+
+
 class BioactivityProperties(BaseModel):
     """Step 4 record for one BGC.
 
@@ -426,7 +462,10 @@ class BioactivityProperties(BaseModel):
     ``upstream:pikachu-chem@<version>``); ``logp``, ``tpsa``, ``hbd``, ``hba``, ``qed`` and
     ``lipinski_violations`` from ADMET-AI (the upstream ``admet_predict`` command,
     ``upstream:admet-ai@<version>``, T40; the rest of its row is kept in
-    ``metadata["admet_ai"]``). ``rotatable_bonds``, the five bioactivity scores and
+    ``metadata["admet_ai"]``). ``deeppk`` holds the Deep-PK service's own endpoints with their
+    own provenance (T91); it never fills or overrides an ADMET-AI field and is ``None`` when
+    Deep-PK was skipped or did not predict the SMILES (reason in ``metadata["deeppk_error"]``).
+    ``rotatable_bonds``, the five bioactivity scores and
     ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
     ``metadata["provenance"]``, as are the ADMET-AI fields when it is skipped or cannot
     parse the SMILES. ``method`` names the tool behind the drug-likeness profile (ADMET-AI
@@ -454,6 +493,8 @@ class BioactivityProperties(BaseModel):
     antiviral_score: float | None = None
     immunosuppressive_score: float | None = None
     predicted_targets: list[str] = Field(default_factory=list)
+    # Deep-PK pharmacokinetic and toxicity endpoints (T91), kept apart from ADMET-AI's fields
+    deeppk: DeepPKProfile | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 

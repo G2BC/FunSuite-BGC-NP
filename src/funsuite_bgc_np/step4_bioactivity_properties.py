@@ -26,6 +26,16 @@ What this step computes
   installed at run time. ``--skip-admet-ai`` (``step4.admet_ai.enabled: false``) is the only
   way to run without it, and then those six fields stay ``null`` / ``not_computed``. A SMILES
   ADMET-AI cannot parse also stays ``null`` with the reason in ``metadata.admet_ai_error``.
+* ``deeppk``: the Deep-PK web service's own answer (Myung et al. 2024, NAR,
+  doi:10.1093/nar/gkae254; T91; see ``deeppk.py``) for the same unique SMILES, submitted as one
+  job to the University of Queensland server: per endpoint its category, name, task,
+  prediction, probability and interpretation, with provenance
+  ``upstream:deep-pk@<retrieval date>``. It sits beside the ADMET-AI fields and never fills or
+  overrides one, even where the two cover the same property (e.g. BBB, hERG, solubility). A
+  molecule the service refuses or cannot process keeps ``deeppk: null`` with the reason in
+  ``metadata.deeppk_error``; an unreachable service, a job past its deadline or a malformed
+  answer stop the step (:class:`~funsuite_bgc_np.deeppk.DeepPKError`). ``--skip-deeppk``
+  (``deeppk.enabled: false``) sends nothing and leaves every ``deeppk`` ``null``.
 
 What this step does NOT compute (``null``, provenance ``not_computed``)
 --------------------------------------------------------------------
@@ -62,6 +72,7 @@ from .consolidation.models import (
     Step4BioactivityReport,
     upstream_method,
 )
+from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
 
 logger = logging.getLogger("funsuite.step4")
@@ -225,16 +236,27 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
 
 
 class Step4BioactivityPropertiesPredictor:
-    """Step 4 orchestrator: ADMET-AI profile and PIKAChU molecular weight per predicted SMILES.
+    """Step 4 orchestrator: ADMET-AI profile, Deep-PK endpoints and PIKAChU molecular weight.
 
     ``skip_admet_ai=True`` (``funsuite bioactivity --skip-admet-ai``) never calls
     ``admet_predict``; the ADMET-AI fields then stay ``None`` and are declared
     ``not_computed`` in ``metadata["provenance"]`` (see the module docstring).
+    ``skip_deeppk=True`` (``--skip-deeppk``) sends nothing to Deep-PK; ``deeppk_client``
+    defaults to a client on the public service with the default settings.
     """
 
-    def __init__(self, logger_instance: logging.Logger | None = None, *, skip_admet_ai: bool = False) -> None:
+    def __init__(
+        self,
+        logger_instance: logging.Logger | None = None,
+        *,
+        skip_admet_ai: bool = False,
+        skip_deeppk: bool = False,
+        deeppk_client: DeepPKClient | None = None,
+    ) -> None:
         self.logger = logger_instance or logger
         self.skip_admet_ai = skip_admet_ai
+        self.skip_deeppk = skip_deeppk
+        self.deeppk_client = deeppk_client
 
     def predict_for_bgc(
         self,
@@ -244,14 +266,18 @@ class Step4BioactivityPropertiesPredictor:
         smiles: str | None = None,
         admet: AdmetAiPrediction | None = None,
         admet_error: str | None = None,
+        deeppk: DeepPKResult | None = None,
+        deeppk_error: str | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
 
         ``molecular_weight`` is filled when ``smiles`` is given and PIKAChU parses it;
         ``logp``/``tpsa``/``hbd``/``hba``/``qed``/``lipinski_violations`` when ``admet`` (the
         ADMET-AI row for that SMILES) is given. ``admet_error`` is ADMET-AI's reason for not
-        predicting the SMILES. ``consensus_class`` and ``monomers`` are recorded in
-        ``metadata`` for traceability; they drive no value.
+        predicting the SMILES. ``deeppk`` (Deep-PK's answer for that SMILES) fills the
+        ``deeppk`` block only; ``deeppk_error`` is the service's reason for not predicting it.
+        ``consensus_class`` and ``monomers`` are recorded in ``metadata`` for traceability;
+        they drive no value.
         """
         monomers = list(monomers or [])
 
@@ -263,12 +289,17 @@ class Step4BioactivityPropertiesPredictor:
                 self.logger.warning("%s: molecular weight not computed: %s", bgc_id, mw_error)
         if admet_error:
             self.logger.warning("%s: ADMET-AI profile not computed: %s", bgc_id, admet_error)
+        if deeppk_error:
+            self.logger.warning("%s: Deep-PK profile not computed: %s", bgc_id, deeppk_error)
+        if deeppk is not None and deeppk.smiles != (smiles or "").strip():
+            raise ValueError(f"{bgc_id}: Deep-PK answer is for {deeppk.smiles!r}, not for {smiles!r}")
 
         mw_method = pikachu_method_label() if mw is not None else METHOD_NOT_COMPUTED
         admet_values: dict[str, float | int] = admet.bioactivity_fields() if admet is not None else {}
         provenance: dict[str, str] = {"molecular_weight": mw_method}
         for field_name in PHYSCHEM_FIELDS:
             provenance[field_name] = admet.method if (admet is not None and field_name in admet_values) else METHOD_NOT_COMPUTED
+        provenance["deeppk"] = deeppk.method if deeppk is not None else METHOD_NOT_COMPUTED
         provenance["bioactivity_scores"] = METHOD_NOT_COMPUTED
         provenance["predicted_targets"] = METHOD_NOT_COMPUTED
         method = admet.method if admet is not None else mw_method
@@ -294,11 +325,14 @@ class Step4BioactivityPropertiesPredictor:
             metadata["molecular_weight_error"] = mw_error
         if admet_error:
             metadata["admet_ai_error"] = admet_error
+        if deeppk_error:
+            metadata["deeppk_error"] = deeppk_error
 
         return BioactivityProperties(
             bgc_id=bgc_id,
             predicted_structure_smiles=smiles,
             molecular_weight=mw,
+            deeppk=deeppk.profile() if deeppk is not None else None,
             method=method,
             metadata=metadata,
             **admet_values,
@@ -385,11 +419,48 @@ class Step4BioactivityPropertiesPredictor:
                 admet_run.output_csv,
             )
 
+        # Deep-PK: one job over the unique SMILES of the sample (T91). An unreachable service
+        # or a malformed answer raises DeepPKError and stops the step; per-molecule failures
+        # are recorded, never filled.
+        deeppk_results: dict[str, DeepPKResult] = {}
+        deeppk_failures: dict[str, str] = {}
+        deeppk_meta: dict[str, Any] = {"enabled": not self.skip_deeppk, "smiles_submitted": 0, "smiles_predicted": 0}
+        if self.skip_deeppk:
+            deeppk_meta["reason"] = "skipped (--skip-deeppk / deeppk.enabled: false): no SMILES was sent"
+            log.info("Deep-PK skipped: no SMILES sent, every deeppk block stays null")
+        elif not smiles_list:
+            deeppk_meta["reason"] = "no predicted SMILES to submit"
+            log.info("Deep-PK not called: no predicted SMILES in %s", source_json.name)
+        else:
+            client = self.deeppk_client or DeepPKClient(DeepPKConfig())
+            log.info(
+                "Sending %d unique SMILES to Deep-PK (%s, pred_type %s; cache %s)",
+                len(smiles_list), client.config.endpoint, client.config.pred_type, client.config.cache_dir,
+            )
+            deeppk_results, failure_list = client.predict_many(smiles_list)
+            deeppk_failures = {f["smiles"]: f["message"] for f in failure_list}
+            deeppk_meta.update(
+                endpoint=client.config.endpoint,
+                pred_type=client.config.pred_type,
+                smiles_submitted=len(smiles_list),
+                smiles_predicted=len(deeppk_results),
+                methods=sorted({r.method for r in deeppk_results.values()}),
+                jobs=client.jobs,
+                requests_sent=client.requests_sent,
+                cache_hits=client.cache_hits,
+                failures=failure_list,
+            )
+            log.info(
+                "Deep-PK: %d of %d SMILES predicted (%d cache hit(s), %d job(s), %d failure(s))",
+                len(deeppk_results), len(smiles_list), client.cache_hits, len(client.jobs), len(failure_list),
+            )
+
         predictions: list[BioactivityProperties] = []
         for record in records:
             smiles = record["smiles"]
             admet = admet_run.results.get(smiles) if (admet_run is not None and smiles) else None
             admet_error = admet_run.failures.get(smiles) if (admet_run is not None and smiles) else None
+            key = smiles.strip() if smiles else None
             predictions.append(
                 self.predict_for_bgc(
                     bgc_id=record["bgc_id"],
@@ -398,12 +469,15 @@ class Step4BioactivityPropertiesPredictor:
                     smiles=smiles,
                     admet=admet,
                     admet_error=admet_error,
+                    deeppk=deeppk_results.get(key) if key else None,
+                    deeppk_error=deeppk_failures.get(key) if key else None,
                 )
             )
 
         with_smiles = sum(1 for p in predictions if p.predicted_structure_smiles)
         with_mw = sum(1 for p in predictions if p.molecular_weight is not None)
         with_admet = sum(1 for p in predictions if p.metadata.get("admet_ai"))
+        with_deeppk = sum(1 for p in predictions if p.deeppk is not None)
         never_computed = list(NEVER_COMPUTED_PHYSCHEM_FIELDS) if admet_run is not None else list(PHYSCHEM_FIELDS)
         report = Step4BioactivityReport(
             sample_id=sample_id,
@@ -415,9 +489,11 @@ class Step4BioactivityPropertiesPredictor:
                 "source_file": str(source_json),
                 "chemoinformatics_engine": f"{PIKACHU_TOOL}@{pikachu_version()}",
                 "admet_ai": admet_meta,
+                "deeppk": deeppk_meta,
                 "raichu_structures_profiled": with_smiles,
                 "molecular_weights_computed": with_mw,
                 "admet_ai_profiles": with_admet,
+                "deeppk_profiles": with_deeppk,
                 "not_computed": never_computed + list(BIOACTIVITY_SCORE_FIELDS) + ["predicted_targets"],
             },
         )

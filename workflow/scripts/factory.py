@@ -20,6 +20,7 @@ try:
         CassisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
@@ -51,6 +52,7 @@ except (ImportError, ValueError):
         CassisAdapter,
         ClassyFireAdapter,
         CoreFinderAdapter,
+        DeepPKAdapter,
         FbgmAdapter,
         FunBgcExAdapter,
         IcsBgcAdapter,
@@ -102,6 +104,10 @@ class ToolAdapterFactory:
         # tool for any SMILES list.
         "classyfire": ClassyFireAdapter,
         "corefinder": CoreFinderAdapter,
+        # Deep-PK REST service (T91): `funsuite deeppk`, one job over the unique SMILES, polled
+        # to a deadline. Step 4 itself (`funsuite bioactivity`) calls the service in-process;
+        # this adapter is the standalone tool for any SMILES list.
+        "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,
         "icsbgc": IcsBgcAdapter,

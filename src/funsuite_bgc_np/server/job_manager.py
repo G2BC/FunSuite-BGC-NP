@@ -47,7 +47,8 @@ ALL_PIPELINE_TOOLS = [
     {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
-    # No Deep-PK / Riedling predictor is wired, so no card may claim they ran (T11).
+    # The web runner does not call Deep-PK (T91 wires it in the CLI and Snakemake; its card is
+    # T95) and no Riedling predictor is wired, so no card may claim they ran (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
     {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
 ]

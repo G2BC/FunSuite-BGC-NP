@@ -284,11 +284,38 @@ export interface ChemicalClassification {
   metadata?: JsonObject;
 }
 
+// One Deep-PK endpoint for one SMILES, as the Deep-PK web service returned it (T91).
+// `prediction` is a number or a label (e.g. `Safe`); `probability` is the service's
+// `Probability` (classification endpoints only); `interpretation` is its text verbatim (it may
+// hold HTML line breaks, or the string `None`). The API has no task or unit field: `task` is
+// `classification` when a probability came back, else `regression`.
+export interface DeepPKEndpointPrediction {
+  category: string;
+  name: string;
+  task: 'classification' | 'regression';
+  prediction: number | string;
+  probability?: number | null;
+  interpretation?: string | null;
+}
+
+// Deep-PK's answer for the predicted SMILES of one BGC (`BioactivityProperties.deeppk`, T91):
+// `method` is `upstream:deep-pk@<retrieval date>` (the API exposes no version).
+export interface DeepPKProfile {
+  method: MethodLabel;
+  submitted_smiles: string;
+  pred_type: string;
+  job_id: string;
+  retrieved_at: string;
+  endpoints: DeepPKEndpointPrediction[];
+}
+
 // Step 4 record. `molecular_weight` is the PIKAChU average mass of the predicted SMILES
 // (`upstream:pikachu-chem@<version>`); `logp`, `tpsa`, `hbd`, `hba`, `qed` and
 // `lipinski_violations` come from ADMET-AI (`upstream:admet-ai@<version>`, T40) and are null
-// when ADMET-AI was skipped or could not parse the SMILES. `rotatable_bonds`, the five
-// `*_score` fields and `predicted_targets` are always null / empty (`not_computed` in
+// when ADMET-AI was skipped or could not parse the SMILES. `deeppk` is the Deep-PK service's
+// own profile (T91), kept apart from the ADMET-AI fields; null when Deep-PK was skipped (the
+// web runner always skips it until T95) or did not predict the SMILES. `rotatable_bonds`, the
+// five `*_score` fields and `predicted_targets` are always null / empty (`not_computed` in
 // `metadata.provenance`). Consumers must render an empty state for a null, never a 0.
 export interface BioactivityProperties {
   bgc_id: string;
@@ -307,6 +334,7 @@ export interface BioactivityProperties {
   antiviral_score?: number | null;
   immunosuppressive_score?: number | null;
   predicted_targets?: string[];
+  deeppk?: DeepPKProfile | null;
   method?: MethodLabel | null;
   metadata?: JsonObject;
 }
