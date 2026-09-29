@@ -43,6 +43,8 @@ Do:
 3. Keep the starfish route and its T81 gate as they are: the host part, the image part (`starfish`, `metaeuk`, `hmmsearch`, `bedtools` in the image's `$FUNSUITE_STARFISH_ENV`), the `--use-apptainer` requirement message, `gate_container_images` for `("starfish",)`. Update the docs to say that `use_container` concerns starfish only, that CASSIS/icsbgc always use their conda envs, and that the starfish image is still unverified on a native Linux host (as before).
 4. Tests: `test_container_definitions_exist_for_the_configured_images` and `test_container_definitions_match_the_package` become starfish-only, the image-probe tests that build a `cassis2.sif` stand-in go (or are rewritten for starfish), and one new test pins the parse-time error of item 2.
 
+Not part of this card, so nobody expects it here: the **host-side** check of `cassis.meme_bin_dir` / `icsbgc.meme_bin_dir` in the `onstart` gate (the gate never applies those keys, so a working config can fail it and a wrong one is never verified; problem 20 of the 2026-09-29 review) is T118; `FUNSUITE_CASSIS_DIR`, a variable naming a directory nothing reads, and the missing overrides of the CASSIS/SMIPS clones (problem 21) are part of the asset-base decision, T131. This card removes only the image-side refusal in `common.smk`.
+
 Verify:
 
 ```bash
