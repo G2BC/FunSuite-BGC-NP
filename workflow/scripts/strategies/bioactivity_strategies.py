@@ -24,9 +24,10 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
 
     ``config["admet_ai"]`` (the ``step4.admet_ai:`` section of ``config/config.yaml``) is
     forwarded: ``enabled: false`` passes ``--skip-admet-ai`` so ``admet_predict`` is not called
-    and only the PIKAChU molecular weight is computed. ``config["deeppk"]`` (the ``deeppk:``
-    section) becomes ``--deeppk-*`` flags; ``enabled: false`` passes ``--skip-deeppk`` so no
-    SMILES is sent to the Deep-PK web service.
+    and only the PIKAChU molecular weight is computed. Deep-PK is opt-in (T95): only
+    ``config["deeppk"]`` (the ``deeppk:`` section) with ``enabled: true`` passes ``--deeppk``
+    followed by its ``--deeppk-*`` flags; otherwise no flag is passed and no SMILES is sent to
+    the Deep-PK web service.
     """
 
     name: str = "ensemble"

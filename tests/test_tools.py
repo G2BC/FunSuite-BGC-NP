@@ -1109,9 +1109,13 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step(
         3, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
     ) == []
-    assert required_tools_for_step(4) == ["bioactivity", "admet_ai", "deeppk"]
-    assert required_tools_for_step(4, skip_admet_ai=True) == ["bioactivity", "deeppk"]
-    assert required_tools_for_step(4, skip_admet_ai=True, skip_deeppk=True) == ["bioactivity"]
+    # Deep-PK is opt-in (decision 15, T95): a run that sends nothing has nothing to verify.
+    assert required_tools_for_step(4) == ["bioactivity", "admet_ai"]
+    assert required_tools_for_step(4, skip_admet_ai=True) == ["bioactivity"]
+    assert required_tools_for_step(4, deeppk=True) == ["bioactivity", "admet_ai", "deeppk"]
+    assert required_tools_for_step(4, skip_admet_ai=True, deeppk=True) == ["bioactivity", "deeppk"]
+    with pytest.raises(TypeError):
+        required_tools_for_step(4, skip_deeppk=True)  # the old spelling is gone
     with pytest.raises(ValueError):
         required_tools_for_step(1)
 

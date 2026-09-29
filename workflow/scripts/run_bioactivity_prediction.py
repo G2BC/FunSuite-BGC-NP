@@ -74,9 +74,10 @@ def main_cli() -> None:
         help="Do not run ADMET-AI (logP/TPSA/HBD/HBA/QED/Lipinski stay null; PIKAChU molecular weight only).",
     )
     parser.add_argument(
-        "--skip-deeppk",
+        "--deeppk",
         action="store_true",
-        help="Send nothing to the Deep-PK web service (every deeppk block stays null).",
+        help="Also predict with the Deep-PK web service (opt-in, off by default): this SENDS the "
+        "unique predicted SMILES to the University of Queensland server (funsuite bioactivity --deeppk).",
     )
     args = parser.parse_args()
 
@@ -88,7 +89,7 @@ def main_cli() -> None:
         output_tsv=args.output_tsv,
         config={
             "admet_ai": {"enabled": not args.skip_admet_ai},
-            "deeppk": {"enabled": not args.skip_deeppk},
+            "deeppk": {"enabled": args.deeppk},
             "timeout_min": args.timeout_min,
         },
         log_file=args.log,

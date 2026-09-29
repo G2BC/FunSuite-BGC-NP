@@ -17,7 +17,7 @@ import pytest
 
 from funsuite_bgc_np import deeppk
 from funsuite_bgc_np.cli import main
-from funsuite_bgc_np.consolidation.models import Step4BioactivityReport
+from funsuite_bgc_np.consolidation.models import BioactivityProperties, Step4BioactivityReport
 from funsuite_bgc_np.deeppk import (
     DeepPKClient,
     DeepPKConfig,
@@ -307,7 +307,7 @@ class TestClient:
         client, service, fake_time = make_client(tmp_path, [down, down, down])
         with pytest.raises(DeepPKUnavailableError, match="after 3 attempt") as excinfo:
             client.predict_many([ASPIRIN])
-        assert "--skip-deeppk" in str(excinfo.value)
+        assert "opt-in" in str(excinfo.value) and "--skip-deeppk" not in str(excinfo.value)
         assert len(service.requests) == 3 and fake_time.sleeps == [5.0, 10.0]
         assert client.jobs[0]["status"] == "failed"
 
@@ -420,7 +420,9 @@ class TestStep4:
         ]
         client, service, _t = make_client(tmp_path, script)
         sample_dir = self._sample(tmp_path)
-        report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk_client=client).process_sample(sample_dir)
+        report = Step4BioactivityPropertiesPredictor(
+            skip_admet_ai=True, deeppk=True, deeppk_client=client
+        ).process_sample(sample_dir)
 
         by_id = {p.bgc_id: p for p in report.predictions}
         for bgc_id in ("BGC_1", "BGC_3"):
@@ -431,10 +433,14 @@ class TestStep4:
             # ADMET-AI was skipped: Deep-PK fills none of its fields, and the record method is PIKAChU's.
             assert record.logp is None and record.tpsa is None and record.qed is None
             assert record.method.startswith("upstream:pikachu-chem@")
+            assert record.metadata["deeppk_requested"] is True
         assert by_id["BGC_2"].deeppk is None
         assert by_id["BGC_2"].metadata["provenance"]["deeppk"] == "not_computed"
         assert "No valid molecules" in by_id["BGC_2"].metadata["deeppk_error"]
         assert by_id["BGC_4"].deeppk is None and "deeppk_error" not in by_id["BGC_4"].metadata
+        # Requested but no answer for this record: the record itself says the run asked for it.
+        assert by_id["BGC_2"].metadata["deeppk_requested"] is True
+        assert by_id["BGC_4"].metadata["deeppk_requested"] is True
 
         meta = report.metadata["deeppk"]
         assert meta["enabled"] and meta["smiles_submitted"] == 2 and meta["smiles_predicted"] == 1
@@ -450,23 +456,53 @@ class TestStep4:
         assert herg == {"category": "Toxicity", "name": "hERG Blockers", "task": "classification",
                         "prediction": "Safe", "probability": 0.003, "interpretation": "Safe  (High Confidence)"}
 
-    def test_skip_deeppk_sends_nothing(self, tmp_path: Path) -> None:
+    def test_deeppk_is_off_by_default_and_sends_nothing(self, tmp_path: Path) -> None:
+        """Opt-in (decision 15, T95): a client on hand does not switch Deep-PK on, `deeppk=True` does."""
         client, service, _t = make_client(tmp_path, [])
-        report = Step4BioactivityPropertiesPredictor(
-            skip_admet_ai=True, skip_deeppk=True, deeppk_client=client
-        ).process_sample(self._sample(tmp_path))
+        sample_dir = self._sample(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk_client=client).process_sample(sample_dir)
         assert service.requests == []
         assert all(p.deeppk is None for p in report.predictions)
         assert report.metadata["deeppk"]["enabled"] is False
-        assert "skipped" in report.metadata["deeppk"]["reason"]
-        assert all(p.metadata["provenance"]["deeppk"] == "not_computed" for p in report.predictions)
+        assert report.metadata["deeppk"]["smiles_submitted"] == 0
+        reason = report.metadata["deeppk"]["reason"]
+        assert reason.startswith("not requested") and "--deeppk" in reason and "no SMILES was sent" in reason
+        assert report.metadata["deeppk_profiles"] == 0
+        for record in report.predictions:
+            # Not missing data: every record says the run never asked for it, and names no error.
+            assert record.metadata["deeppk_requested"] is False
+            assert "deeppk_error" not in record.metadata
+            assert record.metadata["provenance"]["deeppk"] == "not_computed"
+        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert written["metadata"]["deeppk"]["enabled"] is False
+
+    def test_reports_written_before_t95_still_load(self) -> None:
+        """T91 reports have no `deeppk_requested` and an `enabled: false` reason from `--skip-deeppk`:
+        both load unchanged (the key lives in the free-form metadata, not in a new model field)."""
+        old = {
+            "sample_id": "old",
+            "created_at": "2026-09-28T00:00:00+00:00",
+            "total_evaluated_bgcs": 2,
+            "predictions": [
+                {"bgc_id": "A", "predicted_structure_smiles": ASPIRIN, "metadata": {"provenance": {"deeppk": "not_computed"}}},
+                {"bgc_id": "B", "metadata": {}},
+            ],
+            "metadata": {"deeppk": {"enabled": False, "reason": "skipped (--skip-deeppk / deeppk.enabled: false): no SMILES was sent"}},
+        }
+        report = Step4BioactivityReport.model_validate(old)
+        assert [p.deeppk for p in report.predictions] == [None, None]
+        assert all("deeppk_requested" not in p.metadata for p in report.predictions)
+        assert "deeppk_requested" not in Step4BioactivityReport.model_fields
+        assert "deeppk_requested" not in BioactivityProperties.model_fields
 
     def test_an_unreachable_service_stops_step4_without_a_report(self, tmp_path: Path) -> None:
         down = DeepPKUnavailableError("URLError: timed out")
         client, _service, _t = make_client(tmp_path, [down, down, down])
         sample_dir = self._sample(tmp_path)
         with pytest.raises(DeepPKUnavailableError):
-            Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk_client=client).process_sample(sample_dir)
+            Step4BioactivityPropertiesPredictor(
+                skip_admet_ai=True, deeppk=True, deeppk_client=client
+            ).process_sample(sample_dir)
         assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
 
 
@@ -475,10 +511,13 @@ class TestCli:
         from funsuite_bgc_np.cli import build_parser
 
         parser = build_parser()
-        args = parser.parse_args(["bioactivity", "results/s", "--skip-deeppk"])
-        assert args.skip_deeppk is True
-        args = parser.parse_args(["bioactivity", "results/s", "--deeppk-pred-type", "toxicity", "--deeppk-poll-interval", "5"])
-        assert (args.skip_deeppk, args.deeppk_pred_type, args.deeppk_poll_interval) == (False, "toxicity", 5.0)
+        # Off by default; --deeppk turns it on and the --deeppk-* options keep their meaning.
+        assert parser.parse_args(["bioactivity", "results/s"]).deeppk is False
+        assert parser.parse_args(["bioactivity", "results/s", "--deeppk"]).deeppk is True
+        args = parser.parse_args(
+            ["bioactivity", "results/s", "--deeppk", "--deeppk-pred-type", "toxicity", "--deeppk-poll-interval", "5"]
+        )
+        assert (args.deeppk, args.deeppk_pred_type, args.deeppk_poll_interval) == (True, "toxicity", 5.0)
         args = parser.parse_args(["deeppk", "--smiles", ASPIRIN, "--job-timeout", "60", "--cache-dir", "/tmp/c"])
         assert (args.deeppk_job_timeout, args.deeppk_cache_dir) == (60.0, "/tmp/c")
         assert parser.parse_args(["deeppk", "--smiles", ASPIRIN, "--pred-type", "ADMET"]).deeppk_pred_type == "admet"
@@ -513,7 +552,7 @@ class TestCli:
             patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready,
             patch.object(deeppk, "urllib_transport", FakeService(ASPIRIN_JOB_SCRIPT)),
         ):
-            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-poll-interval", "0.001",
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk", "--deeppk-poll-interval", "0.001",
                        "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         # Deep-PK's pre-flight runs with the given settings (no network); PIKAChU's through ensure_tool_ready.
@@ -521,6 +560,53 @@ class TestCli:
         written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert written["predictions"][0]["deeppk"]["job_id"] == ASPIRIN_JOB
         assert written["metadata"]["deeppk"]["smiles_predicted"] == 1
+        assert written["metadata"]["deeppk"]["enabled"] is True
+        assert written["predictions"][0]["metadata"]["deeppk_requested"] is True
+
+    def test_bioactivity_without_deeppk_sends_nothing(self, tmp_path: Path) -> None:
+        """No --deeppk: no request, no Deep-PK pre-flight, a report that says "not requested"."""
+        sample_dir = tmp_path / "cli_sample_off"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        service = FakeService([])
+        with (
+            patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready,
+            patch("funsuite_bgc_np.cli._ensure_deeppk_ready") as deeppk_ready,
+            patch.object(deeppk, "urllib_transport", service),
+        ):
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--log-dir", str(tmp_path / "logs")])
+        assert rc == 0
+        assert service.requests == []
+        deeppk_ready.assert_not_called()
+        assert [c.args[0] for c in ready.call_args_list] == ["bioactivity"]
+        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        assert written["predictions"][0]["deeppk"] is None
+        assert written["predictions"][0]["metadata"]["deeppk_requested"] is False
+        assert written["metadata"]["deeppk"]["enabled"] is False
+        assert written["metadata"]["deeppk"]["reason"].startswith("not requested")
+
+    def test_skip_deeppk_was_removed_and_names_its_replacement(self, tmp_path: Path, capsys) -> None:
+        sample_dir = tmp_path / "cli_sample_old"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        service = FakeService([])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), patch.object(deeppk, "urllib_transport", service):
+            with pytest.raises(SystemExit) as excinfo:
+                main(["bioactivity", str(sample_dir), "--skip-deeppk", "--log-dir", str(tmp_path / "logs")])
+        assert excinfo.value.code == 2
+        err = capsys.readouterr().err
+        assert "--skip-deeppk was removed" in err and "--deeppk" in err
+        assert service.requests == []
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
+
+    def test_deeppk_options_without_the_flag_are_refused(self, tmp_path: Path, capsys) -> None:
+        """A --deeppk-* option alone must not be silently ignored: it asks for Deep-PK, which is off."""
+        sample_dir = tmp_path / "cli_sample_stray"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(SystemExit) as excinfo:
+            main(["bioactivity", str(sample_dir), "--deeppk-pred-type", "toxicity", "--log-dir", str(tmp_path / "logs")])
+        assert excinfo.value.code == 2
+        err = capsys.readouterr().err
+        assert "--deeppk-pred-type only apply with --deeppk" in err and "Add --deeppk to run it" in err
+        assert not (sample_dir / "bioactivity" / "step4_bioactivity.json").exists()
 
     def test_bioactivity_unreachable_deeppk_returns_1(self, tmp_path: Path, capsys) -> None:
         pytest.importorskip("rdkit")
@@ -531,7 +617,7 @@ class TestCli:
             patch("funsuite_bgc_np.cli.ensure_tool_ready"),
             patch.object(deeppk, "urllib_transport", FakeService([down])),
         ):
-            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-retries", "1",
+            rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk", "--deeppk-retries", "1",
                        "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
         assert rc == 1
         assert "Deep-PK" in capsys.readouterr().err
@@ -541,7 +627,7 @@ class TestCli:
         sample_dir = tmp_path / "cli_sample_bad"
         _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}])
         with patch("funsuite_bgc_np.cli.ensure_tool_ready"), pytest.raises(RuntimeError, match="deeppk"):
-            main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk-endpoint", "not-a-url",
+            main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--deeppk", "--deeppk-endpoint", "not-a-url",
                   "--deeppk-cache-dir", str(tmp_path / "cache"), "--log-dir", str(tmp_path / "logs")])
 
 

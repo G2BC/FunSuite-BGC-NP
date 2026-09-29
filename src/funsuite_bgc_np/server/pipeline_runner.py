@@ -23,6 +23,7 @@ except Exception:
 from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
 from ..defaults import resolve_cpus, thread_environment
 from ..consolidation.models import Step2StructureReport
+from ..deeppk import DeepPKError
 from ..icsbgc import (
     BOUNDARY_NOT_COMPUTED,
     load_icsbgc_manifest,
@@ -425,6 +426,43 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
     )
 
 
+def _report_deeppk_status(
+    job_manager: JobManager, job_id: str, meta: dict[str, Any], step4_json: Path
+) -> None:
+    """Tool card of Deep-PK (T95) from the Step 4 report metadata.
+
+    ``bypassed`` when the job did not ask for it (nothing was sent) or there was no predicted
+    SMILES, otherwise ``completed`` with "N of M SMILES predicted, K cached, job <id> in S s"
+    and the failures named. The unreachable-service case never gets here: it raises
+    ``DeepPKError`` and the runner marks the card ``failed`` (see the Step 4 block). The artifact
+    is the Step 4 report, the file whose ``deeppk`` blocks hold the answers.
+    """
+    info = meta.get("deeppk") or {}
+    if not info.get("enabled"):
+        job_manager.update_tool_status(
+            job_id, "deeppk", "bypassed", "Not requested: no SMILES was sent to the Deep-PK server"
+        )
+        return
+    submitted = int(info.get("smiles_submitted") or 0)
+    if submitted == 0:
+        job_manager.update_tool_status(
+            job_id, "deeppk", "bypassed", "No predicted SMILES to send to Deep-PK: nothing was sent"
+        )
+        return
+    predicted = int(info.get("smiles_predicted") or 0)
+    failures = info.get("failures") or []
+    jobs = [j for j in (info.get("jobs") or []) if isinstance(j, dict)]
+    seconds = sum(float(j.get("seconds") or 0) for j in jobs)
+    job_ids = ", ".join(str(j["job_id"]) for j in jobs if j.get("job_id"))
+    cached = int(info.get("cache_hits") or 0)
+    snippet = f"{predicted} of {submitted} SMILES predicted by Deep-PK, {cached} cached, " + (
+        f"job {job_ids} in {seconds:.0f} s" if job_ids else "no request sent: every answer came from the cache"
+    )
+    if failures:
+        snippet += f"; {len(failures)} refused by the service (metadata.deeppk.failures)"
+    job_manager.update_tool_status(job_id, "deeppk", "completed", snippet, artifact=str(step4_json))
+
+
 def step2_command(
     python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None
 ) -> list[str]:
@@ -600,14 +638,17 @@ def launcher_tool_availability() -> dict[str, Any]:
     and an uploaded InterProScan TSV (``smips_perl_problems``: ``smips.pl`` alone); icsBGC for both
     of its modes, every anchor delimited by ``cassis.pl`` (``check_tool_health("icsbgc")``, which
     needs the CASSIS stack) and the anchor scan alone (``verify_icsbgc_dependencies(skip_cassis=
-    True)``: the PF05141 assets and packages). Nothing is installed; the launcher never takes a
-    tool location from the client.
+    True)``: the PF05141 assets and packages). Deep-PK (T95) is ``check_tool_health("deeppk")``:
+    the offline settings, cache directory and rdkit check, which never contacts the service (the
+    launcher's box only says whether a job that asks for it would pass its pre-flight). Nothing is
+    installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
     smips = check_tool_health("smips")
     tsv_problems = smips_perl_problems()
     icsbgc = check_tool_health("icsbgc")
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
+    deeppk = check_tool_health("deeppk")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         "smips": {
@@ -622,6 +663,7 @@ def launcher_tool_availability() -> dict[str, Any]:
             "anchor_scan_ready": not scan_problems,
             "anchor_scan_errors": scan_problems,
         },
+        "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
     }
 
 
@@ -715,6 +757,7 @@ def run_pipeline_worker(
     cassis_anchors: list[str] | None = None,
     cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
+    deeppk: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
@@ -724,7 +767,10 @@ def run_pipeline_worker(
     ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite mine`` options of the
     same names. ``cpus`` is the job's CPU allocation for every step (``None``: every CPU this
     server may use, T100): Step 1's tools and consolidation searches, Step 2's ``--cpus``, and the
-    torch/BLAS pools of Steps 3 and 4.
+    torch/BLAS pools of Steps 3 and 4. ``deeppk`` (the launcher's Deep-PK box, off by default;
+    decision 15, T95) sends the unique predicted SMILES to the Deep-PK server in Step 4, is
+    verified before Step 1 starts, and fails the job when the service cannot be reached; without
+    it nothing is sent and the Deep-PK card is ``bypassed``.
     """
     if plain_name(sample_name) is None:
         # Before anything is written: <results root>/<sample> must stay under the results root.
@@ -785,6 +831,14 @@ def run_pipeline_worker(
         if not skip_corefinder:
             step1_required.append("corefinder")
         _preflight(job_manager, job_id, reporter, 1, step1_required)
+        if deeppk:
+            # Step 4 verifies Deep-PK again, but only after hours of Steps 1-3: check it now, offline.
+            job_manager.append_log(
+                job_id,
+                "Deep-PK was requested: Step 4 will send the unique predicted SMILES to the Deep-PK "
+                "server (University of Queensland); verifying its settings now (no network).",
+            )
+            _preflight(job_manager, job_id, reporter, 4, ["deeppk"])
         if smips_on_tsv:
             job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
             prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
@@ -1040,27 +1094,48 @@ def run_pipeline_worker(
         # -------------------------------------------------------------
         job_manager.set_current_step(job_id, 4, 88)
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
-        job_manager.append_log(job_id, "▶ STEP 4: BIOACTIVITY & PROPERTIES (ADMET-AI + PIKAChU)")
+        job_manager.append_log(
+            job_id,
+            "▶ STEP 4: BIOACTIVITY & PROPERTIES (ADMET-AI + PIKAChU" + (" + Deep-PK)" if deeppk else ")"),
+        )
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        # The web runner does not call the Deep-PK web service yet (its stage card and the UI
-        # are T95): Step 4 runs with skip_deeppk=True, so no SMILES leaves the machine here.
-        _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4, skip_deeppk=True))
+        # Deep-PK is opt-in (decision 15, T95): the job calls the web service only when the
+        # launcher's box was ticked, and then pre-flights it with the other Step 4 tools.
+        _preflight(job_manager, job_id, reporter, 4, required_tools_for_step(4, deeppk=deeppk))
 
         step4_out = sample_out_dir / STEP4_BIOACTIVITY_JSON
         step4_tsv = sample_out_dir / STEP4_BIOACTIVITY_TSV
 
         job_manager.update_tool_status(job_id, "pikachu", "running")
         job_manager.update_tool_status(job_id, "admet_ai", "running")
+        if deeppk:
+            job_manager.update_tool_status(
+                job_id,
+                "deeppk",
+                "running",
+                "Requested: after ADMET-AI it sends the unique predicted SMILES to the Deep-PK server "
+                "(University of Queensland); one job, usually 1-2 minutes",
+            )
+        else:
+            job_manager.update_tool_status(
+                job_id, "deeppk", "bypassed", "Not requested: no SMILES was sent to the Deep-PK server"
+            )
 
         # Step 4 reads the Step 3 report (what `funsuite bioactivity <sample>` picks), which
         # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
-        predictor4 = Step4BioactivityPropertiesPredictor(skip_deeppk=True, cpus=cpus)
-        report4 = predictor4.process_sample(
-            input_path=step3_out,
-            output_path=step4_out,
-            output_tsv=step4_tsv,
-        )
+        predictor4 = Step4BioactivityPropertiesPredictor(deeppk=deeppk, cpus=cpus)
+        try:
+            report4 = predictor4.process_sample(
+                input_path=step3_out,
+                output_path=step4_out,
+                output_tsv=step4_tsv,
+            )
+        except DeepPKError as exc:
+            # An unreachable service, a job past its deadline or an answer that does not follow
+            # the verified shape: shown on the card, and the job fails with the same message.
+            job_manager.update_tool_status(job_id, "deeppk", "failed", str(exc))
+            raise
 
         mw_count = sum(1 for p in report4.predictions if p.molecular_weight is not None)
         job_manager.update_tool_status(
@@ -1070,6 +1145,7 @@ def run_pipeline_worker(
             f"{mw_count} molecular weight(s) from predicted SMILES",
         )
         _report_admet_ai_status(job_manager, job_id, report4.metadata)
+        _report_deeppk_status(job_manager, job_id, report4.metadata, step4_out)
 
         reporter.complete_step(4)
 
@@ -1124,6 +1200,7 @@ def launch_pipeline_async(
     cassis_anchors: list[str] | None = None,
     cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
+    deeppk: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -1160,6 +1237,7 @@ def launch_pipeline_async(
             "cassis_anchors": cassis_anchors,
             "cassis_anchors_from_smips": cassis_anchors_from_smips,
             "icsbgc_skip_cassis": icsbgc_skip_cassis,
+            "deeppk": deeppk,
             "job_manager": job_manager,
         },
         daemon=True,

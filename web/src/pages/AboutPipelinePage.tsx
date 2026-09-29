@@ -266,9 +266,20 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Chemprop message-passing GNN ensembles (TDC ADMET data) + RDKit physicochemical block',
       role: 'Fills logP, TPSA, HBD/HBA, QED and Lipinski violations from the upstream admet_predict command (upstream:admet-ai@2.0.1); stereo centres, PAINS/BRENK/NIH alerts, the 41 TDC ADMET endpoints and DrugBank percentiles are kept in metadata.admet_ai.',
       status: 'wrapped',
-      statusNote: 'Upstream admet_predict CLI (admet_ai 2.0.1, weights inside the wheel) in its own environment (workflow/envs/admet_ai.yaml); null for a SMILES RDKit rejects or when run with --skip-admet-ai. The Deep-PK web service (T91) runs beside it in funsuite bioactivity and Snakemake, with its own deeppk block and provenance, but not in the web runner yet (T95). No bioactivity-propensity model is wired.',
+      statusNote: 'Upstream admet_predict CLI (admet_ai 2.0.1, weights inside the wheel) in its own environment (workflow/envs/admet_ai.yaml); null for a SMILES RDKit rejects or when run with --skip-admet-ai. Deep-PK (below) is a separate, opt-in producer with its own deeppk block. No bioactivity-propensity model is wired.',
       citation: 'Swanson et al. (2024) Bioinformatics',
       doi: '10.1093/bioinformatics/btae416',
+    },
+    {
+      name: 'Deep-PK',
+      step: 'Step 4',
+      category: 'ADMET & Drug-likeness',
+      methodology: 'Graph neural networks and graph-based signatures, 73 pharmacokinetic and toxicity endpoints (web service; no code or weights are published)',
+      role: 'Optional and opt-in. Returns its own prediction, probability and interpretation for each endpoint (Absorption, Distribution, Metabolism, Excretion, Toxicity, General Properties) in the deeppk block, beside the ADMET-AI values and never over them; method upstream:deep-pk@<retrieval date>.',
+      status: 'wrapped',
+      statusNote: 'Off unless you ask for it: tick the Deep-PK box in the launcher, run funsuite bioactivity --deeppk, or set deeppk.enabled: true. The unique predicted SMILES are then sent to the Deep-PK server at the University of Queensland (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. Nothing is computed locally; a run without it says "not requested" and leaves every deeppk block null.',
+      citation: 'Myung, de Sá & Ascher (2024) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae254',
     },
   ];
 
@@ -396,7 +407,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             </div>
             <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
               <p>
-                <strong className="text-amber-700 dark:text-amber-300">PIKAChU</strong> parses each predicted SMILES and reports its average molecular mass; <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> (the upstream <code className="font-mono">admet_predict</code> command) fills logP, TPSA, HBD/HBA, QED and Lipinski violations and keeps its 41 TDC ADMET endpoints in <code className="font-mono">metadata.admet_ai</code>.
+                <strong className="text-amber-700 dark:text-amber-300">PIKAChU</strong> parses each predicted SMILES and reports its average molecular mass; <strong className="text-amber-700 dark:text-amber-300">ADMET-AI</strong> (the upstream <code className="font-mono">admet_predict</code> command) fills logP, TPSA, HBD/HBA, QED and Lipinski violations and keeps its 41 TDC ADMET endpoints in <code className="font-mono">metadata.admet_ai</code>. <strong className="text-amber-700 dark:text-amber-300">Deep-PK</strong> is optional and off by default: only if you ask for it are the predicted structures sent to its external server (University of Queensland), and its 73 endpoints then appear beside ADMET-AI's, never merged.
               </p>
               <p>
                 Rotatable bonds and the bioactivity propensity scores are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>): no tool produces them. The ADMET-AI fields are <code className="font-mono">null</code> too when it is skipped or cannot parse the SMILES.
@@ -537,7 +548,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Bioactivity: Not Yet Predicted</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            No bioactivity-propensity predictor is wired. Step 4 reports the PIKAChU molecular weight and the ADMET-AI physicochemical/ADMET profile of each predicted structure; the propensity scores stay <code className="font-mono">null</code> until a real predictor is integrated.
+            No bioactivity-propensity predictor is wired. Step 4 reports the PIKAChU molecular weight and the ADMET-AI physicochemical/ADMET profile of each predicted structure, plus the Deep-PK endpoints when you opt in (they are sent to an external server); the propensity scores stay <code className="font-mono">null</code> until a real predictor is integrated.
           </p>
         </div>
       </div>

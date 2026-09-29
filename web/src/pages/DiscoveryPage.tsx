@@ -14,6 +14,7 @@ import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatt
 import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivityRadar';
 import { BgcMacEnsembleChart } from '../components/discovery/BgcMacEnsembleChart';
 import { BioactivityNotComputed } from '../components/bioactivity/BioactivityNotComputed';
+import { DeepPkSampleSummary } from '../components/bioactivity/DeepPkProfileCard';
 import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 
 interface DiscoveryPageProps {
@@ -294,6 +295,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               {bioactivityCount} of {bgcs.length} Profiled
             </span>
           </div>
+
+          <DeepPkSampleSummary records={bgcs.map((b) => b.bioactivity_properties)} />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">

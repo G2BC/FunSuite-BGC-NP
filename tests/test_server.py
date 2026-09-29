@@ -80,7 +80,7 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 20
+        assert len(job.tools) == 21
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
@@ -89,11 +89,15 @@ class TestJobManager:
         assert job.tools["npclassifier"].step == 3
         assert "classyfire" in job.tools
         assert job.tools["classyfire"].step == 3
-        # Step 4 runs PIKAChU and ADMET-AI (T40); the web runner has no Deep-PK card yet (T11, T95).
+        # Step 4 runs PIKAChU and ADMET-AI (T40). Deep-PK (T95) has a card in every job, but it runs
+        # only when the launcher's box is ticked: the runner turns the card `bypassed` ("not
+        # requested") otherwise, so a card never claims it ran when nothing was sent.
         assert "pikachu" in job.tools
         assert "admet_ai" in job.tools
         assert job.tools["admet_ai"].step == 4
-        assert "deeppk" not in job.tools
+        assert "deeppk" in job.tools and job.tools["deeppk"].step == 4
+        assert job.tools["deeppk"].status == "pending"
+        assert job.tools["deeppk"].name.startswith("Deep-PK")
 
         # Start job
         jm.start_job("test-job-01")
@@ -332,7 +336,7 @@ class TestServerEndpoints:
         Step3ChemicalClassifier().process_sample(
             sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
         )
-        Step4BioactivityPropertiesPredictor(skip_admet_ai=True, skip_deeppk=True).process_sample(sample_dir)
+        Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
         step4 = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
         assert (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").is_file()
@@ -815,6 +819,7 @@ class TestAnchorToolsLauncher:
                 "anchor_scan_ready": True,
                 "anchor_scan_errors": [],
             },
+            "deeppk": {"ready": False, "errors": ["Deep-PK cache directory is not writable"]},
         }
         monkeypatch.setattr("funsuite_bgc_np.server.app.launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
@@ -906,6 +911,29 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "icsbgc_skip_cassis must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_deeppk_box_only_as_a_json_boolean(self, server, launched):
+        """T95 (decision 15): Deep-PK is off unless the request sends true; nothing else is coerced."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["deeppk"] is False
+        assert _request(start, payload={**base, "deeppk": False})[0] == 200
+        assert launched[-1]["deeppk"] is False
+        assert _request(start, payload={**base, "deeppk": True})[0] == 200
+        assert launched[-1]["deeppk"] is True
+        # The launcher sends no endpoint, cache path or credential: Deep-PK's settings are the server's.
+        assert _request(start, payload={**base, "deeppk": True, "deeppk_endpoint": "http://evil.example/"})[0] == 200
+        assert "deeppk_endpoint" not in launched[-1] and launched[-1]["deeppk"] is True
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "deeppk": value})
+            assert status == 400 and "deeppk must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
@@ -956,9 +984,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
         "smips": {"ready": False, "errors": ["InterProScan not installed"]},
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
+        "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
     }
+    asked: list[str] = []
     scan_only: list[bool] = []
-    monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: health[tool])
+    monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: asked.append(tool) or health[tool])
     monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: [])
     monkeypatch.setattr(
         pipeline_runner, "verify_icsbgc_dependencies", lambda skip_cassis: scan_only.append(skip_cassis) or []
@@ -978,8 +1008,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
             "anchor_scan_ready": True,
             "anchor_scan_errors": [],
         },
+        # Deep-PK (T95): the offline health check only (settings, cache directory, rdkit).
+        "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
     }
     assert scan_only == [True]
+    assert "deeppk" in asked
 
 
 class TestWorkerAnchorTools:

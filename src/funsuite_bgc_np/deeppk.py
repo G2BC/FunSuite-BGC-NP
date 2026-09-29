@@ -546,8 +546,8 @@ class DeepPKClient:
         raise DeepPKUnavailableError(
             f"Deep-PK at {self.config.endpoint} gave no usable answer to the {what} after "
             f"{self.config.max_retries} attempt(s): {last}. Check that the service is up "
-            "(https://biosig.lab.uq.edu.au/deeppk/), or run without it (--skip-deeppk / "
-            "deeppk.enabled: false)."
+            "(https://biosig.lab.uq.edu.au/deeppk/), or run without it (Deep-PK is opt-in: leave "
+            "--deeppk, deeppk.enabled and the launcher's Deep-PK box off)."
         )
 
     def submit(self, smiles_list: list[str]) -> str:

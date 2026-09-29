@@ -79,7 +79,7 @@ const PIPELINE_STEPS = [
     title: 'Bioactivity & Properties',
     icon: Activity,
     color: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
-    desc: 'PIKAChU molecular weight per predicted structure. LogP, QED and bioactivity scores are not computed: no predictor is wired yet.',
+    desc: 'PIKAChU molecular weight and ADMET-AI logP, TPSA, QED and Lipinski per predicted structure; Deep-PK pharmacokinetics and toxicity only if you opt in (external server). Bioactivity scores are not computed: no predictor is wired.',
   },
 ];
 
@@ -189,6 +189,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // scan alone. Off by default: a server without the CASSIS stack blocks the launch instead of
   // silently dropping the boundaries.
   const [icsbgcAnchorScanOnly, setIcsbgcAnchorScanOnly] = useState<boolean>(false);
+  // Deep-PK (T95, decision 15): an external server receives the predicted structures, so the box
+  // starts unticked for every job and the Defaults button and a replaced genome untick it again.
+  const [deeppk, setDeeppk] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +258,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (icsbgcAnchorScanOnly && !availability.icsbgc.anchor_scan_ready) {
         return "icsBGC: the PF05141 anchor scan is not ready on this server. Deselect icsBGC or run 'funsuite setup' on the server.";
       }
+    }
+    // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Step 4).
+    if (deeppk && availability && !availability.deeppk.ready) {
+      return `Deep-PK: this server cannot run it: ${availability.deeppk.errors[0] ?? 'its pre-flight failed.'} Untick "Predict pharmacokinetics/toxicity with Deep-PK" or run 'funsuite setup' on the server.`;
     }
     if (isSelected('smips')) {
       if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
@@ -361,6 +368,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (cpus !== null) options.cpus = cpus;
       if (isSelected('smips')) options.smips_input = smipsInput;
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
+      // Sent only when ticked: an unticked box leaves the server's default (nothing is sent).
+      if (deeppk) options.deeppk = true;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = cassisAnchorSource;
         if (cassisAnchorSource === 'ids') options.cassis_anchors = cassisAnchorIds;
@@ -559,6 +568,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setStagedInfo(null);
                     setTsvUpload(null);
                     setTsvError(null);
+                    setDeeppk(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
@@ -644,6 +654,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: false,
                         });
                         setIcsbgcAnchorScanOnly(false);
+                        setDeeppk(false);
                       }}
                       className="text-caption font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
@@ -907,6 +918,56 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     )}
                   </section>
                 )}
+
+                {/* Step 4 option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
+                <section
+                  aria-labelledby="deeppk-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="deeppk-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    Step 4: optional external prediction
+                  </h4>
+                  <label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="deeppk-opt-in"
+                      type="checkbox"
+                      checked={deeppk}
+                      onChange={(e) => setDeeppk(e.target.checked)}
+                      aria-describedby="deeppk-status"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                    />
+                    <span>Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)</span>
+                  </label>
+                  <div id="deeppk-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {deeppk ? (
+                      <p className="text-amber-800 dark:text-amber-300">
+                        Step 4 will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
+                        (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. If the service cannot be
+                        reached the job fails at Step 4.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Off by default: nothing is sent to Deep-PK. Step 4 then reports ADMET-AI and PIKAChU only, and the Deep-PK card
+                        says &quot;not requested&quot;.
+                      </p>
+                    )}
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s Deep-PK settings; the job&apos;s pre-flight still verifies them.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether Deep-PK can run on this server…</p>
+                    ) : availability.deeppk.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        Ready on this server (settings, cache folder and rdkit checked offline; the service is contacted only if you tick this box).
+                      </p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.deeppk.errors[0] ?? 'Deep-PK pre-flight failed.'}
+                      </p>
+                    )}
+                  </div>
+                </section>
 
                 {/* FunSuite Consensus & BiG-SCAPE 2.0 Automatic Stage Notice */}
                 <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-caption">

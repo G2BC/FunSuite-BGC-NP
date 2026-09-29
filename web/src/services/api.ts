@@ -36,6 +36,10 @@ export interface PipelineStartOptions {
   // icsBGC's anchor scan alone (T71): true skips cassis.pl and leaves every locus with
   // boundary_method = not_computed. Off unless the user ticks it; never a MEME location.
   icsbgc_skip_cassis?: boolean;
+  // Deep-PK (T95, decision 15): true sends the unique predicted SMILES of Step 4 to the Deep-PK
+  // server (University of Queensland). Off unless the user ticks the box; a JSON boolean only,
+  // and never an endpoint or a cache path.
+  deeppk?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -54,6 +58,8 @@ export interface LauncherToolAvailability {
     anchor_scan_ready: boolean;
     anchor_scan_errors: string[];
   };
+  /** Deep-PK's offline checks (settings, cache folder, rdkit); the service itself is never contacted. */
+  deeppk: { ready: boolean; errors: string[] };
 }
 
 export interface InterproscanTsvUploadResult {

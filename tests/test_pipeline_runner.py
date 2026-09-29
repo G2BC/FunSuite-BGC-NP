@@ -199,11 +199,12 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
     assert job.error_message == "Step 2 started"
 
 
-def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, monkeypatch):
-    """The web runner writes `funsuite classify` / `funsuite bioactivity`'s file names and the
-    final enrichment reads them back into the consolidated JSON. Step 3 reads the Step 2 report
-    and Step 4 the Step 3 report, as the CLI and Snakemake chain them: the consolidated JSON
-    holds no Step 2 SMILES before that enrichment (T87)."""
+def _run_steps_3_and_4(worker, monkeypatch, step4_report, **options):
+    """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
+
+    Returns ``(job, sample_dir, written, constructed, called)``: what each step read and wrote,
+    the keyword arguments it was constructed with and the ones ``process_sample`` got.
+    """
     run, results = worker
     sample_dir = results / SAMPLE
 
@@ -233,6 +234,8 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
                 written[step] = (Path(input_path), Path(output_path), Path(kwargs["output_tsv"]))
                 Path(output_path).parent.mkdir(parents=True, exist_ok=True)
                 Path(output_path).write_text(json.dumps({key: [record]}))
+                if isinstance(report, Exception):
+                    raise report
                 return report
 
         return Stub
@@ -242,11 +245,19 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
         SimpleNamespace(classifications=[], metadata={}),
     ))
     monkeypatch.setattr(pipeline_runner, "Step4BioactivityPropertiesPredictor", stub(
-        4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15},
-        SimpleNamespace(predictions=[], metadata={}),
+        4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15}, step4_report,
     ))
+    return run(**options), sample_dir, written, constructed, called
 
-    job = run()
+
+def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, monkeypatch):
+    """The web runner writes `funsuite classify` / `funsuite bioactivity`'s file names and the
+    final enrichment reads them back into the consolidated JSON. Step 3 reads the Step 2 report
+    and Step 4 the Step 3 report, as the CLI and Snakemake chain them: the consolidated JSON
+    holds no Step 2 SMILES before that enrichment (T87)."""
+    job, sample_dir, written, constructed, called = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={})
+    )
 
     assert job.status == "completed", job.error_message
     step2_json = sample_dir / "structures" / "step2_predictions.json"
@@ -257,10 +268,10 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
         sample_dir / "bioactivity" / "step4_bioactivity.json",
         sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
     )
-    # The web runner does not call the Deep-PK web service yet (T95): nothing leaves the machine.
-    # The job's cpus reach the classifier and the predictor (T100): their BGC-MAC/CHAMOIS and
-    # ADMET-AI runs use that many threads.
-    assert constructed[4] == {"skip_deeppk": True, "cpus": 1}
+    # Deep-PK is opt-in (decision 15, T95): a job that did not tick the launcher's box builds Step 4
+    # with it off, so nothing leaves the machine. The job's cpus reach the classifier and the
+    # predictor (T100): their BGC-MAC/CHAMOIS and ADMET-AI runs use that many threads.
+    assert constructed[4] == {"deeppk": False, "cpus": 1}
     assert constructed[3] == {"cpus": 1}
     # Nor CHAMOIS (its stage card and display are T101): Step 3 skips it.
     assert called[3]["skip_chamois"] is True
@@ -268,6 +279,103 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
     assert bgc["bioactivity_properties"]["molecular_weight"] == 146.15
+
+
+def _deeppk_card(job) -> tuple[str, str, str]:
+    card = job.tools["deeppk"]
+    return card.status, card.log_snippet, card.output_artifact
+
+
+def test_deeppk_card_is_bypassed_as_not_requested_by_default(worker, monkeypatch):
+    """The Deep-PK card exists in every job; unticked, it says nothing was sent (never "pending")."""
+    report = SimpleNamespace(
+        predictions=[],
+        metadata={"deeppk": {"enabled": False, "reason": "not requested (opt-in ...)", "smiles_submitted": 0}},
+    )
+    job, _sample_dir, _written, constructed, _called = _run_steps_3_and_4(worker, monkeypatch, report)
+
+    assert job.status == "completed", job.error_message
+    assert constructed[4]["deeppk"] is False
+    status, snippet, artifact = _deeppk_card(job)
+    assert status == "bypassed" and snippet.startswith("Not requested") and "no SMILES was sent" in snippet
+    assert artifact == ""
+    assert not any("Deep-PK was requested" in line for line in job.logs)
+
+
+def test_deeppk_ticked_runs_step4_with_it_and_reports_what_happened(worker, monkeypatch):
+    report = SimpleNamespace(
+        predictions=[],
+        metadata={
+            "deeppk": {
+                "enabled": True,
+                "smiles_submitted": 3,
+                "smiles_predicted": 2,
+                "cache_hits": 1,
+                "jobs": [{"job_id": "admet_1790618056", "seconds": 127.5, "status": "done"}],
+                "failures": [{"smiles": "not-a-smiles", "message": "refused"}],
+            }
+        },
+    )
+    checked: list[tuple[int, list[str]]] = []
+    monkeypatch.setattr(
+        pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
+    )
+    job, sample_dir, _written, constructed, _called = _run_steps_3_and_4(worker, monkeypatch, report, deeppk=True)
+
+    assert job.status == "completed", job.error_message
+    assert constructed[4] == {"deeppk": True, "cpus": 1}
+    # Verified offline before Step 1 starts (not after hours of mining) and again with Step 4's tools.
+    assert checked[0][0] == 1 and checked[1] == (4, ["deeppk"])
+    assert (4, ["bioactivity", "admet_ai", "deeppk"]) in checked
+    assert any("Deep-PK was requested" in line and "University of Queensland" in line for line in job.logs)
+    status, snippet, artifact = _deeppk_card(job)
+    assert status == "completed"
+    assert snippet == (
+        "2 of 3 SMILES predicted by Deep-PK, 1 cached, job admet_1790618056 in 128 s; "
+        "1 refused by the service (metadata.deeppk.failures)"
+    )
+    # The artifact is the file the runner really wrote: the Step 4 report that holds the answers.
+    assert artifact == str(sample_dir / "bioactivity" / "step4_bioactivity.json")
+    assert Path(artifact).is_file()
+
+
+def test_deeppk_card_says_when_every_answer_came_from_the_cache(worker, monkeypatch):
+    report = SimpleNamespace(
+        predictions=[],
+        metadata={"deeppk": {"enabled": True, "smiles_submitted": 2, "smiles_predicted": 2, "cache_hits": 2, "jobs": [], "failures": []}},
+    )
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, report, deeppk=True)
+
+    status, snippet, _artifact = _deeppk_card(job)
+    assert status == "completed"
+    assert snippet == "2 of 2 SMILES predicted by Deep-PK, 2 cached, no request sent: every answer came from the cache"
+
+
+def test_deeppk_ticked_without_smiles_sends_nothing_and_says_so(worker, monkeypatch):
+    report = SimpleNamespace(
+        predictions=[], metadata={"deeppk": {"enabled": True, "smiles_submitted": 0, "reason": "no predicted SMILES to submit"}}
+    )
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, report, deeppk=True)
+
+    assert job.status == "completed", job.error_message
+    status, snippet, _artifact = _deeppk_card(job)
+    assert status == "bypassed" and "No predicted SMILES" in snippet and "nothing was sent" in snippet
+
+
+def test_an_unreachable_deeppk_service_fails_its_card_and_the_job(worker, monkeypatch):
+    from funsuite_bgc_np.deeppk import DeepPKUnavailableError
+
+    down = DeepPKUnavailableError(
+        "Deep-PK at https://biosig.lab.uq.edu.au/deeppk/api/predict gave no usable answer to the job "
+        "submission after 3 attempt(s): URLError: offline."
+    )
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, down, deeppk=True)
+
+    assert job.status == "failed"
+    assert "gave no usable answer" in job.error_message
+    status, snippet, artifact = _deeppk_card(job)
+    assert status == "failed" and "gave no usable answer" in snippet and "offline" in snippet
+    assert artifact == ""
 
 
 @pytest.fixture

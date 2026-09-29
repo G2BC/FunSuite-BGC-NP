@@ -5,9 +5,10 @@ the JSON reports of Steps 1-3 (or a sample results directory containing them); t
 is no "feature file" mode, so any other input raises instead of writing a placeholder
 table (T11). ADMET-AI (T40) runs unless ``skip_admet_ai=True``; a missing
 ``admet_predict`` raises :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`. The
-Deep-PK web service (T91) is called unless ``skip_deeppk=True``: the SMILES are then sent to the
-University of Queensland server, and an unreachable service raises
-:class:`~funsuite_bgc_np.deeppk.DeepPKError`.
+Deep-PK web service (T91) is called only with ``deeppk=True`` (opt-in, T95): the SMILES are then
+sent to the University of Queensland server, which keeps them 7 days, and an unreachable service
+raises :class:`~funsuite_bgc_np.deeppk.DeepPKError`. Without it nothing is sent and every
+``deeppk`` block is ``null``.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ def predict_bioactivity(
     output_path: str | Path = "results/predictions/predictions.tsv",
     *,
     skip_admet_ai: bool = False,
-    skip_deeppk: bool = False,
+    deeppk: bool = False,
 ) -> Path:
     """Run Step 4 on a sample directory or step JSON report and return the TSV path.
 
@@ -40,7 +41,7 @@ def predict_bioactivity(
 
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai, skip_deeppk=skip_deeppk).process_sample(
+    Step4BioactivityPropertiesPredictor(skip_admet_ai=skip_admet_ai, deeppk=deeppk).process_sample(
         input_path=source, output_tsv=target
     )
     return target

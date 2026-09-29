@@ -170,8 +170,9 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
   },
 
   // STEP 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the
-  // upstream admet_predict command per unique SMILES). The web runner does not call Deep-PK
-  // (T91 wires it in the CLI and Snakemake; its card is T95), so no card may claim it ran (T11).
+  // upstream admet_predict command per unique SMILES). Deep-PK (T91) is opt-in (T95): its card
+  // reads "not requested" (bypassed) unless the launcher's box was ticked, so no card may claim
+  // it ran when nothing was sent (T11). Its artifact is the Step 4 report, which holds the answers.
   {
     id: 'pikachu',
     name: 'PIKAChU (molecular weight from SMILES)',
@@ -187,6 +188,14 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     stageName: 'Step 4: Bioactivity & Properties',
     status: 'pending',
     outputArtifact: 'bioactivity/admet_ai/admet_ai_predictions.csv',
+  },
+  {
+    id: 'deeppk',
+    name: 'Deep-PK (pharmacokinetics & toxicity, external server; optional)',
+    step: 4,
+    stageName: 'Step 4: Bioactivity & Properties',
+    status: 'pending',
+    outputArtifact: 'bioactivity/step4_bioactivity.json',
   },
 ];
 
@@ -391,7 +400,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 4,
       title: 'Bioactivity & Properties',
       badge: 'Step 4',
-      tools: 'ADMET-AI physicochemical & ADMET profile, PIKAChU molecular weight (no bioactivity-propensity predictor is wired)',
+      tools: 'ADMET-AI physicochemical & ADMET profile, PIKAChU molecular weight, Deep-PK (optional, external server); no bioactivity-propensity predictor is wired',
       color: 'amber',
     },
   ];
@@ -668,6 +677,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   ? 'bg-emerald-50/40 dark:bg-dark-950 border-emerald-200 dark:border-emerald-900/60'
                   : tool.status === 'running'
                   ? 'bg-cyan-50/60 dark:bg-cyan-950/20 border-cyan-400 dark:border-cyan-500/60 animate-pulse'
+                  : tool.status === 'failed'
+                  ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-400 dark:border-rose-700'
                   : 'bg-slate-50 dark:bg-dark-950/40 border-slate-200 dark:border-slate-800'
               }`}
             >
@@ -685,6 +696,8 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
                         : tool.status === 'running'
                         ? 'bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-400 dark:border-cyan-800'
+                        : tool.status === 'failed'
+                        ? 'bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-700'
                         : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-dark-900 dark:text-slate-400 dark:border-slate-800'
                     }`}
                   >
@@ -693,7 +706,14 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                 </div>
               </div>
 
-              <div className="text-caption text-slate-600 dark:text-slate-400 font-mono leading-relaxed break-words">
+              <div
+                className={`text-caption font-mono leading-relaxed break-words ${
+                  tool.status === 'failed'
+                    ? 'text-rose-800 dark:text-rose-300 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+                role={tool.status === 'failed' ? 'alert' : undefined}
+              >
                 {tool.logSnippet || tool.outputArtifact || 'Awaiting stage execution trigger.'}
               </div>
             </div>
