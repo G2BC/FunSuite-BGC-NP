@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from funsuite_bgc_np.starfish import REQUIRED_STARFISH_ASSETS
 from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
 
 _NON_UNIT_TIERS = ("heuristic", "integration")
@@ -101,14 +102,33 @@ def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     return table
 
 
+@pytest.fixture(scope="session")
+def synthetic_starfish_dir(tmp_path_factory) -> Path:
+    """A starfish asset root whose ``db/`` holds placeholder files named like the two assets the
+    chain reads (:data:`REQUIRED_STARFISH_ASSETS`), not the upstream profiles.
+
+    The package ships no copy of them since T65 (AGPL-3.0; ``funsuite setup`` copies them from
+    the upstream clone), and the unit tests mock every starfish command, so only their presence
+    matters. Their sha256 is not the pinned one.
+    """
+    root = tmp_path_factory.mktemp("starfish_assets")
+    (root / "db").mkdir()
+    for name in REQUIRED_STARFISH_ASSETS:
+        (root / "db" / name).write_text(f"placeholder for starfish db/{name}, not the upstream file\n", encoding="utf-8")
+    return root
+
+
 @pytest.fixture(autouse=True)
-def _no_host_tool_envs(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory):
+def _no_host_tool_envs(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory, synthetic_starfish_dir: Path
+):
     """Outside the integration tier, ignore what ``funsuite setup`` stored on this host.
 
     Setup stores the variables that locate the tool environments (``FUNSUITE_ANTISMASH_ENV``,
     ``FUNSUITE_MEME_DIR``, ...) in the root environment, and fills the antiSMASH database root.
     A unit test must behave as on a fresh checkout: the variables are cleared and the database
     root points at a directory that does not exist. Tests set them explicitly when they need them.
+    The starfish asset root is the placeholder one above instead of ``~/.funsuite/starfish``.
     """
     if request.node.get_closest_marker("integration") is not None:
         return
@@ -119,6 +139,7 @@ def _no_host_tool_envs(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
         if spec.variable:
             monkeypatch.delenv(spec.variable, raising=False)
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
+    monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(synthetic_starfish_dir))
 
 
 @pytest.hookimpl(wrapper=True)

@@ -1587,29 +1587,30 @@ def test_default_asset_roots_do_not_depend_on_the_working_directory(
     assert fbgm_assets_dir() == checkout / "third_party" / "fbgm"
 
 
-def test_starfish_dir_override_beats_the_bundled_profiles(
+def test_starfish_dir_override_is_the_only_profile_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from funsuite_bgc_np.starfish import (
+        REQUIRED_STARFISH_ASSETS,
         check_starfish_assets,
-        get_packaged_starfish_dir,
         get_starfish_db_dir,
     )
 
-    bundled = get_packaged_starfish_dir()
-    assert bundled is not None
+    # Unset: ~/.funsuite/starfish/db. The package ships no copy that could win (T65), as the
+    # bundled one did before T89 whatever the variable said.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("FUNSUITE_STARFISH_DIR", raising=False)
-    assert get_starfish_db_dir() == bundled
+    assert get_starfish_db_dir() == tmp_path / "home" / ".funsuite" / "starfish" / "db"
+    assert check_starfish_assets() is False
 
-    # Before T89 the bundled copy won whatever the variable said.
     named = tmp_path / "starfish-assets"
     monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(named))
     assert get_starfish_db_dir() == named.resolve() / "db"
     assert check_starfish_assets() is False
 
     (named / "db").mkdir(parents=True)
-    for item in bundled.iterdir():
-        (named / "db" / item.name).write_bytes(item.read_bytes())
+    for name in REQUIRED_STARFISH_ASSETS:
+        (named / "db" / name).write_text("profile\n", encoding="utf-8")
     assert get_starfish_db_dir() == named.resolve() / "db"
     assert check_starfish_assets() is True
 

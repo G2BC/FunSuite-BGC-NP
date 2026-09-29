@@ -10,6 +10,7 @@ any skill: where a skill (e.g. `ponytail`, `ui-ux-master`) conflicts with `AGENT
 ```bash
 conda activate funsuite-bgc-np
 funsuite setup --check-only        # audit tools, models and databases; downloads nothing
+npm --prefix web ci                # web/node_modules is not tracked (T65): install it from package-lock.json
 npm --prefix web run build         # the server serves web/dist, which is git-ignored: build first
 funsuite view --host 127.0.0.1 --port 8080 --no-browser   # aliases: serve, server
 npm --prefix web run dev           # optional hot reload on :5173, proxies /api to :8080
@@ -47,7 +48,7 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
   - `FUNSUITE_ICSBGC_DIR`: `~/.funsuite/icsbgc`.
   - `FUNSUITE_INTERPROSCAN_DIR`: `third_party/interproscan-6.0.2.2`.
   - `FUNSUITE_MASPR_DIR` and `FUNSUITE_STACHELHAUS_NN_DIR`: `third_party/<tool>`.
-  - `FUNSUITE_STARFISH_DIR`: `~/.funsuite/starfish`. This is the profile-HMM directory. When set it replaces the bundled `data/starfish` copy; unset, the bundled copy is read first.
+  - `FUNSUITE_STARFISH_DIR`: `~/.funsuite/starfish`. This is the profile-HMM directory (its `db/`, else itself), filled by setup from the `third_party/starfish` clone; the package ships no copy (T65).
 
   Tests relocate the defaults by patching `funsuite_bgc_np.tool_assets.third_party_dir` / `home_assets_dir`. Other lookups are not asset roots:
   - `FUNSUITE_MEME_DIR`: the `bin/` holding `meme`/`fimo` for CASSIS.
@@ -124,6 +125,7 @@ Some existing modules predate this rule. `starfish.py` and `cassis.py` (CASSIS +
 
 - `.gitignore` ignores `*.tsv`, `*.csv`, `*.gff*`, `*.fasta`, `*.fa`, `*.bed`, `*.log` and more everywhere. New fixtures or sample sheets of those types need `git add -f`; check with `git status --ignored`. An untracked fixture passes locally and fails CI.
 - Genomes, GenBank files and result JSONs are large. Never `cat` them into context; use `head`, `jq`, `grep -c`. Never commit them.
+- Licensing (T65, `docs/third_party_licenses.md`): the package ships no third-party data (`src/funsuite_bgc_np/data/` is gone) and `web/node_modules/` is not tracked. Never vendor an upstream file, or port upstream code into `src/`, without checking its licence: copyleft or unlicensed material is downloaded by `funsuite setup` (pinned, sha256-checked) instead. The package licence is still undecided (decision 9 is blocked on the maintainer's choice).
 - The server is unauthenticated. It binds `127.0.0.1` by default; `--host 0.0.0.0` exposes it and the banner warns. Every new endpoint keeps the upload allow-list (`is_allowed_step1_file`), `upload_file_name` + `resolve()` for stored files, `plain_name` for any sample name from a request, the body caps (`MAX_UPLOAD_BYTES`, `MAX_JSON_BODY_BYTES`), and the `_refuse_foreign_request` Host/Origin guard in `server/app.py`. A JSON `POST` goes through `_read_json_object` (requires `application/json`). Never send CORS headers.
 - Reproducibility: pin versions in `workflow/envs/*.yaml`, give every stochastic step a fixed seed, and record the tool name and version in outputs.
 

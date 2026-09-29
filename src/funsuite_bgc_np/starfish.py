@@ -71,12 +71,19 @@ output and database paths must be free of whitespace and shell metacharacters.
 The run manifest :data:`STARFISH_MANIFEST` is written last, only after every command
 succeeded; :meth:`StarfishTool.is_complete` is true only when it exists.
 
+Assets: the chain reads two files of the upstream ``db/`` directory,
+:data:`REQUIRED_STARFISH_ASSETS`. FunSuite does not ship them (they are AGPL-3.0, T65):
+``funsuite setup`` clones the upstream repository into ``third_party/starfish`` and copies them
+into :func:`starfish_assets_dir` ``/db``, refusing any copy whose sha256 is not the one of clone
+``37a0544`` (:data:`STARFISH_ASSET_SHA256`).
+
 Mandatory Rule: all downloads and configurations occur during installation and NOT during
 initialization or pipeline execution.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -100,7 +107,7 @@ from .consolidation.genome_io import (
 from .consolidation.models import upstream_method
 from . import tool_assets
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
-from .tool_assets import HOME, asset_dir_override, asset_root_hint, tool_asset_root
+from .tool_assets import HOME, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir
 
 logger = logging.getLogger(__name__)
@@ -114,9 +121,18 @@ STARFISH_CITATION = (
 
 STARFISH_YR_HMM = "YRsuperfams.p1-512.hmm"
 STARFISH_YR_REFS = "YRsuperfamRefs.faa"
-#: Assets the chain reads (``annotate -p/-P`` and the family ``hmmsearch``). The accessory
-#: HMMs of the upstream ``db/`` (duf3723, fre, nlr, plp, myb) stay bundled but are unused.
+#: Assets the chain reads (``annotate -p/-P`` and the family ``hmmsearch``). The other files of
+#: the upstream ``db/`` (the duf3723, fre, nlr, plp and myb profiles) are copied but never read.
 REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
+#: Upstream commit whose ``db/`` files the pins below were taken from (release 1.1.0; also the
+#: commit the ``egluckthaler::starfish`` 1.1.0 package builds, and upstream HEAD on 2026-09-29).
+STARFISH_ASSET_COMMIT = "37a05449a97a1bdf512d4fafe8342df1d5340bbb"
+#: sha256 of the required assets at :data:`STARFISH_ASSET_COMMIT` (checked 2026-09-29 against
+#: ``https://raw.githubusercontent.com/egluckthaler/starfish/<commit>/db/<file>``, T65).
+STARFISH_ASSET_SHA256: dict[str, str] = {
+    STARFISH_YR_HMM: "f8758619946a4e61ff3582cc0de85dc7d651021a21450e2a452950a48574e991",
+    STARFISH_YR_REFS: "6f9c334f9c327cc7da7344e7ef2d1df02802015a50f2b69c195b5bcd3bbff7c6",
+}
 #: The dispatcher plus the binaries ``annotate`` checks for (``main/annotate:85``).
 REQUIRED_STARFISH_BINARIES: tuple[str, ...] = ("starfish", "metaeuk", "hmmsearch", "bedtools")
 #: Helper env holding the published package (T79), and the variable naming its prefix or ``bin/``.
@@ -183,6 +199,8 @@ _STARFISH_DONE = re.compile(r"^\[[^\]]*\] done\s*$", re.MULTILINE)
 __all__ = [
     "REQUIRED_STARFISH_ASSETS",
     "REQUIRED_STARFISH_BINARIES",
+    "STARFISH_ASSET_COMMIT",
+    "STARFISH_ASSET_SHA256",
     "STARFISH_CHAIN_COMMANDS",
     "STARFISH_DEFAULT_SKETCH_MERGE_BP",
     "STARFISH_ELEMENT_FINDER_NOTE",
@@ -202,13 +220,13 @@ __all__ = [
     "build_starfish_inputs",
     "check_starfish_assets",
     "find_starfish_binaries",
-    "get_packaged_starfish_dir",
     "get_starfish_db_dir",
     "is_starfish_run_complete",
     "load_starfish_manifest",
     "prepare_starfish",
     "run_starfish",
     "select_starfish_genome",
+    "starfish_asset_checksum_problems",
     "starfish_assets_dir",
     "starfish_binaries_problem",
     "starfish_feature_id",
@@ -248,26 +266,13 @@ def starfish_assets_dir() -> Path:
     return tool_asset_root("starfish", HOME)
 
 
-def get_packaged_starfish_dir() -> Path | None:
-    """Return the packaged starfish data directory inside funsuite_bgc_np, if present."""
-    pkg_dir = Path(__file__).parent / "data" / "starfish"
-    if (pkg_dir / STARFISH_YR_HMM).is_file():
-        return pkg_dir.resolve()
-    return None
-
-
 def get_starfish_db_dir() -> Path:
     """Return the directory containing the starfish profile HMMs and YR references.
 
-    With ``FUNSUITE_STARFISH_DIR`` set, only the directory it names: its ``db/`` when that holds
-    the YR profiles, else the directory itself (T89: the bundled copy no longer overrides an
-    explicit directory). Unset: the bundled package data in ``funsuite_bgc_np/data/starfish``,
-    then ``~/.funsuite/starfish/db``, then ``~/.funsuite/starfish``.
+    :func:`starfish_assets_dir` (``FUNSUITE_STARFISH_DIR``, else ``~/.funsuite/starfish``): its
+    ``db/`` when that holds the YR profiles, else the directory itself when it does, else its
+    ``db/`` (where ``funsuite setup`` copies them). The package ships no copy (T65).
     """
-    pkg_dir = None if asset_dir_override("starfish") else get_packaged_starfish_dir()
-    if pkg_dir and (pkg_dir / STARFISH_YR_HMM).is_file():
-        return pkg_dir
-
     managed = starfish_assets_dir() / "db"
     if (managed / STARFISH_YR_HMM).is_file():
         return managed
@@ -276,7 +281,32 @@ def get_starfish_db_dir() -> Path:
     if (root_managed / STARFISH_YR_HMM).is_file():
         return root_managed
 
-    return pkg_dir or managed
+    return managed
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def starfish_asset_checksum_problems(db_dir: Path) -> list[str]:
+    """Required assets in ``db_dir`` that are missing or differ from :data:`STARFISH_ASSET_SHA256`."""
+    problems = []
+    for name in REQUIRED_STARFISH_ASSETS:
+        path = db_dir / name
+        if not path.is_file():
+            problems.append(f"{path} is missing")
+            continue
+        actual = _sha256(path)
+        if actual != STARFISH_ASSET_SHA256[name]:
+            problems.append(
+                f"{path} has sha256 {actual}, not the {STARFISH_ASSET_SHA256[name]} of clone "
+                f"{STARFISH_ASSET_COMMIT[:7]}"
+            )
+    return problems
 
 
 def check_starfish_assets() -> bool:
@@ -365,12 +395,15 @@ def bootstrap_starfish(
     reporter: PipelineReporter | None = None,
     assets_dir: str | Path | None = None,
 ) -> Path:
-    """Install the starfish ``db/`` assets and the upstream clone (installation time only).
+    """Install the starfish ``db/`` assets from the upstream clone (installation time only).
 
-    Copies the bundled profile HMMs and YR references into ``<assets>/db``, clones the
-    upstream repository into ``third_party/starfish`` when it is missing and fills in any
-    ``db/`` file the bundle lacks. The ``starfish`` binaries come from the conda package or
-    the container, never from here.
+    Clones the upstream repository into ``third_party/starfish`` when it is missing and copies
+    its ``db/`` files into ``<assets>/db`` (:func:`starfish_assets_dir` unless ``assets_dir`` is
+    given). The two assets the chain reads must have the sha256 of clone ``37a0544``
+    (:data:`STARFISH_ASSET_SHA256`), in the clone and in ``<assets>/db``: a copy there with
+    another checksum is replaced from the clone, and a clone that fails or holds other files
+    fails the installation. FunSuite ships no copy of them (AGPL-3.0; T65). The ``starfish``
+    binaries come from the conda package or the container, never from here.
     """
     target_dir = (
         Path(assets_dir).expanduser().resolve() if assets_dir else starfish_assets_dir()
@@ -380,16 +413,6 @@ def bootstrap_starfish(
 
     if reporter:
         reporter.initialization(f"Bootstrapping starfish assets into {target_dir}")
-
-    pkg_dir = get_packaged_starfish_dir()
-    if pkg_dir and pkg_dir.is_dir():
-        for item in pkg_dir.iterdir():
-            if item.is_file():
-                dst = db_target / item.name
-                if not dst.is_file():
-                    shutil.copy2(item, dst)
-        if reporter:
-            reporter.initialization(f"Copied bundled starfish db/ files to {db_target}")
 
     tp_dir = tool_assets.third_party_dir()
     tp_dir.mkdir(exist_ok=True)
@@ -408,18 +431,38 @@ def bootstrap_starfish(
                 capture_output=True,
                 text=True,
             )
-            if reporter:
-                reporter.initialization(f"Cloned starfish into {starfish_tp}")
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            logger.warning("Could not clone the starfish repository: %s", e)
+            raise RuntimeError(
+                f"Could not clone the starfish repository {UPSTREAM_STARFISH_REPO} into "
+                f"{starfish_tp}: {e}. The starfish profile HMMs come only from that clone; "
+                "rerun 'funsuite setup --tools starfish' once git and the network are available."
+            ) from e
+        if reporter:
+            reporter.initialization(f"Cloned starfish into {starfish_tp}")
 
-    if starfish_tp.is_dir() and (starfish_tp / "db").is_dir():
-        for item in (starfish_tp / "db").iterdir():
-            if item.is_file():
-                dst = db_target / item.name
-                if not dst.is_file():
-                    shutil.copy2(item, dst)
-
+    source_db = starfish_tp / "db"
+    clone_problems = starfish_asset_checksum_problems(source_db)
+    if clone_problems:
+        raise RuntimeError(
+            f"The starfish clone {starfish_tp} does not hold the pinned db/ assets: "
+            f"{'; '.join(clone_problems)}. Remove {starfish_tp} and rerun "
+            "'funsuite setup --tools starfish', or review the pins in src/funsuite_bgc_np/starfish.py."
+        )
+    for item in source_db.iterdir():
+        if not item.is_file():
+            continue
+        dst = db_target / item.name
+        pinned = STARFISH_ASSET_SHA256.get(item.name)
+        if not dst.is_file() or (pinned is not None and _sha256(dst) != pinned):
+            shutil.copy2(item, dst)
+    problems = starfish_asset_checksum_problems(db_target)
+    if problems:
+        raise RuntimeError(f"starfish assets not installed: {'; '.join(problems)}.")
+    if reporter:
+        reporter.initialization(
+            f"starfish db/ assets installed from {source_db} into {db_target} "
+            f"(sha256 of clone {STARFISH_ASSET_COMMIT[:7]} verified)"
+        )
     return target_dir
 
 

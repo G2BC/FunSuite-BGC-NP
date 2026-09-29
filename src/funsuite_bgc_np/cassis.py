@@ -67,9 +67,9 @@ placed. The anchor genes of the types the upstream batch script ``smips2cassis.p
 to CASSIS are listed in ``<sample>_smips_anchors.txt`` (one ID per line, for ``funsuite cassis
 --anchors-file``). :func:`classify_smips_anchor` stays as a reference transliteration of the
 decision chain (lines 544-712 of clone ``cfbd7fc``) that only the tests call, to cross-check
-the fixture; the anchor types the pipeline consumes come from ``smips.pl``.
-``data/cassis/smips_domains.json`` keeps only the InterPro -> domain table of ``smips.pl``
-(``%iprs``, lines 72-142).
+the fixture; the anchor types the pipeline consumes come from ``smips.pl``. FunSuite ships no
+copy of ``smips.pl``'s InterPro -> domain table (``%iprs``, lines 72-142): the former
+``data/cassis/smips_domains.json`` was deleted in T65 (GPL-3.0-or-later, and nothing read it).
 
 ``smips.pl`` calls ``keys`` on hash references (lines 515, 524-525, 545, 732, 754, 831-846
 and 871), a syntax perl 5.24 removed, so it compiles only with perl 5.14-5.22:
@@ -451,7 +451,6 @@ __all__ = [
     "format_fimo_pvalue",
     "format_meme_evalue",
     "frequency_cutoff_percent",
-    "get_packaged_cassis_dir",
     "interproscan_container_problems",
     "interproscan_data_problems",
     "interproscan_dir",
@@ -509,14 +508,6 @@ def cassis_assets_dir() -> Path:
     ``~/.funsuite/cassis`` (:func:`tool_assets.tool_asset_root`). Nothing is read from it: the
     upstream clones live in ``third_party/cassis`` and ``third_party/smips``."""
     return tool_asset_root("cassis", HOME)
-
-
-def get_packaged_cassis_dir() -> Path | None:
-    """Directory of the bundled ``data/cassis`` reference files, if present."""
-    pkg_dir = Path(__file__).parent / "data" / "cassis"
-    if pkg_dir.is_dir():
-        return pkg_dir
-    return None
 
 
 def upstream_cassis_dir() -> Path:
