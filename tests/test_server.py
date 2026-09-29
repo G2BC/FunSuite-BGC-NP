@@ -1458,3 +1458,164 @@ def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) ->
     out = capsys.readouterr().out
     assert bound[-1] == ("0.0.0.0", 8099)
     assert "http://localhost:8099" in out and "WARNING: bound to 0.0.0.0" in out
+
+
+class TestSourceOffer:
+    """The offer of this version's source that AGPL-3.0 section 13 asks of a network service (T65)."""
+
+    @staticmethod
+    def _serve(tmp_path, **handler_kwargs):
+        dist_dir = tmp_path / "dist"
+        dist_dir.mkdir()
+        (dist_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+        (tmp_path / "results").mkdir()
+        (tmp_path / "uploads").mkdir()
+
+        def handler(*args, **kwargs):
+            return FunSuiteServerHandler(
+                *args,
+                dist_dir=dist_dir,
+                results_dir=tmp_path / "results",
+                upload_dir=tmp_path / "uploads",
+                job_manager=JobManager(),
+                **handler_kwargs,
+                **kwargs,
+            )
+
+        port = get_free_port()
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return httpd, f"http://127.0.0.1:{port}"
+
+    def test_health_names_the_licence_version_and_the_project_repository_by_default(self, tmp_path):
+        import funsuite_bgc_np
+        from funsuite_bgc_np.server import DEFAULT_SOURCE_URL
+
+        httpd, base_url = self._serve(tmp_path)
+        try:
+            status, data, headers = _send(f"{base_url}/api/health")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        assert status == 200 and data["status"] == "healthy"
+        assert data["license"] == "AGPL-3.0-or-later"
+        assert data["source_url"] == DEFAULT_SOURCE_URL
+        assert data["version"] == funsuite_bgc_np.__version__
+        assert data["commit"] is None  # no revision unless run_server found a git checkout
+        assert headers.get("Access-Control-Allow-Origin") is None
+
+    def test_health_reports_the_source_url_and_revision_a_modified_version_was_given(self, tmp_path):
+        httpd, base_url = self._serve(tmp_path, source_url="https://git.example.org/lab/funsuite-fork", revision="0123456789ab-dirty")
+        try:
+            _, data, headers = _send(f"{base_url}/api/health")
+            # The offer is a read-only GET behind the same Host guard as every other route.
+            port = urllib.parse.urlsplit(base_url).port
+            status, refused, _ = _send(f"{base_url}/api/health", headers={"Host": f"evil.example:{port}"})
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        assert data["source_url"] == "https://git.example.org/lab/funsuite-fork"
+        assert data["commit"] == "0123456789ab-dirty"
+        assert headers.get("Access-Control-Allow-Origin") is None
+        assert status == 403 and "source_url" not in refused
+
+    def test_the_default_address_is_the_repository_declared_in_pyproject(self):
+        import tomllib
+
+        import funsuite_bgc_np
+        from funsuite_bgc_np.server import DEFAULT_SOURCE_URL
+        from funsuite_bgc_np.server.app import LICENSE_SPDX
+
+        repo_root = Path(__file__).resolve().parents[1]
+        project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        assert DEFAULT_SOURCE_URL == project["urls"]["Repository"]
+        assert funsuite_bgc_np.__version__ == project["version"]
+        assert project["license"] == LICENSE_SPDX == "AGPL-3.0-or-later"
+        assert project["license-files"] == ["LICENSE", "NOTICE"]
+
+    @pytest.mark.parametrize("value", ["https://example.org/src", "http://localhost:8000/repo", " https://example.org/x "])
+    def test_a_web_address_is_accepted(self, value):
+        from funsuite_bgc_np.server import validate_source_url
+
+        assert validate_source_url(value) == value.strip()
+
+    @pytest.mark.parametrize(
+        "value",
+        ["", "javascript:alert(1)", "data:text/html,x", "ftp://example.org/src", "example.org/src", "https://", "https://exa mple.org", "//example.org"],
+    )
+    def test_anything_else_is_refused_because_it_becomes_an_href(self, value):
+        from funsuite_bgc_np.server import validate_source_url
+
+        with pytest.raises(ValueError, match="http"):
+            validate_source_url(value)
+
+    def test_the_view_command_takes_a_source_url_and_refuses_a_bad_one(self, capsys):
+        from funsuite_bgc_np.cli import build_parser
+        from funsuite_bgc_np.server import DEFAULT_SOURCE_URL
+
+        for command in ("view", "serve", "server"):
+            assert build_parser().parse_args([command]).source_url == DEFAULT_SOURCE_URL
+        args = build_parser().parse_args(["view", "--source-url", "https://git.example.org/fork"])
+        assert args.source_url == "https://git.example.org/fork"
+        with pytest.raises(SystemExit) as exit_info:
+            build_parser().parse_args(["view", "--source-url", "javascript:alert(1)"])
+        assert exit_info.value.code == 2
+        assert "not an http(s) URL" in capsys.readouterr().err
+
+    def test_the_banner_offers_the_source_and_the_url_reaches_the_handler(self, tmp_path, monkeypatch, capsys):
+        from funsuite_bgc_np.server import DEFAULT_SOURCE_URL
+        from funsuite_bgc_np.server import app as app_module
+
+        served: list[dict] = []
+
+        class FakeServer:
+            def __init__(self, address, handler):
+                served.append({"handler": handler})
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "web" / "dist").mkdir(parents=True)  # used only when the checkout has no build
+        kwargs = {"results_dir": tmp_path / "r", "upload_dir": tmp_path / "u", "no_browser": True}
+
+        assert app_module.run_server(port=8099, **kwargs) == 0
+        out = capsys.readouterr().out
+        assert f"Source code:      {DEFAULT_SOURCE_URL}" in out and "AGPL-3.0-or-later, section 13" in out
+        assert served[-1]["handler"].keywords["source_url"] == DEFAULT_SOURCE_URL
+
+        assert app_module.run_server(port=8099, source_url="https://git.example.org/fork", **kwargs) == 0
+        out = capsys.readouterr().out
+        assert "Source code:      https://git.example.org/fork" in out and DEFAULT_SOURCE_URL not in out
+        assert served[-1]["handler"].keywords["source_url"] == "https://git.example.org/fork"
+
+        with pytest.raises(ValueError, match="http"):
+            app_module.run_server(port=8099, source_url="javascript:alert(1)", **kwargs)
+
+    def test_the_revision_is_the_git_commit_of_the_checkout_and_marks_local_changes(self, tmp_path):
+        import re
+        import subprocess
+
+        from funsuite_bgc_np.server.app import source_revision
+
+        assert source_revision(tmp_path) is None  # not a git checkout
+        (tmp_path / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+        assert source_revision(tmp_path) is None  # a project folder, but no .git
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+        git("init", "-q")
+        git("add", "pyproject.toml")
+        git("-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "-m", "x")
+        revision = source_revision(tmp_path)
+        assert revision is not None and re.fullmatch(r"[0-9a-f]{12}", revision)
+        (tmp_path / "pyproject.toml").write_text("[project]\nname = 'changed'\n", encoding="utf-8")
+        assert source_revision(tmp_path) == f"{revision}-dirty"

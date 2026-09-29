@@ -1,0 +1,145 @@
+FunSuite-BGC-NP
+Copyright (C) 2026 FunSuite-BGC-NP contributors
+https://github.com/G2BC/FunSuite-BGC-NP
+
+FunSuite-BGC-NP is free software: you can redistribute it and/or modify it under the terms of
+the GNU Affero General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full text is in the file LICENSE
+(SPDX: AGPL-3.0-or-later).
+
+This file lists what the package owes to other people's work: the programs some of its files
+derive from, the data it cites, the terms a user inherits from the software and databases that
+`funsuite setup` installs, and the components that declare no licence. The evidence for every
+entry (the upstream file read, the commit, how FunSuite uses the component) is in
+docs/third_party_licenses.md of the source repository. It is the project's reading of these
+licences, not legal advice.
+
+Network use (AGPL-3.0 section 13). `funsuite view` serves the web application. Anyone who modifies
+FunSuite-BGC-NP and lets other people use that version through a network must offer them the
+Corresponding Source of the modified version. The application shows a "Source code" link in its
+footer, and reports the same address, the version and the git commit in GET /api/health and in
+its start-up banner. The address defaults to the project repository; a modified version points it
+to its own source with `funsuite view --source-url URL`.
+
+
+1. Files that derive from other programs
+========================================
+
+Each of these files carries the upstream notice in its header, states that it was modified, and
+stays under the upstream licence for the part taken from it. The combined work is offered under
+AGPL-3.0-or-later; the GPL-3.0-or-later part below remains governed by version 3 of the GNU
+General Public License, as section 13 of the AGPL-3.0 provides.
+
+- src/funsuite_bgc_np/mibig_blast.py: the KnownClusterBlast scoring, ported from antiSMASH 8.0.4
+  (antismash/modules/clusterblast/core.py and data_structures.py, tag 8-0-4, commit 8ce7163).
+  Copyright: the antiSMASH development team (its setup.py; the two files carry no copyright line,
+  only "License: GNU Affero General Public License v3 or later"). Licence: AGPL-3.0-or-later.
+  Blin et al., Nucleic Acids Research 2025, 53(W1): W32-W38, DOI 10.1093/nar/gkaf334.
+  Modified: translated into FunSuite's data model and reduced to the scoring (the DIAMOND
+  search is the real binary).
+
+- src/funsuite_bgc_np/cassis.py, function classify_smips_anchor (and SMIPS_PKS_DOMAINS and
+  SMIPS_NRPS_DOMAINS, which only it uses): a Python transliteration of the anchor-type decision
+  chain of smips.pl, lines 544-712 (lu-p-us/smips, commit cfbd7fc). Copyright (C) 2015 Leibniz
+  Institute for Natural Product Research and Infection Biology - Hans-Knoell-Institute (HKI).
+  Licence: GPL-3.0-or-later. Wolf et al., Bioinformatics 2016, 32(8): 1138-1143, DOI
+  10.1093/bioinformatics/btv713. Modified: Perl to Python; only the tests call it.
+
+- workflow/containers/starfish.def: adapted from apptainer/starfish.def of egluckthaler/starfish
+  (commit 37a0544). Author: Emile Gluck-Thaler. Licence: AGPL-3.0-or-later. Gluck-Thaler and
+  Vogan, Nucleic Acids Research 2024, 52(10): 5496-5513, DOI 10.1093/nar/gkae327. Modified: the
+  conda package is pinned to 1.1.0 and the header documents the build.
+
+
+2. Data that requires attribution
+=================================
+
+- MIBiG, licensed CC BY 4.0. Zdouc, Blin, Louwen, Navarro et al., "MIBiG 4.0: advancing
+  biosynthetic gene cluster curation through global collaboration", Nucleic Acids Research 2025,
+  53(D1): D678-D690, DOI 10.1093/nar/gkae1115; data repository Zenodo
+  10.5281/zenodo.14835872 (MIBiG 4.0.1). It appears in tests/fixtures/mibig/clusters.txt (13
+  rows of antiSMASH's KnownClusterBlast database 4.0, verbatim, a subset of the file) and in the
+  KnownClusterBlast descriptions of the antiSMASH fixtures under tests/fixtures/antismash/.
+  mibig_blast reads the same database at run time from the antiSMASH databases that
+  `funsuite setup` downloads; FunSuite does not redistribute it.
+
+- BGC-MAC and BGC-MAP model weights, licensed CC BY 4.0: Lu and Xie, "BGC-MAC and BGC-MAP Model
+  Dataset and Weights", Zenodo 10.5281/zenodo.20688675, accompanying Lu et al., J. Chem. Inf.
+  Model., DOI 10.1021/acs.jcim.5c02082. `funsuite setup` downloads them (md5-checked); FunSuite
+  does not redistribute them. Cite them wherever the predictions they produce are published.
+
+
+3. Terms a user inherits (FunSuite never redistributes these)
+=============================================================
+
+`funsuite setup` installs or calls the following for the user, who runs them under their own
+licences. FunSuite's licence does not change any of these terms.
+
+- MEME Suite 4.12.0 (run by cassis.pl, used by the CASSIS and ICS-BGC tools): University of
+  California licence (bioconda package meme-4.12.0, info/LICENSE.txt): educational, research and
+  non-profit use without fee; anyone wanting commercial use should contact the Technology
+  Transfer Office of UC San Diego.
+- PROSITE (part of the InterPro data InterProScan uses for SMIPS): copyrighted by the SIB Swiss
+  Institute of Bioinformatics, CC BY-NC-ND 4.0 (prosite.expasy.org/prosite_license.html).
+- SMART (same data): the Hidden Markov Models, alignments and thresholds are "available via a
+  license ... free to academics, but not commercial users" (smart.embl.de, "Usage terms and
+  licensing").
+- SUPERFAMILY (same data): its own licence agreement, free for academic and corporate users
+  after registration (data/superfamily/1.75/LICENSE of the archive).
+- ClassyFire (web service): "Use and re-distribution of the data, in whole or in part, for
+  commercial purposes requires explicit permission of the authors and explicit acknowledgment of
+  the source material (ClassyFire) and the original publication" (classyfire.wishartlab.com).
+  Fixtures of the CHAMOIS output use ChemOnt, ClassyFire's taxonomy.
+- The repository's test fixtures under tests/fixtures/smips/ hold a few InterProScan match rows
+  that name PROSITE, SMART and SUPERFAMILY signatures (match records, not the databases).
+
+The programs `funsuite setup` installs in their own environments keep their own licences; several
+are copyleft (antiSMASH, BiG-SCAPE and starfish AGPL; DIAMOND, CASSIS, SMIPS, CHAMOIS and metaeuk
+GPL). They run as separate programs and are not part of this package. If you redistribute a conda
+environment or a container image built from workflow/envs/ or workflow/containers/, keep the
+notices and licence texts of what is inside. The web bundle (web/dist, built with `npm run
+build` and not shipped in the sdist or wheel) contains react, react-dom and scheduler (MIT),
+lucide-react (ISC), clsx and tailwind-merge (MIT); keep their notices if you redistribute a
+built bundle.
+
+
+4. Components that declare no licence
+=====================================
+
+These repositories have no LICENSE or COPYING file at the pinned commit and no licence in the
+GitHub API (checked 2026-09-29). Under default copyright law that grants no right to copy, modify
+or redistribute them. FunSuite ships none of them: `funsuite setup` downloads each one from its
+authors' public repository, at the pinned commit, for the user.
+
+- MASPR runtime and its Stachelhaus-NN table (abhinadduri/MASPR, commit bf975f7). Step 2 with the
+  `maspr` engine imports MASPR's substrate_smiles.py in-process (loaded from the clone with
+  importlib); the table (adomain_context_training_data.tsv) is downloaded at a sha256-pinned
+  commit; the model runs as a local server in its own environment.
+- BGC-MAC / BGC-MAP code (EvoCatalysis/BGC_annotation, commit d611981). The batch driver
+  imports its data_preparation, experiment and model modules in-process, in the bgc-mac-map
+  environment. One loop of src/funsuite_bgc_np/bgc_mac_map.py (the ESM-2 embedding loop of
+  generate_embedding, "mirrored line by line") is FunSuite code derived from it.
+- BGC-Finder (HUST-NingKang-Lab/BGC-Finder, commit 873bd12), the code CoreFinder runs: the
+  CoreFinder driver imports its main.py in-process, in the corefinder environment.
+- Fungal_ICSBGCs (gnick18/Fungal_ICSBGCs, commit dd5d13e): its list pfam_biosynthetic.txt is
+  downloaded by `funsuite setup` (sha256-checked) and read as data by the ICS-BGC tool.
+
+Choosing AGPL-3.0-or-later for FunSuite gives none of them a licence. Open follow-up (remediation
+card T132): the maintainer will ask each author for a licence or a written permission (an issue
+on each repository), record every answer and its date here and in docs/third_party_licenses.md,
+and rewrite the mirrored loop if an answer is a refusal or never comes. No request had been sent
+on 2026-09-29.
+
+
+5. Everything else
+==================
+
+The Python packages the package imports in-process are permissive and combine with
+AGPL-3.0-or-later: Biopython (Biopython License Agreement, permissive, with BSD-3-Clause for some
+files), pyhmmer (MIT, BSD), pydantic, PyYAML, natsort, fair-esm, hydra-core (MIT), numpy, pandas,
+rdkit, scikit-learn, omegaconf, torch (BSD-3-Clause), huggingface-hub, transformers, tokenizers,
+safetensors, tensorboard, tensorflow, pygustus (Apache-2.0), RAIChU and PIKAChU (MIT), FunBGCeX
+(MIT), matplotlib (PSF-based) and tqdm (MPL-2.0 and MIT, file-level). The list, the version read
+and the source of each licence are in section 3 of docs/third_party_licenses.md.

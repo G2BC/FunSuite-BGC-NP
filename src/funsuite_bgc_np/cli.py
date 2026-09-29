@@ -86,7 +86,7 @@ from .npclassifier import (
     smiles_from_input,
 )
 from .reporting import PipelineReporter, TimeLimit
-from .server import run_server
+from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
     bootstrap_bigscape,
     ensure_tool_ready,
@@ -150,6 +150,14 @@ def _positive_minutes(value: str) -> float:
     if not minutes > 0:
         raise argparse.ArgumentTypeError(f"must be a positive number of minutes, got {value}")
     return minutes
+
+
+def _source_url(value: str) -> str:
+    """``funsuite view --source-url``: an http(s) address (AGPL-3.0 section 13 source offer)."""
+    try:
+        return validate_source_url(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _add_timeout_option(parser: argparse.ArgumentParser, key: str, what: str) -> None:
@@ -1273,6 +1281,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory for staging uploaded genome files (default: uploads).",
     )
     view_parser.add_argument(
+        "--source-url",
+        type=_source_url,
+        default=DEFAULT_SOURCE_URL,
+        help=(
+            "Address of the source code of the version being served, shown in the banner, in "
+            "GET /api/health and in the web footer (default: the project repository). "
+            "FunSuite-BGC-NP is AGPL-3.0-or-later (section 13): if you modify it and let other "
+            "people use it through a network, point this at where they can get your modified "
+            "source."
+        ),
+    )
+    view_parser.add_argument(
         "--no-browser",
         action="store_true",
         help="Do not automatically open browser.",
@@ -2054,6 +2074,7 @@ def run_view(
     host: str = "127.0.0.1",
     upload_dir: str = "uploads",
     no_browser: bool = False,
+    source_url: str = DEFAULT_SOURCE_URL,
 ) -> int:
     """Start local web server and REST API for FunSuite-BGC-NP."""
     return run_server(
@@ -2062,6 +2083,7 @@ def run_view(
         results_dir=results_path,
         upload_dir=upload_dir,
         no_browser=no_browser,
+        source_url=source_url,
     )
 
 
@@ -2624,6 +2646,7 @@ def main(argv: list[str] | None = None) -> int:
             host=getattr(args, "host", "127.0.0.1"),
             upload_dir=getattr(args, "upload_dir", "uploads"),
             no_browser=args.no_browser,
+            source_url=getattr(args, "source_url", DEFAULT_SOURCE_URL),
         )
 
     elif args.command in ("structure", "predict-structure", "step2"):

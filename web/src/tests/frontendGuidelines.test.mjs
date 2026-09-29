@@ -774,3 +774,42 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: '  ' } }).kind, 'tool_span');
   });
 });
+
+describe('AGPL-3.0 source offer in the footer (T65)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+
+  it('links the source code from the footer, with the address the server reports', () => {
+    const footer = read('components/layout/Footer.tsx');
+    assert.match(footer, /<footer\b/, 'the offer lives in the <footer> landmark');
+    assert.match(footer, /fetchServerInfo\(/, 'the address, version and licence come from GET /api/health');
+    const link = findOpeningTags(footer, 'a').find((tag) => tag.attributes.includes('href={info.source_url}'));
+    assert.ok(link, 'the footer must link info.source_url');
+    assert.match(link.attributes, /rel="noopener noreferrer"/, 'an external link opened in a new tab needs rel');
+    assert.match(footer, /Source code/, 'the link text names what it offers');
+    // Users see the address `funsuite view --source-url` was given, never a copy baked into the bundle.
+    assert.doesNotMatch(footer, /https?:\/\//, 'the footer must not hard-code an address');
+  });
+
+  it('gives the link a keyboard focus ring, a 24px target and a colour pair for both themes (WCAG 2.2 AA)', () => {
+    const footer = read('components/layout/Footer.tsx');
+    const link = findOpeningTags(footer, 'a').find((tag) => tag.attributes.includes('href={info.source_url}'));
+    assert.ok(link);
+    assert.match(link.attributes, /focus-visible:ring-2/, 'visible keyboard focus indicator');
+    assert.match(link.attributes, /dark:focus-visible:ring-/, 'a focus ring for dark mode too');
+    assert.match(link.attributes, /\bmin-h-6\b/, 'target of at least 24px');
+    assert.match(link.attributes, /\btext-cyan-800\b/, 'light-mode link colour (6.9:1 on slate-50)');
+    assert.match(link.attributes, /\bdark:text-cyan-300\b/, 'dark-mode link colour (13.8:1 on dark-950)');
+    assert.match(link.attributes, /\bunderline\b/, 'a link is not told apart from text by colour alone');
+    assert.doesNotMatch(footer, /text-\[\d/, 'font sizes come from the design tokens');
+  });
+
+  it('accepts only an http(s) source address from the server, since it becomes an href', () => {
+    const api = read('services/api.ts');
+    const start = api.indexOf('export async function fetchServerInfo');
+    assert.ok(start >= 0, 'api.ts must export fetchServerInfo');
+    const body = api.slice(start, api.indexOf('\n}\n', start));
+    assert.match(body, /\/api\/health/);
+    assert.match(body, /\^https\?:/, 'the address must start with http:// or https://');
+    assert.match(body, /return null/, 'an unreachable server shows no offer rather than an invented one');
+  });
+});

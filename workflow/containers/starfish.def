@@ -1,11 +1,15 @@
 # Apptainer definition for the starfish toolkit (rule `starfish_mining`, T06).
 #
-# Adapted from the upstream recipe shipped with the starfish clone
-# (`third_party/starfish/apptainer/starfish.def`, Gluck-Thaler & Vogan 2024,
-# Nucleic Acids Research 52(10):5496-5513, DOI 10.1093/nar/gkae327, AGPL-3.0).
-# Only two things differ from upstream: the conda package is pinned to 1.1.0 and this
-# header documents the build. The algorithm is never reimplemented; this image exists
-# only so the upstream CLI can run (T30 wraps it).
+# Upstream notice (AGPL-3.0 sections 4 and 5): adapted from the upstream recipe shipped with the
+# starfish clone (`third_party/starfish/apptainer/starfish.def`; github.com/egluckthaler/starfish,
+# commit 37a0544). Author: Emile Gluck-Thaler (the label section of that file). Licence: GNU Affero
+# General Public License version 3.0 or greater (LICENSE and README of that repository).
+# Gluck-Thaler & Vogan 2024, Nucleic Acids Research 52(10):5496-5513, DOI 10.1093/nar/gkae327.
+# Modified by the FunSuite-BGC-NP contributors in 2026: the conda package is pinned to 1.1.0, the
+# environment section also exports FUNSUITE_STARFISH_ENV (T79), the label and help sections are
+# FunSuite's, and this header documents the build. This file is offered under
+# AGPL-3.0-or-later, like the rest of FunSuite-BGC-NP (LICENSE, NOTICE). The algorithm is never
+# reimplemented; this image exists only so the upstream CLI can run (T30 wraps it).
 #
 # Why a container: `egluckthaler::starfish` is published for linux-64 only (versions
 # 1.0.0-1.1.0, all py3.8; verified on anaconda.org 2026-09-22) and is deliberately absent from

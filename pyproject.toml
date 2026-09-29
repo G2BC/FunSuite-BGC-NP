@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling>=1.18.0"]
+# 1.27.0: core metadata 2.4 by default, so `license` as an SPDX expression and `license-files` (PEP 639)
+# reach the wheel and the sdist as License-Expression and License-File (T65).
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -9,11 +11,10 @@ description = "Fungal BGC discovery and chemical bioactivity prediction pipeline
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "FunSuite-BGC-NP contributors" }]
-# Licence not settled (T65, docs/third_party_licenses.md): MIT is blocked while mibig_blast.py
-# (antiSMASH's KnownClusterBlast scoring, AGPL-3.0-or-later), cassis.classify_smips_anchor
-# (smips.pl, GPL-3.0-or-later) and workflow/containers/starfish.def (AGPL) carry copyleft code.
-# The field below is left as it was until the maintainer chooses (board decision 9).
-license = { text = "MIT" }
+# AGPL-3.0-or-later for the whole package (board decision 13; docs/third_party_licenses.md). LICENSE is
+# the licence text and NOTICE lists the third-party attribution and the components with no licence.
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
 keywords = ["bioinformatics", "fungi", "biosynthetic-gene-clusters", "machine-learning"]
 # Base runtime: what `funsuite --help`, the CLI dispatcher, Step 1 wrappers that only shell
 # out to a binary, consolidation and the web server need. Heavy stacks live in the extras
@@ -32,6 +33,11 @@ dependencies = [
   "natsort>=8.4",
   "pydantic>=2.0",
 ]
+
+[project.urls]
+# The address `funsuite view` offers as its source (AGPL-3.0 section 13): server/app.py keeps the
+# same URL in DEFAULT_SOURCE_URL and a test pins the two together.
+Repository = "https://github.com/G2BC/FunSuite-BGC-NP"
 
 [project.optional-dependencies]
 # ml: PyTorch stack — f-BGM ESM-2 embeddings (fair-esm), BGC-MAC / BGC-MAP
@@ -142,5 +148,6 @@ include = [
   "/environment.yml",
   "/Snakefile",
   "/README.md",
+  "/docs/third_party_licenses.md",
   "/pyproject.toml",
 ]

@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import tarfile
 import urllib.parse
 import webbrowser
@@ -31,6 +32,7 @@ try:
 except Exception:
     pass
 
+from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from .job_manager import JobManager, global_job_manager
@@ -141,6 +143,53 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+#: SPDX identifier of the package licence (``pyproject.toml``, ``LICENSE``).
+LICENSE_SPDX = "AGPL-3.0-or-later"
+
+#: Where this version's Corresponding Source is offered (AGPL-3.0 section 13: a modified version
+#: must prominently offer every user who reaches it through a network the source of that version).
+#: The project repository (``[project.urls]`` in ``pyproject.toml``, pinned by a test); whoever
+#: modifies and exposes the app points it at their own source with ``funsuite view --source-url``.
+DEFAULT_SOURCE_URL = "https://github.com/G2BC/FunSuite-BGC-NP"
+
+
+def validate_source_url(value: str) -> str:
+    """``value`` when it is an http(s) address with a host, else ``ValueError``.
+
+    The address ends up in the start-up banner, ``GET /api/health`` and an ``href`` of the web
+    footer, so a ``javascript:`` or ``data:`` URL, or one with a space or control character, is
+    refused.
+    """
+    url = value.strip()
+    parts = urllib.parse.urlsplit(url)
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or any(ord(ch) <= 32 or ord(ch) == 127 for ch in url)
+    ):
+        raise ValueError(f"'{value}' is not an http(s) URL; the source offer must be an address users can open")
+    return url
+
+
+def source_revision(checkout: Path) -> str | None:
+    """The git revision of the checkout the server runs from (``<12 hex>``, plus ``-dirty`` when
+    tracked files differ from it), or ``None`` when it is not a git checkout or git is missing."""
+    if not (checkout / ".git").exists() or not (checkout / "pyproject.toml").is_file():
+        return None
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(checkout), "describe", "--always", "--dirty", "--abbrev=12", "--exclude=*"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    revision = done.stdout.strip()
+    return revision if done.returncode == 0 and revision else None
+
+
 def _header_hostname(host_header: str) -> str:
     try:
         return urllib.parse.urlsplit(f"//{host_header}").hostname or ""
@@ -224,12 +273,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         results_dir: Path,
         upload_dir: Path,
         job_manager: JobManager = global_job_manager,
+        source_url: str = DEFAULT_SOURCE_URL,
+        revision: str | None = None,
         **kwargs: Any,
     ) -> None:
         self.dist_dir = dist_dir
         self.results_dir = results_dir
         self.upload_dir = upload_dir
         self.job_manager = job_manager
+        self.source_url = source_url
+        self.revision = revision
         super().__init__(*args, directory=str(dist_dir), **kwargs)
 
     # -----------------------------------------------------------------
@@ -347,7 +400,18 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed_url.query)
 
         if path == "/api/health":
-            self.send_json_response({"status": "healthy", "service": "FunSuite-BGC-NP Server", "version": "1.0.0"})
+            # The source offer of AGPL-3.0 section 13 (T65): the running version, its git revision
+            # when known, the licence and where the Corresponding Source is. The web footer reads it.
+            self.send_json_response(
+                {
+                    "status": "healthy",
+                    "service": "FunSuite-BGC-NP Server",
+                    "version": __version__,
+                    "commit": self.revision,
+                    "license": LICENSE_SPDX,
+                    "source_url": self.source_url,
+                }
+            )
             return
 
         if path == "/api/pipeline/status":
@@ -1003,13 +1067,16 @@ def run_server(
     results_dir: str | Path = "results",
     upload_dir: str | Path = "uploads",
     no_browser: bool = False,
+    source_url: str = DEFAULT_SOURCE_URL,
 ) -> int:
     """Launch multi-threaded FunSuite-BGC-NP client-server platform.
 
     The server has no authentication. It binds ``127.0.0.1`` by default; any other ``host``
     (``0.0.0.0``, a network address) lets every client that reaches the port upload files and
-    start runs, and the banner says so.
+    start runs, and the banner says so. ``source_url`` is the address of this version's source
+    (AGPL-3.0 section 13); the banner, ``GET /api/health`` and the web footer show it.
     """
+    source_url = validate_source_url(source_url)
     root_dir = Path(__file__).resolve().parent.parent.parent.parent
     dist_dir = root_dir / "web" / "dist"
     if not dist_dir.is_dir():
@@ -1033,6 +1100,8 @@ def run_server(
         results_dir=res_dir,
         upload_dir=up_dir,
         job_manager=global_job_manager,
+        source_url=source_url,
+        revision=source_revision(root_dir),
     )
 
     wildcard = host in ("", "0.0.0.0", "::")
@@ -1045,6 +1114,7 @@ def run_server(
     print(f"  Serving UI from:  {dist_dir}")
     print(f"  Staging folder:   {up_dir}")
     print(f"  Results folder:   {res_dir}")
+    print(f"  Source code:      {source_url}  ({LICENSE_SPDX}, section 13)")
     if not is_loopback_host(host):
         print(f"  WARNING: bound to {host or '0.0.0.0'}, not a loopback address. The server has no")
         print("  authentication: every client that reaches this port can upload files and start runs.")
