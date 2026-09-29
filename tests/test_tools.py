@@ -1393,3 +1393,222 @@ def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
         assert callable(tool.is_complete), f"Tool {tool_name}.is_complete must be callable"
         # On an empty directory, is_complete should return False
         assert tool.is_complete(empty_dir) is False
+
+
+# ---------------------------------------------------------------------------------------------
+# Asset roots (T89): one helper, FUNSUITE_<TOOL>_DIR honoured the same way for every tool
+# ---------------------------------------------------------------------------------------------
+
+#: (variable, accessor, default base, default directory under that base): the pre-T89 defaults.
+ASSET_ROOTS = [
+    ("FUNSUITE_ANTISMASH_DIR", "mining:antismash_database_dir", "third_party", "antismash/databases"),
+    ("FUNSUITE_BGC_MAC_MAP_DIR", "bgc_mac_map:bgc_annotation_root", "third_party", "bgc_annotation"),
+    ("FUNSUITE_CASSIS_DIR", "cassis:cassis_assets_dir", "home", "cassis"),
+    ("FUNSUITE_COREFINDER_DIR", "corefinder:corefinder_assets_dir", "third_party", "corefinder"),
+    ("FUNSUITE_FBGM_DIR", "fbgm:fbgm_assets_dir", "third_party", "fbgm"),
+    ("FUNSUITE_ICSBGC_DIR", "icsbgc:icsbgc_assets_dir", "home", "icsbgc"),
+    ("FUNSUITE_INTERPROSCAN_DIR", "cassis:interproscan_dir", "third_party", "interproscan-6.0.2.2"),
+    ("FUNSUITE_MASPR_DIR", "maspr:maspr_root", "third_party", "maspr"),
+    (
+        "FUNSUITE_STACHELHAUS_NN_DIR",
+        "step2_structure_predictor:stachelhaus_nn_assets_dir",
+        "third_party",
+        "stachelhaus_nn",
+    ),
+    ("FUNSUITE_STARFISH_DIR", "starfish:starfish_assets_dir", "home", "starfish"),
+]
+
+
+def _accessor(spec: str):
+    import importlib
+
+    module, name = spec.split(":")
+    return getattr(importlib.import_module(f"funsuite_bgc_np.{module}"), name)
+
+
+@pytest.fixture
+def asset_bases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    """Both default bases moved into ``tmp_path``, and ``~`` pointing there too."""
+    import funsuite_bgc_np.tool_assets as tool_assets
+
+    bases = {"third_party": tmp_path / "third_party", "home": tmp_path / "home" / ".funsuite"}
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: bases["third_party"])
+    monkeypatch.setattr(tool_assets, "home_assets_dir", lambda: bases["home"])
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return bases
+
+
+@pytest.mark.parametrize(("variable", "accessor", "base", "relative"), ASSET_ROOTS)
+def test_every_asset_root_resolves_through_the_helper(
+    variable: str,
+    accessor: str,
+    base: str,
+    relative: str,
+    asset_bases: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from funsuite_bgc_np.tool_assets import asset_dir_variable
+
+    tool = variable.removeprefix("FUNSUITE_").removesuffix("_DIR").lower()
+    assert asset_dir_variable(tool) == variable
+    root = _accessor(accessor)
+
+    # Unset: the tool's pre-T89 default location (bgc_annotation: third_party when present).
+    monkeypatch.delenv(variable, raising=False)
+    default = asset_bases[base] / relative
+    default.mkdir(parents=True)
+    assert root() == default
+
+    # Set: the named directory, "~" expanded and made absolute, used even though it does not
+    # exist and the default does (an explicit directory is never replaced by the default).
+    monkeypatch.setenv(variable, f"~/elsewhere/{tool}")
+    expected = (asset_bases["home"].parent / "elsewhere" / tool).resolve()
+    assert not expected.exists()
+    assert root() == expected
+
+    # Empty is unset.
+    monkeypatch.setenv(variable, "")
+    assert root() == default
+
+
+def test_asset_dir_variables_keep_their_names() -> None:
+    from funsuite_bgc_np.bgc_mac_map import BGC_MAC_MAP_DIR_VAR, BGC_MAC_MAP_ENV_VAR
+    from funsuite_bgc_np.maspr import MASPR_DIR_VAR
+    from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
+    from funsuite_bgc_np.step2_structure_predictor import STACHELHAUS_NN_DIR_VAR
+
+    assert ANTISMASH_DB_DIR_VAR == "FUNSUITE_ANTISMASH_DIR"
+    assert MASPR_DIR_VAR == "FUNSUITE_MASPR_DIR"
+    assert STACHELHAUS_NN_DIR_VAR == "FUNSUITE_STACHELHAUS_NN_DIR"
+    # New in T89, named after the tool like its environment variable.
+    assert (BGC_MAC_MAP_DIR_VAR, BGC_MAC_MAP_ENV_VAR) == (
+        "FUNSUITE_BGC_MAC_MAP_DIR",
+        "FUNSUITE_BGC_MAC_MAP_ENV",
+    )
+
+
+def test_bgc_annotation_root_keeps_both_defaults(
+    asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.bgc_mac_map import bgc_annotation_root
+
+    monkeypatch.delenv("FUNSUITE_BGC_MAC_MAP_DIR", raising=False)
+    # No third_party/bgc_annotation: the per-user location (where setup then clones it).
+    assert bgc_annotation_root() == asset_bases["home"] / "bgc_annotation"
+    (asset_bases["third_party"] / "bgc_annotation").mkdir(parents=True)
+    assert bgc_annotation_root() == asset_bases["third_party"] / "bgc_annotation"
+
+
+def test_default_asset_roots_do_not_depend_on_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np import tool_assets
+    from funsuite_bgc_np.corefinder import corefinder_assets_dir
+    from funsuite_bgc_np.fbgm import fbgm_assets_dir
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'another-project'\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("FUNSUITE_COREFINDER_DIR", raising=False)
+    monkeypatch.delenv("FUNSUITE_FBGM_DIR", raising=False)
+
+    checkout = Path(tool_assets.__file__).resolve().parents[2]
+    assert tool_assets.third_party_dir() == checkout / "third_party"
+    assert corefinder_assets_dir() == checkout / "third_party" / "corefinder"
+    assert fbgm_assets_dir() == checkout / "third_party" / "fbgm"
+
+
+def test_starfish_dir_override_beats_the_bundled_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.starfish import (
+        check_starfish_assets,
+        get_packaged_starfish_dir,
+        get_starfish_db_dir,
+    )
+
+    bundled = get_packaged_starfish_dir()
+    assert bundled is not None
+    monkeypatch.delenv("FUNSUITE_STARFISH_DIR", raising=False)
+    assert get_starfish_db_dir() == bundled
+
+    # Before T89 the bundled copy won whatever the variable said.
+    named = tmp_path / "starfish-assets"
+    monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(named))
+    assert get_starfish_db_dir() == named.resolve() / "db"
+    assert check_starfish_assets() is False
+
+    (named / "db").mkdir(parents=True)
+    for item in bundled.iterdir():
+        (named / "db" / item.name).write_bytes(item.read_bytes())
+    assert get_starfish_db_dir() == named.resolve() / "db"
+    assert check_starfish_assets() is True
+
+
+@pytest.mark.parametrize(
+    ("tool", "asset_tool"),
+    [
+        ("antismash", "antismash"),
+        ("bgc_mac_map", "bgc_mac_map"),
+        ("corefinder", "corefinder"),
+        ("fbgm", "fbgm"),
+        ("icsbgc", "icsbgc"),
+        ("maspr", "maspr"),
+        ("smips", "interproscan"),
+        ("stachelhaus_nn", "stachelhaus_nn"),
+        ("starfish", "starfish"),
+    ],
+)
+def test_a_wrong_asset_dir_override_fails_the_preflight_naming_it(
+    tool: str, asset_tool: str, asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+    from funsuite_bgc_np.tool_assets import asset_dir_variable
+
+    variable = asset_dir_variable(asset_tool)
+    wrong = asset_bases["home"].parent / "not-an-installation"
+    monkeypatch.setenv(variable, str(wrong))
+    health = check_tool_health(tool)
+    assert health["ready"] is False
+    assert any(
+        str(wrong) in error and f"{variable} names this directory" in error
+        for error in health["errors"]
+    ), health["errors"]
+
+    # Unset, the failure (if any) does not blame a variable.
+    monkeypatch.delenv(variable, raising=False)
+    health = check_tool_health(tool)
+    assert not any("names this directory" in error for error in health["errors"])
+
+
+def test_asset_roots_are_resolved_only_by_the_helper() -> None:
+    """No module reads a FUNSUITE_<TOOL>_DIR or builds a third_party/ or ~/.funsuite/<tool> asset
+    root itself (T89). FUNSUITE_MEME_DIR (a bin/ directory), FUNSUITE_MIBIG_DIR (T73) and the
+    run-time caches of the REST adapters are other mechanisms."""
+    import re
+
+    package = Path(__file__).resolve().parents[1] / "src" / "funsuite_bgc_np"
+    scripts = Path(__file__).resolve().parents[1] / "workflow" / "scripts"
+    reads_variable = re.compile(r"""(?:environ\.get|getenv)\(\s*["'](FUNSUITE_\w+_DIR)["']""")
+    third_party = re.compile(r"""["']third_party["']\s*\)?\s*/|/\s*["']third_party["']""")
+    home_root = re.compile(r"""\.funsuite["']\s*/\s*["'](\w+)["']""")
+    other_mechanisms = {"FUNSUITE_MEME_DIR", "FUNSUITE_MIBIG_DIR"}
+    home_caches = {"classyfire", "npclassifier", "deeppk", "pfam", "bigscape", "mibig"}
+
+    offenders = []
+    for path in [*package.rglob("*.py"), *scripts.rglob("*.py")]:
+        if path.name == "tool_assets.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        offenders += [
+            f"{path.name}: reads {var}"
+            for var in reads_variable.findall(text)
+            if var not in other_mechanisms
+        ]
+        if third_party.search(text):
+            offenders.append(f"{path.name}: builds a third_party/ path")
+        offenders += [
+            f"{path.name}: builds ~/.funsuite/{name}"
+            for name in home_root.findall(text)
+            if name not in home_caches
+        ]
+    assert offenders == []

@@ -83,6 +83,14 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .tool_assets import (
+    HOME,
+    asset_dir_override,
+    asset_dir_variable,
+    asset_root_hint,
+    default_asset_root,
+    tool_asset_root,
+)
 from .tool_envs import env_bin_dir, env_python, module_status, tool_subprocess_env
 
 logger = logging.getLogger("funsuite.bgc_mac_map")
@@ -108,6 +116,8 @@ UPSTREAM_MAP_COLUMNS: list[str] = ["", "Gbk_file", "Prospective Product", "Proba
 BGC_MAC_MAP_ENV_FILE = "workflow/envs/bgc_mac_map.yaml"
 BGC_MAC_MAP_ENV_NAME = "funsuite-bgc-mac-map"
 BGC_MAC_MAP_ENV_VAR = "FUNSUITE_BGC_MAC_MAP_ENV"
+#: Overrides :func:`bgc_annotation_root` (T89); named after the tool, like the variable above.
+BGC_MAC_MAP_DIR_VAR = asset_dir_variable("bgc_mac_map")
 #: What :func:`run_bgc_mac_map_batch` runs with that environment's interpreter.
 DRIVER_MODULE = "funsuite_bgc_np.bgc_mac_map_driver"
 
@@ -211,11 +221,17 @@ if not torch.cuda.is_available():
 
 
 def bgc_annotation_root() -> Path:
-    """Root of the EvoCatalysis/BGC_annotation clone (repository ``third_party/`` or user cache)."""
-    repo_third_party = Path(__file__).resolve().parent.parent.parent / "third_party" / "bgc_annotation"
-    if repo_third_party.is_dir():
-        return repo_third_party
-    return Path.home() / ".funsuite" / "bgc_annotation"
+    """Root of the EvoCatalysis/BGC_annotation clone and its checkpoints.
+
+    ``FUNSUITE_BGC_MAC_MAP_DIR`` when it is set (strict, :func:`tool_assets.tool_asset_root`);
+    otherwise ``third_party/bgc_annotation`` of the checkout when that directory exists, else
+    ``~/.funsuite/bgc_annotation``. The two defaults are the ones earlier versions used, so
+    existing installations keep working.
+    """
+    repository = tool_asset_root("bgc_mac_map", relative="bgc_annotation")
+    if asset_dir_override("bgc_mac_map") is not None or repository.is_dir():
+        return repository
+    return default_asset_root("bgc_mac_map", HOME, "bgc_annotation")
 
 
 def bgc_mac_map_python() -> Path:
@@ -365,6 +381,7 @@ def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any
         status["errors"].append(
             f"EvoCatalysis/BGC_annotation clone incomplete at {root} (missing "
             f"{', '.join(missing_files)}). Run 'funsuite setup' during installation."
+            f"{asset_root_hint('bgc_mac_map')}"
         )
 
     asset_keys = {

@@ -23,6 +23,7 @@ from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
+from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
 
 # Ordered from the preferred format to the fallback format when several files exist.
@@ -35,7 +36,7 @@ ANTISMASH_ENV_FILE = "workflow/envs/antismash.yaml"
 ANTISMASH_ENV_NAME = "funsuite-antismash"
 ANTISMASH_ENV_VAR = "FUNSUITE_ANTISMASH_ENV"
 #: Overrides :func:`antismash_database_dir` (antiSMASH's ``--databases`` root).
-ANTISMASH_DB_DIR_VAR = "FUNSUITE_ANTISMASH_DIR"
+ANTISMASH_DB_DIR_VAR = asset_dir_variable("antismash")
 #: The antiSMASH binaries FunSuite runs: the analysis and the installation-time downloader.
 ANTISMASH_BINARIES: tuple[str, ...] = ("antismash", "download-antismash-databases")
 #: Database sub-directories an antiSMASH 8 run with FunSuite's profiles reads.
@@ -81,12 +82,9 @@ def antismash_database_dir() -> Path:
     ``funsuite setup`` downloads into it (``download-antismash-databases --database-dir``) and
     every run reads it (``antismash --databases``), so it never depends on the environment
     antiSMASH is installed in. Point the variable at an existing antiSMASH database root to
-    reuse it.
+    reuse it (:func:`tool_assets.tool_asset_root`).
     """
-    configured = os.environ.get(ANTISMASH_DB_DIR_VAR)
-    if configured:
-        return Path(configured).expanduser().resolve()
-    return Path(__file__).resolve().parents[2] / "third_party" / "antismash" / "databases"
+    return tool_asset_root("antismash", relative="antismash/databases")
 
 
 def find_antismash_binaries() -> dict[str, str | None]:

@@ -106,6 +106,7 @@ from .starfish import (
     get_starfish_db_dir,
     starfish_binaries_problem,
 )
+from .tool_assets import asset_root_hint
 from .tool_envs import env_bin_dir, env_python, is_current_interpreter
 
 # ---------------------------------------------------------------------------
@@ -477,6 +478,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"antiSMASH databases ({', '.join(REQUIRED_ANTISMASH_DATABASES)}) not found in "
                 f"{antismash_database_dir()}. Run 'funsuite setup' during installation to download "
                 "them, or point FUNSUITE_ANTISMASH_DIR at an existing antiSMASH database root."
+                + asset_root_hint("antismash")
             )
 
     elif name == "corefinder":
@@ -509,6 +511,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["ready"] = False
             status["errors"].append(
                 f"CoreFinder source code or model weights missing in {assets}. Run 'funsuite setup' during installation."
+                + asset_root_hint("corefinder")
             )
         if esm_missing:
             status["ready"] = False
@@ -516,6 +519,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
                 f"ESM-2 embedder snapshot missing in {assets / 'huggingface'} "
                 f"({', '.join(esm_missing)}). Run 'funsuite setup' during installation; "
                 "CoreFinder runs offline and never downloads it."
+                + asset_root_hint("corefinder")
             )
 
     elif name == "fbgm":
@@ -600,6 +604,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["ready"] = False
             status["errors"].append(
                 f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) missing in {assets}. Run 'funsuite setup' or 'funsuite bootstrap-icsbgc'."
+                + asset_root_hint("icsbgc")
             )
 
         # cassis.pl delimits every anchor (T36): the CASSIS stack (clone, perl with its
@@ -693,6 +698,7 @@ def check_tool_health(tool_name: str) -> dict[str, Any]:
             status["errors"].append(
                 f"starfish assets ({', '.join(REQUIRED_STARFISH_ASSETS)}) missing in "
                 f"{get_starfish_db_dir()}. Run 'funsuite setup' or 'funsuite bootstrap-starfish'."
+                + asset_root_hint("starfish")
             )
 
         # The single-genome chain (annotate -> consolidate -> sketch + family hmmsearch): what

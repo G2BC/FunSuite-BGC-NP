@@ -65,7 +65,6 @@ import csv
 import gzip
 import importlib.util
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -99,6 +98,7 @@ from .consolidation.parsers.cassis import (
 )
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter
+from .tool_assets import HOME, asset_root_hint, tool_asset_root
 
 # Standard constants
 PF05141_ACCESSION = "PF05141"
@@ -165,11 +165,9 @@ def anchor_method_label() -> str:
 
 
 def icsbgc_assets_dir() -> Path:
-    """Directory where managed assets (PF05141.hmm, indices) are stored."""
-    override = os.environ.get("FUNSUITE_ICSBGC_DIR")
-    if override:
-        return Path(override).expanduser().resolve()
-    return Path.home() / ".funsuite" / "icsbgc"
+    """Managed assets (PF05141.hmm, its press, pfam_biosynthetic.txt): ``FUNSUITE_ICSBGC_DIR``,
+    else ``~/.funsuite/icsbgc`` (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("icsbgc", HOME)
 
 
 def check_icsbgc_assets() -> bool:
@@ -226,7 +224,8 @@ def verify_icsbgc_dependencies(
     if not check_icsbgc_assets():
         assets = icsbgc_assets_dir()
         missing.append(
-            f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) are missing in {assets}.\n"
+            f"ICS BGC assets (PF05141.hmm / pfam_biosynthetic.txt) are missing in {assets}."
+            f"{asset_root_hint('icsbgc')}\n"
             "Run 'funsuite setup' or 'funsuite bootstrap-icsbgc' during installation."
         )
 

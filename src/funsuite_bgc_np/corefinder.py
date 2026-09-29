@@ -49,6 +49,7 @@ from typing import Any
 
 from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter
+from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -125,26 +126,10 @@ SETUP_HINT = (
 )
 
 
-def _project_root() -> Path:
-    """Find the checkout root, preferring the directory from which FunSuite runs."""
-    for candidate in (
-        Path.cwd(),
-        *Path.cwd().parents,
-        Path(__file__).resolve().parents[2],
-    ):
-        if (candidate / "pyproject.toml").is_file():
-            return candidate
-    return Path.cwd()
-
-
 def corefinder_assets_dir() -> Path:
-    """Return the managed, repository-local location for CoreFinder assets."""
-    configured = os.environ.get("FUNSUITE_COREFINDER_DIR")
-    return (
-        Path(configured).expanduser().resolve()
-        if configured
-        else _project_root() / "third_party" / "corefinder"
-    )
+    """Managed CoreFinder assets (source, classifier, ESM-2 snapshot): ``FUNSUITE_COREFINDER_DIR``,
+    else ``third_party/corefinder`` of the checkout (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("corefinder")
 
 
 def esm_cache_home(assets: Path | None = None) -> Path:
@@ -285,7 +270,7 @@ def locate_corefinder_assets(
         raise RuntimeError(
             "CoreFinder assets are incomplete:\n  - "
             + "\n  - ".join(problems)
-            + f"\n{SETUP_HINT}"
+            + f"\n{SETUP_HINT}{asset_root_hint('corefinder')}"
         )
     return CoreFinderAssets(
         script=resolved_script,

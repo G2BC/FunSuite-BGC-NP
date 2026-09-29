@@ -71,7 +71,6 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 
 from .bgc_mac_map import METHOD_BGC_MAP
-from .cassis import third_party_dir
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ADomainFeature,
@@ -100,6 +99,7 @@ from .maspr import (
     missing_maspr_assets,
 )
 from .ripp import RaichuUnavailableError
+from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
 logger = logging.getLogger("funsuite.step2")
 if not logger.handlers:
@@ -472,16 +472,14 @@ STACHELHAUS_REFERENCE_SHA256 = "412e2879d9d92ecf40d08372176acc07b96927349e0cc129
 STACHELHAUS_REFERENCE_RECORDS = 2293
 STACHELHAUS_REFERENCE_COLUMNS = 21
 #: Overrides the directory the table is downloaded into and read from.
-STACHELHAUS_NN_DIR_VAR = "FUNSUITE_STACHELHAUS_NN_DIR"
+STACHELHAUS_NN_DIR_VAR = asset_dir_variable("stachelhaus_nn")
 STACHELHAUS_NN_SETUP_HINT = "run 'funsuite setup --tools stachelhaus_nn'"
 
 
 def stachelhaus_nn_assets_dir() -> Path:
-    """Directory of the reference table: ``FUNSUITE_STACHELHAUS_NN_DIR``, else ``third_party/stachelhaus_nn``."""
-    override = os.environ.get(STACHELHAUS_NN_DIR_VAR)
-    if override:
-        return Path(override).expanduser().resolve()
-    return third_party_dir() / "stachelhaus_nn"
+    """Directory of the reference table: ``FUNSUITE_STACHELHAUS_NN_DIR``, else
+    ``third_party/stachelhaus_nn`` (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("stachelhaus_nn")
 
 
 def stachelhaus_reference_tsv() -> Path:
@@ -510,7 +508,7 @@ def stachelhaus_reference_problem(path: Path | None = None) -> str | None:
             f"Stachelhaus-NN A-domain reference table not found: {table}. It is "
             f"{STACHELHAUS_REFERENCE_FILE} of {STACHELHAUS_REFERENCE_REPOSITORY} (commit "
             f"{STACHELHAUS_REFERENCE_COMMIT[:7]}), downloaded at installation: "
-            f"{STACHELHAUS_NN_SETUP_HINT}."
+            f"{STACHELHAUS_NN_SETUP_HINT}.{asset_root_hint('stachelhaus_nn')}"
         )
     actual = file_sha256(table)
     if actual != STACHELHAUS_REFERENCE_SHA256:

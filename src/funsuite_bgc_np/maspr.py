@@ -68,7 +68,7 @@ from .bgc_mac_map import (
     _size_ok,
 )
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
-from .cassis import third_party_dir
+from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import module_status
 
 logger = logging.getLogger("funsuite.maspr")
@@ -94,7 +94,7 @@ MASPR_DEFAULT_K = 5
 #: yielded 541-591 aa A-domains, bare features yielded none). Override with ``--maspr-flank``.
 MASPR_DEFAULT_FLANK = 250
 MASPR_ENV_VAR = "FUNSUITE_MASPR_ENV"
-MASPR_DIR_VAR = "FUNSUITE_MASPR_DIR"
+MASPR_DIR_VAR = asset_dir_variable("maspr")
 
 MASPR_MODEL_FILE = "maspr_model.pt"
 MASPR_MODEL_SIZE = 6_176_124
@@ -159,11 +159,8 @@ class MasprPredictionError(RuntimeError):
 
 
 def maspr_root() -> Path:
-    """Upstream clone: ``FUNSUITE_MASPR_DIR`` or ``third_party/maspr``."""
-    override = os.environ.get(MASPR_DIR_VAR)
-    if override:
-        return Path(override).expanduser().resolve()
-    return third_party_dir() / "maspr"
+    """Upstream clone: ``FUNSUITE_MASPR_DIR`` or ``third_party/maspr`` (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("maspr")
 
 
 def torch_home() -> Path:
@@ -266,7 +263,7 @@ def maspr_asset_problems(
     if missing_sources:
         problems["upstream_clone"].append(
             f"Upstream MASPR clone missing or incomplete at {root} "
-            f"({', '.join(missing_sources)} absent). {setup_hint}"
+            f"({', '.join(missing_sources)} absent). {setup_hint}{asset_root_hint('maspr')}"
         )
     else:
         head = clone_commit(root)

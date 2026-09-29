@@ -37,6 +37,7 @@ from .consolidation.parsers.fbgm import (
 )
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter
+from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
     env_bin_dir,
     env_prefix,
@@ -204,26 +205,10 @@ FBGM_RUNTIME_MODULES = {
 }
 
 
-def _project_root() -> Path:
-    """Find the checkout root, preferring the directory from which FunSuite runs."""
-    for candidate in (
-        Path.cwd(),
-        *Path.cwd().parents,
-        Path(__file__).resolve().parents[2],
-    ):
-        if (candidate / "pyproject.toml").is_file():
-            return candidate
-    return Path.cwd()
-
-
 def fbgm_assets_dir() -> Path:
-    """Return the managed location for f-BGM assets."""
-    configured = os.environ.get("FUNSUITE_FBGM_DIR")
-    return (
-        Path(configured).expanduser().resolve()
-        if configured
-        else _project_root() / "third_party" / "fbgm"
-    )
+    """Managed f-BGM assets (the pinned clone with its Figshare files): ``FUNSUITE_FBGM_DIR``,
+    else ``third_party/fbgm`` of the checkout (:func:`tool_assets.tool_asset_root`)."""
+    return tool_asset_root("fbgm")
 
 
 def fbgm_source_commit(source_dir: Path) -> str | None:
@@ -295,7 +280,10 @@ def find_fbgm_script(script: str | Path | None = None) -> Path:
             return path.resolve()
     managed = fbgm_assets_dir() / "source" / "f-bgm.py"
     if not managed.is_file():
-        raise RuntimeError(f"f-BGM source is missing: {managed} does not exist. {_SETUP_HINT}")
+        raise RuntimeError(
+            f"f-BGM source is missing: {managed} does not exist. {_SETUP_HINT}"
+            f"{asset_root_hint('fbgm')}"
+        )
     return managed
 
 
