@@ -1,23 +1,44 @@
-# Environment of the `step3_chemical_classification` rule (BGC-MAC / BGC-MAP): the
-# `ml` extra brings fair-esm, hydra-core, omegaconf and rotary-embedding-torch; the `bgcmac`
+# Environment of BGC-MAC / BGC-MAP (T43, T85): the named conda env `funsuite-bgc-mac-map`, which
+# `funsuite setup` creates and stores as FUNSUITE_BGC_MAC_MAP_ENV in every funsuite environment,
+# and the environment of the `step3_chemical_classification` rule. This is the only environment
+# that carries the stack of the upstream EvoCatalysis/BGC_annotation code: Steps 2 and 3,
+# `funsuite bgc-mac` and `funsuite bgc-map` run it here through
+# `python -m funsuite_bgc_np.bgc_mac_map_driver` (one process per sample, so ESM-2 650M and the
+# ensembles are loaded once), from whichever environment they run in. The root environment.yml
+# and raichu.yaml do not carry torch.
+# The `ml` extra brings fair-esm, hydra-core, omegaconf and rotary-embedding-torch; the `bgcmac`
 # extra adds rdkit (SMILES canonicalisation, as upstream's predict_new.py) plus scikit-learn,
-# tensorboard, pytz and gradnorm-pytorch, which the upstream experiment/ package imports (T43).
+# tensorboard, pytz and gradnorm-pytorch, which the upstream experiment/ package imports. In the
+# Step 3 rule the NPClassifier and ClassyFire adapters run in-process and use this rdkit too.
+# Pins: the stack that reproduced the ground-truth CSVs of tests/fixtures/bgc_mac/ through the
+# driver (2026-09-28, osx-arm64, CPU): pytorch 2.13 (conda-forge), fair-esm 2.0.0 (upstream's
+# ESM-2 loader), rdkit 2026.3.6 from PyPI (canonical SMILES decide what BGC-MAP scores),
+# gradnorm-pytorch 0.0.26 (upstream environment.yml), the other packages the upstream code
+# imports at the versions verified with it, and biopython 1.81 as in the antiSMASH environment
+# whose GenBank regions it reads (conda-forge builds it for python 3.12, not 3.13).
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
 name: funsuite-bgc-mac-map
 channels:
   - conda-forge
-  - pytorch
   - bioconda
-  - defaults
 dependencies:
-  - python>=3.10
-  - pytorch>=2.0
-  - biopython>=1.78,<1.82
+  - python>=3.11,<3.13
+  - pytorch=2.13
+  - biopython=1.81
   - numpy>=1.26
   - pandas>=2.0
+  - scikit-learn>=1.4
   - tqdm>=4.66
   - pip
   - pip:
+      - "fair-esm==2.0.0"
+      - "hydra-core==1.3.7"
+      - "omegaconf==2.3.1"
+      - "rotary-embedding-torch==0.9.1"
+      - "rdkit==2026.3.6"
+      - "tensorboard==2.21.0"
+      - "pytz==2026.4"
+      - "gradnorm-pytorch==0.0.26"
       - "-e ../..[ml,bgcmac]"

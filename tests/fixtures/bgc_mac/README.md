@@ -2,9 +2,13 @@
 
 A real antiSMASH region and the CSVs that the **unmodified** upstream script
 `experiment/predict_new.py` (EvoCatalysis/BGC_annotation, clone commit `d611981`) wrote for it.
-`tests/test_bgc_mac_map.py::test_in_process_equals_upstream_predict_new_csvs` requires the
-in-process runner (`BgcMacMapRunner`) to reproduce these numbers on any host where
-`funsuite setup` installed the assets.
+`tests/test_bgc_mac_map.py::test_driver_equals_upstream_predict_new_csvs` requires the batch
+driver (`run_bgc_mac_map_batch`, run with the interpreter of `FUNSUITE_BGC_MAC_MAP_ENV`, T85) and
+`test_in_process_equals_upstream_predict_new_csvs` the runner itself (`BgcMacMapRunner`, inside
+`funsuite-bgc-mac-map`) to reproduce these numbers on any host where `funsuite setup` installed
+the assets. On 2026-09-28 the driver and the in-process runner gave identical results on this
+region in a scratch env built from `workflow/envs/bgc_mac_map.yaml` (torch 2.13.0, fair-esm
+2.0.0, rdkit 2026.3.6, pandas 3.0.6).
 
 ## Files
 

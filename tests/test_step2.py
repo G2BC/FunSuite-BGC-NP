@@ -580,6 +580,71 @@ class TestFullSampleProcessing:
         assert "Gly" in tsv_lines[4]
         assert "MASPR" not in tsv_file.read_text(encoding="utf-8")
 
+    def test_bgc_map_scores_the_whole_sample_in_one_driver_run(
+        self,
+        tmp_path: Path,
+        mock_nrps_bgc: ConsolidatedBGC,
+        mock_terpene_bgc: ConsolidatedBGC,
+        mock_hybrid_bgc: ConsolidatedBGC,
+    ) -> None:
+        """T85: BGC-MAP runs once per sample in funsuite-bgc-mac-map, not once per BGC, and each
+        score reaches the Step 2 report and the augmented consolidated database."""
+        sample_report = ConsolidatedSampleReport(
+            sample_id="GCA_T85.1",
+            created_at="2026-09-28T00:00:00Z",
+            bgcs=[mock_nrps_bgc, mock_terpene_bgc, mock_hybrid_bgc],
+        )
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(sample_report.model_dump_json(), encoding="utf-8")
+        out_file = tmp_path / "structures" / "step2_predictions.json"
+        region = tmp_path / "region001.gbk"
+        region.write_text("LOCUS x\n", encoding="utf-8")
+        smiles = {"BGC_001_scaffold_1": "CC(C)CC(N)C(=O)O", "BGC_003_scaffold_1": "NCC(=O)O"}
+        calls: list[dict[str, Any]] = []
+
+        def fake_structure(self: Any, bgc: ConsolidatedBGC, domains: Any, **kwargs: Any) -> dict:
+            return {"smiles": smiles[bgc.consolidated_id], "details": {}}
+
+        def fake_batch(map_jobs: Any = None, **kwargs: Any) -> dict[str, Any]:
+            calls.append(dict(map_jobs))
+            scores = {"CC(C)CC(N)C(=O)O": 0.61, "NCC(=O)O": 0.12}
+            return {
+                "mac": {},
+                "map": {
+                    key: {"result": [{"match_score": scores[s[0]], "warnings": [], "method": "upstream:bgc-map@zenodo-20688675"}]}
+                    for key, (_gbk, s) in map_jobs.items()
+                },
+            }
+
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        with (
+            patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains),
+            patch.object(RaichuRunner, "predict_structure", fake_structure),
+            patch.object(Step2StructurePredictor, "_find_bgc_genbank", staticmethod(lambda bgc, **kw: region)),
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", side_effect=fake_batch),
+        ):
+            report = Step2StructurePredictor().process_sample(input_path=in_file, output_path=out_file)
+
+        assert len(calls) == 1  # one driver run for the sample
+        assert sorted(s for _gbk, (s,) in calls[0].values()) == sorted(smiles.values())
+        scored = {p.bgc_id: p for p in report.predictions}
+        assert scored["BGC_001_scaffold_1"].bgc_map_match_score == 0.61
+        assert scored["BGC_003_scaffold_1"].bgc_map_match_score == 0.12
+        assert scored["BGC_002_scaffold_1"].bgc_map_match_score is None  # bypassed terpene
+        assert scored["BGC_001_scaffold_1"].metadata["bgc_map_method"] == "upstream:bgc-map@zenodo-20688675"
+        assert report.metadata["bgc_map_scored"] == 2 and report.metadata["bgc_map_warnings"] == []
+        saved = json.loads(out_file.read_text(encoding="utf-8"))
+        assert {p["bgc_id"]: p["bgc_map_match_score"] for p in saved["predictions"]} == {
+            "BGC_001_scaffold_1": 0.61, "BGC_002_scaffold_1": None, "BGC_003_scaffold_1": 0.12
+        }
+        augmented = json.loads(
+            (out_file.parent / "fungi_bgc_consolidated_with_structures.json").read_text(encoding="utf-8")
+        )
+        nrps = next(b for b in augmented["bgcs"] if b["consolidated_id"] == "BGC_001_scaffold_1")
+        assert nrps["structure_prediction"]["bgc_map_match_score"] == 0.61
+        assert nrps["structure_prediction"]["metadata"]["bgc_map_match_score"] == 0.61
+
 
 class TestStep2CliIntegration:
     """Test CLI parsing and execution for funsuite structure subcommands and aliases."""

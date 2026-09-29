@@ -5,10 +5,20 @@ scores a candidate SMILES against a cluster. Both are the attention ensembles of
 Lu et al., *J. Chem. Inf. Model.* (DOI 10.1021/acs.jcim.5c02082); the published weights are
 Zenodo record 10.5281/zenodo.20688675 and the code is EvoCatalysis/BGC_annotation.
 
-How FunSuite runs them (T43)
------------------------------
-* **In-process** (:class:`BgcMacMapRunner`): the upstream clone in ``third_party/bgc_annotation``
-  is imported and its own code does the work: featurisation is
+How FunSuite runs them (T43, T85)
+----------------------------------
+* **Environment** (T85): the whole stack (torch, fair-esm, rdkit and the rest of the ``ml`` and
+  ``bgcmac`` extras) lives only in ``workflow/envs/bgc_mac_map.yaml`` (conda env
+  ``funsuite-bgc-mac-map``). ``funsuite setup`` stores its prefix as ``FUNSUITE_BGC_MAC_MAP_ENV``;
+  when it is set, the packages are probed in that environment's interpreter and the models run
+  there (:func:`bgc_mac_map_python`, strict). Unset, the running environment must carry them, as
+  the ``step3_chemical_classification`` rule environment does.
+* **Batch driver** (:func:`run_bgc_mac_map_batch`): Steps 2 and 3, ``funsuite bgc-mac`` and
+  ``funsuite bgc-map`` hand every region of a sample to one
+  ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process (JSON in, JSON out), which runs one
+  :class:`BgcMacMapRunner` for the whole batch, so ESM-2 650M and each ensemble are loaded once.
+* **Runner** (:class:`BgcMacMapRunner`, inside that process): the upstream clone in
+  ``third_party/bgc_annotation`` is imported and its own code does the work: featurisation is
   ``data_preparation.BGC.Bgc(gbk, database="new").get_enzyme_list()`` (an aSDomain replaces
   its parent CDS; a CDS without domains contributes its whole translation), the ESM-2 batches
   come from ``data_preparation.esm2_emb_cal.Esm_BGC`` and the alphabet's batch converter, the
@@ -20,8 +30,9 @@ How FunSuite runs them (T43)
   ``generate_embedding``, mirrored line by line so that the 650M model stays resident instead of
   being reloaded from disk for every cluster.
 * **Subprocess** (:func:`run_upstream_predict`): runs ``experiment/predict_new.py`` unchanged and
-  parses its CSV. This is the ground truth the in-process path is tested against
-  (``tests/test_bgc_mac_map.py``); ``funsuite bgc-mac --upstream-cli`` exposes it.
+  parses its CSV, with the same interpreter. This is the ground truth the runner and the driver
+  are tested against (``tests/test_bgc_mac_map.py``); ``funsuite bgc-mac --upstream-cli``
+  exposes it.
 
 Every asset (two ensemble checkpoints, the ESM-2 650M weights and their contact-regression
 head) is downloaded by ``funsuite setup`` only and md5-verified against the Zenodo records
@@ -57,7 +68,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
-import importlib.util
+import json
 import logging
 import os
 import pickle
@@ -65,12 +76,14 @@ import subprocess
 import sys
 import tempfile
 import types
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .tool_envs import env_bin_dir, env_python, module_status, tool_subprocess_env
 
 logger = logging.getLogger("funsuite.bgc_mac_map")
 
@@ -88,6 +101,13 @@ BIOSYNTHETIC_CLASSES: list[str] = [
 UPSTREAM_MAC_COLUMNS: list[str] = ["NRP", "Other", "Polyketdie", "RiPP", "Saccharide", "Terpene"]
 UPSTREAM_TO_FUNSUITE_CLASS: dict[str, str] = dict(zip(UPSTREAM_MAC_COLUMNS, BIOSYNTHETIC_CLASSES))
 UPSTREAM_MAP_COLUMNS: list[str] = ["", "Gbk_file", "Prospective Product", "Probability"]
+
+#: The dedicated environment (T85) and the variable naming its prefix (or ``bin/``).
+BGC_MAC_MAP_ENV_FILE = "workflow/envs/bgc_mac_map.yaml"
+BGC_MAC_MAP_ENV_NAME = "funsuite-bgc-mac-map"
+BGC_MAC_MAP_ENV_VAR = "FUNSUITE_BGC_MAC_MAP_ENV"
+#: What :func:`run_bgc_mac_map_batch` runs with that environment's interpreter.
+DRIVER_MODULE = "funsuite_bgc_np.bgc_mac_map_driver"
 
 ZENODO_RECORD_ID: str = "20688675"
 ESM_ZENODO_RECORD_ID: str = "7566741"
@@ -161,6 +181,10 @@ REQUIRED_PACKAGES: dict[str, str] = {
     "tqdm": "tqdm",
 }
 
+#: What the driver itself needs besides :data:`REQUIRED_PACKAGES`: the funsuite package, which
+#: ``bgc_mac_map.yaml`` installs editable (``python -m funsuite_bgc_np.bgc_mac_map_driver``).
+DRIVER_PACKAGES: dict[str, str] = {**REQUIRED_PACKAGES, "funsuite_bgc_np": "funsuite-bgc-np"}
+
 #: ``sitecustomize`` placed on the PYTHONPATH of the subprocess mode (module docstring, quirks):
 #: tensorboard's ``notf`` opt-out marker (also registered in-process by
 #: :func:`prepare_upstream_imports`) and, on hosts without CUDA only, a CPU default for
@@ -190,6 +214,46 @@ def bgc_annotation_root() -> Path:
     if repo_third_party.is_dir():
         return repo_third_party
     return Path.home() / ".funsuite" / "bgc_annotation"
+
+
+def bgc_mac_map_python() -> Path:
+    """Interpreter that runs BGC-MAC / BGC-MAP: the ``funsuite-bgc-mac-map`` environment's when
+    ``FUNSUITE_BGC_MAC_MAP_ENV`` is set (strict), else this one (inside that environment or its
+    Snakemake rule environment). The path may not exist; the pre-flight reports it."""
+    return env_python(BGC_MAC_MAP_ENV_VAR) or Path(sys.executable)
+
+
+def bgc_mac_map_env_hint() -> str:
+    """Where BGC-MAC/BGC-MAP's runtime was looked up and where it lives, for the diagnostics."""
+    bin_dir = env_bin_dir(BGC_MAC_MAP_ENV_VAR)
+    where = (
+        f"{BGC_MAC_MAP_ENV_VAR} names {bin_dir}"
+        if bin_dir is not None
+        else f"{BGC_MAC_MAP_ENV_VAR} is not set, so this environment ({sys.prefix}) was checked"
+    )
+    return (
+        f"{where}. BGC-MAC/BGC-MAP's runtime (torch, fair-esm, rdkit and the rest of the 'ml' "
+        f"and 'bgcmac' extras) lives only in conda env '{BGC_MAC_MAP_ENV_NAME}' "
+        f"({BGC_MAC_MAP_ENV_FILE}), which 'funsuite setup --tools bgc_mac_map' creates and "
+        f"stores in {BGC_MAC_MAP_ENV_VAR} (activate the environment again afterwards); "
+        "environment.yml and workflow/envs/raichu.yaml do not carry it."
+    )
+
+
+def bgc_mac_map_package_status() -> dict[str, bool]:
+    """``{pip name: importable}`` of :data:`DRIVER_PACKAGES` in :func:`bgc_mac_map_python`."""
+    python = bgc_mac_map_python()
+    if not python.is_file():
+        return {pip: False for pip in DRIVER_PACKAGES.values()}
+    return module_status(python, DRIVER_PACKAGES)
+
+
+def bgc_mac_map_subprocess_env() -> dict[str, str]:
+    """Environment of a process run with :func:`bgc_mac_map_python`: from another environment,
+    its ``bin/`` leads ``PATH`` and none of this environment's ``PYTHONPATH`` reaches it
+    (:func:`tool_envs.tool_subprocess_env`); inside it, everything is inherited."""
+    bin_dir = env_bin_dir(BGC_MAC_MAP_ENV_VAR)
+    return tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
 
 
 def get_checkpoint_paths(root: Path | None = None) -> dict[str, Path]:
@@ -260,12 +324,15 @@ def verify_asset_checksums(
 def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any]:
     """Pre-flight for BGC-MAC and BGC-MAP: packages, clone files and assets. Downloads nothing.
 
-    Assets are checked by exact byte size (as published) so the gate stays cheap; the runner
-    md5-verifies every file once more before loading it. ``verify_checksums=True`` does the
-    md5 pass here as well.
+    The packages are probed in the interpreter that will run them (:func:`bgc_mac_map_python`:
+    ``funsuite-bgc-mac-map`` through ``FUNSUITE_BGC_MAC_MAP_ENV``, else this one), without
+    importing anything. Assets are checked by exact byte size (as published) so the gate stays
+    cheap; the runner md5-verifies every file once more before loading it.
+    ``verify_checksums=True`` does the md5 pass here as well.
     """
     paths = get_checkpoint_paths()
     root = paths["root"]
+    python = bgc_mac_map_python()
     status: dict[str, Any] = {
         "name": "bgc_mac_map",
         "tool": "bgc_mac_map",
@@ -274,18 +341,20 @@ def check_bgc_annotation_assets(verify_checksums: bool = False) -> dict[str, Any
         "assets": {},
         "errors": [],
         "root": str(root),
+        "interpreter": str(python),
     }
 
-    for mod, pkg in REQUIRED_PACKAGES.items():
-        present = importlib.util.find_spec(mod) is not None
-        status["packages"][pkg] = present
-        if not present:
-            status["ready"] = False
-            status["errors"].append(
-                f"Missing Python package: {pkg}. It is the 'bgcmac' / 'ml' extra of pyproject.toml, "
-                "installed when the environment is created from environment.yml or "
-                "workflow/envs/bgc_mac_map.yaml (nothing is pip-installed by 'funsuite setup' or at run time)."
-            )
+    packages = bgc_mac_map_package_status()
+    status["packages"].update(packages)
+    missing_packages = [pkg for pkg, present in packages.items() if not present]
+    if missing_packages:
+        status["ready"] = False
+        where = f"no interpreter at {python}" if not python.is_file() else f"missing for {python}"
+        status["errors"].append(
+            f"BGC-MAC/BGC-MAP Python packages are missing ({where}): "
+            f"{', '.join(missing_packages)}. {bgc_mac_map_env_hint()} Nothing is pip-installed "
+            "by 'funsuite setup' or at run time."
+        )
 
     missing_files = [rel for rel in UPSTREAM_REQUIRED_FILES if not (root / rel).is_file()]
     status["assets"]["upstream_clone"] = not missing_files
@@ -570,8 +639,9 @@ def run_upstream_predict(
     canonicalises the SMILES itself). ``--ckpt`` is set explicitly (``MAC_default`` /
     ``MAP_default``) because the script's default is ``MAC_default`` in both modes. The script
     is run from ``<clone>/experiment`` with ``PYTHONPATH=<clone>`` and the ``notf`` sitecustomize
-    (module docstring); it writes its ESM cache pickle into ``<clone>/data/esm_cache``, which is
-    created when missing (the script does not create it).
+    (module docstring), with the interpreter of :func:`bgc_mac_map_python` (T85); it writes its
+    ESM cache pickle into ``<clone>/data/esm_cache``, which is created when missing (the script
+    does not create it).
     """
     paths = get_checkpoint_paths()
     root, script = paths["root"], paths["predict_script"]
@@ -593,7 +663,7 @@ def run_upstream_predict(
     out_dir.mkdir(parents=True, exist_ok=True)
     model = "MAP" if smiles else "MAC"
     cmd = [
-        sys.executable,
+        str(bgc_mac_map_python()),
         "predict_new.py",
         "--gbk",
         str(gbk),
@@ -615,7 +685,7 @@ def run_upstream_predict(
             with open(smiles_pkl, "wb") as handle:
                 pickle.dump([list(smiles)], handle)
             cmd += ["--smiles", str(smiles_pkl)]
-        env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
+        env = {**bgc_mac_map_subprocess_env(), "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
         logger.info("Running upstream predict_new.py: %s", " ".join(cmd))
         proc = subprocess.run(
             cmd,
@@ -654,13 +724,103 @@ def run_upstream_predict(
 
 
 # ---------------------------------------------------------------------------------------------
-# In-process runner
+# Batch driver client (T85): every region of a sample in one process of funsuite-bgc-mac-map
+# ---------------------------------------------------------------------------------------------
+
+
+class BgcMacMapDriverError(RuntimeError):
+    """The driver process failed as a whole: no interpreter, a crash, or no answer written."""
+
+
+def run_bgc_mac_map_batch(
+    mac_jobs: Mapping[str, Path | str] | None = None,
+    map_jobs: Mapping[str, tuple[Path | str, Sequence[str]]] | None = None,
+    cache_dir: Path | str | None = None,
+    log: logging.Logger | None = None,
+) -> dict[str, Any]:
+    """Score a whole batch with one ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process.
+
+    ``mac_jobs`` maps a caller key to a region GenBank file (BGC-MAC); ``map_jobs`` maps a key
+    to ``(GenBank file, [candidate SMILES, ...])`` (BGC-MAP). The process runs with
+    :func:`bgc_mac_map_python` and :func:`bgc_mac_map_subprocess_env`, loads ESM-2 650M and the
+    ensembles it needs once, and answers every key with ``{"result": ...}`` (what
+    :meth:`BgcMacMapRunner.predict_class` / :meth:`BgcMacMapRunner.match_products` return) or
+    ``{"error": "<ExceptionType>: <message>"}`` when upstream raised for that region. Its output
+    lines are logged as they come.
+
+    Raises :class:`BgcMacMapDriverError` when the process cannot start, exits non-zero (for
+    example a checkpoint that fails its md5 check) or writes no answer; nothing is scored then.
+    """
+    log = log or logger
+    mac_jobs = dict(mac_jobs or {})
+    map_jobs = dict(map_jobs or {})
+    python = bgc_mac_map_python()
+    if not python.is_file():
+        raise BgcMacMapDriverError(f"no interpreter at {python}. {bgc_mac_map_env_hint()}")
+    request_body = {
+        "mac": {key: str(Path(gbk).expanduser().resolve()) for key, gbk in mac_jobs.items()},
+        "map": {
+            key: {"gbk": str(Path(gbk).expanduser().resolve()), "smiles": [str(s) for s in smiles]}
+            for key, (gbk, smiles) in map_jobs.items()
+        },
+        "cache_dir": str(Path(cache_dir).expanduser().resolve()) if cache_dir else None,
+    }
+    env = bgc_mac_map_subprocess_env()
+    env["PYTHONUNBUFFERED"] = "1"
+    with tempfile.TemporaryDirectory(prefix="funsuite_bgc_mac_map_") as tmp:
+        request = Path(tmp) / "request.json"
+        response = Path(tmp) / "response.json"
+        request.write_text(json.dumps(request_body), encoding="utf-8")
+        cmd = [str(python), "-m", DRIVER_MODULE, str(request), str(response)]
+        log.info(
+            "BGC-MAC/BGC-MAP driver: %d BGC-MAC and %d BGC-MAP region(s) with %s",
+            len(mac_jobs), len(map_jobs), python,
+        )
+        tail: deque[str] = deque(maxlen=15)
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env=env,
+            )
+        except OSError as exc:
+            raise BgcMacMapDriverError(f"cannot run {python}: {exc}") from exc
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip()
+            if line:
+                tail.append(line)
+                log.info("[bgc-mac-map driver] %s", line)
+        returncode = proc.wait()
+        if returncode != 0:
+            raise BgcMacMapDriverError(
+                f"{' '.join(cmd[:3])} exited with {returncode}:\n" + "\n".join(tail)
+            )
+        try:
+            answer = json.loads(response.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise BgcMacMapDriverError(f"the driver wrote no readable answer: {exc}") from exc
+    answer.setdefault("mac", {})
+    answer.setdefault("map", {})
+    for kind, keys in (("mac", mac_jobs), ("map", map_jobs)):
+        for key in keys:
+            answer[kind].setdefault(key, {"error": "the driver returned no answer for this region"})
+    answer["interpreter"] = str(python)
+    return answer
+
+
+# ---------------------------------------------------------------------------------------------
+# Runner (run by the batch driver, inside funsuite-bgc-mac-map)
 # ---------------------------------------------------------------------------------------------
 
 
 class BgcMacMapRunner:
-    """Run the BGC-MAC and BGC-MAP ensembles in-process through the upstream clone's own code.
+    """Run the BGC-MAC and BGC-MAP ensembles through the upstream clone's own code.
 
+    It needs torch and the rest of the stack in the running interpreter, so FunSuite creates it
+    only inside ``funsuite-bgc-mac-map``, in the batch driver (:mod:`.bgc_mac_map_driver`).
     Models are loaded lazily, once, and every checkpoint is md5-verified before it is read.
     The ensembles stay on the CPU (``generate_ensemblelist`` never moves them, so upstream
     scores on the CPU too); ESM-2 runs on CUDA when available, as in ``generate_embedding``.
