@@ -6,10 +6,17 @@ import inspect
 import itertools
 import json
 import logging
+import pickle
 import random
+import re
 import shutil
+import sqlite3
+import sys
+from contextlib import closing
+from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from Bio import SeqIO
@@ -1489,9 +1496,11 @@ class TestPostConsolidationCoreFinder:
         (as_dir / "scaffold_1.region001.gbk").write_text(gbk_text)
         (sample_dir / "genome.gbk").write_text(gbk_text)
 
-        # Mock annotate_with_corefinder to produce mock output in sample_dir/corefinder
+        # Mock annotate_with_corefinder: consolidation passes its output directory (consolidated/),
+        # which the real function resolves to consolidated/corefinder/ (T105).
         def mock_annotate(input_dir, output_dir, **kwargs):
-            out_p = Path(output_dir)
+            assert kwargs["reuse_completed"] is False  # consolidation decided on reuse itself
+            out_p = Path(output_dir) / "corefinder"
             out_p.mkdir(parents=True, exist_ok=True)
             (out_p / "manifest.tsv").write_text("input\toutput\n")
             summary_json = out_p / "SAMPLE_Z_corefinder_summary.json"
@@ -1519,17 +1528,25 @@ class TestPostConsolidationCoreFinder:
 
         monkeypatch.setattr("funsuite_bgc_np.corefinder.annotate_with_corefinder", mock_annotate)
 
+        # skip_bigscape: this test is about CoreFinder; the BiG-SCAPE run has its own tests
         report = consolidate_sample(
             sample_dir=sample_dir,
             assembly_path=sample_dir / "genome.gbk",
             run_corefinder=True,
             run_mibig_blast=False,
+            skip_bigscape=True,
         )
 
         assert report.total_consolidated_bgcs == 1
         assert "CoreFinder" in report.tools_detected
-        assert report.metadata["corefinder"]["status"] == "completed"
-        assert report.metadata["corefinder"]["bgcs_enriched"] == 1
+        assert report.metadata["corefinder"] == {
+            "status": "completed",
+            "reused": False,
+            "reused_from": None,
+            "output_dir": str((sample_dir / "consolidated" / "corefinder").resolve()),
+            "bgcs_enriched": 1,
+        }
+        assert not (sample_dir / "corefinder").exists()
         # the CoreFinder input kept the two upstream translations verbatim
         cluster_rec = SeqIO.read(str(next((sample_dir / "consolidated" / "clusters").glob("*.gbk"))), "genbank")
         assert sorted(f.qualifiers["translation"][0] for f in cluster_rec.features if f.type == "CDS") == ["MAAAAAAAA", "MEEEEEEEE"]
@@ -1564,10 +1581,12 @@ class TestPostConsolidationCoreFinder:
             assembly_path=sample_dir / "genome.gbk",
             run_corefinder=True,
             run_mibig_blast=False,
+            skip_bigscape=True,
         )
 
         assert report.total_consolidated_bgcs == 1
         assert report.metadata["corefinder"]["status"] == "failed"
+        assert report.metadata["corefinder"]["output_dir"] == str((sample_dir / "consolidated" / "corefinder").resolve())
         assert "upstream contract" in report.metadata["corefinder"]["error"]
         assert "CoreFinder" not in report.tools_detected
         assert all(
@@ -1592,12 +1611,13 @@ class TestPostConsolidationCoreFinder:
             "funsuite_bgc_np.corefinder.annotate_with_corefinder", lambda *a, **k: calls.append(1)
         )
 
-        with pytest.raises(RuntimeError, match="funsuite setup"):
+        with pytest.raises(RuntimeError, match="(?s)CoreFinder assets are incomplete.*funsuite setup"):
             consolidate_sample(
                 sample_dir=sample_dir,
                 assembly_path=sample_dir / "genome.gbk",
                 run_corefinder=True,
                 run_mibig_blast=False,
+                skip_bigscape=True,
             )
         assert calls == []
 
@@ -1618,6 +1638,7 @@ class TestPostConsolidationCoreFinder:
             assembly_path=sample_dir / "genome.gbk",
             sample_metadata={"organism": "Aspergillus niger", "strain": "TEST-01", "tax_id": "5061"},
             run_mibig_blast=False,
+            skip_bigscape=True,
         )
 
         assert report.total_consolidated_bgcs == 1
@@ -1736,7 +1757,230 @@ class TestPostConsolidationCoreFinder:
         assert reg_feats[0].qualifiers.get("gcf_id") == ["FAM_00777"]
 
 
+# ------------------------------------------------------------------------------
+# T105: consolidation's BiG-SCAPE and CoreFinder runs stay out of the rules' outputs
+# ------------------------------------------------------------------------------
 
+STEP1_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / "step_01_bgc_mining.smk"
+
+
+def _step1_rule_outputs() -> set[str]:
+    """The ``results/{sample}/<name>`` directories the Step 1 rules declare as their output."""
+    text = STEP1_RULES.read_text(encoding="utf-8")
+    return set(re.findall(r'directory\("results/\{sample\}/([^"/]+)"\)', text))
+
+
+def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
+    """Every file under ``root`` with its bytes and mtime: proves a directory was left alone."""
+    return {
+        str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mtime_ns)
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+class _FakeBigscapeProcess:
+    """Stands in for ``bigscape.run_process``: writes what BiG-SCAPE 2.0.3 writes for one run
+    (the run's cutoff directory with one bin holding every input record in one family, and the
+    ``run`` row of ``<out>/<out name>.db``)."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self._clock = datetime(2026, 9, 29, 12, 0, 0)
+
+    def __call__(self, cmd, *args, **kwargs):
+        self.calls.append(list(cmd))
+        in_dir, out = Path(cmd[cmd.index("-i") + 1]), Path(cmd[cmd.index("-o") + 1])
+        self._clock += timedelta(seconds=1)
+        run_label = f"{cmd[cmd.index('--label') + 1]}_{self._clock:%Y-%m-%d_%H-%M-%S}"
+        cutoff = float(cmd[cmd.index("--gcf-cutoffs") + 1])
+        bin_dir = out / "output_files" / f"{run_label}_c{cutoff}" / "Others"
+        bin_dir.mkdir(parents=True)
+        rows = ["Record\tGBK\tRecord_Type\tRecord_Number\tCC\tFamily"] + [
+            f"{p.stem}\t{p.stem}\tregion\t1\t1\tFAM_00001" for p in sorted(in_dir.rglob("*.gbk"))
+        ]
+        (bin_dir / f"Others_clustering_c{cutoff}.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+        with closing(sqlite3.connect(out / f"{out.name}.db")) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, end_time TEXT)")
+            conn.execute("INSERT INTO run (label, end_time) VALUES (?, ?)", (run_label, str(self._clock)))
+            conn.commit()
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+def _corefinder_stub(commands: list[list[str]]):
+    """Stands in for ``corefinder.run_process``: BGC-Finder's ``<input>_annotations.pkl``."""
+
+    def run(command, **_kwargs):
+        commands.append(list(command))
+        source = Path(command[command.index("-i") + 1])
+        destination = Path(command[command.index("-o") + 1])
+        names = [
+            f.qualifiers["locus_tag"][0]
+            for rec in SeqIO.parse(str(source), "genbank")
+            for f in rec.features
+            if f.type == "CDS"
+        ]
+        labels = ["biosynthetic"] + ["other"] * (len(names) - 1)
+        with (destination / f"{source.name}_annotations.pkl").open("wb") as fh:
+            pickle.dump({"product": "Terpene", "gene_function": labels, "gene_name": names}, fh)
+
+    return run
+
+
+class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
+    """T105: consolidation stages and runs BiG-SCAPE and runs CoreFinder under consolidated/,
+    never in <sample>/bigscape/ or <sample>/corefinder/ (the bigscape_clustering and
+    corefinder_annotation rules' outputs), and reuses a run only when its record matches."""
+
+    SAMPLE = "SAMPLE_T105"
+
+    @pytest.fixture
+    def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
+        from funsuite_bgc_np import bigscape
+
+        pfam = tmp_path / "Pfam-A.hmm"
+        pfam.write_text("HMMER3/f", encoding="utf-8")
+        monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
+        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+        monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
+        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "find_pfam_database", lambda *a, **k: pfam)
+        fake_bigscape = _FakeBigscapeProcess()
+        monkeypatch.setattr(bigscape, "run_process", fake_bigscape)
+
+        _fake_corefinder_assets(tmp_path / "corefinder_assets", monkeypatch)
+        corefinder_calls: list[list[str]] = []
+        monkeypatch.setattr("funsuite_bgc_np.corefinder.run_process", _corefinder_stub(corefinder_calls))
+
+        sample = tmp_path / "results" / self.SAMPLE
+        (sample / "antismash").mkdir(parents=True)
+        gbk_text = _region_gbk_text()
+        (sample / "antismash" / "scaffold_1.region001.gbk").write_text(gbk_text, encoding="utf-8")
+        (sample / "genome.gbk").write_text(gbk_text, encoding="utf-8")
+        return SimpleNamespace(sample=sample.resolve(), bigscape=fake_bigscape, corefinder=corefinder_calls)
+
+    @staticmethod
+    def _consolidate(sample: Path, **kwargs):
+        return consolidate_sample(
+            sample_dir=sample,
+            assembly_path=sample / "genome.gbk",
+            run_mibig_blast=False,
+            run_corefinder=True,
+            **kwargs,
+        )
+
+    def test_its_runs_go_under_consolidated_and_no_rule_output_is_created(self, env):
+        report = self._consolidate(env.sample)
+
+        rule_outputs = _step1_rule_outputs()
+        assert {"antismash", "bigscape", "corefinder", "mibig_blast"} <= rule_outputs
+        assert sorted(p.name for p in env.sample.iterdir()) == ["antismash", "consolidated", "genome.gbk"]
+        out = env.sample / "consolidated"
+        assert [p.name.endswith("_scaffold_1_scaffold_1.region001.gbk") for p in (out / "predicted_bgcs").glob("*.gbk")] == [True]
+        assert (out / "bigscape" / "bigscape.db").is_file()
+        assert (out / "corefinder" / "manifest.tsv").is_file()
+
+        bigscape_meta = report.metadata["bigscape"]
+        assert bigscape_meta["output_dir"] == str(out / "bigscape")
+        assert bigscape_meta["run_label"].startswith("funsuite_candidates_") and bigscape_meta["reused"] is False
+        (cmd,) = env.bigscape.calls
+        assert (cmd[cmd.index("-i") + 1], cmd[cmd.index("-o") + 1]) == (str(out / "predicted_bgcs"), str(out / "bigscape"))
+        assert report.bgcs[0].gcf_id == "FAM_00001"
+        assert report.metadata["corefinder"] == {
+            "status": "completed",
+            "reused": False,
+            "reused_from": None,
+            "output_dir": str(out / "corefinder"),
+            "bgcs_enriched": 1,
+        }
+        assert "CoreFinder" in report.tools_detected
+
+    def test_a_second_consolidation_reuses_its_own_runs(self, env):
+        self._consolidate(env.sample)
+        out = env.sample / "consolidated"
+        runs = _snapshot(out / "bigscape"), _snapshot(out / "corefinder")
+
+        report = self._consolidate(env.sample)
+
+        assert (len(env.bigscape.calls), len(env.corefinder)) == (1, 1)
+        assert (_snapshot(out / "bigscape"), _snapshot(out / "corefinder")) == runs
+        assert report.metadata["bigscape"]["reused"] is True
+        assert report.metadata["corefinder"]["reused_from"] == str(out / "corefinder")
+        assert report.metadata["corefinder"]["bgcs_enriched"] == 1
+
+    def test_the_rule_outputs_are_left_alone_and_a_run_of_other_files_is_not_reused(self, env, caplog):
+        """A `funsuite bigscape` / `funsuite corefinder results/<sample>` run (what the rules
+        run) in the rules' outputs: consolidation neither changes nor reuses them."""
+        from funsuite_bgc_np.bigscape import run_bigscape
+        from funsuite_bgc_np.corefinder import annotate_with_corefinder
+
+        run_bigscape(env.sample, env.sample / "bigscape")
+        annotate_with_corefinder(env.sample, output_dir=env.sample.parent)
+        rule_runs = _snapshot(env.sample / "bigscape"), _snapshot(env.sample / "corefinder")
+        assert (len(env.bigscape.calls), len(env.corefinder)) == (1, 1)
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            report = self._consolidate(env.sample)
+
+        assert (_snapshot(env.sample / "bigscape"), _snapshot(env.sample / "corefinder")) == rule_runs
+        assert (len(env.bigscape.calls), len(env.corefinder)) == (2, 2)  # its own runs
+        out = env.sample / "consolidated"
+        assert report.metadata["bigscape"]["output_dir"] == str(out / "bigscape")
+        assert (report.metadata["corefinder"]["reused"], report.metadata["corefinder"]["output_dir"]) == (
+            False,
+            str(out / "corefinder"),
+        )
+        assert (
+            f"Not reusing the CoreFinder run in {env.sample / 'corefinder'}: its run differs in inputs "
+            "(it read 1 GenBank file(s), 0 of them identical to the 1 read here)"
+        ) in caplog.text
+
+    def test_a_rule_run_written_before_t105_is_not_reused(self, env, caplog):
+        """The pre-T105 layout: a completed run in <sample>/corefinder/ with no run record."""
+        from funsuite_bgc_np.corefinder import annotate_with_corefinder
+
+        annotate_with_corefinder(env.sample, output_dir=env.sample.parent)
+        summary = env.sample / "corefinder" / f"{self.SAMPLE}_corefinder_summary.json"
+        legacy = json.loads(summary.read_text(encoding="utf-8"))
+        del legacy["run"]
+        summary.write_text(json.dumps(legacy), encoding="utf-8")
+        before = _snapshot(env.sample / "corefinder")
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            report = self._consolidate(env.sample, skip_bigscape=True)
+
+        assert "it records no run (written before T105)" in caplog.text
+        assert report.metadata["corefinder"]["reused"] is False and len(env.corefinder) == 2
+        assert _snapshot(env.sample / "corefinder") == before
+
+    def test_a_rule_run_of_the_same_clusters_is_reused_and_only_read(self, env):
+        """Only a run that records the very cluster files consolidation would give CoreFinder
+        (name and SHA-256) and the same revisions stands for its own run."""
+        from funsuite_bgc_np.corefinder import annotate_with_corefinder
+
+        first = self._consolidate(env.sample, skip_bigscape=True)
+        out = env.sample / "consolidated"
+        # `funsuite corefinder` over those very cluster files, into the sample's corefinder/
+        annotate_with_corefinder(out / "clusters", output_dir=env.sample, sample_name=self.SAMPLE)
+        shutil.rmtree(out / "corefinder")
+        before = _snapshot(env.sample / "corefinder")
+        calls = len(env.corefinder)
+
+        report = ConsolidatedSampleReport.model_validate_json(
+            (out / "fungi_bgc_consolidated.json").read_text(encoding="utf-8")
+        )
+        records = SeqIO.to_dict(SeqIO.parse(str(env.sample / "genome.gbk"), "genbank"))
+        ConsolidationEngine().run_and_integrate_corefinder(report, records, env.sample, out, self.SAMPLE)
+
+        assert len(env.corefinder) == calls and _snapshot(env.sample / "corefinder") == before
+        assert not (out / "corefinder").exists()
+        assert report.metadata["corefinder"] == {
+            "status": "completed",
+            "reused": True,
+            "reused_from": str(env.sample / "corefinder"),
+            "output_dir": str(env.sample / "corefinder"),
+            "bgcs_enriched": first.metadata["corefinder"]["bgcs_enriched"],
+        }
 
 
 # ------------------------------------------------------------------------------

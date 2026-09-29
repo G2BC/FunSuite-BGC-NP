@@ -691,38 +691,148 @@ def test_corefinder_tool_run_and_is_complete(
     assert tool.is_complete(result_dir) is True
 
 
-def test_corefinder_reuses_completed_output(tmp_path: Path) -> None:
-    from funsuite_bgc_np.corefinder import (
-        annotate_with_corefinder,
-        is_corefinder_complete,
-    )
-    from funsuite_bgc_np.reporting import PipelineReporter
+def test_is_corefinder_complete_reads_file_names_only(tmp_path: Path) -> None:
+    from funsuite_bgc_np.corefinder import is_corefinder_complete
 
     out_dir = tmp_path / "results" / "sample" / "corefinder"
     out_dir.mkdir(parents=True)
+    assert is_corefinder_complete(out_dir, "sample") is False
     (out_dir / "manifest.tsv").write_text("input\toutput\n", encoding="utf-8")
     (out_dir / "sample_corefinder_summary.tsv").write_text("sample\n", encoding="utf-8")
-
     assert is_corefinder_complete(out_dir, "sample") is True
 
-    reporter = PipelineReporter(tmp_path / "logs")
-    log_file = reporter.start_tool(1, 1, 1, "CoreFinder (sample)")
 
-    with patch("funsuite_bgc_np.corefinder.run_process") as run:
-        manifest = annotate_with_corefinder(
-            tmp_path / "sample",
-            output_dir=out_dir,
-            reporter=reporter,
-            log_file=log_file,
+class TestRunRecordReuse:
+    """T105: a completed run is reused only when its summary records the same run (GenBank files
+    read by name and SHA-256, BGC-Finder commit, classifier and ESM-2 revisions), never because
+    its manifest and summary files exist."""
+
+    @pytest.fixture
+    def region(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        fake_assets(tmp_path, monkeypatch)
+        sample = tmp_path / "results" / "sample"
+        sample.mkdir(parents=True)
+        source = sample / "sample.region001.gbk"
+        write_genbank(source, 3)
+        return source
+
+    @staticmethod
+    def _annotate(source: Path, stub, **kwargs) -> Path:
+        with patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub):
+            return annotate_with_corefinder(source, source.parent, sample_name="sample", **kwargs)
+
+    def test_the_summary_records_what_the_run_read(self, region: Path) -> None:
+        from funsuite_bgc_np.corefinder import COREFINDER_REUSE_FIELDS, _sha256_file
+
+        manifest = self._annotate(region, upstream_stub())
+        run = json.loads((manifest.parent / "sample_corefinder_summary.json").read_text())["run"]
+        assert set(COREFINDER_REUSE_FIELDS) <= set(run)
+        assert run["inputs"] == [{"genbank": region.name, "sha256": _sha256_file(region)}]
+        assert run["method"] == f"upstream:bgc-finder@{FAKE_COMMIT}"
+        assert (run["model_revision"], run["esm_revision"]) == (COREFINDER_MODEL_REVISION, ESM_REVISION)
+
+    def test_a_run_of_the_same_inputs_is_reused(self, region: Path, tmp_path: Path) -> None:
+        from funsuite_bgc_np.reporting import PipelineReporter
+
+        first = upstream_stub()
+        manifest = self._annotate(region, first)
+        before = {p.name: p.stat().st_mtime_ns for p in manifest.parent.iterdir()}
+
+        reporter = PipelineReporter(tmp_path / "logs")
+        log_file = reporter.start_tool(1, 1, 1, "CoreFinder (sample)")
+        again = upstream_stub()
+        assert self._annotate(region, again, reporter=reporter, log_file=log_file) == manifest
+        reporter.complete_tool(1, 1, 1, "CoreFinder (sample)")
+        reporter.close()
+
+        assert (len(first.commands), len(again.commands)) == (1, 0)
+        assert {p.name: p.stat().st_mtime_ns for p in manifest.parent.iterdir()} == before
+        assert "Reused completed CoreFinder output:" in log_file.read_text(encoding="utf-8")
+
+    def test_a_run_of_other_inputs_runs_again_with_the_reason(self, region: Path, caplog) -> None:
+        manifest = self._annotate(region, upstream_stub())
+        write_genbank(region, 4)  # the same file name, other content
+
+        again = upstream_stub()
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.corefinder"):
+            self._annotate(region, again)
+        assert len(again.commands) == 1
+        assert (
+            "its run differs in inputs (it read 1 GenBank file(s), 0 of them identical to the 1 read here)"
+            in caplog.text
         )
-        assert manifest == out_dir / "manifest.tsv"
-        run.assert_not_called()
+        summary = json.loads((manifest.parent / "sample_corefinder_summary.json").read_text())
+        assert summary["regions"]["sample_region001"]["cds_count"] == 4
 
-    reporter.complete_tool(1, 1, 1, "CoreFinder (sample)")
-    reporter.close()
+    def test_a_run_written_before_t105_is_not_reused(self, region: Path, caplog) -> None:
+        manifest = self._annotate(region, upstream_stub())
+        summary_path = manifest.parent / "sample_corefinder_summary.json"
+        legacy = json.loads(summary_path.read_text())
+        del legacy["run"]
+        summary_path.write_text(json.dumps(legacy))
 
-    log_content = log_file.read_text(encoding="utf-8")
-    assert "Reused completed CoreFinder output:" in log_content
+        again = upstream_stub()
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.corefinder"):
+            self._annotate(region, again)
+        assert len(again.commands) == 1
+        assert "it records no run (written before T105)" in caplog.text
+        assert "run" in json.loads(summary_path.read_text())
+
+    def test_another_classifier_is_not_reused(self, region: Path, tmp_path: Path) -> None:
+        from funsuite_bgc_np.corefinder import (
+            corefinder_run_record,
+            locate_corefinder_assets,
+            reusable_corefinder_run,
+        )
+
+        manifest = self._annotate(region, upstream_stub())
+        custom = tmp_path / "custom_model"
+        (custom / "corefinder_model").mkdir(parents=True)
+        for name in ("config.json", "pytorch_model.bin"):
+            (custom / "corefinder_model" / name).write_text("x")
+        record = corefinder_run_record([region], locate_corefinder_assets(model_dir=custom))
+        summary, why = reusable_corefinder_run(manifest.parent, "sample", record)
+        assert summary is None and why == "its run differs in model_revision, model_dir"
+
+    def test_reuse_can_be_turned_off(self, region: Path) -> None:
+        self._annotate(region, upstream_stub())
+        again = upstream_stub()
+        self._annotate(region, again, reuse_completed=False)
+        assert len(again.commands) == 1
+
+
+def test_cli_on_a_consolidated_sample_writes_only_its_own_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T105: `funsuite corefinder results/<sample>` (what the corefinder_annotation rule runs)
+    annotates the sample's antiSMASH regions into results/<sample>/corefinder/ also when the
+    sample holds a consolidation, whose consolidated/ it leaves as it was; it used to run the
+    whole consolidation again (BiG-SCAPE, MIBiG and CoreFinder) into consolidated/."""
+    from funsuite_bgc_np import cli
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    fake_assets(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_corefinder", lambda *a, **k: None)
+    stub = upstream_stub()
+    monkeypatch.setattr(PipelineReporter, "run_command", lambda self, command, **kw: stub(command, **kw))
+    sample = tmp_path / "results" / "sample"
+    (sample / "antismash").mkdir(parents=True)
+    write_genbank(sample / "antismash" / "sample.region001.gbk", 2)
+    consolidated = sample / "consolidated"
+    (consolidated / "clusters").mkdir(parents=True)
+    (consolidated / "fungi_bgc_consolidated.json").write_text("{}")
+    write_genbank(consolidated / "clusters" / "BGC_001_scaffold_1.gbk", 3)
+    before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in consolidated.rglob("*") if p.is_file()}
+
+    argv = ["corefinder", str(sample), "--output-dir", str(tmp_path / "results")]
+    assert cli.main([*argv, "--log-dir", str(tmp_path / "logs")]) == 0
+
+    assert [Path(c[c.index("-i") + 1]).name for c in stub.commands] == ["sample.region001.gbk"]
+    summary = json.loads((sample / "corefinder" / "sample_corefinder_summary.json").read_text())
+    assert [item["genbank"] for item in summary["run"]["inputs"]] == ["sample.region001.gbk"]
+    assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in consolidated.rglob("*") if p.is_file()} == before
+    assert not (consolidated / "corefinder").exists()
 
 
 # --------------------------------------------------------------------------- driver

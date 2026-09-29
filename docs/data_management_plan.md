@@ -19,7 +19,8 @@ FunSuite-BGC-NP/
 │       ├── antismash/        # Raw antiSMASH 8.0 output artifacts
 │       ├── fbgm/             # Raw f-BGM deep learning predictions (putative_BGC.csv)
 │       ├── starfish/         # Raw Starfish mobile element predictions & cargo
-│       ├── corefinder/       # Raw CoreFinder enzyme annotations
+│       ├── corefinder/       # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions
+│       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite)
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
@@ -30,7 +31,9 @@ FunSuite-BGC-NP/
 │       │   ├── fungi_bgc_consolidated.gbk   # Full multi-record GenBank with consensus annotations
 │       │   ├── fungi_bgc_consolidated.tsv   # Tabular summary for downstream statistical analysis
 │       │   ├── <sample_id>_mibig_blast.tsv/.json  # The MIBiG search behind the consolidated hits (searched here, or reused from mibig_blast/)
-│       │   └── clusters/                    # Extracted per-BGC GenBank records for BiG-SCAPE 2
+│       │   ├── predicted_bgcs/ + bigscape/  # The consolidation's staged candidates and BiG-SCAPE 2 run (T105)
+│       │   ├── corefinder/                  # The consolidation's CoreFinder run over clusters/ (--run-corefinder; T105)
+│       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input)
 │       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)
 │       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
 │       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)

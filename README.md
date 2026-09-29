@@ -197,18 +197,21 @@ results/
      │   ├── fungi_bgc_consolidated.gff3
      │   ├── fungi_bgc_consolidated.gbk
      │   ├── <sample>_mibig_blast.tsv/.json   # the MIBiG search behind the consolidated hits: made here, or reused from mibig_blast/ when that records the same search (T98)
+     │   ├── predicted_bgcs/    # the candidate BGCs staged for the consolidation's BiG-SCAPE run (T105)
+     │   ├── bigscape/          # the consolidation's BiG-SCAPE run (label funsuite_candidates): bigscape.db, output_files/, funsuite_runs/ (T105)
+     │   ├── corefinder/        # the consolidation's CoreFinder run over clusters/ (--run-corefinder), or none when a matching run was reused (T105)
      │   └── clusters/          # Sliced regional GenBank files for each consolidated BGC
      │       ├── <sample>_BGC001.gbk
      │       └── ...
      ├── antismash/             # antiSMASH interactive HTML and .region*.gbk records
-     ├── corefinder/            # CoreFinder core/tailoring labels and TSV/JSON summaries (across all consolidated BGCs)
+     ├── corefinder/            # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions (or genome) + TSV/JSON summaries; consolidation reads it as CoreFinder predictions, never writes it
      ├── fbgm/                  # f-BGM runs in prediction_result/<unix time>/ (putative_BGC.csv, putative_BGC_detail/), newest linked at the root, fbgm_manifest.json
      ├── funbgcex/              # FunBGCeX allBGCs.csv and cluster GenBanks
      ├── smips/                 # SMIPS: proteins.fasta + annotation.tsv (inputs), proteins.fasta.tsv (InterProScan), the two smips.pl tables, <sample>_smips_anchors.txt, <sample>_smips_runs.json
      ├── cassis/                # CASSIS: annotation.tsv + genome.fasta (cassis.pl inputs), PROMOTERS/ and <anchor>/{meme,fimo,CLUSTER}/ (written by cassis.pl), <sample>_cassis_runs.json
      ├── icsbgc/                # icsbgc: locus GenBank/FASTA/GFF3 + <sample>_ics_summary.{tsv,json} + funsuite_icsbgc_run.json (mode and cut-off of the run); boundaries/ = the cassis.pl working directory (annotation.tsv, genome.fasta, PROMOTERS/, <anchor>/CLUSTER/, <sample>_cassis_runs.json)
      ├── starfish/              # starfish: input/ (formatted genome, ID maps), geneFinder/ (annotate, sketch, family hmmsearch), funsuite_starfish_run.json
-     ├── bigscape/              # BiG-SCAPE 2: bigscape.db, output_files/<label>_<timestamp>_c<cutoff>/<bin>/ (clustering TSV + network), funsuite_runs/ (cache manifests)
+     ├── bigscape/              # funsuite bigscape / the bigscape_clustering rule (label funsuite): bigscape.db, output_files/<label>_<timestamp>_c<cutoff>/<bin>/ (clustering TSV + network), funsuite_runs/ (cache manifests); consolidation never writes it (T105)
      └── mibig_blast/           # <sample>_mibig_blast.tsv/.json: MIBiG DIAMOND hits ranked with antiSMASH KnownClusterBlast scoring (funsuite mibig-blast / the mibig_blast rule only; consolidation reads it, never writes it)
 ```
 
@@ -221,7 +224,7 @@ All 8 Step 1 tools automatically detect if complete results already exist in `re
 • Reused completed CoreFinder output: /path/to/results/NC_007194.1/corefinder
 • Reused completed f-BGM output: /path/to/results/NC_007194.1/fbgm
 ```
-This guarantees fast, idempotent reruns across the entire suite.
+This guarantees fast, idempotent reruns across the entire suite. CoreFinder reuses a completed run only when its `<sample>_corefinder_summary.json` records the same run (the GenBank files read, by name and SHA-256, and the BGC-Finder, classifier and ESM-2 revisions); otherwise it says why (`Not reusing the CoreFinder run in …: its run differs in inputs …`) and runs again (T105). The consolidation reuses a BiG-SCAPE or CoreFinder run the same way, only from its record, never from file names.
 
 ## Installation & Automated Setup
 
@@ -477,9 +480,9 @@ funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_
 
 The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
 1. **Pre-Consolidation MIBiG DIAMOND search**: Runs DIAMOND blastp, with antiSMASH's options, against antiSMASH's KnownClusterBlast MIBiG database for every candidate BGC whose own tool reported no MIBiG hit, then ranks the reference clusters with antiSMASH 8.0.4's KnownClusterBlast scoring (`similarity`, `score`, `hits`, `core_gene_hits`, `synteny_score`, `blast_score`; `method: upstream:antismash-kcb-algorithm@8.0.4`), reimplemented line by line — see [docs/step_01_bgc_mining.md §5](docs/step_01_bgc_mining.md#5-mibig-knownclusterblast-scoring). Its summary goes to `consolidated/<sample>_mibig_blast.tsv/.json`. `results/<sample>/mibig_blast/`, the output of `funsuite mibig-blast` and the `mibig_blast` rule, is only read: its summary is reused instead of searching again when it records the same search (same query proteins, KnownClusterBlast database content and E-value), and otherwise the reason is reported and the search runs (T98).
-2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Stages every candidate BGC as `predicted_bgcs/<tool>_<scaffold>_<original id>.gbk` (LOCUS $\le 16$ characters, only CDS with a declared or derived `/translation` and their exon structure, CDS crossing the candidate's boundary left out and counted in `metadata.bigscape.cds_skipped`, `/gene_kind` only where the source annotation declares it) and runs the upstream BiG-SCAPE 2.0.3 (`python -m big_scape cluster --label funsuite_candidates --classify category --gcf-cutoffs 0.3` by default; `--bigscape-cutoff` / `--bigscape-classify`, or `bigscape.cutoff` / `bigscape.classify` in `config/config.yaml`, set both this run and the `bigscape_clustering` rule). GCFs and below-cutoff distances are read from that run only (`output_files/funsuite_candidates_<timestamp>_c<cutoff>/<bin>/`) and recorded in `metadata.bigscape` (`method: upstream:big-scape@2.0.3`); a BiG-SCAPE failure fails the consolidation (use `--skip-bigscape` to consolidate without it). See [docs/step_01_bgc_mining.md](docs/step_01_bgc_mining.md) (BiG-SCAPE 2 bullet).
+2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Stages every candidate BGC as `consolidated/predicted_bgcs/<tool>_<scaffold>_<original id>.gbk` (LOCUS $\le 16$ characters, only CDS with a declared or derived `/translation` and their exon structure, CDS crossing the candidate's boundary left out and counted in `metadata.bigscape.cds_skipped`, `/gene_kind` only where the source annotation declares it) and runs the upstream BiG-SCAPE 2.0.3 (`python -m big_scape cluster --label funsuite_candidates --classify category --gcf-cutoffs 0.3` by default; `--bigscape-cutoff` / `--bigscape-classify`, or `bigscape.cutoff` / `bigscape.classify` in `config/config.yaml`, set both this run and the `bigscape_clustering` rule). The run goes to `consolidated/bigscape/`, never to `<sample>/bigscape/`, the `bigscape_clustering` rule's output (T105). GCFs and below-cutoff distances are read from that run only (`consolidated/bigscape/output_files/funsuite_candidates_<timestamp>_c<cutoff>/<bin>/`) and recorded in `metadata.bigscape` (`method: upstream:big-scape@2.0.3`); a BiG-SCAPE failure fails the consolidation (use `--skip-bigscape` to consolidate without it). See [docs/step_01_bgc_mining.md](docs/step_01_bgc_mining.md) (BiG-SCAPE 2 bullet).
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, measures each BGC's distance to the nearest starfish candidate captain (`funsuite-heuristic:captain-proximity`; never a Starship link, since one genome delimits no element), and extracts sliced regional GenBank records into `clusters/`.
-4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
+4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters (`consolidated/clusters/`) to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss. The run goes to `consolidated/corefinder/`, never to `<sample>/corefinder/`, the `corefinder_annotation` rule's output; a completed run (its own, or one there) is reused only when its summary records the same cluster files and revisions (T105).
 
 A consolidation error at any of these stages fails `funsuite mine-consolidate`, `funsuite mine` and the web job instead of ending as a warning; see [docs/step_01_bgc_mining.md §6](docs/step_01_bgc_mining.md#6-output-files-specification) (*Failure behaviour*).
 
@@ -661,11 +664,11 @@ FunSuite-BGC-NP/
 │       ├── smips/                            # Step 1: proteome, InterProScan TSV, the smips.pl tables, <sample>_smips_anchors.txt, <sample>_smips_runs.json
 │       ├── cassis/                           # Step 1: cassis.pl inputs, one upstream output tree per anchor gene, <sample>_cassis_runs.json
 │       ├── starfish/                         # Step 1: starfish single-genome run (input/, geneFinder/, funsuite_starfish_run.json)
-│       ├── corefinder/                       # Step 1: CoreFinder gene roles (upstream pickles + <sample>_corefinder_summary.{tsv,json})
-│       ├── bigscape/                         # Step 1: BiG-SCAPE 2.0 Gene Cluster Family networks
 │       ├── consolidated/                     # Step 1 Consolidated Consensus Dataset
 │       │   ├── fungi_bgc_consolidated.json   # ★ Master dataset (enriched in-place by Steps 2–4 & SVGs)
 │       │   ├── fungi_bgc_consolidated.tsv    # Delimited tabular cluster summary
+│       │   ├── predicted_bgcs/ + bigscape/   # Step 1: staged candidates and the BiG-SCAPE 2.0 run (Gene Cluster Family networks)
+│       │   ├── corefinder/                   # Step 1: CoreFinder gene roles (upstream pickles + <sample>_corefinder_summary.{tsv,json})
 │       │   └── clusters/*.gbk                # Per-BGC standardized GenBank records
 │       ├── structures/                       # Step 2: Chemical Structure Prediction
 │       │   ├── step2_predictions.json        # Tractability report, A-domains, SMILES
@@ -891,7 +894,7 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 ### CoreFinder / BGC-Finder
 [BGC-Finder](https://github.com/HUST-NingKang-Lab/BGC-Finder) (Kang et al., *bioRxiv* 2025, DOI: [10.1101/2025.04.29.651206](https://doi.org/10.1101/2025.04.29.651206)) is a context-aware deep learning framework leveraging **ESM-2** protein embeddings and a **RoBERTa** transformer token classifier. In FunSuite Step 1, CoreFinder is an **optional tool (not executed by default)** that runs post-consolidation (after BiG-SCAPE 2 GCF networking) across **all consolidated BGC clusters** (extracted into `results/<sample>/consolidated/clusters/`). When enabled via `--run-corefinder`, it performs deep-learning functional gene role classification (core enzyme vs. tailoring enzyme vs. regulatory vs. transport) and BGC product typing across candidate BGCs identified by any tool (f-BGM, FunBGCeX, antiSMASH, etc.).
 
-- **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). When run on a sample directory, CoreFinder automatically evaluates consolidated clusters, falling back to antiSMASH regions or whole-genome GenBanks if needed.
+- **Inputs**: Sliced consolidated cluster GenBank files (`results/<sample>/consolidated/clusters/*.gbk`, inside the consolidation), annotated GenBank files (`.gbff`, `.gbk`), or antiSMASH region files (`.region*.gbk`). Run on a sample directory, `funsuite corefinder` (and the `corefinder_annotation` rule) annotates the sample's antiSMASH regions, else its whole-genome GenBanks, also when the sample was consolidated: it no longer re-runs the consolidation into `consolidated/` (T105). CoreFinder over the consolidated clusters is `funsuite consolidate <sample> --run-corefinder` (or `funsuite mine --run-corefinder`), which writes its run into `consolidated/corefinder/`.
 - **Source, checkpoint & embedder** (installed by `funsuite setup`, never at run time): the upstream source is cloned into `third_party/corefinder/source/` and left untouched; the classifier checkpoint `KangHuggingface/BGC-Finder` (commit `3fd913a`) goes to `third_party/corefinder/model/corefinder_model/`; the ESM-2 embedder `facebook/esm2_t33_650M_UR50D` (commit `08e4846`) that upstream `annotate.py` hard-codes is prefetched into the Hugging Face cache `third_party/corefinder/huggingface/`. Runs set `HF_HOME` to that cache and `HF_HUB_OFFLINE=1`; a missing file is a pre-flight failure (`funsuite setup --check-only` reports `source`, `model` and `esm2`).
 - **Pinned runtime, strict loading**: `workflow/envs/corefinder.yaml` pins `transformers==4.41.2`, the upstream freeze (a transformers 5 build renames checkpoint keys and would silently re-initialise weights); `funsuite corefinder` refuses to run with transformers ≥ 5. The wrapper runs upstream `main.py` through `python -m funsuite_bgc_np.corefinder_driver` with the interpreter of `FUNSUITE_COREFINDER_ENV` (`funsuite-corefinder`, whose packages and transformers pin the pre-flight probes; T86), so consolidation in the root environment and the web runner run CoreFinder; unset, the running environment must carry it. The driver loads both checkpoints with `output_loading_info=True` and aborts on any missing, mismatched or unexpected weight (only ESM-2's masked-LM head `lm_head.*`, which `EsmModel` never executes, is tolerated), builds the embedder without its absent pooler (`add_pooling_layer=False`) and resolves ESM-2 at the pinned revision. These are run-time kwargs: the checkout is no longer patched. Verify with the `--verify-checkpoints` command in the installation section.
 - **Input cap**: the published classifier has `max_position_embeddings = 128` with relative (`relative_key_query`) position embeddings, so a cluster is scored as at most 128 positions (one CLS row plus one per CDS). Inputs with more than 127 CDS, or with a CDS lacking `/locus_tag` or `/translation`, are rejected before the run with an explicit message; nothing is truncated or split.
@@ -904,14 +907,17 @@ antiSMASH 8 (Blin et al., *Nucleic Acids Research*, 2025, 53(W1): W32–W38, DOI
 - **Outputs**:
   - `manifest.tsv`: input GenBank → upstream `<input>_annotations.pkl` (what BGC-Finder writes: `product`, `gene_function`, `gene_name`). A pickle that is unreadable, uses labels outside the upstream vocabulary or has a different number of labels than CDS aborts the run; nothing is padded or defaulted.
   - `<sample>_corefinder_summary.tsv`: one row per CDS with the upstream role (`biosynthetic`, `biosynthetic-additional`, `regulatory`, `transport`, `other`) and the cluster product type. Upstream emits labels only, so there is no confidence score.
-  - `<sample>_corefinder_summary.json`: the same per-region data plus provenance: `method: upstream:bgc-finder@<source commit>`, `model_revision`, `esm_revision`, `max_cds_per_input`. Consolidation copies the label into the CoreFinder `ToolEvidence.method` of `fungi_bgc_consolidated.json` and records `metadata.corefinder` (`status`: `completed` / `skipped` / `failed`, with the error message when the upstream run fails).
+  - `<sample>_corefinder_summary.json`: the same per-region data plus provenance: `method: upstream:bgc-finder@<source commit>`, `model_revision`, `esm_revision`, `max_cds_per_input`, and the `run` record (T105: the name and SHA-256 of every GenBank file read, the BGC-Finder commit, classifier revision and directory, ESM-2 revision) that decides whether a completed run is reused. Consolidation copies the label into the CoreFinder `ToolEvidence.method` of `fungi_bgc_consolidated.json` and records `metadata.corefinder` (`status`: `completed` / `skipped` / `failed`, with the error message when the upstream run fails).
 - **CLI Options**:
   ```bash
-  # Run CoreFinder on a consolidated sample folder (evaluates all consolidated clusters)
+  # Run CoreFinder on the antiSMASH regions of a sample (results/NC_007194.1/antismash) into results/NC_007194.1/corefinder
   funsuite corefinder results/NC_007194.1 --output-dir results
 
-  # Run CoreFinder directly on input genome / antiSMASH regions
+  # Run CoreFinder directly on input genome GenBank files
   funsuite corefinder data/genomes/NC_007194.1 --output-dir results
+
+  # Run CoreFinder across the consolidated clusters (into results/NC_007194.1/consolidated/corefinder)
+  funsuite consolidate results/NC_007194.1 --run-corefinder
   ```
 
 ### f-BGM

@@ -18,7 +18,9 @@ The KnownClusterBlast database of that search is the rule's ``mibig_db_dir`` par
 (``mibig_blast.database_dir``, ``--mibig-dir``), passed explicitly rather than only through the
 ``FUNSUITE_MIBIG_DIR`` the onstart block exports (T98). Consolidation writes its MIBiG summary
 under ``consolidated/``; it only reads ``results/<sample>/mibig_blast/``, the ``mibig_blast``
-rule's output, and reuses that summary when it records the same search.
+rule's output, and reuses that summary when it records the same search. Its BiG-SCAPE run goes
+to ``consolidated/bigscape/`` (staging in ``consolidated/predicted_bgcs/``), never into
+``results/<sample>/bigscape/``, the ``bigscape_clustering`` rule's output (T105).
 """
 
 import argparse

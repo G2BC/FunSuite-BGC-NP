@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import inspect
+import logging
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
@@ -47,6 +48,16 @@ from .parsers import (
     SMIPSParser,
     StarfishParser,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None = None) -> None:
+    """``message`` as a reporter warning, or on this module's logger when there is none (Snakemake)."""
+    if reporter:
+        reporter.warning(message, log_file=log_file)
+    else:
+        logger.warning(message)
 
 
 def link_bigscape_edges(bgcs: list[ConsolidatedBGC], edges: list[dict[str, Any]]) -> None:
@@ -142,6 +153,13 @@ class ConsolidationEngine:
         mibig-blast`` and the ``mibig_blast`` rule; a summary there is reused instead of
         searching again when it records the same search (same query proteins, database content
         and E-value; T98).
+
+        The BiG-SCAPE run (staged records in ``predicted_bgcs/``, the run in ``bigscape/``) and
+        the CoreFinder run (``clusters/`` read, the run in ``corefinder/``) go to the consolidated
+        output directory too, never into ``<sample>/bigscape/`` or ``<sample>/corefinder/``, the
+        outputs of the ``bigscape_clustering`` and ``corefinder_annotation`` rules (T105). A run
+        is reused only when its record matches the run about to be made
+        (:meth:`run_and_integrate_bigscape`, :meth:`run_and_integrate_corefinder`).
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         sample_name = extract_sample_name(sample_dir)
@@ -227,12 +245,13 @@ class ConsolidationEngine:
 
         # B. BiG-SCAPE 2 GCF clustering across all candidate BGCs. Its failures propagate:
         # the GCFs were asked for, so consolidation stops rather than writing a dataset
-        # without them (``skip_bigscape`` consolidates without BiG-SCAPE).
+        # without them (``skip_bigscape`` consolidates without BiG-SCAPE). The staging and the
+        # run go under this consolidation's own output directory (T105).
         bigscape_meta: dict[str, Any] | None = None
         if run_bigscape and not skip_bigscape:
             if raw_bgcs:
                 bigscape_meta = self.run_and_integrate_bigscape(
-                    sample_dir=sample_dir,
+                    output_dir=target_out,
                     raw_bgcs=raw_bgcs,
                     assembly_records=assembly_recs,
                     sample_name=sample_name,
@@ -597,7 +616,7 @@ class ConsolidationEngine:
 
     def run_and_integrate_bigscape(
         self,
-        sample_dir: Path,
+        output_dir: Path,
         raw_bgcs: list[RawBGC],
         assembly_records: dict[str, Any] | None,
         sample_name: str,
@@ -610,12 +629,21 @@ class ConsolidationEngine:
     ) -> dict[str, Any]:
         """Stage candidate BGCs, execute BiG-SCAPE 2, and annotate raw_bgcs with GCF IDs.
 
+        ``output_dir`` is the consolidation's own output directory (``consolidated/``): the
+        candidates are staged into ``<output_dir>/predicted_bgcs/`` and BiG-SCAPE writes into
+        ``<output_dir>/bigscape/`` (T105), never into ``<sample>/bigscape/``, the output of
+        ``funsuite bigscape`` and the ``bigscape_clustering`` rule. A finished run there is
+        reused only when its manifest records the same run (:func:`run_bigscape`'s cache key: label,
+        cutoff, classify mode, mix and singleton flags, Pfam and reference paths, BiG-SCAPE version
+        and the SHA-256 of every staged record). The rule's runs (label ``funsuite``, the whole
+        sample directory as input) can never be that run, so its directory is not read.
+
         Returns the ``report.metadata["bigscape"]`` record: ``status: "completed"`` with the
-        run (label, cutoff, classify mode, version), the family count and the below-cutoff
-        edges of the run's network files, or ``status: "skipped"`` with a reason when no
-        candidate could be staged. Errors of BiG-SCAPE or of its output contract propagate.
+        run (label, cutoff, classify mode, version, ``output_dir``), the family count and the
+        below-cutoff edges of the run's network files, or ``status: "skipped"`` with a reason
+        when no candidate could be staged. Errors of BiG-SCAPE or of its output contract propagate.
         """
-        staging_dir = sample_dir / "predicted_bgcs"
+        staging_dir = output_dir / "predicted_bgcs"
         staging = stage_predicted_bgcs(
             raw_bgcs=raw_bgcs,
             assembly_records=assembly_records,
@@ -636,7 +664,7 @@ class ConsolidationEngine:
 
         run = run_bigscape(
             input_dir=staging_dir,
-            output_dir=sample_dir / "bigscape",
+            output_dir=output_dir / "bigscape",
             cores=bigscape_cores,
             cutoff=bigscape_cutoff,
             classify=bigscape_classify,
@@ -687,11 +715,23 @@ class ConsolidationEngine:
     ) -> None:
         """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs.
 
+        The clusters go to ``<target_out>/clusters/`` and the run to ``<target_out>/corefinder/``,
+        the consolidation's own output, never to ``<sample_dir>/corefinder/``, the output of
+        ``funsuite corefinder`` and the ``corefinder_annotation`` rule (T105). A completed run is
+        reused only when its summary records the run about to be made
+        (:func:`~funsuite_bgc_np.corefinder.reusable_corefinder_run`: the same cluster files by
+        name and SHA-256, BGC-Finder commit, classifier and ESM-2 revisions): this
+        consolidation's earlier run first, then one in ``<sample_dir>/corefinder/``, which is
+        only read. A completed run that records another run (or none, written before T105) is
+        reported with the reason and not used.
+
         The outcome is recorded in ``report.metadata["corefinder"]`` as ``{"status":
-        "completed" | "skipped" | "failed", ...}``. Missing packages or assets are a
-        pre-flight failure and propagate (never a silent fallback). A failure of the
-        upstream run itself (or of its output contract) is recorded as ``failed`` with the
-        message, and the consolidated output is written without CoreFinder evidence.
+        "completed" | "skipped" | "failed", ...}``; a completed one names the run it integrated
+        in ``output_dir`` and, when it was reused rather than made here, in ``reused_from``.
+        Missing packages or assets are a pre-flight failure and propagate (never a silent
+        fallback). A failure of the upstream run itself (or of its output contract) is recorded
+        as ``failed`` with the message, and the consolidated output is written without CoreFinder
+        evidence.
         """
         if not report.bgcs:
             return
@@ -700,8 +740,12 @@ class ConsolidationEngine:
 
         from ..corefinder import (
             annotate_with_corefinder,
+            corefinder_run_record,
+            corefinder_summary_paths,
+            find_corefinder_inputs,
             is_corefinder_complete,
             locate_corefinder_assets,
+            reusable_corefinder_run,
             verify_corefinder_dependencies,
         )
 
@@ -733,47 +777,64 @@ class ConsolidationEngine:
                 reporter.warning(f"CoreFinder skipped: {reason}.", log_file=log_file)
             return
 
-        cf_dir = sample_dir / "corefinder"
+        cf_dir = target_out / "corefinder"
 
-        # 2. Reuse a completed run
-        if is_corefinder_complete(cf_dir, sample_name):
-            if reporter and log_file:
+        # 2. Pre-flight: packages and assets must be present (verification only, no downloads)
+        verify_corefinder_dependencies()
+        assets = locate_corefinder_assets(corefinder_script, model_dir)
+        # What BGC-Finder reads from clusters/, as annotate_with_corefinder finds it
+        record = corefinder_run_record(find_corefinder_inputs(clusters_dir), assets)
+
+        # 3. Reuse a completed run only when it records this very run (T105): this
+        # consolidation's own earlier run, else one in the corefinder_annotation rule's output,
+        # which is only read.
+        for candidate in (cf_dir, sample_dir / "corefinder"):
+            if not is_corefinder_complete(candidate, sample_name):
+                continue
+            earlier, why = reusable_corefinder_run(candidate, sample_name, record)
+            if earlier is None:
+                _warn(reporter, f"Not reusing the CoreFinder run in {candidate}: {why}.", log_file)
+                continue
+            if reporter:
                 reporter.progress(
-                    f"Reused completed CoreFinder output: {cf_dir}",
+                    f"Reused the CoreFinder run in {candidate}: same {len(record['inputs'])} cluster "
+                    "GenBank file(s), BGC-Finder commit, classifier and ESM-2 revisions",
                     log_file=log_file,
                 )
             enriched = self.integrate_corefinder_results(
-                report, cf_dir, reporter=reporter, log_file=log_file
+                report, earlier, reporter=reporter, log_file=log_file
             )
             report.metadata["corefinder"] = {
                 "status": "completed",
                 "reused": True,
-                "output_dir": str(cf_dir),
+                "reused_from": str(candidate),
+                "output_dir": str(candidate),
                 "bgcs_enriched": enriched,
             }
             return
 
-        # 3. Pre-flight: packages and assets must be present (verification only, no downloads)
-        verify_corefinder_dependencies()
-        locate_corefinder_assets(corefinder_script, model_dir)
-
         if reporter and log_file:
             reporter.progress(
-                f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s)...",
+                f"Running post-consolidation CoreFinder across {len(cluster_files)} cluster(s) "
+                f"into {cf_dir}...",
                 log_file=log_file,
             )
 
-        # 4. Run the upstream tool; its own failures are recorded, not hidden
+        # 4. Run the upstream tool; its own failures are recorded, not hidden. The output
+        # directory given is target_out: annotate_with_corefinder resolves it to
+        # <target_out>/corefinder (a path already ending in corefinder/ under a sample directory
+        # would be redirected to <sample>/corefinder/).
         try:
-            annotate_with_corefinder(
+            manifest = annotate_with_corefinder(
                 clusters_dir,
-                output_dir=cf_dir,
+                output_dir=target_out,
                 corefinder_script=corefinder_script,
                 model_dir=model_dir,
                 reporter=reporter,
                 log_file=log_file,
                 time_limit=time_limit,
                 sample_name=sample_name,
+                reuse_completed=False,
             )
         except (RuntimeError, subprocess.CalledProcessError, FileNotFoundError) as exc:
             report.metadata["corefinder"] = {
@@ -787,12 +848,16 @@ class ConsolidationEngine:
                     log_file=log_file,
                 )
             return
+        if Path(manifest).parent != cf_dir:
+            raise RuntimeError(f"CoreFinder wrote its run to {Path(manifest).parent}, not to {cf_dir}.")
+        _tsv, summary_json = corefinder_summary_paths(cf_dir, sample_name)
         enriched = self.integrate_corefinder_results(
-            report, cf_dir, reporter=reporter, log_file=log_file
+            report, summary_json, reporter=reporter, log_file=log_file
         )
         report.metadata["corefinder"] = {
             "status": "completed",
             "reused": False,
+            "reused_from": None,
             "output_dir": str(cf_dir),
             "bgcs_enriched": enriched,
         }

@@ -2467,37 +2467,18 @@ def main(argv: list[str] | None = None) -> int:
         ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
         prepare_corefinder(reporter=reporter)
         reporter.complete_initialization()
-        in_p = Path(args.input_path).expanduser().resolve()
-        cand_json = (
-            in_p / "consolidated" / "fungi_bgc_consolidated.json"
-            if (in_p / "consolidated").is_dir()
-            else (in_p / "fungi_bgc_consolidated.json" if in_p.is_dir() else in_p)
+        # Only CoreFinder, into <output>/<sample>/corefinder/ (the corefinder_annotation rule's
+        # output), whether or not the sample was consolidated: CoreFinder over the consolidated
+        # clusters runs inside the consolidation (`funsuite consolidate --run-corefinder`), whose
+        # output this command never rewrites (T105).
+        annotate_with_corefinder(
+            args.input_path,
+            output_dir=Path(args.output_dir),
+            corefinder_script=args.corefinder_script,
+            model_dir=args.model_dir,
+            reporter=reporter,
+            timeout_min=args.timeout_min,
         )
-        if cand_json.is_file() and cand_json.name == "fungi_bgc_consolidated.json":
-            from .consolidation import ConsolidationEngine
-
-            sample_dir = in_p if (in_p / "consolidated").is_dir() else in_p.parent
-            engine = ConsolidationEngine()
-            engine.consolidate_sample(
-                sample_results_dir=sample_dir,
-                output_dir=(
-                    Path(args.output_dir) if args.output_dir != "results" else None
-                ),
-                reporter=reporter,
-                run_corefinder=True,
-                corefinder_script=args.corefinder_script,
-                model_dir=args.model_dir,
-                timeout_min=args.timeout_min,
-            )
-        else:
-            annotate_with_corefinder(
-                args.input_path,
-                output_dir=Path(args.output_dir),
-                corefinder_script=args.corefinder_script,
-                model_dir=args.model_dir,
-                reporter=reporter,
-                timeout_min=args.timeout_min,
-            )
         reporter.complete_step(1)
         reporter.close()
 
