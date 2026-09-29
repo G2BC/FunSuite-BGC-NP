@@ -43,7 +43,10 @@ from funsuite_bgc_np.cli import build_parser, main
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
+    ConsolidatedBGC,
+    MobilomeContext,
     Step3ClassificationReport,
+    ToolEvidence,
 )
 from funsuite_bgc_np.npclassifier import (
     DEFAULT_ENDPOINT,
@@ -889,6 +892,219 @@ class TestStep3ChemicalClassifier:
         assert by_id["BGC_002_scaffold_1"].method == METHOD_NOT_COMPUTED
         _assert_no_npclassifier(by_id["BGC_002_scaffold_1"])
         assert len(transport.calls) == 1
+
+
+# ------------------------------------------------------------------------------- region lookup
+
+#: A real antiSMASH 8 region GenBank: ``Orig. start :: 9537`` / ``Orig. end :: 110042``, i.e.
+#: bases 9538..110042 of NC_007199.1 (antiSMASH writes the Biopython start, 0-based).
+REGION_FIXTURE = Path(__file__).parent / "fixtures" / "antismash" / "NC_007199.1.region001.gbk"
+
+
+def _bgc_record(bgc_id: str, scaffold: str, start: int, end: int, region_id: str | None = None) -> dict:
+    evidence = (
+        [ToolEvidence(tool_name="antiSMASH_8", original_id=region_id, raw_class="NRPS", start=start, end=end)]
+        if region_id
+        else []
+    )
+    return ConsolidatedBGC(
+        consolidated_id=bgc_id,
+        scaffold=scaffold,
+        consensus_class="NRPS",
+        consensus_tier="High",
+        max_start=start,
+        max_end=end,
+        tool_predictions=evidence,
+        mobilome=MobilomeContext(is_starship_linked=False),
+    ).model_dump(mode="json")
+
+
+def _region_sample(tmp_path: Path, bgcs: list[dict], extra_predictions: tuple[str, ...] = ()) -> Path:
+    """A sample whose scaffold NC_007199.1 holds two antiSMASH regions (9538-110042 and
+    500001-600000), a Step 2 report naming ``bgcs`` (plus ``extra_predictions``) and the Step 1
+    report holding ``bgcs``."""
+    sample_dir = tmp_path / "sample"
+    for sub in ("structures", "consolidated", "antismash"):
+        (sample_dir / sub).mkdir(parents=True)
+    text = REGION_FIXTURE.read_text(encoding="utf-8")
+    (sample_dir / "antismash" / "NC_007199.1.region001.gbk").write_text(text, encoding="utf-8")
+    moved = text.replace("Orig. start :: 9537", "Orig. start :: 500000").replace(
+        "Orig. end   :: 110042", "Orig. end   :: 600000"
+    )
+    assert moved != text
+    (sample_dir / "antismash" / "NC_007199.1.region002.gbk").write_text(moved, encoding="utf-8")
+    ids = [b["consolidated_id"] for b in bgcs] + list(extra_predictions)
+    (sample_dir / "structures" / "step2_predictions.json").write_text(
+        json.dumps({"predictions": [{"bgc_id": i, "consensus_class": "NRPS"} for i in ids]}), encoding="utf-8"
+    )
+    (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+        json.dumps({"sample_id": "sample", "created_at": "2026-09-29T00:00:00+00:00", "bgcs": bgcs}),
+        encoding="utf-8",
+    )
+    return sample_dir
+
+
+def _lookup(sample_dir: Path, source: str = "structures/step2_predictions.json") -> dict[str, tuple]:
+    source_json = sample_dir / source
+    records = Step3ChemicalClassifier._record_inputs(json.loads(source_json.read_text(encoding="utf-8")), source_json)
+    regions = Step3ChemicalClassifier()._locate_regions(records, sample_dir)
+    return {
+        rec["bgc_id"]: (path.name if path else None, reason)
+        for rec, (path, reason) in zip(records, regions, strict=True)
+    }
+
+
+class TestRegionLookup:
+    """BGC-MAC and CHAMOIS read the region GenBank each BGC's coordinates fall in (T102)."""
+
+    def test_each_bgc_of_a_multi_region_scaffold_gets_its_own_region(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_015_NC_007199.1", "NC_007199.1", 12000, 80000, "region001"),
+                _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
+                # No antiSMASH evidence (e.g. FunBGCeX only): the region it overlaps.
+                _bgc_record("BGC_017_NC_007199.1", "NC_007199.1", 550000, 560000),
+                # Evidence that contradicts the coordinates is not trusted.
+                _bgc_record("BGC_018_NC_007199.1", "NC_007199.1", 520000, 530000, "region001"),
+            ],
+        )
+        found = _lookup(sample_dir)
+        assert found == {
+            "BGC_015_NC_007199.1": ("NC_007199.1.region001.gbk", None),
+            "BGC_016_NC_007199.1": ("NC_007199.1.region002.gbk", None),
+            "BGC_017_NC_007199.1": ("NC_007199.1.region002.gbk", None),
+            "BGC_018_NC_007199.1": ("NC_007199.1.region002.gbk", None),
+        }
+
+    def test_region_spans_are_1_based_from_antismash_orig_start(self, tmp_path: Path) -> None:
+        # Region001 is bases 9538..110042: a BGC ending at base 9537 (= Orig. start) does not
+        # overlap it, one ending at base 9538 does.
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_A_NC_007199.1", "NC_007199.1", 5000, 9537),
+                _bgc_record("BGC_B_NC_007199.1", "NC_007199.1", 5000, 9538),
+            ],
+        )
+        found = _lookup(sample_dir)
+        assert found["BGC_B_NC_007199.1"] == ("NC_007199.1.region001.gbk", None)
+        path, reason = found["BGC_A_NC_007199.1"]
+        assert path is None
+        assert reason == (
+            "no region GenBank file located by its coordinates: no antiSMASH region of scaffold "
+            "NC_007199.1 overlaps the BGC's span 5000-9537 (NC_007199.1.region001.gbk 9538-110042; "
+            "NC_007199.1.region002.gbk 500001-600000; it has no antiSMASH evidence)"
+        )
+
+    def test_every_miss_names_its_reason_and_nothing_falls_back_to_a_first_region(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_020_NC_007199.1", "NC_007199.1", 200000, 300000, "region003"),
+                _bgc_record("BGC_021_NC_000001.1", "NC_000001.1", 1, 1000),
+                {"consolidated_id": "BGC_022_NC_007199.1", "scaffold": "NC_007199.1"},
+            ],
+            # A Step 2 BGC the Step 1 report does not hold: its id names no file, so no region,
+            # although its scaffold has region files (the old glob took one of them).
+            extra_predictions=("BGC_023_NC_007199.1",),
+        )
+        found = _lookup(sample_dir)
+        assert all(path is None for path, _ in found.values())
+        assert "overlaps the BGC's span 200000-300000" in found["BGC_020_NC_007199.1"][1]
+        assert "its antiSMASH evidence names region003" in found["BGC_020_NC_007199.1"][1]
+        assert found["BGC_021_NC_000001.1"][1].startswith(
+            "no region GenBank file located by its coordinates: no antiSMASH region file of scaffold NC_000001.1 in "
+        )
+        assert "it has no antiSMASH evidence" in found["BGC_021_NC_000001.1"][1]
+        assert found["BGC_022_NC_007199.1"][1].startswith(
+            "no region GenBank file: its record in consolidated/fungi_bgc_consolidated.json is not a valid "
+            "ConsolidatedBGC ("
+        )
+        assert found["BGC_023_NC_007199.1"][1] == (
+            "no region GenBank file: no consolidated record for it in consolidated/fungi_bgc_consolidated.json, "
+            "so its region cannot be located by its coordinates, and no single file of clusters/ or antismash/ "
+            "is named after it"
+        )
+
+    def test_without_the_step1_report_only_files_named_after_the_bgc_are_used(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(tmp_path, [_bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000)])
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").unlink()
+        (sample_dir / "clusters").mkdir()
+        (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").write_text("LOCUS x\n", encoding="utf-8")
+        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
+        (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").unlink()
+        path, reason = _lookup(sample_dir)["BGC_001_NC_007199.1"]
+        assert path is None
+        assert "no consolidated record (consolidated/fungi_bgc_consolidated.json not found)" in reason
+
+    def test_clusters_file_named_after_the_bgc_comes_first(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(tmp_path, [_bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000)])
+        (sample_dir / "clusters").mkdir()
+        (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").write_text("LOCUS x\n", encoding="utf-8")
+        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
+
+    def test_a_consolidated_report_input_carries_its_own_records(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_015_NC_007199.1", "NC_007199.1", 12000, 80000, "region001"),
+                _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
+            ],
+        )
+        (sample_dir / "structures" / "step2_predictions.json").unlink()
+        found = _lookup(sample_dir, "consolidated/fungi_bgc_consolidated.json")
+        assert found == {
+            "BGC_015_NC_007199.1": ("NC_007199.1.region001.gbk", None),
+            "BGC_016_NC_007199.1": ("NC_007199.1.region002.gbk", None),
+        }
+
+    def test_process_sample_scores_each_region_once_and_records_it(self, tmp_path: Path) -> None:
+        sample_dir = _region_sample(
+            tmp_path,
+            [
+                _bgc_record("BGC_015_NC_007199.1", "NC_007199.1", 12000, 80000, "region001"),
+                _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002"),
+                _bgc_record("BGC_017_NC_007199", "NC_007199", 550000, 560000),  # FunBGCeX-style
+            ],
+        )
+        ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
+        terpene = {"top_class": "Terpene", "confidence": 0.9, "probabilities": {"Terpene": 0.9},
+                   "method": "upstream:bgc-mac@zenodo-20688675", "warnings": []}
+        answer = {
+            "mac": {
+                "0": {"result": {"top_class": None, "warnings": ["no CDS translation to embed"],
+                                 "method": "not_computed"}},
+                "1": {"result": terpene},
+            },
+            "map": {},
+        }
+        with (
+            patch("funsuite_bgc_np.bgc_mac_map.check_bgc_annotation_assets", return_value=ready),
+            patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
+        ):
+            report = Step3ChemicalClassifier().process_sample(
+                sample_dir, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+            )
+        # region002 holds two BGCs: one driver job, its answer given to both.
+        assert {k: v.name for k, v in batch.call_args.kwargs["mac_jobs"].items()} == {
+            "0": "NC_007199.1.region001.gbk",
+            "1": "NC_007199.1.region002.gbk",
+        }
+        assert [c.metadata["region_genbank_file"] for c in report.classifications] == [
+            "antismash/NC_007199.1.region001.gbk",
+            "antismash/NC_007199.1.region002.gbk",
+            "antismash/NC_007199.1.region002.gbk",
+        ]
+        assert [c.bgc_mac_prediction for c in report.classifications] == [None, "Terpene", "Terpene"]
+        assert report.metadata["bgc_mac_warnings"] == [
+            {"stage": "bgc-mac", "bgc_id": "BGC_015_NC_007199.1", "message": "no CDS translation to embed"}
+        ]
+        # Nothing reads a region when BGC-MAC and CHAMOIS are both skipped.
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+        )
+        assert all("region_genbank_file" not in c.metadata for c in report.classifications)
 
 
 # ------------------------------------------------------------------------------- CLI

@@ -34,7 +34,13 @@ from funsuite_bgc_np.chamois import (
     stage_chamois_input,
 )
 from funsuite_bgc_np.cli import build_parser
-from funsuite_bgc_np.consolidation.models import METHOD_NOT_COMPUTED, ChemicalClassification
+from funsuite_bgc_np.consolidation.models import (
+    METHOD_NOT_COMPUTED,
+    ChemicalClassification,
+    ConsolidatedBGC,
+    MobilomeContext,
+    ToolEvidence,
+)
 from funsuite_bgc_np.setup_tools import check_tool_health, required_tools_for_step
 from funsuite_bgc_np.step3_chemical_classifier import Step3ChemicalClassifier
 
@@ -320,22 +326,54 @@ class TestHealth:
 # ---------------------------------------------------------------------------------------------
 
 
+def _consolidated(bgc_id: str, scaffold: str, start: int, end: int, region_id: str | None) -> dict:
+    """A Step 1 record: the scaffold, the 1-based span and, when given, the antiSMASH region."""
+    evidence = (
+        [ToolEvidence(tool_name="antiSMASH_8", original_id=region_id, raw_class="NRPS", start=start, end=end)]
+        if region_id
+        else []
+    )
+    return ConsolidatedBGC(
+        consolidated_id=bgc_id,
+        scaffold=scaffold,
+        consensus_class="NRPS",
+        consensus_tier="High",
+        max_start=start,
+        max_end=end,
+        tool_predictions=evidence,
+        mobilome=MobilomeContext(is_starship_linked=False),
+    ).model_dump(mode="json")
+
+
 def _sample(tmp_path: Path, *, second_region: bool = False) -> Path:
+    """Step 2 report + Step 1 report + antiSMASH regions (spans: ``Orig. start + 1`` .. ``Orig. end``)."""
     sample_dir = tmp_path / "sample"
     (sample_dir / "structures").mkdir(parents=True)
+    (sample_dir / "consolidated").mkdir()
     antismash = sample_dir / "antismash"
     antismash.mkdir()
     shutil.copy(GLIOTOXIN, antismash / GLIOTOXIN.name)
     shutil.copy(TERPENE, antismash / TERPENE.name)
-    if second_region:
-        shutil.copy(GLIOTOXIN, antismash / "NC_007199.1.region002.gbk")
-    predictions = [
-        {"bgc_id": "BGC_001_NC_007199.1", "consensus_class": "NRPS"},
-        {"bgc_id": "BGC_002_KV441386.1", "consensus_class": "Terpene"},
-        {"bgc_id": "BGC_003_NC_000000.1", "consensus_class": "T1PKS"},
+    bgcs = [
+        _consolidated("BGC_001_NC_007199.1", "NC_007199.1", 9538, 110042, "region001"),
+        _consolidated("BGC_002_KV441386.1", "KV441386.1", 171220, 202804, "region001"),
+        _consolidated("BGC_003_NC_000000.1", "NC_000000.1", 1000, 5000, None),
     ]
+    if second_region:
+        # The same region again, as antiSMASH would write a second region of the scaffold.
+        moved = GLIOTOXIN.read_text(encoding="utf-8").replace(
+            "Orig. start :: 9537", "Orig. start :: 499999"
+        ).replace("Orig. end   :: 110042", "Orig. end   :: 600000")
+        (antismash / "NC_007199.1.region002.gbk").write_text(moved, encoding="utf-8")
+        # A BGC inside region002 that no antiSMASH evidence names (e.g. FunBGCeX only).
+        bgcs.append(_consolidated("BGC_004_NC_007199.1", "NC_007199.1", 510000, 590000, None))
+    predictions = [{"bgc_id": b["consolidated_id"], "consensus_class": b["consensus_class"]} for b in bgcs]
     (sample_dir / "structures" / "step2_predictions.json").write_text(
         json.dumps({"predictions": predictions}), encoding="utf-8"
+    )
+    (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+        json.dumps({"sample_id": "sample", "created_at": "2026-09-29T00:00:00+00:00", "bgcs": bgcs}),
+        encoding="utf-8",
     )
     return sample_dir
 
@@ -396,15 +434,24 @@ class TestStep3:
         assert any("CHAMOIS run failed" in w["message"] for w in report.metadata["chamois_warnings"])
         assert report.metadata["chamois_classified"] == 0
 
-    def test_a_scaffold_with_several_regions_is_ambiguous(self, fake_env, tmp_path: Path) -> None:
-        """The scaffold-wide glob handed every BGC of a scaffold its first region: now refused."""
-        fake_env["export_with"](["bgc00001", "bgc00002"])  # only bgc00002 (terpene) is submitted
+    def test_each_bgc_of_a_multi_region_scaffold_gets_its_own_region(self, fake_env, tmp_path: Path) -> None:
+        """The scaffold-wide glob handed every BGC of a scaffold its first region (T51 refused
+        it); each BGC now gets the region its coordinates fall in (T102)."""
+        fake_env["export_with"](["bgc00001", "bgc00004"])  # rows for BGC_001 and BGC_004
         sample_dir = _sample(tmp_path, second_region=True)
-        assert Step3ChemicalClassifier._find_bgc_genbank(sample_dir, "BGC_001_NC_007199.1") is None
-        assert Step3ChemicalClassifier._find_bgc_genbank(sample_dir, "BGC_002_KV441386.1").name == TERPENE.name
         report = _classify(sample_dir)
-        assert report.classifications[0].chamois is None
-        assert "several candidates for its scaffold" in report.metadata["chamois_warnings"][0]["message"]
+        by_id = {c.bgc_id: c for c in report.classifications}
+        first, second = by_id["BGC_001_NC_007199.1"], by_id["BGC_004_NC_007199.1"]
+        assert first.chamois.genbank_file == "NC_007199.1.region001.gbk"
+        assert second.chamois.genbank_file == "NC_007199.1.region002.gbk"
+        assert second.metadata["region_genbank_file"] == "antismash/NC_007199.1.region002.gbk"
+        assert by_id["BGC_003_NC_000000.1"].metadata["region_genbank_file"] is None
+        staged = [r.description for r in SeqIO.parse(sample_dir / "classification" / "chamois" / "chamois_input.gbk", "genbank")]
+        assert len(staged) == 3  # BGC_001, the terpene, BGC_004; the orphan has no region
+        warnings = {w["bgc_id"]: w["message"] for w in report.metadata["chamois_warnings"]}
+        assert warnings["BGC_002_KV441386.1"] == "the CHAMOIS output has no row for this record"
+        assert "no antiSMASH region file of scaffold NC_000000.1" in warnings["BGC_003_NC_000000.1"]
+        assert "it has no antiSMASH evidence" in warnings["BGC_003_NC_000000.1"]
 
 
 # ---------------------------------------------------------------------------------------------

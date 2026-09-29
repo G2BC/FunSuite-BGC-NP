@@ -49,6 +49,8 @@ from funsuite_bgc_np.step2_structure_predictor import (
     StachelhausNnRunner,
     Step2StructurePredictor,
     TractabilityGate,
+    antismash_region_lookup,
+    antismash_region_span,
     file_sha256,
     load_stachelhaus_reference,
     locate_antismash_region,
@@ -1525,7 +1527,7 @@ class TestRegionSelection:
 
     @staticmethod
     def _stage(tmp_path: Path) -> Path:
-        """Two regions of the same scaffold: the real fixture (9537-110042) and a copy moved to 500000-600000."""
+        """Two regions of the same scaffold: the real fixture (9538-110042) and a copy moved to 500001-600000."""
         as_dir = tmp_path / "antismash"
         as_dir.mkdir()
         text = TestRegionSelection.FIXTURE.read_text(encoding="utf-8")
@@ -1584,6 +1586,41 @@ class TestRegionSelection:
         assert locate_antismash_region(bgc, as_dir).name == "ctgX.region001.gbk"
         SeqIO.write(rec, as_dir / "ctgX.region002.gbk", "genbank")
         assert locate_antismash_region(bgc, as_dir) is None
+
+    def test_region_span_is_1_based_inclusive(self):
+        """antiSMASH writes the region's Biopython location: ``Orig. start :: 9537`` is base 9538
+        (``antismash/common/secmet/features/region/helpers.py:_build_annotations``)."""
+        assert antismash_region_span(self.FIXTURE) == (9538, 110042)
+
+    def test_the_record_id_must_equal_the_scaffold(self, tmp_path: Path):
+        """``scaffold_1`` never takes ``scaffold_10``'s region, even where their coordinates overlap
+        (T102; a substring match on the file name did)."""
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        text = self.FIXTURE.read_text(encoding="utf-8")
+        (as_dir / "scaffold_10.region001.gbk").write_text(text, encoding="utf-8")
+        bgc = _region_bgc("BGC_S1", "scaffold_1", 20000, 30000, "region001")
+        region, reason = antismash_region_lookup(bgc, as_dir)
+        assert region is None
+        assert reason == (
+            f"no antiSMASH region file of scaffold scaffold_1 in {as_dir.resolve()} "
+            "(its antiSMASH evidence names region001)"
+        )
+        moved = text.replace("Orig. start :: 9537", "Orig. start :: 500000").replace(
+            "Orig. end   :: 110042", "Orig. end   :: 600000"
+        )
+        (as_dir / "scaffold_1.region001.gbk").write_text(moved, encoding="utf-8")
+        region, reason = antismash_region_lookup(bgc, as_dir)
+        assert region is None and "scaffold_1.region001.gbk 500001-600000" in reason
+        assert "scaffold_10" not in reason
+        assert locate_antismash_region(_region_bgc("BGC_S10", "scaffold_10", 20000, 30000, None), as_dir).name == (
+            "scaffold_10.region001.gbk"
+        )
+
+    def test_a_scaffold_named_without_its_version_finds_the_versioned_region(self, tmp_path: Path):
+        as_dir = self._stage(tmp_path)
+        bgc = _region_bgc("BGC_F", "NC_007199", 510000, 520000, None)  # FunBGCeX drops the version
+        assert locate_antismash_region(bgc, as_dir).name == "NC_007199.1.region002.gbk"
 
 
 class TestRegionPairing:

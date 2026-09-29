@@ -17,8 +17,8 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   the ``classyfire_*`` fields. Provenance ``method: upstream:chamois@<version>`` in the block
   and in ``metadata.provenance.chamois``; the run (command, predictor checksum, the staged
   input, the HDF5 output) is in the report's ``metadata.chamois``. ``None`` with
-  ``--skip-chamois`` or whenever CHAMOIS produced no value; every miss (no unambiguous region
-  GenBank file, a record without CDS translations, host not ready, a failed run) is one entry of
+  ``--skip-chamois`` or whenever CHAMOIS produced no value; every miss (no region GenBank file
+  located, a record without CDS translations, host not ready, a failed run) is one entry of
   ``metadata.chamois_warnings`` and is logged at WARNING level.
 * ``mibig_chemical_class``: copied verbatim from the Step 1 MIBiG top hit; ``None`` when the
   BGC has no hit.
@@ -48,6 +48,12 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   derived from the consensus class.
 * ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
   ``metadata.provenance``; no tool produces them.
+
+BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
+coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): ``clusters/<id>.gbk``,
+else the antiSMASH region of its scaffold that its consolidated record (scaffold, span, antiSMASH
+evidence) falls in, never the first region of the scaffold. Its path is each record's
+``metadata.region_genbank_file``.
 """
 
 from __future__ import annotations
@@ -59,22 +65,33 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from .bgc_mac_map import METHOD_BGC_MAC
 from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChamoisPrediction,
     ChemicalClassification,
+    ConsolidatedBGC,
     Step3ClassificationReport,
     heuristic_method,
 )
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
 from .reporting import TimeLimit
+from .step2_structure_predictor import antismash_region_lookup
 
 logger = logging.getLogger("funsuite.step3")
 
 #: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
 CLASS_RULE_METHOD = heuristic_method("class-rule")
+
+#: The Step 1 report of a sample, relative to its directory: the scaffold, span and tool
+#: evidence of each BGC a Step 2 report names only by id.
+CONSOLIDATED_REPORT = Path("consolidated") / "fungi_bgc_consolidated.json"
+
+#: ``(region GenBank file, None)`` or ``(None, why there is none)`` for one BGC.
+RegionLookup = tuple[Path | None, str | None]
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
@@ -255,40 +272,110 @@ class Step3ChemicalClassifier:
     def _find_bgc_genbank(
         sample_dir: Path,
         bgc_id: str,
-    ) -> Path | None:
-        """Find the regional or sliced GenBank file of a BGC in the sample directory.
+        bgc: ConsolidatedBGC | None = None,
+        no_record: str = "no consolidated record",
+    ) -> RegionLookup:
+        """The regional or sliced GenBank file of a BGC in the sample directory, or why none.
 
-        ``clusters/<bgc_id>.gbk``, else the one file of ``clusters/`` or ``antismash/`` whose
-        name holds the BGC id, else the one antiSMASH region file of the BGC's scaffold (the
-        last ``_`` field of the id). A glob matching several files is ambiguous and gives
-        ``None``: its first match handed every BGC of a scaffold with several regions the same
-        region (Step 2 dropped that glob for the same reason; T102 locates the region by the
-        BGC's coordinates instead).
+        1. ``clusters/<bgc_id>.gbk``, else the one file of ``clusters/`` whose name holds the id.
+        2. With the BGC's consolidated record ``bgc``: the antiSMASH region of ``antismash/``
+           its coordinates fall in (Step 2's ``antismash_region_lookup``: the region its
+           antiSMASH evidence names when that region's span overlaps the BGC, else the region
+           of its scaffold that overlaps it the most).
+        3. Without one (``no_record`` says why): the one file of ``antismash/`` whose name
+           holds the id.
+
+        A scaffold-wide glob is never used: its first match handed every BGC of a scaffold
+        with several antiSMASH regions the scaffold's first region (6 of 30 BGCs of
+        GCA_014839625.1 before T51; T51 made it refuse several matches, T102 removed it).
         """
-        # 1. Check clusters/
         clusters_dir = sample_dir / "clusters"
         if clusters_dir.is_dir():
             target = clusters_dir / f"{bgc_id}.gbk"
             if target.is_file():
-                return target
+                return target, None
             matches = sorted(clusters_dir.glob(f"*{bgc_id}*.gbk"))
             if len(matches) == 1:
-                return matches[0]
+                return matches[0], None
 
-        # 2. Check antismash/
+        if bgc is not None:
+            region, reason = antismash_region_lookup(bgc, sample_dir / "antismash")
+            if region is not None:
+                return region, None
+            return None, f"no region GenBank file located by its coordinates: {reason}"
+
         as_dir = sample_dir / "antismash"
         if as_dir.is_dir():
             matches = sorted(as_dir.glob(f"*{bgc_id}*.gbk"))
             if len(matches) == 1:
-                return matches[0]
-            parts = bgc_id.split("_")
-            if not matches and len(parts) > 1:
-                sub = parts[-1]
-                matches = sorted(p for p in as_dir.glob(f"*{sub}*.gbk") if ".region" in p.name)
-                if len(matches) == 1:
-                    return matches[0]
+                return matches[0], None
+        return None, (
+            f"no region GenBank file: {no_record}, so its region cannot be located by its "
+            "coordinates, and no single file of clusters/ or antismash/ is named after it"
+        )
 
-        return None
+    @staticmethod
+    def _consolidated_records(
+        records: list[dict[str, Any]], sample_dir: Path
+    ) -> list[ConsolidatedBGC | str]:
+        """Each record's ``ConsolidatedBGC`` (scaffold, span, tool evidence), or why it has none.
+
+        A record read from a consolidated report (with or without structures) carries its own
+        entry; a Step 2 report names its BGCs only by id, so they are looked up in the sample's
+        Step 1 report (``consolidated/fungi_bgc_consolidated.json``). An entry that does not
+        validate as a ``ConsolidatedBGC`` is a reason, not an error: only the region lookup
+        needs it.
+        """
+        step1_entries: dict[str, Any] | None = None
+        step1_problem: str | None = None
+        step1_json = sample_dir / CONSOLIDATED_REPORT
+        if any("consolidated" not in rec for rec in records):
+            try:
+                with open(step1_json, encoding="utf-8") as fh:
+                    step1_data = json.load(fh)
+                step1_entries = {
+                    str(entry.get("consolidated_id")): entry
+                    for entry in step1_data.get("bgcs", [])
+                    if isinstance(entry, dict)
+                }
+            except FileNotFoundError:
+                step1_problem = f"no consolidated record ({CONSOLIDATED_REPORT} not found)"
+            except (OSError, ValueError, AttributeError) as exc:
+                step1_problem = f"no consolidated record ({CONSOLIDATED_REPORT} is not readable: {exc})"
+
+        out: list[ConsolidatedBGC | str] = []
+        for rec in records:
+            if "consolidated" in rec:
+                entry, source = rec["consolidated"], "its consolidated record"
+            elif step1_entries is None:
+                out.append(str(step1_problem))
+                continue
+            else:
+                entry, source = step1_entries.get(rec["bgc_id"]), f"its record in {CONSOLIDATED_REPORT}"
+                if entry is None:
+                    out.append(f"no consolidated record for it in {CONSOLIDATED_REPORT}")
+                    continue
+            try:
+                out.append(ConsolidatedBGC.model_validate(entry))
+            except ValidationError as exc:
+                first = exc.errors()[0]
+                where = ".".join(str(part) for part in first["loc"])
+                out.append(f"{source} is not a valid ConsolidatedBGC ({where}: {first['msg']})")
+        return out
+
+    def _locate_regions(self, records: list[dict[str, Any]], sample_dir: Path) -> list[RegionLookup]:
+        """The region GenBank file of every record (:meth:`_find_bgc_genbank`), or why none.
+
+        BGC-MAC and CHAMOIS read the same file for a BGC; each records a miss in its own
+        warnings.
+        """
+        found: list[RegionLookup] = []
+        for rec, bgc in zip(records, self._consolidated_records(records, sample_dir), strict=True):
+            if isinstance(bgc, str):
+                found.append(self._find_bgc_genbank(sample_dir, rec["bgc_id"], no_record=bgc))
+            else:
+                found.append(self._find_bgc_genbank(sample_dir, rec["bgc_id"], bgc))
+        return found
 
     @staticmethod
     def _mac_warning(bgc_id: str | None, message: str, log: logging.Logger) -> dict[str, Any]:
@@ -299,18 +386,19 @@ class Step3ChemicalClassifier:
     def _run_bgc_mac_batch(
         self,
         records: list[dict[str, Any]],
-        sample_dir: Path,
+        regions: list[RegionLookup],
         warnings: list[dict[str, Any]],
         log: logging.Logger,
     ) -> dict[int, tuple[str, dict[str, float] | None, str]]:
         """BGC-MAC ``{record index: (top_class, probabilities, method)}`` for the whole sample.
 
-        Every region GenBank file found goes to one run of the batch driver in
-        ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``), so ESM-2 650M and the
-        ensemble are loaded once. A record is left out, and the reason appended to ``warnings``
-        (and logged at WARNING level), when the host is not ready, no regional GenBank file
-        exists, the driver fails, upstream raises or upstream cannot score the cluster; nothing
-        is swallowed.
+        Every region GenBank file found (``regions``, from :meth:`_locate_regions`) goes to one
+        run of the batch driver in ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``),
+        so ESM-2 650M and the ensemble are loaded once; a region located for several BGCs (an
+        antiSMASH region and a FunBGCeX BGC inside it) is scored once and its answer given to
+        each. A record is left out, and the reason appended to ``warnings`` (and logged at
+        WARNING level), when the host is not ready, no regional GenBank file was located, the
+        driver fails, upstream raises or upstream cannot score the cluster; nothing is swallowed.
         """
         from .bgc_mac_map import (
             BgcMacMapDriverError,
@@ -326,20 +414,17 @@ class Step3ChemicalClassifier:
                 self._mac_warning(None, "BGC-MAC not run: " + "; ".join(health["errors"]), log)
             )
             return {}
+        # One driver job per distinct file, keyed by the index of its first record.
         jobs: dict[str, Path] = {}
-        for index, rec in enumerate(records):
-            gbk_file = self._find_bgc_genbank(sample_dir, rec["bgc_id"])
-            if not (gbk_file and gbk_file.is_file()):
-                warnings.append(
-                    self._mac_warning(
-                        rec["bgc_id"],
-                        f"no regional GenBank file found under {sample_dir} (clusters/ or "
-                        "antismash/), or several candidates for its scaffold",
-                        log,
-                    )
-                )
+        job_of: dict[int, str] = {}
+        job_of_file: dict[Path, str] = {}
+        for index, (rec, (gbk_file, reason)) in enumerate(zip(records, regions, strict=True)):
+            if gbk_file is None:
+                warnings.append(self._mac_warning(rec["bgc_id"], str(reason), log))
                 continue
-            jobs[str(index)] = gbk_file
+            key = job_of_file.setdefault(gbk_file, str(index))
+            jobs[key] = gbk_file
+            job_of[index] = key
         if not jobs:
             return {}
         try:
@@ -352,8 +437,8 @@ class Step3ChemicalClassifier:
             warnings.append(self._mac_warning(None, f"BGC-MAC driver failed: {exc}", log))
             return {}
         results: dict[int, tuple[str, dict[str, float] | None, str]] = {}
-        for key, gbk_file in jobs.items():
-            index = int(key)
+        for index, key in job_of.items():
+            gbk_file = jobs[key]
             bgc_id = records[index]["bgc_id"]
             entry = answer["mac"][key]
             if "error" in entry:
@@ -369,7 +454,8 @@ class Step3ChemicalClassifier:
             if res.get("top_class") is None:
                 continue
             log.info(
-                "BGC-MAC classified %s as %s (%s)", bgc_id, res["top_class"], res.get("confidence")
+                "BGC-MAC classified %s as %s (%s) from %s",
+                bgc_id, res["top_class"], res.get("confidence"), gbk_file.name,
             )
             results[index] = (
                 res["top_class"],
@@ -387,7 +473,7 @@ class Step3ChemicalClassifier:
     def _run_chamois_batch(
         self,
         records: list[dict[str, Any]],
-        sample_dir: Path,
+        regions: list[RegionLookup],
         workdir: Path,
         warnings: list[dict[str, Any]],
         log: logging.Logger,
@@ -395,12 +481,13 @@ class Step3ChemicalClassifier:
     ) -> tuple[dict[int, ChamoisPrediction], dict[str, Any] | None]:
         """CHAMOIS ``({record index: prediction}, run summary)`` for the whole sample.
 
-        The region GenBank record of every BGC goes to one ``chamois predict --cds`` run in
-        ``funsuite-chamois`` (``chamois.run_chamois_predict``), its files kept in ``workdir``.
-        A record is left out, and the reason appended to ``warnings`` (and logged at WARNING
-        level), when the host is not ready, no unambiguous region GenBank file exists, the file
-        does not hold exactly one readable record, a CDS lacks its ``/translation``, the run
-        fails or its output has no row for the record; nothing is swallowed.
+        The region GenBank record of every BGC (``regions``, from :meth:`_locate_regions`, the
+        files BGC-MAC reads) goes to one ``chamois predict --cds`` run in ``funsuite-chamois``
+        (``chamois.run_chamois_predict``), its files kept in ``workdir``. A record is left out,
+        and the reason appended to ``warnings`` (and logged at WARNING level), when the host is
+        not ready, no region GenBank file was located, the file does not hold exactly one
+        readable record, a CDS lacks its ``/translation``, the run fails or its output has no
+        row for the record; nothing is swallowed.
         """
         from .chamois import (
             ChamoisError,
@@ -421,18 +508,10 @@ class Step3ChemicalClassifier:
             return {}, None
         inputs: list[ChamoisInput] = []
         index_of: dict[str, int] = {}
-        for index, rec in enumerate(records):
+        for index, (rec, (gbk_file, reason)) in enumerate(zip(records, regions, strict=True)):
             bgc_id = rec["bgc_id"]
-            gbk_file = self._find_bgc_genbank(sample_dir, bgc_id)
-            if not (gbk_file and gbk_file.is_file()):
-                warnings.append(
-                    self._chamois_warning(
-                        bgc_id,
-                        f"no regional GenBank file found under {sample_dir} (clusters/ or "
-                        "antismash/), or several candidates for its scaffold",
-                        log,
-                    )
-                )
+            if gbk_file is None:
+                warnings.append(self._chamois_warning(bgc_id, str(reason), log))
                 continue
             try:
                 gbk_records = read_genbank_records(gbk_file)
@@ -513,6 +592,8 @@ class Step3ChemicalClassifier:
                         "smiles": struct_pred.get("predicted_structure_smiles"),
                         "cyclic_smiles": struct_pred.get("predicted_structure_cyclic_smiles", []),
                         "raichu_details": struct_pred.get("raichu_details", {}),
+                        # Its coordinates and tool evidence locate its region GenBank.
+                        "consolidated": bgc,
                     }
                 )
         else:
@@ -582,11 +663,19 @@ class Step3ChemicalClassifier:
 
         records = self._record_inputs(raw_data, source_json)
 
+        # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and
+        # CHAMOIS read the same file.
+        regions: list[RegionLookup] = (
+            [(None, None)] * len(records)
+            if skip_bgc_mac and skip_chamois
+            else self._locate_regions(records, sample_dir)
+        )
+
         # BGC-MAC (upstream EvoCatalysis code, T43): one driver run in funsuite-bgc-mac-map for
         # every region of the sample (T85); every miss is recorded, never skipped silently.
         mac_warnings: list[dict[str, Any]] = []
         mac_results = (
-            {} if skip_bgc_mac else self._run_bgc_mac_batch(records, sample_dir, mac_warnings, log)
+            {} if skip_bgc_mac else self._run_bgc_mac_batch(records, regions, mac_warnings, log)
         )
 
         # CHAMOIS (T51): one `chamois predict --cds` run in funsuite-chamois for every region of
@@ -598,7 +687,7 @@ class Step3ChemicalClassifier:
             log.info("CHAMOIS skipped (--skip-chamois); every chamois block stays null")
         else:
             chamois_results, chamois_run = self._run_chamois_batch(
-                records, sample_dir, Path(out_json).parent / "chamois", chamois_warnings, log, log_file
+                records, regions, Path(out_json).parent / "chamois", chamois_warnings, log, log_file
             )
 
         # NPClassifier (T38): one request per unique Step 2 SMILES, cached on disk. A failed
@@ -653,23 +742,31 @@ class Step3ChemicalClassifier:
                 index, (None, None, METHOD_NOT_COMPUTED)
             )
             smiles = rec.get("smiles")
-            classifications.append(
-                self.classify_bgc(
-                    bgc_id=rec["bgc_id"],
-                    consensus_class=rec["consensus_class"],
-                    monomers=rec["monomers"],
-                    mibig_hit=rec.get("mibig_hit"),
-                    smiles=smiles,
-                    cyclic_smiles=rec["cyclic_smiles"],
-                    raichu_details=rec["raichu_details"],
-                    bgc_mac_prediction=mac_pred,
-                    bgc_mac_probabilities=mac_probs,
-                    bgc_mac_method=mac_method,
-                    npclassifier=np_results.get(smiles.strip()) if smiles else None,
-                    classyfire=cf_results.get(smiles.strip()) if smiles else None,
-                    chamois=chamois_results.get(index),
-                )
+            classification = self.classify_bgc(
+                bgc_id=rec["bgc_id"],
+                consensus_class=rec["consensus_class"],
+                monomers=rec["monomers"],
+                mibig_hit=rec.get("mibig_hit"),
+                smiles=smiles,
+                cyclic_smiles=rec["cyclic_smiles"],
+                raichu_details=rec["raichu_details"],
+                bgc_mac_prediction=mac_pred,
+                bgc_mac_probabilities=mac_probs,
+                bgc_mac_method=mac_method,
+                npclassifier=np_results.get(smiles.strip()) if smiles else None,
+                classyfire=cf_results.get(smiles.strip()) if smiles else None,
+                chamois=chamois_results.get(index),
             )
+            if not (skip_bgc_mac and skip_chamois):
+                # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
+                # reason is in their warnings).
+                region = regions[index][0]
+                classification.metadata["region_genbank_file"] = (
+                    None
+                    if region is None
+                    else str(region.relative_to(sample_dir) if region.is_relative_to(sample_dir) else region)
+                )
+            classifications.append(classification)
 
         smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
