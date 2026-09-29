@@ -97,7 +97,9 @@ apptainer build containers/starfish.sif      workflow/containers/starfish.def
 apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
 ```
 
-A `docker://` URI is accepted as well, but Snakemake then pulls it on the first job, which that rule forbids. An **empty** entry means "this rule needs no container" and keeps it on its conda env (set `containers.icsbgc: ""` together with `icsbgc.skip_cassis: true` to run the pure-pyhmmer anchor scan on the host). A **missing** entry for a tool listed in `tools.step1` aborts the run with a diagnostic rather than silently falling back to the host binary.
+For a tool listed in `tools.step1`, the workflow stops when it is parsed (a dry run included) if its entry is a URI such as `docker://…` (Snakemake would pull it when the run starts, before any pre-flight) or a `.sif` that does not exist; the message names the entry and its `apptainer build` command. An **empty** entry means "this rule needs no container" and keeps it on its conda env (set `containers.icsbgc: ""` together with `icsbgc.skip_cassis: true` to run the pure-pyhmmer anchor scan on the host). A **missing** entry for a tool listed in `tools.step1` aborts the run with a diagnostic rather than silently falling back to the host binary. With an image, `cassis.meme_bin_dir` / `icsbgc.meme_bin_dir` must be empty: the job would otherwise use that host directory instead of the image's MEME.
+
+**Pre-flight (T81).** The `onstart` gate verifies these tools in two parts: their assets, clones and packages on the host, and their programs inside the image, by running the local `.sif` once with `apptainer exec` (or `singularity exec`) as Snakemake runs the job: `starfish`, `metaeuk`, `hmmsearch` and `bedtools` in `$FUNSUITE_STARFISH_ENV/bin` for starfish; for cassis and icsbgc a `perl` (`$FUNSUITE_CASSIS_ENV`, else `PATH`) that loads the modules `cassis.pl` imports, plus `meme` and `fimo` (`$FUNSUITE_MEME_DIR`, then `PATH`). Nothing is pulled or built. A host without `apptainer` or `singularity`, an image that does not start or lacks a program, and `use_container: true` without `--use-apptainer` all stop the run before any job; the host's own toolkit is never checked instead. Snakemake's `--apptainer-args` reach the probe as they reach the job.
 
 Run the workflow with `--use-apptainer`, adding `--use-conda` so the rule's environment (and the `funsuite` package it installs) is created inside the image:
 
@@ -106,7 +108,7 @@ snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores
   --use-conda --use-apptainer --config use_container=true
 ```
 
-The images are **unverified**: none has been built or executed on the macOS development host, which has no Apptainer. See the header of each `workflow/containers/*.def` and the README section "Containers for starfish and CASSIS" for what still has to be confirmed on a Linux/HPC host.
+The images are **unverified**: neither definition has been built with Apptainer, and the macOS development host has none (the gate itself ran with Apptainer 1.5.4 inside a Docker container, against stand-in images). The published `gnick18/cassis2` image lacks every Perl module `cassis.pl` imports (inspected with Docker, T81), so the gate refuses `cassis` and `icsbgc` in `cassis2.sif` until an image that carries them exists (T103). See the header of each `workflow/containers/*.def` and the README section "Containers for starfish and CASSIS" for what still has to be confirmed on a Linux/HPC host.
 
 ### Environments
 

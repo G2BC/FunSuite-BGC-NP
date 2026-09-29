@@ -1681,3 +1681,223 @@ def test_asset_roots_are_resolved_only_by_the_helper() -> None:
             if name not in home_caches
         ]
     assert offenders == []
+
+
+# ---------------------------------------------------------------------------
+# Container-aware Snakemake gate (T81): with `use_container: true` the tools whose rule runs in
+# an image are verified on the host for their assets and inside the image for their programs.
+# A stand-in `apptainer` on PATH replays the probe with /bin/sh; no Apptainer is needed.
+# ---------------------------------------------------------------------------
+
+_FAKE_APPTAINER = """#!/bin/sh
+# Stand-in for `apptainer exec --home <dir> [args] <image> sh -c <probe>`: records its argv, then
+# runs the probe with this process's environment plus the image's own ($FAKE_IMAGE_ENV), which
+# wins as an image's %environment does.
+printf '%s\\n' "$@" > "$FAKE_APPTAINER_LOG"
+if [ -n "${FAKE_APPTAINER_FAIL:-}" ]; then echo "FATAL: could not open image file" >&2; exit 255; fi
+for probe; do :; done
+exec env $FAKE_IMAGE_ENV /bin/sh -c "$probe"
+"""
+
+
+def _executables(directory: Path, *names: str, body: str = "exit 0") -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        program = directory / name
+        program.write_text(f"#!/bin/sh\n{body}\n")
+        program.chmod(0o755)
+    return directory
+
+
+@pytest.fixture
+def fake_apptainer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An `apptainer` first on PATH; returns the file its argv is written to."""
+    engine_bin = tmp_path / "engine"
+    engine_bin.mkdir()
+    (engine_bin / "apptainer").write_text(_FAKE_APPTAINER)
+    (engine_bin / "apptainer").chmod(0o755)
+    log = tmp_path / "apptainer.argv"
+    monkeypatch.setenv("PATH", f"{engine_bin}:/usr/bin:/bin")
+    monkeypatch.setenv("FAKE_APPTAINER_LOG", str(log))
+    monkeypatch.setenv("FAKE_IMAGE_ENV", "")
+    monkeypatch.delenv("FAKE_APPTAINER_FAIL", raising=False)
+    return log
+
+
+def test_containerized_starfish_is_verified_inside_its_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    """T81: a host without the starfish toolkit passes when the image carries it, and fails naming
+    the image and the binary when the image lacks one."""
+    from funsuite_bgc_np.setup_tools import check_tool_health, preflight_check_tools
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"SIF")
+    toolkit = _executables(tmp_path / "image" / "opt" / "starfish" / "bin", "starfish", "metaeuk", "hmmsearch", "bedtools")
+    # The host's FUNSUITE_STARFISH_ENV (as `funsuite setup` stores it) names an empty env; the
+    # image's %environment replaces it inside the job, as starfish.def does.
+    monkeypatch.setenv("FUNSUITE_STARFISH_ENV", str(_executables(tmp_path / "host-env" / "bin")))
+    monkeypatch.setenv("FAKE_IMAGE_ENV", f"FUNSUITE_STARFISH_ENV={toolkit.parent}")
+
+    with patch("funsuite_bgc_np.setup_tools.check_starfish_assets", return_value=True):
+        assert check_tool_health("starfish")["ready"] is False  # the host lacks all four binaries
+        preflight_check_tools(tools={"step1": ["starfish"]}, container_images={"starfish": str(image)})
+
+        argv = fake_apptainer.read_text().splitlines()
+        assert argv[:3] == ["exec", "--home", str(Path.cwd())]
+        assert argv[3:6] == [str(image), "sh", "-c"]
+
+        (toolkit / "metaeuk").unlink()
+        with pytest.raises(RuntimeError) as failure:
+            preflight_check_tools(
+                tools={"step1": ["starfish"]}, container_images={"starfish": str(image)}
+            )
+    message = str(failure.value)
+    assert f"runs in the image {image}" in message
+    assert f"metaeuk not found in {toolkit}" in message and "starfish, metaeuk" in message
+    assert "apptainer build" in message and "workflow/containers/starfish.def" in message
+
+
+def test_image_that_keeps_the_host_starfish_env_fails_the_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    """Without its own FUNSUITE_STARFISH_ENV the image sees the host value, as the job would, and
+    an image that sets none at all is refused: the adapter's PATH rebuild would hide the toolkit."""
+    from funsuite_bgc_np.setup_tools import check_image_health
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"SIF")
+    host_env = tmp_path / "host-env"
+    monkeypatch.setenv("FUNSUITE_STARFISH_ENV", str(host_env))
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is False
+    assert f"not found in {host_env}" in health["errors"][0]
+
+    monkeypatch.delenv("FUNSUITE_STARFISH_ENV")
+    health = check_image_health("starfish", str(image))
+    assert health["ready"] is False
+    assert health["errors"][0].startswith(f"FUNSUITE_STARFISH_ENV is not set inside {image}")
+    assert set(health["binaries"]) == {"starfish", "metaeuk", "hmmsearch", "bedtools"}
+
+
+@pytest.mark.parametrize("entry", ["docker://egluckthaler/starfish:1.1.0", "containers/absent.sif"])
+def test_uri_or_missing_image_fails_before_any_probe(
+    entry: str, fake_apptainer: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+    monkeypatch.chdir(tmp_path)
+    with patch("funsuite_bgc_np.setup_tools.check_tool_health") as host_health:
+        with pytest.raises(RuntimeError) as failure:
+            preflight_check_tools(tools={"step1": ["starfish"]}, container_images={"starfish": entry})
+    assert not fake_apptainer.exists()  # the engine never ran
+    host_health.assert_not_called()
+    message = str(failure.value)
+    assert "containers.starfish" in message and entry in message
+    assert "apptainer build" in message and "workflow/containers/starfish.def" in message
+    if entry.startswith("docker://"):
+        assert "would pull at run time" in message
+
+
+def test_no_container_engine_is_a_failure_not_a_host_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+    image = tmp_path / "cassis2.sif"
+    image.write_bytes(b"SIF")
+    monkeypatch.setenv("PATH", str(_executables(tmp_path / "empty-bin")))
+    with (
+        patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as host_gate,
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
+            return_value=Path("/repo/third_party/cassis/cassis.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
+            return_value=Path("/repo/third_party/cassis/cassis_meme.pl"),
+        ),
+        pytest.raises(RuntimeError) as failure,
+    ):
+        preflight_check_tools(tools={"step1": ["cassis"]}, container_images={"cassis": str(image)})
+    host_gate.assert_not_called()
+    assert "neither 'apptainer' nor 'singularity' is on PATH" in str(failure.value)
+    assert "use_container: false" in str(failure.value)
+
+
+def test_containerized_cassis_probes_perl_modules_and_meme_in_the_image(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    """cassis/icsbgc: the image's perl (FUNSUITE_CASSIS_ENV of its %environment) must load the
+    cassis.pl modules and MEME must resolve there; the host's perl and MEME are never consulted."""
+    from funsuite_bgc_np.setup_tools import check_tool_health, preflight_check_tools
+
+    image = tmp_path / "cassis2.sif"
+    image.write_bytes(b"SIF")
+    perl_env = _executables(tmp_path / "image" / "usr" / "bin", "perl")
+    meme_dir = _executables(tmp_path / "image" / "meme" / "bin", "meme", "fimo")
+    monkeypatch.setenv(
+        "FAKE_IMAGE_ENV", f"FUNSUITE_CASSIS_ENV={perl_env.parent} FUNSUITE_MEME_DIR={meme_dir}"
+    )
+    with (
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
+            return_value=Path("/repo/third_party/cassis/cassis.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
+            return_value=Path("/repo/third_party/cassis/cassis_meme.pl"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.check_cassis_perl_modules",
+            side_effect=AssertionError("the host perl is not the image part"),
+        ),
+        patch(
+            "funsuite_bgc_np.setup_tools.find_meme_binaries",
+            side_effect=AssertionError("the host MEME is not the image part"),
+        ),
+    ):
+        assert check_tool_health("icsbgc", host_only=True)["binaries"] == {}
+        preflight_check_tools(
+            tools={"step1": ["cassis", "icsbgc"]},
+            container_images={"cassis": str(image), "icsbgc": str(image)},
+        )
+
+        # The image's perl lacks a module and MEME lacks fimo: both are named.
+        _executables(perl_env, "perl", body='echo "FUNSUITE-PROBE module Roman"')
+        (meme_dir / "fimo").unlink()
+        with pytest.raises(RuntimeError) as failure:
+            preflight_check_tools(tools={"step1": ["cassis"]}, container_images={"cassis": str(image)})
+    message = str(failure.value)
+    assert f"missing for {perl_env / 'perl'} inside {image}: Roman" in message
+    assert f"'fimo' (MEME Suite 4.12.0; cassis.pl needs MEME < 5) not found in {meme_dir} or PATH" in message
+    assert "workflow/containers/cassis2.def" in message
+
+
+def test_image_that_does_not_start_fails_the_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+) -> None:
+    from funsuite_bgc_np.setup_tools import check_image_health
+
+    image = tmp_path / "starfish.sif"
+    image.write_bytes(b"not an image")
+    monkeypatch.setenv("FAKE_APPTAINER_FAIL", "1")
+    health = check_image_health("starfish", str(image), apptainer_args="--bind /data")
+    assert health["ready"] is False
+    assert "failed (exit 255) before the probe finished: FATAL: could not open image file" in health["errors"][0]
+    argv = fake_apptainer.read_text().splitlines()
+    assert argv[3:5] == ["--bind", "/data"]  # --apptainer-args reach the probe as they reach the job
+
+
+def test_gate_without_containers_calls_check_tool_health_unchanged() -> None:
+    """use_container: false (no images): every tool is verified on the host, as before T81."""
+    from funsuite_bgc_np.setup_tools import check_tool_health, preflight_check_tools
+
+    with patch(
+        "funsuite_bgc_np.setup_tools.check_tool_health", return_value={"ready": True, "errors": []}
+    ) as health:
+        preflight_check_tools(tools={"step1": ["starfish", "cassis"]})
+    assert [c.args for c in health.call_args_list] == [("cassis",), ("starfish",)]
+    assert all(c.kwargs == {} for c in health.call_args_list)
+    with pytest.raises(ValueError, match="has no image part"):
+        check_tool_health("antismash", host_only=True)

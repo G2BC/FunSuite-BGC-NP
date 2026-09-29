@@ -71,10 +71,11 @@ def get_sample_metadata(wildcards):
 #
 # `use_container: true` in the config attaches the image configured under `containers:`
 # to those rules; the default (false) leaves every rule on its conda env alone and the
-# workflow behaves exactly as before. Images are built or pulled during installation
+# workflow behaves exactly as before. Images are built during installation
 # (`workflow/containers/*.def`, see README) and never downloaded during a run, per the
-# AGENTS.md mandatory rule: `snakemake --use-apptainer` then finds them in the Apptainer
-# cache or at the local `.sif` path given here.
+# AGENTS.md mandatory rule: an active tool's entry must be a local `.sif` that exists
+# (checked by `get_container` when the rules are parsed, T81), and the onstart gate
+# verifies the programs inside it (`gate_container_images`).
 USE_CONTAINER = bool(config.get("use_container", False))
 CONTAINER_IMAGES = config.get("containers", {}) or {}
 
@@ -85,10 +86,12 @@ CONTAINERIZED_TOOLS = ("starfish", "cassis", "icsbgc")
 def get_container(tool):
     """Container image of a rule, or None when containers are off.
 
-    Returns the URI (`docker://...`) or the local `.sif` path configured under
-    `containers: <tool>`. An empty entry is an explicit "this rule needs no container"
-    (it keeps its conda env); a *missing* entry for an active tool is a configuration
-    error, so a forgotten image never silently falls back to the host.
+    Returns the local `.sif` path configured under `containers: <tool>`. An empty entry is
+    an explicit "this rule needs no container" (it keeps its conda env); a *missing* entry
+    for an active tool is a configuration error, so a forgotten image never silently falls
+    back to the host. The image of an active tool must run as configured
+    (`_container_image_problems`, T81); the rules call this when they are parsed, so a dry
+    run reports it too.
     """
     if not USE_CONTAINER:
         return None
@@ -100,7 +103,69 @@ def get_container(tool):
             f"empty string to run '{tool}' outside a container, or drop it from "
             f"tools.step1."
         )
-    return str(CONTAINER_IMAGES.get(tool) or "").strip() or None
+    image = str(CONTAINER_IMAGES.get(tool) or "").strip() or None
+    if image and tool in _active_step1_tools():
+        problems = _container_image_problems(tool, image)
+        if problems:
+            raise WorkflowError(
+                f"use_container is enabled, but {tool}_mining cannot run in its image as "
+                "configured:\n  - " + "\n  - ".join(problems)
+            )
+    return image
+
+
+def _container_image_problems(tool, image):
+    """Why an active tool's image cannot run as configured (T81). A URI is refused, because
+    Snakemake pulls it when the run starts, before the onstart gate, which is a download at
+    run time; so is a `.sif` that does not exist (`container_image_problem` of the package
+    words both). A host MEME directory (`cassis.meme_bin_dir` / `icsbgc.meme_bin_dir`, passed
+    to the job as --meme-bin-dir) is refused too: the job would use it instead of the MEME
+    the gate verifies inside the image.
+    """
+    try:
+        from funsuite_bgc_np.setup_tools import container_image_problem
+    except ImportError as exc:
+        raise WorkflowError(
+            "use_container is enabled, but the 'funsuite_bgc_np' package that verifies the "
+            f"images is not importable in this environment ({exc}). Activate the "
+            "funsuite-bgc-np environment and run 'funsuite setup' before starting the workflow."
+        ) from exc
+    problems = []
+    problem = container_image_problem(tool, image)
+    if problem:
+        problems.append(problem)
+    if tool in ("cassis", "icsbgc") and (config.get(tool) or {}).get("meme_bin_dir"):
+        problems.append(
+            f"{tool}.meme_bin_dir is set, but the {tool}_mining rule runs in {image}, whose own "
+            "MEME the onstart gate verifies ($FUNSUITE_MEME_DIR, then PATH, inside the image); "
+            f"a host directory must not reach the job. Clear {tool}.meme_bin_dir, or set "
+            "use_container: false."
+        )
+    return problems
+
+
+def gate_container_images(use_apptainer):
+    """{tool: local image} of the active tools whose rule runs in an image: the onstart gate
+    verifies each of them inside its image instead of on the host (T81). `use_apptainer` says
+    whether Snakemake runs `container:` directives (--use-apptainer); without it the rules would
+    run on the host, whose toolkits the gate did not verify, so that combination stops the run.
+    """
+    images = {}
+    for tool in CONTAINERIZED_TOOLS:
+        if tool in _active_step1_tools():
+            image = get_container(tool)
+            if image:
+                images[tool] = image
+    if images and not use_apptainer:
+        rules = ", ".join(f"{tool}_mining" for tool in images)
+        raise WorkflowError(
+            f"use_container is true, so {rules} should run in "
+            f"{', '.join(sorted(set(images.values())))}, but Snakemake was started without "
+            "--use-apptainer and would run these rules on the host instead. Add "
+            "--use-apptainer (with --use-conda), or set use_container: false to run them on "
+            "their conda envs."
+        )
+    return images
 
 
 # Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape

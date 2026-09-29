@@ -26,12 +26,12 @@ dirs:
 # with `--use-apptainer` (add `--use-conda` to also build the rule's conda env inside
 # the image). The default `false` leaves every rule on its conda env alone.
 #
-# The entries below are local `.sif` paths because images are built or pulled during
-# installation and never during a run (AGENTS.md mandatory rule); a missing image aborts
-# the job with `apptainer` reporting it. A `docker://` URI is accepted too, but Snakemake
-# then pulls it on the first run, which that rule forbids. An empty entry means "this
-# rule needs no container" and keeps it on its conda env; a *missing* entry for an active
-# tool aborts the run instead of silently falling back to the host.
+# The entries below are local `.sif` paths because images are built during installation
+# and never during a run (AGENTS.md mandatory rule): for an active tool, a `docker://` URI
+# (Snakemake would pull it) or a `.sif` that does not exist stops the workflow when it is
+# parsed, and the onstart gate verifies the tool's programs inside its image (T81). An empty
+# entry means "this rule needs no container" and keeps it on its conda env; a *missing*
+# entry for an active tool aborts the run instead of silently falling back to the host.
 #
 #   apptainer build containers/starfish.sif      workflow/containers/starfish.def
 #   apptainer build containers/cassis2.sif       workflow/containers/cassis2.def
@@ -44,7 +44,8 @@ containers:
   # Built from workflow/containers/starfish.def; no image is published upstream.
   starfish: "containers/starfish.sif"
   # workflow/containers/cassis2.def wraps docker.io/gnick18/cassis2, pinned by digest
-  # (tag `latest`, pushed 2021-05-19, linux/amd64 only).
+  # (tag `latest`, pushed 2021-05-19, linux/amd64 only). That image lacks the Perl modules
+  # cassis.pl imports, so the onstart gate refuses it (T81); a working image is T103.
   cassis: "containers/cassis2.sif"
   # icsbgc delimits every PF05141 anchor with cassis.pl (T36): the same image as `cassis`.
   # Set it to "" together with `icsbgc.skip_cassis: true` to run the pyhmmer anchor scan
