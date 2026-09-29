@@ -1,12 +1,18 @@
 # Third-party licences and FunSuite's own licence (T65)
 
 Analysis of 2026-09-29 on the tree of branch `t65-licensing` (base `d79db8e`), for board
-decision 9: "MIT if possible". It is the project's reading of the licences, **not legal advice**.
+decision 9: "MIT if possible". The user then decided (2026-09-29, board decision 13) on
+**AGPL-3.0-or-later for the whole package**, option A of section 1; T65 stage 2 applies it. It is the
+project's reading of the licences, **not legal advice**.
 Every licence below was read from the upstream LICENSE/COPYING file at the pinned version, from
 the package metadata of the installed environment (`conda-meta/*.json`, `*.dist-info/METADATA`)
 or from the upstream's published terms, on the date above; the source is named in each row.
 
-## 1. Conclusion: MIT is blocked
+## 1. Conclusion: MIT is blocked; the user chose AGPL-3.0-or-later
+
+> **Decision (user, 2026-09-29, board decision 13): option A, AGPL-3.0-or-later for the whole package.**
+> Options B and C below are not taken, so B1-B4 stay where they are. Not yet applied: until T65
+> stage 2 lands, `pyproject.toml` still says MIT and there is no `LICENSE` or `NOTICE` file.
 
 Decision 9 allows MIT only when no copyleft file stays shipped and no copyleft code is imported
 into FunSuite's own process. Three files FunSuite wrote contain copyleft upstream code, and one
@@ -21,7 +27,7 @@ FSF's aggregate / separate-program guidance); these four items do:
 | B3 | `workflow/containers/starfish.def` | "Adapted from the upstream recipe" `apptainer/starfish.def` of the starfish clone: the `%post` install commands are upstream's, with the package pinned to 1.1.0 | AGPL-3.0-or-later (`LICENSE` of clone `37a0544`; README: "GNU Affero General Public License version 3.0 or greater") | an adapted copy of an AGPL file shipped in the sdist (a build recipe: whether it is copyrightable at all is doubtful, but its own header says it is adapted) |
 | B4 | `src/funsuite_bgc_np/mining.py`, `check_nrpys_import` | `import nrpys` in the running interpreter when FunSuite itself runs inside `funsuite-antismash` (the env installs the funsuite package); from any other interpreter the same probe already runs as a subprocess | nrpys 0.1.1: AGPL-3.0-or-later (conda and PyPI metadata in `funsuite-antismash`) | a copyleft module imported in-process (only to test that it imports) |
 
-**What the user must decide** (T65 does not choose a licence):
+**The options put to the user** (decided on 2026-09-29: option A):
 
 - **Option A: AGPL-3.0-or-later for the whole package.** Compatible with B1-B4 as they are
   (GPL-3.0 §13 lets the GPL-3.0-or-later transliteration B2 be combined with AGPL-3.0 code).
@@ -55,8 +61,8 @@ FSF's aggregate / separate-program guidance); these four items do:
   pipeline, any distribution of the working package is then an AGPL-3.0 combined work, so this is
   AGPL in practice; it only makes sense together with Option B for B1.
 
-Until the user decides, `pyproject.toml` still declares `license = { text = "MIT" }` (so a wheel
-built today says `License: MIT`), and there is no `LICENSE` or `NOTICE` file.
+Until T65 stage 2 applies option A, `pyproject.toml` still declares `license = { text = "MIT" }` (so a
+wheel built today says `License: MIT`), and there is no `LICENSE` or `NOTICE` file.
 
 **Done in T65 regardless of the choice** (each removal is safe on its own):
 
