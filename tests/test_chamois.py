@@ -297,6 +297,12 @@ class TestRun:
         with pytest.raises(ChamoisError, match="no GenBank record CHAMOIS can be given"):
             run_chamois_payload([broken], tmp_path / "work2")
 
+    def test_standalone_payload_stages_a_repeated_file_once(self, fake_env, tmp_path: Path) -> None:
+        payload = run_chamois_payload([GLIOTOXIN, TERPENE, GLIOTOXIN, TERPENE], tmp_path / "work")
+        assert payload["records_submitted"] == 2
+        assert [r["genbank_file"] for r in payload["results"]] == [GLIOTOXIN.name, TERPENE.name]
+        assert len(list(SeqIO.parse(tmp_path / "work" / "chamois_input.gbk", "genbank"))) == 2
+
 
 class TestHealth:
     def test_ready_with_its_environment(self, fake_env) -> None:
@@ -319,9 +325,23 @@ class TestHealth:
         assert chamois_binary_path() is None
         assert any("funsuite setup --tools chamois" in err and CHAMOIS_ENV_VAR in err for err in health["errors"])
 
-    def test_step3_gates_on_chamois_unless_skipped(self) -> None:
-        assert required_tools_for_step(3)[-1] == "chamois"
-        assert "chamois" not in required_tools_for_step(3, skip_chamois=True)
+    def test_step3_gates_on_chamois_only_when_requested(self) -> None:
+        """CHAMOIS is opt-in (decision 15, T101): a run that does not ask for it verifies nothing."""
+        assert required_tools_for_step(3, chamois=True)[-1] == "chamois"
+        assert "chamois" not in required_tools_for_step(3)
+
+    def test_the_composite_classify_check_reads_right_with_chamois_off(self, fake_env) -> None:
+        """`classify` is Step 3 without CHAMOIS; CHAMOIS is its own tool, ready or not, and setup
+        still selects and checks it (opt-in governs running, never installing)."""
+        from unittest import mock
+
+        from funsuite_bgc_np.setup_tools import setup_plan
+
+        with mock.patch("funsuite_bgc_np.setup_tools._composite_health", return_value={"ready": True}) as composite:
+            check_tool_health("classify")
+        composite.assert_called_once_with("classify", ["bgc_mac_map", "npclassifier", "classyfire"])
+        assert [step.tool for step in setup_plan(["classify"])][-1] == "chamois"
+        assert check_tool_health("chamois")["ready"]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -381,6 +401,21 @@ def _sample(tmp_path: Path, *, second_region: bool = False) -> Path:
     return sample_dir
 
 
+def _shared_region_sample(tmp_path: Path) -> Path:
+    """``_sample`` plus BGC_005, a second BGC inside the gliotoxin region (no antiSMASH evidence, so
+    its coordinates locate the region BGC_001 already reads)."""
+    sample_dir = _sample(tmp_path)
+    consolidated = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+    report = json.loads(consolidated.read_text(encoding="utf-8"))
+    report["bgcs"].append(_consolidated("BGC_005_NC_007199.1", "NC_007199.1", 20000, 30000, None))
+    consolidated.write_text(json.dumps(report), encoding="utf-8")
+    step2 = sample_dir / "structures" / "step2_predictions.json"
+    predictions = json.loads(step2.read_text(encoding="utf-8"))
+    predictions["predictions"].append({"bgc_id": "BGC_005_NC_007199.1", "consensus_class": "NRPS"})
+    step2.write_text(json.dumps(predictions), encoding="utf-8")
+    return sample_dir
+
+
 def _classify(sample_dir: Path, **kwargs):
     return Step3ChemicalClassifier().process_sample(
         sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, **kwargs
@@ -391,7 +426,7 @@ class TestStep3:
     def test_every_region_in_one_run_and_every_miss_recorded(self, fake_env, tmp_path: Path) -> None:
         fake_env["export_with"](["bgc00001", "bgc00002"])
         sample_dir = _sample(tmp_path)
-        report = _classify(sample_dir)
+        report = _classify(sample_dir, chamois=True)
         gliotoxin, terpene, orphan = report.classifications
         assert gliotoxin.chamois is not None and terpene.chamois is not None
         assert gliotoxin.chamois.genbank_file == GLIOTOXIN.name and len(gliotoxin.chamois.classes) == 12
@@ -403,7 +438,12 @@ class TestStep3:
         assert orphan.chamois is None and orphan.metadata["provenance"]["chamois"] == METHOD_NOT_COMPUTED
         meta = report.metadata
         assert meta["chamois_classified"] == 2 and meta["chamois_skipped"] is False
+        assert meta["chamois_reason"] is None
         assert [w["bgc_id"] for w in meta["chamois_warnings"]] == ["BGC_003_NC_000000.1"]
+        # Each record says it asked, and why the one without a region got no prediction (T101).
+        assert [c.metadata["chamois_requested"] for c in report.classifications] == [True, True, True]
+        assert "chamois_error" not in gliotoxin.metadata and "chamois_error" not in terpene.metadata
+        assert orphan.metadata["chamois_error"] == meta["chamois_warnings"][0]["message"]
         assert meta["chamois"]["method"] == METHOD and meta["chamois"]["records_predicted"] == 2
         workdir = sample_dir / "classification" / "chamois"
         assert (workdir / "chamois_input.gbk").is_file() and (workdir / "chamois_predictions.json").is_file()
@@ -416,33 +456,83 @@ class TestStep3:
         assert rows[0]["chamois_classes"].count("; ") == 11
         assert rows[2]["chamois_classes"] == "N/A"
 
-    def test_skip_runs_nothing(self, fake_env, tmp_path: Path) -> None:
+    def test_not_requested_runs_nothing_and_says_so(self, fake_env, tmp_path: Path) -> None:
+        """CHAMOIS is opt-in (T101): the default run makes no CHAMOIS call and the report states
+        "not requested", which is not missing data (no warning, no error, every record says so)."""
         sample_dir = _sample(tmp_path)
-        report = _classify(sample_dir, skip_chamois=True)
+        report = _classify(sample_dir)
         assert all(c.chamois is None for c in report.classifications)
         assert all(c.metadata["provenance"]["chamois"] == METHOD_NOT_COMPUTED for c in report.classifications)
-        assert report.metadata["chamois_skipped"] is True and report.metadata["chamois"] is None
+        meta = report.metadata
+        assert meta["chamois_skipped"] is True and meta["chamois"] is None
+        assert meta["chamois_reason"].startswith("not requested (opt-in: --chamois")
+        assert meta["chamois_classified"] == 0 and meta["chamois_warnings"] == []
+        assert all(c.metadata["chamois_requested"] is False for c in report.classifications)
+        assert all("chamois_error" not in c.metadata for c in report.classifications)
         assert not fake_env["args"].exists()
+        assert not (sample_dir / "classification" / "chamois").exists()
+        # The saved report round-trips, the record still says "not requested".
+        saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        assert saved["metadata"]["chamois_reason"] == meta["chamois_reason"]
+        assert saved["classifications"][0]["metadata"]["chamois_requested"] is False
+
+    def test_the_removed_keyword_is_gone(self, fake_env, tmp_path: Path) -> None:
+        with pytest.raises(TypeError):
+            _classify(_sample(tmp_path), skip_chamois=True)
+
+    def test_a_region_shared_by_several_bgcs_is_predicted_once(self, fake_env, tmp_path: Path, monkeypatch) -> None:
+        """Problem 37: BGC_001 and BGC_005 read the same region file; it is staged and predicted
+        once, and both get the identical prediction (T101)."""
+        fake_env["export_with"](["bgc00001", "bgc00002"])
+        sample_dir = _shared_region_sample(tmp_path)
+        staged_counts: list[int] = []
+        real_stage = chamois_mod.stage_chamois_input
+
+        def counting_stage(inputs, path):
+            staged_counts.append(len(inputs))
+            return real_stage(inputs, path)
+
+        monkeypatch.setattr(chamois_mod, "stage_chamois_input", counting_stage)
+        report = _classify(sample_dir, chamois=True)
+        by_id = {c.bgc_id: c for c in report.classifications}
+        first, shared = by_id["BGC_001_NC_007199.1"], by_id["BGC_005_NC_007199.1"]
+        assert first.metadata["region_genbank_file"] == shared.metadata["region_genbank_file"]
+        # One staged record per distinct region file: gliotoxin (two BGCs) and terpene; the orphan has none.
+        assert staged_counts == [2]
+        staged = [r.name for r in SeqIO.parse(sample_dir / "classification" / "chamois" / "chamois_input.gbk", "genbank")]
+        assert staged == ["bgc00001", "bgc00002"]
+        assert shared.chamois is not None and shared.chamois == first.chamois
+        assert shared.chamois is not first.chamois  # a copy: no aliasing between records
+        assert len(shared.chamois.classes) == 12 and shared.metadata["chamois_requested"] is True
+        assert report.metadata["chamois_classified"] == 3
+        assert report.metadata["chamois"]["records_submitted"] == 2 == report.metadata["chamois"]["records_predicted"]
 
     def test_a_host_without_chamois_is_recorded_not_skipped(self, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
-        report = _classify(_sample(tmp_path))
+        report = _classify(_sample(tmp_path), chamois=True)
         warnings = report.metadata["chamois_warnings"]
         assert len(warnings) == 1 and warnings[0]["message"].startswith("CHAMOIS not run:")
         assert all(c.chamois is None for c in report.classifications)
+        # A requested run that could not run says why in every record: not "not requested".
+        assert all(c.metadata["chamois_requested"] is True for c in report.classifications)
+        assert all(c.metadata["chamois_error"] == warnings[0]["message"] for c in report.classifications)
 
     def test_a_failed_run_is_recorded(self, fake_env, tmp_path: Path, monkeypatch) -> None:
         monkeypatch.setenv("FAKE_CHAMOIS_EXIT", "2")
-        report = _classify(_sample(tmp_path))
+        report = _classify(_sample(tmp_path), chamois=True)
         assert any("CHAMOIS run failed" in w["message"] for w in report.metadata["chamois_warnings"])
         assert report.metadata["chamois_classified"] == 0
+        # The BGCs with a region name the failed run; the one without a region names its own miss.
+        errors = {c.bgc_id: c.metadata["chamois_error"] for c in report.classifications}
+        assert "CHAMOIS run failed" in errors["BGC_001_NC_007199.1"] == errors["BGC_002_KV441386.1"]
+        assert "no region GenBank file located" in errors["BGC_003_NC_000000.1"]
 
     def test_each_bgc_of_a_multi_region_scaffold_gets_its_own_region(self, fake_env, tmp_path: Path) -> None:
         """The scaffold-wide glob handed every BGC of a scaffold its first region (T51 refused
         it); each BGC now gets the region its coordinates fall in (T102)."""
         fake_env["export_with"](["bgc00001", "bgc00004"])  # rows for BGC_001 and BGC_004
         sample_dir = _sample(tmp_path, second_region=True)
-        report = _classify(sample_dir)
+        report = _classify(sample_dir, chamois=True)
         by_id = {c.bgc_id: c for c in report.classifications}
         first, second = by_id["BGC_001_NC_007199.1"], by_id["BGC_004_NC_007199.1"]
         assert first.chamois.genbank_file == "NC_007199.1.region001.gbk"
@@ -470,8 +560,14 @@ class TestCliAndAdapter:
         # --cpus is the same option (T100), and left out it is every available CPU.
         assert parser.parse_args(["chamois", "a.gbk", "--cpus", "3"]).cpus == 3
         assert parser.parse_args(["chamois", "a.gbk"]).cpus == available_cpus()
-        assert parser.parse_args(["classify", "results/s1", "--skip-chamois"]).skip_chamois is True
-        assert parser.parse_args(["classify", "results/s1"]).skip_chamois is False
+        # Opt-in (T101): off unless --chamois; the removed --skip-chamois is a hidden flag that errors.
+        assert parser.parse_args(["classify", "results/s1", "--chamois"]).chamois is True
+        assert parser.parse_args(["classify", "results/s1"]).chamois is False
+        assert parser.parse_args(["classify", "results/s1", "--skip-chamois"]).skip_chamois_removed is True
+        classify_help = next(
+            a for a in parser._actions if hasattr(a, "choices") and a.choices and "classify" in a.choices
+        ).choices["classify"].format_help()
+        assert "--chamois" in classify_help and "--skip-chamois" not in classify_help
 
     def test_standalone_command(self, fake_env, tmp_path: Path, capsys) -> None:
         from funsuite_bgc_np.cli import main
@@ -484,24 +580,52 @@ class TestCliAndAdapter:
         assert payload["records_predicted"] == 2 and payload["method"] == METHOD
         assert "12 ChemOnt class(es)" in capsys.readouterr().out
 
-    def test_classify_skips_the_gate_and_the_run(self, tmp_path: Path) -> None:
+    def test_classify_by_default_neither_gates_nor_runs_chamois(self, tmp_path: Path, monkeypatch) -> None:
+        """No --chamois: no pre-flight of CHAMOIS (a missing environment does not matter), no run,
+        and the report says it was not requested (T101)."""
         from funsuite_bgc_np.cli import main
 
+        monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
         code = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
-                     "--skip-chamois", "--log-dir", str(tmp_path / "logs")])
+                     "--log-dir", str(tmp_path / "logs")])
         assert code in (0, None)
         saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
         assert saved["metadata"]["chamois_skipped"] is True
+        assert saved["metadata"]["chamois_reason"].startswith("not requested")
+        assert not (sample_dir / "classification" / "chamois").exists()
 
-    def test_classify_without_chamois_fails_before_any_work(self, tmp_path: Path, monkeypatch) -> None:
+    def test_classify_with_chamois_runs_it(self, fake_env, tmp_path: Path) -> None:
+        from funsuite_bgc_np.cli import main
+
+        fake_env["export_with"](["bgc00001", "bgc00002"])
+        sample_dir = _sample(tmp_path)
+        code = main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
+                     "--chamois", "--log-dir", str(tmp_path / "logs")])
+        assert code in (0, None)
+        saved = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
+        assert saved["metadata"]["chamois_skipped"] is False and saved["metadata"]["chamois_classified"] == 2
+        assert fake_env["args"].exists()
+
+    def test_the_removed_skip_flag_exits_2_and_names_the_replacement(self, tmp_path: Path, capsys) -> None:
+        from funsuite_bgc_np.cli import main
+
+        sample_dir = _sample(tmp_path)
+        with pytest.raises(SystemExit) as exit_info:
+            main(["classify", str(sample_dir), "--skip-chamois", "--log-dir", str(tmp_path / "logs")])
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "--skip-chamois was removed" in err and "--chamois" in err
+        assert not (sample_dir / "classification" / "step3_classification.json").exists()
+
+    def test_classify_asking_for_chamois_without_it_fails_before_any_work(self, tmp_path: Path, monkeypatch) -> None:
         from funsuite_bgc_np.cli import main
 
         monkeypatch.setenv(CHAMOIS_ENV_VAR, str(tmp_path / "missing-env"))
         sample_dir = _sample(tmp_path)
         with pytest.raises(RuntimeError, match="Tool 'chamois' failed pre-flight"):
             main(["classify", str(sample_dir), "--skip-bgc-mac", "--skip-npclassifier", "--skip-classyfire",
-                  "--log-dir", str(tmp_path / "logs")])
+                  "--chamois", "--log-dir", str(tmp_path / "logs")])
         assert not (sample_dir / "classification" / "step3_classification.json").exists()
 
     def test_adapter_and_config_flag(self) -> None:
@@ -511,9 +635,11 @@ class TestCliAndAdapter:
         from adapters.chamois import ChamoisAdapter, chamois_cli_options
         from factory import ToolAdapterFactory
 
-        assert chamois_cli_options({"enabled": False}) == ["--skip-chamois"]
-        assert chamois_cli_options({"enabled": "no"}) == ["--skip-chamois"]
-        assert chamois_cli_options({}) == chamois_cli_options({"enabled": True}) == []
+        # Opt-in (T101): only a true `enabled` becomes --chamois; nothing else passes any flag.
+        assert chamois_cli_options({"enabled": True}) == ["--chamois"]
+        assert chamois_cli_options({"enabled": "yes"}) == ["--chamois"]
+        assert chamois_cli_options({"enabled": False}) == chamois_cli_options({"enabled": "no"}) == []
+        assert chamois_cli_options({}) == chamois_cli_options(None) == []
         assert isinstance(ToolAdapterFactory.get_adapter("chamois"), ChamoisAdapter)
 
 
@@ -556,3 +682,29 @@ def test_real_chamois_reproduces_the_fixture(tmp_path: Path) -> None:
         assert new_row == pytest.approx(old_row, abs=1e-12)
     for key, expected in (("rec00001", 12), ("rec00002", 8)):
         assert len(run.predictions[key].classes) == expected
+
+
+@pytest.mark.integration
+def test_real_shared_region_gives_the_result_of_one_run_per_bgc(tmp_path: Path) -> None:
+    """Problem 37 (T101): two BGCs read the gliotoxin region. Step 3 stages it once; the real
+    CHAMOIS gives both BGCs exactly the classes and probabilities a run that stages every BGC
+    (the behaviour before T101) gives them."""
+    _real_env_or_skip()
+    sample_dir = _shared_region_sample(tmp_path)
+    report = _classify(sample_dir, chamois=True)
+    by_id = {c.bgc_id: c for c in report.classifications}
+    first, shared = by_id["BGC_001_NC_007199.1"].chamois, by_id["BGC_005_NC_007199.1"].chamois
+    assert first is not None and shared is not None
+    assert report.metadata["chamois"]["records_submitted"] == 2  # gliotoxin (two BGCs) and terpene
+    staged = [r.name for r in SeqIO.parse(sample_dir / "classification" / "chamois" / "chamois_input.gbk", "genbank")]
+    assert staged == ["bgc00001", "bgc00002"]
+
+    per_bgc = run_chamois_predict(
+        [
+            ChamoisInput(key="rec00001", genbank_file=GLIOTOXIN, record=read_genbank_records(GLIOTOXIN)[0]),
+            ChamoisInput(key="rec00002", genbank_file=GLIOTOXIN, record=read_genbank_records(GLIOTOXIN)[0]),
+        ],
+        tmp_path / "per-bgc",
+    )
+    assert per_bgc.predictions["rec00001"].classes == per_bgc.predictions["rec00002"].classes == first.classes
+    assert shared.model_dump() == first.model_dump()

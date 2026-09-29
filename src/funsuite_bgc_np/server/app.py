@@ -879,6 +879,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"deeppk must be true or false, not {deeppk!r}", status=400)
             return
 
+        # CHAMOIS (T101, decision 15): an explicit JSON boolean, off unless sent. True runs the
+        # upstream chamois predict locally in Step 3 (nothing is sent anywhere); anything but true
+        # or false is refused, never coerced. The web job always runs Step 3, so it always applies.
+        chamois = data.get("chamois", False)
+        if not isinstance(chamois, bool):
+            self.send_error_json(f"chamois must be true or false, not {chamois!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -893,6 +901,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             cassis_anchors_from_smips=cassis_from_smips,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             deeppk=deeppk,
+            chamois=chamois,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

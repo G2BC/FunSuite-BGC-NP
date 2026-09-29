@@ -463,6 +463,45 @@ def _report_deeppk_status(
     job_manager.update_tool_status(job_id, "deeppk", "completed", snippet, artifact=str(step4_json))
 
 
+def _report_chamois_status(
+    job_manager: JobManager, job_id: str, meta: dict[str, Any], step3_json: Path
+) -> None:
+    """Tool card of CHAMOIS (T101) from the Step 3 report metadata.
+
+    ``bypassed`` when the job did not ask for it (no run happened) or there was no BGC,
+    ``failed`` when it was requested but predicted nothing (the whole run failed, or no BGC had a
+    usable region GenBank file), otherwise ``completed`` with "N BGC(s) predicted from K region
+    file(s)" and the misses counted. The artifact is the Step 3 report, the file whose
+    ``chamois`` blocks hold the answers.
+    """
+    if meta.get("chamois_skipped"):
+        job_manager.update_tool_status(
+            job_id, "chamois", "bypassed", "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
+        )
+        return
+    warnings = [w for w in (meta.get("chamois_warnings") or []) if isinstance(w, dict)]
+    classified = int(meta.get("chamois_classified") or 0)
+    run = meta.get("chamois") or {}
+    if classified == 0:
+        if not warnings:
+            job_manager.update_tool_status(job_id, "chamois", "bypassed", "No BGC to classify with CHAMOIS")
+            return
+        # A run-wide message (host not ready, run failed) comes first; else the first miss.
+        first = next((w for w in warnings if not w.get("bgc_id")), warnings[0])
+        job_manager.update_tool_status(
+            job_id,
+            "chamois",
+            "failed",
+            f"Requested, but CHAMOIS predicted no BGC ({len(warnings)} miss(es)): {first.get('message')}",
+        )
+        return
+    regions = int(run.get("records_predicted") or 0)
+    snippet = f"{classified} BGC(s) predicted from {regions} region file(s) by CHAMOIS {run.get('version', '')}".rstrip()
+    if warnings:
+        snippet += f"; {len(warnings)} miss(es), blocks left null (metadata.chamois_warnings)"
+    job_manager.update_tool_status(job_id, "chamois", "completed", snippet, artifact=str(step3_json))
+
+
 def step2_command(
     python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None
 ) -> list[str]:
@@ -640,8 +679,10 @@ def launcher_tool_availability() -> dict[str, Any]:
     needs the CASSIS stack) and the anchor scan alone (``verify_icsbgc_dependencies(skip_cassis=
     True)``: the PF05141 assets and packages). Deep-PK (T95) is ``check_tool_health("deeppk")``:
     the offline settings, cache directory and rdkit check, which never contacts the service (the
-    launcher's box only says whether a job that asks for it would pass its pre-flight). Nothing is
-    installed; the launcher never takes a tool location from the client.
+    launcher's box only says whether a job that asks for it would pass its pre-flight). CHAMOIS
+    (T101) is ``check_tool_health("chamois")``: the ``chamois`` binary, its packages and its bundled
+    model, all local (the box says whether a job that asks for it would pass its pre-flight).
+    Nothing is installed; the launcher never takes a tool location from the client.
     """
     cassis = check_tool_health("cassis")
     smips = check_tool_health("smips")
@@ -649,6 +690,7 @@ def launcher_tool_availability() -> dict[str, Any]:
     icsbgc = check_tool_health("icsbgc")
     scan_problems = verify_icsbgc_dependencies(skip_cassis=True)
     deeppk = check_tool_health("deeppk")
+    chamois = check_tool_health("chamois")
     return {
         "cassis": {"ready": bool(cassis["ready"]), "errors": list(cassis["errors"])},
         "smips": {
@@ -664,6 +706,7 @@ def launcher_tool_availability() -> dict[str, Any]:
             "anchor_scan_errors": scan_problems,
         },
         "deeppk": {"ready": bool(deeppk["ready"]), "errors": list(deeppk["errors"])},
+        "chamois": {"ready": bool(chamois["ready"]), "errors": list(chamois["errors"])},
     }
 
 
@@ -758,6 +801,7 @@ def run_pipeline_worker(
     cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
+    chamois: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> None:
     """Sequential runner executing Steps 1, 2, 3, and 4 in a background thread.
@@ -770,7 +814,10 @@ def run_pipeline_worker(
     torch/BLAS pools of Steps 3 and 4. ``deeppk`` (the launcher's Deep-PK box, off by default;
     decision 15, T95) sends the unique predicted SMILES to the Deep-PK server in Step 4, is
     verified before Step 1 starts, and fails the job when the service cannot be reached; without
-    it nothing is sent and the Deep-PK card is ``bypassed``.
+    it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
+    box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
+    conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
+    starts; without it no CHAMOIS run happens and its card is ``bypassed``.
     """
     if plain_name(sample_name) is None:
         # Before anything is written: <results root>/<sample> must stay under the results root.
@@ -839,6 +886,14 @@ def run_pipeline_worker(
                 "server (University of Queensland); verifying its settings now (no network).",
             )
             _preflight(job_manager, job_id, reporter, 4, ["deeppk"])
+        if chamois:
+            # Step 3 verifies CHAMOIS again, but only after hours of Steps 1-2: check it now.
+            job_manager.append_log(
+                job_id,
+                "CHAMOIS was requested: Step 3 will run the upstream chamois predict locally on the "
+                "region GenBank files (nothing is sent anywhere); verifying its environment now.",
+            )
+            _preflight(job_manager, job_id, reporter, 3, ["chamois"])
         if smips_on_tsv:
             job_manager.append_log(job_id, "Pre-flight: SMIPS on the uploaded InterProScan TSV")
             prepare_smips(reporter=reporter, interproscan_tsv=smips_interproscan_tsv)
@@ -1053,9 +1108,9 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 3: CHEMICAL CLASSIFICATION & TAXONOMY")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        # The web runner does not run CHAMOIS yet (its stage card and the inspector display are
-        # T101): Step 3 runs with skip_chamois=True, so the chamois blocks stay null here.
-        _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3, skip_chamois=True))
+        # CHAMOIS is opt-in (decision 15, T101): the job runs it only when the launcher's box was
+        # ticked, and then pre-flights it with the other Step 3 tools.
+        _preflight(job_manager, job_id, reporter, 3, required_tools_for_step(3, chamois=chamois))
 
         step3_out = sample_out_dir / STEP3_CLASSIFICATION_JSON
         step3_tsv = sample_out_dir / STEP3_CLASSIFICATION_TSV
@@ -1063,6 +1118,18 @@ def run_pipeline_worker(
         job_manager.update_tool_status(job_id, "bgcmac", "running")
         job_manager.update_tool_status(job_id, "npclassifier", "running")
         job_manager.update_tool_status(job_id, "classyfire", "running")
+        if chamois:
+            job_manager.update_tool_status(
+                job_id,
+                "chamois",
+                "running",
+                "Requested: the upstream chamois predict runs locally on each region GenBank file "
+                "(a shared region once); usually a few seconds",
+            )
+        else:
+            job_manager.update_tool_status(
+                job_id, "chamois", "bypassed", "Not requested: CHAMOIS did not run (opt-in, nothing to send anywhere)"
+            )
 
         # NPClassifier runs on the public GNPS2 endpoint and ClassyFire on the Fiehn mirror plus
         # the Wishart origin with the package defaults (NPClassifierConfig / ClassyFireConfig);
@@ -1074,13 +1141,14 @@ def run_pipeline_worker(
             input_path=step2_out,
             output_path=step3_out,
             output_tsv=step3_tsv,
-            skip_chamois=True,
+            chamois=chamois,
         )
 
         mac_count = sum(1 for c in report3.classifications if c.bgc_mac_prediction)
         job_manager.update_tool_status(job_id, "bgcmac", "completed", f"{mac_count} BGC-MAC attention scored")
         _report_npclassifier_status(job_manager, job_id, report3.metadata)
         _report_classyfire_status(job_manager, job_id, report3.metadata)
+        _report_chamois_status(job_manager, job_id, report3.metadata, step3_out)
 
         reporter.complete_step(3)
 
@@ -1201,6 +1269,7 @@ def launch_pipeline_async(
     cassis_anchors_from_smips: bool = False,
     icsbgc_skip_cassis: bool = False,
     deeppk: bool = False,
+    chamois: bool = False,
     job_manager: JobManager = global_job_manager,
 ) -> str:
     """Creates a new Job and spawns background worker thread.
@@ -1238,6 +1307,7 @@ def launch_pipeline_async(
             "cassis_anchors_from_smips": cassis_anchors_from_smips,
             "icsbgc_skip_cassis": icsbgc_skip_cassis,
             "deeppk": deeppk,
+            "chamois": chamois,
             "job_manager": job_manager,
         },
         daemon=True,

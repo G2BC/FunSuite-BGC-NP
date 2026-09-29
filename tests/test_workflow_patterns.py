@@ -281,6 +281,58 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertNotIn("skip-deeppk", text)
         self.assertIn('"deeppk": {"enabled": args.deeppk}', text)
 
+    def test_classification_strategy_forwards_chamois_only_when_enabled(self):
+        """CHAMOIS is opt-in (T101): `step3.chamois.enabled: true` passes --chamois; a missing,
+        false or null `enabled` passes no CHAMOIS flag at all (never the removed --skip-chamois)."""
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        calls = []
+        configs = [
+            {"chamois": {"enabled": True}},
+            {"chamois": {"enabled": False}, "npclassifier": {"enabled": False}},
+            {"chamois": {}},  # the section without `enabled`: off
+            {"chamois": {"enabled": None}},
+            {"chamois": {"enabled": "false"}},
+            {"chamois": {"enabled": 1}},  # only a real true (or "true"/"yes"/"on"/"1") asks for it
+            None,
+        ]
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
+            for config in configs:
+                strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config=config)
+            strat.classify(Path("s.json"), Path("out/c.json"), Path("out/c.tsv"))
+        self.assertEqual(calls[0][:3], ["funsuite", "classify", "s.json"])
+        self.assertEqual(calls[0].count("--chamois"), 1)
+        for call in calls[1:]:
+            self.assertNotIn("--chamois", call)
+            self.assertNotIn("--skip-chamois", call)
+        self.assertEqual(len(calls), len(configs) + 1)
+
+    def test_chamois_flag_the_workflow_emits_exists_in_the_funsuite_cli(self):
+        """The strategy's flag is an option `funsuite classify` really has; the removed one is hidden."""
+        from adapters.chamois import CHAMOIS_ENABLE_FLAG, chamois_cli_options
+
+        self.assertEqual(chamois_cli_options({"enabled": True}), [CHAMOIS_ENABLE_FLAG])
+        self.assertIn(CHAMOIS_ENABLE_FLAG, TestMasprWrapperWiring._cli_options("classify"))
+        self.assertEqual(chamois_cli_options({"enabled": False}), [])
+        self.assertEqual(chamois_cli_options({}), [])
+        self.assertEqual(chamois_cli_options(None), [])
+
+    def test_chamois_enabled_only_for_a_true_value(self):
+        from adapters.chamois import chamois_enabled
+
+        for on in (True, "true", "True", "yes", "1", "on"):
+            self.assertTrue(chamois_enabled({"enabled": on}), on)
+        for off in (False, None, "false", "no", "0", "", 0, 1, [], {}):
+            self.assertFalse(chamois_enabled({"enabled": off}), off)
+        self.assertFalse(chamois_enabled({}))
+        self.assertFalse(chamois_enabled(None))
+
+    def test_rule_script_takes_chamois_as_an_opt_in_flag(self):
+        """`run_chemical_classification.py` (standalone mode) has `--chamois` and no `--skip-chamois`."""
+        text = (SCRIPTS_DIR / "run_chemical_classification.py").read_text(encoding="utf-8")
+        self.assertIn('"--chamois"', text)
+        self.assertNotIn("skip-chamois", text)
+        self.assertIn('"chamois": {"enabled": args.chamois}', text)
+
     def test_strategy_factory_bioactivity(self):
         """Verify Step 4 bioactivity prediction strategies."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
@@ -1587,6 +1639,69 @@ class TestDeepPKOptIn(unittest.TestCase):
         for text in (snakefile, rule):
             self.assertNotIn("skip-deeppk", text)
         self.assertIn('.get("enabled", False) is True', snakefile)
+
+
+class TestChamoisOptIn(unittest.TestCase):
+    """T101 (decision 15): CHAMOIS runs only with `step3.chamois.enabled: true`, and the `onstart`
+    gate verifies it only then (the composite `classify` gate stays as it was when it is off)."""
+
+    NO_OTHER_STEPS = {"step1": [], "step2": [], "step3": ["classify"], "step4": []}
+
+    @staticmethod
+    def _step3_gate(config: dict) -> list[str]:
+        with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
+            "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
+        ), mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")):
+            _run_onstart(config)
+        return preflight.call_args.kwargs["tools"]["step3"]
+
+    def test_both_shipped_configs_leave_chamois_off(self):
+        self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
+        for path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            chamois = yaml.safe_load(path.read_text(encoding="utf-8"))["step3"]["chamois"]
+            self.assertIs(chamois["enabled"], False, path)
+        prod = (REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("OPT-IN", prod)
+        self.assertNotIn("--skip-chamois", prod)
+
+    def test_the_gate_leaves_chamois_out_unless_it_is_enabled(self):
+        for step3 in (None, {}, {"chamois": {}}, {"chamois": {"enabled": False}}, {"chamois": {"enabled": None}},
+                      {"chamois": {"enabled": "no"}}, {"chamois": {"enabled": 1}}):
+            with self.subTest(step3=step3):
+                config = {"tools": self.NO_OTHER_STEPS, **({"step3": step3} if step3 is not None else {})}
+                # The composite gate as before: `classify`, which is Step 3 without CHAMOIS.
+                self.assertEqual(self._step3_gate(config), ["classify"])
+
+    def test_the_composite_classify_gate_holds_no_chamois(self):
+        from funsuite_bgc_np.setup_tools import required_tools_for_step
+
+        self.assertEqual(required_tools_for_step(3), ["bgc_mac_map", "npclassifier", "classyfire"])
+
+    def test_the_gate_adds_chamois_when_it_is_enabled(self):
+        for enabled in (True, "true", "yes"):
+            with self.subTest(enabled=enabled):
+                gated = self._step3_gate(
+                    {"tools": self.NO_OTHER_STEPS, "step3": {"chamois": {"enabled": enabled}}}
+                )
+                self.assertEqual(gated, ["bgc_mac_map", "npclassifier", "classyfire", "chamois"])
+
+    def test_the_production_config_gates_no_chamois(self):
+        self.assertIsNotNone(yaml)
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        gated = self._step3_gate(
+            {**config, "tools": {**config["tools"], "step1": [], "step2": [], "step4": []}}
+        )
+        self.assertNotIn("chamois", gated)
+
+    def test_the_rule_and_snakefile_describe_the_opt_in(self):
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        for text in (snakefile, rule):
+            self.assertNotIn("skip-chamois", text)
+        self.assertIn("chamois_on", snakefile)
 
 
 class TestMasprWrapperWiring(unittest.TestCase):

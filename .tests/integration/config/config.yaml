@@ -108,6 +108,10 @@ step3:
   method: "bgc_mac"
   mem_mb: 2000
   time_min: 10
+  # CHAMOIS (T51) is opt-in (T101): disabled here, so the rule passes no --chamois and the
+  # pre-flight does not check it (no funsuite-chamois environment is needed).
+  chamois:
+    enabled: false
 
 step4:
   model: "ensemble"

@@ -45,6 +45,10 @@ ALL_PIPELINE_TOOLS = [
     # origin, then a query submission) once per unique Step 2 SMILES; a missing or failed answer
     # leaves the classyfire_* fields null (see metadata.classyfire_warnings).
     {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
+    # CHAMOIS (T51, opt-in since T101): ChemOnt classes predicted from the genes of each region
+    # GenBank by the upstream `chamois predict --cds`, run locally; its card is `bypassed`
+    # ("not requested") unless the launcher's box was ticked (no card may claim it ran, T11).
+    {"id": "chamois", "name": "CHAMOIS (ChemOnt classes from the BGC genes, local; optional)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
     # Deep-PK (T91, opt-in since T95) sends the SMILES to an external server, so its card is

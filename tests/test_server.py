@@ -80,7 +80,7 @@ class TestJobManager:
         )
         assert job.status == "pending"
         assert job.current_step == 1
-        assert len(job.tools) == 21
+        assert len(job.tools) == 22
         assert "toucan" not in job.tools  # the Pfam-window classifier was removed
         assert "icsbgc" in job.tools
         assert "bgcmac" in job.tools
@@ -98,6 +98,10 @@ class TestJobManager:
         assert "deeppk" in job.tools and job.tools["deeppk"].step == 4
         assert job.tools["deeppk"].status == "pending"
         assert job.tools["deeppk"].name.startswith("Deep-PK")
+        # CHAMOIS (T101) has a Step 3 card in every job too; it runs only when the box is ticked.
+        assert "chamois" in job.tools and job.tools["chamois"].step == 3
+        assert job.tools["chamois"].status == "pending"
+        assert job.tools["chamois"].name.startswith("CHAMOIS")
 
         # Start job
         jm.start_job("test-job-01")
@@ -334,7 +338,7 @@ class TestServerEndpoints:
         )
         # The CLI defaults, offline: no BGC-MAC, CHAMOIS, NPClassifier, ClassyFire or ADMET-AI call.
         Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
         Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
         step3 = json.loads((sample_dir / "classification" / "step3_classification.json").read_text(encoding="utf-8"))
@@ -820,6 +824,7 @@ class TestAnchorToolsLauncher:
                 "anchor_scan_errors": [],
             },
             "deeppk": {"ready": False, "errors": ["Deep-PK cache directory is not writable"]},
+            "chamois": {"ready": False, "errors": ["Required binary 'chamois' not found"]},
         }
         monkeypatch.setattr("funsuite_bgc_np.server.app.launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
@@ -934,6 +939,29 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "deeppk must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_chamois_box_only_as_a_json_boolean(self, server, launched):
+        """T101 (decision 15): CHAMOIS is off unless the request sends true; nothing else is coerced."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["chamois"] is False
+        assert _request(start, payload={**base, "chamois": False})[0] == 200
+        assert launched[-1]["chamois"] is False
+        assert _request(start, payload={**base, "chamois": True})[0] == 200
+        assert launched[-1]["chamois"] is True
+        # The launcher sends no binary, environment or path: CHAMOIS is reached through the server's own env.
+        assert _request(start, payload={**base, "chamois": True, "chamois_env": "/tmp/evil"})[0] == 200
+        assert "chamois_env" not in launched[-1] and launched[-1]["chamois"] is True
+
+        count = len(launched)
+        for value in ("true", 1, 0, None, "yes", [True], {}):
+            status, data = _request(start, payload={**base, "chamois": value})
+            assert status == 400 and "chamois must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
@@ -985,6 +1013,7 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "smips": {"ready": False, "errors": ["InterProScan not installed"]},
         "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
+        "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
     }
     asked: list[str] = []
     scan_only: list[bool] = []
@@ -1010,9 +1039,11 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         },
         # Deep-PK (T95): the offline health check only (settings, cache directory, rdkit).
         "deeppk": {"ready": False, "errors": ["Deep-PK cache directory /ro is not writable"]},
+        # CHAMOIS (T101): the local health check (binary, packages, bundled model); nothing is sent anywhere.
+        "chamois": {"ready": False, "errors": ["chamois: env FUNSUITE_CHAMOIS_ENV names a missing prefix"]},
     }
     assert scan_only == [True]
-    assert "deeppk" in asked
+    assert "deeppk" in asked and "chamois" in asked
 
 
 class TestWorkerAnchorTools:

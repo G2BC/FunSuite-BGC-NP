@@ -229,7 +229,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("npclassifier", rule_envs=("bgc_mac_map.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
     # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
-    # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package.
+    # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package. It is
+    # opt-in at run time (T101) but still installed and verified offline here: opt-in governs
+    # running, never installing (nothing is configured at run time).
     SetupStep("chamois", helpers=("chamois",), rule_envs=("bgc_mac_map.yaml",)),
     # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
     SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
@@ -296,7 +298,7 @@ def required_tools_for_step(
     skip_bgc_mac: bool = False,
     skip_npclassifier: bool = False,
     skip_classyfire: bool = False,
-    skip_chamois: bool = False,
+    chamois: bool = False,
     skip_admet_ai: bool = False,
     deeppk: bool = False,
 ) -> list[str]:
@@ -325,7 +327,9 @@ def required_tools_for_step(
             tools.append("npclassifier")
         if not skip_classyfire:
             tools.append("classyfire")
-        if not skip_chamois:
+        # CHAMOIS (T51) only when the run asks for it (`--chamois`, `step3.chamois.enabled: true`,
+        # the launcher's box; opt-in, T101): a run that does not use it has nothing to verify.
+        if chamois:
             tools.append("chamois")
         return tools
     if step == 4:
@@ -841,7 +845,9 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
         # Step 3 (bgc_mac method): BGC-MAC checkpoints and ESM-2 650M weights (packages probed in
         # FUNSUITE_BGC_MAC_MAP_ENV's interpreter), plus the NPClassifier and ClassyFire REST
         # adapters (endpoint URLs, cache directories and, for ClassyFire, the rdkit package of
-        # the running environment; no local assets), plus CHAMOIS through FUNSUITE_CHAMOIS_ENV.
+        # the running environment; no local assets). CHAMOIS (FUNSUITE_CHAMOIS_ENV) is opt-in
+        # (T101) and so not part of this gate; a run that asks for it verifies `chamois` too, and
+        # `funsuite setup` installs and checks it as its own step.
         return _composite_health(name, required_tools_for_step(3))
 
     elif name in ("bioactivity", "predict"):
@@ -1102,7 +1108,9 @@ def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> 
         bootstrap_raichu(reporter=reporter)
         return True
     elif name in ("structure", "classify"):
-        for component in required_tools_for_step(2 if name == "structure" else 3):
+        # Step 3's setup covers CHAMOIS although a run only verifies it when asked (opt-in, T101).
+        components = required_tools_for_step(2) if name == "structure" else required_tools_for_step(3, chamois=True)
+        for component in components:
             bootstrap_tool(component, reporter=reporter)
         return True
     elif name in ("bioactivity", "predict", "consolidate", "consolidation", "npclassifier", "deeppk"):
@@ -1303,7 +1311,8 @@ def _expand_setup_name(name: str) -> list[str]:
     if name == "structure":
         return required_tools_for_step(2)
     if name == "classify":
-        return required_tools_for_step(3)
+        # CHAMOIS is opt-in when running (T101), but Step 3's setup still installs and checks it.
+        return required_tools_for_step(3, chamois=True)
     if name in ("bioactivity", "predict"):
         # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
         return ["admet_ai", "deeppk"]

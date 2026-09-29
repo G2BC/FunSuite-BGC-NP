@@ -1084,7 +1084,7 @@ class TestRegionLookup:
             patch("funsuite_bgc_np.bgc_mac_map.run_bgc_mac_map_batch", return_value=answer) as batch,
         ):
             report = Step3ChemicalClassifier().process_sample(
-                sample_dir, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+                sample_dir, skip_npclassifier=True, skip_classyfire=True
             )
         # region002 holds two BGCs: one driver job, its answer given to both.
         assert {k: v.name for k, v in batch.call_args.kwargs["mac_jobs"].items()} == {
@@ -1100,9 +1100,9 @@ class TestRegionLookup:
         assert report.metadata["bgc_mac_warnings"] == [
             {"stage": "bgc-mac", "bgc_id": "BGC_015_NC_007199.1", "message": "no CDS translation to embed"}
         ]
-        # Nothing reads a region when BGC-MAC and CHAMOIS are both skipped.
+        # Nothing reads a region when BGC-MAC is skipped and CHAMOIS was not requested (opt-in, T101).
         report = Step3ChemicalClassifier().process_sample(
-            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, skip_chamois=True
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
         )
         assert all("region_genbank_file" not in c.metadata for c in report.classifications)
 

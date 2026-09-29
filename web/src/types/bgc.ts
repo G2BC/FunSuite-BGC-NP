@@ -302,6 +302,10 @@ export interface ChemicalClassification {
   confidence?: number | null;
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
+  // CHAMOIS is opt-in (T101): null when the run did not ask for it (`metadata.chamois_requested`
+  // is false: nothing ran), or when it was requested and gave this BGC no prediction
+  // (`metadata.chamois_error` says why); reports older than T101 have no `chamois_requested`.
+  // `utils/chamois.ts` tells these apart and the views render an empty state for each.
   chamois?: ChamoisPrediction | null;
   method?: MethodLabel | null;
   metadata?: JsonObject;

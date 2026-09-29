@@ -40,6 +40,10 @@ export interface PipelineStartOptions {
   // server (University of Queensland). Off unless the user ticks the box; a JSON boolean only,
   // and never an endpoint or a cache path.
   deeppk?: boolean;
+  // CHAMOIS (T101, decision 15): true runs the upstream chamois predict in Step 3, locally (nothing is
+  // sent anywhere), to predict ChemOnt classes from each region's genes. Off unless the user ticks the
+  // box; a JSON boolean only, and never a binary, environment or path.
+  chamois?: boolean;
 }
 
 /** What the server can run for the tools whose inputs or modes the launcher collects (T70, T71). */
@@ -60,6 +64,8 @@ export interface LauncherToolAvailability {
   };
   /** Deep-PK's offline checks (settings, cache folder, rdkit); the service itself is never contacted. */
   deeppk: { ready: boolean; errors: string[] };
+  /** CHAMOIS's local checks (the chamois binary, its packages and bundled model); nothing is sent anywhere. */
+  chamois: { ready: boolean; errors: string[] };
 }
 
 export interface InterproscanTsvUploadResult {

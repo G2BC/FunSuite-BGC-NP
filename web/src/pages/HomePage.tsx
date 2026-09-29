@@ -72,7 +72,7 @@ const PIPELINE_STEPS = [
     title: 'Chemical Classification',
     icon: Layers,
     color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
-    desc: 'BGC-MAC 6-class attention ensemble, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class & FunSuite rule-based class.',
+    desc: 'BGC-MAC 6-class attention ensemble, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class & FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only if you opt in (local).',
   },
   {
     step: 'Step 4',
@@ -192,6 +192,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // Deep-PK (T95, decision 15): an external server receives the predicted structures, so the box
   // starts unticked for every job and the Defaults button and a replaced genome untick it again.
   const [deeppk, setDeeppk] = useState<boolean>(false);
+  // CHAMOIS (T101, decision 15): optional and local (nothing is sent anywhere), still opt-in: the
+  // box starts unticked for every job and the Defaults button and a replaced genome untick it.
+  const [chamois, setChamois] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -262,6 +265,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     // Deep-PK: ticked, it must pass the server's offline pre-flight (the job would fail at Step 4).
     if (deeppk && availability && !availability.deeppk.ready) {
       return `Deep-PK: this server cannot run it: ${availability.deeppk.errors[0] ?? 'its pre-flight failed.'} Untick "Predict pharmacokinetics/toxicity with Deep-PK" or run 'funsuite setup' on the server.`;
+    }
+    // CHAMOIS: ticked, it must pass the server's local pre-flight (the job would fail before Step 1).
+    if (chamois && availability && !availability.chamois.ready) {
+      return `CHAMOIS: this server cannot run it: ${availability.chamois.errors[0] ?? 'its pre-flight failed.'} Untick "Predict ChemOnt classes from the BGC sequence with CHAMOIS" or run 'funsuite setup --tools chamois' on the server.`;
     }
     if (isSelected('smips')) {
       if (smipsInput === 'interproscan' && !availability?.smips.interproscan_ready) {
@@ -370,6 +377,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
       // Sent only when ticked: an unticked box leaves the server's default (nothing is sent).
       if (deeppk) options.deeppk = true;
+      if (chamois) options.chamois = true;
       if (isSelected('cassis')) {
         options.cassis_anchor_source = cassisAnchorSource;
         if (cassisAnchorSource === 'ids') options.cassis_anchors = cassisAnchorIds;
@@ -569,6 +577,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setTsvUpload(null);
                     setTsvError(null);
                     setDeeppk(false);
+                    setChamois(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 >
@@ -655,6 +664,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         });
                         setIcsbgcAnchorScanOnly(false);
                         setDeeppk(false);
+                        setChamois(false);
                       }}
                       className="text-caption font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden rounded px-1"
                     >
@@ -918,6 +928,56 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     )}
                   </section>
                 )}
+
+                {/* Step 3 option (T101): CHAMOIS predicts ChemOnt classes from the BGC genes, locally; optional, so opt-in */}
+                <section
+                  aria-labelledby="chamois-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="chamois-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    Step 3: optional prediction from the genes
+                  </h4>
+                  <label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="chamois-opt-in"
+                      type="checkbox"
+                      checked={chamois}
+                      onChange={(e) => setChamois(e.target.checked)}
+                      aria-describedby="chamois-status"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                    />
+                    <span>Predict ChemOnt classes from the BGC sequence with CHAMOIS (runs locally, sends nothing anywhere)</span>
+                  </label>
+                  <div id="chamois-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {chamois ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Step 3 will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
+                        predicted once), on this server: nothing is uploaded and no external service is called. It typically takes a few
+                        seconds per sample.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Off by default: CHAMOIS does not run. Step 3 then reports BGC-MAC, NPClassifier and ClassyFire only, and the CHAMOIS
+                        card says &quot;not requested&quot;.
+                      </p>
+                    )}
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s CHAMOIS environment; the job&apos;s pre-flight still verifies it.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether CHAMOIS can run on this server…</p>
+                    ) : availability.chamois.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        Ready on this server (the chamois command, its packages and its bundled model were checked locally).
+                      </p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.chamois.errors[0] ?? 'CHAMOIS pre-flight failed.'}
+                      </p>
+                    )}
+                  </div>
+                </section>
 
                 {/* Step 4 option (T95): Deep-PK sends the predicted structures to an external server, so it is opt-in */}
                 <section

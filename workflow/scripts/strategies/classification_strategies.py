@@ -29,8 +29,8 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
     ``classyfire:`` sections of ``config/config.yaml``) are forwarded as ``--npclassifier-*`` /
     ``--classyfire-*`` flags; ``enabled: false`` passes ``--skip-npclassifier`` /
     ``--skip-classyfire`` so no request is made to that service (offline hosts).
-    ``config["chamois"]`` (the ``step3.chamois:`` section) with ``enabled: false`` passes
-    ``--skip-chamois`` (T51).
+    CHAMOIS is opt-in (T101): only ``config["chamois"]`` (the ``step3.chamois:`` section) with
+    ``enabled: true`` passes ``--chamois``; otherwise no flag is passed and no CHAMOIS run happens.
     """
 
     name: str = "bgc_mac"
