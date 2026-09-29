@@ -137,7 +137,8 @@ onstart:
             Path(str(smips_config["interproscan"])).expanduser().resolve()
         )
     # `mibig_blast.database_dir` names the KnownClusterBlast database for the gate, as
-    # `funsuite mibig-blast --mibig-dir` does; the adapter passes it to the rule itself (T73).
+    # `funsuite mibig-blast --mibig-dir` does; the adapter passes it to the rule itself (T73),
+    # and bgc_consolidation receives it as its `mibig_db_dir` param (T98).
     # Empty keeps the antiSMASH database root `funsuite setup` filled. Nothing is downloaded.
     mibig_database_dir = (config.get("mibig_blast") or {}).get("database_dir")
     if mibig_database_dir:

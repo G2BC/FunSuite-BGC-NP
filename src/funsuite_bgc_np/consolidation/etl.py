@@ -134,8 +134,14 @@ class ConsolidationEngine:
         GenBank ORGANISM/source fields (see :func:`extract_taxonomic_metadata`).
 
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
-        :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` and back the
-        ``funsuite mibig-blast --mibig-dir / --evalue / --cpus`` flags.
+        :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
+        consolidate --mibig-dir / --mibig-evalue / --cpus``, the ``mibig_blast.database_dir`` /
+        ``mibig_blast.evalue`` values and ``threads`` of the ``bgc_consolidation`` rule). The
+        MIBiG summary ``<sample>_mibig_blast.tsv`` / ``.json`` is written into the consolidated
+        output directory, never into ``<sample>/mibig_blast/``, the output of ``funsuite
+        mibig-blast`` and the ``mibig_blast`` rule; a summary there is reused instead of
+        searching again when it records the same search (same query proteins, database content
+        and E-value; T98).
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
         sample_name = extract_sample_name(sample_dir)
@@ -195,17 +201,22 @@ class ConsolidationEngine:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
         # Its failures propagate, as BiG-SCAPE's do: the hits were asked for, so consolidation
         # stops rather than writing a dataset without them (``skip_mibig_blast`` skips the search).
+        # The summary goes to this consolidation's own output directory (T98). The sample's
+        # mibig_blast/ directory belongs to `funsuite mibig-blast` (the `mibig_blast` rule): it
+        # is only read, and its summary reused when it records the same search.
         if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
+            _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
             mibig_count = annotate_raw_bgcs_with_mibig(
                 raw_bgcs=raw_bgcs,
                 assembly_records=assembly_recs,
-                output_dir=sample_dir / "mibig_blast",
+                output_dir=target_out,
                 sample_name=sample_name,
                 reporter=reporter,
                 custom_db_dir=Path(mibig_db_dir) if mibig_db_dir else None,
                 evalue=mibig_evalue,
                 threads=mibig_threads,
                 time_limit=limit,
+                reuse_summary=rule_summary,
             )
             if reporter and mibig_count > 0:
                 reporter.progress(

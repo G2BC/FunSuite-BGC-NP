@@ -232,6 +232,7 @@ rule bgc_consolidation:
         bigscape_cutoff=config.get("bigscape", {}).get("cutoff"),
         bigscape_classify=config.get("bigscape", {}).get("classify"),
         mibig_evalue=config.get("mibig_blast", {}).get("evalue"),
+        mibig_db_dir=config.get("mibig_blast", {}).get("database_dir", ""),
         sample_metadata=get_sample_metadata,
     script:
         "../scripts/run_consolidation.py"

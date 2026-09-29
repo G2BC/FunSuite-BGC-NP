@@ -34,6 +34,11 @@ upstream algorithm it reproduces; hits read from antiSMASH's own JSON carry
 ``TOOL_DEFAULTS["mibig_blast"]["evalue"]``, which equals antiSMASH's fixed 1e-5 (``KCB_EVALUE``);
 another value makes the search, and hence the ranking, differ from antiSMASH's.
 
+Every summary JSON records the search that made it (``search``: E-value, database content,
+query proteins; :func:`mibig_search_record`). Consolidation writes its own summary into its
+output directory and reuses the ``mibig_blast`` rule's summary only when that record matches
+(:func:`reusable_mibig_rankings`, T98).
+
 Rule:
 All database lookups check local disk only. If the required database files are
 missing, fails upfront with diagnostic instructions to run 'funsuite setup'.
@@ -42,12 +47,15 @@ missing, fails upfront with diagnostic instructions to run 'funsuite setup'.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import logging
 import os
 import shutil
 import sys
 import tempfile
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -93,6 +101,20 @@ KCB_SUMMARY_SCORE_FIELDS = (
     "blast_score",
     "data_version",
 )
+#: Fields of a summary's ``search`` record (:func:`mibig_search_record`) that must equal those of
+#: a new search for its rankings to be reused (T98): the scoring, the E-value, the content of the
+#: KnownClusterBlast database and the query proteins with their core genes. The database
+#: directory and the query count are recorded but not compared; the thread count is neither.
+MIBIG_REUSE_FIELDS = (
+    "method",
+    "evalue",
+    "data_version",
+    "proteins_dmnd_sha256",
+    "clusters_txt_sha256",
+    "queries_sha256",
+)
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -801,6 +823,83 @@ def mibig_summary_paths(output_dir: Path, sample_name: str) -> tuple[Path, Path]
     return out_p / f"{sample_name}_mibig_blast.tsv", out_p / f"{sample_name}_mibig_blast.json"
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def mibig_search_record(
+    dmnd_path: Path,
+    clusters_path: Path,
+    evalue: float,
+    queries: list[tuple[str, str]],
+    core_genes: Mapping[str, set[str]],
+) -> dict[str, Any]:
+    """What a MIBiG search is made from: the ``search`` record of its summary JSON (T98).
+
+    ``queries_sha256`` identifies the DIAMOND queries (query id, i.e. BGC key and CDS name, and
+    translation of every protein, in search order) together with each BGC's core genes, which
+    the scoring reads; the database is identified by the SHA-256 of ``proteins.dmnd`` and
+    ``clusters.txt``. :data:`MIBIG_REUSE_FIELDS` are the fields two searches must share for
+    one's rankings to stand for the other's.
+    """
+    canonical = json.dumps(
+        {
+            "queries": [[qid, seq] for qid, seq in queries],
+            "core_genes": {key: sorted(genes) for key, genes in sorted(core_genes.items())},
+        },
+        separators=(",", ":"),
+    )
+    return {
+        "method": KCB_METHOD,
+        "evalue": float(evalue),
+        "database_dir": str(Path(dmnd_path).parent),
+        "data_version": kcb_data_version(clusters_path),
+        "proteins_dmnd_sha256": _file_sha256(Path(dmnd_path)),
+        "clusters_txt_sha256": _file_sha256(Path(clusters_path)),
+        "query_proteins": len(queries),
+        "queries_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+    }
+
+
+def reusable_mibig_rankings(
+    summary_json: Path, search: Mapping[str, Any]
+) -> tuple[dict[str, list[dict[str, Any]]] | None, str]:
+    """The rankings of an earlier summary when it records the same search as ``search`` (T98).
+
+    Returns ``(rankings, "")`` when every :data:`MIBIG_REUSE_FIELDS` value of the summary's
+    ``search`` record equals the one in ``search``, else ``(None, reason)``. A summary written
+    before T98 records no search and is never reused.
+    """
+    try:
+        summary = json.loads(Path(summary_json).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, f"it cannot be read ({exc})"
+    recorded = summary.get("search") if isinstance(summary, dict) else None
+    if not isinstance(recorded, dict):
+        return None, "it records no search (written before T98)"
+    differing = [name for name in MIBIG_REUSE_FIELDS if recorded.get(name) != search.get(name)]
+    if differing:
+        return None, "its search differs in " + ", ".join(differing)
+    rankings = summary.get("bgcs")
+    if not isinstance(rankings, dict):
+        return None, "it holds no rankings"
+    return rankings, ""
+
+
+def _note(reporter: PipelineReporter | None, message: str, *, warning: bool = False) -> None:
+    """``message`` on the reporter, or on this module's logger when there is none (Snakemake)."""
+    if reporter:
+        (reporter.warning if warning else reporter.progress)(message)
+    elif warning:
+        logger.warning(message)
+    else:
+        logger.info(message)
+
+
 def annotate_raw_bgcs_with_mibig(
     raw_bgcs: list[Any],
     assembly_records: dict[str, SeqRecord] | None = None,
@@ -811,6 +910,7 @@ def annotate_raw_bgcs_with_mibig(
     evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
     threads: int = 4,
     time_limit: TimeLimit | None = None,
+    reuse_summary: Path | None = None,
 ) -> int:
     """Run DIAMOND against MIBiG for all candidate BGCs and decorate RawBGC instances.
 
@@ -822,9 +922,16 @@ def annotate_raw_bgcs_with_mibig(
     ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. BGCs that already carry a
     MIBiG hit from their own tool (antiSMASH's KnownClusterBlast) are not searched again.
 
+    ``reuse_summary`` names an earlier summary JSON (consolidation passes the ``mibig_blast``
+    rule's, T98). When it exists and records the same search (:func:`reusable_mibig_rankings`),
+    its rankings decorate the BGCs and DIAMOND is not run; when it exists but records another
+    search, the reason is reported and the search runs. It is only read, never written.
+
     With ``output_dir`` the summary (:func:`mibig_summary_paths`) is written into that very
-    directory, also when no BGC was searched. Every error propagates: a missing database or
-    ``diamond``, a failed search or an unknown reference cluster is never a skipped search.
+    directory, also when no BGC was searched; its ``search`` record (:func:`mibig_search_record`)
+    says what the rankings were made from and ``reused_from`` which summary they were read from
+    (``null`` after a search). Every error propagates: a missing database or ``diamond``, a
+    failed search or an unknown reference cluster is never a skipped search.
 
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
@@ -850,9 +957,30 @@ def annotate_raw_bgcs_with_mibig(
         all_queries.extend(extract_bgc_cds_proteins(bgc_key, bgc, assembly_records))
         core_genes[bgc_key] = set(getattr(bgc, "core_genes", None) or [])
 
-    # 2. DIAMOND search of the collected proteins, ranked with KnownClusterBlast scoring
+    search = mibig_search_record(dmnd_path, clusters_path, evalue, all_queries, core_genes)
+
+    # 2. The rankings of an earlier identical search (T98), else a DIAMOND search of the
+    # collected proteins ranked with KnownClusterBlast scoring
     ranked_results: dict[str, list[dict[str, Any]]] = {}
-    if all_queries:
+    reused_from: Path | None = None
+    if reuse_summary is not None and Path(reuse_summary).is_file():
+        earlier, why = reusable_mibig_rankings(Path(reuse_summary), search)
+        if earlier is not None:
+            ranked_results, reused_from = earlier, Path(reuse_summary)
+            _note(
+                reporter,
+                f"Reused the MIBiG search of {reuse_summary}: same {len(all_queries)} query "
+                f"proteins, KnownClusterBlast database {data_version or 'unversioned'} and "
+                f"E-value {evalue}; DIAMOND not run again",
+            )
+        else:
+            _note(
+                reporter,
+                f"Not reusing the MIBiG search of {reuse_summary}: {why}; the rankings come "
+                "from the search made here.",
+                warning=True,
+            )
+    if all_queries and reused_from is None:
         if reporter:
             reporter.progress(
                 f"Running DIAMOND against MIBiG for {len(all_queries)} proteins across candidate BGCs "
@@ -935,6 +1063,8 @@ def annotate_raw_bgcs_with_mibig(
                     "sample": sample_name,
                     "method": KCB_METHOD,
                     "data_version": data_version,
+                    "search": search,
+                    "reused_from": str(reused_from) if reused_from else None,
                     "bgcs": ranked_results,
                 },
                 fh,
