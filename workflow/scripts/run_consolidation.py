@@ -13,9 +13,9 @@ The thresholds come from the rule's params (the `consolidation:`, `bigscape:` an
 forwarded: ``funsuite consolidate`` then applies the default of
 ``funsuite_bgc_np.defaults.TOOL_DEFAULTS``, the table its own flags read (T62).
 
-The rule's ``threads`` become the cores of the BiG-SCAPE run and the DIAMOND threads of the
-MIBiG search made inside consolidation (``funsuite consolidate --cpus``); CoreFinder has no
-CPU-count option. ``timeouts.consolidation`` bounds every external program the consolidation
+The rule's ``threads`` become the cores of the BiG-SCAPE run, the DIAMOND threads of the MIBiG
+search and the thread pools of CoreFinder made inside consolidation (``funsuite consolidate
+--cpus``); ``--threads`` left out is every available CPU. ``timeouts.consolidation`` bounds every external program the consolidation
 runs (``funsuite consolidate --timeout-min``, T88).
 
 The KnownClusterBlast database of that search is the rule's ``mibig_db_dir`` param
@@ -36,7 +36,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_timeout_min
+from adapters.base import rule_threads, rule_timeout_min
 from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -59,7 +59,7 @@ def run_consolidation_job(
     bigscape_classify: str | None = None,
     mibig_evalue: float | None = None,
     mibig_db_dir: Path | None = None,
-    threads: int = 4,
+    threads: int | None = None,
     timeout_min: float | None = None,
     log_file: Path | None = None,
 ) -> Path:
@@ -75,7 +75,8 @@ def run_consolidation_job(
     ``mibig_db_dir`` ``None`` keeps the database lookup of ``funsuite mibig-blast``
     (``FUNSUITE_MIBIG_DIR``, else the antiSMASH databases ``funsuite setup`` downloaded).
 
-    ``threads`` is the BiG-SCAPE cores and DIAMOND threads; ``timeout_min`` bounds every
+    ``threads`` is the BiG-SCAPE cores, DIAMOND threads and CoreFinder threads (``None``: every
+    available CPU); ``timeout_min`` bounds every
     external program the consolidation runs (``None``: the command's own limit).
 
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
@@ -155,7 +156,7 @@ def main_snakemake(smk: object) -> None:
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata,
         mibig_db_dir=Path(str(mibig_db_dir)).expanduser().resolve() if mibig_db_dir else None,
-        threads=int(getattr(smk, "threads", 1) or 1),
+        threads=rule_threads(smk),
         # `timeouts.consolidation` when the config sets it, else None (the command's own
         # default, T88); read from the config, not a param, so a new limit never reruns a
         # finished job.
@@ -195,7 +196,10 @@ def main_cli() -> int:
         help="KnownClusterBlast database of the MIBiG search (funsuite consolidate --mibig-dir)",
     )
     parser.add_argument(
-        "--threads", type=int, default=4, help="BiG-SCAPE cores and DIAMOND threads (default: 4)"
+        "--threads",
+        type=int,
+        default=None,
+        help="BiG-SCAPE cores, DIAMOND threads and CoreFinder threads (default: every available CPU)",
     )
     parser.add_argument(
         "--timeout-min",

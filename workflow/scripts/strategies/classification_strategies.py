@@ -42,6 +42,7 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
         cfg = config or {}
         np_cfg = cfg.get("npclassifier") or {}
@@ -66,6 +67,6 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
             cmd.extend(classyfire_cli_options(cf_cfg, prefix="--classyfire-"))
         cmd.extend(chamois_cli_options(cfg.get("chamois") or {}))
 
-        run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="step3", config=config, log_file=log_file)
+        run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="step3", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv

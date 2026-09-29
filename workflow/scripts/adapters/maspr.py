@@ -33,7 +33,7 @@ class MasprAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -51,6 +51,7 @@ class MasprAdapter(ToolAdapter):
             cmd += ["--antismash-dir", str(cfg["antismash_dir"])]
         if cfg.get("startup_timeout") is not None:
             cmd += ["--maspr-startup-timeout", str(cfg["startup_timeout"])]
+        cmd += self.cpus_options(threads)
         if log_file:
             cmd += ["--log-dir", str(Path(log_file).parent)]
 

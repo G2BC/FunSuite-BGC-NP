@@ -13,7 +13,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_timeout_min
+from adapters.base import rule_threads, rule_timeout_min
 from factory import ToolAdapterFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -25,7 +25,7 @@ def main_snakemake(smk: object) -> None:
     input_path = Path("results") / sample if sample else Path(smk.input[0])
     output_dir = Path(smk.output[0])
     log_file = Path(smk.log[0]) if hasattr(smk, "log") and smk.log else None
-    threads = getattr(smk, "threads", 4)
+    threads = rule_threads(smk)
     params = getattr(smk, "params", {})
 
     extra_config = {}
@@ -57,7 +57,9 @@ def main_cli() -> None:
         default="",
         help="KnownClusterBlast database directory (funsuite mibig-blast --mibig-dir)",
     )
-    parser.add_argument("--threads", type=int, default=4, help="Threads")
+    parser.add_argument(
+        "--threads", type=int, default=None, help="Threads (default: every available CPU)"
+    )
     parser.add_argument(
         "--timeout-min", type=float, default=None, help="Stop the run past this many minutes (timeouts.mibig_blast)"
     )

@@ -813,3 +813,37 @@ describe('AGPL-3.0 source offer in the footer (T65)', () => {
     assert.match(body, /return null/, 'an unreachable server shows no offer rather than an invented one');
   });
 });
+
+describe('the launcher sizes its CPU slider from the server (T100)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+
+  it('reads the CPU count from GET /api/health and accepts only a positive whole number', () => {
+    const api = read('services/api.ts');
+    const start = api.indexOf('export async function fetchServerCpus');
+    assert.ok(start >= 0, 'api.ts must export fetchServerCpus');
+    const body = api.slice(start, api.indexOf('\n}\n', start));
+    assert.match(body, /\/api\/health/);
+    assert.match(body, /Number\.isInteger\(data\.cpus\)/, 'only a whole number sizes the slider');
+    assert.match(body, /data\.cpus >= 1/, 'never 0 or a negative count');
+    assert.match(body, /return null/, 'an unreachable server gives no count rather than an invented one');
+  });
+
+  it('has no thread number of its own: the maximum and the default are the server count', () => {
+    const home = read('pages/HomePage.tsx');
+    assert.match(home, /fetchServerCpus\(/, 'the launcher asks the server for its CPU count');
+    assert.doesNotMatch(home, /useState<number>\(8\)/, 'no fixed default of 8 threads');
+    const slider = findOpeningTags(home, 'input').find((tag) => tag.attributes.includes('id="cpu-threads-slider"'));
+    assert.ok(slider, 'the CPU slider must exist');
+    assert.match(slider.attributes, /max=\{serverCpus \?\? 1\}/, 'the maximum is the server CPU count, not a literal');
+    assert.doesNotMatch(slider.attributes, /max=\{\d+\}/, 'no fixed maximum such as 32');
+    assert.match(slider.attributes, /disabled=\{serverCpus === null\}/, 'no slider range is invented without a count');
+    assert.match(slider.attributes, /aria-label="Parallel CPU Threads"/, 'the slider keeps its accessible name');
+    assert.match(slider.attributes, /focus-visible:ring-2/, 'and its keyboard focus ring');
+  });
+
+  it('names no thread count in the request when the server reported none', () => {
+    const home = read('pages/HomePage.tsx');
+    assert.match(home, /if \(cpus !== null\) options\.cpus = cpus;/, 'cpus is sent only when known: the server default is every CPU');
+    assert.doesNotMatch(home, /cpus:\s*cpus,/, 'the request never carries a stale fixed count');
+  });
+});

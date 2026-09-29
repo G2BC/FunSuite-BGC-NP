@@ -278,6 +278,13 @@ funsuite classify results/GCA_014839625.1
 # config/config.yaml for Snakemake): past it its process group is killed and the command fails (T88).
 funsuite classify results/GCA_014839625.1 --timeout-min 2880
 
+# Every available CPU by default (T100): the BGC-MAC driver's torch/BLAS pools and CHAMOIS' --jobs
+# (its HMMER search) run with --cpus threads; NPClassifier and ClassyFire are REST calls. --cpus N caps
+# it (the Snakemake rule passes its `threads`; the web job its CPU slider). More threads do not raise the
+# memory peak, which follows the number and length of the region proteins (about 6 GB for two small
+# regions at 1, 4 and 10 threads alike, and 17.8 GB for six, one of 225 kb, at 10; config/README.md, "Threads").
+funsuite classify results/GCA_014839625.1 --cpus 4
+
 # With command aliases:
 funsuite classify-chemical results/GCA_014839625.1
 funsuite step3 results/GCA_014839625.1

@@ -25,7 +25,7 @@ class FunBgcExAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 2,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}

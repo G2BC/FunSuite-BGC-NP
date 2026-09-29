@@ -1,5 +1,5 @@
-"""Default thresholds of the Step 1 tools (T62) and time limits of every tool (T88): the tables
-every entry point reads.
+"""Default thresholds of the Step 1 tools (T62), time limits of every tool (T88) and the CPU count
+every command defaults to (T100): the tables and helpers every entry point reads.
 
 A value flows config -> CLI flag -> adapter/rule -> package. ``config/config.yaml`` states
 the same values under the same section and key names (pinned by
@@ -14,6 +14,10 @@ This module imports nothing from the package, so any module can import it.
 
 from __future__ import annotations
 
+import math
+import os
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -88,3 +92,103 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
 # they get these fixed limits, in seconds.
 PROBE_TIMEOUT_S = 120
 INSTALL_TIMEOUT_S = 6 * 3600
+
+
+# ---------------------------------------------------------------------------------------------
+# CPU counts (T100, decision 17): no arbitrary per-tool thread number. Every `--cpus` /
+# `--threads` default, a web job's default, a Snakemake rule's `threads` (through
+# `workflow.cores`) and every library signature that takes `None` resolve to the CPUs this
+# process may use; an explicit value always wins and is never raised or lowered.
+# ---------------------------------------------------------------------------------------------
+
+#: Where cgroup CPU limits are read (a parameter of :func:`available_cpus` for tests).
+CGROUP_ROOT = Path("/sys/fs/cgroup")
+
+#: Library thread pools that follow a job's allocation (see :func:`thread_environment`).
+THREAD_ENV_VARS = (
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+)
+
+
+def _cgroup_cpu_quota(
+    cgroup_root: Path | None = None, proc_cgroup: Path = Path("/proc/self/cgroup")
+) -> float | None:
+    """The smallest CPU quota (in CPUs) that a cgroup limits this process to, or ``None``.
+
+    cgroup v2: ``cpu.max`` (``<quota> <period>``, or ``max <period>`` for no limit) of the
+    process's own cgroup (the ``0::<path>`` line of ``/proc/self/cgroup``) and of every parent up
+    to ``cgroup_root``; inside a container the namespace root is the container's own cgroup.
+    cgroup v1: ``cpu/cpu.cfs_quota_us`` over ``cpu.cfs_period_us`` (``-1``: no limit). Anything
+    unreadable means "no limit known", never an error.
+    """
+    cgroup_root = CGROUP_ROOT if cgroup_root is None else cgroup_root
+    quotas: list[float] = []
+    relative = ""
+    try:
+        for line in proc_cgroup.read_text(encoding="utf-8").splitlines():
+            if line.startswith("0::"):
+                relative = line[3:].strip().strip("/")
+    except OSError:
+        pass
+    directory = cgroup_root / relative
+    while True:
+        try:
+            quota, period = (directory / "cpu.max").read_text(encoding="utf-8").split()[:2]
+            if quota != "max" and int(period) > 0:
+                quotas.append(int(quota) / int(period))
+        except (OSError, ValueError):
+            pass
+        if directory == cgroup_root or cgroup_root not in directory.parents:
+            break
+        directory = directory.parent
+    try:
+        quota_us = int((cgroup_root / "cpu" / "cpu.cfs_quota_us").read_text(encoding="utf-8"))
+        period_us = int((cgroup_root / "cpu" / "cpu.cfs_period_us").read_text(encoding="utf-8"))
+        if quota_us > 0 and period_us > 0:
+            quotas.append(quota_us / period_us)
+    except (OSError, ValueError):
+        pass
+    return min(quotas) if quotas else None
+
+
+def available_cpus() -> int:
+    """The number of CPUs this process may use, at least 1: the one definition of "all cores".
+
+    ``os.sched_getaffinity(0)`` where the platform has it (Linux: ``taskset``, cpusets, a
+    scheduler's binding), else ``os.cpu_count()``; lowered by a cgroup CPU quota when one is set
+    (a container's ``--cpus``, a systemd slice). Python 3.10 has no ``os.process_cpu_count()``.
+    """
+    try:
+        count = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        count = os.cpu_count() or 1
+    quota = _cgroup_cpu_quota()
+    if quota is not None:
+        count = min(count, math.ceil(quota))
+    return max(1, count)
+
+
+def resolve_cpus(value: int | None = None) -> int:
+    """``value`` as a CPU count: ``None`` means every available CPU, anything else must be a
+    positive whole number and is returned unchanged (an explicit request always wins)."""
+    if value is None:
+        return available_cpus()
+    if isinstance(value, bool) or int(value) != value or int(value) < 1:
+        raise ValueError(f"a CPU/thread count must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def thread_environment(threads: int | None = None, base: Mapping[str, str] | None = None) -> dict[str, str]:
+    """``base`` (default: this process's environment) with every library thread pool set to the
+    job's allocation: OpenMP, MKL, OpenBLAS, Accelerate and NumExpr, which is what torch, numpy
+    and RDKit read when they load. They follow ``threads`` (``None``: every available CPU) instead
+    of being left at a library default below or above it."""
+    env = dict(os.environ if base is None else base)
+    count = str(resolve_cpus(threads))
+    for name in THREAD_ENV_VARS:
+        env[name] = count
+    return env

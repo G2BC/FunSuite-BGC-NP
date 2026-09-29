@@ -859,16 +859,18 @@ class TestConsolidationStrategyWiring(unittest.TestCase):
             with self.subTest(config=label), tempfile.TemporaryDirectory() as tmp:
                 cmd, captured, _result = self._mine(tmp, config, sample_metadata={})
                 out = Path(tmp) / "results" / "s1" / "consolidated"
-                self.assertEqual(
-                    cmd,
-                    ["funsuite", "consolidate", str(out.parent), "--output-dir", str(out), "--cpus", "4"],
-                )
+                # no thread count is passed either: `funsuite consolidate --cpus` defaults to every
+                # available CPU (T100), so the strategy keeps no number of its own
+                self.assertEqual(cmd, ["funsuite", "consolidate", str(out.parent), "--output-dir", str(out)])
                 self.assertIsNone(captured["timeout_min"])
                 args = parser.parse_args(cmd[1:])
                 self.assertEqual(args.min_overlap_bp, TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
                 self.assertEqual(args.bigscape_cutoff, TOOL_DEFAULTS["bigscape"]["cutoff"])
                 self.assertEqual(args.mibig_evalue, TOOL_DEFAULTS["mibig_blast"]["evalue"])
                 self.assertEqual(args.timeout_min, TOOL_TIMEOUTS_MIN["consolidation"])
+                from funsuite_bgc_np.defaults import available_cpus
+
+                self.assertEqual(args.cpus, available_cpus())
                 self.assertIsNone(args.assembly)
                 self.assertIsNone(args.organism)
 
@@ -1127,8 +1129,9 @@ class TestConsolidationRuleScript(unittest.TestCase):
         self.assertEqual(args.mibig_dir, str(Path("/db/antismash").resolve()))
         self.assertEqual((args.organism, args.timeout_min), ("Aspergillus niger", 30.0))
         self.assertTrue(args.skip_bigscape)
-        # without a flag nothing is forwarded: the command's own defaults apply
-        self.assertEqual(TestConsolidationStrategyWiring._flags(bare_cmd), ["--output-dir", "--cpus"])
+        # without a flag nothing is forwarded, the thread count included: the command's own
+        # defaults apply, and its --cpus default is every available CPU (T100)
+        self.assertEqual(TestConsolidationStrategyWiring._flags(bare_cmd), ["--output-dir"])
 
     def test_standalone_cli_refuses_an_unregistered_strategy_and_a_missing_directory(self):
         import run_consolidation
@@ -1159,6 +1162,9 @@ class TestConsolidationConfigKeys(unittest.TestCase):
         block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
         read = set(self.RULE_KEY_RE.findall(block))
         self.assertIn("min_overlap_fraction", read)  # the regex also reads a call snakefmt splits
+        # `threads` is read through rule_cpus("consolidation") (T100): the optional override
+        self.assertIn('threads: rule_cpus("consolidation")', block)
+        read.add("threads")
         self.assertEqual(set(self._check({})["CONSOLIDATION_CONFIG_KEYS"]), read)
 
     def test_shipped_configs_pass(self):

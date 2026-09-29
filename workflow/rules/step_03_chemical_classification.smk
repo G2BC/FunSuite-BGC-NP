@@ -16,9 +16,9 @@ rule step3_chemical_classification:
         "logs/{sample}/chemical_classification.log",
     conda:
         "../envs/bgc_mac_map.yaml"
-    threads: config.get("step3", {}).get("threads", 4)
+    threads: rule_cpus("step3")
     resources:
-        mem_mb=config.get("step3", {}).get("mem_mb", 8000),
+        mem_mb=config.get("step3", {}).get("mem_mb", 20000),
         time_min=config.get("step3", {}).get("time_min", 60),
     params:
         method=lambda wildcards: config.get(

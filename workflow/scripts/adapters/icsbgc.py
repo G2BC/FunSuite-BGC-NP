@@ -27,7 +27,7 @@ class IcsBgcAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 2,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -39,8 +39,7 @@ class IcsBgcAdapter(ToolAdapter):
             "--output-dir",
             str(output_dir.parent),
             *config_options(cfg, {"evalue": "--evalue"}),
-            "--cpus",
-            str(threads),
+            *self.cpus_options(threads),
         ]
         if cfg.get("skip_cassis"):
             cmd.append("--skip-cassis")

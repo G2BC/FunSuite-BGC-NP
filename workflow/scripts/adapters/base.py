@@ -182,6 +182,17 @@ def rule_timeout_min(smk: object, key: str) -> float | None:
     return None if value is None else float(value)
 
 
+def rule_threads(smk: object) -> int | None:
+    """The ``threads`` of the Snakemake job a script runs (``None``: the object carries none).
+
+    It is the rule's ``threads``: ``workflow.cores`` capped by ``--cores`` for the heavy rules
+    (``rule_cpus`` in ``workflow/rules/common.smk``, T100), or the ``threads:`` override of
+    that rule's config section.
+    """
+    value = getattr(smk, "threads", None)
+    return None if value is None else int(value)
+
+
 def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
     """``[flag, value, ...]`` for every key of ``flags`` that ``cfg`` sets (not ``None``).
 
@@ -194,6 +205,16 @@ def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
         if cfg.get(key) is not None:
             options += [flag, str(cfg[key])]
     return options
+
+
+def cpus_options(threads: int | None, flag: str = "--cpus") -> list[str]:
+    """``[flag, threads]`` for the rule's ``threads``, nothing when it is ``None``.
+
+    The value reaches the command's own CPU option (``funsuite <tool> --cpus``), which passes it
+    on to the tool's parallelism option or thread pools. Without it the command's default
+    applies, and that is every available CPU (T100), never a number kept here.
+    """
+    return [] if threads is None else [flag, str(int(threads))]
 
 
 class ToolAdapter(ABC):
@@ -212,6 +233,9 @@ class ToolAdapter(ABC):
             self.name = name
         self.timeout_min = timeout_min
 
+    #: ``[flag, threads]`` for the rule's threads (see :func:`cpus_options`).
+    cpus_options = staticmethod(cpus_options)
+
     def timeout_options(self) -> list[str]:
         """``["--timeout-min", <value>]`` when a time limit is configured, else nothing."""
         return [] if self.timeout_min is None else ["--timeout-min", str(self.timeout_min)]
@@ -222,7 +246,7 @@ class ToolAdapter(ABC):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         """Execute the tool CLI or Python wrapper behind a standardized interface.
@@ -231,7 +255,9 @@ class ToolAdapter(ABC):
             input_path: Path to input genome folder or prerequisite artifact.
             output_dir: Target directory where output artifacts should be written.
             config: Tool-specific configuration dictionary (parameters, thresholds, flags).
-            threads: Number of CPU threads/cores allocated for execution.
+            threads: Number of CPU threads/cores allocated for execution: the rule's `threads`
+                (Snakemake's value, at most `--cores`). ``None`` passes no CPU flag, so the
+                ``funsuite`` command applies its own default: every available CPU (T100).
             log_file: Optional log file path for capturing stdout/stderr.
 
         Returns:

@@ -32,7 +32,7 @@ from .base import (
     registry,
     resolve_tool_output_dir,
 )
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
@@ -318,7 +318,7 @@ def is_antismash_complete(output_dir: str | Path) -> bool:
 def run_antismash(
     input_path: str | Path,
     output_dir: str | Path = "results",
-    cpus: int = 8,
+    cpus: int | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
     tool_idx: int = 1,
@@ -403,7 +403,7 @@ def run_antismash(
         "--output-dir",
         str(sample_output),
         "--cpus",
-        str(cpus),
+        str(resolve_cpus(cpus)),
         # The databases live outside every environment (antismash_database_dir).
         "--databases",
         str(antismash_database_dir()),
@@ -516,7 +516,7 @@ class AntiSMASHTool(BaseTool):
         **kwargs: Any,
     ) -> Path:
         options = own_options(kwargs, self.run_options)
-        cpus = options.pop("cpus", 8)
+        cpus = options.pop("cpus", None)
         return run_antismash(
             input_path,
             output_dir=output_dir,
@@ -649,7 +649,7 @@ def check_step1_options(options: Mapping[str, Any]) -> None:
 def discover_bgcs(
     genomes: list[str] | list[Path],
     output_dir: str | Path = "results",
-    cpus: int = 8,
+    cpus: int | None = None,
     tools: list[str] | str | None = None,
     reporter: PipelineReporter | None = None,
     consolidate: bool = True,
@@ -660,6 +660,9 @@ def discover_bgcs(
 
     Outputs are organized in a sample-centric hierarchy:
     <output_dir>/<sample>/<tool>/
+
+    ``cpus`` is the CPU count every tool and the consolidation searches use (``None``: every
+    available CPU, T100); the tools run one after another, so each one gets all of them.
 
     With ``consolidate=True`` a consolidation error (BiG-SCAPE, MIBiG BLAST, a parser)
     for any genome raises ``RuntimeError`` naming every failed sample.
@@ -727,10 +730,12 @@ def discover_bgcs(
     # named ones (no **kwargs since T97), so the others (f-BGM, FunBGCeX, CASSIS, ... options)
     # stay with the tools.
     consolidation_options = own_options(consolidation_options, CONSOLIDATE_SAMPLE_OPTIONS)
-    # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the DIAMOND and
-    # BiG-SCAPE runs made inside consolidation (T88).
+    # The run's CPU count (`mine --cpus`, the web job's cpus) also sizes the DIAMOND, BiG-SCAPE
+    # and CoreFinder runs made inside consolidation (T88, T100).
+    cpus = resolve_cpus(cpus)
     consolidation_options.setdefault("mibig_threads", cpus)
     consolidation_options.setdefault("bigscape_cores", cpus)
+    consolidation_options.setdefault("corefinder_threads", cpus)
 
     output_path = Path(output_dir).expanduser().resolve()
     output_path.mkdir(parents=True, exist_ok=True)

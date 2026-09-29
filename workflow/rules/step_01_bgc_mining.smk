@@ -12,7 +12,7 @@ rule antismash_mining:
         "logs/{sample}/antismash.log",
     conda:
         "../envs/antismash.yaml"
-    threads: config.get("antismash", {}).get("threads", 8)
+    threads: rule_cpus("antismash")
     resources:
         mem_mb=config.get("antismash", {}).get("mem_mb", 12000),
         time_min=config.get("antismash", {}).get("time_min", 240),
@@ -32,7 +32,7 @@ rule fbgm_mining:
         "logs/{sample}/fbgm.log",
     conda:
         "../envs/fbgm.yaml"
-    threads: config.get("fbgm", {}).get("threads", 4)
+    threads: rule_cpus("fbgm")
     resources:
         mem_mb=config.get("fbgm", {}).get("mem_mb", 8000),
         time_min=config.get("fbgm", {}).get("time_min", 120),
@@ -52,7 +52,7 @@ rule funbgcex_mining:
         "logs/{sample}/funbgcex.log",
     conda:
         "../envs/funbgcex.yaml"
-    threads: config.get("funbgcex", {}).get("threads", 2)
+    threads: rule_cpus("funbgcex", single_process=True)
     resources:
         mem_mb=config.get("funbgcex", {}).get("mem_mb", 8000),
         time_min=config.get("funbgcex", {}).get("time_min", 120),
@@ -72,7 +72,7 @@ rule icsbgc_mining:
         "logs/{sample}/icsbgc.log",
     conda:
         "../envs/icsbgc.yaml"
-    threads: config.get("icsbgc", {}).get("threads", 2)
+    threads: rule_cpus("icsbgc")
     resources:
         mem_mb=config.get("icsbgc", {}).get("mem_mb", 8000),
         time_min=config.get("icsbgc", {}).get("time_min", 120),
@@ -93,7 +93,7 @@ rule cassis_mining:
         "logs/{sample}/cassis.log",
     conda:
         "../envs/cassis.yaml"
-    threads: config.get("cassis", {}).get("threads", 2)
+    threads: rule_cpus("cassis")
     resources:
         mem_mb=config.get("cassis", {}).get("mem_mb", 8000),
         time_min=config.get("cassis", {}).get("time_min", 120),
@@ -113,7 +113,7 @@ rule smips_mining:
         "logs/{sample}/smips.log",
     conda:
         "../envs/smips.yaml"
-    threads: config.get("smips", {}).get("threads", 2)
+    threads: rule_cpus("smips")
     resources:
         mem_mb=config.get("smips", {}).get("mem_mb", 4000),
         time_min=config.get("smips", {}).get("time_min", 60),
@@ -135,7 +135,7 @@ rule starfish_mining:
         "../envs/starfish.yaml"
     container:
         get_container("starfish")
-    threads: config.get("starfish", {}).get("threads", 4)
+    threads: rule_cpus("starfish")
     resources:
         mem_mb=config.get("starfish", {}).get("mem_mb", 8000),
         time_min=config.get("starfish", {}).get("time_min", 120),
@@ -155,9 +155,9 @@ rule corefinder_annotation:
         "logs/{sample}/corefinder.log",
     conda:
         "../envs/corefinder.yaml"
-    threads: config.get("corefinder", {}).get("threads", 1)
+    threads: rule_cpus("corefinder")
     resources:
-        mem_mb=config.get("corefinder", {}).get("mem_mb", 8000),
+        mem_mb=config.get("corefinder", {}).get("mem_mb", 12000),
         time_min=config.get("corefinder", {}).get("time_min", 60),
     params:
         tool_name="corefinder",
@@ -175,7 +175,7 @@ rule mibig_blast:
         "logs/{sample}/mibig_blast.log",
     conda:
         "../envs/mibig_blast.yaml"
-    threads: config.get("mibig_blast", {}).get("threads", 4)
+    threads: rule_cpus("mibig_blast")
     resources:
         mem_mb=config.get("mibig_blast", {}).get("mem_mb", 8000),
         time_min=config.get("mibig_blast", {}).get("time_min", 60),
@@ -195,7 +195,7 @@ rule bigscape_clustering:
         "logs/{sample}/bigscape.log",
     conda:
         "../envs/bigscape.yaml"
-    threads: config.get("bigscape", {}).get("threads", 4)
+    threads: rule_cpus("bigscape")
     resources:
         mem_mb=config.get("bigscape", {}).get("mem_mb", 8000),
         time_min=config.get("bigscape", {}).get("time_min", 120),
@@ -215,7 +215,7 @@ rule bgc_consolidation:
         "logs/{sample}/consolidation.log",
     conda:
         "funsuite-bgc-np"
-    threads: config.get("consolidation", {}).get("threads", 4)
+    threads: rule_cpus("consolidation")
     resources:
         mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
         time_min=config.get("consolidation", {}).get("time_min", 60),

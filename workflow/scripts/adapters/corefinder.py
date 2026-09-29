@@ -18,7 +18,7 @@ class CoreFinderAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -38,6 +38,7 @@ class CoreFinderAdapter(ToolAdapter):
         if model_dir:
             cmd.extend(["--model-dir", str(model_dir)])
 
+        cmd += self.cpus_options(threads)
         cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir

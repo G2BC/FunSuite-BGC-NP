@@ -116,6 +116,7 @@ from funsuite_bgc_np.cassis import (
     write_smips_proteins,
 )
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.consolidation.parsers.smips import (
     SMIPS_CASSIS_ANCHOR_TYPES,
     read_smips_anchor_domains,
@@ -1356,7 +1357,8 @@ def test_cli_cassis_parser() -> None:
     defaults = parser.parse_args(["cassis", "data/genomes/test"])
     assert defaults.anchors is None and defaults.anchors_file is None
     assert (defaults.gap_length, defaults.frequency) == (2, 14)
-    assert (defaults.meme_evalue, defaults.fimo_pvalue, defaults.cpus) == (1e5, 6e-5, 1)
+    # No thread number of its own: every available CPU (T100).
+    assert (defaults.meme_evalue, defaults.fimo_pvalue, defaults.cpus) == (1e5, 6e-5, available_cpus())
     assert defaults.max_frequency is None and defaults.meme_bin_dir is None
     with pytest.raises(SystemExit):
         parser.parse_args(["cassis", "data/genomes/test", "--evalue", "1e-4"])
@@ -1384,7 +1386,7 @@ def test_cli_cassis_parser() -> None:
     defaults_smips = parser.parse_args(["smips", "data/genomes/test", "--interproscan-tsv", "elsewhere.tsv"])
     assert defaults_smips.interproscan is None and defaults_smips.interproscan_tsv == "elsewhere.tsv"
     assert defaults_smips.applications == ",".join(INTERPROSCAN_APPLICATIONS)
-    assert (defaults_smips.precalc_lookup, defaults_smips.cpus) == (False, 1)
+    assert (defaults_smips.precalc_lookup, defaults_smips.cpus) == (False, available_cpus())
     with pytest.raises(SystemExit):  # the placeholder option of the deleted substitute is gone
         parser.parse_args(["smips", "data/genomes/test", "--evalue", "1e-5"])
     with pytest.raises(SystemExit):
@@ -1651,8 +1653,11 @@ def test_build_cassis_command_matches_upstream_usage() -> None:
     assert "--verbose" not in converted
     no_prediction = build_cassis_command("cassis.pl", "G1", prediction=False)
     assert "--prediction" not in no_prediction and "--meme" not in no_prediction
-    with pytest.raises(ValueError, match="num-cpus"):
+    with pytest.raises(ValueError, match="CPU/thread count"):
         build_cassis_command("cassis.pl", "G1", num_cpus=0)
+    # Left out, --num-cpus is every available CPU (T100).
+    unset = build_cassis_command("cassis.pl", "G1")
+    assert unset[unset.index("--num-cpus") + 1] == str(available_cpus())
     with pytest.raises(ValueError, match="Cluster name"):
         build_cassis_command("cassis.pl", "G1", cluster="a b")
 
@@ -1749,6 +1754,8 @@ def test_run_cassis_invokes_cassis_pl_per_anchor_and_records_runs(tmp_path: Path
     assert is_cassis_complete(out, ["G2", "G1"]) is False
     assert is_cassis_complete(out, ["G2"], manifest["parameters"]) is True
     assert is_cassis_complete(out, ["G2"], {**manifest["parameters"], "gap_length": 1}) is False
+    # Nor does the CPU count identify a cassis.pl run (T100): more cores reuse the same output.
+    assert is_cassis_complete(out, ["G2"], {**manifest["parameters"], "num_cpus": 99}) is True
     assert registry.get("cassis").is_complete(out) is True
 
 
@@ -2032,12 +2039,16 @@ def test_build_interproscan_and_smips_commands_match_upstream_usage() -> None:
     ]
     lookup = build_interproscan_command(
         FAKE_INTERPROSCAN, "p.fasta", ".", engine="apptainer", applications="ProSitePatterns",
-        precalc_lookup=True, cpus=0,
+        precalc_lookup=True, cpus=1,
     )
     assert "--no-matches-api" not in lookup and "-work-dir" not in lookup and "-log" not in lookup
     assert lookup[lookup.index("--applications") + 1] == "PROSITE-patterns"
     assert lookup[lookup.index("--max-workers") + 1] == "1"
     assert lookup[lookup.index("-profile") + 1] == "apptainer"
+    with pytest.raises(ValueError, match="CPU/thread count"):
+        build_interproscan_command(FAKE_INTERPROSCAN, "p.fasta", ".", engine="docker", cpus=0)
+    unset = build_interproscan_command(FAKE_INTERPROSCAN, "p.fasta", ".", engine="docker")
+    assert unset[unset.index("--max-workers") + 1] == str(available_cpus())
     assert build_smips_command("/tp/smips/smips.pl", "/run/proteins.fasta.tsv", perl="/env/bin/perl") == [
         "/env/bin/perl", "/tp/smips/smips.pl", "/run/proteins.fasta.tsv"
     ]
@@ -2146,7 +2157,10 @@ def test_run_smips_with_a_supplied_tsv_runs_smips_pl(tmp_path: Path) -> None:
     }
     assert is_smips_complete(out) is True
     assert is_smips_complete(out, manifest["parameters"]) is True
-    assert is_smips_complete(out, {**manifest["parameters"], "cpus": 8}) is False
+    # The CPU count is not part of a run's identity: the tables do not depend on it (T100), so a
+    # run made with other cores is reused, while any other changed parameter is not.
+    assert is_smips_complete(out, {**manifest["parameters"], "cpus": 8}) is True
+    assert is_smips_complete(out, {**manifest["parameters"], "precalc_lookup": True}) is False
 
     # A second run with identical options reuses the directory: smips.pl is not called again.
     with _smips_run_environment(tmp_path, perl):

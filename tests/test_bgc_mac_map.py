@@ -56,7 +56,7 @@ from funsuite_bgc_np.bgc_mac_map import (
     verify_asset_checksums,
 )
 from funsuite_bgc_np.consolidation.models import METHOD_NOT_COMPUTED
-from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN, available_cpus
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "bgc_mac"
@@ -645,7 +645,7 @@ def test_batch_client_runs_the_env_interpreter_once_for_the_whole_batch(
 import json, os, sys
 request = json.load(open(sys.argv[1]))
 print("BGC-MAC 1/2 a.gbk: Terpene", flush=True)
-env = {k: os.environ.get(k) for k in ("PATH", "PYTHONPATH", "PYTHONUNBUFFERED")}
+env = {k: os.environ.get(k) for k in ("PATH", "PYTHONPATH", "PYTHONUNBUFFERED", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")}
 answer = {"mac": {k: {"result": {"gbk": v, "env": env}} for k, v in request["mac"].items() if k != "1"},
           "map": {k: {"result": [{"smiles": s, "match_score": 0.5} for s in job["smiles"]]}
                   for k, job in request["map"].items()},
@@ -666,15 +666,28 @@ json.dump(answer, open(sys.argv[2], "w"))
     env = answer["mac"]["0"]["result"]["env"]
     assert env["PATH"].split(os.pathsep)[0] == bin_dir
     assert env["PYTHONPATH"] is None and env["PYTHONUNBUFFERED"] == "1"
+    # No thread count given: the job's allocation is every available CPU (T100), in the request
+    # the driver reads and in the OpenMP/BLAS pools torch loads with.
+    cpus = available_cpus()
     assert answer["request"] == {
         "mac": {"0": str(gbk.resolve()), "1": str(gbk.resolve())},
         "map": {"x": {"gbk": str(gbk.resolve()), "smiles": ["CCO"]}},
         "cache_dir": str((tmp_path / "cache").resolve()),
+        "threads": cpus,
     }
+    assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == str(cpus)
     assert answer["mac"]["1"] == {"error": "the driver returned no answer for this region"}
     assert answer["map"]["x"]["result"][0]["match_score"] == 0.5
     assert answer["interpreter"] == str(Path(bin_dir) / "python")
     assert any("BGC-MAC 1/2 a.gbk: Terpene" in r.getMessage() for r in caplog.records)
+
+    # An explicit count wins, and it is the job's allocation for the driver and its thread pools
+    # (never a library default below it, whatever OMP_NUM_THREADS the caller carried).
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    answer = run_bgc_mac_map_batch(mac_jobs={"0": gbk}, threads=3)
+    env = answer["mac"]["0"]["result"]["env"]
+    assert answer["request"]["threads"] == 3
+    assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "3"
 
 
 def test_batch_client_raises_when_the_driver_fails_as_a_whole(

@@ -23,7 +23,7 @@ class FbgmAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 4,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -43,8 +43,7 @@ class FbgmAdapter(ToolAdapter):
                     "n_submodel": "--n-submodel",
                 },
             ),
-            "--cpus",
-            str(threads),
+            *self.cpus_options(threads),
         ]
 
         if script_path:

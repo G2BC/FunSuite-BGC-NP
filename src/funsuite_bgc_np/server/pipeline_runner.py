@@ -21,6 +21,7 @@ except Exception:
     pass
 
 from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
+from ..defaults import resolve_cpus, thread_environment
 from ..consolidation.models import Step2StructureReport
 from ..icsbgc import (
     BOUNDARY_NOT_COMPUTED,
@@ -424,12 +425,15 @@ def _report_admet_ai_status(job_manager: JobManager, job_id: str, meta: dict[str
     )
 
 
-def step2_command(python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path) -> list[str]:
+def step2_command(
+    python: Path, consolidated_json: Path, sample_out_dir: Path, log_dir: Path, cpus: int | None = None
+) -> list[str]:
     """The ``funsuite structure`` call of a web job (T87), run with ``python`` (``step2_python``).
 
     The same run the runner made in-process before: the ensemble engine with RAIChU, BGC-MAP and
     the RiPP hunter (no ``--skip-*``), the sample's antiSMASH directory, and the output-contract
-    paths the Snakemake rule declares. Its own run logs go under ``log_dir``.
+    paths the Snakemake rule declares. Its own run logs go under ``log_dir``. ``--cpus`` is the
+    job's allocation (``None``: every available CPU, T100).
     """
     return [
         str(python),
@@ -447,19 +451,22 @@ def step2_command(python: Path, consolidated_json: Path, sample_out_dir: Path, l
         str(sample_out_dir / "antismash"),
         "--svg-dir",
         str(sample_out_dir / STEP2_SVG_DIR),
+        "--cpus",
+        str(resolve_cpus(cpus)),
         "--log-dir",
         str(log_dir),
     ]
 
 
-def _step2_env() -> dict[str, str]:
+def _step2_env(cpus: int | None = None) -> dict[str, str]:
     """Environment of the Step 2 subprocess: with ``FUNSUITE_RAICHU_ENV`` its ``bin/`` first on
     ``PATH`` and no ``PYTHONPATH`` (``tool_subprocess_env``), else this one; unbuffered, so each
-    line reaches the job log when it is printed."""
+    line reaches the job log when it is printed. The OpenMP/BLAS pools follow the job's ``cpus``
+    (``None``: every available CPU, T100)."""
     bin_dir = env_bin_dir(RAICHU_ENV_VAR)
     env = tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
-    return env
+    return thread_environment(cpus, base=env)
 
 
 def _report_step2_status(
@@ -699,7 +706,7 @@ def run_pipeline_worker(
     input_folder: str | Path,
     output_root: str | Path = "results",
     tools: str = "antismash",
-    cpus: int = 8,
+    cpus: int | None = None,
     skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,
@@ -715,7 +722,9 @@ def run_pipeline_worker(
     ``smips_interproscan_tsv`` (a TSV the server stored from an upload) replaces InterProScan for
     SMIPS; ``cassis_anchors`` / ``cassis_anchors_from_smips`` are CASSIS's anchor genes, and
     ``icsbgc_skip_cassis`` runs icsBGC's anchor scan alone, as the ``funsuite mine`` options of the
-    same names.
+    same names. ``cpus`` is the job's CPU allocation for every step (``None``: every CPU this
+    server may use, T100): Step 1's tools and consolidation searches, Step 2's ``--cpus``, and the
+    torch/BLAS pools of Steps 3 and 4.
     """
     if plain_name(sample_name) is None:
         # Before anything is written: <results root>/<sample> must stay under the results root.
@@ -944,12 +953,12 @@ def run_pipeline_worker(
         step2_error: str | None = None
         try:
             reporter.stream_command(
-                step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent),
+                step2_command(python2, consolidated_json, sample_out_dir, step2_log.parent, cpus),
                 log_file=step2_log,
                 # The web runner passes no --timeout-min: `funsuite structure` bounds its BGC-MAP
                 # run by the same table value this limit is (TOOL_TIMEOUTS_MIN["step2"], T88).
                 limit=TimeLimit.start("step2", tool=f"Step 2 (funsuite structure with {python2})"),
-                env=_step2_env(),
+                env=_step2_env(cpus),
                 prefix="[Step 2] ",
             )
         except ToolTimeoutError as exc:
@@ -1006,7 +1015,7 @@ def run_pipeline_worker(
         # the web runner exposes no endpoint/cache options yet. Step 3 reads the Step 2 report,
         # as `funsuite classify` and the Snakemake rule do: the consolidated JSON holds no
         # predicted SMILES until the final enrichment below.
-        classifier3 = Step3ChemicalClassifier()
+        classifier3 = Step3ChemicalClassifier(cpus=cpus)
         report3 = classifier3.process_sample(
             input_path=step2_out,
             output_path=step3_out,
@@ -1046,7 +1055,7 @@ def run_pipeline_worker(
 
         # Step 4 reads the Step 3 report (what `funsuite bioactivity <sample>` picks), which
         # carries the Step 2 SMILES; never the consolidated JSON, which has none yet.
-        predictor4 = Step4BioactivityPropertiesPredictor(skip_deeppk=True)
+        predictor4 = Step4BioactivityPropertiesPredictor(skip_deeppk=True, cpus=cpus)
         report4 = predictor4.process_sample(
             input_path=step3_out,
             output_path=step4_out,
@@ -1106,7 +1115,7 @@ def launch_pipeline_async(
     input_folder: str | Path,
     output_root: str | Path = "results",
     tools: str = "antismash",
-    cpus: int = 8,
+    cpus: int | None = None,
     skip_corefinder: bool = True,
     skip_bigscape: bool = False,
     skip_mibig_blast: bool = False,

@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .defaults import thread_environment
 from .npclassifier import unique_smiles
 from .reporting import TimeLimit, run_process
 from .tool_envs import (
@@ -346,12 +347,18 @@ def run_admet_predict(
     log_file: Path | None = None,
     num_workers: int | None = None,
     time_limit: TimeLimit | None = None,
+    threads: int | None = None,
 ) -> AdmetAiRun:
     """Run ``admet_predict`` once over the unique SMILES and parse its CSV.
 
     ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["admet_ai"]`` budget;
     Step 4 passes its own): past it ``admet_predict`` and its workers are killed and
     ``ToolTimeoutError`` is raised (T88).
+
+    ``threads`` is the job's CPU allocation (``None``: every available CPU, T100): the command
+    starts with its torch/OpenMP/BLAS pools at that count (``admet_predict`` sets none of its
+    own, so torch would otherwise use a smaller library default). ``num_workers`` is a different
+    thing (data-loader processes, upstream default 0 on CPU) and is only forwarded when given.
 
     ``workdir`` receives ``admet_ai_input.csv`` and ``admet_ai_predictions.csv`` (the raw
     upstream output is kept next to the Step 4 reports). The command's stdout/stderr is
@@ -383,7 +390,7 @@ def run_admet_predict(
     # From another environment, the ADMET-AI env's bin/ leads PATH and none of this
     # environment's PYTHONPATH reaches its interpreter; inside it, everything is inherited.
     env_bin = env_bin_dir(ADMET_AI_ENV_VAR)
-    run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
+    run_env = thread_environment(threads, base=tool_subprocess_env(env_bin) if env_bin is not None else None)
     limit = time_limit or TimeLimit.start("admet_ai", tool=f"ADMET-AI admet_predict ({len(unique)} SMILES)")
 
     if log_file:
@@ -452,6 +459,7 @@ def run_admet_ai_payload(
     log_file: Path | None = None,
     num_workers: int | None = None,
     timeout_min: float | None = None,
+    threads: int | None = None,
 ) -> dict[str, Any]:
     """Standalone ``funsuite admet-ai`` payload: one entry per unique SMILES plus failures.
     ``timeout_min`` is ``--timeout-min`` (default ``TOOL_TIMEOUTS_MIN["admet_ai"]``, T88)."""
@@ -460,6 +468,7 @@ def run_admet_ai_payload(
         workdir,
         log_file=log_file,
         num_workers=num_workers,
+        threads=threads,
         time_limit=TimeLimit.start("admet_ai", timeout_min, tool="ADMET-AI admet_predict"),
     )
     payload = {"tool": ADMET_AI_TOOL}

@@ -48,7 +48,7 @@ class ChamoisAdapter(ToolAdapter):
     as antiSMASH names its regions). ``config`` keys: ``output_name`` (default
     ``chamois_results.json``), ``workdir_name`` (default ``chamois``: the directory under
     ``output_dir`` that keeps the staged input, the HDF5 output and its JSON export) and
-    ``jobs`` (forwarded as ``--jobs``; default: the rule's ``threads``).
+    ``jobs`` (forwarded as ``--jobs``; default: the rule's ``threads``, else every available CPU).
     """
 
     name: str = "chamois"
@@ -58,7 +58,7 @@ class ChamoisAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -78,8 +78,9 @@ class ChamoisAdapter(ToolAdapter):
             str(output_path),
             "--workdir",
             str(workdir),
-            "--jobs",
-            str(int(cfg.get("jobs") or threads)),
+            # `jobs` (a config override) is `--jobs`, the CHAMOIS spelling of `--cpus`; else the
+            # rule's threads.
+            *(["--jobs", str(int(cfg["jobs"]))] if cfg.get("jobs") else self.cpus_options(threads)),
         ]
         if log_file:
             cmd.extend(["--log-dir", str(Path(log_file).parent)])

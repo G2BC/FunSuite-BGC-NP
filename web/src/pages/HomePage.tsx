@@ -18,6 +18,7 @@ import {
   uploadGenomeFile,
   startPipeline,
   fetchLauncherToolAvailability,
+  fetchServerCpus,
   uploadInterproscanTsv,
   StagedUploadResult,
   LauncherToolAvailability,
@@ -157,7 +158,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const [isLaunching, setIsLaunching] = useState(false);
   const [stagedInfo, setStagedInfo] = useState<StagedUploadResult | null>(null);
   const [sampleName, setSampleName] = useState<string>('');
-  const [cpus, setCpus] = useState<number>(8);
+  // The launcher's thread count: the server's CPU count is both its maximum and its default (every
+  // available CPU); null while the server has not answered or when it reports none.
+  const [serverCpus, setServerCpus] = useState<number | null>(null);
+  const [cpus, setCpus] = useState<number | null>(null);
+  const [cpusChecked, setCpusChecked] = useState<boolean>(false);
   const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
     antismash: true,
     starfish: false,
@@ -184,6 +189,19 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // scan alone. Off by default: a server without the CASSIS stack blocks the launch instead of
   // silently dropping the boundaries.
   const [icsbgcAnchorScanOnly, setIcsbgcAnchorScanOnly] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchServerCpus().then((count) => {
+      if (cancelled) return;
+      setServerCpus(count);
+      setCpus(count);
+      setCpusChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isConfiguring = stagedInfo !== null;
   useEffect(() => {
@@ -338,8 +356,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         sample_name: finalSampleName,
         input_folder: stagedInfo.staging_dir,
         tools: activeToolsList.join(','),
-        cpus: cpus,
       };
+      // No thread count is named when the server reported none: it then uses every CPU it has.
+      if (cpus !== null) options.cpus = cpus;
       if (isSelected('smips')) options.smips_input = smipsInput;
       if (isSelected('icsbgc')) options.icsbgc_skip_cassis = icsbgcAnchorScanOnly;
       if (isSelected('cassis')) {
@@ -573,22 +592,27 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <Cpu className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" aria-hidden="true" /> Parallel CPU Threads
                     </label>
                     <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-100 border border-purple-300 text-purple-800 dark:bg-purple-950/70 dark:border-purple-800 dark:text-purple-300">
-                      {cpus} Threads
+                      {cpus !== null ? `${cpus} of ${serverCpus} Threads` : 'All available'}
                     </span>
                   </div>
                   <input
                     id="cpu-threads-slider"
                     type="range"
                     min={1}
-                    max={32}
+                    max={serverCpus ?? 1}
                     step={1}
-                    value={cpus}
+                    value={cpus ?? 1}
+                    disabled={serverCpus === null}
                     onChange={(e) => setCpus(Number(e.target.value))}
                     aria-label="Parallel CPU Threads"
-                    className="w-full accent-cyan-500 cursor-pointer mt-2 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                    className="w-full accent-cyan-500 cursor-pointer mt-2 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                   />
-                  <p className="text-caption text-slate-600 dark:text-slate-400">
-                    Allocated cores for parallel HMM profiling, RiPP search, and machine learning inferences.
+                  <p className="text-caption text-slate-600 dark:text-slate-400" role="status">
+                    {serverCpus !== null
+                      ? `Every CPU this server may use is allocated by default (${serverCpus}); lower the slider to leave cores free. Threads reach each tool's own parallelism option (HMMER, DIAMOND, BiG-SCAPE, torch); memory does not grow with the thread count.`
+                      : cpusChecked
+                        ? 'The server did not report its CPU count, so no thread count is sent: the job uses every CPU the server has.'
+                        : "Reading the server's CPU count…"}
                   </p>
                 </div>
               </div>

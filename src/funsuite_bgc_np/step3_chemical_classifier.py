@@ -141,13 +141,19 @@ class Step3ChemicalClassifier:
     and rule-based labels."""
 
     def __init__(
-        self, logger_instance: logging.Logger | None = None, timeout_min: float | None = None
+        self,
+        logger_instance: logging.Logger | None = None,
+        timeout_min: float | None = None,
+        cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite classify --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["step3"]``) bounds the BGC-MAC driver run and the CHAMOIS run of
-        each :meth:`process_sample`, each with its own budget (T88)."""
+        each :meth:`process_sample`, each with its own budget (T88). ``cpus`` (``funsuite
+        classify --cpus``; ``None``: every available CPU, T100) is the job's allocation: the
+        BGC-MAC driver's torch/BLAS pools and CHAMOIS' ``--jobs`` run with that many threads."""
         self.logger = logger_instance or logger
         self.timeout_min = timeout_min
+        self.cpus = cpus
 
     def classify_bgc(
         self,
@@ -432,6 +438,7 @@ class Step3ChemicalClassifier:
                 mac_jobs=jobs,
                 log=log,
                 time_limit=TimeLimit.start("step3", self.timeout_min, tool="BGC-MAC (Step 3, funsuite classify)"),
+                threads=self.cpus,
             )
         except BgcMacMapDriverError as exc:
             warnings.append(self._mac_warning(None, f"BGC-MAC driver failed: {exc}", log))
@@ -542,6 +549,7 @@ class Step3ChemicalClassifier:
                 inputs,
                 workdir,
                 log_file=log_file,
+                jobs=self.cpus,
                 time_limit=TimeLimit.start("step3", self.timeout_min, tool="CHAMOIS (Step 3, funsuite classify)"),
             )
         except ChamoisError as exc:

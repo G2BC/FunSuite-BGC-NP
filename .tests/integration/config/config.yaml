@@ -43,19 +43,16 @@ tools:
 antismash:
   annotation_profile: "minimal"
   extra_args: ""
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 fbgm:
   pred_score_top_ratio: 0.01
   n_submodel: 1
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 funbgcex:
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
@@ -63,41 +60,34 @@ icsbgc:
   # The synthetic genome carries no PF05141 anchor, and a dry run needs no MEME: the
   # anchor scan runs alone here (boundary_method = not_computed, T36).
   skip_cassis: true
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 cassis:
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 smips:
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 starfish:
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 corefinder:
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 mibig_blast:
   evalue: 1.0e-5
   database_dir: ""  # empty: the antiSMASH databases `funsuite setup` downloaded (T73)
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 bigscape:
   cutoff: 0.30
   classify: "category"  # BiG-SCAPE --classify: category, class or legacy
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
@@ -111,19 +101,16 @@ consolidation:
 
 step2:
   engine: "ensemble"
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 step3:
   method: "bgc_mac"
-  threads: 1
   mem_mb: 2000
   time_min: 10
 
 step4:
   model: "ensemble"
-  threads: 1
   mem_mb: 2000
   time_min: 10
 

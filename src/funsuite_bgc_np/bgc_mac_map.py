@@ -83,6 +83,7 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .defaults import resolve_cpus, thread_environment
 from .reporting import TimeLimit, guard_process, run_installation, run_process
 from .tool_assets import (
     HOME,
@@ -267,12 +268,15 @@ def bgc_mac_map_package_status() -> dict[str, bool]:
     return module_status(python, DRIVER_PACKAGES)
 
 
-def bgc_mac_map_subprocess_env() -> dict[str, str]:
+def bgc_mac_map_subprocess_env(threads: int | None = None) -> dict[str, str]:
     """Environment of a process run with :func:`bgc_mac_map_python`: from another environment,
     its ``bin/`` leads ``PATH`` and none of this environment's ``PYTHONPATH`` reaches it
-    (:func:`tool_envs.tool_subprocess_env`); inside it, everything is inherited."""
+    (:func:`tool_envs.tool_subprocess_env`); inside it, everything is inherited. The OpenMP /
+    BLAS thread pools torch loads with are set to ``threads`` (``None``: every available CPU;
+    T100), so they follow the job's allocation instead of a library default."""
     bin_dir = env_bin_dir(BGC_MAC_MAP_ENV_VAR)
-    return tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
+    env = tool_subprocess_env(bin_dir) if bin_dir is not None else dict(os.environ)
+    return thread_environment(threads, base=env)
 
 
 def get_checkpoint_paths(root: Path | None = None) -> dict[str, Path]:
@@ -653,11 +657,13 @@ def run_upstream_predict(
     output_dir: Path | str | None = None,
     esm_cache: Path | str | None = None,
     time_limit: TimeLimit | None = None,
+    threads: int | None = None,
 ) -> dict[str, Any]:
     """Run ``experiment/predict_new.py`` on one GenBank file and parse its CSV.
 
     ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["bgc_mac_map"]``
     budget); past it the script and its children are killed (``ToolTimeoutError``, T88).
+    ``threads`` sizes the script's OpenMP/BLAS thread pools (``None``: every available CPU, T100).
 
     ``smiles`` switches the script to BGC-MAP: a string is passed with ``--smiles``, a list is
     written as the pickle ``[[smiles, ...]]`` the script expects for one GenBank file (it
@@ -710,7 +716,7 @@ def run_upstream_predict(
             with open(smiles_pkl, "wb") as handle:
                 pickle.dump([list(smiles)], handle)
             cmd += ["--smiles", str(smiles_pkl)]
-        env = {**bgc_mac_map_subprocess_env(), "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
+        env = {**bgc_mac_map_subprocess_env(threads), "PYTHONPATH": os.pathsep.join([str(root), shim_dir])}
         logger.info("Running upstream predict_new.py: %s", " ".join(cmd))
         proc = run_process(
             cmd,
@@ -763,6 +769,7 @@ def run_bgc_mac_map_batch(
     cache_dir: Path | str | None = None,
     log: logging.Logger | None = None,
     time_limit: TimeLimit | None = None,
+    threads: int | None = None,
 ) -> dict[str, Any]:
     """Score a whole batch with one ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process.
 
@@ -779,9 +786,13 @@ def run_bgc_mac_map_batch(
     ``time_limit`` bounds the process (default: a fresh ``TOOL_TIMEOUTS_MIN["bgc_mac_map"]``
     budget; Steps 2 and 3 pass theirs): past it the process group is killed and
     :class:`~funsuite_bgc_np.reporting.ToolTimeoutError` (not a driver error the steps record
-    and continue past) is raised (T88).
+    and continue past) is raised (T88). ``threads`` is the job's allocation (``None``: every
+    available CPU, T100): the process starts with its OpenMP/BLAS pools at that count and the
+    driver sets torch's own (``torch.set_num_threads``) to it, so scoring uses the cores the job
+    was given, never fewer.
     """
     limit = time_limit or TimeLimit.start("bgc_mac_map", tool="the BGC-MAC/BGC-MAP driver")
+    threads = resolve_cpus(threads)
     log = log or logger
     mac_jobs = dict(mac_jobs or {})
     map_jobs = dict(map_jobs or {})
@@ -795,8 +806,9 @@ def run_bgc_mac_map_batch(
             for key, (gbk, smiles) in map_jobs.items()
         },
         "cache_dir": str(Path(cache_dir).expanduser().resolve()) if cache_dir else None,
+        "threads": threads,
     }
-    env = bgc_mac_map_subprocess_env()
+    env = bgc_mac_map_subprocess_env(threads)
     env["PYTHONUNBUFFERED"] = "1"
     with tempfile.TemporaryDirectory(prefix="funsuite_bgc_mac_map_") as tmp:
         request = Path(tmp) / "request.json"
@@ -804,8 +816,8 @@ def run_bgc_mac_map_batch(
         request.write_text(json.dumps(request_body), encoding="utf-8")
         cmd = [str(python), "-m", DRIVER_MODULE, str(request), str(response)]
         log.info(
-            "BGC-MAC/BGC-MAP driver: %d BGC-MAC and %d BGC-MAP region(s) with %s",
-            len(mac_jobs), len(map_jobs), python,
+            "BGC-MAC/BGC-MAP driver: %d BGC-MAC and %d BGC-MAP region(s) with %s on %d thread(s)",
+            len(mac_jobs), len(map_jobs), python, threads,
         )
         tail: deque[str] = deque(maxlen=15)
         try:
@@ -864,9 +876,15 @@ class BgcMacMapRunner:
     ESM_MAX_TOKENS: int = 1022  # idem; applied on CUDA only (upstream behaviour)
     ESM_LAYER: int = 33
 
-    def __init__(self, device: str | None = None, lazy_load: bool = True) -> None:
+    def __init__(
+        self, device: str | None = None, lazy_load: bool = True, threads: int | None = None
+    ) -> None:
         import torch
 
+        # torch's intra-op pool follows the job's allocation (``None``: every available CPU;
+        # T100), whatever OMP_NUM_THREADS the environment carried. Scores do not depend on it
+        # beyond floating-point summation order.
+        torch.set_num_threads(resolve_cpus(threads))
         paths = get_checkpoint_paths()
         self.root = paths["root"]
         if not paths["predict_script"].is_file():

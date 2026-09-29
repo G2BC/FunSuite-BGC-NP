@@ -27,6 +27,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
@@ -41,7 +42,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
             "ensemble",
         ]
 
-        run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
+        run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 
@@ -58,6 +59,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
@@ -72,7 +74,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
             "raichu",
         ]
 
-        run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
+        run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 
@@ -95,6 +97,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
         output_json.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
@@ -118,7 +121,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         if cfg.get("maspr_startup_timeout") is not None:
             cmd += ["--maspr-startup-timeout", str(cfg["maspr_startup_timeout"])]
 
-        run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
+        run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv
 

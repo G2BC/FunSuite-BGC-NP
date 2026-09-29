@@ -106,6 +106,7 @@ from .consolidation.genome_io import (
 )
 from .consolidation.models import upstream_method
 from . import tool_assets
+from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir
@@ -993,7 +994,7 @@ def run_starfish(
     tool_idx: int = 1,
     total_tools: int = 1,
     *,
-    threads: int = 4,
+    threads: int | None = None,
     sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
     sample_name: str | None = None,
     timeout_min: float | None = None,
@@ -1012,7 +1013,7 @@ def run_starfish(
     """
     verify_starfish_dependencies()
     merge = validate_sketch_merge_bp(sketch_merge_bp)
-    threads = max(1, int(threads))
+    threads = resolve_cpus(threads)
     genome_path = Path(input_path).expanduser().resolve()
     genome = select_starfish_genome(genome_path)
 

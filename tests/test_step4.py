@@ -36,6 +36,7 @@ from funsuite_bgc_np.admet_ai import (
     run_admet_predict,
 )
 from funsuite_bgc_np.cli import build_parser, main
+from funsuite_bgc_np.defaults import THREAD_ENV_VARS, available_cpus
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     BioactivityProperties,
@@ -362,6 +363,18 @@ class TestAdmetAiEnvironment:
         assert cmd[0] == str(env_bin / "admet_predict")
         assert env["PATH"].split(os.pathsep)[0] == str(env_bin)
         assert "PYTHONPATH" not in env
+        # T100: torch/OpenMP/BLAS run with every available CPU unless a count is given; the
+        # data-loader `--num_workers` is another thing and is never derived from it
+        assert {env[name] for name in THREAD_ENV_VARS} == {str(available_cpus())}
+        assert "--num_workers" not in cmd
+        calls.clear()
+        with (
+            patch.object(admet_mod, "distribution_version", return_value="2.0.1"),
+            patch.object(admet_mod, "run_process", side_effect=fake_run),
+        ):
+            run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd", threads=3)
+        [(_cmd, env)] = calls
+        assert {env[name] for name in THREAD_ENV_VARS} == {"3"}
 
         # Strict: an env without admet_predict is not completed from PATH.
         (env_bin / "admet_predict").unlink()

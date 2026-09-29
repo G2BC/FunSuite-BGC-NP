@@ -9,7 +9,11 @@ The request names the regions to classify and the (region, SMILES) pairs to scor
 
     {"mac": {"<key>": "<region.gbk>", ...},
      "map": {"<key>": {"gbk": "<region.gbk>", "smiles": ["<SMILES>", ...]}, ...},
-     "cache_dir": "<ESM cache dir>" | null}
+     "cache_dir": "<ESM cache dir>" | null,
+     "threads": <CPUs of the job> | null}
+
+``threads`` is the job's allocation (T100): the runner sets torch's thread pool to it (null:
+every available CPU).
 
 One :class:`~funsuite_bgc_np.bgc_mac_map.BgcMacMapRunner` serves the whole batch: ESM-2 650M and
 each ensemble the batch needs are md5-verified and loaded once, before the first region, and a
@@ -45,7 +49,7 @@ def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
     mac_jobs: dict[str, str] = dict(request.get("mac") or {})
     map_jobs: dict[str, dict[str, Any]] = dict(request.get("map") or {})
     cache_dir = request.get("cache_dir") or None
-    runner = runner or BgcMacMapRunner(lazy_load=True)
+    runner = runner or BgcMacMapRunner(lazy_load=True, threads=request.get("threads"))
 
     # Everything the batch needs is loaded (and md5-verified) once, up front: a model that cannot
     # be loaded fails the whole batch here instead of once per region.

@@ -113,16 +113,17 @@ class ConsolidationEngine:
         skip_mibig_blast: bool = False,
         mibig_db_dir: str | Path | None = None,
         mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-        mibig_threads: int = 4,
+        mibig_threads: int | None = None,
         run_bigscape: bool = True,
         skip_bigscape: bool = False,
-        bigscape_cores: int = 4,
+        bigscape_cores: int | None = None,
         bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
         bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         run_corefinder: bool = False,
         skip_corefinder: bool = False,
         corefinder_script: str | Path | None = None,
         model_dir: str | Path | None = None,
+        corefinder_threads: int | None = None,
         sample_metadata: Mapping[str, Any] | None = None,
         timeout_min: float | None = None,
     ) -> ConsolidatedSampleReport:
@@ -131,8 +132,9 @@ class ConsolidationEngine:
         ``timeout_min`` (``funsuite consolidate --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["consolidation"]``) is one budget for the DIAMOND, BiG-SCAPE and
         CoreFinder runs made here; past it the running program's process group is killed and
-        the consolidation fails (T88). ``bigscape_cores`` and ``mibig_threads`` are the CPU
-        counts of BiG-SCAPE and DIAMOND.
+        the consolidation fails (T88). ``bigscape_cores``, ``mibig_threads`` and
+        ``corefinder_threads`` are the CPU counts of BiG-SCAPE, DIAMOND and CoreFinder (``None``:
+        every available CPU, T100).
 
         ``bigscape_cutoff`` / ``bigscape_classify`` (``funsuite consolidate --bigscape-cutoff /
         --bigscape-classify``) set the BiG-SCAPE run and default to ``TOOL_DEFAULTS["bigscape"]``;
@@ -325,6 +327,7 @@ class ConsolidationEngine:
                 log_file=log_file,
                 corefinder_script=corefinder_script,
                 model_dir=model_dir,
+                threads=corefinder_threads,
                 time_limit=limit,
             )
             tier_counts = {"High": 0, "Medium": 0, "Low": 0}
@@ -446,7 +449,7 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         mibig_db_dir: str | Path | None = None,
         mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-        mibig_threads: int = 4,
+        mibig_threads: int | None = None,
         timeout_min: float | None = None,
     ) -> Path:
         """``funsuite mibig-blast`` / the ``mibig_blast`` rule: the MIBiG search alone.
@@ -622,7 +625,7 @@ class ConsolidationEngine:
         sample_name: str,
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
-        bigscape_cores: int = 4,
+        bigscape_cores: int | None = None,
         bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
         bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
         time_limit: TimeLimit | None = None,
@@ -711,6 +714,7 @@ class ConsolidationEngine:
         log_file: Path | None = None,
         corefinder_script: str | Path | None = None,
         model_dir: str | Path | None = None,
+        threads: int | None = None,
         time_limit: TimeLimit | None = None,
     ) -> None:
         """Export cluster GenBanks and run CoreFinder post-consolidation across all BGCs.
@@ -833,6 +837,7 @@ class ConsolidationEngine:
                 reporter=reporter,
                 log_file=log_file,
                 time_limit=time_limit,
+                threads=threads,
                 sample_name=sample_name,
                 reuse_completed=False,
             )
@@ -1151,16 +1156,17 @@ def consolidate_sample(
     skip_mibig_blast: bool = False,
     mibig_db_dir: str | Path | None = None,
     mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-    mibig_threads: int = 4,
+    mibig_threads: int | None = None,
     run_bigscape: bool = True,
     skip_bigscape: bool = False,
-    bigscape_cores: int = 4,
+    bigscape_cores: int | None = None,
     bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     run_corefinder: bool = False,
     skip_corefinder: bool = False,
     corefinder_script: str | Path | None = None,
     model_dir: str | Path | None = None,
+    corefinder_threads: int | None = None,
     sample_metadata: Mapping[str, Any] | None = None,
     timeout_min: float | None = None,
 ) -> ConsolidatedSampleReport:
@@ -1197,6 +1203,7 @@ def consolidate_sample(
         skip_corefinder=skip_corefinder,
         corefinder_script=corefinder_script,
         model_dir=model_dir,
+        corefinder_threads=corefinder_threads,
         sample_metadata=sample_metadata,
         timeout_min=timeout_min,
     )

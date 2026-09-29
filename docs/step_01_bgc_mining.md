@@ -53,7 +53,7 @@ These 7 tools identify candidate biosynthetic gene clusters directly from whole-
 | Tool | Detection Method | Typical Signatures |
 | --- | --- | --- |
 | **antiSMASH 8** | Profile HMMs, rule-based heuristics & ClusterBlast | PKS, NRPS, Terpene, RiPP, Hybrid clusters |
-| **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` feeds `--n_thread_hmmer` / `--n_thread_augustus`; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`) | Novel / atypical fungal BGCs beyond standard HMMs |
+| **f-BGM** | Upstream `f-bgm.py` (clone `1d5430b`, Figshare models md5-verified at setup): deep learning (f-DLC CNN & f-ESM2 transformer embeddings); `--cpus` (default: every available CPU, T100) feeds `--n_thread_hmmer` / `--n_thread_augustus` and torch's thread pools; only the newest `prediction_result/<unix time>/putative_BGC.csv` is read, with a strict header check (`method = upstream:f-bgm@<commit>` from `fbgm_manifest.json`) | Novel / atypical fungal BGCs beyond standard HMMs |
 | **FunBGCeX** | Curated fungal BGC database & tailored HMMs | Characterized fungal secondary metabolite clusters |
 | **SMIPS** | Upstream `smips.pl` on InterProScan 6 output: the wrapper writes the proteome, runs the InterProScan 6.0.2.2 Nextflow pipeline offline (`--applications PROSITE-patterns,SUPERFAMILY,Pfam,SMART,NCBIFAM --formats tsv --interpro 110.0 --skip-interpro-version-check --no-matches-api`, member tools in containers; or takes a TSV computed elsewhere) and then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor genes and their types come only from the tables `smips.pl` writes (single-gene loci, `boundary_method = not_computed`; T35, T80). The former PyHMMER/Pfam substitute was removed | PKS, NRPS, DMATS and hybrid anchor genes (`PKS`, `NRPS`, `NRPS-PKS hybrid`, `DMATS`, `…-like`, `…-like*`, `KS-only`, `C-only`, `trans-AT`) |
 | **CASSIS** | Upstream `cassis.pl` (MEME/FIMO promoter-motif islands around an anchor gene), run once per anchor gene (given IDs, an anchors file, or the anchors a SMIPS run of the sample lists: `--anchors-from-smips`) from `results/<sample>/cassis/` with MEME Suite 4.12.0 and the perl of `funsuite-cassis` (`FUNSUITE_CASSIS_ENV`); borders come only from its output, read by the consolidation parser into `cassis_boundaries` (T33); the former k-mer/substring heuristic was removed | Co-regulated promoter binding-site islands |
@@ -311,6 +311,8 @@ funsuite view results/GCA_014839625.1 --port 9000
 ---
 
 ## 8. CLI Reference
+
+Every CPU-bound command takes `--cpus N` (`--threads` for `funsuite starfish`), and its default is every available CPU (T100: `os.sched_getaffinity` and cgroup quotas honoured); the value reaches the tool's own parallelism option (antiSMASH `--cpus`, f-BGM `--n_thread_hmmer`/`--n_thread_augustus`, `cassis.pl --num-cpus`, InterProScan `--max-workers`, starfish `-T`/`--cpu`, DIAMOND `--threads`, BiG-SCAPE `--cores`) or the OpenMP/BLAS pools of the torch-based tools (f-BGM, CoreFinder). FunBGCeX runs one genome per process (`-w 1`, T74) and takes no count. The examples below cap the count explicitly; leave `--cpus` out to use the whole machine. See `config/README.md`, "Threads", for the per-tool table and the memory advice.
 
 ```bash
 # Run an explicit set of mining tools on a genome folder (CoreFinder is optional, off by default).

@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 
 import funsuite_bgc_np.fbgm as fbgm_module
+from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.consolidation.parsers.fbgm import (
     FBGM_CSV_COLUMNS,
     FBGMParser,
@@ -218,7 +219,9 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
     assert cmd[cmd.index("--pred_score_threshold") + 1] == "0.85"
     assert "--pred_score_top_ratio" not in cmd
     assert cmd[cmd.index("--n_submodel") + 1] == "8"
-    assert cmd[cmd.index("--n_thread_hmmer") + 1] == "1"
+    # No thread count given: every available CPU (T100), for HMMER and AUGUSTUS alike.
+    assert cmd[cmd.index("--n_thread_hmmer") + 1] == str(available_cpus())
+    assert cmd[cmd.index("--n_thread_augustus") + 1] == str(available_cpus())
 
 
 def test_run_fbgm_rejects_suffix_upstream_refuses(tmp_path: Path) -> None:

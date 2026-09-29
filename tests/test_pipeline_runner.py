@@ -258,7 +258,10 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
         sample_dir / "bioactivity" / "bioactivity_predictions.tsv",
     )
     # The web runner does not call the Deep-PK web service yet (T95): nothing leaves the machine.
-    assert constructed[4] == {"skip_deeppk": True}
+    # The job's cpus reach the classifier and the predictor (T100): their BGC-MAC/CHAMOIS and
+    # ADMET-AI runs use that many threads.
+    assert constructed[4] == {"skip_deeppk": True, "cpus": 1}
+    assert constructed[3] == {"cpus": 1}
     # Nor CHAMOIS (its stage card and display are T101): Step 3 skips it.
     assert called[3]["skip_chamois"] is True
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
@@ -279,6 +282,9 @@ def step2_job(worker, monkeypatch):
         )
 
     class Step3Stub:
+        def __init__(self, **kwargs):
+            pass
+
         def process_sample(self, **kwargs):
             raise Step3Reached("Step 3 started")
 
@@ -316,12 +322,15 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
         "--engine", "ensemble",
         "--antismash-dir", str(sample_dir / "antismash"),
         "--svg-dir", str(sample_dir / "structures" / "raichu"),
+        "--cpus", "1",  # the job's allocation (T100): the `cpus` this job was started with
         "--log-dir", str(log_dir),
     ]
     assert log_dir.name == "step_02_structure_prediction"
     env = dict(line.split("=", 1) for line in (prefix / "env.txt").read_text().splitlines() if "=" in line)
     assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
     assert "PYTHONPATH" not in env and env["PYTHONUNBUFFERED"] == "1"
+    # The OpenMP/BLAS pools of the Step 2 process follow the job's cpus (T100).
+    assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "1"
     # The pre-flight ran with that interpreter, and the output reached the job log line by line.
     assert any(
         "Pre-flight verification (Step 2/4): stachelhaus_nn, raichu, bgc_mac_map" in line and str(python) in line
