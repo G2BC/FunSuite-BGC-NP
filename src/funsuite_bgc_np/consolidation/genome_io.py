@@ -690,7 +690,6 @@ def export_consolidated_genbank(
     Adds:
     - type="region": Consensus super-BGC with consensus class, tier, tool list, CASSIS, MIBiG.
     - type="cand_cluster": Individual tool prediction intervals with detection class and score.
-    - type="mobile_element": Starship giant mobile elements with captain loci and repeat boundaries.
     - Enriches CDS features inside clusters with /core_gene="true", /gene_kind="biosynthetic", /cluster.
     """
     # De-duplicate records across alias keys
@@ -788,38 +787,7 @@ def export_consolidated_genbank(
                         tool_names = sorted({ev.tool_name for ev in g_obj.origins})
                         feat.qualifiers["tool_evidence"] = [", ".join(tool_names)]
 
-    # 2. Add Mobile Element Features (Starfish Starships)
-    for s in report.mobilome_elements:
-        scaff = s.get("scaffold")
-        rec = record_by_scaffold.get(scaff) if scaff else None
-        if rec is None:
-            continue
-
-        strand = int(s.get("strand", 1))
-        starship_qualifiers: dict[str, list[str]] = {
-            "mobile_element_type": ["transposon:Starship"],
-            "element_id": [s["element_id"]],
-        }
-        if s.get("captain_locus"):
-            starship_qualifiers["captain_locus"] = [s["captain_locus"]]
-        if s.get("captain_family"):
-            starship_qualifiers["captain_family"] = [s["captain_family"]]
-        if s.get("bgc_classes"):
-            b_classes = s["bgc_classes"]
-            starship_qualifiers["bgc_classes"] = (
-                b_classes if isinstance(b_classes, list) else [str(b_classes)]
-            )
-        if s.get("dr_sequence"):
-            starship_qualifiers["dr_sequence"] = [s["dr_sequence"]]
-
-        starship_feat = SeqFeature(
-            FeatureLocation(s["start"] - 1, s["end"], strand=strand),
-            type="mobile_element",
-            qualifiers=starship_qualifiers,
-        )
-        rec.features.append(starship_feat)
-
-    # 3. Sort features and serialize to GenBank
+    # 2. Sort features and serialize to GenBank
     output_file.parent.mkdir(parents=True, exist_ok=True)
     for r in distinct_records:
         r.annotations["molecule_type"] = "DNA"

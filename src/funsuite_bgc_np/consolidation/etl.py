@@ -42,7 +42,6 @@ from .parsers import (
     FunBGCeXParser,
     ICSBGCParser,
     RawBGC,
-    RawStarship,
     SMIPSParser,
     StarfishParser,
 )
@@ -72,12 +71,10 @@ class ConsolidationEngine:
         self,
         min_overlap_bp: int = 1,
         min_overlap_fraction: float = 0.0,
-        starship_distance_cutoff: int = 50000,
     ) -> None:
         self.merger = ConsensusMerger(
             min_overlap_bp=min_overlap_bp,
             min_overlap_fraction=min_overlap_fraction,
-            starship_distance_cutoff=starship_distance_cutoff,
         )
         self.parsers = [
             AntiSMASHParser(),
@@ -170,7 +167,7 @@ class ConsolidationEngine:
             )
 
         # 2. Extract: parse all tool predictions
-        raw_bgcs, starships, captains, tools_detected = self.extract_predictions(
+        raw_bgcs, captains, tools_detected = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
 
@@ -218,7 +215,6 @@ class ConsolidationEngine:
         # plus each BGC's nearest candidate captain (funsuite-heuristic:captain-proximity)
         consolidated = self.merger.merge(
             raw_bgcs=raw_bgcs,
-            starships=starships,
             assembly_record=assembly_recs,
             captains=captains,
         )
@@ -245,12 +241,8 @@ class ConsolidationEngine:
             tier_summary=tier_counts,
             class_summary=class_counts,
             bgcs=consolidated,
-            mobilome_elements=[s.model_dump() for s in starships],
             starfish_captains=captains,
-            metadata={
-                "total_raw_predictions": len(raw_bgcs),
-                "total_starships": len(starships),
-            },
+            metadata={"total_raw_predictions": len(raw_bgcs)},
         )
 
         # Propagate sample organism and strain to every BGC: explicit sample metadata wins,
@@ -321,14 +313,13 @@ class ConsolidationEngine:
         known_scaffolds: set[str],
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
-    ) -> tuple[list[RawBGC], list[RawStarship], list[StarfishCaptain], list[str]]:
+    ) -> tuple[list[RawBGC], list[StarfishCaptain], list[str]]:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
-        Returns the raw BGCs, the Starship element records, the starfish candidate captains and
-        the names of the tools detected. Nothing is written.
+        Returns the raw BGCs, the starfish candidate captains and the names of the tools
+        detected. Nothing is written.
         """
         raw_bgcs: list[RawBGC] = []
-        starships: list[RawStarship] = []
         captains: list[StarfishCaptain] = []
         tools_detected: list[str] = []
 
@@ -375,8 +366,7 @@ class ConsolidationEngine:
                     )
 
                 if isinstance(parser, StarfishParser):
-                    # Element records need two genomes: parse_starships() is always [] here.
-                    starships.extend(parser.parse_starships(target_dir, sample_name, known_scaffolds=known_scaffolds))
+                    # Candidate captains only: a single-genome run delimits no Starship element.
                     captains.extend(
                         StarfishCaptain.model_validate(c.model_dump())
                         for c in parser.parse_candidate_captains(
@@ -390,7 +380,7 @@ class ConsolidationEngine:
                             log_file=log_file,
                         )
 
-        return raw_bgcs, starships, captains, tools_detected
+        return raw_bgcs, captains, tools_detected
 
     def mibig_blast_sample(
         self,
@@ -420,7 +410,7 @@ class ConsolidationEngine:
         sources = resolve_sample_genome_sources(sample_dir=sample_dir, sample_name=sample_name)
         assembly_recs, _orig_name, _was_synthesized = load_or_synthesize_genome_records(sources)
         known_scaffolds = set(assembly_recs.keys()) if assembly_recs else {sample_name}
-        raw_bgcs, _starships, _captains, _tools = self.extract_predictions(
+        raw_bgcs, _captains, _tools = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
 
@@ -1045,7 +1035,6 @@ def consolidate_sample(
     log_file: Path | None = None,
     min_overlap_bp: int = 1,
     min_overlap_fraction: float = 0.0,
-    starship_distance_cutoff: int = 50000,
     run_mibig_blast: bool = True,
     skip_mibig_blast: bool = False,
     mibig_db_dir: str | Path | None = None,
@@ -1060,15 +1049,13 @@ def consolidate_sample(
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
-    The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``,
-    ``starship_distance_cutoff``) configure the :class:`ConsolidationEngine`; they are
-    forwarded explicitly because the engine's ``consolidate_sample`` method would
-    otherwise swallow them silently through ``**kwargs``.
+    The merge thresholds (``min_overlap_bp``, ``min_overlap_fraction``) configure the
+    :class:`ConsolidationEngine`; they are forwarded explicitly because the engine's
+    ``consolidate_sample`` method would otherwise swallow them silently through ``**kwargs``.
     """
     engine = ConsolidationEngine(
         min_overlap_bp=min_overlap_bp,
         min_overlap_fraction=min_overlap_fraction,
-        starship_distance_cutoff=starship_distance_cutoff,
     )
     return engine.consolidate_sample(
         sample_results_dir=sample_dir,

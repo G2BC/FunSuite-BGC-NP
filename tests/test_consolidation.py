@@ -36,7 +36,6 @@ from funsuite_bgc_np.consolidation import (
     GeneFeature,
     MobilomeContext,
     RawBGC,
-    RawStarship,
     StarfishParser,
     TierAStructurePrediction,
     ToolEvidence,
@@ -610,7 +609,7 @@ class TestParsers:
         parser = StarfishParser()
         assert parser.can_parse(sf_dir) is False
         assert parser.parse(sf_dir, "sample") == []
-        assert parser.parse_starships(sf_dir, "sample") == []
+        assert parser.parse_candidate_captains(sf_dir, "sample") == []
 
     def test_starfish_element_files_are_outside_the_single_genome_scope(self, tmp_path):
         # `starfish summarize` element files need comparison genomes (decision 7): without a
@@ -628,7 +627,7 @@ class TestParsers:
         with pytest.raises(ValueError, match=scope):
             parser.parse(sf_dir, "sample")
         with pytest.raises(ValueError, match=scope):
-            parser.parse_starships(sf_dir, "sample")
+            parser.parse_candidate_captains(sf_dir, "sample")
         with pytest.raises(ValueError, match=scope):
             consolidate_sample(sample_dir=tmp_path, run_mibig_blast=False, run_bigscape=False)
 
@@ -654,21 +653,6 @@ class TestParsers:
         assert tiers[1000] == "High"
         assert tiers[60000] == "Medium"
         assert tiers[110000] == "Low"
-
-    def test_mobilome_linking(self):
-        merger = ConsensusMerger(starship_distance_cutoff=50000)
-        raw_bgcs = [
-            RawBGC(tool_name="antismash", original_id="as1", scaffold="scaffold_1", start=10000, end=30000, raw_class="PKS"),
-        ]
-        starships = [
-            RawStarship(element_id="ship_1", scaffold="scaffold_1", start=35000, end=65000, captain_locus="capt_1"),
-        ]
-        merged = merger.merge(raw_bgcs, starships=starships)
-        assert len(merged) == 1
-        assert merged[0].mobilome.is_starship_linked is True
-        assert merged[0].mobilome.element_id == "ship_1"
-        assert merged[0].mobilome.captain_gene == "capt_1"
-        assert merged[0].mobilome.distance_to_bgc == 5000  # 35000 - 30000
 
 
 class TestStarfishCaptainReport:
@@ -713,7 +697,9 @@ class TestStarfishCaptainReport:
         assert loaded.model_dump(mode="json") == raw == report.model_dump(mode="json")
 
         assert "starfish" in loaded.tools_detected
-        assert loaded.mobilome_elements == []
+        # the written report holds the model's fields and nothing else: no element list (T90)
+        assert set(raw) == set(ConsolidatedSampleReport.model_fields)
+        assert raw["metadata"] == {"total_raw_predictions": 2}
         expected = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)
         assert expected, "the T31 fixture holds candidate captains"
         assert [c.model_dump() for c in loaded.starfish_captains] == [c.model_dump() for c in expected]
@@ -764,15 +750,30 @@ class TestStarfishCaptainReport:
 
     def test_reports_written_before_the_field_existed_still_load(self):
         report = ConsolidatedSampleReport.model_validate(
-            {
-                "sample_id": "old",
-                "created_at": "2026-01-01T00:00:00+00:00",
-                "bgcs": [],
-                "mobilome_elements": [],
-            }
+            {"sample_id": "old", "created_at": "2026-01-01T00:00:00+00:00", "bgcs": []}
         )
         assert report.starfish_captains == []
         assert MobilomeContext.model_validate({"is_starship_linked": False}).nearest_captain is None
+
+    def test_reports_with_the_retired_element_list_still_load(self):
+        # Reports written before T90 carry the always-empty Starship element list (and those of
+        # the engine deleted in T17 could fill it). The report model ignores unknown keys, so
+        # they load; the list is not kept, so a reloaded report is written back without it.
+        retired = "mobilome_elements"
+        legacy = {
+            "sample_id": "old",
+            "created_at": "2026-09-24T00:00:00+00:00",
+            "bgcs": [],
+            retired: [{"element_id": "ship_1", "scaffold": "scaffold_1", "start": 1, "end": 9}],
+            "starfish_captains": [],
+            "metadata": {"total_raw_predictions": 0, "total_starships": 1},
+        }
+        report = ConsolidatedSampleReport.model_validate(legacy)
+        dumped = report.model_dump(mode="json")
+        assert set(legacy) - set(dumped) == {retired}
+        assert set(dumped) == set(ConsolidatedSampleReport.model_fields)
+        assert dumped["metadata"] == legacy["metadata"]  # free-form provenance is kept as written
+        assert ConsolidatedSampleReport.model_validate(dumped).model_dump(mode="json") == dumped
 
     def test_parser_record_is_the_report_record(self):
         assert issubclass(RawStarfishCaptain, StarfishCaptain)
@@ -1192,15 +1193,6 @@ class TestGenbankExport:
             tier_summary={"High": 1},
             class_summary={"PKS": 1},
             bgcs=[bgc],
-            mobilome_elements=[
-                {
-                    "element_id": "starship_01",
-                    "scaffold": "scaffold_01",
-                    "start": 10,
-                    "end": 40,
-                    "captain_locus": "capt_01",
-                }
-            ],
         )
 
         out_gbk = tmp_path / "fungi_bgc_consolidated.gbk"
@@ -1215,18 +1207,13 @@ class TestGenbankExport:
         feature_types = [f.type for f in loaded_rec.features]
         assert "region" in feature_types
         assert "cand_cluster" in feature_types
-        assert "mobile_element" in feature_types
+        assert "mobile_element" not in feature_types  # no Starship element records (T90)
 
         # Check region attributes
         reg = next(f for f in loaded_rec.features if f.type == "region")
         assert reg.qualifiers["product"] == ["PKS"]
         assert reg.qualifiers["consensus_tier"] == ["High"]
         assert "starship_linked" in reg.qualifiers
-
-        # Check mobile element
-        mob = next(f for f in loaded_rec.features if f.type == "mobile_element")
-        assert "Starship" in mob.qualifiers["mobile_element_type"][0]
-        assert mob.qualifiers["element_id"] == ["starship_01"]
 
         # Check CDS enrichment
         loaded_cds = next(f for f in loaded_rec.features if f.type == "CDS")

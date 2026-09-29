@@ -329,7 +329,12 @@ class BigscapeMetadata(BaseModel):
 
 
 class ConsolidatedSampleReport(BaseModel):
-    """Top-level database container for a consolidated sample."""
+    """Top-level database container for a consolidated sample.
+
+    Unknown keys are ignored on load, so a report written before a field was retired still
+    loads; the retired key is not written back (T90 retired the always-empty Starship element
+    list, which a single-genome starfish run never fills).
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -345,8 +350,6 @@ class ConsolidatedSampleReport(BaseModel):
     tier_summary: dict[str, int] = Field(default_factory=dict)
     class_summary: dict[str, int] = Field(default_factory=dict)
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
-    # Starship element records: always [] in the single-genome scope (see MobilomeContext).
-    mobilome_elements: list[dict[str, Any]] = Field(default_factory=list)
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
     # ``BigscapeMetadata`` (checked here, kept as written).

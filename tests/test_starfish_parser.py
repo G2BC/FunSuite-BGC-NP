@@ -323,7 +323,6 @@ def test_starfish_calls_no_bgc_and_no_element(run):
     parser = StarfishParser()
     assert parser.can_parse(run) is True
     assert parser.parse(run, SAMPLE) == []
-    assert parser.parse_starships(run, SAMPLE) == []
 
 
 @pytest.mark.parametrize(
@@ -335,8 +334,11 @@ def test_element_finder_output_without_manifest_is_out_of_scope(tmp_path, name):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("scaffold_1\t9999\t45000\tship_01\n", encoding="utf-8")
     parser = StarfishParser()
-    for call in (parser.can_parse, lambda d: parser.parse(d, SAMPLE), lambda d: parser.parse_starships(d, SAMPLE),
-                 lambda d: parser.parse_candidate_captains(d, SAMPLE)):
+    for call in (
+        parser.can_parse,
+        lambda d: parser.parse(d, SAMPLE),
+        lambda d: parser.parse_candidate_captains(d, SAMPLE),
+    ):
         with pytest.raises(StarfishScopeError, match=re.escape(STARFISH_OUT_OF_SCOPE)):
             call(tmp_path)
 

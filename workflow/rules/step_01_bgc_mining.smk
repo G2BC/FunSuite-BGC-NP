@@ -228,7 +228,6 @@ rule bgc_consolidation:
         min_overlap_fraction=config.get("consolidation", {}).get(
             "min_overlap_fraction", 0.0
         ),
-        starship_cutoff=config.get("consolidation", {}).get("starship_cutoff", 50000),
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),
         skip_corefinder=config.get("consolidation", {}).get("skip_corefinder", False),

@@ -131,7 +131,6 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
     if (!('starfish_captains' in data)) return;
     assert.ok(Array.isArray(data.starfish_captains), 'starfish_captains must be an array');
-    assert.deepStrictEqual(data.mobilome_elements ?? [], [], 'mobilome_elements must be empty');
     for (const bgc of data.bgcs) {
       const mob = bgc.mobilome;
       assert.strictEqual(mob.is_starship_linked, false, `${bgc.consolidated_id} must not be Starship-linked`);
@@ -435,6 +434,34 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starfish_captains'));
     assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('starfish_captains'));
     assert.match(dictionarySection(dictionary, 'ConsolidatedSampleReport'), /\| `starfish_captains` \|/);
+  });
+
+  // T90: the report's top-level fields are the same in models.py, bgc.ts and the data dictionary,
+  // so a retired field cannot linger in one of them. `species` is the one TypeScript-only key: a
+  // legacy organism alias the loaders still read, which no producer writes.
+  it('should type and document exactly the top-level report fields of models.py', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    const fields = pydanticFields(models, 'ConsolidatedSampleReport');
+    assert.ok(fields.includes('bgcs') && fields.includes('starfish_captains'), 'no report fields found in models.py');
+    assert.deepStrictEqual(
+      tsInterfaceFields(types, 'ConsolidatedSampleReport').filter((field) => field !== 'species').sort(),
+      [...fields].sort(),
+      'bgc.ts ConsolidatedSampleReport must declare exactly the models.py fields (plus the legacy species alias)'
+    );
+    const documented = [...dictionarySection(dictionary, 'ConsolidatedSampleReport').matchAll(/^\| `(\w+)` \|/gm)].map(
+      (m) => m[1]
+    );
+    assert.deepStrictEqual(
+      [...documented].sort(),
+      [...fields].sort(),
+      'data dictionary §1 must document exactly the models.py report fields'
+    );
   });
 
   // T91: the Deep-PK block of the Step 4 record is typed and documented in all three places.

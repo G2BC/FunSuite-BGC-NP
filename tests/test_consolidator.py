@@ -7,13 +7,11 @@ Tests:
 3. Boundary Span Calculation: Verified max_start = min(starts) and max_end = max(ends).
 4. Consensus Tier & Class Synthesis: High / Medium / Low tiers and product classification,
    including the CLASS_MAP vocabulary (DMATS/prenyltransferase -> Alkaloid, starship* -> Other).
-5. Mobilome Context Linking: Starfish Starship elements within vs. beyond the 50kb threshold
-   (inert: a single-genome run has no element records; deletion is T90's cleanup).
+5. Captain Proximity: distance and side from a BGC to the nearest starfish candidate captain on its
+   contig (``method = funsuite-heuristic:captain-proximity``), never a Starship link (T77).
 6. Algorithmic Complexity: Linear/log-linear scaling across 1,000 synthetic intervals.
 7. Merger Provenance: every consolidated record carries ``method = funsuite-heuristic:consensus-sweep``
    and keeps every raw prediction (Zero Data Loss).
-8. Captain Proximity: distance and side from a BGC to the nearest starfish candidate captain on its
-   contig (``method = funsuite-heuristic:captain-proximity``), never a Starship link (T77).
 """
 
 from __future__ import annotations
@@ -29,7 +27,6 @@ from funsuite_bgc_np.consolidation.consolidator import (
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     compute_consensus_tier,
-    link_starship_elements,
     nearest_captain_proximity,
     sweep_consensus_windows,
 )
@@ -54,7 +51,6 @@ from funsuite_bgc_np.consolidation.parsers import (
     FunBGCeXParser,
     ICSBGCParser,
     RawBGC,
-    RawStarship,
     SMIPSParser,
     StarfishParser,
     find_parser_for_tool,
@@ -193,8 +189,8 @@ class TestParserResilience:
 
         parser = StarfishParser()
         assert parser.can_parse(tool_dir) is False
-        assert parser.parse_starships(tool_dir, "sample") == []
         assert parser.parse(tool_dir, "sample") == []
+        assert parser.parse_candidate_captains(tool_dir, "sample") == []
 
     def test_starfish_element_calls_are_out_of_scope(self, tmp_path: Path):
         # Element files need comparison genomes; without a single-genome manifest they raise.
@@ -206,7 +202,7 @@ class TestParserResilience:
         with pytest.raises(ValueError, match="outside FunSuite's single-genome scope"):
             parser.can_parse(tool_dir)
         with pytest.raises(ValueError, match="outside FunSuite's single-genome scope"):
-            parser.parse_starships(tool_dir, "sample")
+            parser.parse_candidate_captains(tool_dir, "sample")
 
     def test_corefinder_empty_and_corrupted(self, empty_dir: Path, corrupted_dir: Path):
         parser = CoreFinderParser()
@@ -592,125 +588,7 @@ class TestConsensusTierAndClass:
 
 
 # =============================================================================
-# 4. STARSHIP MOBILOME PROXIMITY LINKING TESTS
-# =============================================================================
-
-
-class TestStarshipMobilomeLinking:
-    """Test Starfish mobile element proximity calculations and 50kb threshold.
-
-    ``link_starship_elements`` is inert in the single-genome scope (the consolidation only
-    ever passes it an empty list); these tests pin the function until T90 deletes it.
-    """
-
-    def test_within_50kb_threshold_links(self):
-        """Starship at distance 12,000 bp must link."""
-        starship = RawStarship(
-            element_id="starship_MPD_1",
-            scaffold="scaffold_1",
-            start=50000,
-            end=90000,
-            captain_locus="cap_01",
-        )
-        ctx = link_starship_elements(
-            scaffold="scaffold_1",
-            start=10000,
-            end=38000,  # distance = 50000 - 38000 = 12000 bp
-            starships=[starship],
-            distance_cutoff=50000,
-        )
-        assert ctx.is_starship_linked is True
-        assert ctx.distance_to_bgc == 12000
-        assert ctx.element_id == "starship_MPD_1"
-        assert ctx.captain_gene == "cap_01"
-        assert ctx.tir_boundaries == (50000, 90000)
-
-    def test_direct_overlap_distance_zero(self):
-        """Starship directly overlapping the BGC coordinates must have distance 0."""
-        starship = RawStarship(
-            element_id="starship_cargo",
-            scaffold="scaffold_1",
-            start=20000,
-            end=80000,
-            captain_locus="cap_cargo",
-        )
-        ctx = link_starship_elements(
-            scaffold="scaffold_1",
-            start=30000,
-            end=45000,
-            starships=[starship],
-            distance_cutoff=50000,
-        )
-        assert ctx.is_starship_linked is True
-        assert ctx.distance_to_bgc == 0
-
-    def test_beyond_50kb_threshold_rejected(self):
-        """Starship at distance 50,001 bp must not be linked."""
-        starship = RawStarship(
-            element_id="distant_ship",
-            scaffold="scaffold_1",
-            start=70001,
-            end=100000,
-        )
-        ctx = link_starship_elements(
-            scaffold="scaffold_1",
-            start=1000,
-            end=20000,  # distance = 70001 - 20000 = 50001 bp
-            starships=[starship],
-            distance_cutoff=50000,
-        )
-        assert ctx.is_starship_linked is False
-        assert ctx.distance_to_bgc == -1
-        assert ctx.element_id is None
-
-    def test_different_scaffold_never_links(self):
-        """Starship on a different scaffold must never link."""
-        starship = RawStarship(
-            element_id="other_scaff_ship",
-            scaffold="scaffold_2",
-            start=1000,
-            end=20000,
-        )
-        ctx = link_starship_elements(
-            scaffold="scaffold_1",
-            start=1000,
-            end=20000,
-            starships=[starship],
-            distance_cutoff=50000,
-        )
-        assert ctx.is_starship_linked is False
-        assert ctx.distance_to_bgc == -1
-
-    def test_closest_starship_prioritized(self):
-        """When multiple starships are on the scaffold, the closest is prioritized."""
-        ship_far = RawStarship(
-            element_id="ship_far",
-            scaffold="scaffold_1",
-            start=80000,
-            end=120000,
-            captain_locus="cap_far",
-        )
-        ship_near = RawStarship(
-            element_id="ship_near",
-            scaffold="scaffold_1",
-            start=55000,
-            end=75000,
-            captain_locus="cap_near",
-        )
-        ctx = link_starship_elements(
-            scaffold="scaffold_1",
-            start=10000,
-            end=50000,  # dist to near: 5000 bp; dist to far: 30000 bp
-            starships=[ship_far, ship_near],
-            distance_cutoff=50000,
-        )
-        assert ctx.is_starship_linked is True
-        assert ctx.distance_to_bgc == 5000
-        assert ctx.captain_gene == "cap_near"
-
-
-# =============================================================================
-# 4b. STARFISH CANDIDATE-CAPTAIN PROXIMITY (T77)
+# 4. STARFISH CANDIDATE-CAPTAIN PROXIMITY (T77)
 # =============================================================================
 
 

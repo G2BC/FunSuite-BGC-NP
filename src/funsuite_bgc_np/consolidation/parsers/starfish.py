@@ -59,7 +59,7 @@ from typing import Any, NamedTuple
 
 from ..models import upstream_method
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, RawStarfishCaptain, RawStarship, safe_read_json
+from .base import BaseParser, RawBGC, RawStarfishCaptain, safe_read_json
 
 #: Upstream tool name used in ``method`` labels (``upstream:starfish@<version>``).
 STARFISH_TOOL = "starfish"
@@ -222,16 +222,6 @@ class StarfishParser(BaseParser):
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
         """starfish calls no BGC: always ``[]`` (out-of-scope directories still raise)."""
-        self.can_parse(tool_dir)
-        return []
-
-    def parse_starships(
-        self,
-        tool_dir: Path,
-        sample_name: str,
-        known_scaffolds: set[str] | None = None,
-    ) -> list[RawStarship]:
-        """Always ``[]``: element records need at least two genomes (T77 decides ``RawStarship``)."""
         self.can_parse(tool_dir)
         return []
 

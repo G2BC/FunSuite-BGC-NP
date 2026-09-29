@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .antismash import AntiSMASHParser
-from .base import BaseParser, RawBGC, RawStarship
+from .base import BaseParser, RawBGC
 from .cassis import CASSISParser
 from .corefinder import CoreFinderParser
 from .fbgm import FBGMParser
@@ -78,7 +78,6 @@ __all__ = [
     "FunBGCeXParser",
     "ICSBGCParser",
     "RawBGC",
-    "RawStarship",
     "SMIPSParser",
     "StarfishParser",
     "find_parser_for_tool",
