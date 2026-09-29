@@ -596,7 +596,7 @@ def test_inputs_carry_the_genome_prefix_and_maps_round_trip(tmp_path: Path) -> N
         f"{OME}_AFUA1G00020": "AFUA_1G00020",
         f"{OME}_AFUA2G00010": "AFUA_2G00010",
     }
-    for new, (old, contig, start, end, strand) in genes.items():
+    for new, (old, contig, _start, _end, _strand) in genes.items():
         assert starfish_feature_id(OME, old) == new
         assert contig in {c[0] for c in contigs.values()}
     # The two-exon minus-strand gene spans its outer CDS coordinates (1-based inclusive).

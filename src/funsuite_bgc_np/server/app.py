@@ -12,8 +12,6 @@ import logging
 import os
 import re
 import shutil
-import socketserver
-import sys
 import tarfile
 import urllib.parse
 import webbrowser
@@ -585,7 +583,6 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 return
             named_files.append((fn, data))
             if not is_allowed_step1_file(fn):
-                allowed_str = ", ".join(sorted(STEP1_ALLOWED_EXTENSIONS))
                 self.send_error_json(
                     f"Invalid file format '{fn}'. Step 1 requires genome sequences in GenBank (.gbk, .gbff), "
                     f"FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3), or a compressed archive (.zip, .tar.gz). "

@@ -83,12 +83,9 @@ FunSuite-BGC-NP/
 │   ├── step_04_bioactivity_and_properties.md  # Step 4: Bioactivity and Properties
 │   ├── data_dictionary.md                     # Formal entity and attribute dictionary
 │   └── data_management_plan.md                # Research Data Management Plan (DMP) standards
-├── scripts/
-│   └── run_step1_etl.py        # Standalone reproducible Step 1 consensus ETL script
 ├── src/
 │   └── funsuite_bgc_np/
 │       ├── __init__.py
-│       ├── consolidator.py            # Top-level facade for the FunSuite Consensus Merger
 │       ├── consolidation/             # Production BGC Consensus Consolidation Package
 │       │   ├── consolidator.py        # Pure consensus sweeping window & captain proximity
 │       │   ├── etl.py                 # ConsolidationEngine & multi-tool orchestrator
@@ -542,16 +539,16 @@ flowchart TD
     OUTPUTS --> FRONTEND
 ```
 
-### Reproducible Standalone ETL Execution
+### Running the Consolidation Alone
 
-You can run consensus consolidation directly using the standalone CLI script in `scripts/`:
+`funsuite consolidate` (alias of `funsuite mine-consolidate`) runs the consensus merge over the tool outputs already in a sample results directory (the former `scripts/run_step1_etl.py` was removed in T63):
 
 ```bash
 # Run Step 1 consensus merging directly
-python scripts/run_step1_etl.py results/NC_007194.1
+funsuite consolidate results/NC_007194.1
 
-# With custom overlap and starship thresholds
-python scripts/run_step1_etl.py results/NC_007194.1 --min-overlap-bp 1 --starship-cutoff 50000
+# With custom overlap thresholds, without the BiG-SCAPE and MIBiG enrichment
+funsuite consolidate results/NC_007194.1 --min-overlap-bp 1 --min-overlap-fraction 0.1 --skip-bigscape --skip-mibig-blast
 ```
 
 ### FunSuite-BGC-NP Interactive Web Studio
@@ -1198,7 +1195,7 @@ Activate the `funsuite-bgc-np` environment (or prefix each command with `conda r
 ```bash
 python -m pytest -m "not integration" -q   # unit + heuristic tiers (what CI runs)
 python -m pytest tests -q                  # all tiers; integration tests skip, naming what is missing
-ruff check src workflow tests
+ruff check src workflow tests              # the selection pinned in pyproject.toml; must be clean
 snakefmt --check workflow Snakefile
 snakemake -n --configfile .tests/integration/config/config.yaml
 npm --prefix web test
@@ -1215,7 +1212,7 @@ npm --prefix web run build
 
 A skip outside the integration tier fails the run, so a green `-m "not integration"` run means every selected test ran. Parser tests read genuine upstream output from `tests/fixtures/` (see [its README](tests/fixtures/README.md)). Those files and `.tests/integration/config/samples.tsv` are tracked with `git add -f`, because `.gitignore` excludes their extensions.
 
-**CI.** `.github/workflows/ci.yml` runs on every pull request and push to `main`. One job builds the root environment from `environment.yml` and runs the unit and heuristic tiers, ruff, snakefmt and the Snakemake dry run. Ruff blocks on syntax errors and undefined names (`--select E9,F63,F7,F82`) and reports the full rule set as advisory until the T63 cleanup. A second job runs `npm ci`, `npm test` and `npm run build` under Node 24. The integration tier is not run in CI.
+**CI.** `.github/workflows/ci.yml` runs on every pull request and push to `main`. One job builds the root environment from `environment.yml` and runs the unit and heuristic tiers, ruff, snakefmt and the Snakemake dry run. Ruff blocks on the selection pinned in `pyproject.toml` (`[tool.ruff.lint] select = ["E9", "F", "B", "PLE"]`: syntax errors, pyflakes, bugbear, pylint errors; T63) and reports ruff's built-in default rules (`ruff check --isolated`) as advisory. A second job runs `npm ci`, `npm test` and `npm run build` under Node 24. The integration tier is not run in CI.
 
 ## License
 
