@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import tempfile
+import textwrap
 import types
 import argparse
 import unittest
@@ -973,6 +974,93 @@ class TestContainerSupport(unittest.TestCase):
             self.assertTrue((REPO_ROOT / definition).is_file(), definition)
         namespace = self._container_namespace({})
         self.assertEqual(set(namespace["CONTAINERIZED_TOOLS"]), set(CONTAINER_DEFINITIONS))
+
+
+def _run_onstart(config: dict) -> None:
+    """Execute the real `onstart:` body of workflow/Snakefile against ``config``.
+
+    The per-step tool lists come from the Snakefile's own lines; Snakemake's `shell`, `workflow`
+    and `logger` and common.smk's `gate_container_images` are stand-ins (no image, no apptainer).
+    """
+    text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+    steps = text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")]
+    onstart = textwrap.dedent(text[text.index("onstart:\n") + len("onstart:\n") :])
+    namespace = {
+        "config": config,
+        "os": os,
+        "Path": Path,
+        "shell": lambda command: None,
+        "logger": mock.Mock(),
+        "gate_container_images": lambda use_apptainer: {},
+        "workflow": types.SimpleNamespace(
+            deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
+        ),
+    }
+    exec(compile(steps, "workflow/Snakefile", "exec"), namespace)
+    exec(compile(onstart, "workflow/Snakefile (onstart)", "exec"), namespace)
+
+
+class TestOnstartStep2Gate(unittest.TestCase):
+    """T93: the Snakemake `onstart` gate checks the Step 2 tools with the interpreter Step 2 runs
+    in (`step2_python()`, FUNSUITE_RAICHU_ENV), as the web runner does (T87); the other steps
+    and the container gate (T81) stay with `preflight_check_tools` in Snakemake's environment."""
+
+    NO_STEP4 = {"step1": [], "step3": ["classify"], "step4": []}
+
+    def _gate(self, config: dict):
+        with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
+            "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
+        ) as with_python, mock.patch(
+            "funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/funsuite-raichu/bin/python")
+        ), mock.patch("funsuite_bgc_np.setup_tools.raichu_env_hint", return_value="RAICHU HINT"):
+            _run_onstart(config)
+        return preflight, with_python
+
+    def test_ensemble_tools_are_checked_with_the_step2_interpreter_only(self):
+        preflight, with_python = self._gate({"tools": {**self.NO_STEP4, "step2": ["structure"]}})
+        with_python.assert_called_once_with(
+            Path("/envs/funsuite-raichu/bin/python"),
+            ["stachelhaus_nn", "raichu", "bgc_mac_map"],
+            hint="RAICHU HINT",
+        )
+        preflight.assert_called_once()
+        gated = preflight.call_args.kwargs["tools"]
+        self.assertNotIn("step2", gated)
+        self.assertEqual(gated["step3"], ["classify"])
+        self.assertEqual(preflight.call_args.kwargs["container_images"], {})
+        self.assertIs(preflight.call_args.kwargs["auto_download"], False)
+
+    def test_maspr_engine_gates_maspr_alone_with_the_same_interpreter(self):
+        for entry in ("structure", "maspr"):
+            with self.subTest(entry=entry):
+                _, with_python = self._gate(
+                    {"tools": {**self.NO_STEP4, "step2": [entry]}, "step2": {"engine": "maspr"}}
+                )
+                self.assertEqual(with_python.call_args.args[1], ["maspr"])
+
+    def test_no_step2_target_runs_no_step2_probe(self):
+        preflight, with_python = self._gate({"tools": {**self.NO_STEP4, "step2": []}})
+        with_python.assert_not_called()
+        preflight.assert_called_once()
+
+    def test_a_wrong_raichu_env_stops_the_run_naming_the_variable(self):
+        """Real helpers, no stand-in: the interpreter FUNSUITE_RAICHU_ENV names does not exist."""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "no-such-env"
+            with mock.patch.dict(os.environ, {"FUNSUITE_RAICHU_ENV": str(missing)}), mock.patch(
+                "funsuite_bgc_np.setup_tools.preflight_check_tools"
+            ) as preflight:
+                with self.assertRaises(RuntimeError) as ctx:
+                    _run_onstart({"tools": {**self.NO_STEP4, "step2": ["structure"]}})
+            preflight.assert_called_once()
+        message = str(ctx.exception)
+        for expected in (
+            "Tool 'raichu' failed pre-flight verification with",
+            str(missing.resolve() / "python"),
+            f"FUNSUITE_RAICHU_ENV names {missing.resolve()}",
+            "funsuite setup --tools raichu",
+        ):
+            self.assertIn(expected, message)
 
 
 class TestMasprWrapperWiring(unittest.TestCase):
