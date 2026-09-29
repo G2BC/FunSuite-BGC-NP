@@ -823,7 +823,11 @@ def test_step3_scores_the_whole_sample_in_one_driver_run_and_records_every_miss(
         "3": "scaffold.BGC_004.region001.gbk",
     }
     by_id = {w["bgc_id"]: w["message"] for w in report.metadata["bgc_mac_warnings"]}
-    assert "no regional GenBank file" in by_id["BGC_002"]
+    # No Step 1 report here: only files named after a BGC are used, never a scaffold's region
+    # (the coordinate lookup of a multi-region scaffold is in tests/test_step3.py, T102).
+    assert by_id["BGC_002"].startswith(
+        "no region GenBank file: no consolidated record (consolidated/fungi_bgc_consolidated.json not found)"
+    )
     assert by_id["BGC_003"] == (
         "upstream BGC-MAC failed on scaffold.BGC_003.region001.gbk: TypeError: 'NoneType' object "
         "is not subscriptable"

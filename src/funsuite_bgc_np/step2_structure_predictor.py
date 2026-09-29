@@ -1706,10 +1706,14 @@ def order_domain_dicts(domains: Sequence[dict[str, Any]]) -> list[dict[str, Any]
 
 
 def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
-    """The ``Orig. start`` / ``Orig. end`` antiSMASH wrote into the region GenBank.
+    """The 1-based inclusive span of an antiSMASH region GenBank in its parent record.
 
-    antiSMASH records them in the ``##antiSMASH-Data-START##`` structured comment
-    (``antismash/common/secmet/record.py``). ``None`` when the file has no such comment.
+    antiSMASH records it in the ``##antiSMASH-Data-START##`` structured comment
+    (``antismash/common/secmet/features/region/helpers.py:_build_annotations``) as
+    ``Orig. start`` / ``Orig. end``, the region's Biopython location: the start is 0-based
+    and the end exclusive, so the span is ``Orig. start + 1`` .. ``Orig. end`` (a real
+    region of GCA_014839625.1 says ``Orig. start :: 205244`` for a region that starts at
+    base 205245). ``None`` when the file has no such comment.
     """
     try:
         from Bio import SeqIO
@@ -1720,9 +1724,14 @@ def antismash_region_span(region_gbk: Path | str) -> tuple[int, int] | None:
         return None
     comment = record.annotations.get("structured_comment", {}).get("antiSMASH-Data", {})
     try:
-        return int(comment["Orig. start"]), int(comment["Orig. end"])
+        return int(comment["Orig. start"]) + 1, int(comment["Orig. end"])
     except (KeyError, TypeError, ValueError):
         return None
+
+
+#: The name antiSMASH gives a region GenBank, ``<record.id>.region<NNN>.gbk``
+#: (``antismash/common/secmet/features/region/structures.py``, ``Region.write_to_genbank``).
+_REGION_FILE_RE = re.compile(r"^(?P<record>.+)\.region(?P<number>\d+)\.gbk$")
 
 
 def locate_antismash_region(
@@ -1730,36 +1739,62 @@ def locate_antismash_region(
 ) -> Path | None:
     """Find the antiSMASH region GenBank that contains ``bgc``, or ``None``.
 
+    See :func:`antismash_region_lookup`, which also says why no region was found.
+    """
+    return antismash_region_lookup(bgc, antismash_dir)[0]
+
+
+def antismash_region_lookup(
+    bgc: ConsolidatedBGC, antismash_dir: Path | str | None
+) -> tuple[Path | None, str | None]:
+    """The antiSMASH region GenBank that contains ``bgc`` and ``None``, or ``None`` and why.
+
+    The candidates are the region files of the BGC's scaffold: ``<scaffold>.regionNNN.gbk``,
+    else, for a scaffold named without its version (FunBGCeX writes ``NC_007198`` where
+    antiSMASH writes ``NC_007198.1``), the files whose record id without the version is the
+    scaffold's. The record id must equal the scaffold: ``scaffold_1`` never takes
+    ``scaffold_10.region001.gbk``. Then:
+
     1. The antiSMASH evidence on the BGC names its region (``original_id`` =
        ``regionNNN``, set by the antiSMASH parser); the file antiSMASH wrote for it is
        ``<record.id>.region<NNN>.gbk``. When its ``Orig.`` span is readable it must
        overlap the BGC.
     2. Without such evidence, the candidates for the scaffold are read and the one whose
-       ``Orig.`` span overlaps the BGC the most is chosen.
+       ``Orig.`` span (:func:`antismash_region_span`) overlaps the BGC the most is chosen.
 
     A first-match glob is never used: on a scaffold with several regions it handed every
-    BGC ``region001`` (82 of 99 BGCs on a real *A. fumigatus* run).
+    BGC ``region001`` (82 of 99 BGCs on a real *A. fumigatus* run). The reason names the
+    directory, the scaffold, the BGC's span, every candidate's span and the BGC's antiSMASH
+    evidence (or its absence).
     """
     if not antismash_dir:
-        return None
+        return None, "no antiSMASH directory given"
     as_path = Path(antismash_dir).expanduser().resolve()
     if not as_path.is_dir():
-        return None
+        return None, f"no antiSMASH directory {as_path}"
 
     scaffold = bgc.scaffold
     base_scaffold = scaffold.split(".")[0]
     # A directory listing, not Path.is_file(): a case-insensitive filesystem must not
     # pass off a differently-cased record id as this scaffold.
-    region_files = sorted(
-        p
-        for p in as_path.iterdir()
-        if p.is_file() and ".region" in p.name and p.suffix == ".gbk"
-    )
-    for_scaffold = [p for p in region_files if scaffold in p.name] or [
-        p for p in region_files if base_scaffold in p.name
+    region_files: list[tuple[str, Path]] = []
+    for p in sorted(as_path.iterdir()):
+        name_match = _REGION_FILE_RE.match(p.name)
+        if name_match and p.is_file():
+            region_files.append((name_match.group("record"), p))
+    for_scaffold = [p for record_id, p in region_files if record_id == scaffold] or [
+        p for record_id, p in region_files if record_id.split(".")[0] == base_scaffold
     ]
+    evidence_ids = [
+        str(e.original_id) for e in bgc.tool_predictions if e.tool_name.lower().startswith("antismash")
+    ]
+    evidence_note = (
+        f"its antiSMASH evidence names {', '.join(evidence_ids)}"
+        if evidence_ids
+        else "it has no antiSMASH evidence"
+    )
     if not for_scaffold:
-        return None
+        return None, f"no antiSMASH region file of scaffold {scaffold} in {as_path} ({evidence_note})"
 
     def overlap(span: tuple[int, int]) -> int:
         return min(span[1], bgc.max_end) - max(span[0], bgc.max_start) + 1
@@ -1795,26 +1830,32 @@ def locate_antismash_region(
                 bgc.max_end,
             )
     if named_regions:
-        return max(named_regions, key=lambda item: item[0])[1]
+        return max(named_regions, key=lambda item: item[0])[1], None
 
     # 2. Coordinate overlap with the region files of this scaffold.
     best: tuple[int, Path] | None = None
     unreadable: list[Path] = []
+    spans: list[str] = []
     for candidate in for_scaffold:
         span = antismash_region_span(candidate)
         if span is None:
             unreadable.append(candidate)
+            spans.append(f"{candidate.name} without Orig. start/end")
             continue
+        spans.append(f"{candidate.name} {span[0]}-{span[1]}")
         shared = overlap(span)
         if shared > 0 and (best is None or shared > best[0]):
             best = (shared, candidate)
     if best:
-        return best[1]
+        return best[1], None
     # A lone region file without an antiSMASH span (e.g. a sliced GenBank) is not
     # ambiguous; several are, and none of them is guessed.
     if len(for_scaffold) == 1 and unreadable:
-        return unreadable[0]
-    return None
+        return unreadable[0], None
+    return None, (
+        f"no antiSMASH region of scaffold {scaffold} overlaps the BGC's span "
+        f"{bgc.max_start}-{bgc.max_end} ({'; '.join(spans)}; {evidence_note})"
+    )
 
 
 def _require_raichu() -> SimpleNamespace:

@@ -6,6 +6,9 @@
 rule step3_chemical_classification:
     input:
         structures="results/{sample}/structures/step2_predictions.json",
+        # Read by Step 3 for each BGC's scaffold, span and antiSMASH evidence: they locate the
+        # region GenBank BGC-MAC and CHAMOIS read (T102).
+        consolidated="results/{sample}/consolidated/fungi_bgc_consolidated.json",
     output:
         classification_json="results/{sample}/classification/step3_classification.json",
         classification_tsv="results/{sample}/classification/chemical_classification.tsv",
