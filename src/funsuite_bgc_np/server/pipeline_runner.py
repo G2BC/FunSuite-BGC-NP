@@ -878,11 +878,16 @@ def run_pipeline_worker(
             job_manager.update_tool_status(job_id, "corefinder", "bypassed", "CoreFinder skipped (optional tool)")
         else:
             # Consolidation records the real outcome in metadata.corefinder (T42); the
-            # summary TSV is <sample>_corefinder_summary.tsv, never a "tokens" file.
-            cf_dir = sample_out_dir / "corefinder"
+            # summary TSV is <sample>_corefinder_summary.tsv, never a "tokens" file. Its
+            # output_dir names the run integrated (consolidated/corefinder/, or a reused one; T105).
             cf_meta = consolidated_meta.get("corefinder", {})
             cf_status = cf_meta.get("status")
-            cf_summary = next(iter(sorted(cf_dir.glob("*_corefinder_summary.tsv"))), None)
+            cf_dir = Path(cf_meta["output_dir"]) if cf_meta.get("output_dir") else None
+            cf_summary = (
+                next(iter(sorted(cf_dir.glob("*_corefinder_summary.tsv"))), None)
+                if cf_dir is not None and cf_dir.is_dir()
+                else None
+            )
             if cf_status == "completed":
                 job_manager.update_tool_status(
                     job_id,

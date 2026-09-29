@@ -1388,6 +1388,41 @@ def test_the_runner_refuses_a_sample_name_that_is_not_plain(tmp_path, monkeypatc
     assert list(tmp_path.iterdir()) == []  # no logs/, no results/, nothing beside them
 
 
+def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, monkeypatch) -> None:
+    """T105: the CoreFinder card links the summary of the run named by metadata.corefinder
+    (consolidated/corefinder/), never a fixed results/<sample>/corefinder/, which holds the
+    corefinder_annotation rule's run of other files."""
+    from funsuite_bgc_np.server import pipeline_runner
+
+    monkeypatch.chdir(tmp_path)
+    out_root = tmp_path / "results"
+    own = out_root / "S1" / "consolidated" / "corefinder"
+    rule = out_root / "S1" / "corefinder"
+
+    def fake_discover(genomes, **kwargs):
+        for run_dir in (own, rule):
+            run_dir.mkdir(parents=True)
+            (run_dir / "S1_corefinder_summary.tsv").write_text("sample\n", encoding="utf-8")
+        metadata = {"corefinder": {"status": "completed", "reused": False, "reused_from": None, "output_dir": str(own), "bgcs_enriched": 2}}
+        (own.parent / "fungi_bgc_consolidated.json").write_text(json.dumps({"metadata": metadata}), encoding="utf-8")
+
+    def preflight(jm, jid, rep, step, tools, **kwargs):
+        if step == 2:
+            raise RuntimeError("stopped before Step 2")
+
+    monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
+    monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
+    jm = JobManager()
+    jm.create_job("j-cf", "S1", str(tmp_path), str(out_root))
+    pipeline_runner.run_pipeline_worker(
+        "j-cf", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, job_manager=jm
+    )
+    job = jm.get_job("j-cf")
+    assert job.status == "failed" and "stopped before Step 2" in job.error_message
+    card = job.tools["corefinder"]
+    assert (card.status, card.output_artifact) == ("completed", str(own / "S1_corefinder_summary.tsv"))
+
+
 def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) -> None:
     from funsuite_bgc_np.cli import build_parser
     from funsuite_bgc_np.server import app as app_module

@@ -830,6 +830,7 @@ class TestConsolidationIntegration:
 
         def fake_run(input_dir, output_dir, **kwargs):
             seen["stems"] = sorted(p.stem for p in Path(input_dir).glob("*.gbk"))
+            seen["dirs"] = (Path(input_dir), Path(output_dir))
             seen["kwargs"] = kwargs
             return BigscapeRun(
                 output_dir=Path(output_dir),
@@ -853,7 +854,11 @@ class TestConsolidationIntegration:
         report = consolidate_sample(sample_dir=sample_dir, assembly_path=genome, run_mibig_blast=False, reporter=reporter)
 
         (stem,) = seen["stems"]
-        staged = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(sample_dir / "predicted_bgcs" / f"{stem}.gbk"), "genbank").features if f.type == "CDS"}
+        # T105: staged and run under the consolidation's own output, not beside the rules' outputs
+        out = sample_dir.resolve() / "consolidated"
+        assert seen["dirs"] == (out / "predicted_bgcs", out / "bigscape")
+        assert not (sample_dir / "predicted_bgcs").exists() and not (sample_dir / "bigscape").exists()
+        staged = {f.qualifiers["locus_tag"][0]: f for f in SeqIO.read(str(out / "predicted_bgcs" / f"{stem}.gbk"), "genbank").features if f.type == "CDS"}
         assert list(staged) == ["GENE_E1"] and staged["GENE_E1"].qualifiers["translation"] == ["MKVLVLGSGGIGSR"]
         warnings = [c.args[0] for c in reporter.warning.call_args_list]
         assert f"{stem}: 1 CDS left out of the BiG-SCAPE input: GENE_E2: no derivable translation (internal stop codon)" in warnings
@@ -863,6 +868,7 @@ class TestConsolidationIntegration:
         assert bgc.gcf_id == "FAM_00001"
         meta = report.metadata["bigscape"]
         assert meta["status"] == "completed" and meta["method"] == "upstream:big-scape@2.0.3"
+        assert meta["output_dir"] == str(out / "bigscape")
         assert (meta["run_label"], meta["records_staged"], meta["cds_skipped"], meta["records_in_gcfs"], meta["gcf_count"]) == (
             "funsuite_candidates_2026-09-24_12-00-00",
             1,

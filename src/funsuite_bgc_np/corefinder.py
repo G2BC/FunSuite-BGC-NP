@@ -30,12 +30,22 @@ one CLS row plus one row per CDS. A GenBank input with more than
 :data:`MAX_CDS_PER_INPUT` (127) CDS features cannot be scored by the upstream code (it
 fails inside the attention layer), so the wrapper rejects it up front instead of
 truncating or splitting the cluster, which upstream never does.
+
+Reuse (T105)
+------------
+The summary JSON records its ``run`` (:func:`corefinder_run_record`): the name and SHA-256 of
+every GenBank file BGC-Finder read, the BGC-Finder commit and the classifier and ESM-2
+revisions. A completed run is reused only when that record equals the one of the run about to
+be made (:func:`reusable_corefinder_run`); a run written before T105 records none and is never
+reused. File names alone (:func:`is_corefinder_complete`) only say that a run finished.
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import logging
 import os
 import pickle
 import shutil
@@ -123,6 +133,13 @@ SETUP_HINT = (
     "initialization: run 'funsuite setup' (or 'funsuite bootstrap-corefinder') during "
     "installation."
 )
+#: Fields of a summary's ``run`` record (:func:`corefinder_run_record`) that must equal those of
+#: the run about to be made for its annotations to stand for it (T105): the BGC-Finder commit
+#: (``method``), the classifier (its pinned revision, and its directory, the only identity of a
+#: custom ``--model-dir``), the ESM-2 revision and the GenBank files read (name and SHA-256).
+COREFINDER_REUSE_FIELDS = ("method", "model_revision", "model_dir", "esm_revision", "inputs")
+
+logger = logging.getLogger(__name__)
 
 
 def corefinder_assets_dir() -> Path:
@@ -651,7 +668,11 @@ def read_corefinder_predictions(
 
 
 def is_corefinder_complete(output_path: Path, sample_name: str | None = None) -> bool:
-    """Check whether CoreFinder completed and produced manifest and summary outputs."""
+    """Check whether CoreFinder completed and produced manifest and summary outputs.
+
+    This says only that a run finished, not what it read: whether it can be reused is
+    :func:`reusable_corefinder_run`'s question.
+    """
     out = Path(output_path)
     if not out.is_dir():
         return False
@@ -660,6 +681,85 @@ def is_corefinder_complete(output_path: Path, sample_name: str | None = None) ->
     if sample_name:
         return (out / f"{sample_name}_corefinder_summary.tsv").is_file()
     return len(list(out.glob("*_corefinder_summary.tsv"))) > 0
+
+
+def corefinder_summary_paths(output_dir: Path, sample_name: str) -> tuple[Path, Path]:
+    """The ``<sample>_corefinder_summary.tsv`` / ``.json`` files of a run in ``output_dir``."""
+    out = Path(output_dir)
+    return out / f"{sample_name}_corefinder_summary.tsv", out / f"{sample_name}_corefinder_summary.json"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def corefinder_run_record(inputs: list[Path], assets: CoreFinderAssets) -> dict[str, Any]:
+    """What a CoreFinder run is made from: the ``run`` record of its summary JSON (T105).
+
+    ``inputs`` are the GenBank files BGC-Finder reads, in the order it reads them
+    (:func:`find_corefinder_inputs`); each is recorded by name (the region name of the summary
+    derives from it) and SHA-256. :data:`COREFINDER_REUSE_FIELDS` are the fields two runs must
+    share for one's annotations to stand for the other's.
+    """
+    managed_model = assets.model_dir == corefinder_assets_dir() / "model"
+    return {
+        "method": corefinder_method_label(assets.script.parent),
+        "model_revision": COREFINDER_MODEL_REVISION if managed_model else None,
+        "model_dir": str(assets.model_dir / "corefinder_model"),
+        "esm_revision": ESM_REVISION,
+        "max_cds_per_input": MAX_CDS_PER_INPUT,
+        "inputs": [{"genbank": Path(p).name, "sha256": _sha256_file(Path(p))} for p in inputs],
+    }
+
+
+def _inputs_difference(recorded: Any, current: list[dict[str, str]]) -> str:
+    """``inputs`` of a record that differs: how many of the files it read are the ones read now."""
+    if not isinstance(recorded, list):
+        return "inputs"
+    now = {(item["genbank"], item["sha256"]) for item in current}
+    same = sum(
+        1 for item in recorded if isinstance(item, dict) and (item.get("genbank"), item.get("sha256")) in now
+    )
+    return (
+        f"inputs (it read {len(recorded)} GenBank file(s), {same} of them identical to the "
+        f"{len(current)} read here)"
+    )
+
+
+def reusable_corefinder_run(
+    output_dir: Path, sample_name: str, record: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
+    """The summary of the run in ``output_dir`` when it records the same run as ``record`` (T105).
+
+    Returns ``(summary, "")`` when the run is complete (:func:`is_corefinder_complete`) and every
+    :data:`COREFINDER_REUSE_FIELDS` value of its summary's ``run`` record equals the one in
+    ``record``, else ``(None, reason)``. A summary written before T105 records no run and is
+    never reused. Nothing is written.
+    """
+    if not is_corefinder_complete(output_dir, sample_name):
+        return None, "it holds no completed run"
+    _tsv, summary_json = corefinder_summary_paths(output_dir, sample_name)
+    try:
+        summary = json.loads(summary_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, f"its summary cannot be read ({exc})"
+    recorded = summary.get("run") if isinstance(summary, dict) else None
+    if not isinstance(recorded, dict):
+        return None, "it records no run (written before T105)"
+    differing = [
+        _inputs_difference(recorded.get(name), record["inputs"]) if name == "inputs" else name
+        for name in COREFINDER_REUSE_FIELDS
+        if recorded.get(name) != record.get(name)
+    ]
+    if differing:
+        return None, "its run differs in " + ", ".join(differing)
+    if not isinstance(summary.get("regions"), dict):
+        return None, "it holds no regions"
+    return summary, ""
 
 
 def annotate_with_corefinder(
@@ -673,6 +773,7 @@ def annotate_with_corefinder(
     total_tools: int = 1,
     timeout_min: float | None = None,
     time_limit: TimeLimit | None = None,
+    reuse_completed: bool = True,
     **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
@@ -684,7 +785,13 @@ def annotate_with_corefinder(
     Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
     <sample>_corefinder_summary.json alongside upstream pickle outputs. The summary JSON
     records the provenance (``method: upstream:bgc-finder@<commit>``, model and ESM-2
-    revisions) that consolidation copies into the CoreFinder ``ToolEvidence``.
+    revisions) that consolidation copies into the CoreFinder ``ToolEvidence``, and the ``run``
+    record (:func:`corefinder_run_record`) of what it read.
+
+    With ``reuse_completed`` (the default) a completed run already in the output directory is
+    reused when its ``run`` record equals this one (:func:`reusable_corefinder_run`); otherwise
+    the reason is reported and CoreFinder runs again. The assets are verified first either way.
+    Consolidation passes ``False`` after deciding on reuse itself.
     """
     output_path = resolve_tool_output_dir(
         input_path, output_dir, "corefinder", sample_name=kwargs.get("sample_name")
@@ -698,22 +805,6 @@ def annotate_with_corefinder(
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
-    if is_corefinder_complete(output_path, sample_name):
-        if reporter and log_file:
-            reporter.progress(
-                f"Reused completed CoreFinder output: {output_path}",
-                log_file=log_file,
-            )
-            if own_tool_lifecycle:
-                reporter.complete_tool(
-                    1,
-                    tool_idx,
-                    total_tools,
-                    display_name,
-                    details=str(output_path),
-                )
-        return output_path / "manifest.tsv"
-
     assets = locate_corefinder_assets(corefinder_script, model_dir)
     script = assets.script
     antismash_candidate = output_path.parent / "antismash"
@@ -721,11 +812,37 @@ def annotate_with_corefinder(
         input_path,
         antismash_dir=kwargs.get("antismash_dir", antismash_candidate),
     )
+    run_record = corefinder_run_record(inputs, assets)
+
+    if reuse_completed and is_corefinder_complete(output_path, sample_name):
+        earlier, why = reusable_corefinder_run(output_path, sample_name, run_record)
+        if earlier is not None:
+            if reporter and log_file:
+                reporter.progress(
+                    f"Reused completed CoreFinder output: {output_path} (same {len(inputs)} GenBank "
+                    "file(s), BGC-Finder commit, classifier and ESM-2 revisions)",
+                    log_file=log_file,
+                )
+                if own_tool_lifecycle:
+                    reporter.complete_tool(
+                        1,
+                        tool_idx,
+                        total_tools,
+                        display_name,
+                        details=str(output_path),
+                    )
+            return output_path / "manifest.tsv"
+        message = f"Not reusing the CoreFinder run in {output_path}: {why}; CoreFinder runs again."
+        if reporter:
+            reporter.warning(message, log_file=log_file)
+        else:
+            logger.warning(message)
+
     cds_counts = {source: inspect_corefinder_input(source) for source in inputs}
     output_path.mkdir(parents=True, exist_ok=True)
     source_commit = corefinder_source_commit(script.parent)
-    method = corefinder_method_label(script.parent)
-    managed_model = assets.model_dir == corefinder_assets_dir() / "model"
+    method = run_record["method"]
+    managed_model = run_record["model_revision"] is not None
 
     if reporter and log_file:
         reporter.progress(
@@ -796,8 +913,7 @@ def annotate_with_corefinder(
         rows.append((str(source), str(output_file)))
 
     # Export standardized TSV and JSON summaries for downstream aggregation
-    summary_tsv = output_path / f"{sample_name}_corefinder_summary.tsv"
-    summary_json = output_path / f"{sample_name}_corefinder_summary.json"
+    summary_tsv, summary_json = corefinder_summary_paths(output_path, sample_name)
     tsv_rows: list[list[str]] = []
     json_data: dict[str, Any] = {
         "sample": sample_name,
@@ -811,6 +927,7 @@ def annotate_with_corefinder(
         "esm_repository": ESM_REPOSITORY,
         "esm_revision": ESM_REVISION,
         "max_cds_per_input": MAX_CDS_PER_INPUT,
+        "run": run_record,
         "regions": {},
     }
 
