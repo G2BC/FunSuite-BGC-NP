@@ -36,6 +36,8 @@ from funsuite_bgc_np.setup_tools import (
 from funsuite_bgc_np.starfish import (
     REQUIRED_STARFISH_ASSETS,
     REQUIRED_STARFISH_BINARIES,
+    STARFISH_ASSET_COMMIT,
+    STARFISH_ASSET_SHA256,
     STARFISH_ELEMENT_FINDER_NOTE,
     STARFISH_ENV_VAR,
     STARFISH_MANIFEST,
@@ -48,12 +50,12 @@ from funsuite_bgc_np.starfish import (
     build_starfish_inputs,
     check_starfish_assets,
     find_starfish_binaries,
-    get_packaged_starfish_dir,
     get_starfish_db_dir,
     load_starfish_manifest,
     prepare_starfish,
     run_starfish,
     select_starfish_genome,
+    starfish_asset_checksum_problems,
     starfish_assets_dir,
     starfish_feature_id,
     starfish_genome_id,
@@ -688,17 +690,32 @@ def test_starfish_assets_dir_environment_override(
     assert starfish_assets_dir() == custom_dir.resolve()
 
 
-def test_packaged_starfish_dir_exists() -> None:
-    pkg_dir = get_packaged_starfish_dir()
-    assert pkg_dir is not None
+def _db_files(db: Path, contents: dict[str, bytes]) -> dict[str, str]:
+    """Write ``contents`` into ``db`` and return the sha256 pins that match them."""
+    import hashlib
+
+    db.mkdir(parents=True, exist_ok=True)
+    for name, data in contents.items():
+        (db / name).write_bytes(data)
+    return {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+
+
+def test_package_ships_no_starfish_assets() -> None:
+    # T65: the AGPL-3.0 db/ files come from the upstream clone at setup, never from the package.
+    import funsuite_bgc_np
+
+    assert not (Path(funsuite_bgc_np.__file__).parent / "data" / "starfish").exists()
     assert REQUIRED_STARFISH_ASSETS == ("YRsuperfams.p1-512.hmm", "YRsuperfamRefs.faa")
-    for name in (*REQUIRED_STARFISH_ASSETS, "duf3723.hmm", "fre.hmm", "nlr.hmm", "plp.hmm", "myb.hmm"):
-        assert (pkg_dir / name).is_file(), name
-    # Attribution note for the upstream (AGPL-3.0) profile HMMs.
-    assert (pkg_dir / "README.md").is_file()
+    assert set(STARFISH_ASSET_SHA256) == set(REQUIRED_STARFISH_ASSETS)
+    assert STARFISH_ASSET_COMMIT.startswith("37a0544")
+    assert all(len(digest) == 64 for digest in STARFISH_ASSET_SHA256.values())
 
 
-def test_check_starfish_assets_returns_true_when_present() -> None:
+def test_check_starfish_assets_returns_true_when_present(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _db_files(tmp_path / "db", {name: b"profile" for name in REQUIRED_STARFISH_ASSETS})
+    monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(tmp_path))
     assert check_starfish_assets()
 
 
@@ -708,8 +725,7 @@ def test_check_starfish_assets_returns_false_when_missing(
     empty_dir = tmp_path / "empty_starfish"
     empty_dir.mkdir()
     monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(empty_dir))
-    with patch("funsuite_bgc_np.starfish.get_packaged_starfish_dir", return_value=None):
-        assert not check_starfish_assets()
+    assert not check_starfish_assets()
 
 
 def test_verify_starfish_dependencies_raises_when_assets_missing(
@@ -718,12 +734,9 @@ def test_verify_starfish_dependencies_raises_when_assets_missing(
     empty_dir = tmp_path / "empty_starfish"
     empty_dir.mkdir()
     monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(empty_dir))
-    with (
-        patch("funsuite_bgc_np.starfish.get_packaged_starfish_dir", return_value=None),
-        pytest.raises(
-            RuntimeError,
-            match="Rule: All downloads and configurations must occur during installation",
-        ),
+    with pytest.raises(
+        RuntimeError,
+        match="Rule: All downloads and configurations must occur during installation",
     ):
         verify_starfish_dependencies()
 
@@ -756,19 +769,74 @@ def test_bootstrap_starfish_no_longer_builds_cnefinder() -> None:
 
 
 def test_get_starfish_db_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # 1. Default packaged dir
-    db_dir = get_starfish_db_dir()
-    assert db_dir.is_dir()
-    assert (db_dir / "YRsuperfams.p1-512.hmm").is_file()
-
-    # 2. Managed assets fallback
     custom_assets = tmp_path / "custom_assets"
-    managed_db = custom_assets / "db"
-    managed_db.mkdir(parents=True)
-    (managed_db / "YRsuperfams.p1-512.hmm").touch()
     monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(custom_assets))
-    with patch("funsuite_bgc_np.starfish.get_packaged_starfish_dir", return_value=None):
-        assert get_starfish_db_dir() == managed_db
+    # Nothing installed yet: <root>/db, where setup copies the files (the pre-flight names it).
+    assert get_starfish_db_dir() == custom_assets.resolve() / "db"
+
+    # Profiles directly in the root.
+    custom_assets.mkdir()
+    (custom_assets / "YRsuperfams.p1-512.hmm").touch()
+    assert get_starfish_db_dir() == custom_assets.resolve()
+
+    # <root>/db wins when it holds them.
+    managed_db = custom_assets / "db"
+    managed_db.mkdir()
+    (managed_db / "YRsuperfams.p1-512.hmm").touch()
+    assert get_starfish_db_dir() == managed_db.resolve()
+
+
+def _fake_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: dict[str, bytes]) -> Path:
+    """A ``third_party/starfish`` clone whose ``db/`` holds ``contents``; the pins follow it."""
+    import funsuite_bgc_np.starfish as starfish_module
+
+    third_party = tmp_path / "third_party"
+    pins = _db_files(third_party / "starfish" / "db", contents)
+    monkeypatch.setattr(starfish_module.tool_assets, "third_party_dir", lambda: third_party)
+    monkeypatch.setattr(starfish_module, "STARFISH_ASSET_SHA256", {n: pins[n] for n in REQUIRED_STARFISH_ASSETS})
+    return third_party / "starfish"
+
+
+def test_bootstrap_starfish_copies_the_pinned_assets_from_the_clone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contents = {name: f"upstream {name}".encode() for name in REQUIRED_STARFISH_ASSETS} | {"fre.hmm": b"fre"}
+    _fake_clone(tmp_path, monkeypatch, contents)
+    target = tmp_path / "assets"
+    (target / "db").mkdir(parents=True)
+    (target / "db" / "YRsuperfams.p1-512.hmm").write_bytes(b"an edited copy")  # replaced
+    with patch("funsuite_bgc_np.starfish.run_installation") as clone:
+        assert bootstrap_starfish(assets_dir=target) == target.resolve()
+    clone.assert_not_called()  # the clone exists
+    for name, data in contents.items():
+        assert (target / "db" / name).read_bytes() == data
+    assert starfish_asset_checksum_problems(target / "db") == []
+
+
+def test_bootstrap_starfish_refuses_a_clone_with_other_assets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clone = _fake_clone(tmp_path, monkeypatch, {name: b"x" for name in REQUIRED_STARFISH_ASSETS})
+    (clone / "db" / "YRsuperfamRefs.faa").write_bytes(b"another release")
+    target = tmp_path / "assets"
+    with pytest.raises(RuntimeError, match="does not hold the pinned db/ assets") as excinfo:
+        bootstrap_starfish(assets_dir=target)
+    assert "YRsuperfamRefs.faa has sha256" in str(excinfo.value)
+    assert not any((target / "db").iterdir())
+
+
+def test_bootstrap_starfish_fails_when_the_clone_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import funsuite_bgc_np.starfish as starfish_module
+
+    monkeypatch.setattr(starfish_module.tool_assets, "third_party_dir", lambda: tmp_path / "third_party")
+    failure = subprocess.CalledProcessError(128, ["git", "clone"])
+    with (
+        patch("funsuite_bgc_np.starfish.run_installation", side_effect=failure),
+        pytest.raises(RuntimeError, match="Could not clone the starfish repository"),
+    ):
+        bootstrap_starfish(assets_dir=tmp_path / "assets")
 
 
 def test_prepare_starfish(tmp_path: Path) -> None:
@@ -779,14 +847,11 @@ def test_prepare_starfish(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
-def test_bundled_hmms_are_byte_identical_upstream_copies() -> None:
-    pkg_dir = get_packaged_starfish_dir()
-    assert pkg_dir is not None
+def test_pinned_checksums_match_the_upstream_clone() -> None:
     upstream_db = REPO_ROOT / "third_party" / "starfish" / "db"
     if not upstream_db.is_dir():
         pytest.skip("third_party/starfish clone not present (run `funsuite bootstrap-starfish`)")
-    for name in (*REQUIRED_STARFISH_ASSETS, "duf3723.hmm", "fre.hmm", "nlr.hmm", "plp.hmm", "myb.hmm"):
-        assert (pkg_dir / name).read_bytes() == (upstream_db / name).read_bytes(), name
+    assert starfish_asset_checksum_problems(upstream_db) == []
 
 
 def test_starfish_tool_registry() -> None:

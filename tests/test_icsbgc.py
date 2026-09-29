@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import subprocess
@@ -25,6 +26,8 @@ from funsuite_bgc_np.icsbgc import (
     DEFAULT_EVALUE_THRESHOLD,
     ICSBGC_CASSIS_PARAMETERS,
     ICSBGC_RUN_MANIFEST,
+    PFAM_BIOSYNTHETIC_SHA256,
+    PFAM_BIOSYNTHETIC_URL,
     SUMMARY_FIELDNAMES,
     CassisBoundaries,
     CassisBoundary,
@@ -42,6 +45,7 @@ from funsuite_bgc_np.icsbgc import (
     icsbgc_assets_dir,
     icsbgc_options_from_kwargs,
     icsbgc_run_options,
+    install_pfam_biosynthetic,
     is_icsbgc_complete,
     load_icsbgc_manifest,
     load_biosynthetic_pfams,
@@ -241,15 +245,77 @@ def test_check_icsbgc_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     # Empty directory
     assert not check_icsbgc_assets()
 
-    # Only HMM
+    # Only HMM: the package ships no pfam_biosynthetic.txt to fall back on (T65)
     hmm_file = tmp_path / "PF05141.hmm"
     hmm_file.write_text("HMMER3/f [dummy]\n", encoding="utf-8")
-    assert check_icsbgc_assets()  # True because get_packaged_biosynthetic_file exists
+    assert not check_icsbgc_assets()
 
-    # Both HMM and custom pfam_biosynthetic
+    # Both HMM and pfam_biosynthetic
     biosyn_file = tmp_path / "pfam_biosynthetic.txt"
     biosyn_file.write_text("PF05141\n", encoding="utf-8")
     assert check_icsbgc_assets()
+
+
+def test_package_ships_no_pfam_biosynthetic_list() -> None:
+    # Fungal_ICSBGCs declares no licence: setup downloads the list at a pinned commit (T65).
+    import funsuite_bgc_np
+
+    assert not (Path(funsuite_bgc_np.__file__).parent / "data" / "pfam_biosynthetic.txt").exists()
+    assert PFAM_BIOSYNTHETIC_URL == (
+        "https://raw.githubusercontent.com/gnick18/Fungal_ICSBGCs/"
+        "dd5d13e9b2d31533a92461d53ea9c19af73fdf27/BiosyntheticDomains_List/pfam_biosynthetic.txt"
+    )
+    assert len(PFAM_BIOSYNTHETIC_SHA256) == 64
+
+
+class _Body(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def test_install_pfam_biosynthetic_checks_the_pinned_sha256(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    body = b"Accession\nPF00109\nPF05141\n"
+    monkeypatch.setattr(icsbgc_module, "PFAM_BIOSYNTHETIC_SHA256", hashlib.sha256(body).hexdigest())
+    target = tmp_path / "icsbgc" / "pfam_biosynthetic.txt"
+    urls: list[str] = []
+
+    def urlopen(request, timeout):
+        urls.append(request.full_url)
+        return _Body(body)
+
+    with patch("funsuite_bgc_np.icsbgc.urllib.request.urlopen", side_effect=urlopen):
+        assert install_pfam_biosynthetic(target) == "downloaded"
+        assert target.read_bytes() == body
+        assert install_pfam_biosynthetic(target) == "present"  # kept, not fetched again
+        target.write_bytes(b"an edited copy\n")
+        assert install_pfam_biosynthetic(target) == "downloaded"  # replaced
+    assert urls == [PFAM_BIOSYNTHETIC_URL] * 2
+    assert target.read_bytes() == body
+    assert not list(target.parent.glob("*.part"))
+
+    # Another file at the pinned URL: deleted, nothing installed, the error names the pin.
+    target.unlink()
+    with (
+        patch("funsuite_bgc_np.icsbgc.urllib.request.urlopen", return_value=_Body(b"moved on\n")),
+        pytest.raises(RuntimeError, match="not the pinned"),
+    ):
+        install_pfam_biosynthetic(target)
+    assert not target.exists() and not list(target.parent.glob("*.part"))
+
+    # A network failure names the manual route.
+    with (
+        patch("funsuite_bgc_np.icsbgc.urllib.request.urlopen", side_effect=OSError("offline")),
+        pytest.raises(RuntimeError, match="by hand"),
+    ):
+        install_pfam_biosynthetic(target)
+    assert not target.exists()
 
 
 def test_verify_icsbgc_dependencies_reports_missing_including_the_cassis_stack() -> None:

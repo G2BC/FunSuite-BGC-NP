@@ -105,3 +105,6 @@ Thumbs.db
 
 # Web: never bundle result datasets into the built frontend (T07); results come from /api/results?sample=<id>
 web/public/data/
+# Web: third-party npm packages are installed from web/package-lock.json (`npm --prefix web ci`),
+# never tracked: they are other projects' code under their own licences (T65).
+node_modules/

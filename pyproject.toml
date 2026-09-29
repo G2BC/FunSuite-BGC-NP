@@ -9,6 +9,10 @@ description = "Fungal BGC discovery and chemical bioactivity prediction pipeline
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "FunSuite-BGC-NP contributors" }]
+# Licence not settled (T65, docs/third_party_licenses.md): MIT is blocked while mibig_blast.py
+# (antiSMASH's KnownClusterBlast scoring, AGPL-3.0-or-later), cassis.classify_smips_anchor
+# (smips.pl, GPL-3.0-or-later) and workflow/containers/starfish.def (AGPL) carry copyleft code.
+# The field below is left as it was until the maintainer chooses (board decision 9).
 license = { text = "MIT" }
 keywords = ["bioinformatics", "fungi", "biosynthetic-gene-clusters", "machine-learning"]
 # Base runtime: what `funsuite --help`, the CLI dispatcher, Step 1 wrappers that only shell

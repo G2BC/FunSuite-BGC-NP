@@ -63,11 +63,14 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
+import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -103,6 +106,19 @@ from .tool_assets import HOME, asset_root_hint, tool_asset_root
 
 # Standard constants
 PF05141_ACCESSION = "PF05141"
+
+#: Upstream's curated list of biosynthetic Pfam accessions (``BiosyntheticDomains_List/
+#: pfam_biosynthetic.txt``), downloaded by ``funsuite setup`` at this commit of
+#: gnick18/Fungal_ICSBGCs (HEAD of ``main`` on 2026-09-29; the file is unchanged since
+#: ``a03dc79``). The repository declares no licence, so FunSuite does not ship the file (T65).
+PFAM_BIOSYNTHETIC_FILE = "pfam_biosynthetic.txt"
+PFAM_BIOSYNTHETIC_COMMIT = "dd5d13e9b2d31533a92461d53ea9c19af73fdf27"
+PFAM_BIOSYNTHETIC_URL = (
+    "https://raw.githubusercontent.com/gnick18/Fungal_ICSBGCs/"
+    f"{PFAM_BIOSYNTHETIC_COMMIT}/BiosyntheticDomains_List/{PFAM_BIOSYNTHETIC_FILE}"
+)
+#: sha256 of that file (2399 lines: the ``Accession`` header and 2398 accessions; 19,194 bytes).
+PFAM_BIOSYNTHETIC_SHA256 = "68dc4bcb24c5eef9f3ffda798d68685db808d7da9fe44491e22ffb3b5d5db702"
 #: PF05141 E-value cut-off of the anchor scan: ``TOOL_DEFAULTS["icsbgc"]["evalue"]`` (T97).
 DEFAULT_EVALUE_THRESHOLD = TOOL_DEFAULTS["icsbgc"]["evalue"]
 
@@ -176,28 +192,58 @@ def check_icsbgc_assets() -> bool:
     """Check whether required assets (PF05141.hmm, pfam_biosynthetic.txt) are present on disk."""
     assets = icsbgc_assets_dir()
     hmm_file = assets / "PF05141.hmm"
-    biosyn_file = assets / "pfam_biosynthetic.txt"
-
-    pkg_biosyn = get_packaged_biosynthetic_file()
+    biosyn_file = assets / PFAM_BIOSYNTHETIC_FILE
 
     has_hmm = hmm_file.is_file() and hmm_file.stat().st_size > 0
-    has_biosyn = (biosyn_file.is_file() and biosyn_file.stat().st_size > 0) or (
-        pkg_biosyn is not None
-        and pkg_biosyn.is_file()
-        and pkg_biosyn.stat().st_size > 0
-    )
+    has_biosyn = biosyn_file.is_file() and biosyn_file.stat().st_size > 0
     return has_hmm and has_biosyn
 
 
-def get_packaged_biosynthetic_file() -> Path | None:
-    """Locate the packaged pfam_biosynthetic.txt file if present."""
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def install_pfam_biosynthetic(target: Path, reporter: PipelineReporter | None = None) -> str:
+    """Put upstream's ``pfam_biosynthetic.txt`` at ``target`` (installation time only).
+
+    A file already there with :data:`PFAM_BIOSYNTHETIC_SHA256` is kept (``"present"``);
+    otherwise :data:`PFAM_BIOSYNTHETIC_URL` is fetched through a ``.part`` file and installed
+    (``"downloaded"``). A download with any other sha256 is deleted and raises, so nothing
+    unverified is installed.
+    """
+    if target.is_file() and _file_sha256(target) == PFAM_BIOSYNTHETIC_SHA256:
+        return "present"
+    if target.exists() and reporter:
+        reporter.initialization(f"{target} does not have the pinned sha256: downloading it again")
+    manual = (
+        f"Download {PFAM_BIOSYNTHETIC_URL} (sha256 {PFAM_BIOSYNTHETIC_SHA256}) by hand into "
+        f"{target.parent}, or rerun 'funsuite setup --tools icsbgc'."
+    )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    if reporter:
+        reporter.initialization(f"Downloading {PFAM_BIOSYNTHETIC_URL} -> {target}")
     try:
-        data_path = Path(__file__).parent / "data" / "pfam_biosynthetic.txt"
-        if data_path.is_file() and data_path.stat().st_size > 0:
-            return data_path
-    except (OSError, ValueError):
-        return None
-    return None
+        request = urllib.request.Request(PFAM_BIOSYNTHETIC_URL, headers={"User-Agent": "FunSuite-BGC-NP"})
+        with urllib.request.urlopen(request, timeout=60) as response, part.open("wb") as out:
+            shutil.copyfileobj(response, out)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to download {PFAM_BIOSYNTHETIC_URL}: {exc}. {manual}") from exc
+    actual = _file_sha256(part)
+    if actual != PFAM_BIOSYNTHETIC_SHA256:
+        part.unlink()
+        raise RuntimeError(
+            f"{PFAM_BIOSYNTHETIC_URL} has sha256 {actual}, not the pinned "
+            f"{PFAM_BIOSYNTHETIC_SHA256}; the download was deleted and nothing was installed. "
+            "Review the pin in src/funsuite_bgc_np/icsbgc.py."
+        )
+    os.replace(part, target)
+    return "downloaded"
 
 
 def verify_icsbgc_dependencies(
@@ -287,13 +333,13 @@ def bootstrap_icsbgc(
     """Download and configure ICS BGC assets during the installation phase.
 
     Extracts PF05141.hmm from the antiSMASH databases (``mining.antismash_database_dir``) if
-    present, or downloads
-    from InterPro/EBI, and sets up pfam_biosynthetic.txt.
+    present, or downloads it from InterPro/EBI, and installs upstream's pfam_biosynthetic.txt
+    at the pinned commit with its sha256 checked (:func:`install_pfam_biosynthetic`).
     """
     assets = assets_dir or icsbgc_assets_dir()
     assets.mkdir(parents=True, exist_ok=True)
     target_hmm = assets / "PF05141.hmm"
-    target_biosyn = assets / "pfam_biosynthetic.txt"
+    target_biosyn = assets / PFAM_BIOSYNTHETIC_FILE
 
     msg = f"Configuring ICS BGC assets in {assets}"
     if reporter:
@@ -301,16 +347,13 @@ def bootstrap_icsbgc(
     else:
         print(f"  ➜ {msg}")
 
-    # 1. Setup pfam_biosynthetic.txt
-    pkg_biosyn = get_packaged_biosynthetic_file()
-    if pkg_biosyn and pkg_biosyn.is_file():
-        shutil.copyfile(pkg_biosyn, target_biosyn)
-    elif not target_biosyn.is_file():
-        # Fallback: fetch from GitHub repository raw
-        import urllib.request
-
-        url = "https://raw.githubusercontent.com/gnick18/Fungal_ICSBGCs/main/BiosyntheticDomains_List/pfam_biosynthetic.txt"
-        urllib.request.urlretrieve(url, target_biosyn)
+    # 1. Setup pfam_biosynthetic.txt (pinned commit, sha256-checked; never shipped, T65)
+    state = install_pfam_biosynthetic(target_biosyn, reporter)
+    if reporter:
+        reporter.initialization(
+            f"{PFAM_BIOSYNTHETIC_FILE} {state}: {target_biosyn} "
+            f"(Fungal_ICSBGCs {PFAM_BIOSYNTHETIC_COMMIT[:7]}, sha256 {PFAM_BIOSYNTHETIC_SHA256[:12]}...)"
+        )
 
     # 2. Setup PF05141.hmm
     if not (target_hmm.is_file() and target_hmm.stat().st_size > 0):
@@ -339,8 +382,6 @@ def bootstrap_icsbgc(
 
         if not extracted:
             # Download PF05141 HMM directly from InterPro / EBI API
-            import urllib.request
-
             url = f"https://www.ebi.ac.uk/interpro/wwwapi//entry/pfam/{PF05141_ACCESSION}?annotation=hmm"
             if reporter:
                 reporter.initialization(
@@ -381,13 +422,9 @@ def bootstrap_icsbgc(
 
 def load_biosynthetic_pfams() -> set[str]:
     """Load the set of curated biosynthetic Pfam accessions from disk."""
-    biosyn_file = icsbgc_assets_dir() / "pfam_biosynthetic.txt"
+    biosyn_file = icsbgc_assets_dir() / PFAM_BIOSYNTHETIC_FILE
     if not biosyn_file.is_file():
-        pkg_file = get_packaged_biosynthetic_file()
-        if pkg_file and pkg_file.is_file():
-            biosyn_file = pkg_file
-        else:
-            return set()
+        return set()
 
     accessions: set[str] = set()
     with open(biosyn_file, encoding="utf-8") as fh:

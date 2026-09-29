@@ -74,7 +74,6 @@ from funsuite_bgc_np.cassis import (
     format_fimo_pvalue,
     format_meme_evalue,
     frequency_cutoff_percent,
-    get_packaged_cassis_dir,
     interproscan_container_problems,
     interproscan_data_problems,
     interproscan_dir,
@@ -246,40 +245,12 @@ def test_cassis_assets_dir_environment_override(
     assert cassis_assets_dir() == custom_dir.resolve()
 
 
-def test_packaged_data_holds_only_the_upstream_ipr_table() -> None:
-    pkg_dir = get_packaged_cassis_dir()
-    assert pkg_dir is not None and pkg_dir.is_dir()
-    assert not (pkg_dir / "smips_pfam.hmm").exists()
-    assert not list(pkg_dir.glob("*.hmm"))
-    assert (pkg_dir / "README.md").is_file()
+def test_package_ships_no_cassis_or_smips_data() -> None:
+    # T65: the GPL-3.0 InterPro -> domain table of smips.pl (smips_domains.json) was deleted:
+    # nothing read it, and smips.pl applies its own table. No other CASSIS/SMIPS file is shipped.
+    import funsuite_bgc_np
 
-    data = json.loads((pkg_dir / "smips_domains.json").read_text(encoding="utf-8"))
-    assert set(data) == {"source", "provenance", "ipr_to_domain"}
-    assert "domains" not in data
-    assert len(data["ipr_to_domain"]) == 44
-    assert data["ipr_to_domain"]["IPR014030"] == "KS"
-    assert data["ipr_to_domain"]["IPR017795"] == "Prenyltransferase"
-
-
-@pytest.mark.integration
-def test_ipr_table_matches_upstream_smips_pl() -> None:
-    if not UPSTREAM_SMIPS.is_file():
-        pytest.skip("third_party/smips clone not present (run `funsuite bootstrap-cassis`)")
-    source = UPSTREAM_SMIPS.read_text(encoding="utf-8", errors="replace")
-    start = source.index("my %iprs = (")
-    end = source.index(");", start)
-    upstream = {}
-    for line in source[start:end].splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#"):
-            continue
-        match = re.match(r'(IPR\d{6})\s*=>\s*"([^"]+)"', stripped)
-        if match:
-            upstream[match.group(1)] = match.group(2)
-    pkg_dir = get_packaged_cassis_dir()
-    assert pkg_dir is not None
-    data = json.loads((pkg_dir / "smips_domains.json").read_text(encoding="utf-8"))
-    assert data["ipr_to_domain"] == upstream
+    assert not (Path(funsuite_bgc_np.__file__).parent / "data" / "cassis").exists()
 
 
 def test_check_cassis_assets_requires_both_upstream_scripts(tmp_path: Path) -> None:
