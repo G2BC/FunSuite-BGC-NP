@@ -724,6 +724,48 @@ class TestConsolidationIntegration:
         saved = (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text()
         assert '"source_bgc"' in saved and "upstream:big-scape@2.0.3" in saved
 
+    def test_cli_consolidate_forwards_the_bigscape_and_mibig_settings(self, tmp_path: Path, monkeypatch):
+        """T62: `funsuite consolidate --bigscape-cutoff/--bigscape-classify/--mibig-evalue` reach
+        the BiG-SCAPE run and the MIBiG search inside consolidation (they were fixed at 0.30,
+        category and 1e-5), and the report records the cutoff that was run."""
+        from funsuite_bgc_np.bigscape import BigscapeRun
+        from funsuite_bgc_np.cli import main
+
+        sample_dir, genome = _sample_with_one_antismash_region(tmp_path)
+        seen: dict[str, object] = {}
+
+        def fake_run(input_dir, output_dir, **kwargs):
+            seen["bigscape"] = kwargs
+            return BigscapeRun(
+                output_dir=Path(output_dir),
+                run_label="funsuite_candidates_2026-09-28_12-00-00",
+                label=kwargs["label"],
+                cutoff=kwargs["cutoff"],
+                classify=kwargs["classify"],
+                mix=False,
+                version="2.0.3",
+                reused=False,
+            )
+
+        def fake_mibig(**kwargs):
+            seen["mibig_evalue"] = kwargs["evalue"]
+            return 0
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", fake_run)
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.parse_bigscape_results", lambda *a, **k: ({}, []))
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", fake_mibig)
+        argv = ["consolidate", str(sample_dir), "--assembly", str(genome)]
+        main([*argv, "--log-dir", str(tmp_path / "logs1"), "--bigscape-cutoff", "0.7", "--bigscape-classify", "class", "--mibig-evalue", "1e-10"])
+
+        assert seen["bigscape"]["cutoff"] == 0.7 and seen["bigscape"]["classify"] == "class"
+        assert seen["mibig_evalue"] == 1e-10
+        saved = yaml.safe_load((sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text())
+        assert saved["metadata"]["bigscape"]["cutoff"] == 0.7
+        assert saved["metadata"]["bigscape"]["classify"] == "class"
+
+        main([*argv, "--log-dir", str(tmp_path / "logs2")])  # no flag: the TOOL_DEFAULTS values, as before T62
+        assert (seen["bigscape"]["cutoff"], seen["bigscape"]["classify"], seen["mibig_evalue"]) == (0.3, "category", 1e-5)
+
     def test_no_candidate_records_a_skip(self, tmp_path: Path, monkeypatch):
         from funsuite_bgc_np.consolidation import consolidate_sample
 

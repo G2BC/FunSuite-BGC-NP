@@ -184,7 +184,7 @@ rule mibig_blast:
         mem_mb=config.get("mibig_blast", {}).get("mem_mb", 8000),
         time_min=config.get("mibig_blast", {}).get("time_min", 60),
     params:
-        evalue=config.get("mibig_blast", {}).get("evalue", 1.0e-5),
+        evalue=config.get("mibig_blast", {}).get("evalue"),
         database_dir=config.get("mibig_blast", {}).get("database_dir", ""),
     script:
         "../scripts/run_mibig_blast.py"
@@ -204,8 +204,8 @@ rule bigscape_clustering:
         mem_mb=config.get("bigscape", {}).get("mem_mb", 8000),
         time_min=config.get("bigscape", {}).get("time_min", 120),
     params:
-        cutoff=config.get("bigscape", {}).get("cutoff", 0.30),
-        classify=config.get("bigscape", {}).get("classify", "category"),
+        cutoff=config.get("bigscape", {}).get("cutoff"),
+        classify=config.get("bigscape", {}).get("classify"),
     script:
         "../scripts/run_bigscape.py"
 
@@ -224,13 +224,14 @@ rule bgc_consolidation:
         mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
         time_min=config.get("consolidation", {}).get("time_min", 60),
     params:
-        min_overlap_bp=config.get("consolidation", {}).get("min_overlap_bp", 1),
-        min_overlap_fraction=config.get("consolidation", {}).get(
-            "min_overlap_fraction", 0.0
-        ),
+        min_overlap_bp=config.get("consolidation", {}).get("min_overlap_bp"),
+        min_overlap_fraction=config.get("consolidation", {}).get("min_overlap_fraction"),
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
         skip_mibig_blast=config.get("consolidation", {}).get("skip_mibig_blast", False),
         skip_corefinder=config.get("consolidation", {}).get("skip_corefinder", False),
+        bigscape_cutoff=config.get("bigscape", {}).get("cutoff"),
+        bigscape_classify=config.get("bigscape", {}).get("classify"),
+        mibig_evalue=config.get("mibig_blast", {}).get("evalue"),
         sample_metadata=get_sample_metadata,
     script:
         "../scripts/run_consolidation.py"

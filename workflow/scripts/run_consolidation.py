@@ -3,6 +3,11 @@
 Executes the FunSuite consensus sweep and consolidation across multi-tool mining
 results, generating the authoritative fungi_bgc_consolidated.json artifact.
 Supports both Snakemake rule execution and standalone CLI invocation.
+
+The thresholds come from the rule's params (the `consolidation:`, `bigscape:` and
+`mibig_blast:` config values) or the CLI flags; a value that is not set (``None``) takes the
+default of ``funsuite_bgc_np.defaults.TOOL_DEFAULTS``, the table `funsuite consolidate` reads
+too (T62).
 """
 
 import argparse
@@ -11,6 +16,7 @@ import sys
 from pathlib import Path
 
 from funsuite_bgc_np.consolidation import consolidate_sample
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("run_consolidation")
@@ -21,14 +27,21 @@ def run_consolidation_job(
     output_dir: Path | None = None,
     assembly: Path | None = None,
     gff: Path | None = None,
-    min_overlap_bp: int = 1,
-    min_overlap_fraction: float = 0.0,
+    min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+    min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
     skip_bigscape: bool = False,
     skip_corefinder: bool = False,
     skip_mibig_blast: bool = False,
     sample_metadata: dict[str, str] | None = None,
+    bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
+    bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
+    mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
 ) -> Path:
     """Execute the FunSuite consensus consolidation and return the output JSON path.
+
+    ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue``
+    the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and `mibig_blast:`
+    config values, as for the `bigscape_clustering` and `mibig_blast` rules.
 
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
     ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank
@@ -47,6 +60,9 @@ def run_consolidation_job(
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata or None,
+        bigscape_cutoff=bigscape_cutoff,
+        bigscape_classify=bigscape_classify,
+        mibig_evalue=mibig_evalue,
     )
     logger.info(
         f"✓ Successfully consolidated {report.total_consolidated_bgcs} BGCs for {sample_dir.name}."
@@ -66,8 +82,19 @@ def main_snakemake(smk: object) -> None:
             return params.get(key, default)
         return getattr(params, key, default)
 
-    min_overlap_bp = int(_get_param("min_overlap_bp", 1))
-    min_overlap_fraction = float(_get_param("min_overlap_fraction", 0.0))
+    # A threshold the config does not set arrives as None and is left out, so the
+    # job's TOOL_DEFAULTS default applies.
+    thresholds = {
+        name: cast(value)
+        for name, cast in (
+            ("min_overlap_bp", int),
+            ("min_overlap_fraction", float),
+            ("bigscape_cutoff", float),
+            ("bigscape_classify", str),
+            ("mibig_evalue", float),
+        )
+        if (value := _get_param(name, None)) is not None
+    }
     skip_bigscape = bool(_get_param("skip_bigscape", False))
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
@@ -76,12 +103,11 @@ def main_snakemake(smk: object) -> None:
     run_consolidation_job(
         sample_dir=sample_dir,
         output_dir=output_dir,
-        min_overlap_bp=min_overlap_bp,
-        min_overlap_fraction=min_overlap_fraction,
         skip_bigscape=skip_bigscape,
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata,
+        **thresholds,
     )
 
 
@@ -91,8 +117,32 @@ def main_cli() -> int:
     parser.add_argument("--output-dir", type=Path, default=None, help="Target directory")
     parser.add_argument("--assembly", type=Path, default=None, help="Genome assembly file")
     parser.add_argument("--gff", type=Path, default=None, help="GFF3 annotation file")
-    parser.add_argument("--min-overlap-bp", type=int, default=1, help="Min overlap bp")
-    parser.add_argument("--min-overlap-fraction", type=float, default=0.0, help="Min overlap frac")
+    consolidation, bigscape, mibig = (
+        TOOL_DEFAULTS["consolidation"],
+        TOOL_DEFAULTS["bigscape"],
+        TOOL_DEFAULTS["mibig_blast"],
+    )
+    parser.add_argument(
+        "--min-overlap-bp", type=int, default=consolidation["min_overlap_bp"], help="Min overlap bp"
+    )
+    parser.add_argument(
+        "--min-overlap-fraction",
+        type=float,
+        default=consolidation["min_overlap_fraction"],
+        help="Min overlap frac",
+    )
+    parser.add_argument(
+        "--bigscape-cutoff", type=float, default=bigscape["cutoff"], help="BiG-SCAPE --gcf-cutoffs"
+    )
+    parser.add_argument(
+        "--bigscape-classify",
+        choices=["category", "class", "legacy"],
+        default=bigscape["classify"],
+        help="BiG-SCAPE --classify",
+    )
+    parser.add_argument(
+        "--mibig-evalue", type=float, default=mibig["evalue"], help="MIBiG DIAMOND E-value"
+    )
     parser.add_argument("--skip-bigscape", action="store_true", help="Skip BiG-SCAPE")
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
     parser.add_argument("--skip-mibig-blast", action="store_true", help="Skip MIBiG BLAST")
@@ -116,6 +166,9 @@ def main_cli() -> int:
         skip_bigscape=args.skip_bigscape,
         skip_corefinder=args.skip_corefinder,
         skip_mibig_blast=args.skip_mibig_blast,
+        bigscape_cutoff=args.bigscape_cutoff,
+        bigscape_classify=args.bigscape_classify,
+        mibig_evalue=args.mibig_evalue,
         sample_metadata={
             key: value
             for key, value in (

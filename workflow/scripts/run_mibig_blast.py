@@ -49,7 +49,8 @@ def main_cli() -> None:
     parser = argparse.ArgumentParser(description="Run the MIBiG DIAMOND search adapter.")
     parser.add_argument("input", type=Path, help="Input sample directory")
     parser.add_argument("output", type=Path, help="Output directory (receives only the summary)")
-    parser.add_argument("--evalue", type=float, default=1e-5, help="E-value threshold")
+    # No default here: left out, `funsuite mibig-blast` applies its own (TOOL_DEFAULTS, T62).
+    parser.add_argument("--evalue", type=float, default=None, help="E-value threshold")
     parser.add_argument(
         "--mibig-dir",
         default="",

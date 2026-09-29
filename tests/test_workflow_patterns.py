@@ -785,7 +785,7 @@ class TestConsolidationConfigKeys(unittest.TestCase):
     def test_known_keys_are_exactly_what_the_rule_reads(self):
         block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
         read = set(self.RULE_KEY_RE.findall(block))
-        self.assertIn("min_overlap_fraction", read)  # split over two lines by snakefmt
+        self.assertIn("min_overlap_fraction", read)  # the regex also reads a call snakefmt splits
         self.assertEqual(set(self._check({})["CONSOLIDATION_CONFIG_KEYS"]), read)
 
     def test_shipped_configs_pass(self):
@@ -1163,6 +1163,287 @@ class TestCassisWrapperWiring(unittest.TestCase):
         for module in ("List::AllUtils@0.19", "Roman@1.24", "Sys::CpuAffinity@1.12", "Text::Autoformat@1.75"):
             self.assertIn(module, script, f"icsbgc.post-deploy.sh does not pin {module}")
             self.assertIn(module, cassis_script)
+
+
+# Values unlike every default, one per TOOL_DEFAULTS key: forwarded, they must come back.
+_CUSTOM_THRESHOLDS = {
+    "antismash": {"annotation_profile": "minimal"},
+    "fbgm": {"pred_score_top_ratio": 0.05, "pred_score_threshold": 0.9, "n_submodel": 4},
+    "funbgcex": {
+        "mode": "ripps",
+        "gap": 3000,
+        "bgc_gap": 12000,
+        "min_length": 150,
+        "num_checked": 10,
+        "min_identity": 60,
+        "additional_genes": 2,
+    },
+    "icsbgc": {"evalue": 1e-06},
+    "mibig_blast": {"evalue": 1e-10},
+    "bigscape": {"cutoff": 0.7, "classify": "class"},
+    "consolidation": {"min_overlap_bp": 5, "min_overlap_fraction": 0.25},
+}
+
+# (funsuite subcommand, argparse dest) -> (TOOL_DEFAULTS section, key)
+_CLI_THRESHOLD_FLAGS = {
+    ("antismash", "annotation_profile"): ("antismash", "annotation_profile"),
+    ("mine", "antismash_annotation_profile"): ("antismash", "annotation_profile"),
+    **{("fbgm", key): ("fbgm", key) for key in _CUSTOM_THRESHOLDS["fbgm"]},
+    **{("mine", key): ("fbgm", key) for key in _CUSTOM_THRESHOLDS["fbgm"]},
+    **{("funbgcex", key): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
+    **{("mine", f"funbgcex_{key}"): ("funbgcex", key) for key in _CUSTOM_THRESHOLDS["funbgcex"]},
+    ("icsbgc", "evalue"): ("icsbgc", "evalue"),
+    ("mibig-blast", "evalue"): ("mibig_blast", "evalue"),
+    ("bigscape", "cutoff"): ("bigscape", "cutoff"),
+    ("bigscape", "classify"): ("bigscape", "classify"),
+    ("consolidate", "min_overlap_bp"): ("consolidation", "min_overlap_bp"),
+    ("consolidate", "min_overlap_fraction"): ("consolidation", "min_overlap_fraction"),
+    **{
+        (command, dest): target
+        for command in ("consolidate", "mine")
+        for dest, target in (
+            ("bigscape_cutoff", ("bigscape", "cutoff")),
+            ("bigscape_classify", ("bigscape", "classify")),
+            ("mibig_evalue", ("mibig_blast", "evalue")),
+        )
+    },
+}
+
+# Snakemake adapter -> (funsuite subcommand, the TOOL_DEFAULTS section it forwards)
+_THRESHOLD_ADAPTERS = {
+    "antismash": ("antismash", "antismash"),
+    "fbgm": ("fbgm", "fbgm"),
+    "funbgcex": ("funbgcex", "funbgcex"),
+    "icsbgc": ("icsbgc", "icsbgc"),
+    "mibig_blast": ("mibig-blast", "mibig_blast"),
+    "bigscape": ("bigscape", "bigscape"),
+}
+
+
+class TestThresholdsDefinedOnce(unittest.TestCase):
+    """T62: a tool threshold has one default (TOOL_DEFAULTS) that config.yaml states, the CLI
+    flags read, and the adapters and rules never repeat: they pass a flag only when it is set."""
+
+    @staticmethod
+    def _subparsers():
+        from funsuite_bgc_np.cli import build_parser
+
+        parser = build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        return parser, sub.choices
+
+    @staticmethod
+    def _adapter_command(tool, config):
+        adapter = ToolAdapterFactory.get_adapter(tool)
+        captured = {}
+        with mock.patch.object(
+            adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+        ):
+            adapter.run(Path("data/genomes/s1"), Path(f"results/s1/{tool}"), config=config, threads=2)
+        return captured["cmd"]
+
+    def test_custom_values_cover_every_table_key(self):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        self.assertEqual(
+            {section: set(keys) for section, keys in _CUSTOM_THRESHOLDS.items()},
+            {section: set(keys) for section, keys in TOOL_DEFAULTS.items()},
+        )
+        for section, values in _CUSTOM_THRESHOLDS.items():
+            for key, value in values.items():
+                self.assertNotEqual(value, TOOL_DEFAULTS[section][key], f"{section}.{key}")
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_config_yaml_states_every_default(self):
+        """config/config.yaml holds each TOOL_DEFAULTS key with the same value and type, and the
+        thresholds whose single constant lives in its tool module (CASSIS, starfish, MASPR)."""
+        from funsuite_bgc_np import cassis, maspr, starfish
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        expected = {
+            **{(section, key): value for section, keys in TOOL_DEFAULTS.items() for key, value in keys.items()},
+            ("cassis", "gap_length"): cassis.CASSIS_DEFAULT_GAP_LENGTH,
+            ("cassis", "frequency"): cassis.CASSIS_DEFAULT_FREQUENCY,
+            ("cassis", "meme_evalue"): cassis.CASSIS_DEFAULT_MEME_EVALUE,
+            ("cassis", "fimo_pvalue"): cassis.CASSIS_DEFAULT_FIMO_PVALUE,
+            ("starfish", "sketch_merge_bp"): starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP,
+            ("step2", "maspr_k"): maspr.MASPR_DEFAULT_K,
+            ("step2", "maspr_flank"): maspr.MASPR_DEFAULT_FLANK,
+        }
+        for (section, key), value in expected.items():
+            with self.subTest(key=f"{section}.{key}"):
+                self.assertIn(key, config[section])
+                self.assertEqual(config[section][key], value)
+                # a YAML "1e-4" (no dot) is a string, not a float
+                self.assertIs(type(config[section][key]), type(value))
+
+    def test_cli_defaults_are_read_from_the_table(self):
+        """Every threshold flag takes its default from TOOL_DEFAULTS at parser build time."""
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        sentinels = {
+            (section, key): object() for section, keys in TOOL_DEFAULTS.items() for key in keys
+        }
+        patched = {
+            section: {key: sentinels[section, key] for key in keys} for section, keys in TOOL_DEFAULTS.items()
+        }
+        with mock.patch.dict(TOOL_DEFAULTS, patched):
+            _parser, commands = self._subparsers()
+        for (command, dest), target in _CLI_THRESHOLD_FLAGS.items():
+            with self.subTest(flag=f"{command} {dest}"):
+                self.assertIs(commands[command].get_default(dest), sentinels[target])
+        # Every table key is some flag's default.
+        self.assertEqual(set(_CLI_THRESHOLD_FLAGS.values()), set(sentinels))
+
+    def test_adapters_pass_only_what_the_config_sets(self):
+        """An empty config passes no threshold flag, so the CLI's table default applies; a set
+        key reaches the command's own option with its value."""
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        parser, _commands = self._subparsers()
+        for tool, (command, section) in _THRESHOLD_ADAPTERS.items():
+            empty = self._adapter_command(tool, {})
+            custom = self._adapter_command(tool, dict(_CUSTOM_THRESHOLDS[section]))
+            with self.subTest(adapter=tool, config="empty"):
+                # one option per threshold key, none of them in the empty-config command
+                added = [token for token in custom if token.startswith("--") and token not in empty]
+                self.assertEqual(len(added), len(TOOL_DEFAULTS[section]), added)
+                args = parser.parse_args(empty[1:])
+                self.assertEqual(args.command, command)
+                for key, value in TOOL_DEFAULTS[section].items():
+                    self.assertEqual(getattr(args, key), value)
+            with self.subTest(adapter=tool, config="custom"):
+                args = parser.parse_args(custom[1:])
+                for key, value in _CUSTOM_THRESHOLDS[section].items():
+                    self.assertEqual(getattr(args, key), value)
+            with self.subTest(adapter=tool, config="null"):
+                cmd = self._adapter_command(tool, {key: None for key in TOOL_DEFAULTS[section]})
+                self.assertEqual(cmd, self._adapter_command(tool, {}))
+
+    def test_rules_forward_the_config_without_a_fallback(self):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        blocks = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")
+        for rule, section in (
+            ("antismash_mining", "antismash"),
+            ("fbgm_mining", "fbgm"),
+            ("funbgcex_mining", "funbgcex"),
+            ("icsbgc_mining", "icsbgc"),
+        ):
+            self.assertIn(f'extra_config=config.get("{section}", {{}}),', blocks[rule])
+        for rule, section in (
+            ("mibig_blast", "mibig_blast"),
+            ("bigscape_clustering", "bigscape"),
+            ("bgc_consolidation", "consolidation"),
+        ):
+            for key in TOOL_DEFAULTS[section]:
+                with self.subTest(rule=rule, key=key):
+                    self.assertIn(f'config.get("{section}", {{}}).get("{key}"),', blocks[rule])
+        consolidation = blocks["bgc_consolidation"]
+        self.assertIn('bigscape_cutoff=config.get("bigscape", {}).get("cutoff"),', consolidation)
+        self.assertIn('bigscape_classify=config.get("bigscape", {}).get("classify"),', consolidation)
+        self.assertIn('mibig_evalue=config.get("mibig_blast", {}).get("evalue"),', consolidation)
+        threshold_keys = {key for keys in TOOL_DEFAULTS.values() for key in keys}
+        for rule, block in blocks.items():
+            for key in re.findall(r'\.get\(\s*"(\w+)",', block):
+                self.assertNotIn(key, threshold_keys, f"rule {rule} repeats a default for {key}")
+
+    def test_consolidation_rule_script_forwards_the_bigscape_and_mibig_values(self):
+        import run_consolidation
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        try:
+            from snakemake.iocontainers import Params
+        except ImportError:  # Snakemake 8
+            from snakemake.io import Params
+
+        def run(params):
+            smk = types.SimpleNamespace(
+                wildcards=types.SimpleNamespace(sample="s1"),
+                input=["results/s1/antismash"],
+                output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
+                params=Params(fromdict=params),
+            )
+            report = types.SimpleNamespace(total_consolidated_bgcs=0)
+            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+                run_consolidation.main_snakemake(smk)
+            return fake.call_args.kwargs
+
+        unset = dict.fromkeys(
+            ("min_overlap_bp", "min_overlap_fraction", "bigscape_cutoff", "bigscape_classify", "mibig_evalue")
+        )
+        kwargs = run({**unset, "skip_bigscape": False, "sample_metadata": {}})
+        self.assertEqual(kwargs["min_overlap_bp"], TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
+        self.assertEqual(kwargs["min_overlap_fraction"], TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"])
+        self.assertEqual(kwargs["bigscape_cutoff"], TOOL_DEFAULTS["bigscape"]["cutoff"])
+        self.assertEqual(kwargs["bigscape_classify"], TOOL_DEFAULTS["bigscape"]["classify"])
+        self.assertEqual(kwargs["mibig_evalue"], TOOL_DEFAULTS["mibig_blast"]["evalue"])
+
+        kwargs = run(
+            {
+                "min_overlap_bp": 5,
+                "min_overlap_fraction": 0.25,
+                "bigscape_cutoff": 0.7,
+                "bigscape_classify": "class",
+                "mibig_evalue": 1e-10,
+                "sample_metadata": {},
+            }
+        )
+        self.assertEqual(
+            {k: kwargs[k] for k in unset},
+            {
+                "min_overlap_bp": 5,
+                "min_overlap_fraction": 0.25,
+                "bigscape_cutoff": 0.7,
+                "bigscape_classify": "class",
+                "mibig_evalue": 1e-10,
+            },
+        )
+
+    def test_library_defaults_equal_the_table(self):
+        """The web runner passes none of these values, so it runs on the package's own defaults.
+        They are still literals in the signatures (card T97 makes them read the table); until
+        then this pins them to it."""
+        from funsuite_bgc_np import bigscape, fbgm, funbgcex, icsbgc, mibig_blast, mining
+        from funsuite_bgc_np.consolidation import consolidator, etl, merger
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        def default(func, name):
+            return inspect.signature(func).parameters[name].default
+
+        d = TOOL_DEFAULTS
+        pins = [
+            (default(mining.run_antismash, "annotation_profile"), d["antismash"]["annotation_profile"]),
+            *[(default(fbgm.run_fbgm, key), value) for key, value in d["fbgm"].items()],
+            *[(default(funbgcex.run_funbgcex, key), value) for key, value in d["funbgcex"].items()],
+            (icsbgc.DEFAULT_EVALUE_THRESHOLD, d["icsbgc"]["evalue"]),
+            (default(icsbgc.run_icsbgc, "evalue_threshold"), d["icsbgc"]["evalue"]),
+            (mibig_blast.KCB_EVALUE, d["mibig_blast"]["evalue"]),
+            (default(mibig_blast.annotate_raw_bgcs_with_mibig, "evalue"), d["mibig_blast"]["evalue"]),
+            (default(bigscape.run_bigscape, "cutoff"), d["bigscape"]["cutoff"]),
+            (default(bigscape.run_bigscape, "classify"), d["bigscape"]["classify"]),
+            (default(bigscape.parse_bigscape_results, "cutoff"), d["bigscape"]["cutoff"]),
+            (default(etl.ConsolidationEngine.run_and_integrate_bigscape, "bigscape_cutoff"), d["bigscape"]["cutoff"]),
+            (default(etl.ConsolidationEngine.run_and_integrate_bigscape, "bigscape_classify"), d["bigscape"]["classify"]),
+            (default(etl.ConsolidationEngine.consolidate_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
+            (default(etl.ConsolidationEngine.mibig_blast_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
+            (default(etl.consolidate_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
+        ]
+        for func in (
+            etl.ConsolidationEngine.__init__,
+            etl.consolidate_sample,
+            merger.ConsensusMerger.__init__,
+            consolidator.sweep_consensus_windows,
+        ):
+            pins += [(default(func, key), value) for key, value in d["consolidation"].items()]
+        for actual, expected in pins:
+            self.assertEqual(actual, expected)
+        # FBGMTool.run fills the f-BGM options the web runner leaves out.
+        with mock.patch.object(fbgm, "run_fbgm") as run_fbgm:
+            fbgm.FBGMTool().run("data/genomes/s1")
+        for key, value in d["fbgm"].items():
+            self.assertEqual(run_fbgm.call_args.kwargs[key], value)
 
 
 if __name__ == "__main__":

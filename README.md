@@ -446,7 +446,7 @@ funsuite mibig-blast results/NC_007194.1 --output-dir results/NC_007194.1/mibig_
 
 The consolidation engine (`funsuite mine-consolidate` or `funsuite consolidate`) executes an automated pre- and post-consolidation enrichment pipeline:
 1. **Pre-Consolidation MIBiG DIAMOND search**: Runs DIAMOND blastp, with antiSMASH's options, against antiSMASH's KnownClusterBlast MIBiG database for every candidate BGC whose own tool reported no MIBiG hit, then ranks the reference clusters with antiSMASH 8.0.4's KnownClusterBlast scoring (`similarity`, `score`, `hits`, `core_gene_hits`, `synteny_score`, `blast_score`; `method: upstream:antismash-kcb-algorithm@8.0.4`), reimplemented line by line — see [docs/step_01_bgc_mining.md §5](docs/step_01_bgc_mining.md#5-mibig-knownclusterblast-scoring).
-2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Stages every candidate BGC as `predicted_bgcs/<tool>_<scaffold>_<original id>.gbk` (LOCUS $\le 16$ characters, only CDS with a declared or derived `/translation` and their exon structure, CDS crossing the candidate's boundary left out and counted in `metadata.bigscape.cds_skipped`, `/gene_kind` only where the source annotation declares it) and runs the upstream BiG-SCAPE 2.0.3 (`python -m big_scape cluster --label funsuite_candidates --classify category --gcf-cutoffs 0.3`). GCFs and below-cutoff distances are read from that run only (`output_files/funsuite_candidates_<timestamp>_c0.3/<bin>/`) and recorded in `metadata.bigscape` (`method: upstream:big-scape@2.0.3`); a BiG-SCAPE failure fails the consolidation (use `--skip-bigscape` to consolidate without it). See [docs/step_01_bgc_mining.md](docs/step_01_bgc_mining.md) (BiG-SCAPE 2 bullet).
+2. **Pre-Consolidation BiG-SCAPE 2 Clustering**: Stages every candidate BGC as `predicted_bgcs/<tool>_<scaffold>_<original id>.gbk` (LOCUS $\le 16$ characters, only CDS with a declared or derived `/translation` and their exon structure, CDS crossing the candidate's boundary left out and counted in `metadata.bigscape.cds_skipped`, `/gene_kind` only where the source annotation declares it) and runs the upstream BiG-SCAPE 2.0.3 (`python -m big_scape cluster --label funsuite_candidates --classify category --gcf-cutoffs 0.3` by default; `--bigscape-cutoff` / `--bigscape-classify`, or `bigscape.cutoff` / `bigscape.classify` in `config/config.yaml`, set both this run and the `bigscape_clustering` rule). GCFs and below-cutoff distances are read from that run only (`output_files/funsuite_candidates_<timestamp>_c<cutoff>/<bin>/`) and recorded in `metadata.bigscape` (`method: upstream:big-scape@2.0.3`); a BiG-SCAPE failure fails the consolidation (use `--skip-bigscape` to consolidate without it). See [docs/step_01_bgc_mining.md](docs/step_01_bgc_mining.md) (BiG-SCAPE 2 bullet).
 3. **Consensus Merging**: Harmonizes genomic coordinates, applies FunSuite's own sweeping-interval window consensus algorithm (no upstream consolidation tool runs; every consolidated BGC carries `method: funsuite-heuristic:consensus-sweep`), inherits assigned GCF IDs and top MIBiG hits, measures each BGC's distance to the nearest starfish candidate captain (`funsuite-heuristic:captain-proximity`; never a Starship link, since one genome delimits no element), and extracts sliced regional GenBank records into `clusters/`.
 4. **Post-Consolidation CoreFinder (Optional)**: When explicitly requested (`--run-corefinder`), executes **CoreFinder** (ESM-2 + RoBERTa) across all consolidated BGC clusters to detect core megasynthases, tailoring enzymes, and fine-grained gene roles, producing an enriched consensus database with zero data loss.
 
@@ -549,7 +549,14 @@ funsuite consolidate results/NC_007194.1
 
 # With custom overlap thresholds, without the BiG-SCAPE and MIBiG enrichment
 funsuite consolidate results/NC_007194.1 --min-overlap-bp 1 --min-overlap-fraction 0.1 --skip-bigscape --skip-mibig-blast
+
+# BiG-SCAPE cutoff/classify and MIBiG E-value of the searches inside consolidation (the `bigscape:` and
+# `mibig_blast:` values of config/config.yaml; defaults 0.3, category and 1e-5); metadata.bigscape.cutoff
+# records the cutoff that ran
+funsuite consolidate results/NC_007194.1 --bigscape-cutoff 0.7 --bigscape-classify category --mibig-evalue 1e-10
 ```
+
+Every tool threshold has one default, `TOOL_DEFAULTS` in `src/funsuite_bgc_np/defaults.py`: the `funsuite` flags read it, `config/config.yaml` states the same values, and the Snakemake adapters and rules pass a flag only when its key is set (see [`config/README.md`](config/README.md#tool-thresholds-one-default-each-t62)).
 
 ### FunSuite-BGC-NP Interactive Web Studio
 

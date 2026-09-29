@@ -63,6 +63,20 @@ def build_subprocess_env(
     return env
 
 
+def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
+    """``[flag, value, ...]`` for every key of ``flags`` that ``cfg`` sets (not ``None``).
+
+    An absent key adds nothing, so the ``funsuite`` command applies its own default, which
+    comes from ``funsuite_bgc_np.defaults.TOOL_DEFAULTS``: adapters keep no copy of a
+    threshold (T62), and they never import the package.
+    """
+    options: list[str] = []
+    for key, flag in flags.items():
+        if cfg.get(key) is not None:
+            options += [flag, str(cfg[key])]
+    return options
+
+
 class ToolAdapter(ABC):
     """Abstract base class defining the uniform tool adapter interface."""
 

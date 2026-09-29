@@ -5,13 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter
+from .base import ToolAdapter, config_options
 
 
 class FbgmAdapter(ToolAdapter):
     """Adapter wrapping f-BGM CLI invocation.
 
     The rule's ``threads`` become ``--cpus``, which f-BGM uses for HMMER and AUGUSTUS.
+    ``pred_score_top_ratio``, ``pred_score_threshold`` and ``n_submodel`` are passed only when
+    set; otherwise ``funsuite fbgm`` applies its defaults (``TOOL_DEFAULTS``, T62).
     """
 
     name: str = "fbgm"
@@ -25,8 +27,6 @@ class FbgmAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
-        top_ratio = cfg.get("pred_score_top_ratio", 0.01)
-        n_submodel = cfg.get("n_submodel", 16)
         script_path = cfg.get("fbgm_script", "")
 
         cmd = [
@@ -35,10 +35,14 @@ class FbgmAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "--pred-score-top-ratio",
-            str(top_ratio),
-            "--n-submodel",
-            str(n_submodel),
+            *config_options(
+                cfg,
+                {
+                    "pred_score_top_ratio": "--pred-score-top-ratio",
+                    "pred_score_threshold": "--pred-score-threshold",
+                    "n_submodel": "--n-submodel",
+                },
+            ),
             "--cpus",
             str(threads),
         ]
