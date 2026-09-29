@@ -226,6 +226,15 @@ starfish delimits a Starship by aligning its flanks against the same site left e
 
 Outputs of the removed heuristic engine (`starfish_elements.tsv`, `starfish_summary.json`) are not read. Element files of `summarize`, `insert` or `flank` in a starfish directory without a single-genome manifest stop the consolidation with "multi-genome starfish element calls are outside FunSuite's single-genome scope".
 
+### 4.4 Consolidation under Snakemake: the configured strategy (T96)
+
+The `bgc_consolidation` rule does not call the consolidation itself: like Steps 2-4 it runs a strategy that `workflow/scripts/run_consolidation.py` obtains from `StrategyFactory.get_mining_strategy`, named by `consolidation.strategy` in `config/config.yaml` (`consensus`, the only registered value; any other name, or a `null`, stops the workflow when it is parsed, naming the key and the choices). `ConsensusMiningStrategy` runs `funsuite consolidate results/<sample> --output-dir results/<sample>/consolidated` with `--cpus` from the rule's `threads`, `--timeout-min` from `timeouts.consolidation`, and each of the following only when the config sets it: `consolidation.min_overlap_bp` / `min_overlap_fraction` / `skip_bigscape` / `skip_mibig_blast` / `skip_corefinder`, `bigscape.cutoff` / `classify`, `mibig_blast.evalue` / `database_dir`, and the sample sheet's `organism` / `strain` / `taxonomy` / `tax_id` (`--organism` ... `--tax-id`). What is not set is not passed, so the command's own defaults (`src/funsuite_bgc_np/defaults.py`) apply. The report is therefore the one `funsuite consolidate` writes; the same run on the Af293 gliotoxin-region sample (antiSMASH region + FunBGCeX, real DIAMOND and BiG-SCAPE) gave the same JSON, TSV, GFF3 and GenBank as the in-process call the rule made before, apart from `created_at` and the run's own paths (BiG-SCAPE 2.0.3 numbers its families differently from one run to the next). `funsuite consolidate`, `funsuite mine` and the web runner are unchanged: they call `consolidate_sample` directly and never import a strategy. The rule script is also a command, which takes the same path with `--strategy`:
+
+```bash
+python workflow/scripts/run_consolidation.py results/NC_007199.1 --strategy consensus \
+  --assembly data/genomes/NC_007199.1/NC_007199.1.gbk --threads 4 --skip-bigscape
+```
+
 ---
 
 ## 5. MIBiG KnownClusterBlast Scoring

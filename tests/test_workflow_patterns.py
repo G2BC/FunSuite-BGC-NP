@@ -88,11 +88,13 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIsInstance(strat_consensus, MiningStrategy)
         self.assertEqual(strat_consensus.name, "consensus")
 
+        self.assertEqual(StrategyFactory.list_mining_strategies(), ["consensus"])
         for alias in ["single", "single_tool", "nonexistent"]:
             with self.assertRaises(ValueError) as ctx:
                 StrategyFactory.get_mining_strategy(alias)
             self.assertIn(alias, str(ctx.exception))
             self.assertIn("consensus", str(ctx.exception))
+            self.assertIn("consolidation.strategy", str(ctx.exception))  # T96: the key to fix
 
     def test_strategy_factory_structure(self):
         """Verify Step 2 structure prediction strategies."""
@@ -738,53 +740,410 @@ class TestAdapterSubprocessEnvironment(unittest.TestCase):
         self.assertIn("return code 3", str(ctx.exception))
 
 
-class TestConsolidationRunnerWiring(unittest.TestCase):
-    """The rule script calls consolidate_sample with its real keyword names (T03)."""
+class TestConsolidationStrategyWiring(unittest.TestCase):
+    """T96: the bgc_consolidation rule runs the configured Step 1 strategy through StrategyFactory,
+    which shells out to `funsuite consolidate`. Every flag it emits must be one that command's real
+    parser accepts (the check that pinned `consolidate_sample`'s keyword names, T03, now that the
+    workflow reaches the package only through the command), and the package's own paths (`funsuite
+    consolidate`, `funsuite mine`, the web runner) never import the strategy."""
 
-    def test_consolidate_sample_signature(self):
-        from funsuite_bgc_np.consolidation import consolidate_sample
+    #: One value per option the rule forwards, each unlike its default (checked below).
+    FULL_CONFIG = {
+        "min_overlap_bp": 5,
+        "min_overlap_fraction": 0.25,
+        "bigscape_cutoff": 0.7,
+        "bigscape_classify": "class",
+        "mibig_evalue": 1e-10,
+        "mibig_db_dir": "/db/antismash",
+        "skip_bigscape": True,
+        "skip_mibig_blast": True,
+        "skip_corefinder": True,
+        "timeout_min": 90,
+    }
+    METADATA = {
+        "organism": "Aspergillus fumigatus",
+        "strain": "Af293",
+        "taxonomy": "Eukaryota; Fungi; Dikarya",
+        "tax_id": "taxon:746128",
+    }
+    FULL_FLAGS = {
+        "--output-dir", "--cpus", "--assembly", "--gff", "--min-overlap-bp", "--min-overlap-fraction",
+        "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue", "--mibig-dir", "--skip-bigscape",
+        "--skip-mibig-blast", "--skip-corefinder", "--organism", "--strain", "--taxonomy", "--tax-id",
+        "--timeout-min",
+    }
 
-        params = inspect.signature(consolidate_sample).parameters
-        for name in ("sample_dir", "min_overlap_bp", "min_overlap_fraction"):
-            self.assertIn(name, params)
-        self.assertNotIn("sample_results_dir", params)
+    @staticmethod
+    def _sample(tmp):
+        """`<tmp>/results/s1/consolidated/` holding the JSON a finished consolidation leaves."""
+        out = Path(tmp) / "results" / "s1" / "consolidated"
+        out.mkdir(parents=True)
+        (out / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+        return out
 
-    def test_run_consolidation_job_forwards_engine_kwargs(self):
-        import run_consolidation
-        from funsuite_bgc_np.consolidation import consolidate_sample as real_consolidate_sample
-
-        report = types.SimpleNamespace(total_consolidated_bgcs=0)
-        with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
-            result = run_consolidation.run_consolidation_job(
-                sample_dir=Path("/tmp/sample"), min_overlap_bp=7, min_overlap_fraction=0.25
+    def _mine(self, tmp, config=None, returncode=0, **kwargs):
+        """ConsensusMiningStrategy.mine with the command replaced: (command, run kwargs, result)."""
+        out = self._sample(tmp)
+        captured = {}
+        with mock.patch(
+            "strategies.base.run_logged_command",
+            side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or returncode,
+        ):
+            result = StrategyFactory.get_mining_strategy("consensus").mine(
+                sample_dir=out.parent, output_dir=out, config=config, **kwargs
             )
-        kwargs = fake.call_args.kwargs
-        self.assertEqual(kwargs["sample_dir"], Path("/tmp/sample"))
-        self.assertEqual(kwargs["min_overlap_bp"], 7)
-        self.assertEqual(kwargs["min_overlap_fraction"], 0.25)
-        self.assertNotIn("sample_results_dir", kwargs)
-        # Every keyword the runner passes must be accepted by the real function.
-        inspect.signature(real_consolidate_sample).bind(**kwargs)
-        self.assertEqual(result, Path("/tmp/sample/consolidated/fungi_bgc_consolidated.json"))
+        return captured["cmd"], captured, result
 
-    def test_run_consolidation_job_forwards_sample_metadata(self):
-        import run_consolidation
+    @staticmethod
+    def _flags(cmd):
+        return [token.split("=")[0] for token in cmd[1:] if token.startswith("--")]
 
-        from funsuite_bgc_np.consolidation import (
-            consolidate_sample as real_consolidate_sample,
+    def test_full_config_forwards_every_option_once_and_the_real_parser_accepts_it(self):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        for key, (section, name) in {  # a value equal to its default would prove nothing
+            "min_overlap_bp": ("consolidation", "min_overlap_bp"),
+            "min_overlap_fraction": ("consolidation", "min_overlap_fraction"),
+            "bigscape_cutoff": ("bigscape", "cutoff"),
+            "bigscape_classify": ("bigscape", "classify"),
+            "mibig_evalue": ("mibig_blast", "evalue"),
+        }.items():
+            self.assertNotEqual(self.FULL_CONFIG[key], TOOL_DEFAULTS[section][name], key)
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd, captured, result = self._mine(
+                tmp,
+                self.FULL_CONFIG,
+                assembly=Path("data/genomes/s1/s1.gbk"),
+                gff=Path("data/genomes/s1/s1.gff3"),
+                sample_metadata=self.METADATA,
+                threads=6,
+            )
+            sample_dir = str(Path(tmp) / "results" / "s1")
+        self.assertEqual(cmd[:3], ["funsuite", "consolidate", sample_dir])
+        flags = self._flags(cmd)
+        self.assertEqual(len(flags), len(set(flags)), "an option is passed twice")
+        self.assertEqual(set(flags), self.FULL_FLAGS)
+        options = TestMasprWrapperWiring._cli_options("consolidate")
+        for flag in flags:
+            self.assertIn(flag, options, f"`funsuite consolidate` has no option {flag}")
+        self.assertNotIn("--run-corefinder", cmd)  # CoreFinder runs in its own rule, never here
+
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual(args.command, "consolidate")
+        self.assertEqual(args.sample_dir, sample_dir)
+        self.assertEqual(args.output_dir, str(Path(sample_dir) / "consolidated"))
+        self.assertEqual((args.assembly, args.gff), ("data/genomes/s1/s1.gbk", "data/genomes/s1/s1.gff3"))
+        self.assertEqual(args.cpus, 6)
+        self.assertEqual((args.min_overlap_bp, args.min_overlap_fraction), (5, 0.25))
+        self.assertEqual((args.bigscape_cutoff, args.bigscape_classify), (0.7, "class"))
+        self.assertEqual((args.mibig_evalue, args.mibig_dir), (1e-10, "/db/antismash"))
+        self.assertTrue(args.skip_bigscape and args.skip_mibig_blast and args.skip_corefinder)
+        self.assertFalse(args.run_corefinder)
+        for key, value in self.METADATA.items():
+            self.assertEqual(getattr(args, key), value)
+        self.assertEqual(args.timeout_min, 90)
+        self.assertEqual((captured["timeout_min"], captured["timeout_key"]), (90, "consolidation"))
+
+    def test_empty_config_passes_only_the_mandatory_arguments(self):
+        """No invented default: what the config leaves unset is the command's own default (T62)."""
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+
+        unset = {key: None for key in self.FULL_CONFIG} | {
+            "skip_bigscape": False,
+            "skip_mibig_blast": False,
+            "skip_corefinder": False,
+        }
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        for label, config in (("none", None), ("empty", {}), ("unset", unset)):
+            with self.subTest(config=label), tempfile.TemporaryDirectory() as tmp:
+                cmd, captured, _result = self._mine(tmp, config, sample_metadata={})
+                out = Path(tmp) / "results" / "s1" / "consolidated"
+                self.assertEqual(
+                    cmd,
+                    ["funsuite", "consolidate", str(out.parent), "--output-dir", str(out), "--cpus", "4"],
+                )
+                self.assertIsNone(captured["timeout_min"])
+                args = parser.parse_args(cmd[1:])
+                self.assertEqual(args.min_overlap_bp, TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
+                self.assertEqual(args.bigscape_cutoff, TOOL_DEFAULTS["bigscape"]["cutoff"])
+                self.assertEqual(args.mibig_evalue, TOOL_DEFAULTS["mibig_blast"]["evalue"])
+                self.assertEqual(args.timeout_min, TOOL_TIMEOUTS_MIN["consolidation"])
+                self.assertIsNone(args.assembly)
+                self.assertIsNone(args.organism)
+
+    def test_threads_become_cpus_and_the_limit_stops_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd, captured, _result = self._mine(tmp, {"timeout_min": 30}, threads=9)
+        self.assertEqual(cmd[cmd.index("--cpus") + 1], "9")
+        self.assertEqual(cmd[-2:], ["--timeout-min", "30"])
+        self.assertEqual((captured["timeout_min"], captured["timeout_key"]), (30, "consolidation"))
+
+    def test_the_log_file_reaches_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _cmd, captured, _result = self._mine(tmp, None, log_file=Path(tmp) / "consolidation.log")
+        self.assertEqual(captured["log_file"], Path(tmp) / "consolidation.log")
+
+    def test_returns_the_consolidated_json_and_fails_when_it_was_not_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _cmd, _captured, result = self._mine(tmp)
+            out = Path(tmp) / "results" / "s1" / "consolidated"
+            self.assertEqual(result, out / "fungi_bgc_consolidated.json")
+            result.unlink()
+            with mock.patch("strategies.base.run_logged_command", return_value=0), self.assertRaises(
+                FileNotFoundError
+            ) as ctx:
+                StrategyFactory.get_mining_strategy("consensus").mine(sample_dir=out.parent, output_dir=out)
+        self.assertIn("'consolidated' directory", str(ctx.exception))
+
+    def test_a_failing_command_raises(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(subprocess.CalledProcessError):
+            self._mine(tmp, returncode=3)
+
+    def test_metadata_flags_keep_a_dash_value_and_drop_blank_ones(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd, _captured, _result = self._mine(
+                tmp, sample_metadata={"organism": "", "strain": "-K1", "taxonomy": None, "tax_id": " 5 "}
+            )
+        self.assertEqual([t for t in cmd if t.startswith(("--strain", "--organism", "--tax"))], ["--strain=-K1", "--tax-id=5"])
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual((args.strain, args.tax_id, args.organism), ("-K1", "5", None))
+
+    def test_an_unknown_metadata_key_is_an_error_not_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError) as ctx:
+            self._mine(tmp, sample_metadata={"organism": "A. niger", "habitat": "soil"})
+        self.assertIn("habitat", str(ctx.exception))
+
+    def test_package_paths_never_import_the_strategy(self):
+        """`funsuite consolidate`, `funsuite mine` and the web runner keep calling
+        `consolidate_sample` in-process (T96); only the workflow reaches them through a strategy."""
+        for path in sorted((REPO_ROOT / "src").rglob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            for name in ("StrategyFactory", "MiningStrategy", "mining_strategies", "run_consolidation"):
+                self.assertNotIn(name, text, f"{path.relative_to(REPO_ROOT)} mentions {name}")
+        cli = (REPO_ROOT / "src" / "funsuite_bgc_np" / "cli.py").read_text(encoding="utf-8")
+        self.assertIn("report = consolidate_sample(", cli)
+        mining = (REPO_ROOT / "src" / "funsuite_bgc_np" / "mining.py").read_text(encoding="utf-8")
+        self.assertIn("consolidate_sample(", mining)
+
+    def test_workflow_scripts_do_not_import_the_package(self):
+        """Workflow scripts reach `funsuite_bgc_np` only through a `funsuite` command: since T96
+        `run_consolidation.py`, the last one that imported it, goes through a strategy too."""
+        import ast
+
+        for path in sorted(SCRIPTS_DIR.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            imported = {
+                (node.module or "") if isinstance(node, ast.ImportFrom) else alias.name
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.Import, ast.ImportFrom))
+                for alias in node.names
+            }
+            with self.subTest(script=str(path.relative_to(SCRIPTS_DIR))):
+                self.assertFalse({name for name in imported if name.startswith("funsuite_bgc_np")}, imported)
+        script = ast.parse((SCRIPTS_DIR / "run_consolidation.py").read_text(encoding="utf-8"))
+        self.assertIn("factory", {node.module for node in ast.walk(script) if isinstance(node, ast.ImportFrom)})
+
+
+class TestConsolidationRuleScript(unittest.TestCase):
+    """T96: `run_consolidation.py` turns the rule's params (or the standalone flags) into one
+    `StrategyFactory` call, with the same options the rule passed to `consolidate_sample` before."""
+
+    #: Every param the rule declares; unset thresholds arrive as None.
+    UNSET = {
+        "strategy": "consensus",
+        "min_overlap_bp": None,
+        "min_overlap_fraction": None,
+        "skip_bigscape": False,
+        "skip_mibig_blast": False,
+        "skip_corefinder": False,
+        "bigscape_cutoff": None,
+        "bigscape_classify": None,
+        "mibig_evalue": None,
+        "mibig_db_dir": "",
+        "sample_metadata": {},
+    }
+
+    @staticmethod
+    def _smk(params, threads=5, config=None):
+        try:
+            from snakemake.iocontainers import Params
+        except ImportError:  # Snakemake 8
+            from snakemake.io import Params
+        return types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample="s1"),
+            input=["results/s1/antismash", "results/s1/mibig_blast"],
+            output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
+            log=["logs/s1/consolidation.log"],
+            params=Params(fromdict=params),
+            threads=threads,
+            config={} if config is None else config,
         )
 
-        report = types.SimpleNamespace(total_consolidated_bgcs=0)
-        with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
-            run_consolidation.run_consolidation_job(
-                sample_dir=Path("/tmp/sample"),
-                sample_metadata={"organism": "Aspergillus niger TEST", "strain": "TEST-01"},
+    @classmethod
+    def _run_rule(cls, params, **kwargs):
+        """main_snakemake with the real strategy in a scratch working directory and the command
+        replaced: (command, run kwargs)."""
+        import run_consolidation
+
+        captured = {}
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "results" / "s1" / "consolidated"
+            out.mkdir(parents=True)
+            (out / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+            os.chdir(tmp)
+            try:
+                with mock.patch(
+                    "strategies.base.run_logged_command",
+                    side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or 0,
+                ):
+                    run_consolidation.main_snakemake(cls._smk(params, **kwargs))
+            finally:
+                os.chdir(cwd)
+        return captured["cmd"], captured
+
+    def test_the_rule_resolves_the_strategy_through_the_factory(self):
+        import run_consolidation
+
+        strategy = mock.Mock()
+        strategy.name = "consensus"
+        strategy.mine.return_value = Path("results/s1/consolidated/fungi_bgc_consolidated.json")
+        with mock.patch.object(
+            run_consolidation.StrategyFactory, "get_mining_strategy", return_value=strategy
+        ) as get_strategy:
+            run_consolidation.main_snakemake(
+                self._smk(
+                    {**self.UNSET, "strategy": "consensus", "sample_metadata": {"strain": "Af293"}},
+                    config={"timeouts": {"consolidation": 99}},
+                )
             )
-            run_consolidation.run_consolidation_job(sample_dir=Path("/tmp/sample"), sample_metadata={})
-        first, second = (call.kwargs for call in fake.call_args_list)
-        self.assertEqual(first["sample_metadata"], {"organism": "Aspergillus niger TEST", "strain": "TEST-01"})
-        self.assertIsNone(second["sample_metadata"])  # an empty sample-sheet row means "not provided"
-        inspect.signature(real_consolidate_sample).bind(**first)
+        get_strategy.assert_called_once_with("consensus")
+        kwargs = strategy.mine.call_args.kwargs
+        self.assertEqual(kwargs["sample_dir"], Path("results/s1"))
+        self.assertEqual(kwargs["output_dir"], Path("results/s1/consolidated"))
+        self.assertEqual(kwargs["log_file"], Path("logs/s1/consolidation.log"))
+        self.assertEqual(kwargs["threads"], 5)
+        self.assertEqual(kwargs["sample_metadata"], {"strain": "Af293"})
+        self.assertIsNone(kwargs["assembly"])
+        self.assertIsNone(kwargs["gff"])
+        self.assertEqual(kwargs["config"]["timeout_min"], 99.0)
+        # the signature is the base class's: a strategy that drifts from it breaks the rule
+        inspect.signature(MiningStrategy.mine).bind(strategy, **kwargs)
+
+    def test_an_unknown_strategy_names_the_config_key_and_the_choices(self):
+        import run_consolidation
+
+        with self.assertRaises(ValueError) as ctx:
+            run_consolidation.run_consolidation_job(Path("results/s1"), strategy="single_tool")
+        message = str(ctx.exception)
+        self.assertIn("consolidation.strategy", message)
+        self.assertIn("single_tool", message)
+        self.assertIn("consensus", message)
+
+    def test_every_rule_param_reaches_funsuite_consolidate(self):
+        params = {
+            **self.UNSET,
+            "min_overlap_bp": 5,
+            "min_overlap_fraction": 0.25,
+            "skip_bigscape": True,
+            "skip_mibig_blast": True,
+            "skip_corefinder": True,
+            "bigscape_cutoff": 0.7,
+            "bigscape_classify": "class",
+            "mibig_evalue": 1e-10,
+            "mibig_db_dir": "/db/antismash",
+            "sample_metadata": TestConsolidationStrategyWiring.METADATA,
+        }
+        cmd, captured = self._run_rule(params, threads=3, config={"timeouts": {"consolidation": 45}})
+        flags = TestConsolidationStrategyWiring._flags(cmd)
+        self.assertEqual(len(flags), len(set(flags)))
+        # the rule has no assembly or annotation input: every other option is forwarded
+        self.assertEqual(set(flags), TestConsolidationStrategyWiring.FULL_FLAGS - {"--assembly", "--gff"})
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual((args.sample_dir, args.output_dir), ("results/s1", "results/s1/consolidated"))
+        self.assertEqual((args.min_overlap_bp, args.min_overlap_fraction), (5, 0.25))
+        self.assertEqual((args.bigscape_cutoff, args.bigscape_classify, args.mibig_evalue), (0.7, "class", 1e-10))
+        self.assertEqual(args.mibig_dir, str(Path("/db/antismash").resolve()))
+        self.assertEqual((args.cpus, args.timeout_min), (3, 45.0))
+        self.assertEqual((args.organism, args.tax_id), ("Aspergillus fumigatus", "taxon:746128"))
+        self.assertEqual(captured["log_file"], Path("logs/s1/consolidation.log"))
+
+    def test_params_the_config_leaves_unset_are_not_forwarded(self):
+        """The rule reads `.get("<key>")` without a default; the command applies the table's."""
+        cmd, captured = self._run_rule(self.UNSET, threads=4)
+        self.assertEqual(
+            cmd,
+            ["funsuite", "consolidate", "results/s1", "--output-dir", "results/s1/consolidated", "--cpus", "4"],
+        )
+        self.assertIsNone(captured["timeout_min"])
+
+    def test_the_database_dir_is_resolved_and_empty_keeps_the_setup_default(self):
+        cmd, _captured = self._run_rule({**self.UNSET, "mibig_db_dir": "/db/antismash"})
+        self.assertEqual(cmd[cmd.index("--mibig-dir") + 1], str(Path("/db/antismash").resolve()))
+        cmd, _captured = self._run_rule({**self.UNSET, "mibig_db_dir": ""})
+        self.assertNotIn("--mibig-dir", cmd)
+
+    def test_a_strategy_param_missing_from_the_job_means_consensus(self):
+        params = {key: value for key, value in self.UNSET.items() if key != "strategy"}
+        cmd, _captured = self._run_rule(params)
+        self.assertEqual(cmd[:3], ["funsuite", "consolidate", "results/s1"])
+
+    @staticmethod
+    def _run_cli(sample, *flags):
+        """main_cli on `sample` with the command replaced: (exit code, command, run kwargs)."""
+        import run_consolidation
+
+        captured = {}
+        with mock.patch.object(sys, "argv", ["run_consolidation.py", str(sample), *flags]), mock.patch(
+            "strategies.base.run_logged_command",
+            side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or 0,
+        ):
+            code = run_consolidation.main_cli()
+        return code, captured.get("cmd"), captured
+
+    def test_standalone_cli_goes_through_the_same_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "results" / "s1"
+            out = sample / "consolidated"
+            out.mkdir(parents=True)
+            (out / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+            code, cmd, captured = self._run_cli(
+                sample,
+                "--strategy", "consensus", "--threads", "2", "--min-overlap-bp", "5",
+                "--bigscape-cutoff", "0.7", "--mibig-dir", "/db/antismash",
+                "--organism", "Aspergillus niger", "--timeout-min", "30", "--skip-bigscape",
+                "--log", str(Path(tmp) / "run.log"),
+            )
+            bare_code, bare_cmd, _bare = self._run_cli(sample)
+        self.assertEqual((code, bare_code), (0, 0))
+        self.assertEqual(captured["log_file"], Path(tmp) / "run.log")
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual(args.cpus, 2)
+        self.assertEqual((args.min_overlap_bp, args.bigscape_cutoff), (5, 0.7))
+        self.assertEqual(args.mibig_dir, str(Path("/db/antismash").resolve()))
+        self.assertEqual((args.organism, args.timeout_min), ("Aspergillus niger", 30.0))
+        self.assertTrue(args.skip_bigscape)
+        # without a flag nothing is forwarded: the command's own defaults apply
+        self.assertEqual(TestConsolidationStrategyWiring._flags(bare_cmd), ["--output-dir", "--cpus"])
+
+    def test_standalone_cli_refuses_an_unregistered_strategy_and_a_missing_directory(self):
+        import run_consolidation
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(sys, "argv", ["run_consolidation.py", tmp, "--strategy", "single_tool"]):
+                with self.assertRaises(SystemExit):
+                    run_consolidation.main_cli()
+            with mock.patch.object(sys, "argv", ["run_consolidation.py", str(Path(tmp) / "absent")]):
+                self.assertEqual(run_consolidation.main_cli(), 1)
+
+    def test_the_rule_declares_the_strategy_param(self):
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bgc_consolidation"]
+        self.assertIn('strategy=config.get("consolidation", {}).get("strategy", "consensus"),', block)
+        self.assertIn("run_consolidation.py", block)
 
 
 class TestConsolidationConfigKeys(unittest.TestCase):
@@ -821,6 +1180,46 @@ class TestConsolidationConfigKeys(unittest.TestCase):
         self.assertIn(f"Unknown key(s) in the 'consolidation' config section: {retired}.", message)
         self.assertIn("min_overlap_bp", message)
         self.assertIn("config/README.md", message)
+
+
+class TestConsolidationStrategyConfig(unittest.TestCase):
+    """`consolidation.strategy` selects the Step 1 strategy; an unknown value stops the workflow
+    when it is parsed, naming the key (T96)."""
+
+    def _check(self, config: dict):
+        return _load_step1_input_functions(config)
+
+    def test_common_smk_lists_exactly_the_registered_strategies(self):
+        self.assertEqual(
+            list(self._check({})["MINING_STRATEGIES"]), StrategyFactory.list_mining_strategies()
+        )
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_shipped_configs_name_a_registered_strategy(self):
+        for config_path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            with self.subTest(config=str(config_path.relative_to(REPO_ROOT))):
+                strategy = yaml.safe_load(config_path.read_text(encoding="utf-8"))["consolidation"]["strategy"]
+                self.assertIn(strategy, StrategyFactory.list_mining_strategies())
+                self.assertIsInstance(StrategyFactory.get_mining_strategy(strategy), MiningStrategy)
+
+    def test_a_registered_name_or_none_at_all_passes(self):
+        self._check({})
+        self._check({"consolidation": None})
+        self._check({"consolidation": {}})
+        self._check({"consolidation": {"strategy": "consensus"}})
+        self._check({"consolidation": {"strategy": " Consensus "}})  # the factory normalises the same way
+
+    def test_an_unknown_or_null_strategy_fails_naming_the_key_and_the_choices(self):
+        for bad in ("single_tool", "", None, 3, ["consensus"]):
+            with self.subTest(value=bad), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._check({"consolidation": {"strategy": bad}})
+            message = str(ctx.exception)
+            self.assertIn("consolidation.strategy", message)
+            self.assertIn("Valid choices: [consensus]", message)
+            self.assertIn(repr(bad), message)
 
 
 class TestContainerSupport(unittest.TestCase):
@@ -1250,37 +1649,23 @@ class TestMibigBlastWiring(unittest.TestCase):
         self.assertIn('mibig_db_dir=config.get("mibig_blast", {}).get("database_dir", ""),', block)
 
     def test_consolidation_rule_script_forwards_the_database_dir(self):
-        import run_consolidation
-        from funsuite_bgc_np.consolidation import consolidate_sample as real_consolidate_sample
+        """T96: the strategy hands it to `funsuite consolidate --mibig-dir`, resolved as the
+        in-process call resolved it; empty keeps the setup default, as the mibig_blast rule."""
+        rule, unset = TestConsolidationRuleScript, TestConsolidationRuleScript.UNSET
+        cmd, _captured = rule._run_rule({**unset, "mibig_db_dir": "/db/antismash"})
+        self.assertEqual(cmd[cmd.index("--mibig-dir") + 1], str(Path("/db/antismash").resolve()))
+        parser, _commands = TestThresholdsDefinedOnce._subparsers()
+        self.assertEqual(parser.parse_args(cmd[1:]).mibig_dir, str(Path("/db/antismash").resolve()))
+        cmd, _captured = rule._run_rule({**unset, "mibig_db_dir": ""})
+        self.assertNotIn("--mibig-dir", cmd)
 
-        try:
-            from snakemake.iocontainers import Params
-        except ImportError:  # Snakemake 8
-            from snakemake.io import Params
-
-        def run(database_dir):
-            smk = types.SimpleNamespace(
-                wildcards=types.SimpleNamespace(sample="s1"),
-                input=["results/s1/antismash", "results/s1/mibig_blast"],
-                output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
-                params=Params(fromdict={"mibig_db_dir": database_dir, "sample_metadata": {}}),
-            )
-            report = types.SimpleNamespace(total_consolidated_bgcs=0)
-            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
-                run_consolidation.main_snakemake(smk)
-            return fake.call_args.kwargs
-
-        kwargs = run("/db/antismash")
-        self.assertEqual(kwargs["mibig_db_dir"], Path("/db/antismash").resolve())
-        inspect.signature(real_consolidate_sample).bind(**kwargs)
-        self.assertIsNone(run("")["mibig_db_dir"])  # empty keeps the setup default, as the mibig_blast rule
-
-        report = types.SimpleNamespace(total_consolidated_bgcs=0)
-        argv = ["run_consolidation.py", "results/s1", "--mibig-dir", "/db/antismash"]
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "argv", [*argv[:1], tmp, *argv[2:]]), \
-                mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
-            self.assertEqual(run_consolidation.main_cli(), 0)
-        self.assertEqual(fake.call_args.kwargs["mibig_db_dir"], Path("/db/antismash").resolve())
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "results" / "s1"
+            (sample / "consolidated").mkdir(parents=True)
+            (sample / "consolidated" / "fungi_bgc_consolidated.json").write_text("{}", encoding="utf-8")
+            code, cmd, _captured = rule._run_cli(sample, "--mibig-dir", "/db/antismash")
+        self.assertEqual(code, 0)
+        self.assertEqual(cmd[cmd.index("--mibig-dir") + 1], str(Path("/db/antismash").resolve()))
 
     @unittest.skipIf(yaml is None, "PyYAML not installed")
     def test_configs_declare_an_empty_database_dir(self):
@@ -1732,56 +2117,33 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
                 self.assertNotIn(key, threshold_keys, f"rule {rule} repeats a default for {key}")
 
     def test_consolidation_rule_script_forwards_the_bigscape_and_mibig_values(self):
-        import run_consolidation
+        """An unset value is not forwarded, so `funsuite consolidate` applies the table's default
+        (the rule script no longer repeats it, T96); a set one reaches the command's own option."""
         from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-        try:
-            from snakemake.iocontainers import Params
-        except ImportError:  # Snakemake 8
-            from snakemake.io import Params
+        rule, unset = TestConsolidationRuleScript, TestConsolidationRuleScript.UNSET
+        parser, _commands = self._subparsers()
 
-        def run(params):
-            smk = types.SimpleNamespace(
-                wildcards=types.SimpleNamespace(sample="s1"),
-                input=["results/s1/antismash"],
-                output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
-                params=Params(fromdict=params),
-            )
-            report = types.SimpleNamespace(total_consolidated_bgcs=0)
-            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
-                run_consolidation.main_snakemake(smk)
-            return fake.call_args.kwargs
+        cmd, _captured = rule._run_rule(unset)
+        for flag in ("--min-overlap-bp", "--min-overlap-fraction", "--bigscape-cutoff", "--bigscape-classify", "--mibig-evalue"):
+            self.assertNotIn(flag, cmd)
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual(args.min_overlap_bp, TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
+        self.assertEqual(args.min_overlap_fraction, TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"])
+        self.assertEqual(args.bigscape_cutoff, TOOL_DEFAULTS["bigscape"]["cutoff"])
+        self.assertEqual(args.bigscape_classify, TOOL_DEFAULTS["bigscape"]["classify"])
+        self.assertEqual(args.mibig_evalue, TOOL_DEFAULTS["mibig_blast"]["evalue"])
 
-        unset = dict.fromkeys(
-            ("min_overlap_bp", "min_overlap_fraction", "bigscape_cutoff", "bigscape_classify", "mibig_evalue")
-        )
-        kwargs = run({**unset, "skip_bigscape": False, "sample_metadata": {}})
-        self.assertEqual(kwargs["min_overlap_bp"], TOOL_DEFAULTS["consolidation"]["min_overlap_bp"])
-        self.assertEqual(kwargs["min_overlap_fraction"], TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"])
-        self.assertEqual(kwargs["bigscape_cutoff"], TOOL_DEFAULTS["bigscape"]["cutoff"])
-        self.assertEqual(kwargs["bigscape_classify"], TOOL_DEFAULTS["bigscape"]["classify"])
-        self.assertEqual(kwargs["mibig_evalue"], TOOL_DEFAULTS["mibig_blast"]["evalue"])
-
-        kwargs = run(
-            {
-                "min_overlap_bp": 5,
-                "min_overlap_fraction": 0.25,
-                "bigscape_cutoff": 0.7,
-                "bigscape_classify": "class",
-                "mibig_evalue": 1e-10,
-                "sample_metadata": {},
-            }
-        )
-        self.assertEqual(
-            {k: kwargs[k] for k in unset},
-            {
-                "min_overlap_bp": 5,
-                "min_overlap_fraction": 0.25,
-                "bigscape_cutoff": 0.7,
-                "bigscape_classify": "class",
-                "mibig_evalue": 1e-10,
-            },
-        )
+        custom = {
+            "min_overlap_bp": 5,
+            "min_overlap_fraction": 0.25,
+            "bigscape_cutoff": 0.7,
+            "bigscape_classify": "class",
+            "mibig_evalue": 1e-10,
+        }
+        cmd, _captured = rule._run_rule({**unset, **custom})
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual({key: getattr(args, key) for key in custom}, custom)
 
     def test_library_defaults_read_the_table(self):
         """T97: the web runner passes none of these values, so it runs on the package's own
@@ -2067,22 +2429,6 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             self.assertIn("timeouts.step2", str(ctx.exception))
             self.assertTrue(_process_gone(pid_file))
 
-    def test_mining_strategy_passes_threads_and_the_sample_directory(self):
-        captured = {}
-        with mock.patch(
-            "strategies.base.run_logged_command", side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or 0
-        ):
-            out = StrategyFactory.get_mining_strategy("consensus").mine(
-                Path("data/genomes/s1"), Path("results/s1"), config={"timeout_min": 60}, threads=6
-            )
-        cmd = captured["cmd"]
-        self.assertEqual(out, Path("results/s1/consolidated/fungi_bgc_consolidated.json"))
-        self.assertEqual(cmd[:3], ["funsuite", "consolidate", "results/s1"])
-        parser, _commands = self._subparsers()
-        args = parser.parse_args(cmd[1:])
-        self.assertEqual((args.sample_dir, args.assembly, args.cpus, args.timeout_min), ("results/s1", "data/genomes/s1", 6, 60))
-        self.assertEqual(captured["timeout_key"], "consolidation")
-
     def test_rule_scripts_read_threads_and_the_configured_limit(self):
         import run_bioactivity_prediction
         import run_chemical_classification
@@ -2117,24 +2463,37 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             run_mining_tool.main_snakemake(smk)
         self.assertEqual(get_adapter.call_args.kwargs, {"timeout_min": None})
 
-        # Consolidation (in-process): threads size BiG-SCAPE and DIAMOND, the limit bounds them.
+        # Consolidation (T96: the strategy runs `funsuite consolidate`): threads become --cpus,
+        # which sizes BiG-SCAPE and DIAMOND, and the limit is --timeout-min and stops the command.
         def consolidate(smk_config):
             smk = types.SimpleNamespace(
                 wildcards=types.SimpleNamespace(sample="s1"),
                 input=["results/s1/antismash"],
                 output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
+                log=[],
                 params=Params(fromdict={"sample_metadata": {}}),
                 threads=5,
                 config=smk_config,
             )
-            report = types.SimpleNamespace(total_consolidated_bgcs=0)
-            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+            with mock.patch.object(run_consolidation.StrategyFactory, "get_mining_strategy") as get_strategy:
                 run_consolidation.main_snakemake(smk)
-            return fake.call_args.kwargs
+            return get_strategy.return_value.mine.call_args.kwargs
 
         kwargs = consolidate(config)
-        self.assertEqual((kwargs["mibig_threads"], kwargs["bigscape_cores"], kwargs["timeout_min"]), (5, 5, 99.0))
-        self.assertEqual(consolidate({})["timeout_min"], TOOL_TIMEOUTS_MIN["consolidation"])
+        self.assertEqual((kwargs["threads"], kwargs["config"]["timeout_min"]), (5, 99.0))
+        self.assertNotIn("timeout_min", consolidate({})["config"])  # unset: the command applies its default
+        cmd, captured = TestConsolidationRuleScript._run_rule(
+            TestConsolidationRuleScript.UNSET, threads=5, config=config
+        )
+        parser, _commands = self._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual((args.cpus, args.timeout_min), (5, 99.0))
+        self.assertEqual((captured["timeout_min"], captured["timeout_key"]), (99.0, "consolidation"))
+        _cmd, captured = TestConsolidationRuleScript._run_rule(TestConsolidationRuleScript.UNSET, threads=5)
+        self.assertIsNone(captured["timeout_min"])
+        self.assertEqual(
+            parser.parse_args(_cmd[1:]).timeout_min, TOOL_TIMEOUTS_MIN["consolidation"]
+        )
 
         # Steps 2-4: the strategy gets timeout_min in its config (None when unset).
         for module, key, inputs, outputs, factory in (

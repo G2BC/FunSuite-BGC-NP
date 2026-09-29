@@ -1,13 +1,17 @@
-"""Step 1 BGC Consensus Consolidation runner.
+"""Step 1 BGC Consensus Consolidation runner using StrategyFactory.
 
-Executes the FunSuite consensus sweep and consolidation across multi-tool mining
-results, generating the authoritative fungi_bgc_consolidated.json artifact.
-Supports both Snakemake rule execution and standalone CLI invocation.
+Runs the Step 1 strategy named by ``consolidation.strategy`` in ``config/config.yaml``
+(``consensus``, the only one registered) and writes the authoritative
+``fungi_bgc_consolidated.json`` artifact. Supports both Snakemake rule execution and standalone
+CLI invocation (``--strategy``), which go through the same ``StrategyFactory`` path, so a rule
+run can be reproduced from the command line. The strategy runs ``funsuite consolidate`` (this
+script never imports the package), so the rule's log and the ``timeouts.consolidation`` limit
+apply to it as they do to Steps 2-4.
 
 The thresholds come from the rule's params (the `consolidation:`, `bigscape:` and
-`mibig_blast:` config values) or the CLI flags; a value that is not set (``None``) takes the
-default of ``funsuite_bgc_np.defaults.TOOL_DEFAULTS``, the table `funsuite consolidate` reads
-too (T62).
+`mibig_blast:` config values) or the CLI flags. A value that is not set (``None``) is not
+forwarded: ``funsuite consolidate`` then applies the default of
+``funsuite_bgc_np.defaults.TOOL_DEFAULTS``, the table its own flags read (T62).
 
 The rule's ``threads`` become the cores of the BiG-SCAPE run and the DIAMOND threads of the
 MIBiG search made inside consolidation (``funsuite consolidate --cpus``); CoreFinder has no
@@ -28,8 +32,12 @@ import logging
 import sys
 from pathlib import Path
 
-from funsuite_bgc_np.consolidation import consolidate_sample
-from funsuite_bgc_np.defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+script_dir = Path(__file__).resolve().parent
+if str(script_dir) not in sys.path:
+    sys.path.insert(0, str(script_dir))
+
+from adapters.base import rule_timeout_min
+from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("run_consolidation")
@@ -40,20 +48,26 @@ def run_consolidation_job(
     output_dir: Path | None = None,
     assembly: Path | None = None,
     gff: Path | None = None,
-    min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
-    min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
+    strategy: str = "consensus",
+    min_overlap_bp: int | None = None,
+    min_overlap_fraction: float | None = None,
     skip_bigscape: bool = False,
     skip_corefinder: bool = False,
     skip_mibig_blast: bool = False,
     sample_metadata: dict[str, str] | None = None,
-    bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
-    bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
-    mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
+    bigscape_cutoff: float | None = None,
+    bigscape_classify: str | None = None,
+    mibig_evalue: float | None = None,
     mibig_db_dir: Path | None = None,
     threads: int = 4,
-    timeout_min: float = TOOL_TIMEOUTS_MIN["consolidation"],
+    timeout_min: float | None = None,
+    log_file: Path | None = None,
 ) -> Path:
-    """Execute the FunSuite consensus consolidation and return the output JSON path.
+    """Run the configured Step 1 strategy on one sample and return the output JSON path.
+
+    ``strategy`` is the ``consolidation.strategy`` name resolved by ``StrategyFactory``; an
+    unknown one raises ``ValueError`` naming the key and the valid choices. Every option left
+    ``None`` is not forwarded, so ``funsuite consolidate`` applies its own default (T62).
 
     ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue`` /
     ``mibig_db_dir`` the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and
@@ -62,37 +76,39 @@ def run_consolidation_job(
     (``FUNSUITE_MIBIG_DIR``, else the antiSMASH databases ``funsuite setup`` downloaded).
 
     ``threads`` is the BiG-SCAPE cores and DIAMOND threads; ``timeout_min`` bounds every
-    external program the consolidation runs.
+    external program the consolidation runs (``None``: the command's own limit).
 
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
     ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank
     ORGANISM/source fields in the consolidated report.
     """
+    mining = StrategyFactory.get_mining_strategy(strategy)
     target_output_dir = output_dir or (sample_dir / "consolidated")
-    logger.info(f"Consolidating sample results from: {sample_dir}")
-    report = consolidate_sample(
+    options = {
+        "min_overlap_bp": min_overlap_bp,
+        "min_overlap_fraction": min_overlap_fraction,
+        "skip_bigscape": skip_bigscape,
+        "skip_corefinder": skip_corefinder,
+        "skip_mibig_blast": skip_mibig_blast,
+        "bigscape_cutoff": bigscape_cutoff,
+        "bigscape_classify": bigscape_classify,
+        "mibig_evalue": mibig_evalue,
+        "mibig_db_dir": mibig_db_dir,
+        "timeout_min": timeout_min,
+    }
+    logger.info(f"Consolidating sample results from {sample_dir} with strategy: {mining.name}")
+    output_json = mining.mine(
         sample_dir=sample_dir,
         output_dir=target_output_dir,
-        assembly_path=assembly,
-        gff_path=gff,
-        min_overlap_bp=min_overlap_bp,
-        min_overlap_fraction=min_overlap_fraction,
-        skip_bigscape=skip_bigscape,
-        skip_corefinder=skip_corefinder,
-        skip_mibig_blast=skip_mibig_blast,
+        assembly=assembly,
+        gff=gff,
         sample_metadata=sample_metadata or None,
-        bigscape_cutoff=bigscape_cutoff,
-        bigscape_classify=bigscape_classify,
-        mibig_evalue=mibig_evalue,
-        mibig_db_dir=mibig_db_dir,
-        mibig_threads=threads,
-        bigscape_cores=threads,
-        timeout_min=timeout_min,
+        config={key: value for key, value in options.items() if value is not None},
+        threads=threads,
+        log_file=log_file,
     )
-    logger.info(
-        f"✓ Successfully consolidated {report.total_consolidated_bgcs} BGCs for {sample_dir.name}."
-    )
-    return target_output_dir / "fungi_bgc_consolidated.json"
+    logger.info(f"✓ Consolidated {sample_dir.name}: {output_json}")
+    return output_json
 
 
 def main_snakemake(smk: object) -> None:
@@ -100,6 +116,7 @@ def main_snakemake(smk: object) -> None:
     sample_dir = Path("results") / sample if sample else Path(smk.input[0])
     output_file = Path(smk.output[0])
     output_dir = output_file.parent
+    log_file = Path(smk.log[0]) if getattr(smk, "log", None) else None
     params = getattr(smk, "params", {})
 
     def _get_param(key: str, default: any) -> any:
@@ -108,7 +125,7 @@ def main_snakemake(smk: object) -> None:
         return getattr(params, key, default)
 
     # A threshold the config does not set arrives as None and is left out, so the
-    # job's TOOL_DEFAULTS default applies.
+    # default of `funsuite consolidate` applies.
     thresholds = {
         name: cast(value)
         for name, cast in (
@@ -124,59 +141,53 @@ def main_snakemake(smk: object) -> None:
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
     sample_metadata = dict(_get_param("sample_metadata", None) or {})
+    # `consolidation.strategy`; common.smk refused an unknown name when the workflow was parsed.
+    strategy = _get_param("strategy", "consensus")
     # `mibig_blast.database_dir`; empty keeps the setup default, as for the mibig_blast rule (T98).
     mibig_db_dir = _get_param("mibig_db_dir", None)
-    # `timeouts.consolidation` when the config sets it, else the table default (T88); read from
-    # the config, not a param, so a new limit never reruns a finished job.
-    configured = ((getattr(smk, "config", None) or {}).get("timeouts") or {}).get("consolidation")
-    limit = {} if configured is None else {"timeout_min": float(configured)}
 
     run_consolidation_job(
         sample_dir=sample_dir,
         output_dir=output_dir,
+        strategy=strategy,
         skip_bigscape=skip_bigscape,
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata,
         mibig_db_dir=Path(str(mibig_db_dir)).expanduser().resolve() if mibig_db_dir else None,
         threads=int(getattr(smk, "threads", 1) or 1),
-        **limit,
+        # `timeouts.consolidation` when the config sets it, else None (the command's own
+        # default, T88); read from the config, not a param, so a new limit never reruns a
+        # finished job.
+        timeout_min=rule_timeout_min(smk, "consolidation"),
+        log_file=log_file,
         **thresholds,
     )
 
 
 def main_cli() -> int:
-    parser = argparse.ArgumentParser(description="Run Step 1 BGC Consensus Consolidation ETL.")
+    parser = argparse.ArgumentParser(description="Run Step 1 BGC Consensus Consolidation.")
     parser.add_argument("sample_dir", type=Path, help="Path to sample results directory")
     parser.add_argument("--output-dir", type=Path, default=None, help="Target directory")
     parser.add_argument("--assembly", type=Path, default=None, help="Genome assembly file")
     parser.add_argument("--gff", type=Path, default=None, help="GFF3 annotation file")
-    consolidation, bigscape, mibig = (
-        TOOL_DEFAULTS["consolidation"],
-        TOOL_DEFAULTS["bigscape"],
-        TOOL_DEFAULTS["mibig_blast"],
-    )
     parser.add_argument(
-        "--min-overlap-bp", type=int, default=consolidation["min_overlap_bp"], help="Min overlap bp"
+        "--strategy",
+        default="consensus",
+        choices=StrategyFactory.list_mining_strategies(),
+        help="Step 1 strategy (consolidation.strategy in config/config.yaml)",
     )
-    parser.add_argument(
-        "--min-overlap-fraction",
-        type=float,
-        default=consolidation["min_overlap_fraction"],
-        help="Min overlap frac",
-    )
-    parser.add_argument(
-        "--bigscape-cutoff", type=float, default=bigscape["cutoff"], help="BiG-SCAPE --gcf-cutoffs"
-    )
+    # Every option below is passed only when given; `funsuite consolidate` supplies the default.
+    parser.add_argument("--min-overlap-bp", type=int, default=None, help="Min overlap bp")
+    parser.add_argument("--min-overlap-fraction", type=float, default=None, help="Min overlap frac")
+    parser.add_argument("--bigscape-cutoff", type=float, default=None, help="BiG-SCAPE --gcf-cutoffs")
     parser.add_argument(
         "--bigscape-classify",
         choices=["category", "class", "legacy"],
-        default=bigscape["classify"],
+        default=None,
         help="BiG-SCAPE --classify",
     )
-    parser.add_argument(
-        "--mibig-evalue", type=float, default=mibig["evalue"], help="MIBiG DIAMOND E-value"
-    )
+    parser.add_argument("--mibig-evalue", type=float, default=None, help="MIBiG DIAMOND E-value")
     parser.add_argument(
         "--mibig-dir",
         type=Path,
@@ -189,8 +200,9 @@ def main_cli() -> int:
     parser.add_argument(
         "--timeout-min",
         type=float,
-        default=TOOL_TIMEOUTS_MIN["consolidation"],
-        help="Minutes the external programs of the consolidation may run (default: %(default)s)",
+        default=None,
+        help="Minutes the external programs of the consolidation may run (timeouts.consolidation; "
+        "default: funsuite consolidate's own)",
     )
     parser.add_argument("--skip-bigscape", action="store_true", help="Skip BiG-SCAPE")
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
@@ -199,6 +211,7 @@ def main_cli() -> int:
     parser.add_argument("--strain", default=None, help="Strain or isolate code")
     parser.add_argument("--taxonomy", default=None, help="Semicolon-separated lineage")
     parser.add_argument("--tax-id", dest="tax_id", default=None, help="NCBI Taxonomy ID")
+    parser.add_argument("--log", type=Path, default=None, help="Log file")
 
     args = parser.parse_args()
     if not args.sample_dir.is_dir():
@@ -210,6 +223,7 @@ def main_cli() -> int:
         output_dir=args.output_dir,
         assembly=args.assembly,
         gff=args.gff,
+        strategy=args.strategy,
         min_overlap_bp=args.min_overlap_bp,
         min_overlap_fraction=args.min_overlap_fraction,
         skip_bigscape=args.skip_bigscape,
@@ -221,6 +235,7 @@ def main_cli() -> int:
         mibig_db_dir=args.mibig_dir.expanduser().resolve() if args.mibig_dir else None,
         threads=args.threads,
         timeout_min=args.timeout_min,
+        log_file=args.log,
         sample_metadata={
             key: value
             for key, value in (

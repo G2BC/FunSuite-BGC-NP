@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import subprocess
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -49,20 +50,33 @@ def run_step_command(
 
 
 class MiningStrategy(ABC):
-    """Strategy interface for Step 1 BGC Identification and Consolidation."""
+    """Strategy interface for Step 1 BGC Consolidation, selected by ``consolidation.strategy``."""
 
     name: str
 
     @abstractmethod
     def mine(
         self,
-        genome_path: Path,
+        sample_dir: Path,
         output_dir: Path,
+        assembly: Path | None = None,
+        gff: Path | None = None,
+        sample_metadata: Mapping[str, str] | None = None,
         config: dict[str, Any] | None = None,
         threads: int = 1,
         log_file: Path | None = None,
     ) -> Path:
-        """Execute BGC mining strategy and return path to consolidated JSON."""
+        """Consolidate the mining tools' outputs of one sample; return its consolidated JSON.
+
+        ``sample_dir`` is the sample's results directory (``results/<sample>``, holding one
+        sub-directory per mining tool) and ``output_dir`` the consolidation's own directory
+        (``results/<sample>/consolidated``, the ``bgc_consolidation`` rule's output). ``assembly``
+        and ``gff`` locate the genome when it is not found from ``sample_dir``; ``sample_metadata``
+        holds the sample sheet's ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` values.
+        ``config`` carries the rule's parameters (a key that is absent or ``None`` is not
+        forwarded, so the command's own default applies) and ``timeout_min``
+        (``timeouts.consolidation``); ``threads`` sizes the searches made inside the consolidation.
+        """
         pass
 
 

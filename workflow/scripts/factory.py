@@ -175,11 +175,10 @@ class StrategyFactory:
     that is not registered raises ``ValueError`` listing the valid choices.
     """
 
-    # No rule or script calls get_mining_strategy yet: `bgc_consolidation` runs
-    # run_consolidation.py, which calls consolidate_sample directly, and no config key selects a
-    # mining strategy. T63 kept the class rather than delete it because AGENTS.md requires a
-    # config-selectable strategy for each of Steps 1-4; wiring it in is T96 (decision 16: wire it,
-    # never retire it).
+    # Step 1 (T96, decision 16): the `bgc_consolidation` rule runs run_consolidation.py, which asks
+    # get_mining_strategy for the strategy named by `consolidation.strategy` in config/config.yaml
+    # and calls its `mine`. workflow/rules/common.smk repeats these names (MINING_STRATEGIES) to
+    # refuse an unknown one when the workflow is parsed; a test keeps the two equal.
     _mining_strategies: dict[str, Type[MiningStrategy]] = {
         "consensus": ConsensusMiningStrategy,
     }
@@ -213,6 +212,11 @@ class StrategyFactory:
         return strat_cls
 
     @classmethod
+    def list_mining_strategies(cls) -> list[str]:
+        """Return sorted valid values for ``consolidation.strategy``."""
+        return sorted(cls._mining_strategies)
+
+    @classmethod
     def list_classification_strategies(cls) -> list[str]:
         """Return sorted valid values for ``step3.method``."""
         return sorted(cls._classification_strategies)
@@ -224,7 +228,7 @@ class StrategyFactory:
 
     @classmethod
     def get_mining_strategy(cls, name: str = "consensus") -> MiningStrategy:
-        return cls._lookup(cls._mining_strategies, name, "mining")()
+        return cls._lookup(cls._mining_strategies, name, "mining", "consolidation.strategy")()
 
     @classmethod
     def get_structure_strategy(cls, engine: str = "ensemble") -> StructurePredictionStrategy:

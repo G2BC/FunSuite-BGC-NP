@@ -229,6 +229,7 @@ _check_cassis_anchor_source()
 
 #: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
 CONSOLIDATION_CONFIG_KEYS = (
+    "strategy",
     "min_overlap_bp",
     "min_overlap_fraction",
     "skip_bigscape",
@@ -256,6 +257,29 @@ def _check_consolidation_keys():
 
 
 _check_consolidation_keys()
+
+#: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
+#: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which
+#: tests/test_workflow_patterns.py keeps equal to this tuple.
+MINING_STRATEGIES = ("consensus",)
+
+
+def _check_consolidation_strategy():
+    """`consolidation.strategy` names the Step 1 strategy the bgc_consolidation rule runs through
+    StrategyFactory. A name that is not registered, or a null value, stops the workflow when it is
+    parsed, naming the key and the valid choices, instead of failing inside a job."""
+    strategy = (config.get("consolidation") or {}).get("strategy", "consensus")
+    if (
+        not isinstance(strategy, str)
+        or strategy.lower().strip() not in MINING_STRATEGIES
+    ):
+        raise WorkflowError(
+            f"Unknown mining strategy {strategy!r} (config key 'consolidation.strategy'). "
+            f"Valid choices: [{', '.join(MINING_STRATEGIES)}] (config/README.md)."
+        )
+
+
+_check_consolidation_strategy()
 
 #: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
 #: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.

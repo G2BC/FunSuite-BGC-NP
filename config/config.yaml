@@ -290,9 +290,13 @@ bigscape:
   mem_mb: 8000
   time_min: 120
 
-# consolidation: `threads` are the cores of the BiG-SCAPE run and the DIAMOND threads of the
-# MIBiG search that bgc_consolidation makes itself (`funsuite consolidate --cpus`).
+# consolidation: `strategy` selects the Step 1 strategy the bgc_consolidation rule runs through
+# StrategyFactory (T96, workflow/scripts/strategies/mining_strategies.py): "consensus" is the
+# only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
+# workflow when it is parsed. `threads` are the cores of the BiG-SCAPE run and the DIAMOND
+# threads of the MIBiG search that bgc_consolidation makes itself (`funsuite consolidate --cpus`).
 consolidation:
+  strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1
   min_overlap_fraction: 0.0
   skip_bigscape: false
