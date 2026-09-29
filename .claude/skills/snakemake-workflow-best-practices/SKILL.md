@@ -99,17 +99,17 @@ class ToolAdapter(ABC):
 
 ### B. Strategy Pattern (`workflow/scripts/strategies/`)
 Pipelines for Steps 1 through 4 must allow swappable algorithms selected directly via `config/config.yaml`:
-- **Step 1 (Mining)**: `ConsensusMiningStrategy`.
-- **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy`.
-- **Step 3 (Classification)**: `BgcMacClassificationStrategy`.
-- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy`.
+- **Step 1 (Consolidation)**: `ConsensusMiningStrategy` (`consolidation.strategy`; the `bgc_consolidation` rule runs the configured one through `StrategyFactory`, and an unknown name stops the workflow when it is parsed).
+- **Step 2 (Structures)**: `EnsembleStructureStrategy`, `RaichuStructureStrategy`, `MasprStructureStrategy` (`step2.engine`).
+- **Step 3 (Classification)**: `BgcMacClassificationStrategy` (`step3.method`).
+- **Step 4 (Bioactivity)**: `EnsembleBioactivityStrategy` (`step4.model`).
 
 Every registered strategy name maps to distinct code. Never register an alias that silently substitutes another strategy; an unknown name must raise `ValueError` naming the valid choices.
 
 ### C. Factory Pattern (`workflow/scripts/factory.py`)
 Decouples rule definitions from specific tool or strategy implementations:
 - `ToolAdapterFactory.get_adapter(tool_name: str) -> ToolAdapter`
-- `StrategyFactory.get_mining_strategy(strategy_name: str) -> MiningStrategy`
+- `StrategyFactory.get_mining_strategy(strategy_name: str) -> MiningStrategy` (called by `run_consolidation.py` with `consolidation.strategy`; a strategy shells out to its `funsuite` command, the workflow scripts never import the package)
 - `StrategyFactory.get_structure_strategy(engine_name: str) -> StructurePredictionStrategy`
 - `StrategyFactory.get_classification_strategy(method_name: str) -> ChemicalClassificationStrategy`
 - `StrategyFactory.get_bioactivity_strategy(model_name: str) -> BioactivityPredictionStrategy`

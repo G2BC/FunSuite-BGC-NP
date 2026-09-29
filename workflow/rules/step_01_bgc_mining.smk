@@ -220,6 +220,9 @@ rule bgc_consolidation:
         mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
         time_min=config.get("consolidation", {}).get("time_min", 60),
     params:
+        # `consolidation.strategy`: the Step 1 strategy StrategyFactory resolves (common.smk
+        # refuses an unknown name when the workflow is parsed).
+        strategy=config.get("consolidation", {}).get("strategy", "consensus"),
         min_overlap_bp=config.get("consolidation", {}).get("min_overlap_bp"),
         min_overlap_fraction=config.get("consolidation", {}).get("min_overlap_fraction"),
         skip_bigscape=config.get("consolidation", {}).get("skip_bigscape", False),
