@@ -204,7 +204,6 @@ onstart:
     preflight_check_tools(
         tools={
             "step1": step1_gate,
-            "step2": step2_gate,
             "step3": step3_gate,
             "step4": STEP4_TOOLS,
         },
@@ -214,3 +213,16 @@ onstart:
     )
     for tool, image in container_images.items():
         logger.info(f"container: {tool}_mining runs in {image}")
+    # Step 2 is verified where it runs (T93), as the web runner does (T87): its rule runs in
+    # raichu.yaml's environment, the only one holding RAIChU, not in the one Snakemake runs in.
+    # FUNSUITE_RAICHU_ENV names funsuite-raichu, which `funsuite setup` builds from the same
+    # raichu.yaml as Snakemake's copy of the rule env; its interpreter checks every Step 2 tool
+    # in one probe. Unset, the check runs here, as before (never skipped), and fails on raichu.
+    if step2_gate:
+        from funsuite_bgc_np.setup_tools import (
+            ensure_tools_ready_with,
+            raichu_env_hint,
+            step2_python,
+        )
+
+        ensure_tools_ready_with(step2_python(), step2_gate, hint=raichu_env_hint())
