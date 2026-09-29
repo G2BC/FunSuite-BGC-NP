@@ -1,3 +1,4 @@
+import inspect
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -517,8 +518,8 @@ def test_discover_bgcs_forwards_tool_kwargs(tmp_path: Path) -> None:
             tools=["antismash"],
             cassis_gap_length=2,
             cassis_max_frequency=0.01,
-            starfish_evalue=1e-4,
-            funbgcex_mode="all",
+            starfish_sketch_merge_bp=5000,
+            mode="all",
         )
 
     run.assert_called_once()
@@ -714,3 +715,198 @@ def test_discover_bgcs_consolidates_every_genome_before_raising(tmp_path: Path) 
     assert "sample sample_a: unparseable output in sample_a" in message
     assert "sample sample_b: unparseable output in sample_b" in message
     assert isinstance(excinfo.value.__cause__, ValueError)
+
+
+# ------------------------------------------------------------------------------
+# T104: every option discover_bgcs takes belongs to a Step 1 tool or the consolidation, and
+# the consolidation gets each keyword once (the `funsuite mine` regression found in T98).
+# ------------------------------------------------------------------------------
+
+
+def _recording_consolidation(calls: list[dict]):
+    """A stand-in for ``consolidate_sample`` that records the call bound to the real signature."""
+    from funsuite_bgc_np.consolidation import etl
+
+    signature = inspect.signature(etl.consolidate_sample)
+
+    def record(*args, **kwargs):
+        calls.append(dict(signature.bind(*args, **kwargs).arguments))
+
+    return record
+
+
+@pytest.mark.parametrize(
+    ("flags", "run_corefinder"),
+    [
+        ([], False),
+        (["--run-corefinder"], True),
+        (["--skip-corefinder"], False),
+        (["--run-corefinder", "--skip-corefinder"], False),
+        (["--tools", "antismash,corefinder"], True),
+    ],
+)
+def test_mine_reaches_the_consolidation_with_each_option_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], run_corefinder: bool
+) -> None:
+    """The real `funsuite mine` argument path down to consolidate_sample. It used to pass both
+    run_corefinder and skip_corefinder, and discover_bgcs forwarded the second one again:
+    `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'`."""
+    from funsuite_bgc_np import cli
+
+    monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_corefinder", lambda *a, **k: None)
+    calls: list[dict] = []
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", _recording_consolidation(calls))
+    monkeypatch.setattr(AntiSMASHTool, "run", _fake_antismash_run)
+    genome = tmp_path / "NC_000001.1"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+    argv = ["mine", str(genome), "--output-dir", str(tmp_path / "results"), "--log-dir", str(tmp_path / "logs")]
+    argv += ["--cpus", "3", "--skip-bigscape", "--mibig-evalue", "1e-7", *flags]
+
+    assert cli.main(argv) == 0
+
+    assert len(calls) == 1
+    call = calls[0]
+    assert call["sample_dir"] == (tmp_path / "results" / "NC_000001.1").resolve()
+    assert call["run_corefinder"] is run_corefinder and call["skip_corefinder"] is not run_corefinder
+    assert call["run_bigscape"] is False and call["skip_bigscape"] is True
+    assert call["run_mibig_blast"] is True and call["skip_mibig_blast"] is False
+    assert call["mibig_evalue"] == 1e-7
+    assert call["mibig_threads"] == 3 and call["bigscape_cores"] == 3
+
+
+def test_mine_icsbgc_evalue_reaches_the_anchor_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`funsuite mine --icsbgc-evalue` is the PF05141 threshold of `funsuite icsbgc --evalue`;
+    left out, the scan runs on TOOL_DEFAULTS["icsbgc"]["evalue"]."""
+    from funsuite_bgc_np import cli, icsbgc
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+    monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "prepare_icsbgc", lambda *a, **k: None)
+    scans: list[dict] = []
+
+    def fake_run_icsbgc(genome, output_dir, **kwargs):
+        scans.append(kwargs)
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        return Path(output_dir)
+
+    monkeypatch.setattr(icsbgc, "run_icsbgc", fake_run_icsbgc)
+    genome = tmp_path / "NC_000001.1"
+    genome.mkdir()
+    touch_files(genome, "genome.gbff")
+    argv = ["mine", str(genome), "--tools", "icsbgc", "--icsbgc-skip-cassis", "--no-consolidate"]
+    argv += ["--output-dir", str(tmp_path / "results")]
+
+    assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1"), "--icsbgc-evalue", "1e-3"]) == 0
+    assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0
+
+    assert [scan["evalue_threshold"] for scan in scans] == [1e-3, TOOL_DEFAULTS["icsbgc"]["evalue"]]
+    assert all(scan["skip_cassis"] is True for scan in scans)
+
+
+@pytest.mark.parametrize(
+    ("option", "hint"),
+    [
+        ("pred_score_top_rato", "did you mean 'pred_score_top_ratio'?"),
+        ("funbgcex_mode", "'funbgcex_mode'"),  # FunBGCeX's option is `mode`
+        ("starfish_evalue", "'starfish_evalue'"),  # removed with the heuristic engine (T30)
+        ("bigscape_cutof", "did you mean 'bigscape_cutoff'?"),
+    ],
+)
+def test_discover_bgcs_refuses_an_unknown_option_before_any_tool_runs(
+    tmp_path: Path, option: str, hint: str
+) -> None:
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+    tool_run = MagicMock()
+
+    with patch.object(AntiSMASHTool, "run", tool_run), pytest.raises(TypeError) as excinfo:
+        discover_bgcs([sample_dir], output_dir=tmp_path / "results", tools="antismash,fbgm", **{option: 0.1})
+
+    assert repr(option) in str(excinfo.value) and hint in str(excinfo.value)
+    tool_run.assert_not_called()
+    assert not (tmp_path / "results").exists()
+
+
+@pytest.mark.parametrize("option", ["log_file", "assembly_path", "sample_dir", "tool_idx"])
+def test_discover_bgcs_refuses_what_it_sets_itself(tmp_path: Path, option: str) -> None:
+    tool_run = MagicMock()
+    with patch.object(AntiSMASHTool, "run", tool_run), pytest.raises(TypeError, match=f"sets {option} itself"):
+        discover_bgcs([tmp_path], output_dir=tmp_path / "results", tools="antismash", **{option: "x"})
+    tool_run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("switches", "expected"),
+    [
+        ({}, {"mibig_blast": True, "bigscape": True, "corefinder": False}),
+        ({"skip_corefinder": False}, {"mibig_blast": True, "bigscape": True, "corefinder": True}),
+        ({"run_corefinder": True, "skip_corefinder": False}, {"mibig_blast": True, "bigscape": True, "corefinder": True}),
+        ({"run_bigscape": False, "skip_mibig_blast": True}, {"mibig_blast": False, "bigscape": False, "corefinder": False}),
+        ({"run_mibig_blast": False, "skip_mibig_blast": True}, {"mibig_blast": False, "bigscape": True, "corefinder": False}),
+    ],
+)
+def test_discover_bgcs_resolves_each_consolidation_switch_once(
+    tmp_path: Path, switches: dict, expected: dict
+) -> None:
+    sample_dir = tmp_path / "sample_01"
+    sample_dir.mkdir()
+    touch_files(sample_dir, "genome.gbff")
+    calls: list[dict] = []
+    with (
+        patch.object(AntiSMASHTool, "run", _fake_antismash_run),
+        patch("funsuite_bgc_np.consolidation.consolidate_sample", _recording_consolidation(calls)),
+    ):
+        discover_bgcs([sample_dir], output_dir=tmp_path / "results", tools="antismash", **switches)
+
+    for stage, runs in expected.items():
+        assert calls[0][f"run_{stage}"] is runs, stage
+        assert calls[0][f"skip_{stage}"] is not runs, stage
+
+
+def test_discover_bgcs_refuses_contradicting_switches_before_any_tool_runs(tmp_path: Path) -> None:
+    tool_run = MagicMock()
+    with (
+        patch.object(AntiSMASHTool, "run", tool_run),
+        pytest.raises(ValueError, match="run_corefinder=True contradicts skip_corefinder=True"),
+    ):
+        discover_bgcs([tmp_path], output_dir=tmp_path / "results", run_corefinder=True, skip_corefinder=True)
+    tool_run.assert_not_called()
+
+
+def test_every_step1_tool_declares_the_options_its_run_takes() -> None:
+    """Each Step 1 tool names the options it picks out of discover_bgcs's shared bag; a picked
+    name is one its run function takes, and every run takes the time limit (T88)."""
+    from funsuite_bgc_np import cassis, corefinder, fbgm, funbgcex, icsbgc, mining, starfish
+    from funsuite_bgc_np.base import TOOL_RUN_ARGUMENTS, registry
+
+    mining.register_step1_tools()
+    tools = {tool.name: tool for tool in registry.list_tools(step=1)}
+    assert set(mining.STEP1_TOOL_MODULES) | {"antismash", "smips"} <= set(tools)
+    runs = {
+        "antismash": mining.run_antismash,
+        "fbgm": fbgm.run_fbgm,
+        "funbgcex": funbgcex.run_funbgcex,
+        "icsbgc": icsbgc.run_icsbgc,
+        "cassis": cassis.run_cassis,
+        "smips": cassis.run_smips,
+        "starfish": starfish.run_starfish,
+        "corefinder": corefinder.annotate_with_corefinder,
+    }
+    for name, run in runs.items():
+        options = tools[name].run_options
+        assert "timeout_min" in options, name
+        assert not options & TOOL_RUN_ARGUMENTS, name
+        assert "timeout_min" in inspect.signature(run).parameters, name
+    for kwarg_map, run in (
+        (icsbgc._ICSBGC_KWARG_MAP, icsbgc.run_icsbgc),
+        (cassis._CASSIS_KWARG_MAP, cassis.run_cassis),
+        (cassis._SMIPS_KWARG_MAP, cassis.run_smips),
+    ):
+        # run_icsbgc reads sample_name from its **kwargs; every other target is a named parameter.
+        assert set(kwarg_map.values()) - {"sample_name"} <= set(inspect.signature(run).parameters), run.__name__
+    assert starfish.starfish_options_from_kwargs({"timeout_min": 5.0, "cpus": 2}) == {"threads": 2, "timeout_min": 5.0}
+    assert "timeout_min" in icsbgc.icsbgc_options_from_kwargs({"timeout_min": 5.0})

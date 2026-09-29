@@ -1482,6 +1482,7 @@ _ICSBGC_KWARG_MAP: dict[str, str] = {
     "icsbgc_meme_bin_dir": "meme_dir",
     "cpus": "cpus",
     "sample_name": "sample_name",
+    "timeout_min": "timeout_min",
 }
 
 
@@ -1519,6 +1520,8 @@ class ICSBGCTool(BaseTool):
 
     def prepare(self, reporter: PipelineReporter | None = None) -> None:
         prepare_icsbgc(reporter=reporter)
+
+    run_options = frozenset(_ICSBGC_KWARG_MAP)
 
     def run(
         self,

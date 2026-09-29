@@ -1149,6 +1149,12 @@ def run_starfish(
 # ==============================================================================
 
 
+#: The ``discover_bgcs`` options ``starfish_options_from_kwargs`` reads.
+STARFISH_RUN_OPTIONS: frozenset[str] = frozenset(
+    {"starfish_sketch_merge_bp", "threads", "cpus", "sample_name", "timeout_min"}
+)
+
+
 def starfish_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     """The ``run_starfish`` options among the tool-agnostic kwargs of ``discover_bgcs``.
 
@@ -1170,6 +1176,8 @@ def starfish_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
         options["threads"] = threads
     if kwargs.get("sample_name"):
         options["sample_name"] = kwargs["sample_name"]
+    if kwargs.get("timeout_min") is not None:
+        options["timeout_min"] = kwargs["timeout_min"]
     return options
 
 
@@ -1191,6 +1199,8 @@ class StarfishTool(BaseTool):
 
     def bootstrap(self, reporter: PipelineReporter | None = None) -> None:
         bootstrap_starfish(reporter=reporter)
+
+    run_options = STARFISH_RUN_OPTIONS
 
     def run(
         self,

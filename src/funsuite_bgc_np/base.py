@@ -2,11 +2,40 @@
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from .reporting import PipelineReporter
+
+#: The keywords ``mining.discover_bgcs`` passes to every Step 1 ``Tool.run`` itself (the genome,
+#: the tool's output directory, the reporter, its log and position): never a tool option.
+TOOL_RUN_ARGUMENTS: frozenset[str] = frozenset(
+    {"input_path", "genome_folder", "output_dir", "reporter", "log_file", "tool_idx", "total_tools"}
+)
+
+
+def keyword_options(func: Callable[..., Any], *, exclude: Iterable[str] = ()) -> frozenset[str]:
+    """The parameters ``func`` takes by name, less ``TOOL_RUN_ARGUMENTS`` and ``exclude``.
+
+    ``*args`` and ``**kwargs`` are not options: a name only a ``**kwargs`` would swallow is not
+    one of the tool's (T104).
+    """
+    skip = TOOL_RUN_ARGUMENTS | frozenset(exclude)
+    return frozenset(
+        name
+        for name, parameter in inspect.signature(func).parameters.items()
+        if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY)
+        and name not in skip
+    )
+
+
+def own_options(options: Mapping[str, Any], names: Iterable[str]) -> dict[str, Any]:
+    """The entries of ``options`` (every Step 1 tool's at once) whose key is in ``names``."""
+    wanted = frozenset(names)
+    return {key: value for key, value in options.items() if key in wanted}
 
 
 class BaseTool(ABC):
@@ -16,6 +45,10 @@ class BaseTool(ABC):
     step: int
     step_name: str
     description: str
+    #: The keyword options ``run`` takes out of the ones ``mining.discover_bgcs`` hands to every
+    #: Step 1 tool at once (each tool ignores the others'). ``discover_bgcs`` refuses a key that
+    #: no Step 1 tool it runs and not the consolidation takes, before any tool runs (T104).
+    run_options: frozenset[str] = frozenset()
 
     @abstractmethod
     def check_dependencies(self) -> bool:

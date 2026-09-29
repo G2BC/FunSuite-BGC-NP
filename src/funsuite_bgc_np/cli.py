@@ -600,6 +600,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Directory holding the MEME Suite binaries (bin/ of the funsuite-meme env, workflow/envs/meme.yaml) when meme/fimo are not on PATH; used by cassis and by the icsbgc boundary calling. Default: $FUNSUITE_MEME_DIR.",
     )
     mine_parser.add_argument(
+        "--icsbgc-evalue",
+        type=float,
+        default=TOOL_DEFAULTS["icsbgc"]["evalue"],
+        help="icsbgc: E-value threshold for the PF05141 HMM search, as 'funsuite icsbgc --evalue' (default: %(default)s).",
+    )
+    mine_parser.add_argument(
         "--icsbgc-skip-cassis",
         action="store_true",
         help="icsbgc: do not run cassis.pl per PF05141 anchor; emit anchor-only loci with boundary_method=not_computed (perl, the CASSIS clone and MEME/FIMO are then not required).",
@@ -2208,6 +2214,7 @@ def main(argv: list[str] | None = None) -> int:
             cassis_max_frequency=getattr(args, "cassis_max_frequency", None),
             cassis_meme_evalue=getattr(args, "cassis_meme_evalue", CASSIS_DEFAULT_MEME_EVALUE),
             cassis_fimo_pvalue=getattr(args, "cassis_fimo_pvalue", CASSIS_DEFAULT_FIMO_PVALUE),
+            icsbgc_evalue=args.icsbgc_evalue,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
             smips_interproscan=getattr(args, "smips_interproscan", None),
             smips_interproscan_tsv=getattr(args, "smips_interproscan_tsv", None),
@@ -2234,8 +2241,8 @@ def main(argv: list[str] | None = None) -> int:
             fullhmmer=getattr(args, "antismash_fullhmmer", False),
             clusterblast=not getattr(args, "antismash_no_clusterblast", False),
             consolidate=not args.no_consolidate,
+            # One spelling per consolidation switch: discover_bgcs resolves run_/skip_ once (T104).
             run_corefinder=run_cf,
-            skip_corefinder=not run_cf,
             skip_bigscape=args.skip_bigscape,
             skip_mibig_blast=args.skip_mibig_blast,
             bigscape_cutoff=args.bigscape_cutoff,

@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .base import BaseTool, extract_sample_name, registry, resolve_tool_output_dir
+from .base import BaseTool, extract_sample_name, keyword_options, own_options, registry, resolve_tool_output_dir
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
@@ -929,6 +929,11 @@ class CoreFinderTool(BaseTool):
     def prepare(self, reporter: PipelineReporter | None = None) -> None:
         prepare_corefinder(reporter=reporter)
 
+    # discover_bgcs never runs this tool (CoreFinder runs inside the consolidation, whose
+    # corefinder_script / model_dir options it forwards there), so these count only here.
+    # annotate_with_corefinder reads ``sample_name`` and ``antismash_dir`` from its **kwargs.
+    run_options = keyword_options(annotate_with_corefinder) | {"sample_name", "antismash_dir"}
+
     def run(
         self,
         input_path: str | Path,
@@ -939,7 +944,7 @@ class CoreFinderTool(BaseTool):
         total_tools: int = 1,
         **kwargs: Any,
     ) -> Path:
-        kwargs_copy = dict(kwargs)
+        kwargs_copy = own_options(kwargs, self.run_options)
         corefinder_script = kwargs_copy.pop("corefinder_script", None)
         model_dir = kwargs_copy.pop("model_dir", None)
 
