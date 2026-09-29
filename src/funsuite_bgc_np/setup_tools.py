@@ -27,8 +27,6 @@ from .cassis import (
     CASSIS_ENV_FILE,
     CASSIS_ENV_NAME,
     CASSIS_ENV_VAR,
-    CASSIS_PERL_MODULES,
-    MEME_BINARIES,
     MEME_SUPPORTED_VERSION,
     SMIPS_ENV_FILE,
     SMIPS_ENV_NAME,
@@ -402,14 +400,12 @@ def _env_location(variable: str) -> str:
     return f"${variable} ({value})" if value else "PATH"
 
 
-def _check_cassis_stack(status: dict[str, Any], host_only: bool = False) -> None:
+def _check_cassis_stack(status: dict[str, Any]) -> None:
     """Record what the upstream ``cassis.pl`` needs (``cassis`` and, since T36, ``icsbgc``).
 
     The clone must hold ``cassis.pl`` and ``cassis_meme.pl``, ``perl`` must load the modules
     they import, and the MEME Suite binaries must resolve (PATH or ``FUNSUITE_MEME_DIR``).
     Nothing is downloaded; a missing piece sets ``ready`` to False with the install hint.
-    ``host_only`` (T81) records the clone alone: perl, its modules and MEME are the image part,
-    verified inside the image by :func:`check_image_health`.
     """
     assets_ready = (
         upstream_cassis_script() is not None and upstream_cassis_meme_script() is not None
@@ -421,8 +417,6 @@ def _check_cassis_stack(status: dict[str, Any], host_only: bool = False) -> None
             "Upstream CASSIS clone missing or incomplete (third_party/cassis/cassis.pl and "
             "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
         )
-    if host_only:
-        return
 
     # The perl of FUNSUITE_CASSIS_ENV when set (strict), else the one on PATH (inside
     # funsuite-cassis / funsuite-icsbgc or their Snakemake rule environments).
@@ -468,9 +462,9 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
     """Inspect dependencies, binaries, and asset files for a given tool.
 
     ``host_only`` (T81) applies to the tools whose Snakemake rule runs in an image
-    (:data:`CONTAINER_DEFINITIONS`): only the host part is checked, the assets and clones the job
-    reads from the host and the packages of the running environment. The binaries, perl modules
-    and MEME the image carries are the image part, checked by :func:`check_image_health`.
+    (:data:`CONTAINER_DEFINITIONS`, starfish since T103): only the host part is checked, the
+    assets and clones the job reads from the host and the packages of the running environment.
+    The binaries the image carries are the image part, checked by :func:`check_image_health`.
     """
     name = tool_name.lower().strip()
     status = _new_status(name)
@@ -638,16 +632,15 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
         # cassis.pl delimits every anchor (T36): the CASSIS stack (clone, perl with its
         # modules, meme/fimo) is required; `funsuite icsbgc --skip-cassis` verifies without
         # it through prepare_icsbgc. `hmmpress` is recorded for information.
-        _check_cassis_stack(status, host_only)
-        if not host_only:
-            _check_binaries(status, "icsbgc")
+        _check_cassis_stack(status)
+        _check_binaries(status, "icsbgc")
 
     elif name == "cassis":
         # Upstream cassis.pl (T32): biopython prepares its two input files; the clone must
         # hold cassis.pl and cassis_meme.pl; perl must load the modules they import; and the
         # MEME Suite binaries must resolve (PATH or FUNSUITE_MEME_DIR). Nothing is downloaded.
         _check_packages(status, {"Bio": "biopython"})
-        _check_cassis_stack(status, host_only)
+        _check_cassis_stack(status)
 
     elif name == "smips":
         # The wrapper (T35) runs InterProScan on the proteome and the upstream smips.pl on its
@@ -1688,11 +1681,10 @@ def setup_all_tools(
 # ---------------------------------------------------------------------------
 
 #: Image definition of every tool whose rule can run in a container (``CONTAINERIZED_TOOLS`` in
-#: workflow/rules/common.smk, T06); a missing image's diagnostic names its build command.
+#: workflow/rules/common.smk, T06); a missing image's diagnostic names its build command. Only
+#: starfish since T103: CASSIS and icsbgc run from their conda envs (board decision 18).
 CONTAINER_DEFINITIONS: dict[str, str] = {
     "starfish": "workflow/containers/starfish.def",
-    "cassis": "workflow/containers/cassis2.def",
-    "icsbgc": "workflow/containers/cassis2.def",
 }
 
 #: Prefix of every finding the image probe prints, so nothing else the image writes counts as one;
@@ -1734,47 +1726,25 @@ def container_image_problem(tool: str, image: str) -> str | None:
     return None
 
 
-def _image_probe_script(tool: str) -> str:
-    """POSIX shell run inside ``tool``'s image by :func:`check_image_health`.
+def _image_probe_script() -> str:
+    """POSIX shell run inside the starfish image by :func:`check_image_health`.
 
-    It resolves every program as the wrapper resolves it in the job: from the environment a
-    ``FUNSUITE_*`` variable names when it is set (strictly, its ``bin/`` as
-    ``tool_envs.env_bin_dir`` finds it), else from the image's PATH. It runs no funsuite code and
-    prints one ``FUNSUITE-PROBE <kind> ...`` line per missing piece.
+    It resolves the four toolkit binaries as the wrapper resolves them in the job: from the
+    environment ``$FUNSUITE_STARFISH_ENV`` names (strictly, its ``bin/`` as
+    ``tool_envs.env_bin_dir`` finds it). It runs no funsuite code and prints one
+    ``FUNSUITE-PROBE <kind> ...`` line per missing piece.
     """
     mark = _PROBE_MARK
-    if tool == "starfish":
-        # find_starfish_binaries(): the four binaries in $FUNSUITE_STARFISH_ENV. The rule's adapter
-        # rebuilds PATH from the rule env, so inside an image the variable is required (T79).
-        lines = [
-            f'if [ -z "${{{STARFISH_ENV_VAR}:-}}" ]; then echo "{mark} unset {STARFISH_ENV_VAR}"; else',
-            f'  d="${STARFISH_ENV_VAR}"; [ -d "$d/bin" ] && d="$d/bin"',
-            f"  for b in {' '.join(REQUIRED_STARFISH_BINARIES)}; do",
-            f'    {{ [ -f "$d/$b" ] && [ -x "$d/$b" ]; }} || echo "{mark} binary $b $d"',
-            "  done",
-            "fi",
-        ]
-    else:
-        # cassis / icsbgc: perl_executable(FUNSUITE_CASSIS_ENV), check_cassis_perl_modules() and
-        # find_meme_binaries() (FUNSUITE_MEME_DIR, then PATH).
-        perl_probe = f'for my $m (@ARGV) {{ eval "require $m; 1" or print "{mark} module $m\\n" }}'
-        lines = [
-            f'if [ -n "${{{CASSIS_ENV_VAR}:-}}" ]; then',
-            f'  d="${CASSIS_ENV_VAR}"; [ -d "$d/bin" ] && d="$d/bin"; perl="$d/perl"; where="$d"',
-            '  { [ -f "$perl" ] && [ -x "$perl" ]; } || perl=""',
-            'else perl="$(command -v perl || true)"; where=PATH; fi',
-            f'if [ -z "$perl" ]; then echo "{mark} binary perl $where"; else',
-            f'  echo "{mark} perl $perl"',
-            f"  \"$perl\" -e '{perl_probe}' {' '.join(CASSIS_PERL_MODULES)}"
-            f' || echo "{mark} perl-failed $perl"',
-            "fi",
-            f"for b in {' '.join(MEME_BINARIES)}; do",
-            '  if [ -n "${FUNSUITE_MEME_DIR:-}" ] && [ -f "$FUNSUITE_MEME_DIR/$b" ] '
-            '&& [ -x "$FUNSUITE_MEME_DIR/$b" ]; then :',
-            '  elif command -v "$b" >/dev/null 2>&1; then :',
-            f'  else echo "{mark} binary $b ${{FUNSUITE_MEME_DIR:+$FUNSUITE_MEME_DIR or }}PATH"; fi',
-            "done",
-        ]
+    # find_starfish_binaries(): the four binaries in $FUNSUITE_STARFISH_ENV. The rule's adapter
+    # rebuilds PATH from the rule env, so inside an image the variable is required (T79).
+    lines = [
+        f'if [ -z "${{{STARFISH_ENV_VAR}:-}}" ]; then echo "{mark} unset {STARFISH_ENV_VAR}"; else',
+        f'  d="${STARFISH_ENV_VAR}"; [ -d "$d/bin" ] && d="$d/bin"',
+        f"  for b in {' '.join(REQUIRED_STARFISH_BINARIES)}; do",
+        f'    {{ [ -f "$d/$b" ] && [ -x "$d/$b" ]; }} || echo "{mark} binary $b $d"',
+        "  done",
+        "fi",
+    ]
     return "\n".join([*lines, f"echo {_PROBE_DONE}"])
 
 
@@ -1786,18 +1756,17 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
     snakemake/deployment/singularity.py) and with this process's environment, which the job
     inherits too: a host ``FUNSUITE_*`` value the image's ``%environment`` does not replace is
     seen exactly as the job would see it. starfish needs ``starfish``, ``metaeuk``, ``hmmsearch``
-    and ``bedtools`` in the ``bin/`` of ``$FUNSUITE_STARFISH_ENV``; cassis and icsbgc need a
-    ``perl`` (``$FUNSUITE_CASSIS_ENV`` when set, else PATH) that loads every module of
-    :data:`CASSIS_PERL_MODULES`, plus ``meme`` and ``fimo`` (``$FUNSUITE_MEME_DIR``, then PATH).
+    and ``bedtools`` in the ``bin/`` of ``$FUNSUITE_STARFISH_ENV``. Only starfish has an image
+    part (:data:`CONTAINER_DEFINITIONS`); CASSIS and icsbgc have none since T103.
 
     Nothing is pulled, built or downloaded: a URI or a missing file fails before any engine is
     looked up, and a host without ``apptainer`` or ``singularity`` fails too, never falling back
     to the host's own toolkit. The probe runs under the fixed :data:`PROBE_TIMEOUT_S` limit.
 
     Verified on 2026-09-29 through ``snakemake --use-apptainer`` with Apptainer 1.5.4 in a
-    privileged Docker linux/amd64 container, against trivial stand-in images only; the cassis
-    probe was run in the published ``gnick18/cassis2`` image under Docker. Unverified pending a
-    Linux host with Apptainer: a run against the images built from ``workflow/containers/``.
+    privileged Docker linux/amd64 container, against trivial stand-in images only. Unverified
+    pending a Linux host with Apptainer: a run against the image built from
+    ``workflow/containers/starfish.def``.
     """
     if tool not in CONTAINER_DEFINITIONS:
         raise ValueError(
@@ -1830,7 +1799,7 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
         image,
         "sh",
         "-c",
-        _image_probe_script(tool),
+        _image_probe_script(),
     ]
     limit = TimeLimit.fixed(
         f"the probe of {image} ({tool})",
@@ -1857,8 +1826,7 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
         return status
 
     missing: dict[str, str] = {}
-    modules: list[str] = []
-    perl = unset = failed = None
+    unset = None
     for line in stdout_lines:
         if not line.startswith(_PROBE_MARK + " "):
             continue
@@ -1866,61 +1834,24 @@ def check_image_health(tool: str, image: str, apptainer_args: str = "") -> dict[
         if kind == "binary":
             binary, _, where = rest.partition(" ")
             missing[binary] = where
-        elif kind == "module":
-            modules.append(rest.strip())
-        elif kind == "perl":
-            perl = rest.strip()
         elif kind == "unset":
             unset = rest.strip()
-        elif kind == "perl-failed":
-            failed = rest.strip()
 
-    if tool == "starfish":
-        for binary in REQUIRED_STARFISH_BINARIES:
-            status["binaries"][binary] = unset is None and binary not in missing
-        if unset:
-            status["errors"].append(
-                f"{unset} is not set inside {image}. The rule's adapter rebuilds PATH from the "
-                "rule environment, so the image must export the toolkit's prefix in its "
-                f"%environment, as {definition} does ({STARFISH_ENV_VAR}=/opt/conda/envs/starfish)."
-            )
-        elif missing:
-            where = next(iter(missing.values()))
-            status["errors"].append(
-                f"{', '.join(missing)} not found in {where} ({STARFISH_ENV_VAR}) inside {image}: "
-                "the image must carry egluckthaler::starfish 1.1.0 (starfish, metaeuk, hmmsearch, "
-                f"bedtools) there, as {definition} installs it."
-            )
-    else:
-        for binary in ("perl", *MEME_BINARIES):
-            status["binaries"][binary] = binary not in missing
-        if "perl" in missing:
-            where = missing["perl"]
-            status["errors"].append(
-                f"'perl' not found in {where} inside {image}"
-                + (
-                    f" ({CASSIS_ENV_VAR}; a host value reaches the job unless the image's "
-                    f"%environment sets its own, as {definition} does)."
-                    if where != "PATH"
-                    else " (PATH)."
-                )
-            )
-        elif failed:
-            status["assets"]["perl_modules"] = False
-            status["errors"].append(f"{failed} inside {image} could not run the module probe.")
-        else:
-            status["assets"]["perl_modules"] = not modules
-            if modules:
-                status["errors"].append(
-                    f"Perl modules required by cassis.pl are missing for {perl} inside {image}: "
-                    f"{', '.join(modules)}."
-                )
-        for binary in MEME_BINARIES:
-            if binary in missing:
-                status["errors"].append(
-                    f"'{binary}' (MEME Suite {MEME_SUPPORTED_VERSION}; cassis.pl needs MEME < 5) "
-                    f"not found in {missing[binary]} inside {image}."
-                )
+    for binary in REQUIRED_STARFISH_BINARIES:
+        status["binaries"][binary] = unset is None and binary not in missing
+    if unset:
+        status["errors"].append(
+            f"{unset} is not set inside {image}. The rule's adapter rebuilds PATH from the "
+            "rule environment, so the image must export the toolkit's prefix in its "
+            f"%environment, as {definition} does ({STARFISH_ENV_VAR}=/opt/conda/envs/starfish)."
+        )
+    elif missing:
+        where = next(iter(missing.values()))
+        status["errors"].append(
+            f"{', '.join(missing)} not found in {where} ({STARFISH_ENV_VAR}) inside {image}: "
+            "the image must carry egluckthaler::starfish 1.1.0 (starfish, metaeuk, hmmsearch, "
+            f"bedtools) there, as {definition} installs it."
+        )
     if status["errors"]:
         status["ready"] = False
         status["errors"].append(
@@ -1970,8 +1901,8 @@ def preflight_check_tools(
     is verified by :func:`ensure_containerized_tool_ready`, its image part inside the image with
     ``apptainer_args`` (Snakemake's ``--apptainer-args``), instead of on the host. Every image
     must be a local file, which is checked before any probe runs; the image of a tool ``tools``
-    does not list (icsbgc with ``skip_cassis``, whose anchor scan needs nothing from the image)
-    is not probed. Every other tool is verified by :func:`ensure_tool_ready`, as without it.
+    does not list is not probed. Every other tool is verified by :func:`ensure_tool_ready`, as
+    without it.
     """
     tool_set: set[str] = set()
     if tools:

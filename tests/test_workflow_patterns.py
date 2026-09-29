@@ -302,12 +302,12 @@ TOOL_NAME_RE = re.compile(r'tool_name="(\w+)"')
 
 
 #: Rule name -> `containers:` key of every rule that may run inside a container (T06).
-#: `smips_mining` is not one (T80): InterProScan 6 starts its member tools in their own
-#: containers, so the rule runs on its conda env and drives the host's container engine.
+#: Only starfish since T103 (board decision 18): `cassis_mining` and `icsbgc_mining` always run
+#: on their conda envs. `smips_mining` is not one either (T80): InterProScan 6 starts its member
+#: tools in their own containers, so the rule runs on its conda env and drives the host's
+#: container engine.
 CONTAINERIZED_RULES = {
     "starfish_mining": "starfish",
-    "cassis_mining": "cassis",
-    "icsbgc_mining": "icsbgc",
 }
 
 
@@ -824,7 +824,8 @@ class TestConsolidationConfigKeys(unittest.TestCase):
 
 
 class TestContainerSupport(unittest.TestCase):
-    """The starfish and CASSIS rules carry a config-driven `container:` directive (T06)."""
+    """The starfish rule carries a config-driven `container:` directive (T06); CASSIS and
+    icsbgc have none (T103)."""
 
     def _container_namespace(self, config: dict):
         """Execute the container helpers of common.smk against a given config."""
@@ -834,7 +835,7 @@ class TestContainerSupport(unittest.TestCase):
         exec(compile(text[start:], str(RULES_DIR / "common.smk"), "exec"), namespace)
         return namespace
 
-    def test_only_the_linux_only_rules_declare_a_container(self):
+    def test_only_the_starfish_rule_declares_a_container(self):
         found = {}
         for smk in sorted(RULES_DIR.glob("*.smk")):
             for name, block in _parse_rule_blocks(smk).items():
@@ -858,7 +859,7 @@ class TestContainerSupport(unittest.TestCase):
 
     def test_container_definitions_exist_for_the_configured_images(self):
         definitions = {p.name for p in (REPO_ROOT / "workflow" / "containers").glob("*.def")}
-        self.assertEqual(definitions, {"starfish.def", "cassis2.def"})
+        self.assertEqual(definitions, {"starfish.def"})
 
     def test_containers_are_off_unless_use_container_is_set(self):
         namespace = self._container_namespace({"containers": {"starfish": "containers/starfish.sif"}})
@@ -872,9 +873,9 @@ class TestContainerSupport(unittest.TestCase):
 
     def test_empty_entry_keeps_the_rule_out_of_a_container(self):
         namespace = self._container_namespace(
-            {"use_container": True, "containers": {"icsbgc": ""}, "tools": {"step1": ["icsbgc"]}}
+            {"use_container": True, "containers": {"starfish": ""}, "tools": {"step1": ["starfish"]}}
         )
-        self.assertIsNone(namespace["get_container"]("icsbgc"))
+        self.assertIsNone(namespace["get_container"]("starfish"))
 
     def test_missing_entry_for_an_active_tool_aborts(self):
         namespace = self._container_namespace(
@@ -926,31 +927,54 @@ class TestContainerSupport(unittest.TestCase):
             Path(image).write_bytes(b"SIF")
             config = {
                 "use_container": True,
-                "containers": {"starfish": image, "cassis": "", "icsbgc": ""},
-                "tools": {"step1": ["antismash", "starfish", "icsbgc"]},
+                "containers": {"starfish": image},
+                "tools": {"step1": ["antismash", "starfish", "icsbgc", "cassis"]},
+                "cassis": {"anchors": ["AN0001"]},
             }
             namespace = self._container_namespace(config)
+            # cassis and icsbgc are active but have no image: only starfish reaches the gate
             self.assertEqual(namespace["gate_container_images"](True), {"starfish": image})
             with self.assertRaises(_FakeWorkflowError) as ctx:
                 namespace["gate_container_images"](False)
             self.assertIn("without --use-apptainer", str(ctx.exception))
             self.assertIn("starfish_mining", str(ctx.exception))
 
-    def test_host_meme_dir_never_reaches_a_containerized_job(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            image = str(Path(tmp) / "cassis2.sif")
-            Path(image).write_bytes(b"SIF")
-            config = {
-                "use_container": True,
-                "containers": {"icsbgc": image},
-                "tools": {"step1": ["icsbgc"]},
-                "icsbgc": {"meme_bin_dir": "/home/user/miniforge3/envs/funsuite-meme/bin"},
-            }
-            with self.assertRaises(_FakeWorkflowError) as ctx:
-                self._container_namespace(config)["get_container"]("icsbgc")
-            self.assertIn("icsbgc.meme_bin_dir is set", str(ctx.exception))
-            config["icsbgc"]["meme_bin_dir"] = ""
-            self.assertEqual(self._container_namespace(config)["get_container"]("icsbgc"), image)
+    # T103 (board decision 18): the container route for CASSIS and icsbgc is gone, and a config
+    # that still sets it stops the workflow when it is parsed instead of being ignored.
+
+    def test_stale_cassis_or_icsbgc_container_entry_stops_the_parse(self):
+        for use_container in (True, False):
+            for stale in ({"cassis": "containers/cassis2.sif"}, {"icsbgc": ""}):
+                (key,) = stale
+                config = {
+                    "use_container": use_container,
+                    "containers": {"starfish": "containers/starfish.sif", **stale},
+                }
+                with self.subTest(use_container=use_container, key=key), self.assertRaises(
+                    _FakeWorkflowError
+                ) as ctx:
+                    self._container_namespace(config)
+                message = str(ctx.exception)
+                self.assertIn(f"Removed config key(s): containers.{key}.", message)
+                self.assertIn("conda envs", message)
+                self.assertIn(f"workflow/envs/{key}.yaml", message)
+                self.assertIn("Delete the entry", message)
+                self.assertIn("starfish only", message)
+
+    def test_both_stale_container_entries_are_named_together(self):
+        config = {"containers": {"cassis": "a.sif", "icsbgc": "b.sif"}}
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            self._container_namespace(config)
+        self.assertIn("containers.cassis, containers.icsbgc", str(ctx.exception))
+
+    def test_starfish_only_containers_section_parses(self):
+        namespace = self._container_namespace(
+            {"use_container": True, "containers": {"starfish": "containers/starfish.sif"}}
+        )
+        self.assertEqual(namespace["CONTAINERIZED_TOOLS"], ("starfish",))
+        self.assertEqual(set(namespace["REMOVED_CONTAINER_KEYS"]), {"cassis", "icsbgc"})
+        self._container_namespace({"containers": None})
+        self._container_namespace({})
 
     def test_onstart_passes_the_images_to_the_gate(self):
         snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")

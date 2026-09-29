@@ -190,12 +190,13 @@ onstart:
             for t in required_tools_for_step(3, skip_chamois=True)
             if t not in step3_gate
         )
-    # `use_container: true` (T81): an active tool whose rule runs in an image is verified in
-    # two parts, what the host holds (assets, clones, this environment's packages) here and
-    # what the image holds (binaries, perl modules, MEME) by running the local image once with
-    # `apptainer exec`, as the job will run. Nothing is pulled or built: common.smk refused a
-    # URI or a missing `.sif` when the workflow was parsed. Without --use-apptainer the rules
-    # would run on the host, so gate_container_images stops the run instead.
+    # `use_container: true` (T81): an active tool whose rule runs in an image (starfish only
+    # since T103) is verified in two parts, what the host holds (assets, clones, this
+    # environment's packages) here and what the image holds (its binaries) by running the
+    # local image once with `apptainer exec`, as the job will run. Nothing is pulled or built:
+    # common.smk refused a URI or a missing `.sif` when the workflow was parsed. Without
+    # --use-apptainer the rules would run on the host, so gate_container_images stops the run
+    # instead.
     from snakemake.settings.types import DeploymentMethod
 
     container_images = gate_container_images(

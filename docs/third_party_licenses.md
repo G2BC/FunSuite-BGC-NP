@@ -101,7 +101,6 @@ version must do (the repository is the source of the unmodified version only).
 | KnownClusterBlast scoring port in `mibig_blast.py` | AGPL-3.0-or-later (antiSMASH 8.0.4) | **B1**: AGPL-3.0-or-later covers it; notice added (T65 stage 2) |
 | `classify_smips_anchor` in `cassis.py` | GPL-3.0-or-later (smips.pl `cfbd7fc`) | **B2**: stays GPL-3.0-or-later inside the AGPL work (section 13); notice added |
 | `workflow/containers/starfish.def` | AGPL-3.0-or-later (starfish `37a0544`) | **B3**: AGPL-3.0-or-later covers it; notice added |
-| `workflow/containers/cassis2.def` | wraps the published `gnick18/cassis2` image by digest; copies no upstream file | no issue |
 | One loop of `bgc_mac_map.py` (`generate_embedding`'s ESM-2 loop, "mirrored line by line") | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | not copyleft, but a few lines of all-rights-reserved code inside an AGPL file: listed in `NOTICE`; rewrite them or ask the authors (follow-up, T132) |
 | Formats, file layouts and command lines described in docstrings, README and parsers (with upstream line references) | facts about the upstream programs, not copies of their code | no issue |
 | Starfish tutorial command lines quoted in `README.md` and `starfish.py` | starfish wiki (AGPL repository) | a few command lines; de minimis |
