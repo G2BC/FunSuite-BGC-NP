@@ -23,6 +23,7 @@ from funsuite_bgc_np.server import (
     JobManager,
     is_allowed_step1_file,
 )
+from funsuite_bgc_np.server.pipeline_runner import _preflight as REAL_PREFLIGHT
 from funsuite_bgc_np.server.pipeline_runner import enrich_consolidated_json
 
 
@@ -807,6 +808,12 @@ class TestAnchorToolsLauncher:
                 "tsv_ready": True,
                 "tsv_errors": [],
             },
+            "icsbgc": {
+                "delimit_ready": False,
+                "delimit_errors": ["meme not found"],
+                "anchor_scan_ready": True,
+                "anchor_scan_errors": [],
+            },
         }
         monkeypatch.setattr("funsuite_bgc_np.server.app.launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
@@ -847,6 +854,7 @@ class TestAnchorToolsLauncher:
             ("smips_interproscan", "/opt/interproscan"),
             ("interproscan_tsv", "/etc/passwd"),
             ("cassis_meme_bin_dir", "/tmp/evil/bin"),
+            ("icsbgc_meme_bin_dir", "/tmp/evil/bin"),
             ("cassis_anchors_file", "/etc/hosts"),
         ):
             payload = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "smips", field: value}
@@ -876,6 +884,26 @@ class TestAnchorToolsLauncher:
 
         status, _ = _request(start, payload={**base, "tools": "smips"})  # the server's InterProScan
         assert status == 200 and launched[-1]["smips_interproscan_tsv"] is None
+
+    def test_pipeline_start_forwards_the_icsbgc_anchor_scan_toggle(self, server, launched):
+        """T71: off unless the request sends true; only a JSON boolean; only with icsbgc."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1")}
+
+        assert _request(start, payload={**base, "tools": "antismash,icsbgc"})[0] == 200
+        assert launched[-1]["icsbgc_skip_cassis"] is False
+        assert _request(start, payload={**base, "tools": "antismash,icsbgc", "icsbgc_skip_cassis": True})[0] == 200
+        assert launched[-1]["icsbgc_skip_cassis"] is True and launched[-1]["tools"] == "antismash,icsbgc"
+        assert _request(start, payload={**base, "tools": "antismash", "icsbgc_skip_cassis": True})[0] == 200
+        assert launched[-1]["icsbgc_skip_cassis"] is False  # no icsbgc, nothing to skip
+
+        count = len(launched)
+        for value in ("true", 1, None, "yes"):
+            status, data = _request(start, payload={**base, "tools": "icsbgc", "icsbgc_skip_cassis": value})
+            assert status == 400 and "icsbgc_skip_cassis must be true or false" in data["error"], value
+        assert len(launched) == count
 
     def test_pipeline_start_refuses_smips_and_cassis_without_their_inputs(self, server, launched):
         base_url, upload_dir, _, _ = server
@@ -926,9 +954,14 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     health = {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
         "smips": {"ready": False, "errors": ["InterProScan not installed"]},
+        "icsbgc": {"ready": False, "errors": ["CASSIS boundary calling: meme not found"]},
     }
+    scan_only: list[bool] = []
     monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: health[tool])
     monkeypatch.setattr(pipeline_runner, "smips_perl_problems", lambda: [])
+    monkeypatch.setattr(
+        pipeline_runner, "verify_icsbgc_dependencies", lambda skip_cassis: scan_only.append(skip_cassis) or []
+    )
     assert pipeline_runner.launcher_tool_availability() == {
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
         "smips": {
@@ -937,7 +970,15 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
             "tsv_ready": True,
             "tsv_errors": [],
         },
+        # icsbgc's two modes: its full gate (with the CASSIS stack) and the anchor scan alone (T71).
+        "icsbgc": {
+            "delimit_ready": False,
+            "delimit_errors": ["CASSIS boundary calling: meme not found"],
+            "anchor_scan_ready": True,
+            "anchor_scan_errors": [],
+        },
     }
+    assert scan_only == [True]
 
 
 class TestWorkerAnchorTools:
@@ -947,11 +988,12 @@ class TestWorkerAnchorTools:
     def worker(self, tmp_path, monkeypatch):
         from funsuite_bgc_np.server import pipeline_runner
 
-        record: dict = {"preflight": [], "prepare_smips": [], "discover": []}
+        record: dict = {"preflight": [], "prepare_smips": [], "prepare_icsbgc": [], "discover": []}
         monkeypatch.setattr(
             pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools: record["preflight"].append(list(tools))
         )
         monkeypatch.setattr(pipeline_runner, "prepare_smips", lambda **kw: record["prepare_smips"].append(kw))
+        monkeypatch.setattr(pipeline_runner, "prepare_icsbgc", lambda **kw: record["prepare_icsbgc"].append(kw))
 
         def fake_discover(genomes, **kwargs):
             record["discover"].append(kwargs)
@@ -1001,6 +1043,41 @@ class TestWorkerAnchorTools:
         assert record["discover"] == []
         job = run("j5", tools="cassis", cassis_anchors=["AFUA_6G09660"])
         assert record["discover"][0]["cassis_anchors"] == ["AFUA_6G09660"]
+
+    def test_icsbgc_keeps_the_cassis_stack_in_its_gate_unless_asked(self, worker):
+        """T71: like `funsuite mine`, icsbgc is gated with cassis.pl unless the toggle is on."""
+        run, record = worker
+        run("j6", tools="antismash,icsbgc")
+        assert record["preflight"] == [["antismash", "icsbgc", "consolidate"]]
+        assert record["prepare_icsbgc"] == []
+        assert record["discover"][0]["icsbgc_skip_cassis"] is False
+
+        job = run("j7", tools="antismash,icsbgc", icsbgc_skip_cassis=True)
+        assert record["preflight"][-1] == ["antismash", "consolidate"]
+        assert [kw["skip_cassis"] for kw in record["prepare_icsbgc"]] == [True]
+        assert record["discover"][-1]["icsbgc_skip_cassis"] is True
+        assert any("icsBGC anchor scan only (cassis.pl not run)" in line for line in job.logs)
+
+    def test_icsbgc_fails_the_preflight_without_the_cassis_stack(self, worker, monkeypatch):
+        from funsuite_bgc_np.server import pipeline_runner
+
+        run, record = worker
+        checked: list[str] = []
+
+        def ensure(tool, reporter=None, auto_download=False):
+            checked.append(tool)
+            if tool == "icsbgc":
+                raise RuntimeError("Tool 'icsbgc' failed pre-flight verification: meme not found")
+
+        monkeypatch.setattr(pipeline_runner, "_preflight", REAL_PREFLIGHT)
+        monkeypatch.setattr(pipeline_runner, "ensure_tool_ready", ensure)
+        job = run("j8", tools="icsbgc")
+        assert job.status == "failed" and "meme not found" in job.error_message
+        assert record["discover"] == []  # no silent anchor-only run
+
+        checked.clear()
+        run("j9", tools="icsbgc", icsbgc_skip_cassis=True)
+        assert "icsbgc" not in checked and record["discover"][-1]["icsbgc_skip_cassis"] is True
 
 
 # ------------------------------------------------------------------------------

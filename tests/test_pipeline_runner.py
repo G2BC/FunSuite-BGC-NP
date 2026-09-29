@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from funsuite_bgc_np.icsbgc import ICSBGC_RUN_MANIFEST, ICSBGCTool, icsbgc_run_options
 from funsuite_bgc_np.mining import AntiSMASHTool
 from funsuite_bgc_np.server import JobManager, pipeline_runner
 
@@ -137,15 +138,15 @@ def worker(tmp_path, monkeypatch):
     jm = JobManager()
     jm.create_job(job_id=JOB_ID, sample_name=SAMPLE, input_path=str(upload), output_dir=str(results))
 
-    def run():
+    def run(**overrides):
+        options = {"tools": "antismash", "cpus": 1, **overrides}
         pipeline_runner.run_pipeline_worker(
             job_id=JOB_ID,
             sample_name=SAMPLE,
             input_folder=upload,
             output_root=results,
-            tools="antismash",
-            cpus=1,
             job_manager=jm,
+            **options,
         )
         return jm.get_job(JOB_ID)
 
@@ -416,3 +417,81 @@ def test_runner_file_names_are_the_snakemake_rule_paths():
         pipeline_runner.STEP4_BIOACTIVITY_TSV,
     ):
         assert f'"results/{{sample}}/{rel.as_posix()}"' in rules, rel
+
+
+# ------------------------------------------------------------------------------
+# icsBGC card (T71): loci counted per boundary_method, never "delimited" by default
+# ------------------------------------------------------------------------------
+
+CASSIS_LABEL = "upstream:cassis@aacb854"
+
+
+def _icsbgc_output(tool_dir: Path, methods: list[str], *, skip_cassis: bool) -> Path:
+    """What run_icsbgc leaves: a summary JSON (one row per locus) and the run manifest."""
+    tool_dir.mkdir(parents=True, exist_ok=True)
+    summary = tool_dir / "genome_ics_summary.json"
+    summary.write_text(json.dumps([{"cluster_id": f"ics_cluster_{i:02d}", "boundary_method": m}
+                                   for i, m in enumerate(methods, 1)]), encoding="utf-8")
+    (tool_dir / ICSBGC_RUN_MANIFEST).write_text(json.dumps({
+        "options": icsbgc_run_options(skip_cassis=skip_cassis, evalue_threshold=1e-4),
+        "summary_tsv": "genome_ics_summary.tsv",
+        "summary_json": summary.name,
+    }), encoding="utf-8")
+    return summary
+
+
+@pytest.mark.parametrize(
+    ("methods", "skip_cassis", "snippet"),
+    [
+        ([CASSIS_LABEL, "not_computed", CASSIS_LABEL], False,
+         ("3 ICS loci: 2 delimited by cassis.pl, 1 anchor gene only, boundaries not computed "
+          "(boundary_method=not_computed)")),
+        (["not_computed"], True,
+         ("Anchor scan only (cassis.pl not run): 1 ICS locus: 1 anchor gene only, boundaries not "
+          "computed (boundary_method=not_computed)")),
+        ([], True, "Anchor scan only (cassis.pl not run): no PF05141 anchor gene, 0 ICS loci"),
+        ([], False, "no PF05141 anchor gene, 0 ICS loci"),
+        (["", CASSIS_LABEL], False, "2 ICS loci: 1 delimited by cassis.pl, 1 with no recorded boundary_method"),
+    ],
+)
+def test_icsbgc_card_status_counts_the_loci_per_boundary_method(tmp_path, methods, skip_cassis, snippet):
+    summary = _icsbgc_output(tmp_path / "icsbgc", methods, skip_cassis=skip_cassis)
+    assert pipeline_runner.icsbgc_card_status(tmp_path / "icsbgc") == ("completed", snippet, str(summary))
+
+
+def test_icsbgc_card_fails_without_a_summary(tmp_path):
+    status, snippet, artifact = pipeline_runner.icsbgc_card_status(tmp_path / "icsbgc")
+    assert (status, artifact) == ("failed", "") and "wrote no <sample>_ics_summary.json" in snippet
+    (tmp_path / "icsbgc").mkdir()
+    (tmp_path / "icsbgc" / "S_ics_summary.json").write_text("{not json", encoding="utf-8")
+    status, snippet, _ = pipeline_runner.icsbgc_card_status(tmp_path / "icsbgc")
+    assert status == "failed" and "Unreadable" in snippet
+
+
+def test_the_job_runs_icsbgc_in_the_mode_asked_and_reports_its_loci(worker, monkeypatch):
+    run, results = worker
+    seen: list[dict] = []
+
+    def fake_icsbgc_run(self, genome, output_dir, **kwargs):
+        seen.append(kwargs)
+        _icsbgc_output(Path(output_dir), ["not_computed", "not_computed"], skip_cassis=kwargs["icsbgc_skip_cassis"])
+        return Path(output_dir)
+
+    def consolidate(sample_dir, **kwargs):
+        (Path(sample_dir) / CONSOLIDATED).write_text(json.dumps({"sample_id": SAMPLE, "bgcs": [], "metadata": {}}))
+
+    prepared: list[dict] = []
+    monkeypatch.setattr(ICSBGCTool, "run", fake_icsbgc_run)
+    monkeypatch.setattr(pipeline_runner, "prepare_icsbgc", lambda **kw: prepared.append(kw))
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
+
+    job = run(tools="antismash,icsbgc", icsbgc_skip_cassis=True)
+
+    assert job.error_message == "Step 2 started"  # Step 1 finished
+    assert seen[0]["icsbgc_skip_cassis"] is True
+    assert [kw["skip_cassis"] for kw in prepared] == [True]
+    card = job.tools["icsbgc"]
+    assert card.status == "completed"
+    assert card.log_snippet.startswith("Anchor scan only (cassis.pl not run): 2 ICS loci: 2 anchor gene only")
+    assert card.output_artifact == str(results / SAMPLE / "icsbgc" / "genome_ics_summary.json")
+    assert "delimited" not in card.log_snippet

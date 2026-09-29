@@ -23,7 +23,9 @@ ALL_PIPELINE_TOOLS = [
     # candidate captains; element boundaries need other genomes and are never computed. Optional
     # in the launcher (T78); the pre-flight fails without its toolkit env (FUNSUITE_STARFISH_ENV).
     {"id": "starfish", "name": "starfish (candidate captains, one genome)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    {"id": "icsbgc", "name": "icsBGC (PF05141 anchor scan + cassis.pl borders)", "step": 1, "stageName": "Step 1: BGC Mining"},
+    # icsbgc (T36): every PF05141 anchor delimited by cassis.pl, or the anchor scan alone when the
+    # launcher's toggle asks for it (T71); its card counts the loci per boundary_method.
+    {"id": "icsbgc", "name": "icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},

@@ -120,6 +120,11 @@ ICSBGC_CASSIS_PARAMETERS: dict[str, Any] = {
     "fimo_pvalue": 0.00006,
 }
 
+#: Run manifest of ``results/<sample>/icsbgc/``, written after every other output (T71): the
+#: options that produced the loci next to it, so a run in the other mode is never answered with
+#: them.
+ICSBGC_RUN_MANIFEST = "funsuite_icsbgc_run.json"
+
 #: Pfam accession token (``PFxxxxx``) as it appears in ``db_xref`` / ``inference`` /
 #: ``sec_met_domain`` qualifiers of an annotated input genome.
 _PFAM_ACCESSION_RE = re.compile(r"\bPF\d{5}\b")
@@ -1159,18 +1164,105 @@ def export_cluster_artifacts(
     return generated_files
 
 
-def is_icsbgc_complete(output_dir: Path, sample_name: str | None = None) -> bool:
+def icsbgc_run_options(*, skip_cassis: bool, evalue_threshold: float) -> dict[str, Any]:
+    """The options that decide which loci ``run_icsbgc`` writes, as its run manifest records them.
+
+    ``skip_cassis`` is the mode (anchor scan only, or every anchor delimited by ``cassis.pl`` with
+    :data:`ICSBGC_CASSIS_PARAMETERS`); ``evalue_threshold`` decides which genes are anchors.
+    """
+    return {
+        "skip_cassis": bool(skip_cassis),
+        "evalue_threshold": float(evalue_threshold),
+        "cassis_parameters": None if skip_cassis else dict(ICSBGC_CASSIS_PARAMETERS),
+    }
+
+
+def load_icsbgc_manifest(output_dir: str | Path) -> dict[str, Any] | None:
+    """The :data:`ICSBGC_RUN_MANIFEST` of an icsbgc output directory, or ``None``."""
+    path = Path(output_dir) / ICSBGC_RUN_MANIFEST
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _clear_previous_run(output_dir: Path) -> None:
+    """Remove what an earlier run left in ``output_dir`` before a fresh run writes its own.
+
+    The manifest goes first, so an interrupted run never looks complete; then the summaries and
+    the per-locus GenBank/FASTA/GFF3 files, whose number differs between the two modes (anchors
+    merge into one locus only when ``cassis.pl`` gives them the same borders). ``boundaries/`` is
+    kept: it is ``cassis.pl``'s own working directory, whose runs ``run_cassis`` reuses only for
+    the same anchors and cut-offs.
+    """
+    (output_dir / ICSBGC_RUN_MANIFEST).unlink(missing_ok=True)
+    for pattern in ("*_ics_summary.tsv", "*_ics_summary.json", "*_ics_cluster_*.gbk",
+                    "*_ics_cluster_*.fna", "*_ics_cluster_*.gff"):
+        for stale in output_dir.glob(pattern):
+            if stale.is_file():
+                stale.unlink()
+
+
+def _describe_mode(options: dict[str, Any] | None) -> str:
+    if not options:
+        return "an unrecorded mode (written before the run manifest existed)"
+    mode = "anchor scan only (--skip-cassis)" if options.get("skip_cassis") else "cassis.pl boundaries"
+    return f"{mode}, PF05141 E <= {options.get('evalue_threshold')}"
+
+
+def is_icsbgc_complete(
+    output_dir: Path,
+    sample_name: str | None = None,
+    options: dict[str, Any] | None = None,
+) -> bool:
     """Check if ICS BGC output directory contains complete results.
 
     Returns True if the output directory exists and contains a non-empty summary TSV file.
+    With ``options`` (:func:`icsbgc_run_options`) the output is complete only when its run
+    manifest (:data:`ICSBGC_RUN_MANIFEST`) records the same options and names that summary
+    (T71): the loci of the other mode, or of another anchor cut-off, are never reused, and an
+    output written before the manifest existed is run again.
     """
     if not output_dir.is_dir():
         return False
+    if options is not None:
+        manifest = load_icsbgc_manifest(output_dir)
+        if manifest is None or manifest.get("options") != options:
+            return False
+        summary_name = manifest.get("summary_tsv")
+        if not isinstance(summary_name, str) or not summary_name:
+            return False
+        summary = output_dir / Path(summary_name).name
+        return summary.is_file() and summary.stat().st_size > 0
     if sample_name:
         tsv = output_dir / f"{sample_name}_ics_summary.tsv"
         return tsv.is_file() and tsv.stat().st_size > 0
     tsv_files = list(output_dir.glob("*_ics_summary.tsv"))
     return bool(tsv_files and any(f.stat().st_size > 0 for f in tsv_files))
+
+
+def _write_run_manifest(
+    output_dir: Path,
+    genome_sample: str,
+    options: dict[str, Any],
+    clusters: Sequence[PredictedCluster],
+) -> Path:
+    """Write :data:`ICSBGC_RUN_MANIFEST` last, once every other output of the run exists."""
+    delimited = sum(c.boundary_method != BOUNDARY_NOT_COMPUTED for c in clusters)
+    manifest = {
+        "tool": "icsbgc",
+        "options": options,
+        "summary_tsv": f"{genome_sample}_ics_summary.tsv",
+        "summary_json": f"{genome_sample}_ics_summary.json",
+        "anchor_method": anchor_method_label(),
+        "loci": len(clusters),
+        "loci_delimited": delimited,
+        "loci_not_computed": len(clusters) - delimited,
+    }
+    path = output_dir / ICSBGC_RUN_MANIFEST
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def run_icsbgc(
@@ -1189,14 +1281,16 @@ def run_icsbgc(
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
 
-    1. Checks if complete results already exist and reuses them if available.
+    1. Reuses a complete earlier output only when its run manifest records the same mode and
+       anchor cut-off (:func:`icsbgc_run_options`, T71); an output of the other mode is rerun.
     2. Performs pre-flight verification (zero network downloads).
     3. Parses genome contigs and annotations.
     4. Detects PF05141 isocyanide synthase anchor genes (pyhmmer).
     5. Delimits every anchor with the upstream ``cassis.pl``
        (:func:`delimit_anchors_with_cassis`, ``boundaries/``) unless ``skip_cassis`` is set,
        in which case each locus is its anchor CDS with ``boundary_method = not_computed``.
-    6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files.
+    6. Exports standard GenBank (.gbk), FASTA (.fna), GFF3, and summary files, then the run
+       manifest (:data:`ICSBGC_RUN_MANIFEST`).
     """
     genome_path = Path(genome_folder).expanduser().resolve()
     sample_out = resolve_tool_output_dir(
@@ -1204,17 +1298,18 @@ def run_icsbgc(
     )
     sample_name = sample_out.parent.name
     display_name = f"ICS-BGC ({sample_name})"
+    options = icsbgc_run_options(skip_cassis=skip_cassis, evalue_threshold=evalue_threshold)
 
     own_tool_lifecycle = False
     if log_file is None and reporter is not None:
         log_file = reporter.start_tool(1, tool_idx, total_tools, display_name)
         own_tool_lifecycle = True
 
-    # Idempotent re-run guard: reuse existing completed results
-    if is_icsbgc_complete(sample_out, sample_name):
+    # Idempotent re-run guard: reuse a completed output of the same mode and cut-off only.
+    if is_icsbgc_complete(sample_out, sample_name, options):
         if reporter and log_file:
             reporter.progress(
-                f"Reused completed ICS-BGC output: {sample_out}",
+                f"Reused completed ICS-BGC output ({_describe_mode(options)}): {sample_out}",
                 log_file=log_file,
             )
             if own_tool_lifecycle:
@@ -1229,6 +1324,17 @@ def run_icsbgc(
 
     sample_out.mkdir(parents=True, exist_ok=True)
     prepare_icsbgc(reporter=None, skip_cassis=skip_cassis, meme_dir=meme_dir)
+
+    if is_icsbgc_complete(sample_out):
+        previous = load_icsbgc_manifest(sample_out)
+        if reporter and log_file:
+            reporter.progress(
+                f"Not reusing the ICS-BGC output in {sample_out}: it was written with "
+                f"{_describe_mode(previous.get('options') if previous else None)}, this run "
+                f"asks for {_describe_mode(options)}",
+                log_file=log_file,
+            )
+    _clear_previous_run(sample_out)
 
     assets = icsbgc_assets_dir()
     hmm_path = assets / "PF05141.hmm"
@@ -1258,6 +1364,7 @@ def run_icsbgc(
             output_dir=sample_out,
             biosynthetic_pfams=biosyn_set,
         )
+        _write_run_manifest(sample_out, genome_data.sample_name, options, [])
         if reporter and log_file:
             reporter.progress(
                 "0 isocyanide synthase (ICS) anchor genes detected",
@@ -1319,6 +1426,7 @@ def run_icsbgc(
         output_dir=sample_out,
         biosynthetic_pfams=biosyn_set,
     )
+    _write_run_manifest(sample_out, genome_data.sample_name, options, clusters)
 
     if reporter and log_file:
         for c in clusters:

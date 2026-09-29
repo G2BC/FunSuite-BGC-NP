@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Pure helper of the running app, loaded through Node's TypeScript type stripping (types-only imports).
+import { boundaryProvenance } from '../utils/boundaryProvenance.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const webDir = path.resolve(__dirname, '..', '..');
@@ -560,7 +563,7 @@ describe('SMIPS and CASSIS in the launcher (T70)', () => {
   });
 
   it('never sends a tool location or a server path to the pipeline start', () => {
-    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|meme_dir)\b/;
+    const forbidden = /\b(smips_interproscan|interproscan_tsv|interproscan_dir|anchors_file|meme_bin_dir|icsbgc_meme_bin_dir|meme_dir)\b/;
     for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
       assert.doesNotMatch(read(rel), forbidden, `${rel} must name inputs by kind only`);
     }
@@ -682,5 +685,92 @@ describe('the Stachelhaus-NN matcher has its own stage id (T68)', () => {
     assert.doesNotMatch(progress, /id: 'maspr'/);
     // The A-domain table lists each domain's producer; MASPR is only one of them.
     assert.doesNotMatch(read('components/inspector/ChemicalDiscoveryCockpit.tsx'), /MASPR & Harvester/);
+  });
+});
+
+describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const home = read('pages/HomePage.tsx');
+  const progress = read('pages/ProgressPage.tsx');
+  const matrix = read('components/inspector/ToolConsensusMatrix.tsx');
+  const jobManager = fs.readFileSync(
+    path.resolve(webDir, '..', 'src/funsuite_bgc_np/server/job_manager.py'),
+    'utf-8'
+  );
+
+  it('offers the toggle as a labelled, focusable checkbox that is off by default', () => {
+    assert.match(home, /const \[icsbgcAnchorScanOnly, setIcsbgcAnchorScanOnly\] = useState<boolean>\(false\)/);
+    const toggle = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="icsbgc-anchor-scan-only"'));
+    assert.ok(toggle, 'the launcher must render the icsBGC anchor-scan-only checkbox');
+    assert.match(toggle.attributes, /type="checkbox"/);
+    assert.match(toggle.attributes, /checked=\{icsbgcAnchorScanOnly\}/);
+    assert.match(toggle.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(toggle.attributes, /aria-describedby="icsbgc-mode-status"/);
+    assert.match(home, /<label htmlFor="icsbgc-anchor-scan-only"/);
+    assert.match(home, /id="icsbgc-mode-status"/);
+    // Defaults puts cassis.pl boundaries back.
+    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);/);
+  });
+
+  it('sends the toggle as a boolean only with icsBGC, never a MEME location', () => {
+    assert.match(home, /if \(isSelected\('icsbgc'\)\) options\.icsbgc_skip_cassis = icsbgcAnchorScanOnly;/);
+    assert.match(read('services/api.ts'), /icsbgc_skip_cassis\?: boolean;/);
+    for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
+      assert.doesNotMatch(read(rel), /meme_?(bin_?)?dir|meme_path/i, `${rel} must never name a MEME location`);
+    }
+  });
+
+  it('blocks the launch when the asked-for mode is not ready on the server', () => {
+    assert.match(home, /!icsbgcAnchorScanOnly && !availability\.icsbgc\.delimit_ready/);
+    assert.match(home, /icsbgcAnchorScanOnly && !availability\.icsbgc\.anchor_scan_ready/);
+    const api = read('services/api.ts');
+    for (const field of ['delimit_ready', 'delimit_errors', 'anchor_scan_ready', 'anchor_scan_errors']) {
+      assert.match(api, new RegExp(`${field}: `), `LauncherToolAvailability.icsbgc must carry ${field}`);
+    }
+  });
+
+  it('names the icsBGC stage for both modes and its real summary file', () => {
+    const name = 'icsBGC (PF05141 anchors; cassis.pl borders or anchor scan only)';
+    const entry = jobManager.split('\n').find((l) => l.includes('"id": "icsbgc"'));
+    assert.ok(entry && entry.includes(`"name": "${name}"`), 'job_manager.py must name both modes');
+    const start = progress.indexOf("id: 'icsbgc'");
+    const block = progress.slice(start, progress.indexOf('}', start));
+    assert.ok(block.includes(`name: '${name}'`));
+    assert.match(block, /outputArtifact: 'icsbgc\/<sample>_ics_summary\.json'/);
+    assert.doesNotMatch(progress + jobManager, /icsbgc_predictions\.tsv|anchor scan \+ cassis\.pl borders/);
+    // The card shows the server's whole line (loci per boundary_method), not a truncated one.
+    assert.match(progress, /font-mono leading-relaxed break-words">\s*\{tool\.logSnippet/);
+  });
+
+  it('shows every evidence row with its boundary provenance in the consensus table', () => {
+    assert.match(matrix, /import \{ boundaryProvenance \} from '\.\.\/\.\.\/utils\/boundaryProvenance';/);
+    assert.match(matrix, /<th scope="col" className="pb-3">Boundaries<\/th>/);
+    assert.match(matrix, /boundary\.kind === 'not_computed'/);
+    assert.match(matrix, /Span is the anchor gene alone, not a delimited cluster\./);
+  });
+
+  it('never reads an anchor-only span as delimited', () => {
+    const anchorOnly = boundaryProvenance({
+      method: 'upstream:pyhmmer-PF05141@0.12.3',
+      metadata: { boundary_method: 'not_computed', boundary_note: 'CASSIS boundary calling skipped (--skip-cassis)' },
+    });
+    assert.deepStrictEqual(anchorOnly, {
+      kind: 'not_computed',
+      method: 'not_computed',
+      note: 'CASSIS boundary calling skipped (--skip-cassis)',
+    });
+    const delimited = boundaryProvenance({
+      method: 'upstream:cassis@aacb854',
+      metadata: { boundary_method: 'upstream:cassis@aacb854', boundary_note: null },
+    });
+    assert.deepStrictEqual(delimited, { kind: 'delimited', method: 'upstream:cassis@aacb854', note: null });
+    // Nothing recorded about boundaries: the tool's own span, labelled with its method (or none).
+    assert.deepStrictEqual(boundaryProvenance({ method: 'upstream:antismash@8.0.4', metadata: {} }), {
+      kind: 'tool_span',
+      method: 'upstream:antismash@8.0.4',
+      note: null,
+    });
+    assert.deepStrictEqual(boundaryProvenance({}), { kind: 'tool_span', method: null, note: null });
+    assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: '  ' } }).kind, 'tool_span');
   });
 });

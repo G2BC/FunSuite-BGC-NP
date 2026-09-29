@@ -97,6 +97,7 @@ working directory in `boundaries/`:
 | `gene_locus_tags`, `gene_count` | the CDS features of the input inside that span | `all_genes` |
 | `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs) | `metadata.boundary_note`; the record is then the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
 | `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit, perl and MEME versions, the exact command per anchor) | the clone commit of `boundary_method` |
+| `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`), the summary names, loci per `boundary_method` | nothing (reuse only): `funsuite icsbgc`, `funsuite mine` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
 
 `boundaries/` is deliberately not named `cassis`: consolidation matches tool directories by name
 one level below `results/<sample>/<tool>/`, and the CASSIS parser would otherwise ingest the same
@@ -387,10 +388,19 @@ server's InterProScan or on an InterProScan TSV uploaded for the staged genome
 (`POST /api/upload/interproscan-tsv?sample=<staged sample>`, stored in `<upload dir>/.launcher_inputs/`,
 never in the genome folder), CASSIS on the anchors SMIPS lists in the same run or on typed anchor IDs.
 The job's Step 1 pre-flight matches the CLI: `smips` on a TSV is verified by `prepare_smips` without
-InterProScan, and CASSIS without an anchor source fails before any tool runs. `POST /api/pipeline/start`
-refuses any field that names a tool location or a server path (`smips_interproscan`, `interproscan_tsv`,
-`cassis_anchors_file`, `cassis_meme_bin_dir`, ...): InterProScan, MEME and the perl environments come
-only from the server's installation. Its `input_folder` must be a genome that `POST /api/upload` staged
+InterProScan, and CASSIS without an anchor source fails before any tool runs. icsBGC (selected by
+default) has an explicit **Anchor scan only (no cassis.pl)** toggle (T71), off by default and sent as
+the JSON boolean `icsbgc_skip_cassis`: with it the job verifies only the PF05141 assets
+(`prepare_icsbgc(skip_cassis=True)`, as `funsuite mine --icsbgc-skip-cassis`) and every locus keeps
+`boundary_method = not_computed`; without it `check_tool_health("icsbgc")`, which requires the CASSIS
+stack, gates the job, and the launcher blocks the start when `GET /api/tools/availability` reports that
+mode not ready (`icsbgc.delimit_ready` / `icsbgc.anchor_scan_ready`). The icsBGC progress card counts
+the loci of `<sample>_ics_summary.json` per `boundary_method`, and the Tool Consensus Matrix labels each
+evidence `Delimited` (with its `boundary_method`) or `Not computed` (the anchor gene alone).
+`POST /api/pipeline/start` refuses any field that names a tool location or a server path
+(`smips_interproscan`, `interproscan_tsv`, `cassis_anchors_file`, `cassis_meme_bin_dir`,
+`icsbgc_meme_bin_dir`, ...): InterProScan, MEME and the perl environments come only from the server's
+installation. Its `input_folder` must be a genome that `POST /api/upload` staged
 and its `sample_name` a plain name (T61; the README's web-platform **Security** notes list every guard).
 
 ---

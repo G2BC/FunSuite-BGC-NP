@@ -3,6 +3,7 @@ import { Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
+import { boundaryProvenance } from '../../utils/boundaryProvenance';
 
 export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const preds = bgc.tool_predictions || [];
@@ -12,7 +13,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-cyan-500/10 dark:bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center">
-            <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           </div>
           <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             Ensemble Tool Consensus Breakdown
@@ -31,6 +32,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
               <th scope="col" className="pb-3">Original Cluster ID</th>
               <th scope="col" className="pb-3">Detected Class</th>
               <th scope="col" className="pb-3">Predicted Coordinates</th>
+              <th scope="col" className="pb-3">Boundaries</th>
               <th scope="col" className="pb-3">Length</th>
               <th scope="col" className="pb-3">Confidence Score</th>
               <th scope="col" className="pb-3">Agreement with Consensus</th>
@@ -45,6 +47,9 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
               const overlapPct = Math.round(
                 ((Math.min(p.end, bgc.max_end) - Math.max(p.start, bgc.max_start)) / maxSpan) * 100
               );
+              // What the producer recorded about this span (T71): an anchor-only locus is shown
+              // as the anchor gene, never as a delimited cluster.
+              const boundary = boundaryProvenance(p);
 
               return (
                 <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-dark-800/50 transition-colors">
@@ -64,6 +69,35 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                   </td>
                   <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {formatCoords(p.start, p.end)}
+                  </td>
+                  <td className="py-3 pr-3 text-xs align-top">
+                    {boundary.kind === 'not_computed' ? (
+                      <div className="space-y-1 min-w-[12rem] max-w-[18rem]">
+                        <span className="inline-block px-2 py-0.5 rounded-md border font-semibold bg-amber-50 text-amber-900 border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-500">
+                          Not computed
+                        </span>
+                        <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
+                          Span is the anchor gene alone, not a delimited cluster.
+                        </p>
+                        {boundary.note && (
+                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{boundary.note}</p>
+                        )}
+                      </div>
+                    ) : boundary.kind === 'delimited' ? (
+                      <div className="space-y-1 min-w-[12rem]">
+                        <span className="inline-block px-2 py-0.5 rounded-md border font-semibold bg-emerald-50 text-emerald-800 border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-500">
+                          Delimited
+                        </span>
+                        <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">{boundary.method}</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 min-w-[12rem]">
+                        <span className="text-slate-700 dark:text-slate-300">Tool&apos;s own span</span>
+                        <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">
+                          {boundary.method ?? 'method not recorded'}
+                        </p>
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 font-mono text-cyan-600 dark:text-cyan-400 font-medium text-xs">
                     {formatBp(pSpan)}
