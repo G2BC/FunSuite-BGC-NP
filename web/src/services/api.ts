@@ -138,6 +138,35 @@ export async function checkServerHealth(): Promise<boolean> {
 }
 
 /**
+ * The running version, its licence and where its source is offered (AGPL-3.0 section 13), from
+ * `GET /api/health`. `null` when the server does not answer or gives no http(s) source address.
+ */
+export interface ServerInfo {
+  version: string;
+  commit: string | null;
+  license: string;
+  source_url: string;
+}
+
+export async function fetchServerInfo(): Promise<ServerInfo | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/health`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    // The address goes into an href: only a web address is accepted, never javascript: or data:.
+    if (typeof data.source_url !== 'string' || !/^https?:\/\//i.test(data.source_url)) return null;
+    return {
+      version: typeof data.version === 'string' ? data.version : '',
+      commit: typeof data.commit === 'string' ? data.commit : null,
+      license: typeof data.license === 'string' ? data.license : '',
+      source_url: data.source_url,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Upload a genome file or archive with strict Step 1 validation
  */
 export async function uploadGenomeFile(file: File): Promise<StagedUploadResult> {

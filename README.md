@@ -23,6 +23,8 @@ FunSuite-BGC-NP/
 ├── environment.yml             # Root environment spec (the only one): dev, CLI, web server, consolidation / Step 4 rules
 ├── Snakefile                   # Backward-compatible delegate wrapper
 ├── README.md
+├── LICENSE                     # GNU AGPL-3.0 text (the package is AGPL-3.0-or-later)
+├── NOTICE                      # Third-party attribution, inherited terms, components with no licence
 ├── AGENTS.md                   # Project rules for AI coding assistants (single source of truth)
 ├── CLAUDE.md                   # Claude Code entrypoint (imports AGENTS.md, layout, verification commands)
 ├── .claude/                    # Claude Code project configuration
@@ -616,6 +618,10 @@ funsuite server results
 # Custom port and staging folder (the host stays 127.0.0.1 unless --host says otherwise):
 funsuite server --port 8081 --upload-dir uploads
 
+# A modified version that other people reach through a network must offer them its source
+# (AGPL-3.0 section 13, see License below): the footer, GET /api/health and the banner show this address:
+funsuite server --host 0.0.0.0 --source-url https://git.example.org/lab/funsuite-bgc-np-fork
+
 # For frontend development with live hot-reloading (the API server must run on 127.0.0.1:8080,
 # web/vite.config.ts proxies /api there):
 cd web
@@ -624,6 +630,8 @@ npm run dev     # Dev server at http://localhost:5173
 npm test        # Frontend guideline + schema tests (schema checks skip when no local results/<sample> output exists)
 npm run build   # Production bundle compile
 ```
+
+**Source offer (AGPL-3.0 section 13, T65).** `GET /api/health` answers `{"status": "healthy", "service", "version" (the package version), "commit" (git revision of the checkout, `-dirty` when tracked files differ, `null` outside a git checkout), "license": "AGPL-3.0-or-later", "source_url"}`; `source_url` is `--source-url` (an `http(s)` address; anything else is refused at start-up) and defaults to the project repository. The footer of every page shows a "Source code" link to it, read from that route, and the banner prints it. The route is a plain `GET` behind the same Host guard as the others and sends no CORS header.
 
 **Security.** The server has no authentication. It binds `127.0.0.1` by default, so only this machine reaches it. `--host 0.0.0.0` (or a network address) lets every client that reaches the port upload files and start runs, and the start-up banner warns about it; put an authenticating reverse proxy in front if you need that. The server guards itself as follows (T61):
 - **Uploads.** A file is stored under the last component of its name only, and must resolve inside `<upload dir>/<sample>/`. The sample is the file name without its extension and must be a plain name (no `/`, `\`, control character or leading `.`). A request body over 2 GiB is refused with `413` before it is read.
@@ -1297,6 +1305,13 @@ A skip outside the integration tier fails the run, so a green `-m "not integrati
 
 ## License
 
-**Decided, not yet applied.** On 2026-09-29 the user chose **AGPL-3.0-or-later for the whole package** (board decision 13, option A of the analysis in [`docs/third_party_licenses.md`](docs/third_party_licenses.md), which found MIT blocked: `src/funsuite_bgc_np/mibig_blast.py` contains antiSMASH's KnownClusterBlast scoring ported from its AGPL-3.0-or-later source, `classify_smips_anchor` in `src/funsuite_bgc_np/cassis.py` transliterates GPL-3.0-or-later code of `smips.pl`, `workflow/containers/starfish.def` adapts starfish's AGPL recipe, and one antiSMASH pre-flight imports the AGPL `nrpys` module in-process). Remediation task T65 applies it: the `LICENSE` and `NOTICE` files, the licence field of `pyproject.toml` and a source offer in `funsuite view` (AGPL-3.0 section 13 covers users who reach a modified version over a network). Until it lands, `pyproject.toml` still says MIT and there is no `LICENSE` file.
+FunSuite-BGC-NP is licensed under the **GNU Affero General Public License, version 3 or (at your option) any later version** (SPDX `AGPL-3.0-or-later`): the full text is in [`LICENSE`](LICENSE), the third-party attribution and terms in [`NOTICE`](NOTICE), and the analysis behind the choice in [`docs/third_party_licenses.md`](docs/third_party_licenses.md) (board decision 13, 2026-09-29). Copyright (C) 2026 FunSuite-BGC-NP contributors. AGPL-3.0 was chosen because `src/funsuite_bgc_np/mibig_blast.py` contains antiSMASH's KnownClusterBlast scoring ported from its AGPL-3.0-or-later source, `classify_smips_anchor` in `src/funsuite_bgc_np/cassis.py` transliterates GPL-3.0-or-later code of `smips.pl` and `workflow/containers/starfish.def` adapts starfish's AGPL recipe: each of those three carries its upstream notice in its header. This is the project's reading of the licences, not legal advice.
 
-Every third-party tool, model and database keeps its own licence and is installed by `funsuite setup` for you, not shipped: several are copyleft (antiSMASH, BiG-SCAPE, starfish, CASSIS/SMIPS, CHAMOIS, DIAMOND), some carry non-commercial terms (MEME Suite, which CASSIS and ICS-BGC run; the PROSITE and SMART data InterProScan uses for SMIPS; ClassyFire's classifications), and MASPR, BGC-MAC/MAP's code, BGC-Finder's code and Fungal_ICSBGCs declare no licence. MIBiG data (test fixtures, KnownClusterBlast) are CC BY 4.0. Details and sources: [`docs/third_party_licenses.md`](docs/third_party_licenses.md).
+**Network use (AGPL-3.0 section 13).** Running an unmodified copy on your own machine (`funsuite view` binds `127.0.0.1` by default) asks nothing more of you. If you modify FunSuite-BGC-NP and let other people use that version through a network (`funsuite view --host 0.0.0.0`, a reverse proxy), the licence requires you to offer them the source of your version. The app carries the offer for you: the footer of every page links "Source code", `GET /api/health` returns `source_url`, `version`, `commit` (the git revision, with `-dirty` when tracked files were changed) and `license`, and the start-up banner prints the address. It defaults to this project's repository (`https://github.com/G2BC/FunSuite-BGC-NP`), which is the source of an unmodified version only; a modified version must point it to where its own source is published:
+
+```bash
+funsuite view results --host 0.0.0.0 --port 8080 --source-url https://git.example.org/lab/funsuite-bgc-np-fork
+curl -s http://127.0.0.1:8080/api/health
+```
+
+Every third-party tool, model and database keeps its own licence and is installed by `funsuite setup` for you, not shipped: several are copyleft (antiSMASH, BiG-SCAPE, starfish, CASSIS/SMIPS, CHAMOIS, DIAMOND), some carry non-commercial terms (MEME Suite, which CASSIS and ICS-BGC run; the PROSITE and SMART data InterProScan uses for SMIPS; ClassyFire's classifications), and MASPR, BGC-MAC/MAP's code, BGC-Finder's code and Fungal_ICSBGCs declare no licence. MIBiG data (test fixtures, KnownClusterBlast) are CC BY 4.0. Licensing FunSuite under AGPL-3.0-or-later gives none of the components that declare no licence one; [`NOTICE`](NOTICE) lists them with the pinned commit and the open follow-up (ask each author for a licence). Details and sources: [`docs/third_party_licenses.md`](docs/third_party_licenses.md).

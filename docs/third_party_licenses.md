@@ -1,70 +1,68 @@
 # Third-party licences and FunSuite's own licence (T65)
 
 Analysis of 2026-09-29 on the tree of branch `t65-licensing` (base `d79db8e`), for board
-decision 9: "MIT if possible". The user then decided (2026-09-29, board decision 13) on
-**AGPL-3.0-or-later for the whole package**, option A of section 1; T65 stage 2 applies it. It is the
-project's reading of the licences, **not legal advice**.
+decision 9: "MIT if possible". It found MIT blocked, and the user decided (2026-09-29, board
+decision 13) on **AGPL-3.0-or-later for the whole package**; T65 stage 2 applied it (`LICENSE`,
+`NOTICE`, `pyproject.toml`, the upstream notices of B1-B3 and the source offer of `funsuite
+view`). It is the project's reading of the licences, **not legal advice**.
 Every licence below was read from the upstream LICENSE/COPYING file at the pinned version, from
 the package metadata of the installed environment (`conda-meta/*.json`, `*.dist-info/METADATA`)
 or from the upstream's published terms, on the date above; the source is named in each row.
+Stage 2 re-read the ones it relies on (see section 6).
 
-## 1. Conclusion: MIT is blocked; the user chose AGPL-3.0-or-later
+## 1. Conclusion: AGPL-3.0-or-later, applied by T65
 
-> **Decision (user, 2026-09-29, board decision 13): option A, AGPL-3.0-or-later for the whole package.**
-> Options B and C below are not taken, so B1-B4 stay where they are. Not yet applied: until T65
-> stage 2 lands, `pyproject.toml` still says MIT and there is no `LICENSE` or `NOTICE` file.
+The package is licensed **AGPL-3.0-or-later** (SPDX; `pyproject.toml` `license` +
+`license-files = ["LICENSE", "NOTICE"]`; `LICENSE` is the unmodified text from
+gnu.org/licenses/agpl-3.0.txt, sha256 `0d96a4ff...bcb0`; holder line "Copyright (C) 2026
+FunSuite-BGC-NP contributors" in `NOTICE`). The user chose it on 2026-09-29 (board decision 13).
+MIT (decision 9) was blocked: decision 9 allows it only when no copyleft file stays shipped and no
+copyleft code is imported into FunSuite's own process, and three files FunSuite wrote contain
+copyleft upstream code while one pre-flight imports a copyleft module in-process. Running AGPL/GPL
+tools as separate programs, installing them at setup and calling web services do **not** block
+anything (the usual reading of the FSF's aggregate / separate-program guidance). Under
+AGPL-3.0-or-later the four items below stay where they are; they are now the list of files
+derived from copyleft upstream code, each with its upstream notice in place (B1-B3) or nothing
+to add (B4):
 
-Decision 9 allows MIT only when no copyleft file stays shipped and no copyleft code is imported
-into FunSuite's own process. Three files FunSuite wrote contain copyleft upstream code, and one
-pre-flight imports a copyleft module in-process. Running AGPL/GPL tools as separate programs,
-installing them at setup and calling web services do **not** block MIT (the usual reading of the
-FSF's aggregate / separate-program guidance); these four items do:
-
-| # | File (tracked, shipped in the sdist; the first two also in the wheel) | What it contains | Upstream licence | Why it blocks |
+| # | File (tracked, shipped in the sdist; the first two also in the wheel) | What it contains | Upstream licence | Why it blocked MIT |
 | --- | --- | --- | --- | --- |
 | B1 | `src/funsuite_bgc_np/mibig_blast.py` | antiSMASH 8.0.4's KnownClusterBlast scoring "ported line by line" (its module docstring, which cites the upstream line ranges): `_load_cluster_data`, `parse_subject`, `remove_duplicate_hits`, `parse_all_clusters`, `parse_clusterblast_dict`, `calculate_synteny_score`, `score_clusterblast_output` and `Score.score` of `antismash/modules/clusterblast/core.py` and `data_structures.py`. `calculate_synteny_score` is the upstream function body verbatim. | AGPL-3.0-or-later (`core.py` header "License: GNU Affero General Public License v3 or later"; `LICENSE.txt` at tag `8-0-4`, commit `8ce7163`) | a derivative of AGPL code inside FunSuite's own module, imported in-process by the `mibig_blast` CLI, Step 1 consolidation and the web runner |
 | B2 | `src/funsuite_bgc_np/cassis.py`, `classify_smips_anchor` (and `SMIPS_PKS_DOMAINS` / `SMIPS_NRPS_DOMAINS`, which only it uses) | a Perl-to-Python transliteration of the anchor-type decision chain of `smips.pl` lines 544-712 (clone `cfbd7fc`); only the tests call it (it cross-checks the SMIPS fixtures) | GPL-3.0-or-later (`smips.pl` header "either version 3 of the License, or (at your option) any later version"; `COPYING` in the clone) | a derivative of GPL code shipped in FunSuite's package |
 | B3 | `workflow/containers/starfish.def` | "Adapted from the upstream recipe" `apptainer/starfish.def` of the starfish clone: the `%post` install commands are upstream's, with the package pinned to 1.1.0 | AGPL-3.0-or-later (`LICENSE` of clone `37a0544`; README: "GNU Affero General Public License version 3.0 or greater") | an adapted copy of an AGPL file shipped in the sdist (a build recipe: whether it is copyrightable at all is doubtful, but its own header says it is adapted) |
 | B4 | `src/funsuite_bgc_np/mining.py`, `check_nrpys_import` | `import nrpys` in the running interpreter when FunSuite itself runs inside `funsuite-antismash` (the env installs the funsuite package); from any other interpreter the same probe already runs as a subprocess | nrpys 0.1.1: AGPL-3.0-or-later (conda and PyPI metadata in `funsuite-antismash`) | a copyleft module imported in-process (only to test that it imports) |
 
-**The options put to the user** (decided on 2026-09-29: option A):
+**Notices (T65 stage 2).** AGPL-3.0 sections 4-5 and GPL-3.0 sections 4-5 ask a modified copy to
+keep the upstream notices and to say that it was modified, with a date. `mibig_blast.py`
+(antiSMASH: "License: GNU Affero General Public License v3 or later", copyright the antiSMASH
+development team per its `setup.py`, the two upstream files carry no copyright line),
+`classify_smips_anchor` with its two domain sets in `cassis.py` (`smips.pl`: "Copyright (C) 2015
+Leibniz Institute for Natural Product Research and Infection Biology -- Hans-Knoell-Institute
+(HKI)", GPL-3.0-or-later) and `starfish.def` (author Emile Gluck-Thaler, AGPL-3.0-or-later) each
+start with a header naming the upstream work, its commit, holder and licence, and stating that
+FunSuite modified it in 2026. The smips.pl part stays under GPL-3.0-or-later: the second
+paragraph of AGPL-3.0 section 13 lets a covered work be combined with a GPL-3.0 work, and the GPL
+work "will remain governed by version 3 of the GNU General Public License".
 
-- **Option A: AGPL-3.0-or-later for the whole package.** Compatible with B1-B4 as they are
-  (GPL-3.0 §13 lets the GPL-3.0-or-later transliteration B2 be combined with AGPL-3.0 code).
-  Work: `LICENSE` (AGPL-3.0 text), `NOTICE`, `pyproject.toml` `license = "AGPL-3.0-or-later"` +
-  `license-files`, README licence section. Everything else in this document stays as it is.
-  (GPL-3.0-or-later alone is not enough: B1 is AGPL.)
-- **Option B: MIT, after moving the copyleft parts out of FunSuite's own files.** Work, one card
-  per item:
-  - B1 (the large one): drop the ported scoring from `mibig_blast.py` and obtain the ranking from
-    antiSMASH itself, in a separate process of the `funsuite-antismash` env: a small driver that
-    imports `antismash.modules.clusterblast`, kept outside the MIT package under its own
-    AGPL-3.0-or-later header (e.g. `workflow/scripts/agpl/` or a separate repository), called with
-    JSON in and out, as `bgc_mac_map_driver` is called today. The DIAMOND search stays in
-    FunSuite. The `upstream:antismash-kcb-algorithm@8.0.4` method label and the
-    `tests/fixtures/mibig/` oracle stay valid, because the numbers would then come from antiSMASH's
-    own code. A clean-room rewrite from a written specification is the other route; it is weaker
-    here because the port is already in the repository history.
-  - B2: delete `classify_smips_anchor`, its domain sets and the three tests that call it
-    (`test_fixture_anchor_types_match_the_reference_transliteration`,
-    `test_classify_smips_anchor_upstream_branch_order`,
-    `test_classify_smips_anchor_reproduces_upstream_quirks`); the anchor types the pipeline uses
-    already come from `smips.pl` itself.
-  - B3: rewrite `starfish.def` from scratch (e.g. a micromamba base image that installs
-    `egluckthaler::starfish=1.1.0`), or keep it as a separately licensed AGPL-3.0 file.
-  - B4: always run the nrpys probe as a subprocess (the code path already exists).
-  - Then: `LICENSE` (MIT; the copyright holder must be named: `pyproject.toml` only says
-    "FunSuite-BGC-NP contributors", git history has one author), `NOTICE` from section 4,
-    `pyproject.toml` `license = "MIT"` + `license-files`, README licence section.
-- **Option C: MIT for the package with B1-B3 kept as AGPL/GPL files** (file headers, mixed
-  `license = "MIT AND AGPL-3.0-or-later AND GPL-3.0-or-later"`). Because B1 is imported by the
-  pipeline, any distribution of the working package is then an AGPL-3.0 combined work, so this is
-  AGPL in practice; it only makes sense together with Option B for B1.
+**The options that were put to the user** (2026-09-29): A, AGPL-3.0-or-later for the whole
+package, compatible with B1-B4 as they are (chosen); B, MIT after moving B1-B4 out of FunSuite's
+own files (an antiSMASH driver in a separate process, delete B2 and its three tests, rewrite B3,
+run the nrpys probe always as a subprocess); C, MIT for the package with B1-B3 kept as AGPL/GPL
+files, which is AGPL in practice while B1 is imported.
 
-Until T65 stage 2 applies option A, `pyproject.toml` still declares `license = { text = "MIT" }` (so a
-wheel built today says `License: MIT`), and there is no `LICENSE` or `NOTICE` file.
+**Network use, AGPL-3.0 section 13.** "If you modify the Program, your modified version must
+prominently offer all users interacting with it remotely through a computer network (if your
+version supports such interaction) an opportunity to receive the Corresponding Source of your
+version by providing access to the Corresponding Source from a network server at no charge".
+`funsuite view` is such a service whenever it is reached over a network (`--host 0.0.0.0`; on the
+default `127.0.0.1` the only user is the person running it). The obligation is on whoever
+modifies the program, and anyone may, so the app carries the offer: the web footer links "Source
+code", `GET /api/health` reports `source_url`, `version`, `commit` and `license`, and the banner
+prints the address. It defaults to the project repository (`[project.urls]` in `pyproject.toml`;
+a test pins the two together) and `funsuite view --source-url` replaces it, which a modified
+version must do (the repository is the source of the unmodified version only).
 
-**Done in T65 regardless of the choice** (each removal is safe on its own):
+**Done in T65 stage 1, whatever the licence** (each removal is safe on its own):
 
 - The starfish `db/` files (7 AGPL-3.0 files: `YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa` and
   the unused `duf3723`, `fre`, `myb`, `nlr`, `plp` profiles) and their README are no longer shipped.
@@ -88,7 +86,7 @@ wheel built today says `License: MIT`), and there is no `LICENSE` or `NOTICE` fi
 
 | Use | What reaches FunSuite's licence |
 | --- | --- |
-| **shipped** in the repository, the sdist or the wheel | the component's licence applies to that file; a copyleft file is a blocker for MIT (decision 9) |
+| **shipped** in the repository, the sdist or the wheel | the component's licence applies to that file; a copyleft file blocked MIT (decision 9); under AGPL-3.0-or-later it needs its notice (B1-B3) |
 | **imported in-process** by FunSuite's code, in whichever interpreter FunSuite runs (the root env or a tool env that installs the funsuite package) | linking: a copyleft library makes the combined program copyleft |
 | **run as a separate program** (subprocess, `python -m`, a local HTTP server) | aggregate: no effect on FunSuite's licence; the user runs the tool under its own licence |
 | **downloaded or installed at setup** for the user (conda envs, clones, databases, weights) | FunSuite does not redistribute it; restrictions pass to the user and are listed in section 4 |
@@ -100,11 +98,11 @@ wheel built today says `License: MIT`), and there is no `LICENSE` or `NOTICE` fi
 
 | Item | Licence | Status |
 | --- | --- | --- |
-| KnownClusterBlast scoring port in `mibig_blast.py` | AGPL-3.0-or-later (antiSMASH 8.0.4) | **blocker B1** |
-| `classify_smips_anchor` in `cassis.py` | GPL-3.0-or-later (smips.pl `cfbd7fc`) | **blocker B2** |
-| `workflow/containers/starfish.def` | AGPL-3.0-or-later (starfish `37a0544`) | **blocker B3** |
+| KnownClusterBlast scoring port in `mibig_blast.py` | AGPL-3.0-or-later (antiSMASH 8.0.4) | **B1**: AGPL-3.0-or-later covers it; notice added (T65 stage 2) |
+| `classify_smips_anchor` in `cassis.py` | GPL-3.0-or-later (smips.pl `cfbd7fc`) | **B2**: stays GPL-3.0-or-later inside the AGPL work (section 13); notice added |
+| `workflow/containers/starfish.def` | AGPL-3.0-or-later (starfish `37a0544`) | **B3**: AGPL-3.0-or-later covers it; notice added |
 | `workflow/containers/cassis2.def` | wraps the published `gnick18/cassis2` image by digest; copies no upstream file | no issue |
-| One loop of `bgc_mac_map.py` (`generate_embedding`'s ESM-2 loop, "mirrored line by line") | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | not copyleft, so not a decision-9 blocker, but a few lines of all-rights-reserved code; rewrite them or ask the authors (follow-up) |
+| One loop of `bgc_mac_map.py` (`generate_embedding`'s ESM-2 loop, "mirrored line by line") | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | not copyleft, but a few lines of all-rights-reserved code inside an AGPL file: listed in `NOTICE`; rewrite them or ask the authors (follow-up, T132) |
 | Formats, file layouts and command lines described in docstrings, README and parsers (with upstream line references) | facts about the upstream programs, not copies of their code | no issue |
 | Starfish tutorial command lines quoted in `README.md` and `starfish.py` | starfish wiki (AGPL repository) | a few command lines; de minimis |
 | `src/funsuite_bgc_np/data/starfish/*` (7 files + README) | AGPL-3.0-or-later | **removed in T65** |
@@ -142,7 +140,7 @@ FunSuite's code runs in the root env and in every tool env that installs the fun
 | `funsuite-bgc-mac-map` (Steps 2-3, T85) | `bgc_mac_map`, `bgc_mac_map_driver` | EvoCatalysis/BGC_annotation modules (`data_preparation`, `experiment`, `model`); torch 2.13; fair-esm 2.0.0; hydra-core; omegaconf; rdkit; tensorboard; scikit-learn; gradnorm-pytorch | **BGC_annotation: no licence**; torch BSD-3-Clause (plus bundled permissive licences); fair-esm MIT; hydra-core MIT; omegaconf BSD-3-Clause; tensorboard Apache-2.0; gradnorm-pytorch MIT (PyPI) |
 | `funsuite-corefinder` | `corefinder_driver` | HUST-NingKang-Lab/BGC-Finder `main.py` (commit `873bd12`), transformers 4.41.2, tokenizers, torch | **BGC-Finder code: no licence**; transformers / tokenizers / safetensors Apache-2.0 |
 | `funsuite-funbgcex` | `funbgcex_launcher` | funbgcex 1.0.1 (and TensorFlow 2.21.0 through it) | FunBGCeX MIT (PyPI, `LICENSE` in the repository); TensorFlow Apache-2.0 |
-| `funsuite-antismash` | `mining` wrappers (antiSMASH itself is a subprocess) | **nrpys 0.1.1** in `check_nrpys_import` | **AGPL-3.0-or-later (blocker B4)** |
+| `funsuite-antismash` | `mining` wrappers (antiSMASH itself is a subprocess) | **nrpys 0.1.1** in `check_nrpys_import` | **AGPL-3.0-or-later (B4: compatible; nothing to add)** |
 | `funsuite-bigscape`, `funsuite-mibig-blast`, `funsuite-cassis`, `funsuite-icsbgc`, `funsuite-smips`, `funsuite-fbgm`, `funsuite-admet-ai`, `classyfire` / `starfish` rule envs | the wrappers | only the root-env stack above (biopython, pyhmmer, pydantic, ...) | permissive |
 
 The environments also hold weak-copyleft or GPL libraries that FunSuite never imports (e.g.
@@ -222,7 +220,7 @@ tailwindcss, postcss, autoprefixer (MIT), typescript (Apache-2.0), esbuild / rol
 CC-BY-4.0 1 (`caniuse-lite`, browser-support data used by the build only). `web/dist` is
 git-ignored and not in the sdist or wheel.
 
-## 4. Obligations that apply whatever licence is chosen (the future `NOTICE`)
+## 4. Obligations that apply whatever licence is chosen (now carried by `NOTICE`)
 
 - **Attribution, CC BY 4.0:** MIBiG ("MIBiG 4.0: advancing biosynthetic gene cluster curation
   through global collaboration", *Nucleic Acids Res.*, DOI 10.1093/nar/gkae1115; data repository
@@ -255,3 +253,54 @@ done
 # nothing third-party under the package
 git ls-files src/funsuite_bgc_np/data web/node_modules | wc -l    # 0
 ```
+
+## 6. Checks of T65 stage 2 (2026-09-29)
+
+Re-read from upstream before `NOTICE` and the headers quoted them:
+
+- antiSMASH 8.0.4 (tag `8-0-4`, commit `8ce7163dd3c2`): `core.py` and `data_structures.py` headers
+  read "License: GNU Affero General Public License v3 or later"; they carry no copyright line;
+  `setup.py` names "antiSMASH development team" and `license='GNU Affero General Public License v3
+  or later (AGPLv3+)'`; `LICENSE.txt` is the AGPL-3.0 text (the FSF wording with `http://` links).
+- starfish `37a0544`: `LICENSE` is the AGPL-3.0 text (it differs from gnu.org's only in one
+  re-wrapped line of the appendix), the README says "GNU Affero General Public License version 3.0
+  or greater", `apptainer/starfish.def` has `%labels Author Emile Gluck-Thaler`.
+- smips `cfbd7fc`: `smips.pl` header "Copyright (C) 2015 Leibniz Institute for Natural Product
+  Research and Infection Biology -- Hans-Knoell-Institute (HKI)", GPL "either version 3 of the
+  License, or (at your option) any later version"; `COPYING` is GPL-3.0.
+- The four unlicensed repositories: the GitHub API still gives `license: null`, and the root tree
+  of each pinned commit (`bf975f7`, `d611981`, `873bd12`, `dd5d13e`) holds no LICENSE or COPYING file.
+- Zenodo records: 14835872 (MIBiG 4.0.1) and 20688675 (BGC-MAC and BGC-MAP weights, creators Lu
+  and Xie) are `cc-by-4.0`; 7566741 (ESM-2) is `mit-license`.
+- PROSITE (prosite.expasy.org licence page: "copyrighted by the SIB Swiss Institute of
+  Bioinformatics and distributed under ... CC BY-NC-ND 4.0"), SMART (smart.embl.de "Usage terms
+  and licensing": data "free to academics, but not commercial users"), SUPERFAMILY (`LICENSE` of
+  the InterProScan `data/superfamily/1.75` archive: academic and corporate users get a free licence
+  after registration), MEME 4.12.0 (`info/LICENSE.txt` of the bioconda package: educational,
+  research and non-profit use) and ClassyFire (home page: commercial use and re-distribution need
+  the authors' permission) read as quoted in section 3.
+
+Compatibility with AGPL-3.0-or-later of what FunSuite imports in-process (installed metadata of the
+envs, sections 3.2 and 3.6): no surprise. Every library is permissive: Biopython 1.81 (Biopython
+License Agreement, an ISC/HPND-style permission notice; `LICENSE.rst` also offers BSD-3-Clause for
+some files; the FSF list does not name it, so this is the project's reading), pyhmmer 0.12.3 (MIT
+AND BSD-3-Clause AND BSD-2-Clause), pydantic 2.13.5 and PyYAML 6.0.3 (MIT), numpy, pandas and rdkit
+(BSD-3-Clause), huggingface_hub 2.0.0 (Apache-2.0, one-way compatible with GPL-3.0 and AGPL-3.0),
+Snakemake 9.27.0 (MIT), pikachu-chem 1.1.6 and RAIChU 1.0.2 (MIT, `LICENSE.txt` in their
+dist-info), matplotlib 3.11.2 (PSF-based), fair-esm, hydra-core, gradnorm-pytorch and funbgcex
+(MIT), omegaconf (BSD), torch 2.13.0 (BSD-3-Clause, `LICENSE` and `NOTICE` in its dist-info),
+tensorboard, tensorflow, transformers 4.41.2, tokenizers and safetensors (Apache-2.0), tqdm 4.70.1
+(MPL-2.0 AND MIT, file-level). The only copyleft imports are nrpys 0.1.1 (AGPL-3.0-or-later, B4)
+and, for the antiSMASH wrappers, nothing else. The unlicensed code imported in-process (MASPR,
+BGC_annotation, BGC-Finder) is not made usable by the choice of AGPL; `NOTICE` lists it and the
+follow-up (card T132).
+
+Packaging: `python -m build`-equivalent builds (`uv build`) of the sdist and wheel with hatchling
+1.27.0 and with the newest release put `License-Expression: AGPL-3.0-or-later` and both
+`License-File` lines in the core metadata (2.4) and `LICENSE` and `NOTICE` in the wheel's
+`dist-info/licenses/` and in the sdist. hatchling 1.26.0 and 1.26.3 (core metadata 2.3 by default)
+record no `License-Expression` or `License-File`, hence the pin `hatchling>=1.27.0`. The sdist
+needs no `include` entry for the two files (`license-files` pulls them in); it does list
+`docs/third_party_licenses.md`, which `NOTICE` refers to. The `License :: OSI Approved :: GNU
+Affero General Public License v3 or later (AGPLv3+)` classifier built beside the expression, but
+PEP 639 deprecates it there and lets a build tool refuse it, so only the expression is declared.

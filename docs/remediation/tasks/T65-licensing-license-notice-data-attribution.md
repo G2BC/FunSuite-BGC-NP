@@ -1,6 +1,6 @@
 # T65 · Licensing: AGPL-3.0-or-later for the whole package
 
-Phase 4 · effort M · depends on: T72 · spec: C4.5 · stage 1 (the analysis) is done and committed; the user decided on 2026-09-29 (board decision 13): AGPL-3.0-or-later. Re-run this card to do stage 2.
+Phase 4 · effort M · depends on: T72 · spec: C4.5 · stage 1 (the analysis) is done and committed; the user decided on 2026-09-29 (board decision 13): AGPL-3.0-or-later. Stage 2 (applying it) is done on branch `t65-apply-agpl` (2026-09-29; see the board row); the text below is kept as the record of what it asked.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 

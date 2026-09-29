@@ -378,7 +378,8 @@ SMIPS_RUNS_MANIFEST_SUFFIX = "_smips_runs.json"
 SMIPS_ANCHORS_FILE_SUFFIX = "_smips_anchors.txt"
 
 #: Domain labels ``smips.pl`` counts as PKS-type when it decides hybrids (``MT`` is
-#: commented out upstream and therefore excluded here too).
+#: commented out upstream and therefore excluded here too). Derived from smips.pl
+#: (GPL-3.0-or-later): see the upstream notice above ``classify_smips_anchor``.
 SMIPS_PKS_DOMAINS: frozenset[str] = frozenset({"KS", "AT", "Cyc", "KR", "DH", "ER"})
 
 #: Domain labels ``smips.pl`` counts as NRPS-type when it decides hybrids.
@@ -2980,6 +2981,16 @@ def run_smips(
 # ==============================================================================
 # SMIPS anchor-type decision (reference transliteration of smips.pl:544-712)
 # ==============================================================================
+#
+# Upstream notice (GPL-3.0 sections 4 and 5), for classify_smips_anchor and the two domain sets
+# SMIPS_PKS_DOMAINS and SMIPS_NRPS_DOMAINS, which only it uses: derived from smips.pl, lines
+# 544-712 (github.com/lu-p-us/smips, commit cfbd7fc).
+#   Copyright (C) 2015 Leibniz Institute for Natural Product Research and Infection Biology --
+#   Hans-Knoell-Institute (HKI)
+#   Licence: GNU General Public License, either version 3 or (at your option) any later version.
+# Modified by the FunSuite-BGC-NP contributors in 2026: the Perl decision chain is transliterated
+# to Python. This part stays under GPL-3.0-or-later; the rest of this module is
+# AGPL-3.0-or-later, and the two are combined under section 13 of both licences (LICENSE, NOTICE).
 
 
 def classify_smips_anchor(domains: set[str]) -> str | None:

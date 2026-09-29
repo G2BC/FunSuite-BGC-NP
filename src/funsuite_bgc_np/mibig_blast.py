@@ -1,3 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Upstream notice (AGPL-3.0 sections 4 and 5). The scoring below is derived from antiSMASH 8.0.4
+# (github.com/antismash/antismash, tag 8-0-4, commit 8ce7163): antismash/modules/clusterblast/core.py
+# and data_structures.py, whose headers say "License: GNU Affero General Public License v3 or
+# later". Copyright: the antiSMASH development team (setup.py of that release; the two files carry
+# no copyright line of their own). Blin et al., Nucleic Acids Research 2025, 53(W1): W32-W38,
+# DOI 10.1093/nar/gkaf334.
+# Modified by the FunSuite-BGC-NP contributors in 2026: the upstream functions listed in the
+# docstring are translated to FunSuite's data model and reduced to the scoring; the search is the
+# real DIAMOND binary. FunSuite-BGC-NP is free software under AGPL-3.0-or-later (LICENSE, NOTICE).
+
 """antiSMASH KnownClusterBlast scoring of candidate BGCs over real DIAMOND hits.
 
 Runs the real DIAMOND blastp, with the options antiSMASH uses, against the
