@@ -1,6 +1,6 @@
 # T53 · Chemprop / Riedling / Deep-PK (dropped)
 
-**Dropped by the user on 2026-09-28 and superseded by two cards:** T91 (Deep-PK) and T92 (Riedling et al. 2024 fungal model), both in Step 4. No standalone Chemprop model is planned (ADMET-AI already runs Chemprop ensembles). The README and `docs/step_04_bioactivity_and_properties.md` sentences that said "T53 decides" now point at T91/T92. Do not run this card.
+**Dropped by the user on 2026-09-28 and superseded by T91 (Deep-PK, Step 4).** The fungal model this card also named was first taken up as T92 and then dropped in turn on 2026-09-29 (board decision 14: no trained model files available; the T92 card is deleted). No standalone Chemprop model is planned (ADMET-AI already runs Chemprop ensembles). The README and `docs/step_04_bioactivity_and_properties.md` sentences that said "T53 decides" now say what is and is not wired. Do not run this card; the text below is the record of the original audit item.
 
 Phase 3 · effort M · depends on: T11 · spec: C2.5
 

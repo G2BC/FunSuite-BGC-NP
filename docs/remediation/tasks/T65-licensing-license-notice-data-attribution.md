@@ -1,8 +1,12 @@
-# T65 · Licensing: third-party licence analysis, then MIT if possible
+# T65 · Licensing: AGPL-3.0-or-later for the whole package
 
-Phase 4 · effort M · depends on: T72 · spec: C4.5 · decided 2026-09-28: MIT if the licence analysis allows it
+Phase 4 · effort M · depends on: T72 · spec: C4.5 · stage 1 (the analysis) is done and committed; the user decided on 2026-09-29 (board decision 13): AGPL-3.0-or-later. Re-run this card to do stage 2.
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
+
+## Decision (user, 2026-09-29)
+
+**AGPL-3.0-or-later for the whole package**: option A of `docs/third_party_licenses.md` (board decision 13, which supersedes decision 9's "MIT if possible"). Options B (MIT after moving the copyleft parts out) and C (a mixed licence) are not taken, so nothing has to move out of `mibig_blast.py`, `cassis.py`, `starfish.def` or the `nrpys` probe. The analysis' open question is closed; the card asks the user only for the copyright holder line (item 3). What follows is the project's reading of the licences, not legal advice.
 
 ## Protocol
 
@@ -18,51 +22,54 @@ Dependencies are minimal by design: Phase 1 cards unblock everything; Phase 2 ca
 
 never reimplement a wrapped tool's core algorithm; a missing binary/package/weight is a loud preflight failure, never a silent fallback; any value not produced by the upstream tool says so in its `method`/provenance field; a wrapper that cannot be exercised on this host is marked **unverified pending an environment where the real tool is present**. Efforts: S < 1 day, M 1–3 days, L 3–7 days, XL > 1 week.
 
-## Review (2026-09-28, `origin/main` `cb5c3ea`)
+## State after stage 1 (branch `t65-licensing`, commit `10022c5`)
 
-Still valid. The toucan models and vocab (`d869d6b`) and `cassis/smips_pfam.hmm` (T18) are gone, and `data/cassis/` and `data/starfish/` have attribution READMEs. There is no `LICENSE`, `NOTICE` or `COPYING`; `pyproject.toml:12` still claims `license = { text = "MIT" }`; the sdist include list (`pyproject.toml:120-129`) has neither file; README has no licence section.
-
-The 12 shipped files under `src/funsuite_bgc_np/data/` and what to do with each:
-- **starfish (7 files, AGPL-3.0):** `YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa` and five accessory HMMs are byte-identical to `third_party/starfish/db/`, which `funsuite setup` already clones at `37a0544` (AGPL LICENSE present). Point `get_starfish_db_dir` (`starfish.py:250-275`) at the clone and stop shipping them. The five accessory HMMs are unused (`starfish.py:115-117`). `data/starfish/README.md` still says "once its wrapper lands (T30)", and `README.md:311` says setup "bundles" them.
-- **`cassis/smips_domains.json` (GPL-3.0 SMIPS table):** no code reads it (only `tests/test_cassis.py:256,281`). Delete it.
-- **`maspr/adomain_reference_data.tsv`:** the first 891 rows of MASPR's `adomain_context_training_data.tsv`. The MASPR repository declares **no licence** (no LICENSE at `bf975f7`, GitHub API `license: null`, checked 2026-09-28). `docs/step_02_structure_prediction.md:143` says it was "published with MASPR". T72's recommended option fetches the full table at setup and deletes this file; do T72 first.
-- **`pfam_biosynthetic.txt`:** no provenance or licence recorded. When the bundled copy is missing, `bootstrap_icsbgc` downloads it from the unpinned `main` of `gnick18/Fungal_ICSBGCs` with no checksum (`icsbgc.py:298-307`). That is install-time, so not a Mandatory Rule breach, but it is not reproducible: pin a commit and record a sha256.
-- `cassis/README.md`, `starfish/README.md`: attribution files; keep (or fold into one `data/README.md`).
+- `docs/third_party_licenses.md` exists: the inventory (sections 3.1-3.7), the four files that carry copyleft upstream code (B1-B4, which AGPL-3.0-or-later covers, so they no longer block anything), the obligations a `NOTICE` must carry (section 4) and the re-check commands (section 5).
+- The package ships no third-party data. `src/funsuite_bgc_np/data/` is gone: the two starfish assets come from the `third_party/starfish` clone through `bootstrap_starfish` (sha256-pinned to `37a0544`), the GPL `smips_domains.json` was deleted, `pfam_biosynthetic.txt` is downloaded by `bootstrap_icsbgc` at Fungal_ICSBGCs `dd5d13e` with a sha256, the MASPR table is downloaded at setup since T72, and `web/node_modules/` is untracked.
+- Still missing, and the work of this card: `LICENSE`, `NOTICE`, the SPDX licence in `pyproject.toml` (it says `license = { text = "MIT" }` under a comment that the choice is unsettled), and the final wording of the README licence section and CLAUDE.md's licence sentence (both were rewritten on 2026-09-29 to say "decided, not yet applied").
 
 ## Task card
 
-**T65 · Licensing** — S/M · spec C4.5 · depends T72 (removes the MASPR table)
+**T65 · Licensing, stage 2: apply AGPL-3.0-or-later** — M · spec C4.5 · depends T72
 
-**Decided by the user on 2026-09-28:** use **MIT** if the analysis shows it is possible, and analyse every third-party licence first. So the card runs in two stages, and stage 2 starts only if stage 1 concludes MIT is possible.
+Files (about ten; if the source-offer item alone pushes the card past its budget, split it into its own card per protocol 2): `LICENSE` (new), `NOTICE` (new), `pyproject.toml`, `README.md` (License section), `CLAUDE.md` (Gotchas, licence sentence), `docs/third_party_licenses.md` (section 1), `src/funsuite_bgc_np/mibig_blast.py`, `src/funsuite_bgc_np/cassis.py` (`classify_smips_anchor`) and `workflow/containers/starfish.def` (upstream notices), and, for the source offer, `src/funsuite_bgc_np/server/app.py`, `src/funsuite_bgc_np/cli.py` (the `view` banner), `web/src/components/layout/Footer.tsx`, `web/src/tests/frontendGuidelines.test.mjs`, `tests/test_server.py`.
 
-### Stage 1: third-party licence analysis (docs only)
+Do:
 
-Write `docs/third_party_licenses.md`: one row per component with its version or commit, **how FunSuite uses it**, its licence **as read from the upstream LICENSE file or package metadata** (fetch it; never guess), the source URL, and what that use obliges FunSuite to do. The ways FunSuite can use a component, from most to least binding:
-- **shipped** in the repository or the wheel (`git ls-files src/funsuite_bgc_np/data`, `web/`, fixtures under `tests/fixtures/` that are upstream outputs);
-- **imported in-process** into FunSuite's own Python code (linking: the case that decides whether a copyleft licence reaches FunSuite);
-- **run as a separate program** (subprocess, `conda run`, a server FunSuite talks to over HTTP on localhost);
-- **downloaded or installed at setup** for the user (conda envs, clones, databases, weights), not redistributed by FunSuite;
-- **called as a remote web service** (terms of use, not a licence).
+1. **`LICENSE`**: the unmodified GNU AGPL-3.0 text from https://www.gnu.org/licenses/agpl-3.0.txt (fetch it).
+2. **`pyproject.toml`**: `license = "AGPL-3.0-or-later"` (an SPDX expression, PEP 639) with `license-files = ["LICENSE", "NOTICE"]`; delete the "Licence not settled" comment; add `/LICENSE` and `/NOTICE` to the sdist `include` list if the backend does not pick them up on its own. Hatchling accepts an SPDX `license` string and `license-files` only from a release newer than the current `hatchling>=1.18.0` pin (PEP 639 support; find the version in hatchling's changelog, do not guess) and the pin is raised to it. Classifiers: add `License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)` only if a real build accepts it beside the expression (PEP 639 deprecates the classifier next to an expression and a backend may refuse both); otherwise keep the expression alone and say so.
+3. **`NOTICE`**:
+   - FunSuite's own line: the copyright holder and AGPL-3.0-or-later. The holder is the one question for the user: `pyproject.toml` says only "FunSuite-BGC-NP contributors", git history has one author and the remote is `github.com/G2BC/FunSuite-BGC-NP`. Use "FunSuite-BGC-NP contributors" unless the maintainer names a person or an organisation, and report which line went in.
+   - Every third-party component of `docs/third_party_licenses.md` sections 3-4 with its licence and what applies: the CC BY 4.0 attribution (MIBiG, with its citation and Zenodo DOI; the BGC-MAC/MAP weights); the restrictions a user inherits and FunSuite never redistributes (MEME Suite 4.12.0 non-commercial, PROSITE CC BY-NC-ND 4.0, SMART academic use, SUPERFAMILY's agreement, ClassyFire's commercial clause); the upstream programs the package's own files derive from (antiSMASH's KnownClusterBlast scoring in `mibig_blast.py`, `smips.pl` in `classify_smips_anchor`, starfish's recipe in `starfish.def`).
+   - **Components that declare no licence**, listed by name and pinned commit: the MASPR runtime and its Stachelhaus-NN table (`abhinadduri/MASPR` `bf975f7`), `EvoCatalysis/BGC_annotation` (`d611981`), the BGC-Finder code CoreFinder runs (`873bd12`) and Fungal_ICSBGCs' `pfam_biosynthetic.txt` (`dd5d13e`). State that FunSuite ships none of them (`funsuite setup` downloads them from the authors' public repositories), that three are imported in-process (MASPR's `substrate_smiles.py` by Step 2 with the `maspr` engine, the BGC_annotation modules by `bgc_mac_map`, BGC-Finder's `main.py` by `corefinder_driver`) and that one loop of `bgc_mac_map.py` mirrors BGC_annotation's code. Choosing AGPL for FunSuite gives none of them a licence. **Follow-up, written into `NOTICE` as open:** ask each author for a licence or a written permission (an issue on each repository), record the answer and its date in `NOTICE` and the analysis, and rewrite the mirrored loop if the answer is a refusal or never comes.
+4. **Upstream notices**: the three files that carry copyleft upstream code keep the upstream notices (AGPL-3.0 §4-§5, GPL-3.0 §4-§5). Give `mibig_blast.py`, `classify_smips_anchor` and `starfish.def` a header naming the upstream work, its copyright holders, its licence and the fact that FunSuite modified it, taking the wording from the upstream files' own headers (fetch them at the pinned versions of the analysis).
+5. **Network-use source offer (AGPL-3.0 §13)**: read §13 in the `LICENSE` just added before coding. As the project reads it: a *modified* version that users interact with remotely through a network must prominently offer them its Corresponding Source, and `funsuite view` is such a service whenever it is bound beyond `127.0.0.1` (`--host 0.0.0.0`; the default is loopback, where the only user is the person who runs it). Since anyone may modify and expose it, the app carries the offer: a "Source code" link in `Footer.tsx` (dual theme, accessible name and focus ring per `AGENTS.md`), the same URL and the running version (the `pyproject.toml` version, plus the git commit when available) in `GET /api/health` or another read-only `GET` route that keeps the `_refuse_foreign_request` guard and sends no CORS headers, and one line in the `funsuite view` banner. The URL is a single constant (default: the project repository) with a `funsuite view --source-url` override, so whoever modifies the app points it at their own source. Tests: `tests/test_server.py` (the field or route) and `frontendGuidelines.test.mjs` (the footer link). Record in the README that an unmodified local run needs nothing more, and mark the reading as the project's, not legal advice.
+6. **README**: rewrite the "Decided, not yet applied" paragraph of the License section (written on 2026-09-29) as the plain statement (AGPL-3.0-or-later, `LICENSE`, `NOTICE`, the analysis) and add the network-use note; keep the paragraph on the third-party tools' own licences.
+7. **`CLAUDE.md`**: rewrite the Gotchas sentence "The package licence is decided: AGPL-3.0-or-later ... until it lands `pyproject.toml` still says MIT" (written on 2026-09-29) as the final rule (AGPL-3.0-or-later, board decision 13; code taken from an upstream program keeps that program's notice; an unlicensed upstream file is listed in `NOTICE` and never vendored).
+8. **`docs/third_party_licenses.md`**: section 1 becomes the conclusion "AGPL-3.0-or-later, applied by T65"; B1-B4 stay as the list of files derived from copyleft upstream code, now with their notices in place; the decision note added on 2026-09-29 becomes a statement of fact, "The options put to the user" is cut to a one-line record of A, B and C, and the "Until T65 stage 2 applies option A" paragraph goes. Leave the `cassis2.def` row for T103.
+9. **Compatibility check**: confirm from the metadata recorded in the analysis (sections 3.2 and 3.6) that every library FunSuite imports in-process can be combined with AGPL-3.0-or-later (the analysis lists them permissive: MIT, BSD, Apache-2.0, PSF-based and the Biopython licence); report any surprise instead of accepting it silently.
 
-The inventory to cover, taken from the code at `cb5c3ea` (add anything found missing):
-- Conda envs (`workflow/envs/*.yaml`, `setup_envs.TOOL_ENVS`): antiSMASH 8.0.4, DIAMOND, BiG-SCAPE 2.0.3, f-BGM + AUGUSTUS, FunBGCeX 1.0.1 (+ TensorFlow, HMMER), CoreFinder (transformers), RAIChU 1.0.2 + PIKAChU, ADMET-AI 2.0.1 (+ Chemprop), the `cassis.pl` and `smips.pl` perl stacks (+ CPAN modules from the post-deploy scripts, Nextflow/OpenJDK), MEME Suite 4.12.0, the MASPR runtime, the starfish toolkit (starfish, MetaEuk, HMMER, bedtools), InterProScan 6 and its member-database images, ClassyFire's env.
-- Clones and downloads: `EvoCatalysis/BGC_annotation` + its Zenodo checkpoints (record `20688675`) + ESM-2 weights; `HUST-NingKang-Lab/BGC-Finder` (CoreFinder) + its weights; `bingozhyr/f-BGM` + figshare `29396423` models; `abhinadduri/MASPR` (**no licence declared**, checked 2026-09-28); `egluckthaler/starfish` (AGPL-3.0 LICENSE in the clone at `37a0544`); `lu-p-us/cassis`, `lu-p-us/smips`; `gnick18/Fungal_ICSBGCs` (`pfam_biosynthetic.txt`); `ebi-pf-team/interproscan6` + InterPro 110.0 data; the antiSMASH databases (Pfam, MIBiG, ClusterBlast and the others `download-antismash-databases` fetches).
-- Python packages in the root env (`pyproject.toml` `dependencies` and the `ml`, `bgcmac`, `structure`, `web`, `dev` extras): biopython, numpy, pandas, PyYAML, huggingface-hub, tqdm, pyhmmer, pygustus, natsort, pydantic, torch, fair-esm, hydra-core, omegaconf, rotary-embedding-torch, rdkit, scikit-learn, tensorboard, pytz, gradnorm-pytorch, pikachu-chem, timeout-decorator, bokeh, plotly.
-- **In-process imports of upstream tool code** (the decisive rows): RAIChU and PIKAChU (Step 2), the `BGC_annotation` modules put on `sys.path` (`bgc_mac_map.py`), `funbgcex` (imported by `funbgcex_launcher` in a child interpreter), CoreFinder's code in `corefinder_driver`, anything `fbgm.py` imports from the f-BGM clone. Check each module's imports rather than assuming.
-- Frontend: `web/package.json` dependencies (React, Vite, Tailwind, …) from their package metadata (`npm ls --all --json`, no new dependency), since `web/dist` is built and served.
-- Web services: ClassyFire, NPClassifier; Deep-PK once T91 lands.
-- Data FunSuite ships today (see the review above): the starfish DB files, `cassis/smips_domains.json`, `pfam_biosynthetic.txt`, `maspr/adomain_reference_data.tsv` (gone after T72), the two data READMEs; and upstream outputs kept as test fixtures.
+Verify:
 
-Conclude with one of:
-- **MIT is possible**, when no copyleft file remains shipped after stage 2 and no copyleft code is imported into FunSuite's own process. Running AGPL/GPL tools as separate programs, installing them at setup and calling web services do not by themselves stop FunSuite's own code from being MIT (the usual reading of the FSF's "aggregate" and separate-program guidance). Record it as the project's understanding, not legal advice. Non-licence obligations still go into `NOTICE`: attribution (CC BY 4.0 data), and restrictions users inherit, e.g. MEME Suite's academic, non-commercial licence.
-- **MIT is blocked by named components.** Stop after stage 1, list each blocking component with the options (run it out of process, drop it, or a different package licence), and hand the decision back to the user. Do not choose another licence.
+```bash
+conda activate funsuite-bgc-np
+OUT="$(mktemp -d)" && python -m build --sdist --wheel --outdir "$OUT" .
+unzip -l "$OUT"/*.whl | grep -i -e LICENSE -e NOTICE            # both are in the wheel's dist-info
+tar -tzf "$OUT"/*.tar.gz | grep -i -e LICENSE -e NOTICE         # and in the sdist
+unzip -p "$OUT"/*.whl '*/METADATA' | grep -i license            # names AGPL-3.0-or-later
+python -m pytest -m "not integration" -q
+ruff check src workflow tests
+npm --prefix web ci && npm --prefix web test && npm --prefix web run build
+funsuite view --host 127.0.0.1 --port 8080 --no-browser &   # the banner names the source URL
+curl -s http://127.0.0.1:8080/api/health                    # carries the source URL and version
+git grep -n -i -e "not settled" -e "not yet applied" -e "still undecided" -e "license = { text" -- README.md CLAUDE.md pyproject.toml docs/third_party_licenses.md   # nothing
+```
 
-### Stage 2: apply (only if stage 1 says MIT is possible)
+Render the footer in light and dark in a browser (the frontend tests are static source scans; say so if it was not rendered).
 
-Files: `LICENSE` (new, MIT), `NOTICE` (new: every third-party component with its licence and the obligations from stage 1), `docs/third_party_licenses.md` (from stage 1), `pyproject.toml` (`:12` licence as an SPDX `license = "MIT"` plus `license-files`; sdist includes `:120-129`), `src/funsuite_bgc_np/data/README.md` (new: source, commit, sha256 and licence of every file still shipped), `src/funsuite_bgc_np/starfish.py` (`get_starfish_db_dir` reads the setup clone, `starfish.py:250-275`), `src/funsuite_bgc_np/icsbgc.py` (pin a commit and a sha256 for the `pfam_biosynthetic.txt` download, `:298-307`), the deleted data files (the seven starfish DB files; `cassis/smips_domains.json`), `tests/test_cassis.py` and the starfish tests that read them, `README.md` (a Licence section; `:311` "bundles").
-Do: stop shipping the starfish DB files and the SMIPS table; pin and checksum the `pfam_biosynthetic.txt` download; record the provenance and licence of every file still shipped; add LICENSE and NOTICE.
-Verify: `python -m build` includes LICENSE and NOTICE; every file in `git ls-files src/funsuite_bgc_np/data` is listed in the data README; `python -m pytest -m "not integration" -q`; `funsuite setup --check-only` still reports starfish ready (the DB now comes from the clone); `grep -rn "AGPL\|GPL" src/funsuite_bgc_np/data` finds only README text.
-Commit: `chore(license): MIT licence, NOTICE and third-party licence analysis; ship no copyleft data`
+Done when: `LICENSE` and `NOTICE` ship in the sdist and wheel, `pyproject.toml` declares AGPL-3.0-or-later, the three derived files carry their upstream notices, `funsuite view` offers its source, no doc says the licence is open, and the unlicensed components are listed in `NOTICE` with the follow-up.
+
+Commit: `chore(license): AGPL-3.0-or-later for the package, NOTICE and a source offer for funsuite view`
 
 ## Specification (from the audit report, Section C4.5)
 

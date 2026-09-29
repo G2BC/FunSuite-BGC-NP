@@ -48,7 +48,7 @@ ALL_PIPELINE_TOOLS = [
     # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
     # The web runner does not call Deep-PK (T91 wires it in the CLI and Snakemake; its card is
-    # T95) and no Riedling predictor is wired, so no card may claim they ran (T11).
+    # T95), so no card may claim it ran (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
     {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
 ]

@@ -45,7 +45,8 @@ containers:
   starfish: "containers/starfish.sif"
   # workflow/containers/cassis2.def wraps docker.io/gnick18/cassis2, pinned by digest
   # (tag `latest`, pushed 2021-05-19, linux/amd64 only). That image lacks the Perl modules
-  # cassis.pl imports, so the onstart gate refuses it (T81); a working image is T103.
+  # cassis.pl imports, so the onstart gate refuses it (T81); T103 removes this entry and the
+  # CASSIS/icsbgc container route (decision 18).
   cassis: "containers/cassis2.sif"
   # icsbgc delimits every PF05141 anchor with cassis.pl (T36): the same image as `cassis`.
   # Set it to "" together with `icsbgc.skip_cassis: true` to run the pyhmmer anchor scan

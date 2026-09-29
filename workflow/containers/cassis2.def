@@ -21,7 +21,8 @@
 # FunSuite runs the cassis.pl of its own clone (T32), not /home/CASSIS/cassis, so this image does
 # NOT carry what the wrapper needs: the `onstart` gate (T81) probes the image's perl and stops the
 # run naming the missing modules. Without conda, `--use-conda --use-apptainer` cannot create the
-# rule's environment inside it either. An image that can run the wrapper is T103.
+# rule's environment inside it either. T103 removes this definition and the CASSIS/icsbgc
+# container route (decision 18: they run from their conda envs).
 #
 # %environment (T81): `funsuite setup` stores FUNSUITE_CASSIS_ENV and FUNSUITE_MEME_DIR (the host
 # funsuite-cassis and funsuite-meme envs) in the root environment, and every job inherits them.

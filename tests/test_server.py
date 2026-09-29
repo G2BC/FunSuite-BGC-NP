@@ -89,12 +89,11 @@ class TestJobManager:
         assert job.tools["npclassifier"].step == 3
         assert "classyfire" in job.tools
         assert job.tools["classyfire"].step == 3
-        # Step 4 runs PIKAChU and ADMET-AI (T40); no Deep-PK / Riedling predictor is wired (T11).
+        # Step 4 runs PIKAChU and ADMET-AI (T40); the web runner has no Deep-PK card yet (T11, T95).
         assert "pikachu" in job.tools
         assert "admet_ai" in job.tools
         assert job.tools["admet_ai"].step == 4
         assert "deeppk" not in job.tools
-        assert "riedling" not in job.tools
 
         # Start job
         jm.start_job("test-job-01")
