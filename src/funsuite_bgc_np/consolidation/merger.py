@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from ..defaults import TOOL_DEFAULTS
 from .consolidator import (
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
@@ -45,8 +46,8 @@ class ConsensusMerger:
 
     def __init__(
         self,
-        min_overlap_bp: int = 1,
-        min_overlap_fraction: float = 0.0,
+        min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+        min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
     ) -> None:
         self.min_overlap_bp = min_overlap_bp
         self.min_overlap_fraction = min_overlap_fraction

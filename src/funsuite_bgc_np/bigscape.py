@@ -50,6 +50,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from .defaults import TOOL_DEFAULTS
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import (
@@ -579,8 +580,8 @@ def run_bigscape(
     pfam_path: Path | None = None,
     mibig_ref_dir: Path | None = None,
     cores: int | None = 4,
-    cutoff: float = 0.30,
-    classify: str = "category",
+    cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
+    classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     label: str = DEFAULT_LABEL,
     mix: bool = False,
     include_singletons: bool = False,
@@ -766,7 +767,7 @@ def run_bigscape(
 
 def parse_bigscape_results(
     bigscape_dir: str | Path,
-    cutoff: float = 0.30,
+    cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     run_label: str | None = None,
     label: str | None = None,
     mix: bool = False,

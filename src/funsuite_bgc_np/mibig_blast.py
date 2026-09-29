@@ -30,8 +30,9 @@ Only the scoring is reimplemented: the search is the real DIAMOND binary. Every 
 therefore carries ``method: upstream:antismash-kcb-algorithm@8.0.4``, naming the
 upstream algorithm it reproduces; hits read from antiSMASH's own JSON carry
 ``upstream:antiSMASH@<version>`` instead. The query-side core genes are the tool's own
-``core_genes`` (antiSMASH: its rule-defining CDSs). ``--evalue`` defaults to antiSMASH's
-1e-5; another value makes the search, and hence the ranking, differ from antiSMASH's.
+``core_genes`` (antiSMASH: its rule-defining CDSs). ``--evalue`` defaults to
+``TOOL_DEFAULTS["mibig_blast"]["evalue"]``, which equals antiSMASH's fixed 1e-5 (``KCB_EVALUE``);
+another value makes the search, and hence the ranking, differ from antiSMASH's.
 
 Rule:
 All database lookups check local disk only. If the required database files are
@@ -54,6 +55,7 @@ from typing import Any
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
+from .defaults import TOOL_DEFAULTS
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import env_bin_dir
@@ -71,7 +73,9 @@ KCB_METHOD = f"upstream:antismash-kcb-algorithm@{KCB_ALGORITHM_VERSION}"
 #: Exclusive lower bounds antiSMASH applies to KnownClusterBlast hits (known.py:119-121).
 KCB_MIN_PERC_IDENTITY = 45
 KCB_MIN_SEQ_COVERAGE = 40.0
-#: antiSMASH's fixed DIAMOND E-value and target limit (core.py:74-79).
+#: antiSMASH's fixed DIAMOND E-value and target limit (core.py:74-79). ``KCB_EVALUE`` is the
+#: upstream value, kept as the reference: FunSuite's default is ``TOOL_DEFAULTS["mibig_blast"]
+#: ["evalue"]``, which equals it (pinned by ``tests/test_workflow_patterns.py``, T97).
 KCB_EVALUE = 1e-5
 KCB_MAX_TARGET_SEQS = 10000
 #: Reference clusters kept per BGC in ``metadata["mibig_hits"]``.
@@ -436,7 +440,7 @@ def diamond_command(
     dmnd_path: Path,
     out_path: Path,
     tmp_dir: Path,
-    evalue: float = KCB_EVALUE,
+    evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
     threads: int = 4,
 ) -> list[str]:
     """The DIAMOND blastp invocation antiSMASH's KnownClusterBlast makes (core.py:74-82).
@@ -473,7 +477,7 @@ def diamond_command(
 def run_diamond_search(
     query_fasta: Path,
     dmnd_path: Path,
-    evalue: float = KCB_EVALUE,
+    evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
     threads: int = 4,
     time_limit: TimeLimit | None = None,
 ) -> list[dict[str, Any]]:
@@ -804,7 +808,7 @@ def annotate_raw_bgcs_with_mibig(
     sample_name: str = "sample",
     reporter: PipelineReporter | None = None,
     custom_db_dir: Path | None = None,
-    evalue: float = KCB_EVALUE,
+    evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
     threads: int = 4,
     time_limit: TimeLimit | None = None,
 ) -> int:

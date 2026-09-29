@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Generator, Sequence
 from pathlib import Path
 
+from ..defaults import TOOL_DEFAULTS
 from .models import CaptainProximity, StarfishCaptain, heuristic_method
 from .ontology import calculate_interval_overlap
 from .parsers.base import RawBGC
@@ -42,8 +43,8 @@ CAPTAIN_PROXIMITY_METHOD = heuristic_method("captain-proximity")
 
 def sweep_consensus_windows(
     intervals: Sequence[RawBGC],
-    min_overlap_bp: int = 1,
-    min_overlap_fraction: float = 0.0,
+    min_overlap_bp: int = TOOL_DEFAULTS["consolidation"]["min_overlap_bp"],
+    min_overlap_fraction: float = TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"],
 ) -> list[list[RawBGC]]:
     """Group overlapping genomic intervals into discrete cluster components.
 
@@ -62,9 +63,10 @@ def sweep_consensus_windows(
     Args:
         intervals: Sequence of RawBGC predictions on a single scaffold.
         min_overlap_bp: Minimum base pairs of overlap required to merge intervals
-            (default: 1 bp).
+            (default: ``TOOL_DEFAULTS["consolidation"]["min_overlap_bp"]``, 1 bp).
         min_overlap_fraction: Optional minimum fractional overlap relative to the
-            shorter interval (0.0 to 1.0, default: 0.0).
+            shorter interval (0.0 to 1.0; default:
+            ``TOOL_DEFAULTS["consolidation"]["min_overlap_fraction"]``, 0.0).
 
     Returns:
         A list of components, where each component is a non-empty list of

@@ -2,8 +2,10 @@
 
 from pathlib import Path
 import inspect
+import json
 import os
 import re
+import subprocess
 import tempfile
 import types
 import argparse
@@ -1316,6 +1318,137 @@ _THRESHOLD_ADAPTERS = {
     "bigscape": ("bigscape", "bigscape"),
 }
 
+# The package modules whose signatures hold the Step 1 thresholds (T97).
+_THRESHOLD_MODULES = (
+    "bigscape",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "mibig_blast",
+    "mining",
+    "consolidation.consolidator",
+    "consolidation.etl",
+    "consolidation.merger",
+)
+
+# Parameter names that carry a TOOL_DEFAULTS value somewhere in those modules: none of them may
+# default to a literal there.
+_THRESHOLD_PARAMETER_NAMES = {
+    *(key for keys in _CUSTOM_THRESHOLDS.values() for key in keys),
+    "evalue_threshold",
+    "mibig_evalue",
+    "bigscape_cutoff",
+    "bigscape_classify",
+}
+
+# "<module>.<qualname>:<parameter>" (or "<module>.<constant>") -> the TOOL_DEFAULTS key it reads
+_LIBRARY_DEFAULT_READS = {
+    "mining.run_antismash:annotation_profile": "antismash.annotation_profile",
+    **{f"fbgm.run_fbgm:{key}": f"fbgm.{key}" for key in _CUSTOM_THRESHOLDS["fbgm"]},
+    **{f"funbgcex.run_funbgcex:{key}": f"funbgcex.{key}" for key in _CUSTOM_THRESHOLDS["funbgcex"]},
+    "icsbgc.DEFAULT_EVALUE_THRESHOLD": "icsbgc.evalue",
+    "icsbgc.find_ics_anchors:evalue_threshold": "icsbgc.evalue",
+    "icsbgc.run_icsbgc:evalue_threshold": "icsbgc.evalue",
+    "mibig_blast.diamond_command:evalue": "mibig_blast.evalue",
+    "mibig_blast.run_diamond_search:evalue": "mibig_blast.evalue",
+    "mibig_blast.annotate_raw_bgcs_with_mibig:evalue": "mibig_blast.evalue",
+    "bigscape.run_bigscape:cutoff": "bigscape.cutoff",
+    "bigscape.run_bigscape:classify": "bigscape.classify",
+    "bigscape.parse_bigscape_results:cutoff": "bigscape.cutoff",
+    **{
+        f"{func}:{key}": f"consolidation.{key}"
+        for func in (
+            "consolidation.consolidator.sweep_consensus_windows",
+            "consolidation.merger.ConsensusMerger.__init__",
+            "consolidation.etl.ConsolidationEngine.__init__",
+            "consolidation.etl.consolidate_sample",
+        )
+        for key in _CUSTOM_THRESHOLDS["consolidation"]
+    },
+    **{
+        f"consolidation.etl.{func}:{param}": key
+        for func in ("consolidate_sample", "ConsolidationEngine.consolidate_sample")
+        for param, key in (
+            ("mibig_evalue", "mibig_blast.evalue"),
+            ("bigscape_cutoff", "bigscape.cutoff"),
+            ("bigscape_classify", "bigscape.classify"),
+        )
+    },
+    "consolidation.etl.ConsolidationEngine.mibig_blast_sample:mibig_evalue": "mibig_blast.evalue",
+    "consolidation.etl.ConsolidationEngine.run_and_integrate_bigscape:bigscape_cutoff": "bigscape.cutoff",
+    "consolidation.etl.ConsolidationEngine.run_and_integrate_bigscape:bigscape_classify": "bigscape.classify",
+}
+
+# Run in a fresh interpreter: loads `defaults.py` (argv[1]) as funsuite_bgc_np.defaults, replaces
+# every TOOL_DEFAULTS value with a sentinel, and only then imports the package, so every
+# signature default is bound against the sentinels. Prints one JSON line.
+_SENTINEL_PROBE = r"""
+import importlib, importlib.util, inspect, json, sys
+
+spec = importlib.util.spec_from_file_location("funsuite_bgc_np.defaults", sys.argv[1])
+defaults = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = defaults
+spec.loader.exec_module(defaults)
+
+
+class Sentinel:
+    def __init__(self, key):
+        self.key = key
+
+
+for section, keys in defaults.TOOL_DEFAULTS.items():
+    for key in keys:
+        keys[key] = Sentinel(f"{section}.{key}")
+
+import funsuite_bgc_np
+
+funsuite_bgc_np.defaults = defaults
+names = set(json.loads(sys.argv[3]))
+reads, literals = {}, {}
+for short in json.loads(sys.argv[2]):
+    module = importlib.import_module(f"funsuite_bgc_np.{short}")
+    functions = []
+    for name, obj in vars(module).items():
+        if getattr(obj, "__module__", None) != module.__name__:
+            continue
+        if isinstance(obj, Sentinel):
+            continue
+        if inspect.isfunction(obj):
+            functions.append(obj)
+        elif inspect.isclass(obj):
+            for member in vars(obj).values():
+                member = getattr(member, "__func__", member)
+                if inspect.isfunction(member):
+                    functions.append(member)
+    for name, obj in vars(module).items():
+        if isinstance(obj, Sentinel):
+            reads[f"{short}.{name}"] = obj.key
+    for func in functions:
+        for pname, param in inspect.signature(func).parameters.items():
+            where = f"{short}.{func.__qualname__}:{pname}"
+            if isinstance(param.default, Sentinel):
+                reads[where] = param.default.key
+            elif pname in names and param.default is not inspect.Parameter.empty:
+                literals[where] = repr(param.default)
+
+# FBGMTool.run leaves the f-BGM options it is not given to run_fbgm's own defaults.
+from funsuite_bgc_np import fbgm
+
+real_run_fbgm = fbgm.run_fbgm
+effective = {}
+
+
+def fake_run_fbgm(*args, **kwargs):
+    bound = inspect.signature(real_run_fbgm).bind(*args, **kwargs)
+    bound.apply_defaults()
+    effective.update({k: v.key for k, v in bound.arguments.items() if isinstance(v, Sentinel)})
+
+
+fbgm.run_fbgm = fake_run_fbgm
+fbgm.FBGMTool().run("data/genomes/s1")
+print(json.dumps({"reads": reads, "literals": literals, "fbgm_tool_run": effective}))
+"""
+
 
 class TestThresholdsDefinedOnce(unittest.TestCase):
     """T62: a tool threshold has one default (TOOL_DEFAULTS) that config.yaml states, the CLI
@@ -1498,50 +1631,108 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
             },
         )
 
-    def test_library_defaults_equal_the_table(self):
-        """The web runner passes none of these values, so it runs on the package's own defaults.
-        They are still literals in the signatures (card T97 makes them read the table); until
-        then this pins them to it."""
-        from funsuite_bgc_np import bigscape, fbgm, funbgcex, icsbgc, mibig_blast, mining
-        from funsuite_bgc_np.consolidation import consolidator, etl, merger
+    def test_library_defaults_read_the_table(self):
+        """T97: the web runner passes none of these values, so it runs on the package's own
+        signature defaults. They are bound at import, so a fresh interpreter imports the package
+        against a TOOL_DEFAULTS whose every value is a sentinel: each default must be that very
+        sentinel, and no parameter of these modules named after a threshold keeps a literal."""
+        import funsuite_bgc_np
+
+        package_dir = Path(funsuite_bgc_np.__file__).resolve().parent
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(package_dir.parent), env.get("PYTHONPATH")]))
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                _SENTINEL_PROBE,
+                str(package_dir / "defaults.py"),
+                json.dumps(_THRESHOLD_MODULES),
+                json.dumps(sorted(_THRESHOLD_PARAMETER_NAMES)),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=600,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-4000:])
+        found = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(found["literals"], {})
+        self.assertEqual(found["reads"], _LIBRARY_DEFAULT_READS)
+        self.assertEqual(found["fbgm_tool_run"], {key: f"fbgm.{key}" for key in _CUSTOM_THRESHOLDS["fbgm"]})
+
+    def test_mibig_default_is_antismash_knownclusterblast_value(self):
+        """`mibig_blast.KCB_EVALUE` stays antiSMASH's fixed value (core.py:74-79), the upstream
+        reference; the table's default must equal it, or the search differs from antiSMASH's."""
+        from funsuite_bgc_np import mibig_blast
         from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-        def default(func, name):
-            return inspect.signature(func).parameters[name].default
+        self.assertEqual(TOOL_DEFAULTS["mibig_blast"]["evalue"], mibig_blast.KCB_EVALUE)
 
-        d = TOOL_DEFAULTS
-        pins = [
-            (default(mining.run_antismash, "annotation_profile"), d["antismash"]["annotation_profile"]),
-            *[(default(fbgm.run_fbgm, key), value) for key, value in d["fbgm"].items()],
-            *[(default(funbgcex.run_funbgcex, key), value) for key, value in d["funbgcex"].items()],
-            (icsbgc.DEFAULT_EVALUE_THRESHOLD, d["icsbgc"]["evalue"]),
-            (default(icsbgc.run_icsbgc, "evalue_threshold"), d["icsbgc"]["evalue"]),
-            (mibig_blast.KCB_EVALUE, d["mibig_blast"]["evalue"]),
-            (default(mibig_blast.annotate_raw_bgcs_with_mibig, "evalue"), d["mibig_blast"]["evalue"]),
-            (default(bigscape.run_bigscape, "cutoff"), d["bigscape"]["cutoff"]),
-            (default(bigscape.run_bigscape, "classify"), d["bigscape"]["classify"]),
-            (default(bigscape.parse_bigscape_results, "cutoff"), d["bigscape"]["cutoff"]),
-            (default(etl.ConsolidationEngine.run_and_integrate_bigscape, "bigscape_cutoff"), d["bigscape"]["cutoff"]),
-            (default(etl.ConsolidationEngine.run_and_integrate_bigscape, "bigscape_classify"), d["bigscape"]["classify"]),
-            (default(etl.ConsolidationEngine.consolidate_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
-            (default(etl.ConsolidationEngine.mibig_blast_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
-            (default(etl.consolidate_sample, "mibig_evalue"), d["mibig_blast"]["evalue"]),
-        ]
-        for func in (
-            etl.ConsolidationEngine.__init__,
-            etl.consolidate_sample,
-            merger.ConsensusMerger.__init__,
-            consolidator.sweep_consensus_windows,
-        ):
-            pins += [(default(func, key), value) for key, value in d["consolidation"].items()]
-        for actual, expected in pins:
-            self.assertEqual(actual, expected)
-        # FBGMTool.run fills the f-BGM options the web runner leaves out.
-        with mock.patch.object(fbgm, "run_fbgm") as run_fbgm:
-            fbgm.FBGMTool().run("data/genomes/s1")
-        for key, value in d["fbgm"].items():
-            self.assertEqual(run_fbgm.call_args.kwargs[key], value)
+    def test_consolidation_refuses_an_unknown_keyword(self):
+        """T97: consolidation names every option (no **kwargs), so a misspelt one is a TypeError
+        before any work instead of being swallowed."""
+        from funsuite_bgc_np.consolidation import ConsolidationEngine, consolidate_sample
 
+        engine = ConsolidationEngine()
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(TypeError):
+                consolidate_sample(sample_dir=tmp, bigscape_cutof=0.7)
+            with self.assertRaises(TypeError):
+                engine.consolidate_sample(tmp, bigscape_clasify="class")
+            with self.assertRaises(TypeError):
+                engine.run_and_integrate_bigscape(Path(tmp), [], None, "s1", corefinder_script="x")
+            with self.assertRaises(TypeError):
+                engine.run_and_integrate_corefinder(None, {}, Path(tmp), Path(tmp), "s1", bigscape_cores=2)
+
+    def test_discover_bgcs_forwards_only_the_consolidation_options(self):
+        """`discover_bgcs` gets every Step 1 tool's options in one **kwargs; the consolidation
+        receives the ones it names (with their values) and none of the others."""
+        from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
+        from funsuite_bgc_np.consolidation.etl import consolidate_sample as real_consolidate_sample
+        from funsuite_bgc_np.mining import discover_bgcs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "sample_01"
+            sample.mkdir()
+            (sample / "sample.gbk").touch()
+            out_root = Path(tmp) / "results"
+            (out_root / "sample_01").mkdir(parents=True)
+            with (
+                mock.patch("funsuite_bgc_np.mining.run_antismash", return_value=out_root / "sample_01" / "antismash"),
+                mock.patch("funsuite_bgc_np.consolidation.consolidate_sample") as consolidate,
+            ):
+                discover_bgcs(
+                    [sample],
+                    output_dir=out_root,
+                    cpus=2,
+                    tools="antismash",
+                    consolidate=True,
+                    bigscape_cutoff=0.7,
+                    bigscape_classify="class",
+                    mibig_evalue=1e-10,
+                    min_overlap_bp=5,
+                    corefinder_script="cf.py",
+                    pred_score_top_ratio=0.5,
+                    gap=3000,
+                    cassis_anchors=["G1"],
+                )
+        kwargs = consolidate.call_args.kwargs
+        self.assertLessEqual(set(kwargs), CONSOLIDATE_SAMPLE_OPTIONS)
+        inspect.signature(real_consolidate_sample).bind(**kwargs)
+        for key, value in {
+            "bigscape_cutoff": 0.7,
+            "bigscape_classify": "class",
+            "mibig_evalue": 1e-10,
+            "min_overlap_bp": 5,
+            "corefinder_script": "cf.py",
+            "mibig_threads": 2,
+            "bigscape_cores": 2,
+        }.items():
+            self.assertEqual(kwargs[key], value, key)
+        for key in ("pred_score_top_ratio", "gap", "cassis_anchors"):
+            self.assertNotIn(key, kwargs)
 
 
 # funsuite subcommand -> the TOOL_TIMEOUTS_MIN key of its --timeout-min default (T88)
