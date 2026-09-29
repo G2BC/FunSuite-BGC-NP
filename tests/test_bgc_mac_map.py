@@ -56,6 +56,7 @@ from funsuite_bgc_np.bgc_mac_map import (
     verify_asset_checksums,
 )
 from funsuite_bgc_np.consolidation.models import METHOD_NOT_COMPUTED
+from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "bgc_mac"
@@ -472,8 +473,8 @@ def test_run_upstream_predict_command_and_parsing(tmp_path: Path, monkeypatch: p
     monkeypatch.setattr(mod, "upstream_clone_commit", lambda root=None: "abc1234")
     calls: list[dict[str, Any]] = []
 
-    def fake_run(cmd, cwd=None, env=None, capture_output=None, text=None, timeout=None, check=None):
-        calls.append({"cmd": cmd, "cwd": cwd, "env": env})
+    def fake_run(cmd, cwd=None, env=None, capture_output=None, text=None, check=None, limit=None):
+        calls.append({"cmd": cmd, "cwd": cwd, "env": env, "limit": limit})
         out_dir = Path(cmd[cmd.index("--output") + 1])
         model = "MAP" if "--smiles" in cmd else "MAC"
         src = FIXTURE_MAP_CSV if model == "MAP" else FIXTURE_MAC_CSV
@@ -482,7 +483,7 @@ def test_run_upstream_predict_command_and_parsing(tmp_path: Path, monkeypatch: p
         assert "tensorboard.compat.notf" in shim.read_text()
         return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
-    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(mod, "run_process", fake_run)
 
     monkeypatch.delenv(BGC_MAC_MAP_ENV_VAR, raising=False)
     mac = run_upstream_predict(FIXTURE_GBK, output_dir=tmp_path / "out")
@@ -493,6 +494,8 @@ def test_run_upstream_predict_command_and_parsing(tmp_path: Path, monkeypatch: p
     assert calls[-1]["env"]["PYTHONPATH"].split(os.pathsep)[0] == str(root)
     assert (root / "data" / "esm_cache").is_dir()
     assert mac["rows"][0]["top_class"] == "Terpene" and mac["upstream_commit"] == "abc1234"
+    # T88: bounded by the bgc_mac_map budget unless the caller passes its own.
+    assert calls[-1]["limit"].minutes == TOOL_TIMEOUTS_MIN["bgc_mac_map"]
 
     mapped = run_upstream_predict(FIXTURE_GBK, smiles=FIXTURE_SMILES, output_dir=tmp_path / "out")
     cmd = calls[-1]["cmd"]
@@ -514,8 +517,8 @@ def test_run_upstream_predict_command_and_parsing(tmp_path: Path, monkeypatch: p
     assert "/somewhere/else" not in calls[-1]["env"]["PYTHONPATH"]
 
     monkeypatch.setattr(
-        mod.subprocess,
-        "run",
+        mod,
+        "run_process",
         lambda *a, **k: subprocess.CompletedProcess(a[0], 1, stdout="", stderr="Traceback\nboom"),
     )
     with pytest.raises(RuntimeError, match="boom"):

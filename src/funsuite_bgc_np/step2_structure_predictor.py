@@ -98,6 +98,7 @@ from .maspr import (
     maspr_root,
     missing_maspr_assets,
 )
+from .reporting import TimeLimit
 from .ripp import RaichuUnavailableError
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
@@ -2541,8 +2542,14 @@ class Step2StructurePredictor:
         self,
         tools: Sequence[BaseTierATool] | None = None,
         maspr: MasprRunner | None = None,
+        timeout_min: float | None = None,
     ) -> None:
         """Initialize Step 2 Structure Predictor.
+
+        ``timeout_min`` (``funsuite structure --timeout-min``; default
+        ``TOOL_TIMEOUTS_MIN["step2"]``) bounds the BGC-MAP driver runs of each
+        :meth:`process_sample` together (T88). The MASPR server is bounded by its own startup
+        and request timeouts.
 
         ``tools`` holds the specificity runners (the Strategy plug-in point). RAIChU is
         not one of them: it calls no substrate and extracts no domain feature, it only
@@ -2562,6 +2569,16 @@ class Step2StructurePredictor:
         self._pending_map: list[tuple[TierAStructurePrediction, str, str, Path]] = []
         self._map_unavailable: bool = False
         self.bgc_map_warnings: list[dict[str, Any]] = []
+        self.timeout_min = timeout_min
+        self._time_limit: TimeLimit | None = None
+
+    def time_limit(self) -> TimeLimit:
+        """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
+        if self._time_limit is None:
+            self._time_limit = TimeLimit.start(
+                "step2", self.timeout_min, tool="BGC-MAP (Step 2, funsuite structure)"
+            )
+        return self._time_limit
 
     def register_tool(self, tool: BaseTierATool) -> None:
         """Register a new Tier A structure prediction tool plugin."""
@@ -2964,7 +2981,7 @@ class Step2StructurePredictor:
             return 0
         jobs = {str(i): (gbk, [smiles]) for i, (_, _, smiles, gbk) in enumerate(pending)}
         try:
-            answer = run_bgc_mac_map_batch(map_jobs=jobs, log=logger)
+            answer = run_bgc_mac_map_batch(map_jobs=jobs, log=logger, time_limit=self.time_limit())
         except BgcMacMapDriverError as exc:
             self._map_warning(None, f"BGC-MAP driver failed: {exc}")
             return 0
@@ -3103,6 +3120,8 @@ class Step2StructurePredictor:
         in_p = Path(input_path).expanduser().resolve()
         if not in_p.is_file():
             raise FileNotFoundError(f"Step 1 consolidated database not found: {in_p}")
+        self._time_limit = None
+        self.time_limit()  # the budget of this sample starts now
 
         # Auto-detect antiSMASH directory if not explicitly provided
         if not antismash_dir:

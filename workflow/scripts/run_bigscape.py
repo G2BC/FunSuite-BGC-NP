@@ -9,6 +9,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
+from adapters.base import rule_timeout_min
 from factory import ToolAdapterFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -31,7 +32,7 @@ def main_snakemake(smk: object) -> None:
     elif hasattr(params, "__dict__"):
         extra_config = params.__dict__
 
-    adapter = ToolAdapterFactory.get_adapter("bigscape")
+    adapter = ToolAdapterFactory.get_adapter("bigscape", timeout_min=rule_timeout_min(smk, "bigscape"))
     adapter.run(
         input_path=input_path,
         output_dir=output_dir,
@@ -52,10 +53,13 @@ def main_cli() -> None:
         "--classify", choices=["category", "class", "legacy"], default=None, help="BiG-SCAPE --classify mode"
     )
     parser.add_argument("--threads", type=int, default=4, help="Threads")
+    parser.add_argument(
+        "--timeout-min", type=float, default=None, help="Stop the run past this many minutes (timeouts.bigscape)"
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
-    adapter = ToolAdapterFactory.get_adapter("bigscape")
+    adapter = ToolAdapterFactory.get_adapter("bigscape", timeout_min=args.timeout_min)
     adapter.run(
         input_path=args.input,
         output_dir=args.output,

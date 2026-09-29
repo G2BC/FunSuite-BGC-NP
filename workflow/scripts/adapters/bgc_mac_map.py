@@ -63,5 +63,6 @@ class BgcMacMapAdapter(ToolAdapter):
         if log_file:
             cmd.extend(["--log-dir", str(Path(log_file).parent)])
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_path

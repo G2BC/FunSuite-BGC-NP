@@ -68,6 +68,7 @@ from .bgc_mac_map import (
     _size_ok,
 )
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
+from .reporting import run_installation
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import module_status
 
@@ -436,8 +437,8 @@ def _git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProces
     git = shutil.which("git")
     if git is None:
         raise RuntimeError("git is required to clone MASPR during installation and is not on PATH.")
-    return subprocess.run(
-        [git, *args], cwd=cwd, capture_output=True, text=True, check=False
+    return run_installation(
+        [git, *args], what=f"MASPR installation (git {args[0]})", cwd=cwd, capture_output=True, text=True, check=False
     )
 
 

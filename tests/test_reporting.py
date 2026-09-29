@@ -1,17 +1,33 @@
+import os
+import signal
 import subprocess
 import sys
+import textwrap
+import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
-from funsuite_bgc_np.reporting import PipelineReporter
+from funsuite_bgc_np.defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
+from funsuite_bgc_np.reporting import (
+    PipelineReporter,
+    TimeLimit,
+    ToolTimeoutError,
+    run_installation,
+    run_process,
+)
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 def test_reporter_captures_tool_output_in_a_structured_log(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path)
     log = reporter.start_tool(1, 1, 2, "example")
 
-    reporter.run_command([sys.executable, "-c", "print('tool output')"], log_file=log)
+    reporter.run_command(
+        [sys.executable, "-c", "print('tool output')"], log_file=log, limit=TimeLimit.start("funbgcex")
+    )
     reporter.complete_tool(1, 1, 2, "example")
     reporter.close()
 
@@ -87,7 +103,162 @@ def test_a_failed_command_carries_the_end_of_its_output(tmp_path: Path) -> None:
     reporter = PipelineReporter(tmp_path)
     script = "import sys\nfor i in range(30): print(f'line {i}')\nsys.exit(2)"
     with pytest.raises(subprocess.CalledProcessError) as excinfo:
-        reporter.run_command([sys.executable, "-c", script], log_file=reporter.initialization_log)
+        reporter.run_command(
+            [sys.executable, "-c", script],
+            log_file=reporter.initialization_log,
+            limit=TimeLimit.start("funbgcex"),
+        )
     assert excinfo.value.returncode == 2
     assert excinfo.value.output.splitlines() == [f"line {i}" for i in range(18, 30)]
     assert "line 0" in reporter.initialization_log.read_text()
+
+
+# ---------------------------------------------------------------------------------------------
+# Time limits (T88)
+# ---------------------------------------------------------------------------------------------
+
+
+def _worker_tool(pid_file: Path) -> list[str]:
+    """A tool that starts a worker (a grandchild of the caller), records its pid and waits."""
+    return ["/bin/sh", "-c", f"sleep 300 & echo $! > {pid_file}; echo started; wait"]
+
+
+def _gone(pid: int, within_s: float = 5.0) -> bool:
+    deadline = time.monotonic() + within_s
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _worker_pid(pid_file: Path) -> int:
+    deadline = time.monotonic() + 5
+    while not (pid_file.is_file() and pid_file.read_text().strip()):
+        assert time.monotonic() < deadline, "the worker never started"
+        time.sleep(0.05)
+    return int(pid_file.read_text())
+
+
+def test_time_limit_defaults_to_the_table_and_rejects_non_positive_values() -> None:
+    limit = TimeLimit.start("antismash", tool="antiSMASH (s1)")
+    assert limit.minutes == TOOL_TIMEOUTS_MIN["antismash"]
+    assert limit.setting == "--timeout-min, or timeouts.antismash in config/config.yaml"
+    assert 0 < limit.remaining_s() <= TOOL_TIMEOUTS_MIN["antismash"] * 60
+    assert TimeLimit.start("antismash", 2.5).minutes == 2.5
+    for bad in (0, -1):
+        with pytest.raises(ValueError, match="timeouts.antismash"):
+            TimeLimit.start("antismash", bad)
+    with pytest.raises(KeyError):
+        TimeLimit.start("not-a-tool")
+
+
+def test_run_command_past_its_limit_kills_the_whole_process_group(tmp_path: Path) -> None:
+    """The tool and the worker it started are both gone, the error names the tool, the limit
+    and the setting that raises it, and the log says the run was stopped."""
+    reporter = PipelineReporter(tmp_path / "logs")
+    log = reporter.start_tool(1, 1, 1, "toy")
+    pid_file = tmp_path / "worker.pid"
+    started = time.monotonic()
+    with pytest.raises(ToolTimeoutError) as excinfo:
+        reporter.run_command(
+            _worker_tool(pid_file), log_file=log, limit=TimeLimit.start("funbgcex", 0.02, tool="FunBGCeX (s1)")
+        )
+    assert time.monotonic() - started < 15
+    message = str(excinfo.value)
+    assert "FunBGCeX (s1) did not finish within its time limit of 1.2 s" in message
+    assert "process group was killed" in message
+    assert "--timeout-min, or timeouts.funbgcex in config/config.yaml" in message
+    assert _gone(_worker_pid(pid_file))
+    text = log.read_text()
+    assert "started" in text and "Stopped: time limit of 1.2 s reached" in text
+
+
+def test_run_process_past_its_limit_kills_the_whole_process_group(tmp_path: Path) -> None:
+    pid_file = tmp_path / "worker.pid"
+    limit = TimeLimit.fixed("toy tool", 1.0, "the toy setting")
+    with pytest.raises(ToolTimeoutError, match="toy tool did not finish within its time limit of 1 s") as excinfo:
+        run_process(_worker_tool(pid_file), limit=limit, capture_output=True, text=True)
+    assert "raise the toy setting" in str(excinfo.value)
+    assert excinfo.value.command[:2] == ["/bin/sh", "-c"]
+    assert _gone(_worker_pid(pid_file))
+
+
+def test_run_process_behaves_as_subprocess_run_within_its_limit(tmp_path: Path) -> None:
+    limit = TimeLimit.start("fbgm")
+    done = run_process([sys.executable, "-c", "print('ok')"], limit=limit, capture_output=True, text=True)
+    assert (done.returncode, done.stdout) == (0, "ok\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        run_process([sys.executable, "-c", "raise SystemExit(3)"], limit=limit, check=True)
+    out = tmp_path / "out.log"
+    with out.open("w") as handle:
+        run_process([sys.executable, "-c", "print('to file')"], limit=limit, stdout=handle)
+    assert out.read_text() == "to file\n"
+    # A budget already spent stops the next command at once.
+    with pytest.raises(ToolTimeoutError):
+        run_process(["/bin/sleep", "5"], limit=TimeLimit.fixed("spent", 0.0, "x"))
+
+
+def test_an_error_while_waiting_stops_the_process_group(tmp_path: Path) -> None:
+    """Anything raised while the command runs (Ctrl-C, SIGTERM, a failing reader) stops it."""
+    reporter = PipelineReporter(tmp_path / "logs")
+    pid_file = tmp_path / "worker.pid"
+
+    def boom(_line: str) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        reporter.run_command(
+            _worker_tool(pid_file),
+            log_file=reporter.initialization_log,
+            limit=TimeLimit.start("funbgcex"),
+            on_line=boom,
+        )
+    assert _gone(_worker_pid(pid_file))
+
+
+def test_sigterm_to_the_funsuite_process_stops_the_tool_it_runs(tmp_path: Path) -> None:
+    """A rule's adapter stops `funsuite <tool>` with SIGTERM: the tool it runs in its own
+    process group is stopped too instead of being orphaned."""
+    pid_file = tmp_path / "worker.pid"
+    script = tmp_path / "runner.py"
+    script.write_text(
+        textwrap.dedent(
+            f"""
+            from funsuite_bgc_np.reporting import TimeLimit, run_process
+            run_process({_worker_tool(pid_file)!r}, limit=TimeLimit.start("funbgcex"))
+            """
+        )
+    )
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    proc = subprocess.Popen([sys.executable, str(script)], env=env)
+    worker = _worker_pid(pid_file)
+    proc.send_signal(signal.SIGTERM)
+    assert proc.wait(timeout=30) == 128 + signal.SIGTERM
+    assert _gone(worker)
+
+
+def test_version_probe_has_a_fixed_limit(tmp_path: Path) -> None:
+    reporter = PipelineReporter(tmp_path)
+    with mock.patch(
+        "funsuite_bgc_np.reporting.subprocess.run",
+        side_effect=subprocess.TimeoutExpired(["tool", "--version"], PROBE_TIMEOUT_S),
+    ) as run:
+        reporter.version("Tool", ["tool", "--version"])
+    assert run.call_args.kwargs["timeout"] == PROBE_TIMEOUT_S
+    assert f"Tool version: unavailable (no answer within {PROBE_TIMEOUT_S} s)" in (
+        reporter.initialization_log.read_text()
+    )
+
+
+def test_installation_commands_have_a_fixed_limit_and_say_so() -> None:
+    with mock.patch(
+        "funsuite_bgc_np.reporting.subprocess.run",
+        side_effect=subprocess.TimeoutExpired(["git", "clone"], INSTALL_TIMEOUT_S),
+    ) as run:
+        with pytest.raises(RuntimeError, match="The clone did not finish within its time limit of 360 min") as excinfo:
+            run_installation(["git", "clone", "x"], what="The clone", check=True)
+    assert run.call_args.kwargs == {"timeout": INSTALL_TIMEOUT_S, "check": True}
+    assert "rerun 'funsuite setup'" in str(excinfo.value)

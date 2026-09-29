@@ -97,7 +97,7 @@ from .consolidation.parsers.cassis import (
     read_cassis_predictions,
 )
 from .mining import antismash_database_dir
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_installation
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
 
 # Standard constants
@@ -363,8 +363,8 @@ def bootstrap_icsbgc(
             if idx_file.is_file():
                 idx_file.unlink()
         try:
-            subprocess.run(
-                [hmmpress_bin, "-f", str(target_hmm)], check=True, capture_output=True
+            run_installation(
+                [hmmpress_bin, "-f", str(target_hmm)], what="hmmpress of the PF05141 profile", check=True, capture_output=True
             )
         except (subprocess.SubprocessError, OSError):
             pass
@@ -780,6 +780,7 @@ def delimit_anchors_with_cassis(
     meme_dir: str | Path | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> CassisBoundaries:
     """Run the upstream ``cassis.pl`` for the anchors (T32 wrapper) and read upstream's borders.
 
@@ -813,6 +814,7 @@ def delimit_anchors_with_cassis(
         meme_dir=meme_dir,
         sample_name=sample_name,
         work_dir=work_dir,
+        time_limit=time_limit or TimeLimit.start("icsbgc", tool=f"icsBGC cassis.pl ({sample_name})"),
         **ICSBGC_CASSIS_PARAMETERS,
     )
     manifest = load_cassis_manifest(work_dir)
@@ -1277,9 +1279,13 @@ def run_icsbgc(
     skip_cassis: bool = False,
     cpus: int = 1,
     meme_dir: str | Path | None = None,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
     """Execute the ICS BGC mining pipeline on an input genome folder.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["icsbgc"]``) bounds all the
+    cassis.pl runs of the sample together (T88).
 
     1. Reuses a complete earlier output only when its run manifest records the same mode and
        anchor cut-off (:func:`icsbgc_run_options`, T71); an output of the other mode is rerun.
@@ -1416,6 +1422,7 @@ def run_icsbgc(
             meme_dir=meme_dir,
             reporter=reporter,
             log_file=log_file,
+            time_limit=TimeLimit.start("icsbgc", timeout_min, tool=f"icsBGC cassis.pl ({sample_name})"),
         )
 
     clusters = predict_ics_clusters(genome_data, hits=hits, cassis=cassis, boundary_note=note)

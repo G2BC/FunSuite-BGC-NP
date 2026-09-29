@@ -16,8 +16,10 @@ import csv
 import json
 import os
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -142,6 +144,15 @@ class _FakeProc:
         self.stderr = ""
 
 
+@contextmanager
+def _admet_runs() -> Iterator[MagicMock]:
+    """``sp.run`` of the yielded mock stands in for admet_ai's ``run_process``, which runs
+    ``admet_predict`` under its time limit (T88)."""
+    sp = MagicMock()
+    with patch.object(admet_mod, "run_process", sp.run):
+        yield sp
+
+
 @pytest.fixture
 def fake_admet_predict():
     """Mock the admet_predict subprocess (binary on PATH, version 2.0.1, CSV written by the fake)."""
@@ -157,7 +168,7 @@ def fake_admet_predict():
     with (
         patch.object(admet_mod, "shutil") as sh,
         patch.object(admet_mod, "admet_ai_version", return_value="2.0.1"),
-        patch.object(admet_mod, "subprocess") as sp,
+        _admet_runs() as sp,
     ):
         sh.which.return_value = "/fake/env/bin/admet_predict"
         sp.run.side_effect = fake_run
@@ -282,7 +293,7 @@ class TestAdmetAiContract:
         assert run.summary()["smiles_submitted"] == 3 and run.summary()["smiles_predicted"] == 2
 
     def test_missing_binary_is_loud_and_names_the_env(self, tmp_path: Path) -> None:
-        with patch.object(admet_mod, "shutil") as sh, patch.object(admet_mod, "subprocess") as sp:
+        with patch.object(admet_mod, "shutil") as sh, _admet_runs() as sp:
             sh.which.return_value = None
             with pytest.raises(AdmetAiUnavailableError, match="admet_ai.yaml") as excinfo:
                 run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
@@ -293,7 +304,7 @@ class TestAdmetAiContract:
         with (
             patch.object(admet_mod, "shutil") as sh,
             patch.object(admet_mod, "admet_ai_version", return_value="2.0.1"),
-            patch.object(admet_mod, "subprocess") as sp,
+            _admet_runs() as sp,
         ):
             sh.which.return_value = "/fake/env/bin/admet_predict"
             sp.run.return_value = _FakeProc(1)
@@ -341,7 +352,7 @@ class TestAdmetAiEnvironment:
 
         with (
             patch.object(admet_mod, "distribution_version", return_value="2.0.1") as version,
-            patch.object(admet_mod.subprocess, "run", side_effect=fake_run),
+            patch.object(admet_mod, "run_process", side_effect=fake_run),
         ):
             run = run_admet_predict([GLY_ALA_SMILES], tmp_path / "wd")
 
@@ -608,7 +619,7 @@ class TestStep4ProcessSample:
     def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
         _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
-        with patch.object(admet_mod, "subprocess") as sp, patch.object(admet_mod, "shutil") as sh:
+        with _admet_runs() as sp, patch.object(admet_mod, "shutil") as sh:
             report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True, skip_deeppk=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         sh.which.assert_not_called()
@@ -624,7 +635,7 @@ class TestStep4ProcessSample:
     def test_no_smiles_means_no_admet_run(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_nosmiles"
         _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "Terpene", "predicted_structure_smiles": None}])
-        with patch.object(admet_mod, "subprocess") as sp:
+        with _admet_runs() as sp:
             report = Step4BioactivityPropertiesPredictor(skip_deeppk=True).process_sample(sample_dir)
         sp.run.assert_not_called()
         assert report.metadata["admet_ai"] == {
@@ -721,7 +732,7 @@ class TestPredictionEntryPoint:
         sample_dir = tmp_path / "sample_json_skip"
         step2_json = _write_step2(sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}])
         target = tmp_path / "out" / "predictions.tsv"
-        with patch.object(admet_mod, "subprocess") as sp:
+        with _admet_runs() as sp:
             predict_bioactivity(step2_json, output_path=target, skip_admet_ai=True, skip_deeppk=True)
         sp.run.assert_not_called()
         assert "\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\tN/A\t" in target.read_text(encoding="utf-8")
@@ -801,7 +812,7 @@ class TestStep4CliIntegration:
     def test_cli_skip_admet_ai(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "test_sample_skip"
         _write_step2(sample_dir, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
-        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, patch.object(admet_mod, "subprocess") as sp:
+        with patch("funsuite_bgc_np.cli.ensure_tool_ready") as ready, _admet_runs() as sp:
             rc = main(["bioactivity", str(sample_dir), "--skip-admet-ai", "--skip-deeppk", "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         sp.run.assert_not_called()

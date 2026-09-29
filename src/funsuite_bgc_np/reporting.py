@@ -1,15 +1,30 @@
-"""Clean terminal progress and structured per-run command logging."""
+"""Clean terminal progress, structured per-run command logging and bounded tool commands.
+
+Every external command a FunSuite step runs goes through :func:`run_process` or
+:meth:`PipelineReporter.run_command` with a :class:`TimeLimit` (T88): the command runs in its
+own process group, and when the limit expires the whole group is terminated and
+:class:`ToolTimeoutError` names the tool, the limit and how to raise it.
+"""
 
 from __future__ import annotations
 
+import atexit
 import os
 import platform
+import signal
 import subprocess
 import sys
+import threading
+import time
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+
+from .defaults import INSTALL_TIMEOUT_S, PROBE_TIMEOUT_S, TOOL_TIMEOUTS_MIN
 
 STEPS = (
     "BGC Mining (Identification and Annotation)",
@@ -24,6 +39,212 @@ STEP_DIR_NAMES = {
     3: "step_03_chemical_classification",
     4: "step_04_bioactivity_and_properties",
 }
+
+# Seconds a terminated process group gets to exit before it is killed.
+TERMINATE_GRACE_S = 10.0
+
+
+@dataclass(frozen=True)
+class TimeLimit:
+    """Wall-clock budget of one tool run (T88): every command of the run shares its deadline.
+
+    ``tool`` names what is limited in the error, ``setting`` says how to raise the limit.
+    """
+
+    tool: str
+    minutes: float
+    setting: str
+    deadline: float
+
+    @classmethod
+    def start(cls, key: str, minutes: float | None = None, *, tool: str | None = None) -> TimeLimit:
+        """Start the budget of ``key`` (a :data:`~funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN`
+        key): ``minutes`` when given (the command's ``--timeout-min``), else the table value."""
+        value = float(TOOL_TIMEOUTS_MIN[key] if minutes is None else minutes)
+        if not value > 0:
+            raise ValueError(
+                f"the time limit of {tool or key} must be a positive number of minutes, got {minutes!r} "
+                f"(--timeout-min / timeouts.{key})"
+            )
+        return cls(
+            tool=tool or key,
+            minutes=value,
+            setting=f"--timeout-min, or timeouts.{key} in config/config.yaml",
+            deadline=time.monotonic() + value * 60,
+        )
+
+    @classmethod
+    def fixed(cls, tool: str, seconds: float, setting: str) -> TimeLimit:
+        """A fixed limit that no option changes (installation commands, probes)."""
+        return cls(tool=tool, minutes=seconds / 60, setting=setting, deadline=time.monotonic() + seconds)
+
+    @classmethod
+    def installation(cls, tool: str) -> TimeLimit:
+        """The limit of one installation command (a clone, a download, an environment build)."""
+        return cls.fixed(
+            tool,
+            INSTALL_TIMEOUT_S,
+            "nothing: installation commands have a fixed limit (INSTALL_TIMEOUT_S in "
+            "funsuite_bgc_np/defaults.py); check the network and rerun 'funsuite setup'",
+        )
+
+    def remaining_s(self) -> float:
+        return max(0.0, self.deadline - time.monotonic())
+
+
+def format_limit(minutes: float) -> str:
+    """``1440 min`` / ``30 s``: a time limit as the errors state it."""
+    return f"{minutes:g} min" if minutes >= 1 else f"{minutes * 60:g} s"
+
+
+class ToolTimeoutError(RuntimeError):
+    """A command ran past its :class:`TimeLimit`; its whole process group was killed."""
+
+    def __init__(self, limit: TimeLimit, command: Sequence[str]) -> None:
+        self.limit = limit
+        self.command = [str(part) for part in command]
+        super().__init__(
+            f"{limit.tool} did not finish within its time limit of {format_limit(limit.minutes)} and was "
+            f"stopped; its process group was killed and its output is incomplete. "
+            f"Command: {' '.join(self.command)}. To allow more time, raise {limit.setting}."
+        )
+
+
+# Commands running under guard_process, stopped at interpreter exit (a web job's daemon thread).
+_LIVE_PROCESSES: set[subprocess.Popen[Any]] = set()
+
+
+def terminate_process_group(proc: subprocess.Popen[Any], grace_s: float = TERMINATE_GRACE_S) -> None:
+    """SIGTERM the process group led by ``proc``; SIGKILL what is left after ``grace_s``."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return
+    deadline = time.monotonic() + grace_s
+    while time.monotonic() < deadline:
+        proc.poll()  # reaps the leader when this thread may; never blocks
+        try:
+            os.killpg(proc.pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.1)
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+@atexit.register
+def _stop_live_processes() -> None:
+    for proc in list(_LIVE_PROCESSES):
+        terminate_process_group(proc, grace_s=2.0)
+
+
+def _raise_system_exit(signum: int, _frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
+@contextmanager
+def _sigterm_raises() -> Iterator[None]:
+    """In the main thread, turn a SIGTERM into ``SystemExit`` while a command runs, so the
+    command's process group is stopped on the way out instead of being orphaned."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    try:
+        previous = signal.getsignal(signal.SIGTERM)
+    except ValueError:
+        previous = None
+    if previous is not signal.SIG_DFL:
+        yield
+        return
+    signal.signal(signal.SIGTERM, _raise_system_exit)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+@contextmanager
+def guard_process(proc: subprocess.Popen[Any], limit: TimeLimit, command: Sequence[str]) -> Iterator[None]:
+    """Bound the wait for ``proc`` (started with ``start_new_session=True``) by ``limit``.
+
+    When the limit expires the process group is terminated, the wait inside the block returns,
+    and ``ToolTimeoutError`` is raised on leaving the block. An exception inside the block
+    (Ctrl-C, SIGTERM, an error while reading the output) terminates the group too.
+    """
+    expired = threading.Event()
+
+    def expire() -> None:
+        expired.set()
+        terminate_process_group(proc)
+
+    timer = threading.Timer(limit.remaining_s(), expire)
+    timer.daemon = True
+    _LIVE_PROCESSES.add(proc)
+    timer.start()
+    try:
+        with _sigterm_raises():
+            yield
+    except BaseException as exc:
+        timer.cancel()
+        terminate_process_group(proc)
+        if expired.is_set() and isinstance(exc, Exception):
+            timer.join()
+            raise ToolTimeoutError(limit, command) from exc  # the stop caused the error
+        raise
+    finally:
+        timer.cancel()
+        _LIVE_PROCESSES.discard(proc)
+    if expired.is_set():
+        timer.join()  # the group is gone before the error is raised
+        raise ToolTimeoutError(limit, command)
+
+
+def run_process(
+    command: Sequence[str],
+    *,
+    limit: TimeLimit,
+    check: bool = False,
+    capture_output: bool = False,
+    **popen_kwargs: Any,
+) -> subprocess.CompletedProcess[Any]:
+    """``subprocess.run`` bounded by ``limit`` (T88).
+
+    The command runs in its own process group; past the limit the whole group (the tool and
+    every worker it started) is terminated and :class:`ToolTimeoutError` is raised. ``check``,
+    ``capture_output`` and the other keyword arguments (``cwd``, ``env``, ``stdout``,
+    ``stderr``, ``text``) behave as for ``subprocess.run``.
+    """
+    args = [str(part) for part in command]
+    if capture_output:
+        popen_kwargs["stdout"] = popen_kwargs["stderr"] = subprocess.PIPE
+    with subprocess.Popen(args, start_new_session=True, **popen_kwargs) as proc:
+        with guard_process(proc, limit, args):
+            stdout, stderr = proc.communicate()
+    result = subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+    if check:
+        result.check_returncode()
+    return result
+
+
+def run_installation(command: Sequence[str], *, what: str, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+    """``subprocess.run`` of one installation command (a clone, a download, an archive
+    extraction, an image pull, a conda environment build) under the fixed
+    :data:`~funsuite_bgc_np.defaults.INSTALL_TIMEOUT_S` limit (T88).
+
+    Past it the command is killed and ``RuntimeError`` names ``what``, the limit and the next
+    step. The other keyword arguments are those of ``subprocess.run``.
+    """
+    try:
+        return subprocess.run(list(command), timeout=INSTALL_TIMEOUT_S, **kwargs)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"{what} did not finish within its time limit of {format_limit(INSTALL_TIMEOUT_S / 60)} "
+            f"and was stopped: {' '.join(str(part) for part in command)}. Installation commands "
+            "have a fixed limit (INSTALL_TIMEOUT_S in funsuite_bgc_np/defaults.py); check the "
+            "network or the disk and rerun 'funsuite setup'."
+        ) from exc
 
 
 class PipelineReporter:
@@ -68,8 +289,14 @@ class PipelineReporter:
         self.initialization(message, complete=True)
 
     def version(self, label: str, command: Sequence[str]) -> None:
-        """Record a tool version without displaying its raw output."""
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        """Record a tool version without displaying its raw output (a probe: fixed limit)."""
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, check=False, timeout=PROBE_TIMEOUT_S
+            )
+        except subprocess.TimeoutExpired:
+            self.initialization(f"{label} version: unavailable (no answer within {PROBE_TIMEOUT_S} s)")
+            return
         output = (result.stdout or result.stderr).strip().replace("\n", " | ")
         self.initialization(f"{label} version: {output or 'unavailable'}")
 
@@ -160,17 +387,22 @@ class PipelineReporter:
         command: Sequence[str],
         *,
         log_file: Path,
+        limit: TimeLimit,
         cwd: str | Path | None = None,
         env: Mapping[str, str] | None = None,
+        on_line: Callable[[str], None] | None = None,
     ) -> None:
         """Run a tool, recording merged stdout/stderr to its dedicated log.
 
-        A non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines.
+        ``on_line`` receives each non-blank output line as it arrives (the web job log). A
+        non-zero exit raises ``CalledProcessError`` whose ``output`` holds the last lines; a run
+        past ``limit`` raises :class:`ToolTimeoutError` once its process group is killed.
         """
+        command = [str(part) for part in command]
         self.record(log_file, "$ " + " ".join(command))
         tail: deque[str] = deque(maxlen=12)
         with log_file.open("a", encoding="utf-8") as handle:
-            process = subprocess.Popen(
+            with subprocess.Popen(
                 command,
                 cwd=cwd,
                 env=env,
@@ -178,12 +410,21 @@ class PipelineReporter:
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
-            )
-            assert process.stdout is not None
-            for line in process.stdout:
-                handle.write(line)
-                tail.append(line)
-            exit_code = process.wait()
+                start_new_session=True,
+            ) as process:
+                assert process.stdout is not None
+                try:
+                    with guard_process(process, limit, command):
+                        for line in process.stdout:
+                            handle.write(line)
+                            tail.append(line)
+                            if on_line is not None and line.strip():
+                                on_line(line.rstrip())
+                        exit_code = process.wait()
+                except ToolTimeoutError:
+                    handle.flush()
+                    self.record(log_file, f"Stopped: time limit of {format_limit(limit.minutes)} reached")
+                    raise
         self.record(log_file, f"Exit code: {exit_code}")
         if exit_code:
             raise subprocess.CalledProcessError(exit_code, command, output="".join(tail))

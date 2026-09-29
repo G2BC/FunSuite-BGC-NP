@@ -57,12 +57,13 @@ from .cassis import (
     SMIPS_ENV_VAR,
 )
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
+from .defaults import PROBE_TIMEOUT_S
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .maspr import MASPR_ENV_VAR
 from .mibig_blast import MIBIG_BLAST_ENV_FILE, MIBIG_BLAST_ENV_NAME, MIBIG_BLAST_ENV_VAR
 from .mining import ANTISMASH_ENV_FILE, ANTISMASH_ENV_NAME, ANTISMASH_ENV_VAR
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, run_installation
 from .starfish import (
     STARFISH_ENV_VAR,
     STARFISH_TOOLKIT_ENV_FILE,
@@ -250,10 +251,14 @@ def conda_env_prefixes() -> dict[str, Path]:
         return {}
     try:
         proc = subprocess.run(
-            [conda, "env", "list", "--json"], capture_output=True, text=True, check=False
+            [conda, "env", "list", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=PROBE_TIMEOUT_S,
         )
         envs = json.loads(proc.stdout).get("envs", []) if proc.returncode == 0 else []
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return {}
     return {Path(prefix).name: Path(prefix) for prefix in envs}
 
@@ -282,9 +287,13 @@ def apple_silicon() -> bool:
         return True
     try:
         proc = subprocess.run(
-            ["sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True, check=False
+            ["sysctl", "-n", "hw.optional.arm64"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=PROBE_TIMEOUT_S,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return False
     return proc.stdout.strip() == "1"
 
@@ -299,9 +308,12 @@ def rosetta_problem() -> str | None:
     """``None`` when Rosetta 2 runs x86-64 programs here, else how to install it."""
     try:
         proc = subprocess.run(
-            ["/usr/bin/arch", "-x86_64", "/usr/bin/true"], capture_output=True, check=False
+            ["/usr/bin/arch", "-x86_64", "/usr/bin/true"],
+            capture_output=True,
+            check=False,
+            timeout=PROBE_TIMEOUT_S,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         proc = None
     if proc is not None and proc.returncode == 0:
         return None
@@ -444,16 +456,18 @@ def run_logged(
 ) -> None:
     """Run an installation command, its output kept in ``log_file`` (or captured).
 
-    Raises ``RuntimeError`` naming the command, its exit code and the last lines of its output.
+    Raises ``RuntimeError`` naming the command, its exit code and the last lines of its output,
+    or, past the fixed installation limit (``INSTALL_TIMEOUT_S``), that it was stopped (T88).
     """
+    what = f"'{' '.join(command[:4])} ...'"
     if log_file is not None:
         log_file.parent.mkdir(parents=True, exist_ok=True)
         with log_file.open("a", encoding="utf-8") as handle:
             handle.write("$ " + " ".join(command) + "\n")
             handle.flush()
             try:
-                proc = subprocess.run(
-                    list(command), cwd=cwd, env=env, stdout=handle, stderr=subprocess.STDOUT, check=False
+                proc = run_installation(
+                    command, what=what, cwd=cwd, env=env, stdout=handle, stderr=subprocess.STDOUT, check=False
                 )
             except OSError as exc:
                 raise RuntimeError(f"cannot run {command[0]}: {exc}") from exc
@@ -465,9 +479,7 @@ def run_logged(
             )
         return
     try:
-        proc = subprocess.run(
-            list(command), cwd=cwd, env=env, capture_output=True, text=True, check=False
-        )
+        proc = run_installation(command, what=what, cwd=cwd, env=env, capture_output=True, text=True, check=False)
     except OSError as exc:
         raise RuntimeError(f"cannot run {command[0]}: {exc}") from exc
     if proc.returncode:
@@ -510,8 +522,11 @@ def _record_subdir(prefix: Path, target: str) -> None:
 def _remove_env(spec: CondaEnvSpec) -> None:
     conda = conda_executable()
     if conda is not None:
-        subprocess.run(
-            [conda, "env", "remove", "--yes", "--name", spec.name], capture_output=True, check=False
+        run_installation(
+            [conda, "env", "remove", "--yes", "--name", spec.name],
+            what=f"Removing conda env '{spec.name}'",
+            capture_output=True,
+            check=False,
         )
 
 

@@ -107,7 +107,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         """The `npclassifier:` config section becomes --npclassifier-* flags; enabled=false skips."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         calls = []
-        with mock.patch("strategies.classification_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
             strat.classify(
                 Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
                 config={"npclassifier": {"endpoint": "http://np.local:5000", "timeout_s": 5, "cache_dir": "/tmp/npc"}},
@@ -132,7 +132,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         """The `classyfire:` config section becomes --classyfire-* flags; enabled=false skips."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         calls = []
-        with mock.patch("strategies.classification_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
             strat.classify(
                 Path("s.json"), Path("out/c.json"), Path("out/c.tsv"),
                 config={"classyfire": {"mirror": "", "endpoint": "http://cf.local:3000", "submit_queries": False,
@@ -210,7 +210,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         """The `deeppk:` config section becomes --deeppk-* flags; enabled=false skips (T91)."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
         calls = []
-        with mock.patch("strategies.bioactivity_strategies.subprocess.run", side_effect=lambda cmd, **kw: calls.append(cmd)):
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
             strat.predict_bioactivity(
                 Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"),
                 config={"deeppk": {"endpoint": "http://dp.local/api/predict", "pred_type": "toxicity",
@@ -927,7 +927,7 @@ class TestMasprWrapperWiring(unittest.TestCase):
         """`step2:` keys reach `funsuite structure --engine maspr` as options it really accepts."""
         strategy = StrategyFactory.get_structure_strategy("maspr")
         captured = {}
-        with mock.patch("subprocess.run", side_effect=lambda cmd, **kw: captured.update(cmd=cmd)):
+        with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: captured.update(cmd=cmd) or 0):
             strategy.predict(
                 consolidated_json=Path("results/s1/consolidated/fungi_bgc_consolidated.json"),
                 output_json=Path("results/s1/structures/step2_predictions.json"),
@@ -1444,6 +1444,311 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
             fbgm.FBGMTool().run("data/genomes/s1")
         for key, value in d["fbgm"].items():
             self.assertEqual(run_fbgm.call_args.kwargs[key], value)
+
+
+
+# funsuite subcommand -> the TOOL_TIMEOUTS_MIN key of its --timeout-min default (T88)
+_TIMEOUT_COMMANDS = {
+    "antismash": "antismash",
+    "fbgm": "fbgm",
+    "funbgcex": "funbgcex",
+    "icsbgc": "icsbgc",
+    "cassis": "cassis",
+    "smips": "smips",
+    "starfish": "starfish",
+    "corefinder": "corefinder",
+    "consolidate": "consolidation",
+    "bigscape": "bigscape",
+    "mibig-blast": "mibig_blast",
+    "structure": "step2",
+    "classify": "step3",
+    "bioactivity": "step4",
+    "bgc-mac": "bgc_mac_map",
+    "bgc-map": "bgc_mac_map",
+    "admet-ai": "admet_ai",
+}
+
+# Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
+_TIMEOUT_ADAPTERS = {
+    "antismash": ({}, "antismash"),
+    "fbgm": ({}, "fbgm"),
+    "funbgcex": ({}, "funbgcex"),
+    "icsbgc": ({}, "icsbgc"),
+    "cassis": ({"anchors": ["G1"]}, "cassis"),
+    "smips": ({}, "smips"),
+    "starfish": ({}, "starfish"),
+    "corefinder": ({}, "corefinder"),
+    "mibig_blast": ({}, "mibig-blast"),
+    "bigscape": ({}, "bigscape"),
+    "bgc_mac_map": ({}, "bgc-mac"),
+    "admet_ai": ({}, "admet-ai"),
+}
+
+
+def _worker_command(pid_file: Path) -> list[str]:
+    """A tool that starts a worker (a grandchild of the caller), records its pid and waits."""
+    return ["/bin/sh", "-c", f"sleep 300 & echo $! > {pid_file}; wait"]
+
+
+def _process_gone(pid_file: Path, within_s: float = 5.0) -> bool:
+    import time
+
+    deadline = time.monotonic() + within_s
+    while not (pid_file.is_file() and pid_file.read_text().strip()):
+        if time.monotonic() > deadline:
+            raise AssertionError("the worker never started")
+        time.sleep(0.05)
+    pid = int(pid_file.read_text())
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class TestTimeLimitsDefinedOnce(unittest.TestCase):
+    """T88: one time limit per tool (TOOL_TIMEOUTS_MIN) that config.yaml states, the CLI flags
+    read and the rule scripts pass on, and a stopped run kills its whole process group."""
+
+    _subparsers = staticmethod(TestThresholdsDefinedOnce._subparsers)
+
+    def test_config_yaml_states_every_time_limit(self):
+        if yaml is None:
+            self.skipTest("pyyaml is not installed")
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["timeouts"], TOOL_TIMEOUTS_MIN)
+        for key, value in config["timeouts"].items():
+            self.assertIs(type(value), type(TOOL_TIMEOUTS_MIN[key]), key)
+        # common.smk accepts exactly these keys
+        self.assertEqual(
+            set(_load_step1_input_functions({})["TIMEOUT_CONFIG_KEYS"]), set(TOOL_TIMEOUTS_MIN)
+        )
+
+    def test_common_smk_refuses_unknown_keys_and_non_positive_limits(self):
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            _load_step1_input_functions({"timeouts": {"antismsh": 60}})
+        self.assertIn("Unknown key(s) in the 'timeouts' config section: antismsh.", str(ctx.exception))
+        for bad in (0, -5, "1h", True):
+            with self.subTest(value=bad), self.assertRaises(_FakeWorkflowError) as ctx:
+                _load_step1_input_functions({"timeouts": {"antismash": bad}})
+            self.assertIn("positive numbers of minutes", str(ctx.exception))
+        _load_step1_input_functions({"timeouts": {"antismash": 0.5, "step3": None}})
+        _load_step1_input_functions({"timeouts": None})
+
+    def test_cli_time_limits_are_read_from_the_table(self):
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        sentinels = {key: object() for key in TOOL_TIMEOUTS_MIN}
+        with mock.patch.dict(TOOL_TIMEOUTS_MIN, sentinels):
+            parser, commands = self._subparsers()
+        for command, key in _TIMEOUT_COMMANDS.items():
+            with self.subTest(command=command):
+                self.assertIs(commands[command].get_default("timeout_min"), sentinels[key])
+        self.assertEqual(set(_TIMEOUT_COMMANDS.values()), set(TOOL_TIMEOUTS_MIN))
+        parser, _commands = self._subparsers()
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["funbgcex", "g", "--timeout-min", "0"])
+
+    def test_adapters_forward_the_configured_limit_only(self):
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        parser, _commands = self._subparsers()
+        with tempfile.TemporaryDirectory() as tmp:
+            for tool, (config, command) in _TIMEOUT_ADAPTERS.items():
+                for timeout_min in (None, 90.0):
+                    adapter = ToolAdapterFactory.get_adapter(tool, timeout_min=timeout_min)
+                    with mock.patch.object(adapter, "_execute_command") as execute:
+                        adapter.run(Path("data/genomes/s1"), Path(tmp) / "s1" / tool, config=dict(config), threads=3)
+                    cmd = execute.call_args.args[0]
+                    with self.subTest(adapter=tool, timeout_min=timeout_min):
+                        self.assertEqual(adapter.timeout_min, timeout_min)
+                        self.assertEqual("--timeout-min" in cmd, timeout_min is not None)
+                        args = parser.parse_args(cmd[1:])
+                        self.assertEqual(
+                            args.timeout_min, timeout_min or TOOL_TIMEOUTS_MIN[tool]
+                        )
+                        self.assertIn(command, (args.command, cmd[1]))
+
+    def test_execute_command_stops_the_process_group_past_the_limit(self):
+        from adapters.base import CommandTimeoutError
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "worker.pid"
+            log_file = Path(tmp) / "probe.log"
+            adapter = _ProbeAdapter(timeout_min=0.02)
+            with self.assertRaises(CommandTimeoutError) as ctx:
+                adapter._execute_command(_worker_command(pid_file), log_file=log_file)
+            self.assertTrue(_process_gone(pid_file))
+            message = str(ctx.exception)
+            self.assertIn("Tool 'probe' did not finish within its time limit of 0.02 min", message)
+            self.assertIn("timeouts.probe in config/config.yaml", message)
+            self.assertIn("process group was killed", message)
+            self.assertIn("Stopped: time limit of 0.02 min reached", log_file.read_text(encoding="utf-8"))
+        # Within the limit nothing changes.
+        _ProbeAdapter(timeout_min=5)._execute_command([sys.executable, "-c", "pass"])
+
+    def test_strategies_forward_the_limit_and_stop_the_command_past_it(self):
+        from adapters.base import CommandTimeoutError
+
+        calls = []
+        with mock.patch(
+            "strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append((cmd, kw)) or 0
+        ):
+            StrategyFactory.get_classification_strategy("bgc_mac").classify(
+                Path("s.json"), Path("out/c.json"), Path("out/c.tsv"), config={"timeout_min": 30}
+            )
+            StrategyFactory.get_bioactivity_strategy("ensemble").predict_bioactivity(
+                Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"), config={}
+            )
+        (step3, kw3), (step4, kw4) = calls
+        self.assertEqual(step3[-2:], ["--timeout-min", "30"])
+        self.assertEqual((kw3["timeout_min"], kw3["timeout_key"]), (30, "step3"))
+        self.assertNotIn("--timeout-min", step4)
+        self.assertEqual((kw4["timeout_min"], kw4["timeout_key"]), (None, "step4"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp) / "worker.pid"
+            with mock.patch("strategies.base.run_logged_command") as run:
+                import adapters.base as adapters_base
+
+                run.side_effect = lambda cmd, **kw: adapters_base.run_logged_command(
+                    _worker_command(pid_file), **kw
+                )
+                with self.assertRaises(CommandTimeoutError) as ctx:
+                    StrategyFactory.get_structure_strategy("ensemble").predict(
+                        Path("c.json"), Path(tmp) / "p.json", Path(tmp) / "p.tsv", config={"timeout_min": 0.02}
+                    )
+            self.assertIn("timeouts.step2", str(ctx.exception))
+            self.assertTrue(_process_gone(pid_file))
+
+    def test_mining_strategy_passes_threads_and_the_sample_directory(self):
+        captured = {}
+        with mock.patch(
+            "strategies.base.run_logged_command", side_effect=lambda cmd, **kw: captured.update(cmd=cmd, **kw) or 0
+        ):
+            out = StrategyFactory.get_mining_strategy("consensus").mine(
+                Path("data/genomes/s1"), Path("results/s1"), config={"timeout_min": 60}, threads=6
+            )
+        cmd = captured["cmd"]
+        self.assertEqual(out, Path("results/s1/consolidated/fungi_bgc_consolidated.json"))
+        self.assertEqual(cmd[:3], ["funsuite", "consolidate", "results/s1"])
+        parser, _commands = self._subparsers()
+        args = parser.parse_args(cmd[1:])
+        self.assertEqual((args.sample_dir, args.assembly, args.cpus, args.timeout_min), ("results/s1", "data/genomes/s1", 6, 60))
+        self.assertEqual(captured["timeout_key"], "consolidation")
+
+    def test_rule_scripts_read_threads_and_the_configured_limit(self):
+        import run_bioactivity_prediction
+        import run_chemical_classification
+        import run_consolidation
+        import run_mining_tool
+        import run_structure_prediction
+        from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
+
+        try:
+            from snakemake.iocontainers import Params
+        except ImportError:  # Snakemake 8
+            from snakemake.io import Params
+
+        config = {"timeouts": {"funbgcex": 45, "consolidation": 99, "step2": 11, "step3": 12, "step4": 13}}
+
+        # Step 1 tools: the adapter gets timeouts.<tool> and Snakemake's threads.
+        smk = types.SimpleNamespace(
+            input=["data/genomes/s1"],
+            output=["results/s1/funbgcex"],
+            log=[],
+            threads=3,
+            params=Params(fromdict={"tool_name": "funbgcex", "extra_config": {}}),
+            config=config,
+            wildcards=types.SimpleNamespace(sample="s1"),
+        )
+        with mock.patch.object(run_mining_tool.ToolAdapterFactory, "get_adapter") as get_adapter:
+            run_mining_tool.main_snakemake(smk)
+        self.assertEqual(get_adapter.call_args.kwargs, {"timeout_min": 45.0})
+        self.assertEqual(get_adapter.return_value.run.call_args.kwargs["threads"], 3)
+        smk.config = {}
+        with mock.patch.object(run_mining_tool.ToolAdapterFactory, "get_adapter") as get_adapter:
+            run_mining_tool.main_snakemake(smk)
+        self.assertEqual(get_adapter.call_args.kwargs, {"timeout_min": None})
+
+        # Consolidation (in-process): threads size BiG-SCAPE and DIAMOND, the limit bounds them.
+        def consolidate(smk_config):
+            smk = types.SimpleNamespace(
+                wildcards=types.SimpleNamespace(sample="s1"),
+                input=["results/s1/antismash"],
+                output=["results/s1/consolidated/fungi_bgc_consolidated.json"],
+                params=Params(fromdict={"sample_metadata": {}}),
+                threads=5,
+                config=smk_config,
+            )
+            report = types.SimpleNamespace(total_consolidated_bgcs=0)
+            with mock.patch.object(run_consolidation, "consolidate_sample", return_value=report) as fake:
+                run_consolidation.main_snakemake(smk)
+            return fake.call_args.kwargs
+
+        kwargs = consolidate(config)
+        self.assertEqual((kwargs["mibig_threads"], kwargs["bigscape_cores"], kwargs["timeout_min"]), (5, 5, 99.0))
+        self.assertEqual(consolidate({})["timeout_min"], TOOL_TIMEOUTS_MIN["consolidation"])
+
+        # Steps 2-4: the strategy gets timeout_min in its config (None when unset).
+        for module, key, inputs, outputs, factory in (
+            (run_structure_prediction, "step2", {"consolidated_json": "c.json"},
+             {"predictions_json": "p.json", "predictions_tsv": "p.tsv"}, "get_structure_strategy"),
+            (run_chemical_classification, "step3", {"structures": "p.json"},
+             {"classification_json": "c.json", "classification_tsv": "c.tsv"}, "get_classification_strategy"),
+            (run_bioactivity_prediction, "step4", {"structures": "p.json", "classification": "c.json"},
+             {"bioactivity_json": "b.json", "bioactivity_tsv": "b.tsv"}, "get_bioactivity_strategy"),
+        ):
+            for smk_config, expected in ((config, config["timeouts"][key]), ({}, None)):
+                smk = types.SimpleNamespace(
+                    input=inputs, output=outputs, log=[], params={}, threads=2, config=smk_config
+                )
+                with mock.patch.object(module.StrategyFactory, factory) as get_strategy:
+                    module.main_snakemake(smk)
+                strategy = get_strategy.return_value
+                call = (strategy.predict.call_args or strategy.classify.call_args
+                        or strategy.predict_bioactivity.call_args)
+                with self.subTest(step=key, configured=bool(smk_config)):
+                    self.assertEqual(call.kwargs["config"]["timeout_min"], expected)
+
+    def test_every_subprocess_call_is_bounded(self):
+        """A `subprocess.run/check_*/call` passes `timeout=`; a `subprocess.Popen` is one of the
+        guarded runners (its wait is bounded) or the MASPR server, whose startup and requests
+        carry their own timeouts."""
+        import ast
+
+        guarded_popen = {
+            ("src/funsuite_bgc_np/reporting.py", "run_process"),
+            ("src/funsuite_bgc_np/reporting.py", "run_command"),
+            ("src/funsuite_bgc_np/bgc_mac_map.py", "run_bgc_mac_map_batch"),
+            ("src/funsuite_bgc_np/maspr.py", "start"),
+            ("workflow/scripts/adapters/base.py", "run_logged_command"),
+        }
+        unbounded, popen_sites = [], set()
+        for base in ("src", "workflow/scripts"):
+            for path in sorted((REPO_ROOT / base).rglob("*.py")):
+                rel = str(path.relative_to(REPO_ROOT))
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for func in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+                    for node in ast.walk(func):
+                        if not (
+                            isinstance(node, ast.Call)
+                            and isinstance(node.func, ast.Attribute)
+                            and isinstance(node.func.value, ast.Name)
+                            and node.func.value.id == "subprocess"
+                        ):
+                            continue
+                        if node.func.attr == "Popen":
+                            popen_sites.add((rel, func.name))
+                        elif node.func.attr in ("run", "call", "check_call", "check_output"):
+                            if not any(k.arg == "timeout" for k in node.keywords):
+                                unbounded.append(f"{rel}:{node.lineno} ({func.name})")
+        self.assertEqual(unbounded, [])
+        self.assertEqual(popen_sites, guarded_popen)
 
 
 if __name__ == "__main__":

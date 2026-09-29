@@ -1697,7 +1697,7 @@ def test_run_cassis_invokes_cassis_pl_per_anchor_and_records_runs(tmp_path: Path
     anchors_file = tmp_path / "anchors.txt"
     anchors_file.write_text("G5\n", encoding="utf-8")
     reporter = PipelineReporter(tmp_path / "logs")
-    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)):
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
         out = run_cassis(
             genome,
             output_dir=tmp_path / "results",
@@ -1784,7 +1784,7 @@ def test_run_cassis_invokes_cassis_pl_per_anchor_and_records_runs(tmp_path: Path
 def test_run_cassis_reuses_completed_runs_and_reruns_on_new_anchors(tmp_path: Path) -> None:
     genome = _synthetic_genome(tmp_path)
     calls: list[dict] = []
-    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)):
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
         run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2"])
         assert len(calls) == 1
         run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2"])
@@ -1799,7 +1799,7 @@ def test_run_cassis_legacy_max_frequency_and_tool_kwargs(tmp_path: Path) -> None
     genome = _synthetic_genome(tmp_path)
     calls: list[dict] = []
     tool = registry.get("cassis")
-    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)):
+    with _ready_environment(tmp_path), patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)):
         out = tool.run(
             genome,
             output_dir=tmp_path / "results" / "sample" / "cassis",
@@ -1824,7 +1824,7 @@ def test_run_cassis_fails_loudly_on_driver_error(tmp_path: Path) -> None:
     calls: list[dict] = []
     with (
         _ready_environment(tmp_path),
-        patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls, returncode=255)),
+        patch("funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls, returncode=255)),
         pytest.raises(RuntimeError, match="cassis.pl failed for anchor 'G2' \\(exit code 255\\)"),
     ):
         run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2", "G3"])
@@ -2637,7 +2637,7 @@ def test_run_cassis_runs_the_driver_with_the_cassis_env_first_on_path(
     genome = _synthetic_genome(tmp_path)
     calls: list[dict] = []
     with _ready_environment(tmp_path), patch(
-        "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
+        "funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)
     ):
         run_cassis(genome, output_dir=tmp_path / "results", anchors=["G2"])
     path = calls[0]["env"]["PATH"].split(os.pathsep)
@@ -2668,7 +2668,7 @@ def test_run_cassis_takes_the_anchors_smips_listed_for_the_sample(tmp_path: Path
     (smips_dir / "sample_smips_anchors.txt").write_text("G5\nG2\n", encoding="utf-8")
     calls: list[dict] = []
     with _ready_environment(tmp_path), patch(
-        "funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_cassis_run(calls)
+        "funsuite_bgc_np.cassis.run_process", side_effect=_fake_cassis_run(calls)
     ):
         out = run_cassis(genome, output_dir=tmp_path / "results", anchors=["G3"], anchors_from_smips=True)
     assert [c["cmd"][c["cmd"].index("--anchor") + 1] for c in calls] == ["G3", "G5", "G2"]

@@ -241,6 +241,10 @@ Step 3 is executed via the unified `funsuite` CLI entry point:
 # Standard invocation on a sample results directory (with automatic BGC-MAC inference):
 funsuite classify results/GCA_014839625.1
 
+# The BGC-MAC driver run is bounded by --timeout-min (default 1440 min, `timeouts.step3` in
+# config/config.yaml for Snakemake): past it its process group is killed and the command fails (T88).
+funsuite classify results/GCA_014839625.1 --timeout-min 2880
+
 # With command aliases:
 funsuite classify-chemical results/GCA_014839625.1
 funsuite step3 results/GCA_014839625.1

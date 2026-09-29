@@ -10,6 +10,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
+from adapters.base import rule_timeout_min
 from factory import ToolAdapterFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -41,7 +42,9 @@ def main_snakemake(snakemake_obj: object) -> None:
         extra_config = params.extra_config
 
     logger.info(f"Initializing adapter for '{tool_name}'...")
-    adapter = ToolAdapterFactory.get_adapter(tool_name)
+    # threads: the rule's `threads` (Snakemake's value); the adapter passes it to the tool's
+    # own CPU option. The time limit is `timeouts.<tool>` (T88).
+    adapter = ToolAdapterFactory.get_adapter(tool_name, timeout_min=rule_timeout_min(smk, tool_name))
     adapter.run(
         input_path=input_path,
         output_dir=output_dir,
@@ -59,10 +62,16 @@ def main_cli() -> None:
     parser.add_argument("input", type=Path, help="Input genome directory or file")
     parser.add_argument("output", type=Path, help="Output directory")
     parser.add_argument("--threads", type=int, default=1, help="CPU threads")
+    parser.add_argument(
+        "--timeout-min",
+        type=float,
+        default=None,
+        help="Stop the tool past this many minutes (timeouts.<tool>); default: the funsuite command's own",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
-    adapter = ToolAdapterFactory.get_adapter(args.tool)
+    adapter = ToolAdapterFactory.get_adapter(args.tool, timeout_min=args.timeout_min)
     adapter.run(
         input_path=args.input,
         output_dir=args.output,

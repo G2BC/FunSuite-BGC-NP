@@ -219,7 +219,7 @@ rule bgc_consolidation:
         "logs/{sample}/consolidation.log",
     conda:
         "funsuite-bgc-np"
-    threads: config.get("consolidation", {}).get("threads", 1)
+    threads: config.get("consolidation", {}).get("threads", 4)
     resources:
         mem_mb=config.get("consolidation", {}).get("mem_mb", 8000),
         time_min=config.get("consolidation", {}).get("time_min", 60),

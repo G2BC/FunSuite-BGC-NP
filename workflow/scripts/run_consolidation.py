@@ -8,6 +8,11 @@ The thresholds come from the rule's params (the `consolidation:`, `bigscape:` an
 `mibig_blast:` config values) or the CLI flags; a value that is not set (``None``) takes the
 default of ``funsuite_bgc_np.defaults.TOOL_DEFAULTS``, the table `funsuite consolidate` reads
 too (T62).
+
+The rule's ``threads`` become the cores of the BiG-SCAPE run and the DIAMOND threads of the
+MIBiG search made inside consolidation (``funsuite consolidate --cpus``); CoreFinder has no
+CPU-count option. ``timeouts.consolidation`` bounds every external program the consolidation
+runs (``funsuite consolidate --timeout-min``, T88).
 """
 
 import argparse
@@ -16,7 +21,7 @@ import sys
 from pathlib import Path
 
 from funsuite_bgc_np.consolidation import consolidate_sample
-from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("run_consolidation")
@@ -36,12 +41,17 @@ def run_consolidation_job(
     bigscape_cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     bigscape_classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
+    threads: int = 4,
+    timeout_min: float = TOOL_TIMEOUTS_MIN["consolidation"],
 ) -> Path:
     """Execute the FunSuite consensus consolidation and return the output JSON path.
 
     ``bigscape_cutoff`` / ``bigscape_classify`` set the BiG-SCAPE run and ``mibig_evalue``
     the MIBiG DIAMOND search made inside consolidation: the `bigscape:` and `mibig_blast:`
     config values, as for the `bigscape_clustering` and `mibig_blast` rules.
+
+    ``threads`` is the BiG-SCAPE cores and DIAMOND threads; ``timeout_min`` bounds every
+    external program the consolidation runs.
 
     ``sample_metadata`` holds the sample sheet's optional ``organism`` / ``strain`` /
     ``taxonomy`` / ``tax_id`` columns (or the matching CLI flags); it overrides the GenBank
@@ -63,6 +73,9 @@ def run_consolidation_job(
         bigscape_cutoff=bigscape_cutoff,
         bigscape_classify=bigscape_classify,
         mibig_evalue=mibig_evalue,
+        mibig_threads=threads,
+        bigscape_cores=threads,
+        timeout_min=timeout_min,
     )
     logger.info(
         f"✓ Successfully consolidated {report.total_consolidated_bgcs} BGCs for {sample_dir.name}."
@@ -99,6 +112,10 @@ def main_snakemake(smk: object) -> None:
     skip_corefinder = bool(_get_param("skip_corefinder", False))
     skip_mibig_blast = bool(_get_param("skip_mibig_blast", False))
     sample_metadata = dict(_get_param("sample_metadata", None) or {})
+    # `timeouts.consolidation` when the config sets it, else the table default (T88); read from
+    # the config, not a param, so a new limit never reruns a finished job.
+    configured = ((getattr(smk, "config", None) or {}).get("timeouts") or {}).get("consolidation")
+    limit = {} if configured is None else {"timeout_min": float(configured)}
 
     run_consolidation_job(
         sample_dir=sample_dir,
@@ -107,6 +124,8 @@ def main_snakemake(smk: object) -> None:
         skip_corefinder=skip_corefinder,
         skip_mibig_blast=skip_mibig_blast,
         sample_metadata=sample_metadata,
+        threads=int(getattr(smk, "threads", 1) or 1),
+        **limit,
         **thresholds,
     )
 
@@ -143,6 +162,15 @@ def main_cli() -> int:
     parser.add_argument(
         "--mibig-evalue", type=float, default=mibig["evalue"], help="MIBiG DIAMOND E-value"
     )
+    parser.add_argument(
+        "--threads", type=int, default=4, help="BiG-SCAPE cores and DIAMOND threads (default: 4)"
+    )
+    parser.add_argument(
+        "--timeout-min",
+        type=float,
+        default=TOOL_TIMEOUTS_MIN["consolidation"],
+        help="Minutes the external programs of the consolidation may run (default: %(default)s)",
+    )
     parser.add_argument("--skip-bigscape", action="store_true", help="Skip BiG-SCAPE")
     parser.add_argument("--skip-corefinder", action="store_true", help="Skip CoreFinder")
     parser.add_argument("--skip-mibig-blast", action="store_true", help="Skip MIBiG BLAST")
@@ -169,6 +197,8 @@ def main_cli() -> int:
         bigscape_cutoff=args.bigscape_cutoff,
         bigscape_classify=args.bigscape_classify,
         mibig_evalue=args.mibig_evalue,
+        threads=args.threads,
+        timeout_min=args.timeout_min,
         sample_metadata={
             key: value
             for key, value in (

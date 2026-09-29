@@ -40,7 +40,6 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
 import sys
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -52,7 +51,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .mining import antismash_database_dir
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -589,8 +588,14 @@ def run_bigscape(
     no_trees: bool = True,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
+    timeout_min: float | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> BigscapeRun:
     """Execute ``python -m big_scape cluster`` over the ``.gbk`` files of ``input_dir``.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["bigscape"]``) stops the run
+    past that many minutes, killing BiG-SCAPE and its workers (T88); ``time_limit`` is a budget
+    already running (consolidation's), used instead.
 
     A completed run is reused only when a FunSuite manifest in
     ``<output_dir>/funsuite_runs/`` has the same cache key (label, cutoff, classify, mix,
@@ -706,7 +711,10 @@ def run_bigscape(
         )
 
     earlier_runs = set(find_run_labels(out_p, cutoff, label))
-    res = subprocess.run(cmd, capture_output=True, text=True, env=tool_subprocess_env(python.parent))
+    limit = time_limit or TimeLimit.start("bigscape", timeout_min, tool=f"BiG-SCAPE {version}")
+    res = run_process(
+        cmd, capture_output=True, text=True, env=tool_subprocess_env(python.parent), limit=limit
+    )
     if res.returncode != 0:
         err_msg = (res.stderr.strip() or res.stdout.strip())[-1500:]
         raise RuntimeError(

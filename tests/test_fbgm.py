@@ -183,7 +183,7 @@ def test_run_fbgm_constructs_genbank_command(tmp_path: Path) -> None:
     script.touch()
     output_dir = tmp_path / "results"
 
-    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm()) as run:
+    with patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm()) as run:
         result = run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script, threads=6)
 
     assert result == (output_dir / tmp_path.name / "fbgm").resolve()
@@ -202,7 +202,7 @@ def test_run_fbgm_constructs_fasta_gff_command(tmp_path: Path) -> None:
     script.touch()
     output_dir = tmp_path / "results"
 
-    with patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm()) as run:
+    with patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm()) as run:
         result = run_fbgm(
             tmp_path,
             output_dir=output_dir,
@@ -244,7 +244,7 @@ def test_run_fbgm_writes_manifest_and_links_newest_run(tmp_path: Path) -> None:
     write_run(sample_out, "1700000000", None)
 
     with (
-        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake_fbgm(stamp="1790000000")),
+        patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm(stamp="1790000000")),
         patch("funsuite_bgc_np.fbgm.fbgm_source_commit", return_value=FBGM_COMMIT),
     ):
         run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script, threads=3)
@@ -275,7 +275,7 @@ def test_run_fbgm_fails_when_upstream_swallowed_an_exception(tmp_path: Path) -> 
 
     fake = fake_fbgm(stdout="Exception: No BGC identified.\n", write_csv=False)
     with (
-        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake),
+        patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake),
         pytest.raises(RuntimeError, match="No BGC identified"),
     ):
         run_fbgm(tmp_path, output_dir=output_dir, fbgm_script=script)
@@ -288,7 +288,7 @@ def test_run_fbgm_fails_on_exception_even_with_a_csv(tmp_path: Path) -> None:
     script.touch()
     fake = fake_fbgm(stdout="Exception: [Errno 2] No such file or directory\n")
     with (
-        patch("funsuite_bgc_np.fbgm.subprocess.run", side_effect=fake),
+        patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake),
         pytest.raises(RuntimeError, match="Errno 2"),
     ):
         run_fbgm(tmp_path, output_dir=tmp_path / "results", fbgm_script=script)

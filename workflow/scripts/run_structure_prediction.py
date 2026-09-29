@@ -1,4 +1,9 @@
-"""Step 2 Chemical Structure Prediction runner using StrategyFactory."""
+"""Step 2 Chemical Structure Prediction runner using StrategyFactory.
+
+The rule's ``threads`` is a reservation only: `funsuite structure` and the programs it runs
+(RAIChU in-process, the BGC-MAP driver, the MASPR server) have no CPU-count option. The time
+limit is ``timeouts.step2`` of the workflow config, passed as ``--timeout-min`` (T88).
+"""
 
 import argparse
 import logging
@@ -9,6 +14,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
+from adapters.base import rule_timeout_min
 from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -33,6 +39,7 @@ def main_snakemake(smk: object) -> None:
         if hasattr(params, "step2_config"):
             step2_config = dict(params.step2_config or {})
 
+    step2_config["timeout_min"] = rule_timeout_min(smk, "step2")
     strategy = StrategyFactory.get_structure_strategy(engine)
     logger.info(f"Executing Step 2 Structure Prediction with strategy: {strategy.name}")
     strategy.predict(
@@ -54,6 +61,7 @@ def main_cli() -> None:
     parser.add_argument("--maspr-k", type=int, default=None, help="Ranked MASPR labels per A-domain (engine maspr; default 5)")
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help="Seconds to wait for maspr_server.py to serve (engine maspr; default 900)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.step2; default: funsuite structure's own)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
@@ -68,6 +76,7 @@ def main_cli() -> None:
         step2_config["maspr_flank"] = args.maspr_flank
     if args.maspr_startup_timeout is not None:
         step2_config["maspr_startup_timeout"] = args.maspr_startup_timeout
+    step2_config["timeout_min"] = args.timeout_min
     strategy = StrategyFactory.get_structure_strategy(args.engine)
     strategy.predict(
         consolidated_json=args.consolidated_json,

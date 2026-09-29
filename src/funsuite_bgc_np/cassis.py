@@ -149,7 +149,7 @@ from .consolidation.parsers.smips import (
     read_smips_anchor_genes,
 )
 from . import tool_assets
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env
 
@@ -1233,8 +1233,8 @@ def _clone_at_commit(
 
     def git(*args: str, cwd: Path | None = None) -> str:
         try:
-            proc = subprocess.run(
-                ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+            proc = run_installation(
+                ["git", *args], what=f"{label}: git {args[0]}", cwd=cwd, capture_output=True, text=True, check=False
             )
         except OSError as exc:
             raise RuntimeError(f"{label}: cannot run git ({exc}); git is needed at installation.") from exc
@@ -1372,7 +1372,7 @@ def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter
             reporter,
             f"Cloning InterProScan {INTERPROSCAN_VERSION} from {INTERPROSCAN_REPO_URL} into {pipeline}",
         )
-        subprocess.run(
+        run_installation(
             [
                 "git",
                 "clone",
@@ -1383,6 +1383,7 @@ def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter
                 INTERPROSCAN_REPO_URL,
                 str(pipeline),
             ],
+            what=f"The InterProScan {INTERPROSCAN_VERSION} clone",
             check=True,
             capture_output=True,
             text=True,
@@ -1434,7 +1435,9 @@ def _install_data_archive(
     else:
         _announce(reporter, f"Downloading {name} ({size / 1e6:,.0f} MB) from {url}")
         _download_verified(url, tarball, md5)
-    subprocess.run(["tar", "-C", str(data_dir), "-zxf", str(tarball)], check=True)
+    run_installation(
+        ["tar", "-C", str(data_dir), "-zxf", str(tarball)], what=f"The extraction of {tarball.name}", check=True
+    )
     tarball.unlink()
 
 
@@ -1457,7 +1460,7 @@ def _pull_interproscan_image(
             _engine_image_reference(engine, image),
         ]
     _announce(reporter, f"Pulling {image} ({' '.join(cmd)})")
-    subprocess.run(cmd, check=True)
+    run_installation(cmd, what=f"The {engine} pull of {image}", check=True)
 
 
 def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | None:
@@ -2313,9 +2316,15 @@ def run_cassis(
     meme_dir: str | Path | None = None,
     sample_name: str | None = None,
     work_dir: str | Path | None = None,
+    timeout_min: float | None = None,
+    time_limit: TimeLimit | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run the upstream ``cassis.pl`` once per anchor gene and return the output directory.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["cassis"]``) bounds all the
+    anchors' runs together; past it the running cassis.pl and its MEME/FIMO children are killed
+    and the run fails (T88). ``time_limit`` is a budget already running (icsbgc's), used instead.
 
     Output layout (``<output_dir>/<sample>/cassis/``): ``annotation.tsv`` and
     ``genome.fasta`` (the upstream inputs), ``PROMOTERS/`` (written by cassis.pl, shared by
@@ -2434,6 +2443,7 @@ def run_cassis(
         "runs": [],
     }
     manifest_file = cassis_manifest_path(out_dir, sample)
+    limit = time_limit or TimeLimit.start("cassis", timeout_min, tool=display_name)
 
     for index, anchor in enumerate(anchor_ids, start=1):
         cluster_dir = out_dir / anchor
@@ -2454,14 +2464,22 @@ def run_cassis(
         with open(anchor_log, "a", encoding="utf-8") as handle:
             handle.write(f"$ {' '.join(cmd)}\n")
             handle.flush()
-            proc = subprocess.run(
-                cmd,
-                cwd=out_dir,
-                env=env,
-                stdout=handle,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
+            try:
+                proc = run_process(
+                    cmd,
+                    cwd=out_dir,
+                    env=env,
+                    stdout=handle,
+                    stderr=subprocess.STDOUT,
+                    check=False,
+                    limit=limit,
+                )
+            except ToolTimeoutError as exc:
+                manifest["runs"].append(
+                    {"anchor": anchor, "command": cmd, "returncode": None, "error": str(exc), "started": started}
+                )
+                manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+                raise
         predictions = cluster_dir / "CLUSTER" / f"{anchor}_all_predictions.csv"
         record = {
             "anchor": anchor,
@@ -2660,20 +2678,27 @@ def _smips_tool_versions(
 
 
 def _run_logged(
-    cmd: Sequence[str], log_path: Path, cwd: Path, env: dict[str, str] | None = None
+    cmd: Sequence[str],
+    log_path: Path,
+    cwd: Path,
+    env: dict[str, str] | None = None,
+    *,
+    limit: TimeLimit,
 ) -> tuple[int, str, str]:
-    """Run ``cmd`` appending stdout/stderr to ``log_path``; return (exit code, start, end)."""
+    """Run ``cmd`` appending stdout/stderr to ``log_path``; return (exit code, start, end).
+    Past ``limit`` its process group is killed and ``ToolTimeoutError`` raised (T88)."""
     started = datetime.now(UTC).isoformat()
     with open(log_path, "a", encoding="utf-8") as handle:
         handle.write(f"$ {' '.join(str(c) for c in cmd)}\n")
         handle.flush()
-        proc = subprocess.run(
+        proc = run_process(
             [str(c) for c in cmd],
             cwd=cwd,
             stdout=handle,
             stderr=subprocess.STDOUT,
             check=False,
             env=env,
+            limit=limit,
         )
     return proc.returncode, started, datetime.now(UTC).isoformat()
 
@@ -2692,9 +2717,15 @@ def run_smips(
     precalc_lookup: bool = False,
     cpus: int = 1,
     sample_name: str | None = None,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run InterProScan on the proteome and the upstream ``smips.pl`` on its TSV.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["smips"]``) bounds the
+    InterProScan and smips.pl runs together; past it the running one is stopped with its process
+    group (T88). Containers that Nextflow started belong to the container engine: Nextflow
+    stops them when it is terminated.
 
     Output layout (``<output_dir>/<sample>/smips/``): ``proteins.fasta`` and ``annotation.tsv``
     (the inputs the wrapper wrote), ``proteins.fasta.tsv`` (InterProScan's TSV, or the copy of
@@ -2750,6 +2781,7 @@ def run_smips(
             reporter.complete_tool(1, tool_idx, total_tools, display_name, details=str(out_dir))
         return out_dir
 
+    limit = TimeLimit.start("smips", timeout_min, tool=display_name)
     inputs = read_smips_proteins(genome_path, sample_name=sample)
     proteins_file = write_smips_proteins(inputs.proteins, out_dir / SMIPS_PROTEINS_FILE)
     annotation_file = write_cassis_annotation(inputs.genes, out_dir / ANNOTATION_FILE_NAME)
@@ -2866,7 +2898,11 @@ def run_smips(
             f"({','.join(apps)}; log: {ipr_log})"
         )
         returncode, started, finished = _run_logged(
-            cmd, ipr_log, out_dir, env=interproscan_run_environment(interproscan_exe, engine, run_env)
+            cmd,
+            ipr_log,
+            out_dir,
+            env=interproscan_run_environment(interproscan_exe, engine, run_env),
+            limit=limit,
         )
         manifest["runs"].append(
             {
@@ -2900,7 +2936,7 @@ def run_smips(
     cmd = build_smips_command(smips_script, tsv_file, perl=perl)
     smips_log = out_dir / SMIPS_LOG
     _progress(f"smips.pl on {tsv_file.name} (log: {smips_log})")
-    returncode, started, finished = _run_logged(cmd, smips_log, out_dir, env=run_env)
+    returncode, started, finished = _run_logged(cmd, smips_log, out_dir, env=run_env, limit=limit)
     written = [table for table in tables if (out_dir / table).is_file()]
     manifest["runs"].append(
         {

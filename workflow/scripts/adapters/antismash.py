@@ -45,6 +45,7 @@ class AntiSmashAdapter(ToolAdapter):
             else:
                 cmd.extend(extra_args.strip().split())
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir
 

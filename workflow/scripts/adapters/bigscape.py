@@ -38,6 +38,7 @@ class BigScapeAdapter(ToolAdapter):
             *config_options(cfg, {"cutoff": "--cutoff", "classify": "--classify"}),
         ]
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir
 

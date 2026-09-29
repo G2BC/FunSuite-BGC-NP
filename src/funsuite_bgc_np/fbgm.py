@@ -36,7 +36,7 @@ from .consolidation.parsers.fbgm import (
     latest_fbgm_run_dir,
 )
 from .mining import resolve_genome_inputs
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
     env_bin_dir,
@@ -410,10 +410,11 @@ def _bootstrap_lock(assets_dir: Path) -> Iterator[None]:
 
 
 def _run_setup_command(command: list[str], reporter: PipelineReporter | None) -> None:
+    limit = TimeLimit.installation(f"f-BGM installation ({' '.join(command[:2])})")
     if reporter:
-        reporter.run_command(command, log_file=reporter.initialization_log)
+        reporter.run_command(command, log_file=reporter.initialization_log, limit=limit)
     else:
-        subprocess.run(command, check=True)
+        run_installation(command, what="f-BGM installation", check=True)
 
 
 def _file_md5(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
@@ -632,6 +633,7 @@ def run_fbgm(
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
+    timeout_min: float | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run upstream ``f-bgm.py`` on a genome folder.
@@ -648,6 +650,8 @@ def run_fbgm(
         log_file: Dedicated tool log file.
         tool_idx: Tool index in the execution sequence.
         total_tools: Total number of tools to run.
+        timeout_min: ``--timeout-min`` (default ``TOOL_TIMEOUTS_MIN["fbgm"]``): past it the run
+            and every process it started are killed (T88).
 
     Returns:
         The sample output directory. ``f-bgm.py`` writes each run to
@@ -734,6 +738,7 @@ def run_fbgm(
     aug_path = _find_augustus_config_path()
     if aug_path:
         environment["AUGUSTUS_CONFIG_PATH"] = aug_path
+    limit = TimeLimit.start("fbgm", timeout_min, tool=f"f-BGM ({sample_name})")
 
     if reporter and log_file:
         reporter.progress(
@@ -742,18 +747,19 @@ def run_fbgm(
             log_file=log_file,
         )
         log_offset = log_file.stat().st_size if log_file.exists() else 0
-        reporter.run_command(command, log_file=log_file, cwd=script.parent, env=environment)
+        reporter.run_command(command, log_file=log_file, cwd=script.parent, env=environment, limit=limit)
         with log_file.open(encoding="utf-8", errors="replace") as handle:
             handle.seek(log_offset)
             run_output = handle.read()
     else:
-        completed = subprocess.run(
+        completed = run_process(
             command,
             check=True,
             cwd=script.parent,
             env=environment,
             capture_output=True,
             text=True,
+            limit=limit,
         )
         run_output = f"{completed.stdout or ''}{completed.stderr or ''}"
         sys.stdout.write(run_output)

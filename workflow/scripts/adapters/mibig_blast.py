@@ -43,5 +43,6 @@ class MibigBlastAdapter(ToolAdapter):
         if cfg.get("database_dir"):
             cmd += ["--mibig-dir", str(cfg["database_dir"])]
 
+        cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
         return output_dir

@@ -57,6 +57,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
+from .reporting import TimeLimit, run_process
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -344,9 +345,13 @@ def run_admet_predict(
     binary: str = ADMET_PREDICT_BINARY,
     log_file: Path | None = None,
     num_workers: int | None = None,
-    timeout_s: float | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> AdmetAiRun:
     """Run ``admet_predict`` once over the unique SMILES and parse its CSV.
+
+    ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["admet_ai"]`` budget;
+    Step 4 passes its own): past it ``admet_predict`` and its workers are killed and
+    ``ToolTimeoutError`` is raised (T88).
 
     ``workdir`` receives ``admet_ai_input.csv`` and ``admet_ai_predictions.csv`` (the raw
     upstream output is kept next to the Step 4 reports). The command's stdout/stderr is
@@ -379,6 +384,7 @@ def run_admet_predict(
     # environment's PYTHONPATH reaches its interpreter; inside it, everything is inherited.
     env_bin = env_bin_dir(ADMET_AI_ENV_VAR)
     run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
+    limit = time_limit or TimeLimit.start("admet_ai", tool=f"ADMET-AI admet_predict ({len(unique)} SMILES)")
 
     if log_file:
         log_file = Path(log_file)
@@ -386,14 +392,12 @@ def run_admet_predict(
         with open(log_file, "a", encoding="utf-8") as fh:
             fh.write(f"\n--- [admet-ai {version}] {' '.join(cmd)} ---\n")
             fh.flush()
-            proc = subprocess.run(
-                cmd, stdout=fh, stderr=subprocess.STDOUT, check=False, timeout=timeout_s, env=run_env
+            proc = run_process(
+                cmd, stdout=fh, stderr=subprocess.STDOUT, check=False, env=run_env, limit=limit
             )
         tail = f"see {log_file}"
     else:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, check=False, timeout=timeout_s, env=run_env
-        )
+        proc = run_process(cmd, capture_output=True, text=True, check=False, env=run_env, limit=limit)
         tail = (proc.stdout or "")[-2000:] + (proc.stderr or "")[-2000:]
     if proc.returncode != 0:
         raise AdmetAiError(f"admet_predict exited with code {proc.returncode}: {' '.join(cmd)}\n{tail}")
@@ -447,9 +451,17 @@ def run_admet_ai_payload(
     *,
     log_file: Path | None = None,
     num_workers: int | None = None,
+    timeout_min: float | None = None,
 ) -> dict[str, Any]:
-    """Standalone ``funsuite admet-ai`` payload: one entry per unique SMILES plus failures."""
-    run = run_admet_predict(smiles_list, workdir, log_file=log_file, num_workers=num_workers)
+    """Standalone ``funsuite admet-ai`` payload: one entry per unique SMILES plus failures.
+    ``timeout_min`` is ``--timeout-min`` (default ``TOOL_TIMEOUTS_MIN["admet_ai"]``, T88)."""
+    run = run_admet_predict(
+        smiles_list,
+        workdir,
+        log_file=log_file,
+        num_workers=num_workers,
+        time_limit=TimeLimit.start("admet_ai", timeout_min, tool="ADMET-AI admet_predict"),
+    )
     payload = {"tool": ADMET_AI_TOOL}
     payload.update(run.summary())
     payload["results"] = [p.to_dict() for p in run.results.values()]

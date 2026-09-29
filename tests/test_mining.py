@@ -85,7 +85,7 @@ def test_run_antismash_uses_gff3_without_conversion(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash") as which,
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         result = run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
 
@@ -105,7 +105,7 @@ def test_run_antismash_uses_genbank_without_gff_flags(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         result = run_antismash(tmp_path, output_dir=tmp_path / "results", cpus=4)
 
@@ -188,7 +188,7 @@ def test_run_antismash_runs_the_env_binary_with_its_bin_first(
     genome.mkdir()
     touch_files(genome, "genome.gbff")
 
-    with patch("funsuite_bgc_np.mining.subprocess.run") as run:
+    with patch("funsuite_bgc_np.mining.run_process") as run:
         run_antismash(genome, output_dir=tmp_path / "results", cpus=2)
 
     command, kwargs = run.call_args.args[0], run.call_args.kwargs
@@ -310,7 +310,7 @@ def test_run_antismash_comprehensive_profile(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         result = run_antismash(
             tmp_path,
@@ -338,7 +338,7 @@ def test_run_antismash_standard_profile(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         run_antismash(
             tmp_path,
@@ -360,7 +360,7 @@ def test_run_antismash_minimal_profile(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         run_antismash(
             tmp_path,
@@ -381,7 +381,7 @@ def test_run_antismash_fullhmmer_flag(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         run_antismash(
             tmp_path,
@@ -401,7 +401,7 @@ def test_run_antismash_custom_overrides(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         run_antismash(
             tmp_path,
@@ -484,7 +484,7 @@ def test_run_antismash_accepts_arbitrary_kwargs(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         # Should not raise TypeError when tool-agnostic or other tool kwargs are passed
         result = run_antismash(
@@ -508,7 +508,7 @@ def test_discover_bgcs_forwards_tool_kwargs(tmp_path: Path) -> None:
 
     with (
         patch("funsuite_bgc_np.mining.shutil.which", return_value="antismash"),
-        patch("funsuite_bgc_np.mining.subprocess.run") as run,
+        patch("funsuite_bgc_np.mining.run_process") as run,
     ):
         discover_bgcs(
             [sample_dir],

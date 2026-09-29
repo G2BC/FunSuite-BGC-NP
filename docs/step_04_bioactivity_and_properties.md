@@ -245,6 +245,10 @@ Step 4 accepts a sample results directory or one of the Step 1/2/3 JSON reports.
 # Standard invocation on a sample results directory (root environment; ADMET-AI through FUNSUITE_ADMET_AI_ENV):
 funsuite bioactivity results/GCA_014839625.1
 
+# The ADMET-AI run is bounded by --timeout-min (default 1440 min, `timeouts.step4` for Snakemake;
+# Deep-PK keeps its own --deeppk-timeout / --deeppk-job-timeout): past it the command fails (T88).
+funsuite bioactivity results/GCA_014839625.1 --timeout-min 120
+
 # With command aliases:
 funsuite predict results/GCA_014839625.1
 funsuite predict-bioactivity results/GCA_014839625.1

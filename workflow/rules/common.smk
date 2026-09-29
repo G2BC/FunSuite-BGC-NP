@@ -175,6 +175,55 @@ def _check_consolidation_keys():
 
 _check_consolidation_keys()
 
+#: Keys of the `timeouts:` section (T88): the tools and steps whose rule script applies one.
+#: tests/test_workflow_patterns.py keeps them equal to funsuite_bgc_np.defaults.TOOL_TIMEOUTS_MIN.
+TIMEOUT_CONFIG_KEYS = (
+    "antismash",
+    "fbgm",
+    "funbgcex",
+    "icsbgc",
+    "cassis",
+    "smips",
+    "starfish",
+    "corefinder",
+    "mibig_blast",
+    "bigscape",
+    "consolidation",
+    "step2",
+    "step3",
+    "step4",
+    "bgc_mac_map",
+    "admet_ai",
+)
+
+
+def _check_timeouts():
+    """A misspelt `timeouts:` key would leave its job without a limit, and a limit that is not a
+    positive number of minutes cannot be applied: both stop the workflow when it is parsed.
+    """
+    timeouts = config.get("timeouts") or {}
+    unknown = sorted(set(timeouts) - set(TIMEOUT_CONFIG_KEYS))
+    if unknown:
+        raise WorkflowError(
+            f"Unknown key(s) in the 'timeouts' config section: {', '.join(unknown)}. "
+            f"Known keys: {', '.join(TIMEOUT_CONFIG_KEYS)} (config/README.md)."
+        )
+    bad = sorted(
+        key
+        for key, value in timeouts.items()
+        if value is not None
+        and (
+            isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0
+        )
+    )
+    if bad:
+        raise WorkflowError(
+            f"'timeouts' must be positive numbers of minutes; not so for: {', '.join(bad)}."
+        )
+
+
+_check_timeouts()
+
 
 def get_cassis_smips_input(wildcards):
     """The sample's SMIPS output when `cassis.anchors_from_smips` is set: cassis_mining reads its

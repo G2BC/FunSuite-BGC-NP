@@ -26,7 +26,7 @@ On 2026-09-24 the chain ran with the 1.1.0 package (metaeuk 6.a5d39d9, HMMER 3.3
 (``tests/fixtures/starfish``, T31). Every flag was accepted, ``sketch`` accepted annotate's
 ``.filt.gff`` and every version probe answered. The same day the ``starfish_mining`` rule ran
 the chain through ``FUNSUITE_STARFISH_ENV`` in the same kind of container (T79; 15 candidate
-captains, as before). The unit tests mock ``subprocess.run``.
+captains, as before). The unit tests mock ``run_process``.
 
 Scope: one genome (board decision 7, 2026-09-24). FunSuite has no comparison genomes, and
 starfish delimits a *Starship* by finding the same site empty in another genome (``insert``
@@ -99,7 +99,7 @@ from .consolidation.genome_io import (
 )
 from .consolidation.models import upstream_method
 from . import tool_assets
-from .reporting import PipelineReporter
+from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_dir_override, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir
 
@@ -401,8 +401,9 @@ def bootstrap_starfish(
                 f"Cloning the starfish repository from {UPSTREAM_STARFISH_REPO}..."
             )
         try:
-            subprocess.run(
+            run_installation(
                 ["git", "clone", "--depth", "1", UPSTREAM_STARFISH_REPO, str(starfish_tp)],
+                what="The starfish clone",
                 check=True,
                 capture_output=True,
                 text=True,
@@ -797,8 +798,11 @@ def _run_step(
     runs: list[dict[str, Any]],
     expect: Sequence[str] = (),
     env: dict[str, str] | None = None,
+    *,
+    limit: TimeLimit,
 ) -> None:
-    """Run one chain command with ``check=True``, output appended to ``log``.
+    """Run one chain command with ``check=True``, output appended to ``log``; past ``limit``
+    (the budget of the whole chain) its process group is killed (``ToolTimeoutError``, T88).
 
     A starfish step must also print its closing ``done`` line and every ``expect`` file
     (relative to ``cwd``) must exist: ``bin/starfish`` exits 0 even when the step died.
@@ -812,8 +816,8 @@ def _run_step(
         handle.write(f"$ {' '.join(cmd)}\n")
         handle.flush()
         try:
-            subprocess.run(
-                cmd, cwd=cwd, stdout=handle, stderr=subprocess.STDOUT, check=True, env=env
+            run_process(
+                cmd, cwd=cwd, stdout=handle, stderr=subprocess.STDOUT, check=True, env=env, limit=limit
             )
         except subprocess.CalledProcessError as exc:
             handle.flush()
@@ -949,8 +953,12 @@ def run_starfish(
     threads: int = 4,
     sketch_merge_bp: int = STARFISH_DEFAULT_SKETCH_MERGE_BP,
     sample_name: str | None = None,
+    timeout_min: float | None = None,
 ) -> Path:
     """Run ``annotate → consolidate → sketch`` and the family ``hmmsearch`` on one genome.
+
+    ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["starfish"]``) bounds the
+    whole chain; past it the running step and its children are killed (T88).
 
     Output layout (``<output_dir>/<sample>/starfish/``): ``input/`` (the formatted assembly,
     GFF3, control files and ID maps), ``geneFinder/`` (``annotate``, ``sketch`` and
@@ -1009,6 +1017,7 @@ def run_starfish(
     yr_hmm = str(db_dir / STARFISH_YR_HMM)
     runs: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
+    limit = TimeLimit.start("starfish", timeout_min, tool=display_name)
 
     annotate = ["starfish", "annotate", "-T", str(threads), "-x", prefix]
     annotate += ["-a", f"{STARFISH_INPUT_DIR}/ome2assembly.txt"]
@@ -1017,7 +1026,7 @@ def run_starfish(
     annotate += ["-p", yr_hmm, "-P", str(db_dir / STARFISH_YR_REFS)]
     annotate += ["-i", STARFISH_GENE_TAG, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
     _progress("starfish annotate (metaeuk → hmmsearch → bedtools)")
-    _run_step("annotate", annotate, out_dir, command_log, runs, env=env)
+    _run_step("annotate", annotate, out_dir, command_log, runs, env=env, limit=limit)
     gene_set = _annotate_output_set(gene_finder, prefix)
     gene_set_prefix = f"{STARFISH_GENE_FINDER_DIR}/{prefix}.{gene_set}"
 
@@ -1027,7 +1036,14 @@ def run_starfish(
         consolidate = ["starfish", "consolidate", "-o", "./"]
         consolidate += ["-g", f"{STARFISH_INPUT_DIR}/{ome}.gff3", "-G", f"{gene_set_prefix}.gff"]
         _run_step(
-            "consolidate", consolidate, out_dir, command_log, runs, expect=(consolidated,), env=env
+            "consolidate",
+            consolidate,
+            out_dir,
+            command_log,
+            runs,
+            expect=(consolidated,),
+            env=env,
+            limit=limit,
         )
         sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2consolidatedGFF.txt"
         _write_table(sketch_gff_table, None, [(ome, (out_dir / consolidated).resolve())])
@@ -1051,7 +1067,9 @@ def run_starfish(
         sketch += ["-i", STARFISH_NEIGHBOURHOOD_TAG, "-x", ome, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
         _progress(f"starfish sketch on {captains} candidate captain(s) (-m {merge})")
         try:
-            _run_step("sketch", sketch, out_dir, command_log, runs, expect=(bed, mat), env=env)
+            _run_step("sketch", sketch, out_dir, command_log, runs, expect=(bed, mat), env=env, limit=limit)
+        except ToolTimeoutError:
+            raise  # a stopped run says so; it is not a refused GFF
         except (RuntimeError, subprocess.CalledProcessError) as exc:
             if inputs.has_gene_models:
                 raise
@@ -1066,7 +1084,7 @@ def run_starfish(
         family = ["hmmsearch", *STARFISH_FAMILY_HMMSEARCH_OPTIONS, "--cpu", str(threads)]
         family += ["--tblout", tblout, yr_hmm, f"{gene_set_prefix}.fas"]
         _progress("hmmsearch of the candidate captains against the YR family profiles")
-        _run_step("hmmsearch", family, out_dir, command_log, runs, expect=(tblout,), env=env)
+        _run_step("hmmsearch", family, out_dir, command_log, runs, expect=(tblout,), env=env, limit=limit)
 
     version = versions.get("starfish_package") or versions.get("starfish") or "unknown"
     manifest = {

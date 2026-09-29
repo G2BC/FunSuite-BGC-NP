@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from .base import StructurePredictionStrategy
+from .base import run_step_command, StructurePredictionStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +41,7 @@ class EnsembleStructureStrategy(StructurePredictionStrategy):
             "ensemble",
         ]
 
-        logger.info(f"[EnsembleStructureStrategy] Executing: {' '.join(cmd)}")
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, check=True)
-        else:
-            subprocess.run(cmd, check=True)
+        run_step_command(cmd, name="EnsembleStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
 
         return output_json, output_tsv
 
@@ -79,13 +72,7 @@ class RaichuStructureStrategy(StructurePredictionStrategy):
             "raichu",
         ]
 
-        logger.info(f"[RaichuStructureStrategy] Executing: {' '.join(cmd)}")
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, check=True)
-        else:
-            subprocess.run(cmd, check=True)
+        run_step_command(cmd, name="RaichuStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
 
         return output_json, output_tsv
 
@@ -131,13 +118,7 @@ class MasprStructureStrategy(StructurePredictionStrategy):
         if cfg.get("maspr_startup_timeout") is not None:
             cmd += ["--maspr-startup-timeout", str(cfg["maspr_startup_timeout"])]
 
-        logger.info(f"[MasprStructureStrategy] Executing: {' '.join(cmd)}")
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, check=True)
-        else:
-            subprocess.run(cmd, check=True)
+        run_step_command(cmd, name="MasprStructureStrategy", timeout_key="step2", config=config, log_file=log_file)
 
         return output_json, output_tsv
 

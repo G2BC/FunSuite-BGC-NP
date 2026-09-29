@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from .base import BioactivityPredictionStrategy
+from .base import run_step_command, BioactivityPredictionStrategy
 
 try:
     from ..adapters.admet_ai import admet_ai_cli_options
@@ -55,12 +54,6 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
         cmd.extend(admet_ai_cli_options(cfg.get("admet_ai") or {}))
         cmd.extend(deeppk_bioactivity_options(cfg.get("deeppk") or {}))
 
-        logger.info(f"[EnsembleBioactivityStrategy] Executing: {' '.join(cmd)}")
-        if log_file:
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            with open(log_file, "a", encoding="utf-8") as f:
-                subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, check=True)
-        else:
-            subprocess.run(cmd, check=True)
+        run_step_command(cmd, name="EnsembleBioactivityStrategy", timeout_key="step4", config=config, log_file=log_file)
 
         return output_json, output_tsv
