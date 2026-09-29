@@ -95,6 +95,7 @@ THIRD_PARTY_TOOLS = (
     "raichu",
     "maspr",
     "admet_ai",
+    "chamois",
 )
 
 
@@ -122,6 +123,9 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
     assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
+    # Step 3's tools, CHAMOIS included (T51).
+    assert [s.tool for s in setup_plan(["classify"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
+    assert [s.tool for s in setup_plan(["chamois"])] == ["chamois"]
     with pytest.raises(ValueError, match="no-such-tool"):
         setup_plan(["no-such-tool"])
 
@@ -163,6 +167,7 @@ def test_tool_envs_match_their_specs() -> None:
         "meme",
         "maspr",
         "starfish_toolkit",
+        "chamois",
         "antismash",
         "mibig_blast",
         "bigscape",
@@ -201,6 +206,15 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["bgc_mac_map"].carries_funsuite
     # RAIChU runs inside its env; the web runner reaches it through a variable for Step 2 (T87).
     assert TOOL_ENVS["raichu"].variable == "FUNSUITE_RAICHU_ENV"
+    # CHAMOIS (T51): a helper env without the funsuite package (FunSuite never imports chamois),
+    # reached through its prefix from any funsuite environment.
+    assert TOOL_ENVS["chamois"].variable == "FUNSUITE_CHAMOIS_ENV"
+    assert TOOL_ENVS["chamois"].variable_value(Path("/p")) == "/p"
+    assert TOOL_ENVS["chamois"].name == "funsuite-chamois"
+    assert not TOOL_ENVS["chamois"].carries_funsuite
+    chamois_step = SETUP_STEP_BY_TOOL["chamois"]
+    assert chamois_step.env is None and chamois_step.helpers == ("chamois",)
+    assert chamois_step.rule_envs == ("bgc_mac_map.yaml",)
     assert TOOL_ENVS["raichu"].variable_value(Path("/p")) == "/p"
     assert SETUP_STEP_BY_TOOL["raichu"].env == "raichu"
 
@@ -257,6 +271,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MEME_DIR": "/envs/funsuite-meme/bin",
         "FUNSUITE_MASPR_ENV": "/envs/funsuite-maspr",
         "FUNSUITE_STARFISH_ENV": "/envs/funsuite-starfish-toolkit",
+        "FUNSUITE_CHAMOIS_ENV": "/envs/funsuite-chamois",
         "FUNSUITE_ANTISMASH_ENV": "/envs/funsuite-antismash",
         "FUNSUITE_MIBIG_BLAST_ENV": "/envs/funsuite-mibig-blast",
         "FUNSUITE_BIGSCAPE_ENV": "/envs/funsuite-bigscape",

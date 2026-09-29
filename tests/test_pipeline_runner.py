@@ -221,6 +221,7 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", step2)
     written: dict[int, tuple[Path, Path, Path]] = {}
     constructed: dict[int, dict] = {}
+    called: dict[int, dict] = {}
 
     def stub(step, key, record, report):
         class Stub:
@@ -228,6 +229,7 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
                 constructed[step] = kwargs
 
             def process_sample(self, input_path, output_path, **kwargs):
+                called[step] = kwargs
                 written[step] = (Path(input_path), Path(output_path), Path(kwargs["output_tsv"]))
                 Path(output_path).parent.mkdir(parents=True, exist_ok=True)
                 Path(output_path).write_text(json.dumps({key: [record]}))
@@ -257,6 +259,8 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     )
     # The web runner does not call the Deep-PK web service yet (T95): nothing leaves the machine.
     assert constructed[4] == {"skip_deeppk": True}
+    # Nor CHAMOIS (its stage card and display are T101): Step 3 skips it.
+    assert called[3]["skip_chamois"] is True
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"

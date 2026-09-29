@@ -346,6 +346,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "bgc_mac_map.yaml": {"ml", "bgcmac"},
     "bigscape.yaml": set(),
     "cassis.yaml": set(),
+    # T51: bioconda's chamois 0.2.2 only; see HELPER_ENVS (no pip section, no funsuite).
+    "chamois.yaml": set(),
     # T39: the standalone ClassyFire adapter needs rdkit (a conda package there) and the CLI only.
     "classyfire.yaml": set(),
     "corefinder.yaml": {"corefinder"},
@@ -403,6 +405,8 @@ ROOT_ENV_EXCLUDED = {
     "tensorflow",
     "transformers",
     "admet-ai",
+    "chamois",
+    "chamois-tool",
 }
 #: Helper envs in workflow/envs/ that hold only a non-Python tool a wrapper reaches through
 #: FUNSUITE_<TOOL>_DIR: no pip section and no funsuite package. T32: the MEME Suite 4.12.0
@@ -410,7 +414,14 @@ ROOT_ENV_EXCLUDED = {
 #: share an environment with the funsuite package).
 # Helper envs (no funsuite package): the MEME Suite for cassis.pl (T32) and the upstream
 # maspr_server.py runtime, whose numpy/pandas/scikit-learn pins exclude the package (T37).
-HELPER_ENVS = {"meme.yaml", "maspr.yaml", "starfish_toolkit.yaml", "starfish_toolkit_macos.yaml"}
+# CHAMOIS (T51) is GPL-3.0-or-later and FunSuite never imports it: its env carries no funsuite.
+HELPER_ENVS = {
+    "meme.yaml",
+    "maspr.yaml",
+    "starfish_toolkit.yaml",
+    "starfish_toolkit_macos.yaml",
+    "chamois.yaml",
+}
 
 
 def _load_pyproject() -> dict:
@@ -1466,6 +1477,7 @@ _TIMEOUT_COMMANDS = {
     "bgc-mac": "bgc_mac_map",
     "bgc-map": "bgc_mac_map",
     "admet-ai": "admet_ai",
+    "chamois": "chamois",
 }
 
 # Adapter -> (config its run needs, funsuite subcommand it runs); its name is its timeouts key.
@@ -1482,6 +1494,7 @@ _TIMEOUT_ADAPTERS = {
     "bigscape": ({}, "bigscape"),
     "bgc_mac_map": ({}, "bgc-mac"),
     "admet_ai": ({}, "admet-ai"),
+    "chamois": ({}, "chamois"),
 }
 
 

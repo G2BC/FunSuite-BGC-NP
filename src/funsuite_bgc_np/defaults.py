@@ -54,8 +54,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 # key as `--timeout-min` and stop the job past it, and each `funsuite` command takes its
 # `--timeout-min` default from here. The limit covers every external program the command runs
 # (`consolidation` covers the BiG-SCAPE, DIAMOND and CoreFinder runs made inside
-# `funsuite consolidate`; `step2`/`step3`/`step4` the BGC-MAP, BGC-MAC and ADMET-AI runs made
-# by `funsuite structure`/`classify`/`bioactivity`). Past it the program's whole process group
+# `funsuite consolidate`; `step2`/`step3`/`step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs
+# made by `funsuite structure`/`classify`/`bioactivity`). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
 # upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
@@ -75,9 +75,11 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "step2": 1440,
     "step3": 1440,
     "step4": 1440,
-    # The standalone `funsuite bgc-mac` / `bgc-map` and `funsuite admet-ai` commands.
+    # The standalone `funsuite bgc-mac` / `bgc-map`, `funsuite admet-ai` and `funsuite chamois`
+    # commands (CHAMOIS takes about a second for 31 regions: its limit is a hang guard).
     "bgc_mac_map": 1440,
     "admet_ai": 1440,
+    "chamois": 1440,
 }
 
 # Short probes (a `--version`, a health check, `conda env list`) and installation commands

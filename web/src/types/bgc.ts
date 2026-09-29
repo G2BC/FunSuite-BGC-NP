@@ -264,6 +264,28 @@ export interface TierAStructurePrediction {
   metadata?: JsonObject;
 }
 
+// One ChemOnt class CHAMOIS predicts for a BGC (`ChamoisPrediction.classes`, T51).
+export interface ChamoisClass {
+  chemont_id: string;
+  name: string;
+  probability: number;
+}
+
+// CHAMOIS' answer for the region GenBank of one BGC (`ChemicalClassification.chamois`, T51):
+// the ChemOnt classes predicted from its genes, every class above `probability_threshold`
+// (upstream's own call, 0.5), in the model's class order. `method` is
+// `upstream:chamois@<version>`. A producer separate from ClassyFire: it never fills the
+// `classyfire_*` fields.
+export interface ChamoisPrediction {
+  method: MethodLabel;
+  genbank_file: string;
+  record_name: string;
+  genes?: number | null;
+  information_content?: number | null;
+  probability_threshold: number;
+  classes: ChamoisClass[];
+}
+
 export interface ChemicalClassification {
   bgc_id: string;
   predicted_structure_smiles?: string | null;
@@ -280,6 +302,7 @@ export interface ChemicalClassification {
   confidence?: number | null;
   bgc_mac_prediction?: string | null;
   bgc_mac_probabilities?: Record<string, number> | null;
+  chamois?: ChamoisPrediction | null;
   method?: MethodLabel | null;
   metadata?: JsonObject;
 }

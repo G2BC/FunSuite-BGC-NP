@@ -18,6 +18,7 @@ except ImportError:
     pass
 
 from .admet_ai import AdmetAiError, run_admet_ai_payload
+from .chamois import ChamoisError, run_chamois_payload
 from .annotation import annotate_bgc
 from .base import registry
 from .bgc_mac_map import (
@@ -1446,7 +1447,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, CHAMOIS ChemOnt classes predicted from the genes of each region (upstream chamois predict), NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1494,6 +1495,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Make no ClassyFire request (offline hosts); the classyfire_* fields stay null.",
     )
     _add_classyfire_options(classify_parser, prefix="--classyfire-")
+    classify_parser.add_argument(
+        "--skip-chamois",
+        action="store_true",
+        default=False,
+        help="Do not run CHAMOIS (e.g. without the funsuite-chamois env that FUNSUITE_CHAMOIS_ENV "
+        "names); every chamois block stays null.",
+    )
     classify_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1915,6 +1923,42 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
 
+    # CHAMOIS Standalone Command (T51)
+    chamois_parser = subparsers.add_parser(
+        "chamois",
+        help="CHAMOIS: ChemOnt classes of BGCs predicted from their genes by the upstream "
+        "`chamois predict --cds` command (Larralde & Zeller 2025; runs in workflow/envs/chamois.yaml "
+        "through FUNSUITE_CHAMOIS_ENV). Every GenBank record is one BGC; every CDS must carry a "
+        "/translation (antiSMASH regions do).",
+    )
+    chamois_parser.add_argument(
+        "gbk",
+        nargs="+",
+        help="Region GenBank file(s), e.g. results/<sample>/antismash/*.region*.gbk.",
+    )
+    chamois_parser.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output JSON path (results + failures). Defaults to stdout.",
+    )
+    chamois_parser.add_argument(
+        "--workdir",
+        default=None,
+        help="Directory that keeps the staged GenBank input, CHAMOIS' HDF5 output and its JSON "
+        "export (chamois_input.gbk, chamois_predictions.hdf5, chamois_predictions.json). "
+        "Default: a temporary directory.",
+    )
+    chamois_parser.add_argument(
+        "--jobs",
+        type=int,
+        default=None,
+        help="Forwarded as chamois --jobs (threads of the HMMER search; upstream default: every CPU).",
+    )
+    chamois_parser.add_argument(
+        "--log-dir", default="logs", help="Directory for structured run logs."
+    )
+
     # Bootstrap BGC-MAC/BGC-MAP Command
     bootstrap_mac_parser = subparsers.add_parser(
         "bootstrap-bgc-annotation",
@@ -1974,11 +2018,12 @@ def build_parser() -> argparse.ArgumentParser:
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
         (structure_parser, "step2", "the BGC-MAP runs of Step 2"),
-        (classify_parser, "step3", "the BGC-MAC run of Step 3"),
+        (classify_parser, "step3", "the BGC-MAC run and the CHAMOIS run of Step 3 (each)"),
         (bioactivity_parser, "step4", "the ADMET-AI run of Step 4"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
+        (chamois_parser, "chamois", "chamois predict"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -2680,16 +2725,21 @@ def main(argv: list[str] | None = None) -> int:
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
         skip_classyfire = getattr(args, "skip_classyfire", False)
+        skip_chamois = getattr(args, "skip_chamois", False)
         try:
             np_config = _npclassifier_config_from_args(args)
             cf_config = _classyfire_config_from_args(args)
         except ValueError as exc:
             parser.error(str(exc))
-        # Pre-flight: BGC-MAC assets and the NPClassifier / ClassyFire settings are verified
-        # before any work starts (no downloads at runtime). The REST adapters are checked with
-        # the flags given here rather than with the package defaults.
+        # Pre-flight: BGC-MAC assets, CHAMOIS (FUNSUITE_CHAMOIS_ENV) and the NPClassifier /
+        # ClassyFire settings are verified before any work starts (no downloads at runtime). The
+        # REST adapters are checked with the flags given here rather than with the package defaults.
         for tool in required_tools_for_step(
-            3, skip_bgc_mac=skip_bgc_mac, skip_npclassifier=skip_npclassifier, skip_classyfire=skip_classyfire
+            3,
+            skip_bgc_mac=skip_bgc_mac,
+            skip_npclassifier=skip_npclassifier,
+            skip_classyfire=skip_classyfire,
+            skip_chamois=skip_chamois,
         ):
             if tool == "npclassifier":
                 _ensure_npclassifier_ready(np_config)
@@ -2698,10 +2748,10 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        tool_label = "Chemical Classification (BGC-MAC / NPClassifier / ClassyFire / FunSuite class rule)"
+        tool_label = "Chemical Classification (BGC-MAC / CHAMOIS / NPClassifier / ClassyFire / FunSuite class rule)"
         log = reporter.start_tool(3, 1, 1, tool_label)
         reporter.progress(
-            f"Assigning BGC-MAC, NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}...",
+            f"Assigning BGC-MAC, CHAMOIS, NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}...",
             log_file=log,
         )
 
@@ -2716,6 +2766,7 @@ def main(argv: list[str] | None = None) -> int:
             npclassifier_client=None if skip_npclassifier else NPClassifierClient(np_config),
             skip_classyfire=skip_classyfire,
             classyfire_client=None if skip_classyfire else ClassyFireClient(cf_config),
+            skip_chamois=skip_chamois,
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
@@ -2725,6 +2776,15 @@ def main(argv: list[str] | None = None) -> int:
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             step3_msg += f" ({mac_count} BGC-MAC classified)"
+        chamois_count = int(report.metadata.get("chamois_classified", 0) or 0)
+        chamois_missed = len(report.metadata.get("chamois_warnings", []) or [])
+        if chamois_count > 0:
+            step3_msg += f" ({chamois_count} CHAMOIS predicted)"
+        if chamois_missed > 0:
+            step3_msg += (
+                f" ({chamois_missed} CHAMOIS miss(es): blocks left null, see "
+                "metadata.chamois_warnings)"
+            )
         np_count = int(report.metadata.get("npclassifier_classified", 0) or 0)
         np_failed = len(report.metadata.get("npclassifier_warnings", []) or [])
         if np_count > 0:
@@ -2967,6 +3027,70 @@ def main(argv: list[str] | None = None) -> int:
             1,
             "ADMET-AI (admet_predict)",
             details=f"{n_ok} profiled, {n_failed} failed, admet_ai {payload['version']}, {payload['output_csv']}",
+        )
+        reporter.close()
+        if n_ok == 0:
+            return 1
+
+    elif args.command == "chamois":
+        gbk_files = [Path(p).expanduser().resolve() for p in args.gbk]
+        absent = [str(p) for p in gbk_files if not p.is_file()]
+        if absent:
+            parser.error(f"GenBank file(s) not found: {', '.join(absent)}")
+        reporter = PipelineReporter(getattr(args, "log_dir", "logs"))
+        # Pre-flight: the upstream chamois command, its packages and its bundled model and HMMs.
+        ensure_tool_ready("chamois", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        chamois_workdir = (
+            Path(args.workdir).expanduser().resolve()
+            if getattr(args, "workdir", None)
+            else Path(tempfile.mkdtemp(prefix="funsuite-chamois-"))
+        )
+        log = reporter.start_tool(3, 1, 1, "CHAMOIS (chamois predict)")
+        reporter.progress(
+            f"Predicting ChemOnt classes for {len(gbk_files)} GenBank file(s) with chamois predict "
+            f"(work directory {chamois_workdir})...",
+            log_file=log,
+        )
+        try:
+            payload = run_chamois_payload(
+                gbk_files,
+                chamois_workdir,
+                log_file=log,
+                jobs=getattr(args, "jobs", None),
+                timeout_min=args.timeout_min,
+            )
+        except (ChamoisError, OSError, ValueError) as exc:
+            reporter.progress(f"CHAMOIS failed: {exc}", log_file=log)
+            reporter.close()
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+
+        out_p = getattr(args, "output", None)
+        if out_p:
+            out_path = Path(out_p).expanduser().resolve()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "w", encoding="utf-8") as jf:
+                json.dump(payload, jf, indent=2)
+            for r in payload["results"]:
+                top = ", ".join(c["name"] for c in r["classes"][:5])
+                print(
+                    f"[{r['genbank_file']}:{r['record_name']}] {len(r['classes'])} ChemOnt class(es), "
+                    f"ic {r['information_content']} ({r['method']}): {top}"
+                )
+            for name, msg in payload["failures"].items():
+                print(f"[{name}] NOT PREDICTED: {msg}")
+            reporter.progress(f"Saved CHAMOIS results to: {out_path}", log_file=log)
+        else:
+            print(json.dumps(payload, indent=2))
+
+        n_ok, n_failed = len(payload["results"]), len(payload["failures"])
+        reporter.complete_tool(
+            3,
+            1,
+            1,
+            "CHAMOIS (chamois predict)",
+            details=f"{n_ok} predicted, {n_failed} not predicted, chamois {payload['version']}, {payload['output_hdf5']}",
         )
         reporter.close()
         if n_ok == 0:

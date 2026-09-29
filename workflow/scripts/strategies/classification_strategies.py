@@ -9,9 +9,11 @@ from typing import Any
 from .base import run_step_command, ChemicalClassificationStrategy
 
 try:
+    from ..adapters.chamois import chamois_cli_options
     from ..adapters.classyfire import classyfire_cli_options
     from ..adapters.npclassifier import npclassifier_cli_options
 except (ImportError, ValueError):
+    from adapters.chamois import chamois_cli_options
     from adapters.classyfire import classyfire_cli_options
     from adapters.npclassifier import npclassifier_cli_options
 
@@ -19,13 +21,16 @@ logger = logging.getLogger(__name__)
 
 
 class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
-    """Step 3 via ``funsuite classify``: BGC-MAC ensemble, MIBiG-hit class, FunSuite class rule
-    and the NPClassifier and ClassyFire REST answers per unique Step 2 SMILES.
+    """Step 3 via ``funsuite classify``: BGC-MAC ensemble, CHAMOIS ChemOnt classes per region,
+    MIBiG-hit class, FunSuite class rule and the NPClassifier and ClassyFire REST answers per
+    unique Step 2 SMILES.
 
     ``config["npclassifier"]`` / ``config["classyfire"]`` (the ``npclassifier:`` /
     ``classyfire:`` sections of ``config/config.yaml``) are forwarded as ``--npclassifier-*`` /
     ``--classyfire-*`` flags; ``enabled: false`` passes ``--skip-npclassifier`` /
     ``--skip-classyfire`` so no request is made to that service (offline hosts).
+    ``config["chamois"]`` (the ``step3.chamois:`` section) with ``enabled: false`` passes
+    ``--skip-chamois`` (T51).
     """
 
     name: str = "bgc_mac"
@@ -59,6 +64,7 @@ class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
             cmd.append("--skip-classyfire")
         else:
             cmd.extend(classyfire_cli_options(cf_cfg, prefix="--classyfire-"))
+        cmd.extend(chamois_cli_options(cfg.get("chamois") or {}))
 
         run_step_command(cmd, name="BgcMacClassificationStrategy", timeout_key="step3", config=config, log_file=log_file)
 

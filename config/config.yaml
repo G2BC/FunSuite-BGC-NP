@@ -91,7 +91,7 @@ tools:
 # it started (its process group) are killed and the job fails with an error naming the tool,
 # the limit and this key: a stopped run never yields a partial result. `consolidation` covers
 # the DIAMOND, BiG-SCAPE and CoreFinder runs made inside bgc_consolidation; `step2`/`step3`/
-# `step4` the BGC-MAP, BGC-MAC and ADMET-AI runs of Steps 2-4 (the MASPR server, NPClassifier,
+# `step4` the BGC-MAP, BGC-MAC + CHAMOIS and ADMET-AI runs of Steps 2-4 (the MASPR server, NPClassifier,
 # ClassyFire and Deep-PK have their own startup and request timeouts). The values state the
 # defaults of src/funsuite_bgc_np/defaults.py (TOOL_TIMEOUTS_MIN), far above the slowest runs
 # measured; a key left out adds no job limit and the command applies that default. Raise a
@@ -114,6 +114,7 @@ timeouts:
   step4: 1440
   bgc_mac_map: 1440 # standalone `funsuite bgc-mac` / `bgc-map` (run_mining_tool.py bgc_mac_map)
   admet_ai: 1440 # standalone `funsuite admet-ai` (run_mining_tool.py admet_ai)
+  chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
 
 # ------------------------------------------------------------------------------
 # Step 1: Tool-specific Parameters & Resource Allocations
@@ -326,6 +327,14 @@ step3:
   threads: 2
   mem_mb: 4000
   time_min: 30
+  # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
+  # `chamois predict --cds` command predicts ChemOnt classes from the genes of every region
+  # GenBank (no predicted structure needed), in workflow/envs/chamois.yaml, reached through
+  # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded.
+  # A missing `chamois` fails the pre-flight. `enabled: false` passes --skip-chamois: every
+  # `chamois` block stays null (not_computed) and the pre-flight does not check it.
+  chamois:
+    enabled: true
 
 # NPClassifier REST service (Step 3, T38; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399).
 # `funsuite classify` sends one GET {endpoint}/classify?smiles= per unique Step 2 SMILES and

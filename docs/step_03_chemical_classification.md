@@ -2,18 +2,19 @@
 
 ## 1. Overview & Architecture
 
-Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. Five sources fill the record; every other field is left `null` and declared as such in `metadata.provenance`:
+Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. Six sources fill the record; every other field is left `null` and declared as such in `metadata.provenance`:
 
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
 | `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`, upstream EvoCatalysis code, run in conda env `funsuite-bgc-mac-map` by one batch-driver process per sample, T85) on the BGC's regional GenBank file | BGC-MAC model output, `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`; `null` (`not_computed`) with `--skip-bgc-mac` or whenever upstream produced no value, with the reason in the report's `metadata.bgc_mac_warnings` |
+| `chamois` | CHAMOIS (`chamois.py`, T51): the upstream `chamois predict --cds` 0.2.2 run once over the regional GenBank records of every BGC, in conda env `funsuite-chamois` (`FUNSUITE_CHAMOIS_ENV`) | CHAMOIS output, `chamois.method` = `metadata.provenance.chamois = upstream:chamois@<version>`; the ChemOnt classes above upstream's 0.5 call with their probabilities and the record's information content; `null` (`not_computed`) with `--skip-chamois` or whenever CHAMOIS produced no value, with the reason in the report's `metadata.chamois_warnings`. Never fills the `classyfire_*` fields |
 | `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 MIBiG top hit; `null` when the BGC has no MIBiG hit |
 | `funsuite_rule_based_class` | `rule_based_class()`: a string rule over the Step 1 consensus class | `method: funsuite-heuristic:class-rule`; `null` (`not_computed`) outside the rule |
 | `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | `ClassyFireClient` (`classyfire.py`, T39): RDKit InChIKey per unique Step 2 `predicted_structure_smiles`, `GET /entities/{InChIKey}.json` on the Fiehn HTTPS mirror, then on the Wishart origin, then a `POST /queries.json` that is polled; cached on disk | ClassyFire service answer, `metadata.provenance.classyfire = upstream:classyfire@<classification_version>` (`2.1`), every level with its `chemont_id` in `metadata.classyfire`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-classyfire`, when RDKit cannot parse the SMILES, when ClassyFire holds no classification for the structure, or when the service failed after bounded retries, with the reason in the report's `metadata.classyfire_warnings` |
 | `npclassifier_pathway` / `_superclass` / `_class` | `NPClassifierClient` (`npclassifier.py`, T38): one `GET /classify?smiles=` to the NPClassifier REST service per unique Step 2 `predicted_structure_smiles`, cached on disk | NPClassifier service answer, `metadata.provenance.npclassifier = upstream:npclassifier@<retrieval date>`, verbatim lists and `isglycoside` in `metadata.npclassifier`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-npclassifier`, or when the service failed after bounded retries, with the reason in the report's `metadata.npclassifier_warnings` |
 | `scaffold_family`, `confidence` | none | always `null`; `metadata.provenance.scaffold_family = not_computed` |
 
-**NPClassifier and ClassyFire are the only external chemical-taxonomy services Step 3 calls, and both are called with the predicted SMILES, never with the consensus class.** Earlier versions filled the ClassyFire and NPClassifier fields from an if/elif table keyed on the consensus class and attached hard-coded confidence values; that output was not produced by either tool and has been removed (T10). Since T38 and T39 every taxonomy value is a service answer, carries the service's provenance label, and is `null` otherwise.
+**NPClassifier and ClassyFire are the only external chemical-taxonomy services Step 3 calls, and both are called with the predicted SMILES, never with the consensus class.** CHAMOIS (§2.7) is a local tool that predicts ChemOnt classes from the genes instead, so it also classifies a BGC Step 2 gave no SMILES; its classes stay in their own block. Earlier versions filled the ClassyFire and NPClassifier fields from an if/elif table keyed on the consensus class and attached hard-coded confidence values; that output was not produced by either tool and has been removed (T10). Since T38 and T39 every taxonomy value is a service answer, carries the service's provenance label, and is `null` otherwise.
 
 ```
    Step 2 predictions (step2_predictions.json)   or   Step 1 consolidated report
@@ -22,6 +23,8 @@ Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2
          ┌──────────────────────────────────────────────────┐
          │          Step3ChemicalClassifier                 │
          │  • BGC-MAC ensemble on the regional GenBank      │
+         │  • CHAMOIS ChemOnt classes from the genes of     │
+         │    every regional GenBank (one run per sample)   │
          │  • MIBiG top-hit class copied from Step 1        │
          │  • FunSuite rule-based class (consensus string)  │
          │  • NPClassifier REST call per unique SMILES      │
@@ -32,7 +35,7 @@ Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2
                     ┌──────────────┴──────────────┐
                     ▼                             ▼
        [step3_classification.json]   [chemical_classification.tsv]
-       • Full structured report      • 16 tabular columns (incl. `method`)
+       • Full structured report      • 17 tabular columns (incl. `method`)
 ```
 
 ---
@@ -87,7 +90,7 @@ Live example (aspirin, `CC(=O)Oc1ccccc1C(=O)O`, InChIKey `BSYNRYMUTXBXSQ-UHFFFAO
 
 **When the fields are `null`.** The BGC has no predicted SMILES (nothing is sent), `--skip-classyfire` was given (nothing is sent, `metadata.classyfire_skipped = true`), RDKit cannot parse the SMILES, neither host holds the structure and no query could be submitted or accepted (the usual outcome for a novel predicted structure while the origin refuses submissions), ClassyFire holds the entity without a classification, or the service failed after the bounded retries. In every case `metadata.provenance.classyfire = not_computed`; the reason is one entry `{stage: "classyfire", smiles, inchikey, message, attempts, http_status}` of the report's `metadata.classyfire_warnings`, logged at WARNING level. No value is ever derived from the consensus class or from another BGC.
 
-**Pre-flight.** `classyfire` is a `check_tool_health` tool (`required_tools_for_step(3)` = `bgc_mac_map`, `npclassifier`, `classyfire`). Nothing is installed locally: the gate verifies that `rdkit` is importable, that the configured mirror / origin are `http(s)` URLs with a host, and that the cache directory (or its nearest existing parent) is writable; the network is never touched before the run. `funsuite setup` (installation, where network access is allowed) probes both hosts once with the aspirin InChIKey and reports whether they answer; an unreachable host is reported, not treated as an installation failure. `funsuite classify` checks the `--classyfire-*` flags actually given.
+**Pre-flight.** `classyfire` is a `check_tool_health` tool (`required_tools_for_step(3)` = `bgc_mac_map`, `npclassifier`, `classyfire`, `chamois`). Nothing is installed locally: the gate verifies that `rdkit` is importable, that the configured mirror / origin are `http(s)` URLs with a host, and that the cache directory (or its nearest existing parent) is writable; the network is never touched before the run. `funsuite setup` (installation, where network access is allowed) probes both hosts once with the aspirin InChIKey and reports whether they answer; an unreachable host is reported, not treated as an installation failure. `funsuite classify` checks the `--classyfire-*` flags actually given.
 
 ### 2.5 Slots that are not computed
 `scaffold_family` and `confidence` are `null` in every record and are listed as `not_computed` in `metadata.provenance` (no tool produces them; neither service reports a confidence). Consumers must read them as "not run", not as a value.
@@ -104,6 +107,28 @@ Integrated into Step 3 via `BgcMacMapRunner`, **BGC-MAC** (Biosynthetic Gene Clu
 - **Strict assets**: every checkpoint and both ESM-2 files are md5-verified against the Zenodo records before they are read; a mismatch aborts with a `funsuite setup` instruction. There is no `strict=False` and no fallback loader.
 - **Ground truth**: `funsuite bgc-mac <gbk> --upstream-cli` runs `experiment/predict_new.py` unchanged as a subprocess (from `<clone>/experiment`, `--ckpt MAC_default`) and parses its `MAC_<stem>_<timestamp>.csv` (columns `NRP, Other, Polyketdie, RiPP, Saccharide, Terpene`, the typo is upstream's). `tests/fixtures/bgc_mac/` holds a real region and the CSVs upstream wrote for it; `tests/test_bgc_mac_map.py` requires the driver's numbers (and, inside `funsuite-bgc-mac-map`, the runner's) to equal them.
 - **No defaults**: a cluster upstream cannot score (no CDS translation), a BGC without a regional GenBank file, a host without the assets, a driver that fails as a whole, or an upstream error yields `bgc_mac_prediction: null`, `bgc_mac_probabilities: null`, `metadata.provenance.bgc_mac: not_computed`, and one entry in the report's `metadata.bgc_mac_warnings` (`{stage, bgc_id, message}`), logged at WARNING level. The former `Other` / `0.0` placeholder and the debug-level skips are gone.
+
+### 2.7 CHAMOIS ChemOnt classes from the genes (`chamois`, T51)
+**CHAMOIS** (*Chemical Hierarchy Approximation for secondary Metabolism clusters Obtained In Silico*; Larralde & Zeller, *bioRxiv* 2025, [DOI: 10.1101/2025.03.13.642868](https://doi.org/10.1101/2025.03.13.642868); source https://github.com/zellerlab/CHAMOIS, tag `v0.2.2` = commit `aabd6250`; GPL-3.0-or-later) predicts the probability of each of 539 ChemOnt classes from the Pfam domains of a BGC's genes, with a model trained on MIBiG 3.1. FunSuite runs the upstream command-line tool and converts its output; it never imports `chamois` (`src/funsuite_bgc_np/chamois.py` only launches it).
+
+**Where it runs.** CHAMOIS 0.2.2 is bioconda's noarch `chamois` package in conda env `funsuite-chamois` (`workflow/envs/chamois.yaml`, a helper environment without the funsuite package). The package carries the trained model (`chamois/predictor/predictor.json`) and the Pfam 38.0 profile HMMs of its features (`chamois/domains/Pfam38.0.hmm.zst`), so `funsuite setup --tools chamois` only creates the environment and stores `FUNSUITE_CHAMOIS_ENV`; nothing is downloaded at setup or run time. `funsuite classify` (and the Snakemake rule, whose `bgc_mac_map.yaml` environment inherits the variable from the shell that launched Snakemake) runs `chamois` from that environment's `bin/` and reads its output with that environment's interpreter.
+
+**What runs.** For every BGC Step 3 finds the regional GenBank file (as for BGC-MAC); the file must hold one record whose every CDS carries a `/translation`. The records of the sample are written into `classification/chamois/chamois_input.gbk`, each renamed to a unique key (`bgc00001`, ...): CHAMOIS indexes its rows by record name, and antiSMASH gives every region of a contig the contig's LOCUS name. Then, once per sample:
+
+```
+<funsuite-chamois>/bin/chamois --no-color predict --cds --input chamois_input.gbk --output chamois_predictions.hdf5
+<funsuite-chamois>/bin/python -I -c <read the AnnData file with anndata> chamois_predictions.hdf5 chamois_predictions.json
+```
+
+`--cds` makes CHAMOIS take the CDS `/translation`s as the genes; its default, Pyrodigal in metagenomic mode, is a prokaryotic gene finder that knows no introns, wrong for fungal regions. The HDF5 file (upstream's AnnData output: 539 probabilities per record, `obs` with `genes`, `length` and `ic`, `uns["chamois"]` with the version and the model's sha256) is kept.
+
+**What the record holds.** `chamois` is a `ChamoisPrediction`: `method` (`upstream:chamois@0.2.2`), `genbank_file`, `record_name`, `genes`, `information_content` (upstream's `ic`), `probability_threshold` (0.5) and `classes`, every class whose probability is above 0.5, the call upstream makes itself (`predict` computes `ic` over `probas > 0.5`, `render` draws those classes), as `{chemont_id, name, probability}` in the model's order. The class tree upstream's `chamois render` draws is these classes and their ChemOnt parents. ClassyFire's fields stay ClassyFire's: a BGC can carry both, from different inputs (the genes, the predicted SMILES).
+
+**When it is `null`.** `--skip-chamois` (or `step3.chamois.enabled: false`), no unambiguous regional GenBank file, a file with other than one record, a CDS without `/translation`, CHAMOIS not installed (the CLI and Snakemake pre-flights stop before this), a failed run, or an output without the record. Each is one `{stage: "chamois", bgc_id, message}` entry of `metadata.chamois_warnings`, logged at WARNING level. The web runner does not run CHAMOIS yet (T101).
+
+**Region lookup (T51).** The lookup Step 3 shares with BGC-MAC no longer takes the first file of a scaffold-wide glob: on a scaffold with several antiSMASH regions it handed every BGC of the scaffold the first region (Step 2 dropped that glob for the same reason). A BGC whose id names no file, on a scaffold with several region files, now gets no GenBank file and a warning; T102 will locate the region by the BGC's coordinates, as Step 2's `locate_antismash_region` does.
+
+**Measured (2026-09-28, osx-arm64).** 31 real fungal antiSMASH regions (422 CDS) in 0.98 s and 354 MB RSS; `funsuite classify` on GCA_014839625.1 (30 BGCs, 24 with an unambiguous region) in 1.8 s end to end with the other producers skipped, 342 MB RSS. The fixture region `tests/fixtures/bgc_mac/KV441386.1.region001.gbk` gives bit-identical probabilities staged with another region and alone.
 
 ---
 
@@ -211,7 +236,7 @@ Top-level container conforming to `Step3ClassificationReport`:
 The `npclassifier_*` values in the example are illustrative: the real ones are whatever the service returns for that SMILES on that day. The ClassyFire outcome shown is the real one for that record's SMILES on 2026-09-23: neither host holds the cyclic dipeptide (origin `404`) and the origin refused the submission, so the four `classyfire_*` fields are `null`, `metadata.provenance.classyfire` is `not_computed`, and the reason sits in `metadata.classyfire_warnings`. A record ClassyFire does classify carries the label names in the four fields, `metadata.provenance.classyfire = "upstream:classyfire@2.1"` and, under `metadata.classyfire`, every level as `{name, chemont_id}` (see the aspirin example in §2.4). `classyfire_unique_smiles`, `classyfire_classified`, `classyfire_requests_sent`, `classyfire_queries_submitted` and `classyfire_cache_hits` mirror the NPClassifier counters. `npclassifier_unique_smiles` counts distinct SMILES sent (or that would have been sent), `npclassifier_classified` counts records that received an answer (two BGCs sharing a SMILES both count), and `npclassifier_requests_sent` + `npclassifier_cache_hits` show how many answers came from the network versus the on-disk cache.
 
 ### 3.2 Tabular Summary: `chemical_classification.tsv`
-Standardized 16-column tab-delimited file. Columns 3-6 hold the ChemOnt label names ClassyFire returned (their `chemont_id` is in the JSON record's `metadata.classyfire`) or `N/A`; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`; columns 12 and 13 are `N/A` in every row.
+Standardized 17-column tab-delimited file. Columns 3-6 hold the ChemOnt label names ClassyFire returned (their `chemont_id` is in the JSON record's `metadata.classyfire`) or `N/A`; columns 7-9 hold the `"; "`-joined NPClassifier answer or `N/A`; columns 12 and 13 are `N/A` in every row.
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `classyfire_kingdom` (ChemOnt Kingdom name, or `N/A`)
@@ -227,13 +252,14 @@ Standardized 16-column tab-delimited file. Columns 3-6 hold the ChemOnt label na
 13. `confidence` (`N/A`)
 14. `bgc_mac_prediction`
 15. `bgc_mac_probabilities`
-16. `method`
+16. `chamois_classes` (the CHAMOIS classes, `"; "`-joined as `<chemont_id> <name> (<probability>)`; empty when it predicted none, `N/A` when it gave no value)
+17. `method`
 
 ---
 
 ## 4. Command-Line Execution Reference
 
-**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: the upstream clone, `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` at their published byte sizes, and the packages, probed in the interpreter of `FUNSUITE_BGC_MAC_MAP_ENV`) before any work and aborts with a `funsuite setup` instruction if anything is missing; nothing is downloaded at run time, and the runner md5-verifies each file again before loading it. Unless `--skip-npclassifier` is given, it also validates the NPClassifier settings (`npclassifier`: an `http(s)` endpoint URL and a writable cache directory; no network access, see §2.3), and unless `--skip-classyfire` is given, the ClassyFire settings (`classyfire`: `rdkit` importable, `http(s)` mirror / origin URLs, writable cache directory; no network access, see §2.4). The web runner and the Snakemake `classify` pre-flight apply the same gate. BGC-MAC's packages are the `ml` and `bgcmac` extras of `pyproject.toml` (`bgcmac` = `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`, what the upstream `experiment/` package imports), which only `workflow/envs/bgc_mac_map.yaml` installs (T85); the NPClassifier client needs only the standard library and the ClassyFire client needs `rdkit` for the InChIKeys, which the root `environment.yml` declares as a conda-forge package (decision 11; `workflow/envs/classyfire.yaml` is the minimal environment of the standalone `classyfire` adapter).
+**Pre-flight.** Unless `--skip-bgc-mac` is given, `funsuite classify` verifies the BGC-MAC assets (`bgc_mac_map`: the upstream clone, `MAC_default.ckpt`, `MAP_default.ckpt`, `esm2_t33_650M_UR50D.pt` and its `-contact-regression.pt` at their published byte sizes, and the packages, probed in the interpreter of `FUNSUITE_BGC_MAC_MAP_ENV`) before any work and aborts with a `funsuite setup` instruction if anything is missing; nothing is downloaded at run time, and the runner md5-verifies each file again before loading it. Unless `--skip-npclassifier` is given, it also validates the NPClassifier settings (`npclassifier`: an `http(s)` endpoint URL and a writable cache directory; no network access, see §2.3), and unless `--skip-classyfire` is given, the ClassyFire settings (`classyfire`: `rdkit` importable, `http(s)` mirror / origin URLs, writable cache directory; no network access, see §2.4). Unless `--skip-chamois` is given, it verifies CHAMOIS (`chamois`: the `chamois` binary in the `bin/` of `FUNSUITE_CHAMOIS_ENV`, and `chamois-tool`, `anndata`, `h5py`, `pyhmmer`, `gb-io` and the bundled model and HMMs probed in that environment's interpreter, §2.7). The Snakemake `classify` pre-flight applies the same gate (`step3.chamois.enabled: false` drops CHAMOIS from it); the web runner applies it without CHAMOIS, which it does not run yet (T101). BGC-MAC's packages are the `ml` and `bgcmac` extras of `pyproject.toml` (`bgcmac` = `rdkit`, `tensorboard`, `pytz`, `gradnorm-pytorch`, what the upstream `experiment/` package imports), which only `workflow/envs/bgc_mac_map.yaml` installs (T85); the NPClassifier client needs only the standard library and the ClassyFire client needs `rdkit` for the InChIKeys, which the root `environment.yml` declares as a conda-forge package (decision 11; `workflow/envs/classyfire.yaml` is the minimal environment of the standalone `classyfire` adapter).
 
 Step 3 is executed via the unified `funsuite` CLI entry point:
 
@@ -295,6 +321,16 @@ funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk
 
 # Ground truth: upstream's unmodified experiment/predict_new.py as a subprocess, its MAC_*.csv parsed:
 funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000021.1.region001.gbk --upstream-cli --output mac_upstream.json
+
+# CHAMOIS (T51): install its environment once, then Step 3 runs it by default; alone besides the
+# offline labels, or left out:
+funsuite setup --tools chamois
+funsuite classify results/GCA_014839625.1 --skip-bgc-mac --skip-npclassifier --skip-classyfire
+funsuite classify results/GCA_014839625.1 --skip-chamois
+
+# Standalone CHAMOIS on region GenBank files (every record one BGC; the staged input, the HDF5 output
+# and its JSON export kept in --workdir; --jobs sets chamois --jobs, the threads of its HMMER search):
+funsuite chamois results/GCA_014839625.1/antismash/*.region*.gbk --output chamois_results.json --workdir chamois_run --jobs 4
 
 # Direct input from Step 2 JSON output:
 funsuite classify results/GCA_014839625.1/structures/step2_predictions.json \

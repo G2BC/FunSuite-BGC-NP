@@ -378,14 +378,48 @@ class Step2StructureReport(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class ChamoisClass(BaseModel):
+    """One ChemOnt class CHAMOIS predicts for a BGC (``ChamoisPrediction.classes``, T51)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    chemont_id: str  # e.g. CHEMONTID:0000323, the class id of CHAMOIS' model
+    name: str  # the class name CHAMOIS' model carries (e.g. "Organooxygen compounds")
+    probability: float = Field(ge=0.0, le=1.0)
+
+
+class ChamoisPrediction(BaseModel):
+    """CHAMOIS' answer for the region GenBank of one BGC (``ChemicalClassification.chamois``, T51).
+
+    CHAMOIS (Larralde & Zeller 2025) predicts ChemOnt classes from the genes of a BGC, so it
+    needs no predicted structure; it is a producer separate from ClassyFire, which classifies
+    the Step 2 SMILES. ``classes`` holds every class whose probability is above
+    ``probability_threshold`` (upstream's own positive call, ``p > 0.5``), in the order of the
+    model's classes; ``information_content`` is upstream's ``ic`` of those classes. The whole
+    probability matrix stays in the run's HDF5 file (``metadata.chamois`` of the report).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel  # upstream:chamois@<version>
+    genbank_file: str  # the region GenBank file the prediction was made from
+    record_name: str  # the LOCUS name of that record
+    genes: int | None = None  # CDS features CHAMOIS took as genes (`chamois predict --cds`)
+    information_content: float | None = None
+    probability_threshold: float = Field(gt=0.0, lt=1.0)
+    classes: list[ChamoisClass] = Field(default_factory=list)
+
+
 class ChemicalClassification(BaseModel):
-    """Step 3: per-BGC class labels (BGC-MAC, MIBiG hit, FunSuite rule) and taxonomy slots.
+    """Step 3: per-BGC class labels (BGC-MAC, CHAMOIS, MIBiG hit, FunSuite rule) and taxonomy slots.
 
     The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by a real service
     call (the NPClassifier and ClassyFire REST adapters, T38/T39); FunSuite never derives them.
     Whenever a service was not called or gave no answer they are ``None`` and
     ``metadata["provenance"]`` marks them ``not_computed``; a filled ClassyFire slot always has
-    its ``chemont_id`` in ``metadata["classyfire"]``.
+    its ``chemont_id`` in ``metadata["classyfire"]``. ``chamois`` holds the ChemOnt classes
+    CHAMOIS predicts from the BGC's genes (T51), with its own provenance; it never fills the
+    ``classyfire_*`` slots.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -404,6 +438,7 @@ class ChemicalClassification(BaseModel):
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
     bgc_mac_probabilities: dict[str, float] | None = None  # Probabilities across 6 BGC-MAC classes
+    chamois: ChamoisPrediction | None = None  # ChemOnt classes CHAMOIS predicts from the genes (T51)
     confidence: float | None = None
     method: MethodLabel | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)

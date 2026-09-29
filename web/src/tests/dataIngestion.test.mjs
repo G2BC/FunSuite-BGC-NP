@@ -282,6 +282,20 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
           }
         }
       }
+      // CHAMOIS (T51): a block only when CHAMOIS ran, with its own provenance and only the
+      // classes above its threshold; never a fabricated block when declared not_computed.
+      if (provenance.chamois === 'not_computed') {
+        assert.ok(cc.chamois === null || cc.chamois === undefined, `${cc.bgc_id}.chamois must be null when not_computed`);
+      }
+      if (cc.chamois) {
+        assert.match(cc.chamois.method, /^upstream:chamois@\S+$/);
+        assert.strictEqual(provenance.chamois, cc.chamois.method);
+        assert.ok(Array.isArray(cc.chamois.classes));
+        for (const k of cc.chamois.classes) {
+          assert.ok(/^CHEMONTID:\d{7}$/.test(k.chemont_id), `${cc.bgc_id}: CHAMOIS class needs a chemont_id`);
+          assert.ok(k.probability > cc.chamois.probability_threshold && k.probability <= 1);
+        }
+      }
     }
 
     // Step 4 bioactivity & properties validation
@@ -489,6 +503,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(pydanticFields(models, 'BioactivityProperties').includes('deeppk'));
     assert.match(types, /\n {2}deeppk\?: DeepPKProfile \| null;/);
     assert.match(types, /task: 'classification' \| 'regression';/);
+  });
+
+  // T51: the CHAMOIS block of the Step 3 record is typed and documented in all three places.
+  it('should type and document the CHAMOIS prediction of the Step 3 record (T51)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    for (const entity of ['ChamoisClass', 'ChamoisPrediction', 'ChemicalClassification']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.ok(pydanticFields(models, 'ChemicalClassification').includes('chamois'));
+    assert.match(types, /\n {2}chamois\?: ChamoisPrediction \| null;/);
+    assert.match(types, /\n {2}classes: ChamoisClass\[\];/);
   });
 
   // T64: `metadata.bigscape` is typed in all three places, like the starfish records.

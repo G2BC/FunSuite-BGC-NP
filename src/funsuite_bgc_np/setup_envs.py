@@ -12,7 +12,7 @@ here from the pinned specs in ``workflow/envs/``:
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.12.0, the MASPR server, the starfish
-  toolkit). Each is created with
+  toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
   later activation sets them;
@@ -56,6 +56,7 @@ from .cassis import (
     SMIPS_ENV_NAME,
     SMIPS_ENV_VAR,
 )
+from .chamois import CHAMOIS_ENV_FILE, CHAMOIS_ENV_NAME, CHAMOIS_ENV_VAR
 from .corefinder import COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, COREFINDER_ENV_VAR
 from .defaults import PROBE_TIMEOUT_S
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
@@ -162,6 +163,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         variable=STARFISH_ENV_VAR,
         rosetta=True,
         macos_file=STARFISH_TOOLKIT_MACOS_ENV_FILE,
+    ),
+    # CHAMOIS 0.2.2 (T51): bioconda's noarch package with its model and Pfam HMMs. The
+    # wrapper runs `chamois predict` from this bin/ and reads its AnnData output with this
+    # interpreter; FunSuite never imports chamois (GPL-3.0-or-later), so no funsuite package.
+    CondaEnvSpec(
+        "chamois",
+        CHAMOIS_ENV_FILE,
+        CHAMOIS_ENV_NAME,
+        carries_funsuite=False,
+        variable=CHAMOIS_ENV_VAR,
     ),
     # The dedicated environments of the tools the root environment no longer carries; each
     # also serves its Snakemake rule and carries the funsuite package. bioconda's nrpys

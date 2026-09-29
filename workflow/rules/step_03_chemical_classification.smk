@@ -1,5 +1,5 @@
 # ==============================================================================
-# Step 3: Chemical Classification Rule (BGC-MAC)
+# Step 3: Chemical Classification Rule (BGC-MAC, CHAMOIS, NPClassifier, ClassyFire)
 # ==============================================================================
 
 
@@ -27,5 +27,7 @@ rule step3_chemical_classification:
         # ClassyFire REST settings (T39): forwarded as `funsuite classify --classyfire-*`;
         # `enabled: false` passes --skip-classyfire.
         classyfire=lambda wildcards: config.get("classyfire", {}),
+        # CHAMOIS settings (T51): `step3.chamois.enabled: false` passes --skip-chamois.
+        chamois=lambda wildcards: config.get("step3", {}).get("chamois", {}),
     script:
         "../scripts/run_chemical_classification.py"
