@@ -1,5 +1,6 @@
 """Tests for modular tool registry and swappable tool execution."""
 
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -1647,6 +1648,90 @@ def test_a_wrong_asset_dir_override_fails_the_preflight_naming_it(
     monkeypatch.delenv(variable, raising=False)
     health = check_tool_health(tool)
     assert not any("names this directory" in error for error in health["errors"])
+
+
+@pytest.fixture
+def bigscape_health_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """BiG-SCAPE itself present, a pressed antiSMASH Pfam-A.hmm, no Pfam/reference variable set.
+
+    Returns the pressed antiSMASH Pfam-A.hmm, the default a wrong variable must not fall back to.
+    """
+    for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(tmp_path / "funsuite-bigscape"))
+    monkeypatch.setattr("funsuite_bgc_np.bigscape.bigscape_runtime_problem", lambda: None)
+    pfam = tmp_path / "db" / "pfam" / "35.0" / "Pfam-A.hmm"
+    pfam.parent.mkdir(parents=True)
+    for name in ("Pfam-A.hmm", *(f"Pfam-A.hmm{suffix}" for suffix in (".h3f", ".h3i", ".h3m", ".h3p"))):
+        (pfam.parent / name).write_text("HMMER3/f\n")
+    return pfam
+
+
+@pytest.mark.parametrize("variable", ["FUNSUITE_PFAM_PATH", "PFAM_PATH"])
+def test_bigscape_health_names_a_wrong_pfam_variable(
+    variable: str, bigscape_health_host: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T99: before, a wrong variable was skipped and the antiSMASH copy reported ready."""
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    health = check_tool_health("bigscape")
+    assert health["ready"] is True and health["assets"]["pfam_pressed"] is True
+    assert "reference_dir" not in health["assets"]  # the reference set is optional
+
+    monkeypatch.setenv(variable, str(tmp_path / "nonexistent" / "Pfam-A.hmm"))
+    health = check_tool_health("bigscape")
+    assert health["ready"] is False and health["assets"]["pfam"] is False
+    (error,) = health["errors"]
+    assert f"the file named by {variable}" in error
+    assert f"would otherwise read {bigscape_health_host}" in error
+
+    # The named file itself is then the one checked, pressed or not.
+    named = tmp_path / "pfam38" / "Pfam-A.hmm"
+    named.parent.mkdir()
+    named.write_text("HMMER3/f\n")
+    monkeypatch.setenv(variable, str(named))
+    health = check_tool_health("bigscape")
+    assert health["ready"] is False
+    assert any(str(named) in e and "not pressed" in e for e in health["errors"]), health["errors"]
+
+
+@pytest.mark.parametrize("kind", ["missing", "empty", "valid"])
+def test_bigscape_health_checks_a_named_reference_directory(
+    kind: str, bigscape_health_host: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    named = tmp_path / "references"
+    if kind != "missing":
+        named.mkdir()
+    if kind == "valid":
+        (named / "BGC0000001.gbk").write_text("LOCUS BGC0000001\n//\n")
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+    health = check_tool_health("bigscape")
+    if kind == "valid":
+        assert health["ready"] is True and health["assets"]["reference_dir"] is True
+        return
+    assert health["ready"] is False and health["assets"]["reference_dir"] is False
+    (error,) = health["errors"]
+    assert "named by FUNSUITE_BIGSCAPE_MIBIG" in error and str(named) in error
+
+
+def test_bigscape_pfam_path_flag_is_what_the_preflight_checks(
+    bigscape_health_host: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``funsuite bigscape --pfam-path`` is exported as FUNSUITE_PFAM_PATH, so the gate checks it."""
+    from funsuite_bgc_np.cli import _apply_pfam_path
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "wrong.hmm"))
+    _apply_pfam_path(str(bigscape_health_host))
+    assert check_tool_health("bigscape")["ready"] is True
+    _apply_pfam_path(str(tmp_path / "missing.hmm"))
+    assert check_tool_health("bigscape")["ready"] is False
+    _apply_pfam_path(None)  # no flag: the variable is left as it was
+    assert Path(os.environ["FUNSUITE_PFAM_PATH"]) == (tmp_path / "missing.hmm").resolve()
 
 
 def test_asset_roots_are_resolved_only_by_the_helper() -> None:

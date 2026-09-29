@@ -53,7 +53,7 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
   - `FUNSUITE_MEME_DIR`: the `bin/` holding `meme`/`fimo` for CASSIS.
   - `FUNSUITE_MASPR_ENV`: prefix or `bin/` of the `funsuite-maspr` helper env whose interpreter runs `maspr_server.py`.
   - `FUNSUITE_STARFISH_ENV`: prefix or `bin/` of the `funsuite-starfish-toolkit` helper env. `starfish`, `metaeuk`, `hmmsearch` and `bedtools` must all be there, and its `bin/` leads the chain's `PATH`.
-  - `FUNSUITE_PFAM_PATH` / `PFAM_PATH` and `FUNSUITE_BIGSCAPE_MIBIG`: BiG-SCAPE inputs. When the named path is missing they still fall back to other candidates (T99).
+  - `FUNSUITE_PFAM_PATH` / `PFAM_PATH` (and `funsuite bigscape --pfam-path`, exported as `FUNSUITE_PFAM_PATH`) and `FUNSUITE_BIGSCAPE_MIBIG`: BiG-SCAPE's Pfam-A.hmm and optional `--reference-dir`. Strict like the asset roots (T99): a named path is used alone and a wrong one fails the `bigscape` pre-flight naming it; the defaults (`bigscape.default_pfam_candidates` / `default_mibig_ref_candidates`) are searched only when nothing is named.
   - `FUNSUITE_MIBIG_DIR` (T73).
   - `AUGUSTUS_CONFIG_PATH`.
   - the REST caches (`--cache-dir`).

@@ -1613,7 +1613,10 @@ def build_parser() -> argparse.ArgumentParser:
     bigscape_parser.add_argument(
         "--pfam-path",
         default=None,
-        help="Custom path to Pfam-A.hmm file.",
+        help=(
+            "Pressed Pfam-A.hmm to use instead of the installed one. Used alone, never replaced "
+            "by a default; exported as FUNSUITE_PFAM_PATH for the pre-flight check."
+        ),
     )
     bigscape_parser.add_argument(
         "--cpus",
@@ -2095,6 +2098,17 @@ def _apply_mibig_dir(value: str | None) -> None:
         os.environ["FUNSUITE_MIBIG_DIR"] = str(Path(value).expanduser().resolve())
 
 
+def _apply_pfam_path(value: str | None) -> None:
+    """Make ``funsuite bigscape --pfam-path`` visible to the shared health gate (T99).
+
+    The gate resolves the Pfam-A.hmm through ``FUNSUITE_PFAM_PATH``, so the flag is exported into
+    the environment of this process only; the gate then checks that file (present and pressed)
+    rather than the installed default. Nothing is installed or downloaded.
+    """
+    if value:
+        os.environ["FUNSUITE_PFAM_PATH"] = str(Path(value).expanduser().resolve())
+
+
 def _mibig_dir_arg(value: str | None) -> Path | None:
     """``--mibig-dir`` as the absolute directory the MIBiG search uses alone, or ``None``."""
     return Path(value).expanduser().resolve() if value else None
@@ -2557,6 +2571,7 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "bigscape":
         reporter = PipelineReporter(args.log_dir)
+        _apply_pfam_path(args.pfam_path)
         ensure_tool_ready("bigscape", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
         in_p = Path(args.input_path).expanduser().resolve()
@@ -2569,7 +2584,7 @@ def main(argv: list[str] | None = None) -> int:
         bs_run = run_bigscape(
             input_dir=in_p,
             output_dir=out_dir,
-            pfam_path=Path(args.pfam_path) if args.pfam_path else None,
+            pfam_path=Path(args.pfam_path).expanduser().resolve() if args.pfam_path else None,
             cores=args.cpus,
             cutoff=args.cutoff,
             classify=args.classify,
