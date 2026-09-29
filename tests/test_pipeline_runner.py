@@ -320,7 +320,7 @@ def test_step2_runs_funsuite_structure_with_the_raichu_env_interpreter(step2_job
     report_json = sample_dir / "structures" / "step2_predictions.json"
     assert _cards(job) == {
         "tractability": ("completed", "2 of 3 BGC(s) routed to Tier A, 1 bypassed", str(report_json)),
-        "maspr": (
+        "stachelhaus_nn": (
             "completed",
             (
                 "1 of the 2 A domain(s) antiSMASH left unassigned called from the reference table "
@@ -384,9 +384,21 @@ def test_step2_cards_say_what_did_not_run():
     )
     pipeline_runner._report_step2_status(jm, "j", report, Path("r.json"), Path("t.tsv"), Path("svg"))
     cards = _cards(jm.get_job("j"))
-    assert cards["maspr"][:2] == ("bypassed", "No A domain in a Tier A BGC")
+    assert cards["stachelhaus_nn"][:2] == ("bypassed", "No A domain in a Tier A BGC")
     assert cards["ripp"][0] == "bypassed" and cards["bgcmap"][:2] == ("bypassed", "No RAIChU SMILES to score")
     assert cards["raichu"][:2] == ("completed", "0 SMILES and 0 product SVG(s) for 0 Tier A BGC(s)")
+
+
+def test_step2_cards_are_the_job_manager_step2_stages():
+    """The runner fills exactly the Step 2 cards a job has, and the matcher's card carries its own
+    tool id, never the name of the upstream MASPR wrapper (T68)."""
+    from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
+
+    step2 = {t["id"]: t["name"] for t in ALL_PIPELINE_TOOLS if t["step"] == 2}
+    assert pipeline_runner.STEP2_TOOL_CARDS == ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
+    assert set(pipeline_runner.STEP2_TOOL_CARDS) == set(step2)
+    assert step2["stachelhaus_nn"].startswith("Stachelhaus-NN")
+    assert "maspr" not in {t["id"] for t in ALL_PIPELINE_TOOLS}
 
 
 def test_runner_file_names_are_the_snakemake_rule_paths():

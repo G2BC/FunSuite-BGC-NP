@@ -174,7 +174,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'ESM-2 650M embeddings of the Stachelhaus residues, upstream maspr_server.py',
       role: 'Predicts NRPS A-domain substrates through the unmodified upstream server (POST /predict per gene) launched from the funsuite-maspr helper environment; method upstream:maspr@<commit>. Upstream returns a ranking, so confidence is always null.',
       status: 'wrapped',
-      statusNote: 'Engine maspr, or funsuite maspr predictions fed to the ensemble with --maspr-output (T37). x86-64 aden_predict binaries only.',
+      statusNote: 'Engine maspr, or funsuite maspr predictions fed to the ensemble with --maspr-output (T37). Not run by web jobs, which use the ensemble engine, so the progress page has no MASPR card. x86-64 aden_predict binaries only.',
       citation: 'Adduri et al. (2025) bioRxiv preprint',
       doi: '10.1101/2025.01.13.632878',
     },

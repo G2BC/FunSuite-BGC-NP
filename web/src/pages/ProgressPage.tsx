@@ -125,7 +125,7 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'structures/tractability_audit.json',
   },
   {
-    id: 'maspr',
+    id: 'stachelhaus_nn',
     name: 'Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)',
     step: 2,
     stageName: 'Step 2: Structure Prediction',

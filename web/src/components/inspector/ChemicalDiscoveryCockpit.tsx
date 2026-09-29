@@ -79,7 +79,7 @@ export const ChemicalDiscoveryCockpit: React.FC<ChemicalDiscoveryCockpitProps> =
         />
       )}
 
-      {/* Row 3: Catalytic Domain Specificity Table (MASPR & Harvester) */}
+      {/* Row 3: Catalytic Domain Specificity Table (each domain's producer: antiSMASH, Stachelhaus-NN, MASPR or an external file) */}
       {sp && sp.a_domains && sp.a_domains.length > 0 && (
         <CatalyticDomainTable
           domains={sp.a_domains}

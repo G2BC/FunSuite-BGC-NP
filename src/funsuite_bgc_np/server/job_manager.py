@@ -27,9 +27,10 @@ ALL_PIPELINE_TOOLS = [
     {"id": "consensus", "name": "FunSuite Consensus Merger (FunSuite heuristic)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "bigscape", "name": "BiG-SCAPE 2.0 (GCF Networks)", "step": 1, "stageName": "Step 1: BGC Mining"},
     {"id": "corefinder", "name": "CoreFinder (ESM-2/RoBERTa)", "step": 1, "stageName": "Step 1: BGC Mining"},
-    # Step 2
+    # Step 2. The matcher's card carries its tool id `stachelhaus_nn` (T68); `maspr` names only the
+    # upstream MASPR wrapper, which has no card: web jobs run the ensemble engine without it.
     {"id": "tractability", "name": "Tractability Gate (FunSuite rule)", "step": 2, "stageName": "Step 2: Structure Prediction"},
-    {"id": "maspr", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
+    {"id": "stachelhaus_nn", "name": "Stachelhaus-NN (A-domain code matcher, FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "ripp", "name": "Fungal RiPP Hunter (FunSuite heuristic)", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "raichu", "name": "RAIChU Enzymatic Synthesis", "step": 2, "stageName": "Step 2: Structure Prediction"},
     {"id": "bgcmap", "name": "BGC-MAP Cross-Modal Match", "step": 2, "stageName": "Step 2: Structure Prediction"},
