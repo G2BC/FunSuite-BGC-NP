@@ -60,27 +60,56 @@ def get_sample_metadata(wildcards):
 
 
 # ------------------------------------------------------------------------------
-# Containers for starfish and CASSIS (T06)
+# Container for starfish (T06, T81, T103)
 # ------------------------------------------------------------------------------
-# Optional images for a Linux/HPC host with Apptainer: starfish (`egluckthaler::starfish`,
-# linux-64) and CASSIS (`gnick18/cassis2`, linux/amd64). Without them the rules below run
-# on the conda envs `funsuite setup` builds, on Linux and on macOS (osx-64 under Rosetta 2
-# on Apple silicon). `smips` has no image (T80): InterProScan 6 is
-# a Nextflow pipeline that starts every member tool in its own container itself, so the
-# rule runs on its conda env and drives the host's container engine.
+# Optional image for a Linux/HPC host with Apptainer: starfish (`egluckthaler::starfish`,
+# linux-64). Without it `starfish_mining` runs on the conda env `funsuite setup` builds, on
+# Linux and on macOS (osx-64 under Rosetta 2 on Apple silicon). Every other rule
+# always runs on its conda env: CASSIS and icsbgc have no image (T103, board decision 18;
+# they run from `funsuite-cassis` / `funsuite-icsbgc` / `funsuite-meme`) and `smips` has
+# none (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its
+# own container itself, so the rule runs on its conda env and drives the host's container
+# engine.
 #
 # `use_container: true` in the config attaches the image configured under `containers:`
-# to those rules; the default (false) leaves every rule on its conda env alone and the
-# workflow behaves exactly as before. Images are built during installation
-# (`workflow/containers/*.def`, see README) and never downloaded during a run, per the
+# to `starfish_mining`; the default (false) leaves every rule on its conda env alone and the
+# workflow behaves exactly as before. The image is built during installation
+# (`workflow/containers/starfish.def`, see README) and never downloaded during a run, per the
 # AGENTS.md mandatory rule: an active tool's entry must be a local `.sif` that exists
 # (checked by `get_container` when the rules are parsed, T81), and the onstart gate
 # verifies the programs inside it (`gate_container_images`).
 USE_CONTAINER = bool(config.get("use_container", False))
 CONTAINER_IMAGES = config.get("containers", {}) or {}
 
+#: `containers:` entries retired in T103 (board decision 18), with the conda env spec each
+#: rule runs on instead.
+REMOVED_CONTAINER_KEYS = {
+    "cassis": "workflow/envs/cassis.yaml + workflow/envs/meme.yaml",
+    "icsbgc": "workflow/envs/icsbgc.yaml + workflow/envs/meme.yaml",
+}
+
+
+def _check_removed_container_keys():
+    """A `containers.cassis` / `containers.icsbgc` entry stops the workflow when it is parsed,
+    with `use_container` on or off: CASSIS and icsbgc have no container route any more, and an
+    ignored entry would let a user believe that a job runs in an image it does not."""
+    stale = [key for key in REMOVED_CONTAINER_KEYS if key in CONTAINER_IMAGES]
+    if stale:
+        raise WorkflowError(
+            "Removed config key(s): "
+            + ", ".join(f"containers.{key}" for key in stale)
+            + ". The container route for CASSIS and icsbgc was retired (T103): they run from "
+            "their conda envs, which 'funsuite setup' builds, with use_container on or off ("
+            + "; ".join(f"{key}_mining: {REMOVED_CONTAINER_KEYS[key]}" for key in stale)
+            + "). Delete the entry; use_container now applies to starfish only "
+            "(config/README.md)."
+        )
+
+
+_check_removed_container_keys()
+
 #: Rules that accept a `container:` directive, keyed by their `tools.step1` name.
-CONTAINERIZED_TOOLS = ("starfish", "cassis", "icsbgc")
+CONTAINERIZED_TOOLS = ("starfish",)
 
 
 def get_container(tool):
@@ -118,9 +147,7 @@ def _container_image_problems(tool, image):
     """Why an active tool's image cannot run as configured (T81). A URI is refused, because
     Snakemake pulls it when the run starts, before the onstart gate, which is a download at
     run time; so is a `.sif` that does not exist (`container_image_problem` of the package
-    words both). A host MEME directory (`cassis.meme_bin_dir` / `icsbgc.meme_bin_dir`, passed
-    to the job as --meme-bin-dir) is refused too: the job would use it instead of the MEME
-    the gate verifies inside the image.
+    words both).
     """
     try:
         from funsuite_bgc_np.setup_tools import container_image_problem
@@ -130,18 +157,8 @@ def _container_image_problems(tool, image):
             f"images is not importable in this environment ({exc}). Activate the "
             "funsuite-bgc-np environment and run 'funsuite setup' before starting the workflow."
         ) from exc
-    problems = []
     problem = container_image_problem(tool, image)
-    if problem:
-        problems.append(problem)
-    if tool in ("cassis", "icsbgc") and (config.get(tool) or {}).get("meme_bin_dir"):
-        problems.append(
-            f"{tool}.meme_bin_dir is set, but the {tool}_mining rule runs in {image}, whose own "
-            "MEME the onstart gate verifies ($FUNSUITE_MEME_DIR, then PATH, inside the image); "
-            f"a host directory must not reach the job. Clear {tool}.meme_bin_dir, or set "
-            "use_container: false."
-        )
-    return problems
+    return [problem] if problem else []
 
 
 def gate_container_images(use_apptainer):

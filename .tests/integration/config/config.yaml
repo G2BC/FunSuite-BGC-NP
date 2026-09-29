@@ -10,16 +10,14 @@ dirs:
   logs: ".tests/integration/logs"
   tmp: ".tests/integration/tmp"
 
-# Containers for starfish and CASSIS (T06). Mirrors config/config.yaml so the
-# integration dry run can be repeated with `--config use_container=true` on a Linux
-# host; images are built during installation, never by a run, and an active tool's
-# missing `.sif` stops even the dry run (T81).
+# Container for starfish (T06, T103). Mirrors config/config.yaml so the integration dry run
+# can be repeated with `--config use_container=true` on a Linux host; the image is built
+# during installation, never by a run, and an active tool's missing `.sif` stops even the dry
+# run (T81). Only starfish has one: CASSIS and icsbgc run from their conda envs.
 use_container: false
 
 containers:
   starfish: "containers/starfish.sif"
-  cassis: "containers/cassis2.sif"
-  icsbgc: "containers/cassis2.sif"
 
 tools:
   step1:

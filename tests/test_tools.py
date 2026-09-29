@@ -1890,74 +1890,45 @@ def test_no_container_engine_is_a_failure_not_a_host_fallback(
 ) -> None:
     from funsuite_bgc_np.setup_tools import preflight_check_tools
 
-    image = tmp_path / "cassis2.sif"
+    image = tmp_path / "starfish.sif"
     image.write_bytes(b"SIF")
     monkeypatch.setenv("PATH", str(_executables(tmp_path / "empty-bin")))
     with (
         patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as host_gate,
-        patch(
-            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
-            return_value=Path("/repo/third_party/cassis/cassis.pl"),
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
-            return_value=Path("/repo/third_party/cassis/cassis_meme.pl"),
-        ),
+        patch("funsuite_bgc_np.setup_tools.check_starfish_assets", return_value=True),
         pytest.raises(RuntimeError) as failure,
     ):
-        preflight_check_tools(tools={"step1": ["cassis"]}, container_images={"cassis": str(image)})
+        preflight_check_tools(tools={"step1": ["starfish"]}, container_images={"starfish": str(image)})
     host_gate.assert_not_called()
     assert "neither 'apptainer' nor 'singularity' is on PATH" in str(failure.value)
     assert "use_container: false" in str(failure.value)
 
 
-def test_containerized_cassis_probes_perl_modules_and_meme_in_the_image(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_apptainer: Path
+@pytest.mark.parametrize("tool", ["cassis", "icsbgc"])
+def test_cassis_and_icsbgc_have_no_image_part(
+    tool: str, tmp_path: Path, fake_apptainer: Path
 ) -> None:
-    """cassis/icsbgc: the image's perl (FUNSUITE_CASSIS_ENV of its %environment) must load the
-    cassis.pl modules and MEME must resolve there; the host's perl and MEME are never consulted."""
-    from funsuite_bgc_np.setup_tools import check_tool_health, preflight_check_tools
-
-    image = tmp_path / "cassis2.sif"
-    image.write_bytes(b"SIF")
-    perl_env = _executables(tmp_path / "image" / "usr" / "bin", "perl")
-    meme_dir = _executables(tmp_path / "image" / "meme" / "bin", "meme", "fimo")
-    monkeypatch.setenv(
-        "FAKE_IMAGE_ENV", f"FUNSUITE_CASSIS_ENV={perl_env.parent} FUNSUITE_MEME_DIR={meme_dir}"
+    """T103 (board decision 18): only starfish runs in an image. An image named for cassis or
+    icsbgc is refused before any probe, and their health check has no host-only mode."""
+    from funsuite_bgc_np.setup_tools import (
+        CONTAINER_DEFINITIONS,
+        check_image_health,
+        check_tool_health,
+        preflight_check_tools,
     )
-    with (
-        patch(
-            "funsuite_bgc_np.setup_tools.upstream_cassis_script",
-            return_value=Path("/repo/third_party/cassis/cassis.pl"),
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.upstream_cassis_meme_script",
-            return_value=Path("/repo/third_party/cassis/cassis_meme.pl"),
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.check_cassis_perl_modules",
-            side_effect=AssertionError("the host perl is not the image part"),
-        ),
-        patch(
-            "funsuite_bgc_np.setup_tools.find_meme_binaries",
-            side_effect=AssertionError("the host MEME is not the image part"),
-        ),
-    ):
-        assert check_tool_health("icsbgc", host_only=True)["binaries"] == {}
-        preflight_check_tools(
-            tools={"step1": ["cassis", "icsbgc"]},
-            container_images={"cassis": str(image), "icsbgc": str(image)},
-        )
 
-        # The image's perl lacks a module and MEME lacks fimo: both are named.
-        _executables(perl_env, "perl", body='echo "FUNSUITE-PROBE module Roman"')
-        (meme_dir / "fimo").unlink()
-        with pytest.raises(RuntimeError) as failure:
-            preflight_check_tools(tools={"step1": ["cassis"]}, container_images={"cassis": str(image)})
-    message = str(failure.value)
-    assert f"missing for {perl_env / 'perl'} inside {image}: Roman" in message
-    assert f"'fimo' (MEME Suite 4.12.0; cassis.pl needs MEME < 5) not found in {meme_dir} or PATH" in message
-    assert "workflow/containers/cassis2.def" in message
+    assert set(CONTAINER_DEFINITIONS) == {"starfish"}
+    image = tmp_path / "some-image.sif"
+    image.write_bytes(b"SIF")
+    with patch("funsuite_bgc_np.setup_tools.ensure_tool_ready") as host_gate:
+        with pytest.raises(RuntimeError, match=f"No image part is defined for: {tool}. Only starfish"):
+            preflight_check_tools(tools={"step1": [tool]}, container_images={tool: str(image)})
+    host_gate.assert_not_called()
+    assert not fake_apptainer.exists()  # the engine never ran
+    with pytest.raises(ValueError, match="has no image part"):
+        check_tool_health(tool, host_only=True)
+    with pytest.raises(ValueError, match="has no image part"):
+        check_image_health(tool, str(image))
 
 
 def test_image_that_does_not_start_fails_the_gate(

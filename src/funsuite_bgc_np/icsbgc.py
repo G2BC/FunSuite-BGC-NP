@@ -48,11 +48,9 @@ wired, and the coordinate filtering of upstream's ``GffFilterer.py`` / ``FastaFi
 replaced by the CDS features of the input that lie inside the span.
 
 Verified against upstream on 2026-09-23: the cut-offs above (``ReproducipleScripts.md`` lines
-732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The Docker
-image ``gnick18/cassis2`` used upstream is published for linux/amd64 only (tag ``latest``,
-2021-05-19; Docker Hub manifest checked 2026-09-23): on macOS/arm64 the driver runs from the
-``funsuite-cassis`` Perl environment with a MEME 4.12.0 built from source
-(``tests/fixtures/cassis/README.md``), the containerised path is unverified here.
+732 and 804) and the first-row rule (``CassisToClusters.py`` in the same file). The driver runs
+``cassis.pl`` from the ``funsuite-cassis`` Perl environment with MEME 4.12.0 (``funsuite-meme``);
+there is no container route for it (retired in T103, board decision 18).
 
 Mandatory Rule:
 All downloads and configurations must occur during installation and NOT during initialization.
