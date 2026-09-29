@@ -28,6 +28,7 @@ from .genome_io import (
 )
 from .merger import ConsensusMerger
 from .models import (
+    BigscapeMetadata,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
     StarfishCaptain,
@@ -263,6 +264,7 @@ class ConsolidationEngine:
 
         if bigscape_meta is not None:
             link_bigscape_edges(report.bgcs, bigscape_meta.get("edges", []))
+            BigscapeMetadata.model_validate(bigscape_meta)  # the record the web reads (T64)
             report.metadata["bigscape"] = bigscape_meta
 
         # 4.5 Post-Consolidation CoreFinder execution over all consolidated BGCs

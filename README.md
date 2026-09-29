@@ -596,7 +596,7 @@ npm run build   # Production bundle compile
 - **Additional Pages** (run-gated):
   - **BGC Explorer** (`#/bgcs`): Filterable data grid with all consolidated BGC clusters.
   - **BGC Visualizer** (`#/bgcs/:id`): Per-BGC genomic track canvas with inspection tabs (Structure & Assembly, Chemotaxonomy, Bioactivity & ADMET, Gene & Domain Features, starfish Mobilome Deep-Dive, Tool Consensus Matrix, MIBiG Synteny).
-  - **GCF Network** (`#/gcf-network`): BiG-SCAPE 2.0 force-directed GCF network graph with MIBiG homolog references.
+  - **GCF Network** (`#/gcf-network`): the Gene Cluster Families of the consolidation's BiG-SCAPE 2.0.3 run (`metadata.bigscape`), in orbit or grid layout. Every edge is BiG-SCAPE's own distance (one edge per pair of consolidated BGCs, the smallest of their record pairs), and the caption shows the run's cutoff with BiG-SCAPE's `distance < cutoff` rule. A family with no recorded edge, or a dataset consolidated without BiG-SCAPE, is drawn without edges and the page says so (T64). The node drawer lists the BGC's distances and its reference-cluster hit; a BGC without one is a *novel candidate*, the single novelty definition shared with the dashboard and the explorer (`web/src/utils/novelty.ts`, data dictionary §5).
 - **Lossless Publication Export**: Vector SVG and 300+ DPI PNG figure export with embedded titles, coordinates, and full legends.
 - **Unified Typography Scale & Accessible Design Standards**: Built with an explicit 12.33px minimum legibility floor (`calc(11px + 1pt)` / `text-caption`) across all UI components, badges, and SVG charts (with `12px` / `text-nav` dedicated to menu items), maintaining complete dark/light parity, WCAG 2.2 AA contrast compliance, and full keyboard accessibility.
 

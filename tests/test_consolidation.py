@@ -17,6 +17,7 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from funsuite_bgc_np.bigscape import parse_bigscape_results
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.consolidation import (
     METHOD_NOT_COMPUTED,
@@ -56,7 +57,7 @@ from funsuite_bgc_np.consolidation import (
     upstream_method,
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
-from funsuite_bgc_np.consolidation.models import StarfishCaptain
+from funsuite_bgc_np.consolidation.models import BigscapeMetadata, StarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.base import RawStarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_annotation,
@@ -73,6 +74,7 @@ from funsuite_bgc_np.consolidation.parsers.smips import (
 )
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
+BIGSCAPE_FIXTURES = Path(__file__).parent / "fixtures" / "bigscape"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
 SMIPS_FIXTURES = Path(__file__).parent / "fixtures" / "smips"
 STARFISH_FIXTURES = Path(__file__).parent / "fixtures" / "starfish"
@@ -283,6 +285,65 @@ class TestModels:
         assert restored.sample_id == "SAMPLE_A"
         assert len(restored.bgcs) == 1
         assert restored.bgcs[0].consensus_tier == "High"
+
+
+class TestBigscapeMetadata:
+    """``metadata.bigscape`` is typed (T64): the GCF network reads its cutoff and edges."""
+
+    RUN_C07 = "funsuite_candidates_2026-09-24_11-15-34"
+
+    @staticmethod
+    def _report(bigscape: object) -> dict:
+        return {"sample_id": "S", "created_at": "2026-09-28T00:00:00Z", "metadata": {"bigscape": bigscape}}
+
+    def _completed(self) -> dict:
+        # Real BiG-SCAPE 2.0.3 edges of the committed fixture (cutoff 0.7, bins other + terpene).
+        _, edges = parse_bigscape_results(BIGSCAPE_FIXTURES, cutoff=0.7, run_label=self.RUN_C07)
+        return {
+            "status": "completed",
+            "method": "upstream:big-scape@2.0.3",
+            "run_label": self.RUN_C07,
+            "cutoff": 0.7,
+            "gcf_count": 3,
+            "edges": [{**edge, "source_bgc": None, "target_bgc": None} for edge in edges],
+        }
+
+    def test_real_run_record_validates_and_is_kept_as_written(self):
+        meta = self._completed()
+        report = ConsolidatedSampleReport.model_validate(self._report(meta))
+        assert report.metadata["bigscape"] == meta
+        parsed = BigscapeMetadata.model_validate(meta)
+        assert {e.bin for e in parsed.edges} == {"other", "terpene"}
+        # BiG-SCAPE keeps distance < cutoff on the unrounded value and writes two decimals.
+        assert all(0.0 <= e.distance <= parsed.cutoff for e in parsed.edges)
+
+    def test_skipped_run_and_reports_without_a_run_load(self):
+        skipped = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
+        assert BigscapeMetadata.model_validate(skipped).edges == []
+        assert ConsolidatedSampleReport.model_validate(self._report(skipped)).metadata["bigscape"] == skipped
+        pre_t48 = {"sample_id": "S", "created_at": "2026-09-28T00:00:00Z", "metadata": {"total_starships": 0}}
+        assert "bigscape" not in ConsolidatedSampleReport.model_validate(pre_t48).metadata
+
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            ({"cutoff": None}, "needs cutoff"),
+            ({"method": None, "run_label": None}, "needs method, run_label"),
+            ({"method": "big-scape 2.0.3"}, "invalid method label"),
+            ({"status": "failed"}, "status"),
+            ({"status": "skipped", "reason": None}, "needs a reason"),
+            ({"status": "skipped", "reason": "x"}, "has no edges"),
+        ],
+    )
+    def test_malformed_run_records_are_rejected(self, change: dict, message: str):
+        with pytest.raises(ValueError, match=message):
+            ConsolidatedSampleReport.model_validate(self._report({**self._completed(), **change}))
+
+    def test_malformed_edge_is_rejected(self):
+        meta = self._completed()
+        meta["edges"][0] = {**meta["edges"][0], "distance": "close"}
+        with pytest.raises(ValueError, match="distance"):
+            ConsolidatedSampleReport.model_validate(self._report(meta))
 
 
 class TestOntologyAndUtils:
@@ -1630,7 +1691,15 @@ class TestPostConsolidationCoreFinder:
         def mock_bigscape(self_engine, raw_bgcs, **kwargs):
             for b in raw_bgcs:
                 b.metadata["gcf_id"] = "FAM_00777"
-            return {"status": "completed", "gcf_count": 1, "edges": []}
+            # The run record must follow BigscapeMetadata, which the consolidation checks (T64).
+            return {
+                "status": "completed",
+                "method": "upstream:big-scape@2.0.3",
+                "run_label": "funsuite_candidates_2026-09-28_12-00-00",
+                "cutoff": 0.3,
+                "gcf_count": 1,
+                "edges": [],
+            }
 
         monkeypatch.setattr(ConsolidationEngine, "run_and_integrate_bigscape", mock_bigscape)
 

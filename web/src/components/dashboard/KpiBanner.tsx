@@ -2,7 +2,8 @@ import React from 'react';
 import { Layers, CheckCircle2, Dna, Compass } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { OrganismPanel } from '../common/OrganismPanel';
-import { mibigHitScore } from '../../utils/mibigScore';
+import { isNovelCandidate } from '../../utils/novelty';
+import { bigscapeCutoff, readBigscapeMetadata } from '../../utils/bigscapeNetwork';
 import {
   CAPTAIN_LABEL,
   NO_FAMILY_HIT,
@@ -41,14 +42,19 @@ export const KpiBanner: React.FC = () => {
     ...(captainsWithoutFamily > 0 ? [`${captainsWithoutFamily} with ${NO_FAMILY_HIT}`] : []),
   ].join(' · ');
 
-  // Novelty rate: MIBiG hit score <= 15% or no MIBiG match
-  const novelCount = bgcs.filter(
-    (b) => !b.mibig_top_hit || (mibigHitScore(b.mibig_top_hit) ?? 0) <= 15
-  ).length;
+  // Novelty rate: the one definition of utils/novelty (no reference-cluster hit, no threshold)
+  const novelCount = bgcs.filter(isNovelCandidate).length;
   const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
-  const gcfCount = new Set(
-    bgcs.map((b) => b.gcf_id).filter((id) => id && id !== 'Singleton')
-  ).size;
+  // Singletons carry gcf_id null.
+  const gcfCount = new Set(bgcs.map((b) => b.gcf_id).filter((id) => id != null)).size;
+  const bigscape = readBigscapeMetadata(report);
+  const cutoff = bigscapeCutoff(bigscape);
+  const gcfSummary =
+    bigscape?.status === 'skipped'
+      ? 'BiG-SCAPE skipped'
+      : bigscape === null && gcfCount === 0
+      ? 'BiG-SCAPE not run'
+      : `${gcfCount} BiG-SCAPE GCF${gcfCount === 1 ? '' : 's'}${cutoff !== null ? ` (cutoff ${cutoff})` : ''}`;
 
   const cards = [
     {
@@ -86,7 +92,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'GCF Clusters & Novelty',
       value: `${noveltyRate}% Novel`,
-      subvalue: `${gcfCount} BiG-SCAPE GCFs identified`,
+      subvalue: `${novelCount} with no reference-cluster hit · ${gcfSummary}`,
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',

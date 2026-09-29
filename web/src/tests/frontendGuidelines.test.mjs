@@ -607,3 +607,53 @@ describe('Step 3/4 artifacts carry the output-contract file names (T84)', () => 
     assert.deepStrictEqual(hits, []);
   });
 });
+
+describe('GCF network draws real BiG-SCAPE distances; one novelty definition (T64)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const network = read('components/network/GcfNetworkGraph.tsx');
+  const sources = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter(
+    (file) => !path.relative(webSrcDir, file).startsWith('tests')
+  );
+
+  it('builds edges only from metadata.bigscape, never a synthetic chain', () => {
+    assert.match(network, /collapseBgcEdges\(bigscape\?\.edges\)/);
+    assert.match(network, /readBigscapeMetadata\(report\)/);
+    assert.doesNotMatch(network, /\bweight\s*:/, 'no constant edge weights');
+    assert.doesNotMatch(network, /edgesList\.push\(\{\s*source:\s*members\[/, 'no member-to-member chain');
+  });
+
+  it('labels the cutoff from the run with BiG-SCAPE\'s < rule, never a hard-coded value', () => {
+    assert.match(network, /distance < \$\{cutoff\}/);
+    assert.match(network, /cutoff !== null/, 'no cutoff label without a recorded cutoff');
+    assert.doesNotMatch(network, /0\.30|≤|&le;|Pfam domain similarity/);
+  });
+
+  it('checks singletons with gcf_id == null, never a "Singleton" sentinel', () => {
+    const hits = sources.filter((file) => /['"]Singleton['"]/.test(fs.readFileSync(file, 'utf-8')));
+    assert.deepStrictEqual(hits.map((f) => path.relative(webSrcDir, f)), []);
+  });
+
+  it('counts and labels novelty only through utils/novelty', () => {
+    for (const consumer of [
+      'components/dashboard/KpiBanner.tsx',
+      'components/dashboard/TopHitsTable.tsx',
+      'components/explorer/BgcDataGrid.tsx',
+      'components/network/GcfNetworkGraph.tsx',
+    ]) {
+      const code = read(consumer);
+      assert.match(code, /from '\.\.\/\.\.\/utils\/novelty'/, `${consumer} must import utils/novelty`);
+      assert.doesNotMatch(code, /<=\s*15\b|similarity_to_mibig|\{bgc\.mibig_top_hit \?|!b\.mibig_top_hit/, `${consumer} has its own novelty rule`);
+    }
+    const labelled = sources.filter((file) => fs.readFileSync(file, 'utf-8').includes("'Novel candidate'"));
+    assert.deepStrictEqual(labelled.map((f) => path.relative(webSrcDir, f)), ['utils/novelty.ts']);
+  });
+
+  it('shows a missing hit score as missing, never as 0%', () => {
+    for (const consumer of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
+      const code = read(consumer);
+      assert.doesNotMatch(code, /mibigHitScore\([^)]*\)\s*\?\?\s*0/, `${consumer} turns a missing score into 0`);
+      assert.match(code, /score not reported/);
+    }
+    assert.doesNotMatch(network, /mibigHitScore\([^)]*\)\s*\?\?\s*0/);
+  });
+});

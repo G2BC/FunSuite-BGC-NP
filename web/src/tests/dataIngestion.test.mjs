@@ -5,6 +5,16 @@ import path from 'node:path';
 
 import { fileURLToPath } from 'node:url';
 
+// Pure helpers of the running app, loaded through Node's TypeScript type stripping (Node >= 23.6;
+// CI runs Node 24). They import types only, so nothing else of the bundle is pulled in.
+import {
+  bigscapeCutoff,
+  bigscapeVersion,
+  collapseBgcEdges,
+  readBigscapeMetadata,
+} from '../utils/bigscapeNetwork.ts';
+import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const webDir = path.resolve(__dirname, '..', '..');
@@ -425,6 +435,103 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starfish_captains'));
     assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('starfish_captains'));
     assert.match(dictionarySection(dictionary, 'ConsolidatedSampleReport'), /\| `starfish_captains` \|/);
+  });
+
+  // T64: `metadata.bigscape` is typed in all three places, like the starfish records.
+  it('should type and document the BiG-SCAPE run record and its edges (T64)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    for (const entity of ['BigscapeMetadata', 'BigscapeEdge']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null \}/);
+    assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
+    // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
+    for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
+      assert.doesNotMatch(types, new RegExp(`\\b${dead}\\b`), `bgc.ts must not declare ${dead}`);
+    }
+  });
+
+  it('should collapse BiG-SCAPE record pairs onto consolidated BGCs without inventing any', () => {
+    // Synthetic pairs: verification-only, never rendered by the app.
+    const edges = [
+      { source: 'r1', target: 'r2', distance: 0.21, jaccard: 1, adjacency: 1, dss: 0.8, bin: 'other', source_bgc: 'BGC_002_s', target_bgc: 'BGC_001_s' },
+      { source: 'r3', target: 'r4', distance: 0.12, jaccard: 1, adjacency: 1, dss: 0.9, bin: 'NRPS', source_bgc: 'BGC_001_s', target_bgc: 'BGC_002_s' },
+      { source: 'r5', target: 'r6', distance: 0.3, jaccard: 1, adjacency: 1, dss: 0.5, bin: 'NRPS', source_bgc: 'BGC_001_s', target_bgc: 'BGC_003_s' },
+      { source: 'r7', target: 'r8', distance: 0.0, jaccard: 1, adjacency: 1, dss: 1, bin: 'other', source_bgc: 'BGC_003_s', target_bgc: 'BGC_003_s' },
+      { source: 'r9', target: 'r0', distance: 0.05, jaccard: 1, adjacency: 1, dss: 1, bin: 'other', source_bgc: null, target_bgc: 'BGC_001_s' },
+    ];
+    const { edges: collapsed, unmapped, sameBgc } = collapseBgcEdges(edges);
+    assert.deepStrictEqual(collapsed, [
+      { source: 'BGC_001_s', target: 'BGC_002_s', distance: 0.12, bin: 'NRPS', pairs: 2 },
+      { source: 'BGC_001_s', target: 'BGC_003_s', distance: 0.3, bin: 'NRPS', pairs: 1 },
+    ]);
+    assert.strictEqual(unmapped, 1);
+    assert.strictEqual(sameBgc, 1);
+    assert.deepStrictEqual(collapseBgcEdges(undefined), { edges: [], unmapped: 0, sameBgc: 0 });
+
+    const completed = { status: 'completed', method: 'upstream:big-scape@2.0.3', run_label: 'x', cutoff: 0.3, edges };
+    assert.strictEqual(bigscapeCutoff(readBigscapeMetadata({ metadata: { bigscape: completed } })), 0.3);
+    assert.strictEqual(bigscapeVersion(readBigscapeMetadata({ metadata: { bigscape: completed } })), '2.0.3');
+    const skipped = { status: 'skipped', reason: 'no candidate BGCs to cluster' };
+    assert.strictEqual(bigscapeCutoff(readBigscapeMetadata({ metadata: { bigscape: skipped } })), null);
+    assert.strictEqual(readBigscapeMetadata({ metadata: {} }), null);
+    assert.strictEqual(readBigscapeMetadata({}), null);
+    assert.strictEqual(readBigscapeMetadata({ metadata: { bigscape: { status: 'failed' } } }), null);
+  });
+
+  it('should define novelty once: no reference-cluster hit, whatever its score', () => {
+    // Synthetic hits: verification-only, never rendered by the app.
+    assert.strictEqual(isNovelCandidate({ mibig_top_hit: null }), true);
+    assert.strictEqual(isNovelCandidate({}), true);
+    assert.strictEqual(isNovelCandidate({ mibig_top_hit: { accession: 'BGC0000001.5', description: 'x', similarity: 3 } }), false);
+    assert.strictEqual(isNovelCandidate({ mibig_top_hit: { accession: 'FBGC00253', description: 'x', similarity: null } }), false);
+    assert.strictEqual(knownClusterHit({ mibig_top_hit: undefined }), null);
+  });
+
+  it('should carry a well-formed BiG-SCAPE run record when the report has one', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    const meta = data.metadata && data.metadata.bigscape;
+    if (meta === undefined || meta === null) return; // consolidated with --skip-bigscape, or before T48
+    assert.ok(['completed', 'skipped'].includes(meta.status), `metadata.bigscape.status: ${meta.status}`);
+    if (meta.status === 'skipped') {
+      assert.strictEqual(typeof meta.reason, 'string');
+      assert.deepStrictEqual(meta.edges ?? [], []);
+      return;
+    }
+    assert.match(meta.method, /^upstream:big-scape@\S+$/);
+    assert.strictEqual(typeof meta.cutoff, 'number');
+    const ids = new Set(data.bgcs.map((b) => b.consolidated_id));
+    for (const e of meta.edges) {
+      // BiG-SCAPE keeps distance < cutoff on the unrounded value and writes two decimals.
+      assert.ok(e.distance >= 0 && e.distance <= meta.cutoff, `${e.source}-${e.target}: distance ${e.distance} above cutoff ${meta.cutoff}`);
+      for (const end of [e.source_bgc, e.target_bgc]) {
+        assert.ok(end === null || ids.has(end), `edge end ${end} must be null or a consolidated_id`);
+      }
+    }
+    const { edges: collapsed } = collapseBgcEdges(meta.edges);
+    for (const edge of collapsed) {
+      const pairs = meta.edges.filter(
+        (e) => [e.source_bgc, e.target_bgc].sort().join('|') === [edge.source, edge.target].join('|')
+      );
+      assert.strictEqual(edge.pairs, pairs.length);
+      assert.strictEqual(edge.distance, Math.min(...pairs.map((e) => e.distance)));
+    }
   });
 
   // T41: FunSuite's MIBiG search now ranks with antiSMASH's KnownClusterBlast scoring, so

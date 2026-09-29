@@ -286,9 +286,10 @@ funsuite view results/GCA_014839625.1 --port 9000
 3. **Consolidated Gene Table**:
    - Columns: Locus Tag, Role, Coordinates, Product, **KEGG**, **Orthology (EggNOG + BUSCO)**, **GO Terms**, **PFAM**, **InterPro**, **Features & Topology** (Secreted signal peptides, TransMembrane helices, EC, CAZy, COG).
    - Interactive external links to KEGG, UniProt, OrthoDB, AmiGO 2, and InterPro.
-4. **BiG-SCAPE GCF Network Graph**:
-   - Force-directed graph displaying Syntenic Gene Cluster Families with nodes in foreground and cluster hulls.
-   - Highlights mobilome co-localization with Starship transposons.
+4. **BiG-SCAPE GCF Network Graph** (`#/gcf-network`):
+   - The Gene Cluster Families of the consolidation's BiG-SCAPE run (`gcf_id`), one halo per family, in orbit or grid layout; singletons (`gcf_id: null`) are not drawn.
+   - Edges are the run's own distances (`metadata.bigscape.edges`, data dictionary §1.A-B): record pairs collapsed to one edge per pair of consolidated BGCs, keeping the smallest distance; a dashed edge joins BGCs of two different families. Nothing is drawn where BiG-SCAPE recorded no pair, and the page says so (T64).
+   - The caption reads the run's `cutoff` with BiG-SCAPE's `distance < cutoff` rule, and shows no cutoff when the run recorded none.
 5. **Detailed Gene Inspector Card**: Deep breakdown of domain architectures, EC reactions, signal peptides, transmembrane topology, and pathway memberships for any selected gene.
 
 ---
