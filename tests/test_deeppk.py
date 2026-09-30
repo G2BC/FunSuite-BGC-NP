@@ -8,7 +8,9 @@ Every answer replayed here is a real one recorded from the public service on 202
 from __future__ import annotations
 
 import collections
+import io
 import json
+import logging
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -31,6 +33,7 @@ from funsuite_bgc_np.deeppk import (
     parse_submit_response,
     run_deeppk,
 )
+from funsuite_bgc_np import step4_bioactivity_properties as step4_mod
 from funsuite_bgc_np.step4_bioactivity_properties import (
     Step4BioactivityPropertiesPredictor,
 )
@@ -352,6 +355,88 @@ class TestClient:
         # Another pred_type or endpoint is another cache entry.
         assert DeepPKClient(DeepPKConfig(cache_dir=tmp_path / "cache", pred_type="toxicity"))._read_cache(ASPIRIN) is None
 
+    # ------------------------------------------------------------------ one molecule, one job (T119)
+
+    @staticmethod
+    def _same_molecule(tmp_path: Path, script: list, **cfg) -> tuple[DeepPKClient, FakeService, FakeTime]:
+        """A client that knows the two aspirin spellings are one molecule (the canonical key RDKit gives)."""
+        service, fake_time = FakeService(script), FakeTime()
+        client = DeepPKClient(
+            DeepPKConfig(cache_dir=tmp_path / "cache", **cfg),
+            transport=service,
+            sleep=fake_time.sleep,
+            clock=fake_time.clock,
+            canonical_fn=lambda s: "aspirin" if s in (ASPIRIN, ASPIRIN_OTHER_SPELLING) else s,
+        )
+        return client, service, fake_time
+
+    def test_two_spellings_of_one_molecule_are_submitted_once(self, tmp_path: Path) -> None:
+        client, service, _t = self._same_molecule(tmp_path, ASPIRIN_JOB_SCRIPT)
+        results, failures = client.predict_many([ASPIRIN, ASPIRIN_OTHER_SPELLING])
+        assert failures == []
+        # One submission, of the first spelling, for one molecule: the `smiles` form, not a file.
+        (post, *polls) = service.requests
+        assert post[0] == "POST" and all(p[0] == "GET" for p in polls) and len(service.requests) == 3
+        assert b'name="smiles"\r\n\r\nCC(=O)Oc1ccccc1C(=O)O\r\n' in post[2] and b"smiles_file" not in post[2]
+        assert [(j["molecules"], j["status"]) for j in client.jobs] == [(1, "done")]
+        # The answer goes to both spellings: `smiles` is the caller's, `submitted_smiles` the one sent.
+        assert list(results) == [ASPIRIN, ASPIRIN_OTHER_SPELLING]
+        sent, other = results[ASPIRIN], results[ASPIRIN_OTHER_SPELLING]
+        assert (sent.smiles, sent.submitted_smiles) == (ASPIRIN, ASPIRIN)
+        assert (other.smiles, other.submitted_smiles) == (ASPIRIN_OTHER_SPELLING, ASPIRIN)
+        assert (other.job_id, other.retrieved_at, other.from_cache) == (ASPIRIN_JOB, sent.retrieved_at, False)
+        assert other.endpoints == sent.endpoints and len(other.endpoints) == 73
+        assert other.profile() == sent.profile() and other.to_dict()["smiles"] == ASPIRIN_OTHER_SPELLING
+
+    def test_the_fan_out_keeps_the_callers_order_and_the_other_molecules(self, tmp_path: Path) -> None:
+        script = [(200, b'{"job_id": "admet_1790618415.4170666"}'), (200, fx("poll_done_caffeine_aspirin.json"))]
+        client, service, _t = self._same_molecule(tmp_path, script)
+        results, failures = client.predict_many([CAFFEINE, ASPIRIN_OTHER_SPELLING, ASPIRIN])
+        assert failures == [] and list(results) == [CAFFEINE, ASPIRIN_OTHER_SPELLING, ASPIRIN]
+        # Two molecules in the job, the aspirin spelling sent being the first one seen.
+        assert f"SMILES\n{CAFFEINE}\n{ASPIRIN_OTHER_SPELLING}\n".encode() in service.requests[0][2]
+        assert ASPIRIN.encode() not in service.requests[0][2].replace(ASPIRIN_OTHER_SPELLING.encode(), b"")
+        assert results[ASPIRIN].submitted_smiles == ASPIRIN_OTHER_SPELLING
+        assert results[ASPIRIN].endpoints == results[ASPIRIN_OTHER_SPELLING].endpoints
+
+    def test_a_failure_of_the_molecule_is_recorded_under_every_spelling(self, tmp_path: Path) -> None:
+        client, service, _t = self._same_molecule(tmp_path, [(200, fx("submit_invalid_smiles_refused.json"))])
+        results, failures = client.predict_many([ASPIRIN, ASPIRIN_OTHER_SPELLING])
+        assert results == {} and len(service.requests) == 1
+        assert [f["smiles"] for f in failures] == [ASPIRIN, ASPIRIN_OTHER_SPELLING]
+        first, second = failures
+        assert first["message"].startswith("Deep-PK refused the input")
+        assert second["message"].startswith(first["message"]) and f"submitted once, as {ASPIRIN!r}" in second["message"]
+        assert (second["stage"], second["job_id"]) == ("deeppk", first["job_id"])
+
+    def test_spellings_answered_from_the_cache_send_nothing(self, tmp_path: Path) -> None:
+        first, _service, _t = self._same_molecule(tmp_path, ASPIRIN_JOB_SCRIPT)
+        first.predict_many([ASPIRIN])
+        again, service, _t2 = self._same_molecule(tmp_path, [])
+        results, failures = again.predict_many([ASPIRIN_OTHER_SPELLING, ASPIRIN])
+        assert failures == [] and service.requests == [] and again.cache_hits == 2
+        assert [(r.smiles, r.from_cache) for r in results.values()] == [(ASPIRIN_OTHER_SPELLING, True), (ASPIRIN, True)]
+
+    def test_a_wildcard_spelling_stays_withheld_beside_the_fan_out(self, tmp_path: Path) -> None:
+        """T113: the fragment is reported with `withheld: true` and never sent; the whole spellings go out once."""
+        client, service, _t = self._same_molecule(tmp_path, ASPIRIN_JOB_SCRIPT)
+        results, failures = client.predict_many([ASPIRIN, "C(=O)C[*]", ASPIRIN_OTHER_SPELLING])
+        assert list(results) == [ASPIRIN, ASPIRIN_OTHER_SPELLING]
+        (fragment,) = failures
+        assert (fragment["smiles"], fragment["withheld"], fragment["job_id"]) == ("C(=O)C[*]", True, None)
+        assert b"[*]" not in b"".join(r[2] for r in service.requests)
+        assert [j["molecules"] for j in client.jobs] == [1]
+
+    def test_rdkit_sees_the_two_spellings_as_one_molecule(self, tmp_path: Path) -> None:
+        pytest.importorskip("rdkit")
+        service, fake_time = FakeService(ASPIRIN_JOB_SCRIPT), FakeTime()
+        client = DeepPKClient(
+            DeepPKConfig(cache_dir=tmp_path / "cache"), transport=service, sleep=fake_time.sleep, clock=fake_time.clock
+        )
+        results, failures = client.predict_many([ASPIRIN, ASPIRIN_OTHER_SPELLING])
+        assert failures == [] and len(service.requests) == 3 and [j["molecules"] for j in client.jobs] == [1]
+        assert results[ASPIRIN_OTHER_SPELLING].submitted_smiles == ASPIRIN
+
     def test_run_deeppk_payload(self, tmp_path: Path) -> None:
         client, _service, _t = make_client(tmp_path, ASPIRIN_JOB_SCRIPT)
         payload = run_deeppk([ASPIRIN], client)
@@ -455,6 +540,65 @@ class TestStep4:
         herg = next(e for e in written["predictions"][0]["deeppk"]["endpoints"] if e["name"] == "hERG Blockers")
         assert herg == {"category": "Toxicity", "name": "hERG Blockers", "task": "classification",
                         "prediction": "Safe", "probability": 0.003, "interpretation": "Safe  (High Confidence)"}
+
+    def test_two_spellings_in_two_bgcs_are_one_job_and_both_get_the_profile(self, tmp_path: Path) -> None:
+        """T119: the Step 4 check that a Deep-PK answer is for the BGC's own SMILES passes through the
+        fan-out: each BGC gets its spelling's answer, and the service saw the molecule once."""
+        service, fake_time = FakeService(ASPIRIN_JOB_SCRIPT), FakeTime()
+        client = DeepPKClient(
+            DeepPKConfig(cache_dir=tmp_path / "cache"),
+            transport=service,
+            sleep=fake_time.sleep,
+            clock=fake_time.clock,
+            canonical_fn=lambda s: "aspirin" if s in (ASPIRIN, ASPIRIN_OTHER_SPELLING) else s,
+        )
+        sample_dir = tmp_path / "sample_spellings"
+        _write_step2(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+                {"bgc_id": "BGC_2", "consensus_class": "PKS", "predicted_structure_smiles": ASPIRIN_OTHER_SPELLING},
+            ],
+        )
+        report = Step4BioactivityPropertiesPredictor(
+            skip_admet_ai=True, deeppk=True, deeppk_client=client
+        ).process_sample(sample_dir)
+        first, second = report.predictions
+        assert first.deeppk is not None and second.deeppk is not None
+        assert (first.deeppk.submitted_smiles, second.deeppk.submitted_smiles) == (ASPIRIN, ASPIRIN)
+        assert first.deeppk.endpoints == second.deeppk.endpoints and first.deeppk.job_id == second.deeppk.job_id
+        assert sum(1 for r in service.requests if r[0] == "POST") == 1
+        meta = report.metadata["deeppk"]
+        # Two SMILES were asked about, one molecule was sent: the job says so.
+        assert meta["smiles_submitted"] == 2 and meta["smiles_predicted"] == 2
+        assert [j["molecules"] for j in meta["jobs"]] == [1] and meta["failures"] == []
+        assert report.metadata["deeppk_profiles"] == 2
+
+    def test_the_job_id_reaches_the_step4_log_file_and_terminal(self, tmp_path: Path) -> None:
+        """T119 (36b): `funsuite.step4.deeppk` is a child of Step 4's logger, so the line that names the
+        job (the only other place an id lives is metadata.deeppk.jobs) is in the run's log."""
+        client, _service, _t = make_client(tmp_path, ASPIRIN_JOB_SCRIPT)
+        sample_dir = tmp_path / "sample_log"
+        _write_step2(
+            sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN}]
+        )
+        log_file = tmp_path / "logs" / "step4.log"
+        step4_logger = logging.getLogger("funsuite.step4")
+        try:
+            # The terminal handler is created by the first `setup_logger`; point it at a buffer to read it.
+            step4_mod.setup_logger(log_file)
+            (terminal,) = [h for h in step4_logger.handlers if type(h) is logging.StreamHandler]
+            terminal.setStream(buffer := io.StringIO())
+            Step4BioactivityPropertiesPredictor(skip_admet_ai=True, deeppk=True, deeppk_client=client).process_sample(
+                sample_dir, log_file=log_file
+            )
+        finally:
+            step4_mod.setup_logger(None)
+        expected = f"[Step 4] Deep-PK job {ASPIRIN_JOB} submitted (1 molecule(s), pred_type admet)"
+        for where in (log_file.read_text(encoding="utf-8"), buffer.getvalue()):
+            lines = [line for line in where.splitlines() if "Deep-PK job" in line]
+            assert len(lines) == 1 and lines[0].endswith(expected), lines
+        assert deeppk.logger.name == "funsuite.step4.deeppk" and deeppk.logger.propagate is True
 
     def test_deeppk_is_off_by_default_and_sends_nothing(self, tmp_path: Path) -> None:
         """Opt-in (decision 15, T95): a client on hand does not switch Deep-PK on, `deeppk=True` does."""

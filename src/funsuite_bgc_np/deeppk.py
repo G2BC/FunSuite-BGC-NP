@@ -48,8 +48,11 @@ the two upstream sample scripts (Bitbucket snippet ``ascherslab/Bz6e4b``: ``deep
   ``poll_interval_s`` apart (default 30 s) and two submissions at least ``SUBMIT_SPACING_S``.
 
 Answers are cached on disk per canonical SMILES (RDKit; two spellings of aspirin gave identical
-answers for all 73 endpoints), ``pred_type`` and endpoint. A service that cannot be reached, an
-HTTP error that persists after the retries, a job that outlives ``job_timeout_s`` or an answer
+answers for all 73 endpoints), ``pred_type`` and endpoint. The same key decides what is sent (T119):
+the spellings of one molecule in a run are submitted once, as their first-seen spelling, and the
+answer is given to every spelling (``smiles`` the one asked about, ``submitted_smiles`` the one
+sent); a failure of that molecule is recorded under every spelling. A service that cannot be
+reached, an HTTP error that persists after the retries, a job that outlives ``job_timeout_s`` or an answer
 that does not follow the shape above raise :class:`DeepPKError` subclasses, which stop the step.
 
 A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned module (T113,
@@ -71,7 +74,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -80,7 +83,11 @@ from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
 from .structure_completeness import split_wildcard
 
-logger = logging.getLogger("funsuite.deeppk")
+#: A child of Step 4's logger (T119): its records (the job id of a submission, a retry, a withheld
+#: SMILES) reach the terminal and the log file ``funsuite.step4`` writes, which a logger of its own
+#: name without a handler never did. ``funsuite deeppk`` alone configures no handler: its answer
+#: lists each molecule's job id.
+logger = logging.getLogger("funsuite.step4.deeppk")
 
 #: Public Deep-PK API (job submission and polling share this URL).
 DEFAULT_ENDPOINT = "https://biosig.lab.uq.edu.au/deeppk/api/predict"
@@ -646,29 +653,42 @@ class DeepPKClient:
         """Deep-PK answers for each unique SMILES: ``({smiles: result}, failures)``.
 
         Cached answers are served first; the rest go out as one job per
-        :data:`MAX_MOLECULES_PER_JOB`. When a job of several molecules fails, its molecules are
+        :data:`MAX_MOLECULES_PER_JOB`. The spellings of one molecule (the same canonical SMILES,
+        T119) are submitted once, as the first one seen, and the answer goes to every spelling:
+        ``smiles`` is the caller's, ``submitted_smiles`` the one sent, and the results keep the
+        order of the caller's SMILES. When a job of several molecules fails, its molecules are
         re-submitted one at a time and those the service refuses or cannot process become
-        failures ``{"stage": "deeppk", "smiles", "message", "job_id"}``. An unreachable service,
-        a job past its deadline or a malformed answer raise :class:`DeepPKError`. A SMILES with a
-        wildcard atom (T113) is never sent: it is reported first, before any cache read, as a
-        failure with the reason, ``withheld: true`` and no ``job_id``.
+        failures ``{"stage": "deeppk", "smiles", "message", "job_id"}``, one per spelling. An
+        unreachable service, a job past its deadline or a malformed answer raise
+        :class:`DeepPKError`. A SMILES with a wildcard atom (T113) is never sent: it is reported
+        first, before any cache read, as a failure with the reason, ``withheld: true`` and no
+        ``job_id``.
         """
         results: dict[str, DeepPKResult] = {}
         failures: list[dict[str, Any]] = []
-        pending: list[str] = []
         whole, fragments = split_wildcard(unique_smiles(smiles_iterable))
         for smiles, reason in fragments.items():
             logger.warning("Deep-PK: %s: %s; not sent", smiles, reason)
             failures.append(
                 {**_failure(smiles, f"{reason}; nothing was sent to Deep-PK", None), "withheld": True}
             )
+        # The spellings of each molecule the cache does not hold, by canonical SMILES (the cache key).
+        spellings: dict[str, list[str]] = {}
         for smiles in whole:
             cached = self._read_cache(smiles)
             if cached is not None:
                 self.cache_hits += 1
                 results[smiles] = cached
             else:
-                pending.append(smiles)
+                spellings.setdefault(self._canonical(smiles), []).append(smiles)
+        pending = [group[0] for group in spellings.values()]
+        asked = sum(len(group) for group in spellings.values())
+        if len(pending) < asked:
+            logger.info(
+                "Deep-PK: %d SMILES not in the cache spell %d distinct molecule(s); each is submitted once "
+                "and its answer goes to every spelling",
+                asked, len(pending),
+            )
         for start in range(0, len(pending), MAX_MOLECULES_PER_JOB):
             chunk = pending[start : start + MAX_MOLECULES_PER_JOB]
             try:
@@ -694,7 +714,17 @@ class DeepPKClient:
                 continue
             results.update(done)
             failures.extend(missing)
-        return results, failures
+        # Fan the answer (or the failure) of each submitted spelling out to its other spellings.
+        for sent, *others in spellings.values():
+            own_failures = [f for f in failures if f["smiles"] == sent]
+            for other in others:
+                if sent in results:
+                    results[other] = replace(results[sent], smiles=other)
+                failures.extend(
+                    {**f, "smiles": other, "message": f"{f['message']} (this molecule was submitted once, as {sent!r})"}
+                    for f in own_failures
+                )
+        return {smiles: results[smiles] for smiles in whole if smiles in results}, failures
 
 
 def _failure(smiles: str, message: str, job_id: str | None) -> dict[str, Any]:

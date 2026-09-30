@@ -12,7 +12,9 @@ origin's ``404``, and the ``500`` the origin gave every query submission that da
 from __future__ import annotations
 
 import csv
+import io
 import json
+import logging
 import re
 from pathlib import Path
 from unittest.mock import patch
@@ -2341,3 +2343,51 @@ class TestMibigClassFromRealProducers:
             "MIBiG hit not read: its mibig_top_hit in consolidated/fungi_bgc_consolidated.json is not an object"
         )
 
+
+
+class TestStep3LogsEachLineOnce:
+    """T119 (35): the Step 3 logger writes a record once to the terminal and once to the run's log
+    file, whatever the root logger holds (PIKAChU installs a handler there) and however many times
+    `process_sample` ran in the process (each call used to add another file handler)."""
+
+    @staticmethod
+    def _sample(tmp_path: Path) -> Path:
+        sample_dir = tmp_path / "sample"
+        (sample_dir / "structures").mkdir(parents=True)
+        (sample_dir / "structures" / "step2_predictions.json").write_text(
+            json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
+        )
+        return sample_dir
+
+    def test_the_file_and_the_terminal_get_each_record_once(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np import step3_chemical_classifier as step3
+
+        start = "Executing Step 3 Chemical Classification"
+        sample_dir = self._sample(tmp_path)
+        first, second = tmp_path / "logs" / "first.log", tmp_path / "logs" / "second.log"
+        root_output = io.StringIO()
+        root_handler = logging.StreamHandler(root_output)
+        logging.getLogger().addHandler(root_handler)
+        log = logging.getLogger("funsuite.step3")
+        terminals: list[io.StringIO] = []
+        try:
+            for log_file in (first, first, second):
+                step3.setup_logger(log_file)
+                (terminal,) = [h for h in log.handlers if type(h) is logging.StreamHandler]
+                terminal.setStream(buffer := io.StringIO())
+                terminals.append(buffer)
+                Step3ChemicalClassifier().process_sample(
+                    sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True, log_file=log_file
+                )
+        finally:
+            logging.getLogger().removeHandler(root_handler)
+            step3.setup_logger(None)
+        assert log.propagate is False and root_output.getvalue() == ""
+        # One run, one line on the terminal, in Step 3's format.
+        for buffer in terminals:
+            lines = [line for line in buffer.getvalue().splitlines() if start in line]
+            assert len(lines) == 1 and "[INFO] [Step 3]" in lines[0]
+        # Two runs into `first` wrote it twice (once per run, not once per call of setup_logger), and
+        # `second` holds its own run only.
+        assert first.read_text(encoding="utf-8").count(start) == 2
+        assert second.read_text(encoding="utf-8").count(start) == 1

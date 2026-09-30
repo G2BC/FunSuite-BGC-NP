@@ -113,7 +113,7 @@ from .consolidation.models import (
     is_funbgcs_accession,
 )
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
-from .reporting import TimeLimit
+from .reporting import TimeLimit, configure_step_logger
 from .step2_structure_predictor import antismash_region_lookup
 from .structure_completeness import (
     CONSUMER_CLASSYFIRE,
@@ -149,21 +149,8 @@ CHAMOIS_NOT_REQUESTED_REASON = (
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
-    """Configure structured logger for Step 3."""
-    log = logging.getLogger("funsuite.step3")
-    log.setLevel(logging.INFO)
-    if not log.handlers:
-        handler = logging.StreamHandler()
-        formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] [Step 3] %(message)s")
-        handler.setFormatter(formatter)
-        log.addHandler(handler)
-    if log_file:
-        log_file.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_file, encoding="utf-8")
-        formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] [Step 3] %(message)s")
-        file_handler.setFormatter(formatter)
-        log.addHandler(file_handler)
-    return log
+    """Configure the logger of Step 3: stderr and ``log_file``, each record once (T119)."""
+    return configure_step_logger("funsuite.step3", "Step 3", log_file)
 
 
 def mibig_class_of_hit(

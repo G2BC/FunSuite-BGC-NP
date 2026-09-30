@@ -70,7 +70,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import logging
 import os
 import re
 from abc import ABC, abstractmethod
@@ -114,7 +113,7 @@ from .maspr import (
     maspr_root,
     missing_maspr_assets,
 )
-from .reporting import TimeLimit
+from .reporting import TimeLimit, configure_step_logger
 from .ripp import RaichuUnavailableError, RippInputError
 from .structure_completeness import (
     CONSUMER_BGC_MAP,
@@ -125,13 +124,9 @@ from .structure_completeness import (
 )
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 
-logger = logging.getLogger("funsuite.step2")
-if not logger.handlers:
-    handler = logging.StreamHandler()
-    formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] [Step 2] %(message)s")
-    handler.setFormatter(formatter)
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
+#: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
+#: module-level ``logging.info()`` installs a root handler that would print every later record again.
+logger = configure_step_logger("funsuite.step2", "Step 2")
 
 
 # ==============================================================================

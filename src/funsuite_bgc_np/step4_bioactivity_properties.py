@@ -97,7 +97,7 @@ from .consolidation.models import (
 )
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
-from .reporting import TimeLimit
+from .reporting import TimeLimit, configure_step_logger
 from .structure_completeness import (
     CONSUMER_ADMET_AI,
     CONSUMER_DEEPPK,
@@ -206,21 +206,12 @@ def molecular_weight_from_smiles(smiles: str) -> tuple[float | None, str | None]
 
 
 def setup_logger(log_file: Path | None = None) -> logging.Logger:
-    """Configure structured logger for Step 4."""
-    log = logging.getLogger("funsuite.step4")
-    log.setLevel(logging.INFO)
-    if not log.handlers:
-        handler = logging.StreamHandler()
-        formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] [Step 4] %(message)s")
-        handler.setFormatter(formatter)
-        log.addHandler(handler)
-    if log_file:
-        log_file.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_file, encoding="utf-8")
-        formatter = logging.Formatter("[%(asctime)s] [%(levelname)s] [Step 4] %(message)s")
-        file_handler.setFormatter(formatter)
-        log.addHandler(file_handler)
-    return log
+    """Configure the logger of Step 4: stderr and ``log_file``, each record once (T119).
+
+    Deep-PK's logger is a child of it (``funsuite.step4.deeppk``), so the job id and the other
+    Deep-PK records reach the same terminal and file.
+    """
+    return configure_step_logger("funsuite.step4", "Step 4", log_file)
 
 
 def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[dict[str, Any]]:

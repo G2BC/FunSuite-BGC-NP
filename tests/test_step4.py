@@ -13,7 +13,9 @@ run returned.
 from __future__ import annotations
 
 import csv
+import io
 import json
+import logging
 import os
 import subprocess
 from collections.abc import Iterator
@@ -1062,3 +1064,38 @@ class TestPartialStructuresInStep4:
             "smiles",
             GLY_ALA_SMILES,
         ]
+
+
+class TestStep4LogsEachLineOnce:
+    """T119 (35): the Step 4 logger writes a record once to the terminal and once to the run's log
+    file, whatever the root logger holds (PIKAChU installs a handler there) and however many times
+    `process_sample` ran in the process (each call used to add another file handler)."""
+
+    def test_the_file_and_the_terminal_get_each_record_once(self, tmp_path: Path) -> None:
+        start = "Executing Step 4 Bioactivity and Properties"
+        sample_dir = tmp_path / "sample"
+        _write_step2(
+            sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}]
+        )
+        first, second = tmp_path / "logs" / "first.log", tmp_path / "logs" / "second.log"
+        root_output = io.StringIO()
+        root_handler = logging.StreamHandler(root_output)
+        logging.getLogger().addHandler(root_handler)
+        log = logging.getLogger("funsuite.step4")
+        terminals: list[io.StringIO] = []
+        try:
+            for log_file in (first, first, second):
+                step4.setup_logger(log_file)
+                (terminal,) = [h for h in log.handlers if type(h) is logging.StreamHandler]
+                terminal.setStream(buffer := io.StringIO())
+                terminals.append(buffer)
+                Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir, log_file=log_file)
+        finally:
+            logging.getLogger().removeHandler(root_handler)
+            step4.setup_logger(None)
+        assert log.propagate is False and root_output.getvalue() == ""
+        for buffer in terminals:
+            lines = [line for line in buffer.getvalue().splitlines() if start in line]
+            assert len(lines) == 1 and "[INFO] [Step 4]" in lines[0]
+        assert first.read_text(encoding="utf-8").count(start) == 2
+        assert second.read_text(encoding="utf-8").count(start) == 1

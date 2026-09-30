@@ -297,6 +297,11 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
     }
 )
 
+#: The REST services whose health check reads the settings the run will use (T119): the workflow
+#: config sections ``npclassifier``, ``classyfire`` and ``deeppk``. Their endpoint, parameters and
+#: cache directory are the run's own, so the gate that verifies them takes them as ``settings``.
+REST_SETTINGS_TOOLS: tuple[str, ...] = ("npclassifier", "classyfire", "deeppk")
+
 
 def required_tools_for_step(
     step: int,
@@ -404,6 +409,29 @@ def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
         "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
         "chamois": chamois_on,
     }
+
+
+def rest_settings_from_config(config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The settings of the REST services as the workflow rules read them (T119).
+
+    ``npclassifier:``, ``classyfire:`` and ``deeppk:`` of the workflow config: the sections
+    ``step_03_chemical_classification.smk`` and ``step_04_bioactivity_and_properties.smk`` hand to
+    the strategies, which turn them into ``--npclassifier-*``, ``--classyfire-*`` and
+    ``--deeppk-*`` flags, so the ``onstart`` gate verifies the endpoint, parameters and cache
+    directory the job will use instead of the package defaults. Only the tools the gate lists are
+    verified; this reads all three, as the rules do. ``tests/test_workflow_patterns.py`` fails when
+    the settings the flags build and these differ.
+    """
+    sections: dict[str, dict[str, Any]] = {}
+    for tool in REST_SETTINGS_TOOLS:
+        section = config.get(tool) or {}
+        if not isinstance(section, Mapping):
+            raise ValueError(
+                f"the `{tool}:` section of the workflow configuration must be a mapping of settings, "
+                f"got {type(section).__name__}"
+            )
+        sections[tool] = dict(section)
+    return sections
 
 
 def _new_status(name: str) -> dict[str, Any]:
@@ -527,13 +555,46 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
             )
 
 
-def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, Any]:
+def _rest_health(
+    name: str,
+    config_class: Any,
+    check: Any,
+    settings: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """``check`` of a REST adapter with the settings a run gives it, or with its defaults (T119).
+
+    ``settings`` is a workflow config section (``npclassifier:``, ``classyfire:``, ``deeppk:``): the
+    config object is built from it by the class's own ``from_mapping``, the reader the CLI flags
+    end in, so the gate and the rule's own pre-flight verify the same endpoint and cache
+    directory. A section that does not build (a value that is not a number, a ``pred_type`` the
+    service does not accept) is not ready, and says so.
+    """
+    if settings is None:
+        return check()
+    try:
+        config = config_class.from_mapping(dict(settings))
+    except (ValueError, TypeError) as exc:
+        status = _new_status(name)
+        status["ready"] = False
+        status["errors"].append(f"Invalid {name} configuration: {exc}")
+        return status
+    return check(config)
+
+
+def check_tool_health(
+    tool_name: str, *, host_only: bool = False, settings: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """Inspect dependencies, binaries, and asset files for a given tool.
 
     ``host_only`` (T81) applies to the tools whose Snakemake rule runs in an image
     (:data:`CONTAINER_DEFINITIONS`, starfish since T103): only the host part is checked, the
     assets and clones the job reads from the host and the packages of the running environment.
     The binaries the image carries are the image part, checked by :func:`check_image_health`.
+
+    ``settings`` (T119) applies to the REST services (:data:`REST_SETTINGS_TOOLS`): the workflow
+    config section the run will use, so the endpoint, the parameters and the cache directory that
+    are verified are the run's own. Without it their defaults are checked, which is what
+    ``funsuite setup`` and the web launcher (no such options yet) run with.
     """
     name = tool_name.lower().strip()
     status = _new_status(name)
@@ -541,6 +602,11 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
         raise ValueError(
             f"check_tool_health: '{tool_name}' has no image part, so host_only does not apply "
             f"(containerized tools: {', '.join(sorted(CONTAINER_DEFINITIONS))})"
+        )
+    if settings is not None and name not in REST_SETTINGS_TOOLS:
+        raise ValueError(
+            f"check_tool_health: '{tool_name}' reads no settings, so settings does not apply "
+            f"(REST services: {', '.join(REST_SETTINGS_TOOLS)})"
         )
 
     if name == "antismash":
@@ -977,25 +1043,25 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
         # REST service (T38): nothing is installed locally. The check validates the endpoint
         # URL and the cache directory without touching the network; reachability is only
         # known at run time, where a failed call leaves the fields null with a warning.
-        from .npclassifier import check_npclassifier_health
+        from .npclassifier import NPClassifierConfig, check_npclassifier_health
 
-        return check_npclassifier_health()
+        return _rest_health(name, NPClassifierConfig, check_npclassifier_health, settings)
 
     elif name == "classyfire":
         # REST service (T39): nothing is installed locally beyond rdkit (InChIKeys). The check
         # validates the package, the host URLs and the cache directory without touching the
         # network; reachability is probed once by `funsuite setup` and known at run time.
-        from .classyfire import check_classyfire_health
+        from .classyfire import ClassyFireConfig, check_classyfire_health
 
-        return check_classyfire_health()
+        return _rest_health(name, ClassyFireConfig, check_classyfire_health, settings)
 
     elif name == "deeppk":
         # REST service (T91): nothing is installed locally beyond rdkit (cache keys). The check
         # validates the package, the endpoint URL, pred_type and the cache directory without
         # touching the network; an unreachable service stops Step 4 at run time.
-        from .deeppk import check_deeppk_health
+        from .deeppk import DeepPKConfig, check_deeppk_health
 
-        return check_deeppk_health()
+        return _rest_health(name, DeepPKConfig, check_deeppk_health, settings)
 
     elif name == "chamois":
         # CHAMOIS (T51): the upstream `chamois` command, the packages it and the AnnData export
@@ -1032,18 +1098,27 @@ def _run_setup_instruction() -> str:
     return "Please run 'funsuite setup' during installation before starting the pipeline."
 
 
+def _health_for(tool_name: str, settings: Mapping[str, Any] | None) -> dict[str, Any]:
+    """``check_tool_health`` of ``tool_name``, given ``settings`` only when there are some (T119)."""
+    return check_tool_health(tool_name) if settings is None else check_tool_health(tool_name, settings=settings)
+
+
 def ensure_tool_ready(
     tool_name: str,
     reporter: PipelineReporter | None = None,
     auto_download: bool = False,
+    settings: Mapping[str, Any] | None = None,
 ) -> None:
     """Pre-flight check: guarantee that a tool's dependencies and assets are 100% set.
 
     By default, auto_download is FALSE: all downloads and configurations must occur
     during installation and NOT during initialization. If any dependency or asset
     is missing, halts immediately with instructions to run 'funsuite setup'.
+
+    ``settings`` (T119, the REST services only) are the workflow config section the run will use;
+    the failure then also says that a value of that section may be the cause.
     """
-    health = check_tool_health(tool_name)
+    health = _health_for(tool_name, settings)
     if not health["ready"]:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
@@ -1055,15 +1130,23 @@ def ensure_tool_ready(
             )
             for tool in order:
                 bootstrap_tool(tool, reporter=reporter)
-            health_after = check_tool_health(tool_name)
+            health_after = _health_for(tool_name, settings)
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
                 raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
             return
 
+        configured = (
+            f"The `{tool_name.lower().strip()}:` section of the workflow configuration (config/config.yaml, --configfile or "
+            "--config) was verified as the rule will use it: if an error above names one of its values "
+            "(endpoint, pred_type, a timeout, cache_dir), fix that section.\n\n"
+            if settings is not None
+            else ""
+        )
         raise RuntimeError(
             f"Tool '{tool_name}' failed pre-flight verification:\n  - {errors_str}\n\n"
-            "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
+            + configured
+            + "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
             + _run_setup_instruction()
         )
 
@@ -2020,11 +2103,19 @@ def preflight_check_tools(
     *,
     container_images: Mapping[str, str] | None = None,
     apptainer_args: str = "",
+    tool_settings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> None:
     """Validate all tools requested by the pipeline before any job execution.
 
     By default, auto_download is False: guarantees no downloading occurs during
     initialization/runtime.
+
+    ``tool_settings`` (T119: the Snakemake ``onstart`` gate, from
+    :func:`rest_settings_from_config`) maps a REST service (:data:`REST_SETTINGS_TOOLS`) to the
+    workflow config section its rule will run with. Each of them that ``tools`` lists is verified
+    with those settings, so a configured endpoint or cache directory is the one checked, not the
+    package default; a service ``tools`` does not list is not checked. Any other key is a
+    ``ValueError``.
 
     ``container_images`` (T81: the Snakemake ``onstart`` gate with ``use_container: true``) maps
     the tools whose rule runs in an image to that local image. Each of them that ``tools`` lists
@@ -2046,6 +2137,12 @@ def preflight_check_tools(
         raise RuntimeError(
             f"Unknown tool name(s) in the pipeline configuration: {', '.join(unknown)}. "
             f"Known tools: {', '.join(sorted(KNOWN_TOOLS))}"
+        )
+    settings = {tool.lower(): section for tool, section in (tool_settings or {}).items()}
+    if set(settings) - set(REST_SETTINGS_TOOLS):
+        raise ValueError(
+            f"preflight_check_tools: settings for {', '.join(sorted(set(settings) - set(REST_SETTINGS_TOOLS)))} "
+            f"do not apply (REST services: {', '.join(REST_SETTINGS_TOOLS)})"
         )
     images = {tool.lower(): str(image) for tool, image in (container_images or {}).items()}
     unsupported = sorted(set(images) - set(CONTAINER_DEFINITIONS))
@@ -2070,5 +2167,7 @@ def preflight_check_tools(
         name = tool.lower()
         if name in images:
             ensure_containerized_tool_ready(name, images[name], apptainer_args)
+        elif name in settings:
+            ensure_tool_ready(name, reporter=reporter, auto_download=auto_download, settings=settings[name])
         else:
             ensure_tool_ready(name, reporter=reporter, auto_download=auto_download)

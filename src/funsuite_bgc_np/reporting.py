@@ -15,6 +15,7 @@ caller's own standard input to the command; no tool FunSuite runs needs it.
 from __future__ import annotations
 
 import atexit
+import logging
 import os
 import platform
 import signal
@@ -267,6 +268,50 @@ def run_installation(command: Sequence[str], *, what: str, **kwargs: Any) -> sub
             "have a fixed limit (INSTALL_TIMEOUT_S in funsuite_bgc_np/defaults.py); check the "
             "network or the disk and rerun 'funsuite setup'."
         ) from exc
+
+
+def configure_step_logger(name: str, label: str, log_file: str | Path | None = None) -> logging.Logger:
+    """The logger of a pipeline step (``funsuite.step2`` to ``funsuite.step4``): stderr and ``log_file``, each record once (T119).
+
+    The handlers of this logger write a record and nothing else does: ``propagate`` is off. PIKAChU
+    calls the module-level ``logging.info()`` / ``logging.error()`` (``pikachu/chem/kekulisation.py``),
+    which run ``logging.basicConfig()`` the first time the root logger has no handler; a propagating
+    step logger would then print every later record a second time, in the root handler's own format
+    (``INFO:funsuite.step2:...``), which is what ``funsuite structure`` used to do from its first
+    RAIChU structure on.
+
+    The logger keeps one handler on stderr and at most one on a file: the one of ``log_file``. A
+    second call with the same path adds nothing, and a call with another path (or none) closes and
+    removes the previous file handler, so a second run in the same process (the web runner, a test
+    session) neither writes to the first run's file nor writes a record twice into its own.
+    """
+    log = logging.getLogger(name)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    formatter = logging.Formatter(f"[%(asctime)s] [%(levelname)s] [{label}] %(message)s")
+    # The handlers this function owns are of the exact types StreamHandler and FileHandler: a
+    # subclass is somebody else's (pytest attaches its capture and file handlers to a logger that
+    # does not propagate, and closing those would silence the test report).
+    if not any(type(handler) is logging.StreamHandler for handler in log.handlers):
+        stream_handler = logging.StreamHandler()
+        stream_handler.setFormatter(formatter)
+        log.addHandler(stream_handler)
+    wanted = Path(log_file).expanduser().resolve() if log_file else None
+    kept = False
+    for handler in list(log.handlers):
+        if type(handler) is not logging.FileHandler:
+            continue
+        if wanted is not None and not kept and Path(handler.baseFilename).resolve() == wanted:
+            kept = True
+            continue
+        log.removeHandler(handler)
+        handler.close()
+    if wanted is not None and not kept:
+        wanted.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(wanted, encoding="utf-8")
+        file_handler.setFormatter(formatter)
+        log.addHandler(file_handler)
+    return log
 
 
 class PipelineReporter:

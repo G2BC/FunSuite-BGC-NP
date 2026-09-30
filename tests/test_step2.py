@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -3052,3 +3055,43 @@ class TestRecordedFailures:
         )
         with pytest.raises(RaichuUnavailableError):
             RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
+
+
+class TestStep2LogsEachLineOnce:
+    """T119 (35): `funsuite structure` printed every INFO line twice from its first RAIChU
+    structure on. PIKAChU, which RAIChU uses, calls the module-level `logging.info()`
+    (`pikachu/chem/kekulisation.py`), which runs `logging.basicConfig()` the first time the root
+    logger has no handler; `funsuite.step2` propagated to that root handler and every later record
+    came out again as `INFO:funsuite.step2:...`."""
+
+    PROBE = """
+import logging
+from funsuite_bgc_np import step2_structure_predictor as step2
+from pikachu.general import read_smiles
+
+structure = read_smiles("c1ccccc1")
+structure.kekulise()  # the PIKAChU code path RAIChU runs for every structure it builds
+if not logging.getLogger().handlers:
+    logging.basicConfig()  # what kekulisation.py's logging.info() does, should PIKAChU stop doing it
+step2.logger.info("probe record")
+"""
+
+    def test_the_logger_does_not_propagate(self) -> None:
+        from funsuite_bgc_np.step2_structure_predictor import logger
+
+        assert logger.name == "funsuite.step2" and logger.propagate is False
+        # (pytest attaches handlers of its own to a logger that does not propagate)
+        assert [type(h) for h in logger.handlers if type(h) in (logging.StreamHandler, logging.FileHandler)] == [
+            logging.StreamHandler
+        ]
+
+    def test_a_record_is_written_once_after_pikachu_installed_a_root_handler(self) -> None:
+        src = Path(__file__).resolve().parents[1] / "src"
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(src), os.environ.get("PYTHONPATH", "")]))}
+        done = subprocess.run(
+            [sys.executable, "-c", self.PROBE], env=env, capture_output=True, text=True, timeout=300, check=False
+        )
+        assert done.returncode == 0, done.stderr
+        lines = [line for line in done.stderr.splitlines() if "probe record" in line]
+        assert len(lines) == 1, done.stderr
+        assert lines[0].endswith("[INFO] [Step 2] probe record")
