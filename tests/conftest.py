@@ -108,6 +108,33 @@ def host_stachelhaus_table(monkeypatch: pytest.MonkeyPatch) -> Path:
     return table
 
 
+#: The real InterProScan 6 run of the SMIPS fixture (T80). Its TSV and tables are git-ignored and
+#: stay untracked on purpose (T121): the reduced TSV carries PROSITE patterns (CC BY-NC-ND 4.0) and
+#: SMART matches (academic use), which an AGPL repository must not redistribute. A fresh checkout
+#: therefore lacks them, and every test that reads them is an integration test.
+INTERPROSCAN6_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "smips" / "interproscan6"
+INTERPROSCAN6_UNTRACKED_FILES = (
+    "proteins.fasta.tsv",
+    "proteins.fasta.tsv.anchor_gene_domains.csv",
+    "proteins.fasta.tsv.anchor_genes.csv",
+    "annotation.tsv",
+)
+
+
+@pytest.fixture
+def interproscan6_fixture() -> Path:
+    """The ``smips/interproscan6`` fixture directory (integration tests only); skips naming the
+    untracked files it lacks, so a run on a host that has them is the only one that counts."""
+    missing = [name for name in INTERPROSCAN6_UNTRACKED_FILES if not (INTERPROSCAN6_FIXTURE_DIR / name).is_file()]
+    if missing:
+        readme = (INTERPROSCAN6_FIXTURE_DIR / "README.md").relative_to(Path(__file__).parents[1])
+        pytest.skip(
+            f"tests/fixtures/smips/interproscan6 lacks the untracked file(s) {', '.join(missing)}: they are "
+            f"not tracked (PROSITE and SMART terms); regenerate them with `funsuite smips`, see {readme}"
+        )
+    return INTERPROSCAN6_FIXTURE_DIR
+
+
 @pytest.fixture(scope="session")
 def synthetic_starfish_dir(tmp_path_factory) -> Path:
     """A starfish asset root whose ``db/`` holds placeholder files named like the two assets the
