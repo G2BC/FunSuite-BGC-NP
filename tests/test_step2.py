@@ -35,8 +35,11 @@ from funsuite_bgc_np.step2_structure_predictor import (
     STACHELHAUS_NN_DIR_VAR,
     STACHELHAUS_NN_METHOD,
     STACHELHAUS_NN_TOOL,
+    STACHELHAUS_REFERENCE_COMMIT,
     STACHELHAUS_REFERENCE_RECORDS,
     STACHELHAUS_REFERENCE_SHA256,
+    STACHELHAUS_REFERENCE_URL,
+    STACHELHAUS_TIE_RULE,
     SUBSTRATE_SOURCE_DOMAIN_CALL,
     SUBSTRATE_SOURCE_NONE,
     SUBSTRATE_SOURCE_REGION_GBK,
@@ -571,7 +574,7 @@ class TestFullSampleProcessing:
         assert tsv_file.is_file()
         tsv_lines = tsv_file.read_text(encoding="utf-8").strip().splitlines()
         assert tsv_lines[0].startswith("bgc_id\tlocus_tag\tdomain_id")
-        assert tsv_lines[0].endswith("\ttool\tmethod")
+        assert tsv_lines[0].endswith("\ttool\tmethod\tstachelhaus_ties")
         # Header + 2 domains from NRPS + 2 domains from Hybrid (1 AT + 1 A) = 5 lines
         assert len(tsv_lines) == 5
         assert "Leu" in tsv_lines[1]
@@ -899,6 +902,192 @@ class TestStachelhausNearestNeighbour:
         assert alts[0] == {"substrate": "Phe", "confidence": 0.9}
         assert [a["substrate"] for a in alts] == ["Phe", "Leu", "Val"]  # every substrate, ranked
         assert len(alts) <= 5
+
+
+@pytest.mark.heuristic  # funsuite-heuristic:stachelhaus-nn (T110)
+class TestStachelhausTies:
+    """Ties between substrates are reported, never broken silently (T110); the call itself is unchanged."""
+
+    @staticmethod
+    def _matcher(tmp_path: Path, stachelhaus_table, rows) -> StachelhausNearestNeighbour:
+        table = tmp_path / "adomain_context_training_data.tsv"
+        table.write_text(stachelhaus_table(rows=rows), encoding="utf-8")
+        return StachelhausNearestNeighbour(table)
+
+    def test_an_exact_code_of_several_substrates_lists_each_and_calls_the_first_row(self, tmp_path, stachelhaus_table):
+        rows = [("DGWTGAILSK", "Phe"), ("DAWTIAAVCK", "Leu"), ("DGWTGAILSK", "Tyr"), ("DGWTGAILSK", "Phe")]
+        match = self._matcher(tmp_path, stachelhaus_table, rows).match_a_domain("DGWTGAILSK")
+        assert (match.substrate, match.similarity, match.code) == ("Phe", 1.0, "DGWTGAILSK")
+        assert match.ties == ["Phe", "Tyr"]  # each substrate once, in table order
+        assert match.alternatives == [{"substrate": "Phe", "confidence": 1.0}]  # the pre-T110 list
+
+        # The call follows the table's row order: the same rows the other way round call Tyr.
+        match = self._matcher(tmp_path, stachelhaus_table, rows[::-1]).match_a_domain("DGWTGAILSK")
+        assert (match.substrate, match.ties) == ("Phe", ["Phe", "Tyr"])
+        match = self._matcher(tmp_path, stachelhaus_table, [rows[2], rows[0], rows[1]]).match_a_domain("DGWTGAILSK")
+        assert (match.substrate, match.ties) == ("Tyr", ["Tyr", "Phe"])
+
+    def test_neighbours_tied_at_the_best_similarity_are_listed_and_the_first_in_the_table_is_called(
+        self, tmp_path, stachelhaus_table
+    ):
+        rows = [("DGWTGAILSK", "Phe"), ("DGWTGAILSA", "Tyr"), ("DAWTIAAVCK", "Leu")]
+        query = "DGWTGAILSQ"  # one mismatch against both the Phe and the Tyr code
+        match = self._matcher(tmp_path, stachelhaus_table, rows).match_a_domain(query)
+        assert (match.substrate, match.similarity) == ("Phe", 0.9)
+        assert match.ties == ["Phe", "Tyr"]
+        assert [(a["substrate"], a["confidence"]) for a in match.alternatives[:2]] == [("Phe", 0.9), ("Tyr", 0.9)]
+        assert match.alternatives[2]["substrate"] == "Leu"
+
+        match = self._matcher(tmp_path, stachelhaus_table, [rows[1], rows[0], rows[2]]).match_a_domain(query)
+        assert (match.substrate, match.ties) == ("Tyr", ["Tyr", "Phe"])
+
+    def test_a_tie_is_decided_by_the_substrates_first_row_not_by_its_best_row(self, tmp_path, stachelhaus_table):
+        """The rule the matcher always had and T110 kept: Tyr's first row (a far one) precedes Phe's."""
+        rows = [("AAAAAAAAAA", "Tyr"), ("DGWTGAILSK", "Phe"), ("DGWTGAILSA", "Tyr")]
+        match = self._matcher(tmp_path, stachelhaus_table, rows).match_a_domain("DGWTGAILSQ")
+        assert (match.substrate, match.similarity, match.ties) == ("Tyr", 0.9, ["Tyr", "Phe"])
+
+    def test_a_tie_wider_than_the_alternative_list_is_listed_whole(self, tmp_path, stachelhaus_table):
+        # Seven substrates, each one mismatch away from the query at a different position.
+        rows = [("A" * i + "B" + "A" * (9 - i), f"Sub{i}") for i in range(7)]
+        match = self._matcher(tmp_path, stachelhaus_table, rows).match_a_domain("A" * 10)
+        assert match.similarity == 0.9
+        assert match.ties == [f"Sub{i}" for i in range(7)]
+        assert [a["substrate"] for a in match.alternatives] == match.ties[:5]  # alternatives stay top five
+        assert match.substrate == "Sub0"
+
+    def test_a_unique_best_substrate_has_no_ties(self, tmp_path, stachelhaus_table):
+        matcher = StachelhausNearestNeighbour.get_instance()  # the synthetic Phe / Leu / Val table
+        exact = matcher.match_a_domain("DGWTGAILSK")
+        near = matcher.match_a_domain("DGWTGAILSA")
+        assert (exact.substrate, exact.ties, near.substrate, near.ties) == ("Phe", [], "Phe", [])
+        # No call, no tie.
+        for code in (None, "N/A", "DGW"):
+            assert matcher.match_a_domain(code).ties == []
+            assert matcher.match_a_domain(code).substrate is None
+        # Two rows of one substrate are not a tie.
+        rows = [("DGWTGAILSK", "Phe"), ("DGWTGAILSA", "Phe")]
+        assert self._matcher(tmp_path, stachelhaus_table, rows).match_a_domain("DGWTGAILSQ").ties == []
+
+    def test_predict_a_domain_keeps_its_four_values(self, tmp_path, stachelhaus_table):
+        rows = [("DGWTGAILSK", "Phe"), ("DGWTGAILSK", "Tyr")]
+        matcher = self._matcher(tmp_path, stachelhaus_table, rows)
+        assert matcher.predict_a_domain("DGWTGAILSK") == ("Phe", 1.0, "DGWTGAILSK", [{"substrate": "Phe", "confidence": 1.0}])
+
+    @staticmethod
+    def _domain(domain_id: str, code: str | None, **overrides: Any) -> ADomainFeature:
+        base: dict[str, Any] = {
+            "domain_id": domain_id, "locus_tag": domain_id.split("_")[0], "domain_type": "A", "start": 100,
+            "end": 1500, "strand": 1, "tool": STACHELHAUS_NN_TOOL, "signature_code": code,
+            "predicted_substrate": "Unassigned",
+        }
+        return ADomainFeature(**(base | overrides))
+
+    def test_the_runner_records_ties_only_on_the_calls_the_matcher_made(
+        self, tmp_path, monkeypatch, stachelhaus_table, mock_nrps_bgc
+    ):
+        rows = [("DGWTGAILSK", "Phe"), ("DGWTGAILSK", "Tyr"), ("DAWTIAAVCK", "Leu")]
+        (tmp_path / "adomain_context_training_data.tsv").write_text(stachelhaus_table(rows=rows), encoding="utf-8")
+        monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(tmp_path))
+        domains = [
+            self._domain("TIED_A1", "DGWTGAILSK"),
+            self._domain("UNIQUE_A1", "DAWTIAAVCK"),
+            # antiSMASH's own call wins; a stale key on the incoming record is not carried into it
+            self._domain(
+                "SMASH_A1", "DGWTGAILSK", tool="antiSMASH_NRPSPredictor",
+                metadata={"consensus": "Val", "stachelhaus_ties": ["stale"]},
+            ),
+            self._domain("NOCODE_A1", None),  # the matcher was asked and has nothing to call
+            self._domain("NOLEN_A1", "DGW"),  # no reference code of this length
+        ]
+        tied, unique, smash, nocode, nolen = StachelhausNnRunner().predict(mock_nrps_bgc, domains)
+
+        assert (tied.predicted_substrate, tied.method, tied.metadata["stachelhaus_ties"]) == (
+            "Phe", STACHELHAUS_NN_METHOD, ["Phe", "Tyr"],
+        )
+        assert (unique.predicted_substrate, unique.metadata["stachelhaus_ties"]) == ("Leu", [])
+        assert smash.predicted_substrate == "Val" and "stachelhaus_ties" not in smash.metadata
+        for uncalled in (nocode, nolen):
+            assert uncalled.method == METHOD_NOT_COMPUTED
+            assert "stachelhaus_ties" not in uncalled.metadata
+
+        # No other engine's domains carry the key either.
+        for engine in ("antismash", "maspr"):
+            out = StachelhausNnRunner().predict(mock_nrps_bgc, [domains[0]], engine=engine)
+            assert "stachelhaus_ties" not in out[0].metadata
+
+    def _process(self, tmp_path: Path, monkeypatch, stachelhaus_table, mock_nrps_bgc, engine: str, rows):
+        """Run ``process_sample`` on the mock NRPS BGC whose two A domains antiSMASH left unassigned."""
+        table_dir = tmp_path / "table"
+        table_dir.mkdir(parents=True)
+        table = table_dir / "adomain_context_training_data.tsv"
+        table.write_text(stachelhaus_table(rows=rows), encoding="utf-8")
+        monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(table_dir))
+        # The synthetic table stands in for the download: pin its checksum, as setup does for the real one.
+        monkeypatch.setattr("funsuite_bgc_np.step2_structure_predictor.STACHELHAUS_REFERENCE_SHA256", file_sha256(table))
+        assert stachelhaus_reference_problem() is None  # the pre-flight accepts exactly this file
+
+        harvested = {
+            f"NRPS_GENE_{n}": [{
+                "domain_id": f"NRPS_GENE_{n}_A1", "locus_tag": f"NRPS_GENE_{n}", "domain_type": "A", "start": 1200,
+                "end": 2500, "strand": 1, "predicted_substrate": "Unassigned", "stachelhaus_code": code,
+                "tool": "antiSMASH_NRPSPredictor",
+            }]
+            for n, code in ((1, "DGWTGAILSK"), (2, "DAWTIAAVCK"))
+        }
+        sample = ConsolidatedSampleReport(sample_id="S_TIES", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc])
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(sample.model_dump_json(), encoding="utf-8")
+        out_file = tmp_path / "structures" / "step2_predictions.json"
+        with patch.object(AntiSmashHarvester, "harvest_domains", return_value=harvested):
+            report = Step2StructurePredictor().process_sample(
+                input_path=in_file, output_path=out_file, engine=engine, skip_raichu=True, skip_bgc_map=True
+            )
+        return report, out_file, table
+
+    def test_the_report_names_the_reference_table_and_counts_the_ties(
+        self, tmp_path, monkeypatch, stachelhaus_table, mock_nrps_bgc
+    ):
+        rows = [("DGWTGAILSK", "Phe"), ("DGWTGAILSK", "Tyr"), ("DAWTIAAVCK", "Leu")]
+        report, out_file, table = self._process(tmp_path, monkeypatch, stachelhaus_table, mock_nrps_bgc, "ensemble", rows)
+
+        saved = json.loads(out_file.read_text(encoding="utf-8"))["metadata"]["stachelhaus_nn"]
+        assert saved == report.metadata["stachelhaus_nn"]
+        assert saved["method"] == STACHELHAUS_NN_METHOD
+        assert (saved["calls"], saved["calls_with_ties"]) == (2, 1)
+        assert saved["tie_rule"] == STACHELHAUS_TIE_RULE
+        assert saved["reference_table"] == {
+            "file": "adomain_context_training_data.tsv",
+            "path": str(table.resolve()),
+            "sha256": file_sha256(table),  # the file the pre-flight verified
+            "sha256_pinned": file_sha256(table),
+            "records": 3,
+            "repository": "https://github.com/abhinadduri/MASPR",
+            "commit": STACHELHAUS_REFERENCE_COMMIT,
+            "url": STACHELHAUS_REFERENCE_URL,
+        }
+        assert report.metadata["tools"] == [f"{STACHELHAUS_NN_TOOL} ({StachelhausNnRunner().version})"]
+
+        (pred,) = report.predictions
+        assert [d.metadata["stachelhaus_ties"] for d in pred.a_domains] == [["Phe", "Tyr"], []]
+        assert pred.predicted_monomer_sequence == ["Phe", "Leu"]  # the calls are the first rows', as before
+
+        tsv = (tmp_path / "structures" / "stachelhaus_nn_predictions.tsv").read_text(encoding="utf-8").splitlines()
+        assert tsv[0].endswith("\ttool\tmethod\tstachelhaus_ties")
+        assert [line.split("\t")[-1] for line in tsv[1:]] == ["Phe;Tyr", "N/A"]
+
+    def test_the_report_says_when_the_matcher_made_no_call_or_was_not_in_the_engine(
+        self, tmp_path, monkeypatch, stachelhaus_table, mock_nrps_bgc
+    ):
+        # A table that knows neither code's length: the matcher is asked and calls nothing.
+        report, *_ = self._process(tmp_path, monkeypatch, stachelhaus_table, mock_nrps_bgc, "ensemble", [("DGW", "Phe")])
+        block = report.metadata["stachelhaus_nn"]
+        assert (block["calls"], block["calls_with_ties"], block["reference_table"]) == (0, 0, None)
+        assert block["method"] == STACHELHAUS_NN_METHOD
+
+        # `antismash` (like `maspr`) never consults the matcher: no block, not a block of zeros.
+        report, *_ = self._process(tmp_path / "antismash", monkeypatch, stachelhaus_table, mock_nrps_bgc, "antismash", [("DGW", "Phe")])
+        assert report.metadata["stachelhaus_nn"] is None
 
 
 class TestSpecificityAttribution:
