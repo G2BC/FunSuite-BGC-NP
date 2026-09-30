@@ -284,6 +284,46 @@ class TestStaging:
         assert annotate_raw_bgcs_with_bigscape(raws, gcf_map) == 2
         assert [r.metadata["gcf_id"] for r in raws] == ["FAM_00001", "FAM_00002"]
 
+    def test_stage_keeps_the_tools_own_region_features_that_a_slice_lacks(self, tmp_path: Path):
+        """The real antiSMASH 8 region of Af293: its own record carries the region / protocluster /
+        proto_core features and gene_kind qualifiers BiG-SCAPE bins and extends by; a slice of the
+        assembly for the same span has a synthetic region only (T114: why an unreadable file is an error)."""
+        region = REPO / "tests" / "fixtures" / "antismash" / "NC_007199.1.region001.gbk"
+        own = SeqIO.read(region, "genbank")
+        raw = _raw("antiSMASH_8", "region001", scaffold="NC_007199.1", end=len(own.seq), gbk_path=region)
+        (own_staged,) = stage_predicted_bgcs([raw], None, tmp_path / "own").files
+
+        staged_types = {f.type for f in SeqIO.read(own_staged, "genbank").features}
+        assert {"region", "cand_cluster", "protocluster", "proto_core"} <= staged_types
+
+        parent = SeqRecord(own.seq, id="NC_007199.1", features=[f for f in own.features if f.type in ("CDS", "gene")])
+        slice_raw = _raw("fbgm", "bgc_01", scaffold="NC_007199.1", end=len(own.seq))
+        (slice_staged,) = stage_predicted_bgcs([slice_raw], {"NC_007199.1": parent}, tmp_path / "slice").files
+        assert {"cand_cluster", "protocluster", "proto_core"}.isdisjoint(f.type for f in SeqIO.read(slice_staged, "genbank").features)
+
+    @pytest.mark.parametrize("kind", ["truncated", "missing", "empty", "not_utf8"])
+    def test_stage_an_unreadable_own_genbank_raises_and_is_not_replaced_by_a_slice(self, tmp_path: Path, kind: str):
+        """T114: the candidate's own GenBank cannot be read: the error names the file and the assembly
+        slice is not staged in its place (it would be another record than the tool's own)."""
+        real = (REPO / "tests" / "fixtures" / "antismash" / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        region = tmp_path / f"{kind}.region001.gbk"
+        if kind == "truncated":
+            region.write_text(real[: len(real) // 3], encoding="utf-8")
+        elif kind == "empty":
+            region.write_text("", encoding="utf-8")
+        elif kind == "not_utf8":
+            region.write_bytes(b"LOCUS       X  10 bp\n\xff\xfe\n")
+        assembly = SeqRecord(Seq(CODING), id="scaffold_1")
+        assembly.features.append(SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"]}))
+        raw = _raw("antiSMASH_8", "region001", gbk_path=region)
+        staging = tmp_path / "staged"
+
+        with pytest.raises(ValueError, match=rf"antiSMASH_8:region001: its GenBank file {region} .*cannot be staged") as error:
+            stage_predicted_bgcs([raw], {"scaffold_1": assembly}, staging)
+
+        assert "not replaced by a slice of the assembly" in str(error.value) or "holds no GenBank record" in str(error.value)
+        assert list(staging.glob("*.gbk")) == []
+
     def test_stage_refuses_duplicate_record_names(self, tmp_path: Path):
         rec = SeqRecord(Seq(CODING), id="scaffold_1")
         with pytest.raises(ValueError, match="share the BiG-SCAPE record name"):

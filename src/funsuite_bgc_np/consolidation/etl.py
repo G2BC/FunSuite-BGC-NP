@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import inspect
+import json
 import logging
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
@@ -61,6 +62,136 @@ def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None
         reporter.warning(message, log_file=log_file)
     else:
         logger.warning(message)
+
+
+class CoreFinderSummaryError(ValueError):
+    """A CoreFinder summary (JSON, TSV or ``*_annotations.pkl``) that exists and cannot be read (T114).
+
+    The message names the file and what failed. :meth:`ConsolidationEngine.run_and_integrate_corefinder`
+    records it as ``metadata.corefinder.status == "failed"``; it is never "CoreFinder annotated nothing".
+    """
+
+
+#: The columns :func:`~funsuite_bgc_np.corefinder.annotate_with_corefinder` writes to its TSV summary
+#: and that integration reads.
+_COREFINDER_TSV_COLUMNS = ("region", "locus_tag", "is_core", "is_tailoring")
+
+
+def _read_corefinder_json(path: Path) -> tuple[dict[str, Any], str | None]:
+    """``(regions, method)`` of a ``<sample>_corefinder_summary.json``; ``CoreFinderSummaryError`` if unreadable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:  # json.JSONDecodeError and UnicodeDecodeError are ValueErrors
+        raise CoreFinderSummaryError(f"CoreFinder summary {path} cannot be read: {exc}") from exc
+    regions = data.get("regions") if isinstance(data, dict) else None
+    if not isinstance(regions, dict):
+        raise CoreFinderSummaryError(f"CoreFinder summary {path} cannot be read: it holds no 'regions' object")
+    return regions, data.get("method")
+
+
+def _read_corefinder_tsv(path: Path) -> dict[str, dict[str, Any]]:
+    """The regions of a ``<sample>_corefinder_summary.tsv``; ``CoreFinderSummaryError`` if unreadable.
+
+    An empty file, a header without the columns integration reads and a row with fewer or more
+    columns than the header (a truncated write) are unreadable, not an empty summary.
+    """
+    regions: dict[str, dict[str, Any]] = {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            reader = csv.DictReader(fh, delimiter="\t")
+            header = reader.fieldnames or []
+            missing = [column for column in _COREFINDER_TSV_COLUMNS if column not in header]
+            if missing:
+                raise CoreFinderSummaryError(
+                    f"CoreFinder summary {path} cannot be read: its header lacks {', '.join(missing)}"
+                )
+            for row in reader:
+                if None in row or None in row.values():
+                    raise CoreFinderSummaryError(
+                        f"CoreFinder summary {path} cannot be read: line {reader.line_num} does not "
+                        f"have the header's {len(header)} columns"
+                    )
+                reg = row["region"]
+                if not reg:
+                    continue
+                entry = regions.setdefault(
+                    reg,
+                    {
+                        "product": row.get("product") or "Other",
+                        "core_genes": [],
+                        "tailoring_genes": [],
+                        "genes": [],
+                    },
+                )
+                locus = row["locus_tag"]
+                is_core = row["is_core"].lower() == "true"
+                is_tailoring = row["is_tailoring"].lower() == "true"
+                if locus:
+                    if is_core and locus not in entry["core_genes"]:
+                        entry["core_genes"].append(locus)
+                    if is_tailoring and locus not in entry["tailoring_genes"]:
+                        entry["tailoring_genes"].append(locus)
+                    entry["genes"].append(
+                        {
+                            "locus_tag": locus,
+                            "gene_function": row.get("gene_function", ""),
+                            "is_core": is_core,
+                            "is_tailoring": is_tailoring,
+                        }
+                    )
+    except (OSError, csv.Error, UnicodeDecodeError) as exc:
+        raise CoreFinderSummaryError(f"CoreFinder summary {path} cannot be read: {exc}") from exc
+    return regions
+
+
+def _read_corefinder_pickles(directory: Path) -> dict[str, dict[str, Any]]:
+    """The regions of the ``*_annotations.pkl`` files of ``directory``; ``CoreFinderSummaryError`` if one is unreadable.
+
+    Each is checked against the upstream output contract by
+    :func:`~funsuite_bgc_np.corefinder.read_corefinder_predictions`, which names the file.
+    """
+    from ..corefinder import read_corefinder_predictions
+
+    regions: dict[str, dict[str, Any]] = {}
+    for pkl in sorted(directory.glob("*_annotations.pkl")):
+        try:
+            preds = read_corefinder_predictions(pkl)
+        except RuntimeError as exc:
+            raise CoreFinderSummaryError(str(exc)) from exc
+        names, funcs = preds["gene_name"], preds["gene_function"]
+        region_id = pkl.name.replace(".gbk_annotations.pkl", "").replace("_annotations.pkl", "")
+        regions[region_id] = {
+            "product": str(preds["product"]),
+            "core_genes": [n for n, f in zip(names, funcs, strict=True) if f == "biosynthetic"],
+            "tailoring_genes": [n for n, f in zip(names, funcs, strict=True) if f == "biosynthetic-additional"],
+            "genes": [
+                {
+                    "locus_tag": n,
+                    "gene_function": f,
+                    "is_core": f == "biosynthetic",
+                    "is_tailoring": f == "biosynthetic-additional",
+                }
+                for n, f in zip(names, funcs, strict=True)
+            ],
+        }
+    return regions
+
+
+def _record_corefinder_failure(
+    report: ConsolidatedSampleReport,
+    cf_dir: Path,
+    exc: Exception,
+    reporter: PipelineReporter | None,
+    log_file: Path | None,
+) -> None:
+    """``metadata.corefinder`` for a run that failed or whose output could not be read, with the message."""
+    report.metadata["corefinder"] = {"status": "failed", "output_dir": str(cf_dir), "error": str(exc)}
+    _warn(
+        reporter,
+        f"CoreFinder failed; consolidated output written without CoreFinder evidence: {exc}",
+        log_file,
+    )
 
 
 def link_bigscape_edges(bgcs: list[ConsolidatedBGC], edges: list[dict[str, Any]]) -> None:
@@ -925,9 +1056,10 @@ class ConsolidationEngine:
         "completed" | "skipped" | "failed", ...}``; a completed one names the run it integrated
         in ``output_dir`` and, when it was reused rather than made here, in ``reused_from``.
         Missing packages or assets are a pre-flight failure and propagate (never a silent
-        fallback). A failure of the upstream run itself (or of its output contract) is recorded
-        as ``failed`` with the message, and the consolidated output is written without CoreFinder
-        evidence.
+        fallback). A failure of the upstream run itself (or of its output contract) and a summary
+        the run wrote that cannot be read (:class:`CoreFinderSummaryError`, T114: truncated or
+        corrupt) are recorded as ``failed`` with the message, and the consolidated output is
+        written without CoreFinder evidence.
         """
         if not report.bgcs:
             return
@@ -1034,23 +1166,20 @@ class ConsolidationEngine:
                 reuse_completed=False,
             )
         except (RuntimeError, subprocess.CalledProcessError, FileNotFoundError) as exc:
-            report.metadata["corefinder"] = {
-                "status": "failed",
-                "output_dir": str(cf_dir),
-                "error": str(exc),
-            }
-            if reporter:
-                reporter.warning(
-                    f"CoreFinder failed; consolidated output written without CoreFinder evidence: {exc}",
-                    log_file=log_file,
-                )
+            _record_corefinder_failure(report, cf_dir, exc, reporter, log_file)
             return
         if Path(manifest).parent != cf_dir:
             raise RuntimeError(f"CoreFinder wrote its run to {Path(manifest).parent}, not to {cf_dir}.")
         _tsv, summary_json = corefinder_summary_paths(cf_dir, sample_name)
-        enriched = self.integrate_corefinder_results(
-            report, summary_json, reporter=reporter, log_file=log_file
-        )
+        # A summary the run just wrote that cannot be read (truncated, corrupt) is a failed run
+        # with its message, not a completed one with nothing to enrich (T114).
+        try:
+            enriched = self.integrate_corefinder_results(
+                report, summary_json, reporter=reporter, log_file=log_file
+            )
+        except CoreFinderSummaryError as exc:
+            _record_corefinder_failure(report, cf_dir, exc, reporter, log_file)
+            return
         report.metadata["corefinder"] = {
             "status": "completed",
             "reused": False,
@@ -1071,145 +1200,61 @@ class ConsolidationEngine:
         Adds CoreFinder as ToolEvidence for matching BGCs, and updates GeneFeatures
         with biosynthetic (core) and biosynthetic-additional (tailoring) classifications.
         Returns the number of BGCs enriched with CoreFinder evidence.
-        """
-        import json
-        import pickle
 
+        ``corefinder_source`` is the summary dict, a ``<sample>_corefinder_summary.json`` or
+        ``.tsv`` file, or a directory holding one of those (else ``*_annotations.pkl`` files). A
+        source that exists but cannot be read raises :class:`CoreFinderSummaryError` (a
+        ``ValueError``) naming the file and the error, never ``0`` (T114), and so does a path that
+        does not exist or is no summary. A directory with no summary at all, or a summary without
+        a region, has nothing to integrate: it returns ``0`` after a warning that says so.
+        """
         regions_data: dict[str, dict[str, Any]] = {}
         # Provenance written by annotate_with_corefinder (upstream:bgc-finder@<commit>);
         # absent for TSV/pickle inputs, which carry no version.
         method_label: str | None = None
+        nothing_to_integrate = "it lists no region"
 
         if isinstance(corefinder_source, dict):
             regions_data = corefinder_source.get("regions", corefinder_source)
             if "regions" in corefinder_source:
                 method_label = corefinder_source.get("method")
+            source_name = "the CoreFinder summary"
         else:
             p = Path(corefinder_source).expanduser().resolve()
+            source_name = str(p)
             if p.is_file():
-                if p.suffix.lower() == ".json":
-                    try:
-                        with open(p, encoding="utf-8") as fh:
-                            data = json.load(fh)
-                        regions_data = data.get("regions", {})
-                        method_label = data.get("method")
-                    except Exception:
-                        pass
-                elif p.suffix.lower() == ".tsv":
-                    try:
-                        with open(p, encoding="utf-8") as fh:
-                            reader = csv.DictReader(fh, delimiter="\t")
-                            for row in reader:
-                                reg = row.get("region", "")
-                                if not reg:
-                                    continue
-                                entry = regions_data.setdefault(
-                                    reg,
-                                    {
-                                        "product": row.get("product", "Other"),
-                                        "core_genes": [],
-                                        "tailoring_genes": [],
-                                        "genes": [],
-                                    },
-                                )
-                                locus = row.get("locus_tag", "")
-                                is_core = str(row.get("is_core", "")).lower() == "true"
-                                is_tailoring = str(row.get("is_tailoring", "")).lower() == "true"
-                                func = row.get("gene_function", "")
-                                if locus:
-                                    if is_core and locus not in entry["core_genes"]:
-                                        entry["core_genes"].append(locus)
-                                    if is_tailoring and locus not in entry["tailoring_genes"]:
-                                        entry["tailoring_genes"].append(locus)
-                                    entry["genes"].append(
-                                        {
-                                            "locus_tag": locus,
-                                            "gene_function": func,
-                                            "is_core": is_core,
-                                            "is_tailoring": is_tailoring,
-                                        }
-                                    )
-                    except Exception:
-                        pass
+                suffix = p.suffix.lower()
+                if suffix == ".json":
+                    regions_data, method_label = _read_corefinder_json(p)
+                elif suffix == ".tsv":
+                    regions_data = _read_corefinder_tsv(p)
+                else:
+                    raise CoreFinderSummaryError(
+                        f"CoreFinder source {p} is not a summary: expected a .json or .tsv file, or a directory"
+                    )
             elif p.is_dir():
-                json_files = list(p.glob("*_corefinder_summary.json"))
+                json_files = sorted(p.glob("*_corefinder_summary.json"))
+                tsv_files = sorted(p.glob("*_corefinder_summary.tsv"))
+                pkl_files = sorted(p.glob("*_annotations.pkl"))
                 if json_files:
-                    try:
-                        with open(json_files[0], encoding="utf-8") as fh:
-                            data = json.load(fh)
-                        regions_data = data.get("regions", {})
-                        method_label = data.get("method")
-                    except Exception:
-                        pass
-                if not regions_data:
-                    tsv_files = list(p.glob("*_corefinder_summary.tsv"))
-                    if tsv_files:
-                        try:
-                            with open(tsv_files[0], encoding="utf-8") as fh:
-                                reader = csv.DictReader(fh, delimiter="\t")
-                                for row in reader:
-                                    reg = row.get("region", "")
-                                    if not reg:
-                                        continue
-                                    entry = regions_data.setdefault(
-                                        reg,
-                                        {
-                                            "product": row.get("product", "Other"),
-                                            "core_genes": [],
-                                            "tailoring_genes": [],
-                                            "genes": [],
-                                        },
-                                    )
-                                    locus = row.get("locus_tag", "")
-                                    is_core = str(row.get("is_core", "")).lower() == "true"
-                                    is_tailoring = str(row.get("is_tailoring", "")).lower() == "true"
-                                    func = row.get("gene_function", "")
-                                    if locus:
-                                        if is_core and locus not in entry["core_genes"]:
-                                            entry["core_genes"].append(locus)
-                                        if is_tailoring and locus not in entry["tailoring_genes"]:
-                                            entry["tailoring_genes"].append(locus)
-                                        entry["genes"].append(
-                                            {
-                                                "locus_tag": locus,
-                                                "gene_function": func,
-                                                "is_core": is_core,
-                                                "is_tailoring": is_tailoring,
-                                            }
-                                        )
-                        except Exception:
-                            pass
-                if not regions_data:
-                    pkl_files = list(p.glob("*_annotations.pkl"))
-                    for pkl in pkl_files:
-                        reg_id = pkl.name.replace(".gbk_annotations.pkl", "").replace("_annotations.pkl", "")
-                        try:
-                            with open(pkl, "rb") as fh:
-                                pdata = pickle.load(fh)
-                            prod = str(pdata.get("product", "Other"))
-                            names = pdata.get("gene_name", [])
-                            funcs = pdata.get("gene_function", [])
-                            core_g = [names[i] for i, f in enumerate(funcs) if str(f).lower() == "biosynthetic"]
-                            tail_g = [names[i] for i, f in enumerate(funcs) if str(f).lower() == "biosynthetic-additional"]
-                            gene_list = [
-                                {
-                                    "locus_tag": names[i],
-                                    "gene_function": funcs[i],
-                                    "is_core": names[i] in core_g,
-                                    "is_tailoring": names[i] in tail_g,
-                                }
-                                for i in range(min(len(names), len(funcs)))
-                            ]
-                            regions_data[reg_id] = {
-                                "product": prod,
-                                "core_genes": core_g,
-                                "tailoring_genes": tail_g,
-                                "genes": gene_list,
-                            }
-                        except Exception:
-                            pass
+                    regions_data, method_label = _read_corefinder_json(json_files[0])
+                if not regions_data and tsv_files:
+                    regions_data = _read_corefinder_tsv(tsv_files[0])
+                if not regions_data and pkl_files:
+                    regions_data = _read_corefinder_pickles(p)
+                if not (json_files or tsv_files or pkl_files):
+                    nothing_to_integrate = (
+                        "it holds no *_corefinder_summary.json / .tsv and no *_annotations.pkl"
+                    )
+            else:
+                raise CoreFinderSummaryError(f"CoreFinder source {p} does not exist")
 
         if not regions_data:
+            _warn(
+                reporter,
+                f"CoreFinder: nothing to integrate from {source_name}: {nothing_to_integrate}",
+                log_file,
+            )
             return 0
 
         # Standardize keys in regions_data for matching
