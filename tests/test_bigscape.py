@@ -6,8 +6,10 @@ files of four real BiG-SCAPE 2.0.3 runs sharing one output directory (see its RE
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -576,6 +578,26 @@ def fake_env(tmp_path: Path, monkeypatch):
     return in_dir, tmp_path / "bigscape", pfam
 
 
+def _key_before_t135(input_dir: Path, input_files: list[Path], **params) -> str:
+    """The cache key T111 wrote (no ``numpy_seed``): the same hash, without that one entry."""
+    digest = hashlib.sha256()
+    keyed = {
+        "label": params["label"],
+        "cutoff": float(params["cutoff"]),
+        "classify": params["classify"],
+        "mix": params["mix"],
+        "include_singletons": params["include_singletons"],
+        "pfam_path": str(params["pfam_path"]),
+        "reference_dir": None,
+        "version": params["version"],
+        "hash_seed": bigscape.BIGSCAPE_HASH_SEED,
+    }
+    digest.update(json.dumps(keyed, sort_keys=True).encode())
+    for f in input_files:
+        digest.update(f"\0{f.relative_to(input_dir).as_posix()}\0{bigscape._sha256_file(f)}".encode())
+    return digest.hexdigest()
+
+
 class TestRunBigscape:
     def test_command_line(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
@@ -585,7 +607,9 @@ class TestRunBigscape:
         run = run_bigscape(input_dir=in_dir, output_dir=out_dir, pfam_path=pfam, cutoff=0.30, cores=2)
 
         (cmd,) = fake.calls
-        assert cmd[:4] == [sys.executable, "-m", "big_scape", "cluster"]
+        # The interpreter runs the seeding launcher (`-c`), never `-m big_scape` (T135).
+        assert cmd[:3] == [sys.executable, "-c", bigscape.bigscape_launcher_command(sys.executable)[2]]
+        assert cmd[3] == "cluster" and "-m" not in cmd[:3]
         assert cmd[cmd.index("-i") + 1] == str(in_dir)
         assert cmd[cmd.index("-o") + 1] == str(out_dir)
         assert cmd[cmd.index("-p") + 1] == str(pfam)
@@ -649,7 +673,7 @@ class TestRunBigscape:
         assert [env["PYTHONHASHSEED"] for env in fake.envs] == ["0", "0"]
         assert [cmd[cmd.index("--cores") + 1] for cmd in fake.calls] == ["1", "7"]  # cores stay the caller's
         (manifest,) = (out_dir / "funsuite_runs").glob("*.json")
-        assert json.loads(manifest.read_text())["environment"] == {"PYTHONHASHSEED": "0"}
+        assert json.loads(manifest.read_text())["environment"] == {"PYTHONHASHSEED": "0", "numpy.random.seed": 0}
 
     def test_the_hash_seed_is_part_of_the_cache_key(self, fake_env, monkeypatch):
         """A run made without the seed (or with another) is never reused as this one."""
@@ -663,6 +687,56 @@ class TestRunBigscape:
         monkeypatch.setattr(bigscape, "BIGSCAPE_HASH_SEED", "1")
         assert not run_bigscape(in_dir, out_dir, pfam_path=pfam).reused
         assert [env["PYTHONHASHSEED"] for env in fake.envs] == ["0", "1"]
+
+    def test_the_numpy_seed_and_the_launcher_are_in_every_command_whatever_the_caller(self, fake_env, monkeypatch):
+        """T135 (decision 26): BiG-SCAPE's Affinity Propagation has no ``random_state``, so the
+        launcher seeds numpy's global generator; nothing the caller exports or passes can drop it."""
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+        monkeypatch.setenv("PYTHONHASHSEED", "random")
+        monkeypatch.setenv("PYTHONPATH", "/nowhere")
+
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, cores=1)
+        run_bigscape(in_dir, out_dir / "other", pfam_path=pfam, cores=7, classify="class", mix=True, cutoff=0.7)
+
+        assert bigscape.BIGSCAPE_NUMPY_SEED == 0
+        for cmd in fake.calls:
+            assert cmd[1] == "-c" and "numpy.random.seed(0)" in cmd[2]
+            assert "run_module('big_scape', run_name='__main__', alter_sys=True)" in cmd[2]
+            assert "-m" not in cmd[:3] and cmd[3] == "cluster"
+        (first_manifest,) = (out_dir / "funsuite_runs").glob("*.json")
+        manifest = json.loads(first_manifest.read_text())
+        assert manifest["environment"]["numpy.random.seed"] == 0
+        assert manifest["command"] == fake.calls[0]  # the recorded command carries the launcher and the seed
+
+    def test_the_numpy_seed_is_part_of_the_cache_key(self, fake_env, monkeypatch):
+        """A run made without the numpy seed (before T135), or with another, is never reused."""
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+
+        run_bigscape(in_dir, out_dir, pfam_path=pfam)
+        assert run_bigscape(in_dir, out_dir, pfam_path=pfam).reused and len(fake.calls) == 1
+
+        monkeypatch.setattr(bigscape, "BIGSCAPE_NUMPY_SEED", 1)
+        assert not run_bigscape(in_dir, out_dir, pfam_path=pfam).reused
+        assert ["numpy.random.seed(0)" in cmd[2] for cmd in fake.calls] == [True, False]
+        assert "numpy.random.seed(1)" in fake.calls[1][2]
+
+        # The key without the seed (what T111 wrote) differs from the key with it.
+        files = bigscape.bigscape_input_files(in_dir)
+        kwargs = {
+            "label": "funsuite",
+            "cutoff": 0.3,
+            "classify": "category",
+            "mix": False,
+            "include_singletons": False,
+            "pfam_path": pfam,
+            "reference_dir": None,
+            "version": "2.0.3",
+        }
+        assert bigscape.bigscape_cache_key(in_dir, files, **kwargs) != _key_before_t135(in_dir, files, **kwargs)
 
     def test_cache_ignores_a_run_the_database_does_not_record_as_finished(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
@@ -1262,7 +1336,8 @@ class TestDedicatedEnvironment:
         run = run_bigscape(in_dir, tmp_path / "bigscape", pfam_path=pfam, cutoff=0.30, cores=2)
 
         # The version probe and the run both use funsuite-bigscape's interpreter, not this one.
-        assert fake.calls[0][:4] == [str(python), "-m", "big_scape", "cluster"]
+        assert fake.calls[0][:3] == bigscape.bigscape_launcher_command(python)
+        assert fake.calls[0][3] == "cluster"
         assert run.version == "2.0.3"
 
     def test_the_variable_is_strict_and_names_the_env(self, tmp_path: Path, monkeypatch):
@@ -1295,7 +1370,7 @@ class _VersionThenFake:
         self.fake = fake
 
     def __call__(self, cmd, *args, **kwargs):
-        if cmd[1:3] == ["-m", "big_scape"]:
+        if cmd[1] == "-c" and "big_scape" in cmd[2]:
             assert kwargs["env"]["PATH"].split(":")[0] == str(Path(cmd[0]).parent)
             return self.fake(cmd, *args, **kwargs)
         kwargs.pop("limit")
@@ -1326,6 +1401,103 @@ class TestPreflight:
         sqlalchemy = [dep for dep in deps if isinstance(dep, str) and dep.startswith("sqlalchemy")]
         assert sqlalchemy == ["sqlalchemy=2.0.2"]
 
+    def test_env_spec_pins_the_numeric_stack_the_seeded_families_depend_on(self):
+        """T135: the partition a numpy seed selects is a property of scikit-learn's Affinity
+        Propagation and numpy's generator, and the domain hits of pyhmmer, so all four are pinned
+        exactly (bioconda's recipe leaves numpy, scikit-learn and scipy free and asks pyhmmer
+        >=0.12.0; the values are the ones every T111/T135 measurement ran with)."""
+        deps = yaml.safe_load((REPO / "workflow" / "envs" / "bigscape.yaml").read_text())["dependencies"]
+        pins = {
+            dep.split("=")[0]: dep
+            for dep in deps
+            if isinstance(dep, str) and dep.split("=")[0] in {"numpy", "scikit-learn", "scipy", "pyhmmer"}
+        }
+        assert pins == {
+            "numpy": "numpy=2.4.6",
+            "scikit-learn": "scikit-learn=1.9.1",
+            "scipy": "scipy=1.17.1",
+            "pyhmmer": "pyhmmer=0.12.3",
+        }
+
+
+class TestSeedingLauncher:
+    """The ``python -c`` launcher runs upstream's ``__main__`` unchanged after seeding numpy (T135).
+
+    A fake ``big_scape`` package stands in for upstream: its ``__main__`` records what it saw
+    (``sys.argv``, ``__name__``, the first draw of numpy's global generator) and exits with a code.
+    """
+
+    @staticmethod
+    def _fake_upstream(root: Path) -> Path:
+        package = root / "fake_site" / "big_scape"
+        package.mkdir(parents=True, exist_ok=True)
+        (package / "__init__.py").write_text("")
+        (package / "__main__.py").write_text(
+            "import json, os, sys\n"
+            "import numpy\n"
+            "report = {'argv': sys.argv, 'name': __name__, 'draw': float(numpy.random.random_sample())}\n"
+            "with open(os.environ['FAKE_BIGSCAPE_REPORT'], 'w', encoding='utf-8') as fh:\n"
+            "    json.dump(report, fh)\n"
+            "if os.environ.get('FAKE_BIGSCAPE_RAISE'):\n"
+            "    raise RuntimeError('upstream failed')\n"
+            "sys.exit(int(os.environ.get('FAKE_BIGSCAPE_EXIT', '0')))\n"
+        )
+        return package.parent
+
+    def _run(self, tmp_path: Path, argv: list[str], *, module: bool = False, **extra_env: str):
+        site = self._fake_upstream(tmp_path)
+        report = tmp_path / "report.json"
+        report.unlink(missing_ok=True)
+        env = {**os.environ, "PYTHONPATH": str(site), "FAKE_BIGSCAPE_REPORT": str(report), **extra_env}
+        env.pop("PYTHONHASHSEED", None)
+        head = [sys.executable, "-m", "big_scape"] if module else bigscape.bigscape_launcher_command(sys.executable)
+        proc = _real_subprocess_run([*head, *argv], env=env, cwd=tmp_path, capture_output=True, text=True, check=False)
+        return proc, (json.loads(report.read_text()) if report.is_file() else None)
+
+    def test_numpy_is_seeded_before_upstream_runs_and_the_arguments_arrive_unchanged(self, tmp_path: Path):
+        import numpy
+
+        argv = [
+            *("cluster", "-i", "/data/in put", "-o", "out", "-p", "Pfam-A.hmm", "--label", "funsuite"),
+            *("--include-gbk", "*", "--gcf-cutoffs", "0.3", "--quiet", "--cores", "2"),
+            *("--reference-dir", "é ü", ""),
+        ]
+        proc, report = self._run(tmp_path, argv)
+
+        assert proc.returncode == 0, proc.stderr
+        assert report["argv"][1:] == argv  # every argument, in order, quoting intact
+        assert report["argv"][0].endswith(os.path.join("big_scape", "__main__.py"))  # as `python -m big_scape`
+        assert report["name"] == "__main__"  # upstream's `if __name__ == "__main__"` guard would run
+        # The first draw upstream's code makes is the first draw after numpy.random.seed(BIGSCAPE_NUMPY_SEED).
+        assert report["draw"] == float(numpy.random.RandomState(bigscape.BIGSCAPE_NUMPY_SEED).random_sample())
+
+        # Control: run the same fake as `python -m big_scape` (no launcher) and its first draw is
+        # entropy, so the equality above is the launcher's doing and not a property of the fake.
+        control, control_report = self._run(tmp_path, argv, module=True)
+        assert control.returncode == 0, control.stderr
+        assert control_report["argv"][1:] == argv
+        assert control_report["draw"] != report["draw"]
+
+    def test_the_seed_in_the_program_is_the_constant(self, tmp_path: Path, monkeypatch):
+        import numpy
+
+        monkeypatch.setattr(bigscape, "BIGSCAPE_NUMPY_SEED", 12345)
+        proc, report = self._run(tmp_path, ["cluster"])
+        assert proc.returncode == 0, proc.stderr
+        assert report["draw"] == float(numpy.random.RandomState(12345).random_sample())
+
+    @pytest.mark.parametrize("code", [0, 1, 2, 3, 130])
+    def test_the_exit_code_of_upstream_is_the_exit_code_of_the_launcher(self, tmp_path: Path, code: int):
+        proc, report = self._run(tmp_path, ["cluster"], FAKE_BIGSCAPE_EXIT=str(code))
+        assert report is not None  # upstream ran
+        assert proc.returncode == code
+
+    def test_an_upstream_exception_fails_the_launcher_with_its_traceback(self, tmp_path: Path):
+        proc, report = self._run(tmp_path, ["cluster"], FAKE_BIGSCAPE_RAISE="1")
+        assert report is not None
+        assert proc.returncode == 1
+        assert "RuntimeError: upstream failed" in proc.stderr
+
 
 def _real_bigscape_available() -> bool:
     if importlib.util.find_spec("big_scape") is None:
@@ -1340,7 +1512,7 @@ def _real_bigscape_available() -> bool:
 @pytest.mark.integration
 @pytest.mark.skipif(not _real_bigscape_available(), reason="needs big_scape 2 and Pfam-A.hmm (funsuite setup)")
 def test_real_bigscape_run_parse_and_reuse(tmp_path: Path):
-    """Real ``python -m big_scape cluster``: two tools calling the same antiSMASH region form one GCF."""
+    """Real BiG-SCAPE ``cluster`` through the seeding launcher: two tools calling the same antiSMASH region form one GCF."""
     region = REPO / "tests" / "fixtures" / "bgc_mac" / "KV441386.1.region001.gbk"
     raws = [
         _raw(tool, "region001", scaffold="KV441386.1", start=1, end=len(SeqIO.read(region, "genbank")), gbk_path=region)

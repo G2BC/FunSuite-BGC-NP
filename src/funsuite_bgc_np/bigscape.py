@@ -1,11 +1,11 @@
 """BiG-SCAPE 2 Integration for Candidate BGC Clustering.
 
-Runs the upstream BiG-SCAPE 2 CLI (``python -m big_scape cluster``; pinned to 2.0.3 in
-``workflow/envs/bigscape.yaml``, the only environment that carries it) across candidate BGCs
-prior to consensus consolidation, and reads the Gene Cluster Families (GCFs) and pairwise
-distances it writes. Nothing here computes a distance or a family. The interpreter is that of
-the ``funsuite-bigscape`` environment named by ``FUNSUITE_BIGSCAPE_ENV``
-(:func:`bigscape_python`), which ``funsuite setup`` creates and stores.
+Runs the upstream BiG-SCAPE 2 CLI (``big_scape``'s own ``__main__``, started by the launcher
+:data:`BIGSCAPE_LAUNCHER`; pinned to 2.0.3 in ``workflow/envs/bigscape.yaml``, the only environment
+that carries it) across candidate BGCs prior to consensus consolidation, and reads the Gene
+Cluster Families (GCFs) and pairwise distances it writes. Nothing here computes a distance or a
+family. The interpreter is that of the ``funsuite-bigscape`` environment named by
+``FUNSUITE_BIGSCAPE_ENV`` (:func:`bigscape_python`), which ``funsuite setup`` creates and stores.
 
 Output contract of BiG-SCAPE 2.0.3 (``big_scape/output/legacy_output.py``,
 ``big_scape/cli/cli_validations.py``), verified against the installed package:
@@ -90,6 +90,25 @@ INPUT_DIR = "funsuite_input"
 #: run, at 1 core as at every core count. A fixed value costs nothing and leaves ``--cores`` alone.
 #: Part of the cache key and the run manifest; see ``docs/step_01_bgc_mining.md`` (Reproducibility).
 BIGSCAPE_HASH_SEED = "0"
+#: Seed of numpy's global random generator in every BiG-SCAPE process (T135, decision 26). BiG-SCAPE
+#: 2.0.3 groups the records of a bin into families with scikit-learn's ``AffinityPropagation`` and
+#: passes no ``random_state`` (``network/families.py``), so the noise that estimator adds to break ties
+#: comes from numpy's unseeded global generator and the families of a network that is not trivial
+#: changed from run to run even with :data:`BIGSCAPE_HASH_SEED` fixed. FunSuite seeds that one
+#: generator, in the BiG-SCAPE process and nowhere else, before upstream's own entry point runs
+#: (:data:`BIGSCAPE_LAUNCHER`). The value is FunSuite's reproducibility choice (``AGENTS.md``: a fixed
+#: seed for every stochastic step): it selects one reproducible outcome among the equally valid ones
+#: upstream may draw, not a better one. No option, source file or algorithm of BiG-SCAPE is changed.
+#: Part of the cache key and the run manifest; see ``docs/step_01_bgc_mining.md`` (Reproducibility).
+BIGSCAPE_NUMPY_SEED = 0
+#: Program of the ``python -c`` launcher (``{seed}`` is :data:`BIGSCAPE_NUMPY_SEED`): seed numpy's global
+#: generator, then run ``big_scape``'s ``__main__`` as ``python -m big_scape`` would (``runpy`` sets
+#: ``__name__`` to ``"__main__"`` and ``sys.argv[0]`` to that file), with the arguments the launcher
+#: was given, unchanged; click's ``SystemExit`` carries upstream's exit code out.
+BIGSCAPE_LAUNCHER = (
+    "import runpy, numpy; numpy.random.seed({seed}); "
+    "runpy.run_module('big_scape', run_name='__main__', alter_sys=True)"
+)
 
 _RUN_TIMESTAMP = r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
 _LABEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -114,13 +133,23 @@ class BigscapeRun:
         return run_cutoff_dir(self.output_dir, self.run_label, self.cutoff)
 
 
+def bigscape_launcher_command(python: Path | str) -> list[str]:
+    """``[python, "-c", <launcher>]``: the start of every BiG-SCAPE command; the arguments follow.
+
+    The launcher seeds numpy's global generator with :data:`BIGSCAPE_NUMPY_SEED` and then runs
+    upstream's own ``big_scape.__main__`` (:data:`BIGSCAPE_LAUNCHER`).
+    """
+    return [str(python), "-c", BIGSCAPE_LAUNCHER.format(seed=BIGSCAPE_NUMPY_SEED)]
+
+
 def bigscape_python() -> Path | None:
-    """Interpreter that runs ``python -m big_scape``.
+    """Interpreter that runs BiG-SCAPE (:func:`bigscape_launcher_command`).
 
     The ``funsuite-bigscape`` environment's when ``FUNSUITE_BIGSCAPE_ENV`` is set (strict: that
     interpreter or none), else this one when it can import ``big_scape`` (inside that
     environment or Snakemake's ``bigscape.yaml`` rule environment), else ``None``. A ``bigscape``
-    executable elsewhere on PATH does not count: FunSuite always runs the module.
+    executable elsewhere on PATH does not count: FunSuite always runs the module, through the
+    launcher.
     """
     python = env_python(BIGSCAPE_ENV_VAR)
     if python is not None:
@@ -842,7 +871,7 @@ def bigscape_cache_key(
     reference_dir: Path | None,
     version: str,
 ) -> str:
-    """Hash of the run label, cutoff, other result-changing options and every input file."""
+    """Hash of the run label, cutoff, other result-changing options, the seeds and every input file."""
     digest = hashlib.sha256()
     params = {
         "label": label,
@@ -854,6 +883,7 @@ def bigscape_cache_key(
         "reference_dir": str(reference_dir) if reference_dir else None,
         "version": version,
         "hash_seed": BIGSCAPE_HASH_SEED,
+        "numpy_seed": BIGSCAPE_NUMPY_SEED,
     }
     digest.update(json.dumps(params, sort_keys=True).encode())
     for f in input_files:
@@ -894,7 +924,11 @@ def run_bigscape(
     timeout_min: float | None = None,
     time_limit: TimeLimit | None = None,
 ) -> BigscapeRun:
-    """Execute ``python -m big_scape cluster`` over the ``.gbk`` files of ``input_dir``.
+    """Execute ``big_scape``'s ``cluster`` over the ``.gbk`` files of ``input_dir``.
+
+    The command is ``<python> -c <launcher> cluster ...`` (:func:`bigscape_launcher_command`): the
+    launcher seeds numpy's global generator and runs upstream's ``big_scape.__main__`` unchanged, so
+    the arguments and the exit code are the ones of ``python -m big_scape cluster ...``.
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["bigscape"]``) stops the run
     past that many minutes, killing BiG-SCAPE and its workers (T88); ``time_limit`` is a budget
@@ -902,13 +936,16 @@ def run_bigscape(
 
     A completed run is reused only when a FunSuite manifest in
     ``<output_dir>/funsuite_runs/`` has the same cache key (label, cutoff, classify, mix,
-    singletons, Pfam/reference paths, BiG-SCAPE version, ``BIGSCAPE_HASH_SEED`` and the content of
-    every input file) and BiG-SCAPE's database records that run as finished.
+    singletons, Pfam/reference paths, BiG-SCAPE version, ``BIGSCAPE_HASH_SEED``,
+    ``BIGSCAPE_NUMPY_SEED`` and the content of every input file) and BiG-SCAPE's database records
+    that run as finished.
 
     BiG-SCAPE runs with ``PYTHONHASHSEED=BIGSCAPE_HASH_SEED`` whatever the caller's environment
     holds and whatever ``cores`` is (T111): with it the distances and edges of a run over the same
-    files, listed in the same order by the file system, are identical at any core count; the
-    families, which BiG-SCAPE calls with an unseeded Affinity Propagation, are not (see
+    files, listed in the same order by the file system, are identical at any core count. Its
+    families, which BiG-SCAPE calls with an Affinity Propagation that has no ``random_state``, are
+    reproducible because the launcher seeds numpy's global generator with ``BIGSCAPE_NUMPY_SEED``
+    (T135): one reproducible tie-breaking outcome, FunSuite's choice, not a better one (see
     ``docs/step_01_bgc_mining.md``, *Reproducibility*).
 
     ``pfam_path`` and ``mibig_ref_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
@@ -982,9 +1019,7 @@ def run_bigscape(
         )
 
     cmd: list[str] = [
-        str(python),
-        "-m",
-        "big_scape",
+        *bigscape_launcher_command(python),
         "cluster",
         "-i",
         str(in_p),
@@ -1057,7 +1092,9 @@ def run_bigscape(
                 "mix": mix,
                 "include_singletons": include_singletons,
                 "bigscape_version": version,
-                "environment": {"PYTHONHASHSEED": BIGSCAPE_HASH_SEED},
+                # What FunSuite fixes in the BiG-SCAPE process: the variable, and numpy's global seed
+                # (`numpy.random.seed`, set by the launcher in `command`, not an environment variable).
+                "environment": {"PYTHONHASHSEED": BIGSCAPE_HASH_SEED, "numpy.random.seed": BIGSCAPE_NUMPY_SEED},
                 "command": cmd,
                 "input_files": [f.relative_to(in_p).as_posix() for f in input_files],
             },

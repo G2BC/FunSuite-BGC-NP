@@ -62,3 +62,20 @@ Commit: `feat(bigscape): seed the families and pin the numeric stack`
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.
+
+## Result (2026-09-30, branch `t135-bigscape-numpy-seed-launcher`, on top of `t148-mibig-blast-declared-directories`)
+
+**Deployment warning (read before merging).** `workflow/envs/bigscape.yaml` changed, so:
+
+- the next `funsuite setup` rebuilds the named env `funsuite-bigscape` (its recorded spec fingerprint no longer matches the branch's spec: "was created from an earlier version of workflow/envs/bigscape.yaml"); `funsuite setup --check-only` does **not** compare fingerprints and reports the existing env as ready (checked: exit 0, `bigscape: ready`);
+- Snakemake gives the `bigscape_clustering` rule env a new hash, so a `snakemake --use-conda` run before the setup would look for an env that does not exist and build it at run time, which `AGENTS.md` forbids.
+
+So merge this branch together with `funsuite setup --tools bigscape` (rebuilds the named env, pre-builds the rule env) run from the user's checkout, and **after the 2026-10-01 demo**. Until then the existing named env keeps working with the branch's code: it already has the pinned versions (numpy 2.4.6, scikit-learn 1.9.1, scipy 1.17.1, pyhmmer 0.12.3). No env was rebuilt from this card; the pinned spec was solved and run in a throwaway prefix (same builds as the named env) that was deleted afterwards.
+
+What was done, per the card's *Do*:
+
+1. `src/funsuite_bgc_np/bigscape.py`: `BIGSCAPE_NUMPY_SEED = 0` and `BIGSCAPE_LAUNCHER` (`import runpy, numpy; numpy.random.seed({seed}); runpy.run_module('big_scape', run_name='__main__', alter_sys=True)`) with `bigscape_launcher_command(python)`; `run_bigscape` builds `<python> -c <launcher> cluster ...` instead of `<python> -m big_scape cluster ...`; the seed is `numpy_seed` in `bigscape_cache_key` and `environment["numpy.random.seed"]` in the manifest. The constants' comments say what is seeded (numpy's global generator, the one scikit-learn's `AffinityPropagation` falls back to), with which value, why, and that it is FunSuite's reproducibility choice and not a better outcome.
+2. `workflow/envs/bigscape.yaml`: `numpy=2.4.6`, `scikit-learn=1.9.1`, `scipy=1.17.1`, `pyhmmer=0.12.3`, with the sources cited in the file (bioconda recipe: numpy, scikit-learn and scipy unpinned, `pyhmmer >=0.12.0`; BiG-SCAPE's `environment.yml` at v2.0.3 pins older versions, numpy 1.26.0, scikit-learn 1.3.1, scipy 1.11.3, pyhmmer 0.12.0, which were not measured here).
+3. Tests, docs and measurements as recorded in the board row of `docs/remediation/README.md` and in `docs/step_01_bgc_mining.md` (*Reproducibility of a run (T111, T135)*).
+
+Follow-up not done (not the card's): the manifest and the pre-flight do not record or check the installed numeric-stack versions (the pins and the env fingerprint are what keep them fixed); the report's `metadata.bigscape` does not carry the seeds (a contract change in three places for no reader).
