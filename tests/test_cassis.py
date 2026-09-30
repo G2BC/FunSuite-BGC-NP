@@ -48,6 +48,7 @@ from funsuite_bgc_np.cassis import (
     INTERPROSCAN_VERSION,
     SMIPS_ANCHORS_FILE_SUFFIX,
     SMIPS_COMMIT,
+    SMIPS_ENV_VAR,
     SMIPS_INTERPROSCAN_TSV,
     SMIPS_PERL_MODULES,
     SMIPS_PROTEINS_FILE,
@@ -2332,54 +2333,69 @@ def test_smips_tool_forwards_only_its_options(tmp_path: Path) -> None:
 # ------------------------------------------------------------------------------
 
 
-def _fixture_dirs() -> list[Path]:
-    return [SMIPS_FIXTURES, SMIPS_FIXTURES / "upstream_types", SMIPS_IPS6_FIXTURES]
+def _tracked_fixture_dirs() -> list[Path]:
+    """The tracked `smips.pl` fixtures: the unit tier's coverage of its tables."""
+    return [SMIPS_FIXTURES, SMIPS_FIXTURES / "upstream_types"]
 
 
 @pytest.mark.integration
-def test_real_smips_pl_reproduces_the_fixture_tables(tmp_path: Path) -> None:
-    """Byte-for-byte reproduction of tests/fixtures/smips by the upstream script."""
+@pytest.mark.parametrize("fixture", [*_tracked_fixture_dirs(), SMIPS_IPS6_FIXTURES], ids=lambda path: path.name)
+def test_real_smips_pl_reproduces_the_fixture_tables(
+    fixture: Path, tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    """Byte-for-byte reproduction of tests/fixtures/smips (and its untracked interproscan6 run,
+    when the host has those files) by the upstream script."""
     if not UPSTREAM_SMIPS.is_file():
         pytest.skip("third_party/smips clone not present (run `funsuite bootstrap-cassis`)")
     error = smips_pl_compile_error()
     if error is not None:
         pytest.skip(f"no perl on PATH that compiles smips.pl (perl < 5.24 + its modules): {error}")
-    perl = perl_executable()
+    if fixture == SMIPS_IPS6_FIXTURES:
+        request.getfixturevalue("interproscan6_fixture")  # skips, naming the untracked files it lacks
+    perl = perl_executable(SMIPS_ENV_VAR)  # the perl the compile check above used
     assert perl is not None
-    for fixture in _fixture_dirs():
-        work = tmp_path / fixture.name
-        work.mkdir()
-        shutil.copy(fixture / SMIPS_INTERPROSCAN_TSV, work / SMIPS_INTERPROSCAN_TSV)
-        proc = subprocess.run(
-            build_smips_command(UPSTREAM_SMIPS, SMIPS_INTERPROSCAN_TSV, perl=perl),
-            cwd=work,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        for suffix in (".anchor_gene_domains.csv", ".anchor_genes.csv"):
-            name = SMIPS_INTERPROSCAN_TSV + suffix
-            assert (work / name).read_bytes() == (fixture / name).read_bytes(), name
+    work = tmp_path / fixture.name
+    work.mkdir()
+    shutil.copy(fixture / SMIPS_INTERPROSCAN_TSV, work / SMIPS_INTERPROSCAN_TSV)
+    proc = subprocess.run(
+        build_smips_command(UPSTREAM_SMIPS, SMIPS_INTERPROSCAN_TSV, perl=perl),
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    for suffix in (".anchor_gene_domains.csv", ".anchor_genes.csv"):
+        name = SMIPS_INTERPROSCAN_TSV + suffix
+        assert (work / name).read_bytes() == (fixture / name).read_bytes(), name
+
+
+def _assert_anchor_types_match_the_reference_transliteration(fixture: Path) -> None:
+    """The reference decision chain agrees with what smips.pl wrote in ``fixture``, gene by gene."""
+    anchors = {a.gene_id: a for a in read_smips_anchor_genes(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv")}
+    instances = read_smips_anchor_domains(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv")
+    assert set(anchors) <= set(instances)
+    for gene_id, rows in instances.items():
+        labels = {row["domain"] for row in rows}
+        expected = anchors[gene_id].anchor_type if gene_id in anchors else None
+        assert classify_smips_anchor(labels) == expected, (fixture.name, gene_id, labels)
+    for anchor in anchors.values():
+        # the merged domains of the row are the row's arrangement, in order
+        names = [d.name for d in anchor.domains]
+        assert re.split(r"[-:]", anchor.domain_arrangement) == names
+        assert anchor.cassis_candidate is (anchor.anchor_type in SMIPS_CASSIS_ANCHOR_TYPES)
+
+
+@pytest.mark.integration
+def test_interproscan6_anchor_types_match_the_reference_transliteration(interproscan6_fixture: Path) -> None:
+    """The same check on the real InterProScan 6 run, whose files are not tracked (T121)."""
+    _assert_anchor_types_match_the_reference_transliteration(interproscan6_fixture)
 
 
 def test_fixture_anchor_types_match_the_reference_transliteration() -> None:
     """The reference decision chain agrees with what smips.pl wrote, gene by gene."""
-    for fixture in _fixture_dirs():
-        anchors = {
-            a.gene_id: a for a in read_smips_anchor_genes(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv")
-        }
-        instances = read_smips_anchor_domains(fixture / f"{SMIPS_INTERPROSCAN_TSV}.anchor_gene_domains.csv")
-        assert set(anchors) <= set(instances)
-        for gene_id, rows in instances.items():
-            labels = {row["domain"] for row in rows}
-            expected = anchors[gene_id].anchor_type if gene_id in anchors else None
-            assert classify_smips_anchor(labels) == expected, (fixture.name, gene_id, labels)
-        for anchor in anchors.values():
-            # the merged domains of the row are the row's arrangement, in order
-            names = [d.name for d in anchor.domains]
-            assert re.split(r"[-:]", anchor.domain_arrangement) == names
-            assert anchor.cassis_candidate is (anchor.anchor_type in SMIPS_CASSIS_ANCHOR_TYPES)
+    for fixture in _tracked_fixture_dirs():
+        _assert_anchor_types_match_the_reference_transliteration(fixture)
 
     # The wrapper's anchors file is exactly the smips2cassis.pl selection of the real run.
     anchors = read_smips_anchor_genes(SMIPS_FIXTURES / f"{SMIPS_INTERPROSCAN_TSV}.anchor_genes.csv")
@@ -2392,10 +2408,13 @@ def test_fixture_anchor_types_match_the_reference_transliteration() -> None:
     assert is_smips_complete(SMIPS_FIXTURES) is True
 
 
-def test_real_interproscan6_output_is_the_layout_smips_pl_reads() -> None:
+@pytest.mark.integration
+def test_real_interproscan6_output_is_the_layout_smips_pl_reads(interproscan6_fixture: Path) -> None:
     """The InterProScan 6.0.2.2 TSV of fixtures/smips/interproscan6 (a real run, T80): 15 columns,
     no header, column 10 the match source, and the checks smips.pl makes before it reads columns
-    1, 7, 8, 12 and 13 (11-15 columns, numeric start and stop; lines 355-391) all hold."""
+    1, 7, 8, 12 and 13 (11-15 columns, numeric start and stop; lines 355-391) all hold.
+
+    The TSV is not tracked (T121: PROSITE and SMART rows), so this runs on a host that has it."""
     lines = (SMIPS_IPS6_FIXTURES / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").splitlines()
     rows = [line.split("\t") for line in lines]
     assert len(rows) == 202 and not any(line.startswith("#") for line in lines)

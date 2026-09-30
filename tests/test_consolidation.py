@@ -3057,9 +3057,13 @@ class TestSMIPSParser:
         evidence = glip.to_evidence()
         assert evidence.method == "upstream:smips@cfbd7fc" and evidence.metadata["core_genes"] == ["AFUA_6G09660"]
 
-    def test_reads_the_real_interproscan6_run(self):
-        """InterProScan 6.0.2.2 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80)."""
-        fixture = SMIPS_FIXTURES / "interproscan6"
+    @pytest.mark.integration
+    def test_reads_the_real_interproscan6_run(self, interproscan6_fixture):
+        """InterProScan 6.0.2.2 + smips.pl on the same chromosome (fixtures/smips/interproscan6, T80).
+
+        The run's TSV and tables are not tracked (T121: PROSITE and SMART rows), so this runs on a
+        host that has them; the tracked runs above are the unit-tier coverage of the parser."""
+        fixture = interproscan6_fixture
         results = SMIPSParser().parse(fixture, "NC_007199.1", known_scaffolds={"NC_007199.1"})
         assert [bgc.original_id for bgc in results] == [
             "AFUA_6G03480", "AFUA_6G07240", "AFUA_6G08560", "AFUA_6G09610", "AFUA_6G09660",

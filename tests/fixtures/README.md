@@ -15,7 +15,7 @@ the tests themselves, not stored here.
 | [`cassis/`](cassis/README.md) | `cassis.pl` run on Af293 chromosome 6, anchor `AFUA_6G09660` (`_all_predictions.csv`, promoter table, cluster directory) | `test_consolidation.py`, `test_icsbgc.py` |
 | [`deeppk/`](deeppk/README.md) | raw HTTP bodies of the public Deep-PK web service (submission, running / failed / finished polls, refused input, HTTP 400 and 500 answers), recorded with `curl` on 2026-09-28; the finished jobs hold aspirin alone and caffeine + aspirin | `test_deeppk.py` |
 | [`mibig/`](mibig/README.md) | DIAMOND hits and antiSMASH KnownClusterBlast rankings for the gliotoxin region | `test_mibig_blast.py` |
-| [`smips/`](smips/README.md) | `smips.pl` tables (`.anchor_genes.csv`, `.anchor_gene_domains.csv`) for nine Af293 proteins on a hand-assembled InterProScan-layout table; [`smips/interproscan6/`](smips/interproscan6/README.md): a real InterProScan 6.0.2.2 run (InterPro 110.0, Docker) on all 1248 proteins of Af293 chromosome 6, and `smips.pl` on its TSV | `test_cassis.py`, `test_consolidation.py` |
+| [`smips/`](smips/README.md) | `smips.pl` tables (`.anchor_genes.csv`, `.anchor_gene_domains.csv`) for nine Af293 proteins on a hand-assembled InterProScan-layout table; [`smips/interproscan6/`](smips/interproscan6/README.md): a real InterProScan 6.0.2.2 run (InterPro 110.0, Docker) on all 1248 proteins of Af293 chromosome 6, and `smips.pl` on its TSV. **Its TSV, tables, `annotation.tsv` and log are not tracked** (PROSITE and SMART terms; the README there says why and how to regenerate them), so the tests that read them are `integration` tests and skip without them | `test_cassis.py`, `test_consolidation.py` |
 | [`starfish/`](starfish/README.md) | starfish 1.1.0 single-genome chain on Af293 (`GCF_000002655.1`) via `funsuite starfish` in a linux/amd64 container (metaeuk 6.a5d39d9, HMMER 3.3.2, bedtools 2.30.0): `annotate`'s `.filt_intersect.*` and rename tables, `sketch`'s `.bed`/`.mat`, the family `hmmsearch --tblout`, the run manifest and ID maps; `no_gene_models/` is the same assembly without gene models (`.filt.*`) | `test_starfish_parser.py` |
 
 Wrapped tools with no fixture here yet: f-BGM (`putative_BGC.csv`) and FunBGCeX (`allBGCs.csv`).
@@ -30,7 +30,11 @@ never produced: FunSuite runs starfish on one genome (decision 7).
 3. Track it with `git add -f`. `.gitignore` ignores `*.tsv`, `*.csv`, `*.fasta`, `*.log`,
    `*.gff*` and more everywhere, so a plain `git add` silently leaves those files out. Confirm
    with `git status --ignored tests/fixtures` that nothing under the directory is still ignored.
-   An untracked fixture passes locally but fails CI, which runs on a fresh checkout.
+   An untracked fixture passes locally but fails CI, which runs on a fresh checkout. The one
+   exception is a fixture whose files cannot be redistributed (`smips/interproscan6/`, T121): its
+   README says which files stay untracked and why, and every test that reads them is marked
+   `integration` and takes the `interproscan6_fixture` fixture of `tests/conftest.py`, which skips
+   naming the missing files.
 
 ## Test tiers
 
@@ -53,7 +57,8 @@ never produced: FunSuite runs starfish on one genome (decision 7).
 
 A skip outside the integration tier fails the run. CI (`.github/workflows/ci.yml`) runs
 `python -m pytest -m "not integration"`, so a test that reads these fixtures belongs to the unit
-or heuristic tier.
+or heuristic tier, except the tests of the untracked `smips/interproscan6/` files (T121), which
+are `integration` and skip on a checkout that lacks them.
 
 The Snakemake dry run reads `.tests/integration/config/samples.tsv`, which is tracked with
 `git add -f` for the same reason.

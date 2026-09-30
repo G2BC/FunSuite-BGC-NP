@@ -6,6 +6,49 @@ the development host. Here `funsuite smips` ran InterProScan 6.0.2.2 on the whol
 the upstream `smips.pl` on its TSV. Every file is what the wrapper, InterProScan and `smips.pl`
 wrote, apart from the reduced TSV described under "Files".
 
+**Five of the eight files are not tracked, on purpose (T121).** Git ignores `*.tsv`, `*.csv` and
+`*.log`, and these five were never force-added: `proteins.fasta.tsv`, the two
+`proteins.fasta.tsv.anchor_*.csv`, `annotation.tsv` and `smips.log`. They exist only on the host
+that ran the command below. The reason is licensing, not an oversight: `proteins.fasta.tsv` holds 25
+PROSITE-pattern rows (PROSITE is CC BY-NC-ND 4.0) and 15 SMART rows (SMART is free for academic use
+only), and this repository is AGPL-3.0-or-later and may be used commercially, so the match rows must
+not enter its history (`docs/third_party_licenses.md`, decision 20 of `docs/remediation/README.md`).
+The tracked files are `README.md`, `NC_007199.1_smips_runs.json` and `NC_007199.1_smips_anchors.txt`.
+
+A fresh checkout therefore has no such run. The tests that read it are `integration` tests and skip,
+naming the missing files, when it is absent:
+
+- `tests/test_cassis.py::test_interproscan6_anchor_types_match_the_reference_transliteration`
+- `tests/test_cassis.py::test_real_interproscan6_output_is_the_layout_smips_pl_reads`
+- `tests/test_consolidation.py::TestSMIPSParser::test_reads_the_real_interproscan6_run`
+- the `[interproscan6]` case of `tests/test_cassis.py::test_real_smips_pl_reproduces_the_fixture_tables`
+  (it also needs a perl < 5.24 with `smips.pl`'s modules, `FUNSUITE_SMIPS_ENV`)
+
+The unit tier keeps `smips.pl`'s tables covered through the tracked parent fixture,
+[`../`](../README.md). What CI no longer pins is the InterProScan 6 layout (15 columns, the
+`PROSITE patterns` and `NCBIFAM` names) and the parse of this run's anchors.
+
+To get the files back, regenerate the run with the command of the provenance table below, on a host
+where `funsuite setup --tools smips` is done (InterProScan 6.0.2.2, Docker or Apptainer, and the
+`funsuite-smips` env), and copy its files here from the repository root. `proteins.fasta.tsv` is the
+run's TSV reduced to the rows of the proteins that `anchor_gene_domains.csv` lists, the property
+`test_real_interproscan6_output_is_the_layout_smips_pl_reads` checks:
+
+```bash
+SCRATCH="$(mktemp -d)"
+funsuite smips data/genomes/NC_007199.1 --output-dir "$SCRATCH/results" --cpus 8
+RUN="$SCRATCH/results/NC_007199.1/smips"; FIX=tests/fixtures/smips/interproscan6
+cp "$RUN"/annotation.tsv "$RUN"/smips.log "$RUN"/proteins.fasta.tsv.anchor_*.csv "$FIX"/
+awk -F'\t' 'NR == FNR { if (FNR > 1) keep[$1] = 1; next } $1 in keep' \
+  "$RUN/proteins.fasta.tsv.anchor_gene_domains.csv" "$RUN/proteins.fasta.tsv" > "$FIX/proteins.fasta.tsv"
+python -m pytest -m integration -q tests/test_cassis.py tests/test_consolidation.py \
+  -k "interproscan6 or smips_pl_reproduces"
+```
+
+Never `git add -f` these five files. A different run (another InterPro release or image) writes
+other rows, so the counts the tests pin (202 rows, 10 anchors) and the manifest's versions would
+have to be updated together with the two tracked files.
+
 ## Provenance
 
 | item | value |
@@ -28,14 +71,14 @@ What the TSV shows about the InterProScan 6 layout, which `smips.pl` accepts unc
 
 ## Files
 
-| file | what it is |
-| --- | --- |
-| `proteins.fasta.tsv` | **the InterProScan 6 TSV reduced to the 33 proteins that carry an anchor domain**, with every one of their rows (202 of 4076), in the original order. `smips.pl` treats each protein independently, so on this file it writes byte-identical tables. That was checked with the same perl 5.22, and `test_real_smips_pl_reproduces_the_fixture_tables` checks it again wherever such a perl is on `PATH`. The full TSV (727 KB) is left out |
-| `proteins.fasta.tsv.anchor_gene_domains.csv`, `proteins.fasta.tsv.anchor_genes.csv` | the two `smips.pl` tables of the full run |
-| `annotation.tsv` | `gene, contig, start, stop, strand` of the 1248 CDS (written by the wrapper) |
-| `NC_007199.1_smips_runs.json` | the wrapper's manifest: the exact Nextflow command, the InterProScan release and commit, the InterPro and member-database versions, the engine, Nextflow and perl versions, both exit codes, and the result counts (absolute paths as on the run host) |
-| `NC_007199.1_smips_anchors.txt` | the 9 anchors of the types `smips2cassis.pl` forwards to `cassis.pl` (`trans-AT` is not one of them) |
-| `smips.log` | stdout/stderr of `smips.pl` |
+| file | tracked | what it is |
+| --- | --- | --- |
+| `proteins.fasta.tsv` | no | **the InterProScan 6 TSV reduced to the 33 proteins that carry an anchor domain**, with every one of their rows (202 of 4076), in the original order. `smips.pl` treats each protein independently, so on this file it writes byte-identical tables. That was checked with the same perl 5.22, and `test_real_smips_pl_reproduces_the_fixture_tables[interproscan6]` checks it again wherever such a perl is on `PATH` and these files are present. The full TSV (727 KB) is left out |
+| `proteins.fasta.tsv.anchor_gene_domains.csv`, `proteins.fasta.tsv.anchor_genes.csv` | no | the two `smips.pl` tables of the full run |
+| `annotation.tsv` | no | `gene, contig, start, stop, strand` of the 1248 CDS (written by the wrapper) |
+| `NC_007199.1_smips_runs.json` | yes | the wrapper's manifest: the exact Nextflow command, the InterProScan release and commit, the InterPro and member-database versions, the engine, Nextflow and perl versions, both exit codes, and the result counts (absolute paths as on the run host) |
+| `NC_007199.1_smips_anchors.txt` | yes | the 9 anchors of the types `smips2cassis.pl` forwards to `cassis.pl` (`trans-AT` is not one of them) |
+| `smips.log` | no | stdout/stderr of `smips.pl` (no test reads it) |
 
 Left out: `proteins.fasta` (the wrapper rewrites it from the genome), the full TSV, and
 `interproscan.log` / `interproscan_nextflow.log` (Nextflow progress and debug output).

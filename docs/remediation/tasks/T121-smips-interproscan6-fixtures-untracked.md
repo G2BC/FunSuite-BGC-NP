@@ -4,7 +4,7 @@ Phase 4 · effort S · depends on: T80, T65 (licence analysis and `NOTICE`), T60
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
-**Status: decided (decision 20, 2026-09-30): option C.** The user answered "Accept all recommendations", so this card runs option C only (mark the three tests integration). The decision is recorded in `docs/remediation/README.md` (Decisions list, number 20); the unchosen options' work items were removed from this card.
+**Status: done (branch `t121-smips-fixture-tests-integration`, 2026-09-30): option C; the board row in `docs/remediation/README.md` records what was verified.** Decided (decision 20, 2026-09-30): option C. The user answered "Accept all recommendations", so this card runs option C only (mark the three tests integration). The decision is recorded in `docs/remediation/README.md` (Decisions list, number 20); the unchosen options' work items were removed from this card.
 
 ## Protocol
 
