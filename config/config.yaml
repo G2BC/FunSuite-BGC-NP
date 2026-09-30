@@ -322,9 +322,11 @@ step2:
   maspr_k: 5
   maspr_flank: 250
   maspr_startup_timeout: 900
-  # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU) took 6.6 GB for one 11 kb region and
-  # 9.8 GB for a sample whose largest region is 225 kb (T100, at 1 to 10 threads alike): 12000.
-  mem_mb: 12000
+  # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU). Its memory is set by the longest
+  # protein of an ESM-2 batch, not by the threads (T100) or the sample: the driver bounds every batch
+  # to 8000 MB above the model (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112), and its process peaked at 16.3 GB
+  # for three regions of GCA_014839625.1 (one with a 3839-aa protein: ~54 GB without the bound): 17000.
+  mem_mb: 17000
   time_min: 60
 
 # ------------------------------------------------------------------------------
@@ -332,11 +334,13 @@ step2:
 # ------------------------------------------------------------------------------
 step3:
   method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
-  # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU: the peak follows the
-  # number and length of the proteins, not the thread count. Measured (T100): 6.0 GB for two small
-  # regions at 1, 4 and 10 threads, 17.8 GB for six (one of 225 kb) at 10; T85 saw 38 GB for a
-  # 30-BGC sample. 20000 fits the reference run; raise it for a larger sample (T112 studies the growth).
-  mem_mb: 20000
+  # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU. The peak is set by the
+  # longest protein of an ESM-2 batch, not by the thread count (T100) or the sample size: upstream
+  # pads a batch of 32 to its longest protein, so a 3839-aa protein among 15 needs ~49 GB and T85 saw
+  # 38 GB for a 30-BGC sample. The driver keeps every batch within 8000 MB above the model
+  # (FUNSUITE_BGC_MAC_MAP_ESM_MB, T112; upstream's batches where they fit, sorted by length where not),
+  # and its process peaked at 15.3 GB for 8 regions of GCA_014839625.1 incl. that one: 16000.
+  mem_mb: 16000
   time_min: 30
   # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
   # `chamois predict --cds` command predicts ChemOnt classes from the genes of every region

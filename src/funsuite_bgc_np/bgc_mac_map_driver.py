@@ -17,7 +17,11 @@ every available CPU).
 
 One :class:`~funsuite_bgc_np.bgc_mac_map.BgcMacMapRunner` serves the whole batch: ESM-2 650M and
 each ensemble the batch needs are md5-verified and loaded once, before the first region, and a
-region's ESM-2 embedding is reused when it is both classified and matched. Every score is what
+region's ESM-2 embedding is reused when it is both classified and matched. On the CPU the ESM-2
+batches are upstream's unless one would exceed ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` (default 8000 MB),
+then the region's proteins are sorted and packed (T112); each result says so (``esm_batching``) and
+a protein too long for the limit leaves that region's values null with the reason in its
+``warnings``. Every score is what
 the runner returns (upstream featurisation, datasets, collate functions and predictors; see
 :mod:`funsuite_bgc_np.bgc_mac_map`); nothing is computed here. The answer holds, per key,
 ``{"result": <predict_class dict | match_products list>}`` or, when upstream raised for that
@@ -35,13 +39,20 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from .bgc_mac_map import BgcMacMapRunner
+from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, ESM_MEM_MB_VAR, BgcMacMapRunner
 
 USAGE = "usage: python -m funsuite_bgc_np.bgc_mac_map_driver <request.json> <response.json>"
 
 
 def _error(exc: BaseException) -> dict[str, str]:
     return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _esm_note(result: dict[str, Any]) -> str:
+    """The line's suffix for a region whose ESM-2 batches were sorted and packed (T112)."""
+    if result.get("esm_batching") != ESM_BATCHING_LENGTH_SORTED:
+        return ""
+    return f" [ESM-2 batches sorted by length: {result.get('esm_batches')} batch(es), memory limit]"
 
 
 def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
@@ -55,6 +66,13 @@ def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
     # be loaded fails the whole batch here instead of once per region.
     if mac_jobs or map_jobs:
         runner.load_esm_model()
+        limit = getattr(runner, "esm_limit_bytes", None)
+        if limit:
+            print(
+                f"ESM-2 working set per batch on the CPU: at most {limit / 1e9:.1f} GB "
+                f"({ESM_MEM_MB_VAR}; upstream's batches where they fit, sorted and packed where not)",
+                flush=True,
+            )
     if mac_jobs:
         runner.load_mac_ensemble()
     if map_jobs:
@@ -69,7 +87,11 @@ def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
             print(f"BGC-MAC {index}/{len(mac_jobs)} {Path(gbk).name}: failed ({_error(exc)['error']})", flush=True)
             continue
         answer["mac"][key] = {"result": result}
-        print(f"BGC-MAC {index}/{len(mac_jobs)} {Path(gbk).name}: {result.get('top_class')}", flush=True)
+        print(
+            f"BGC-MAC {index}/{len(mac_jobs)} {Path(gbk).name}: {result.get('top_class')}"
+            f"{_esm_note(result)}",
+            flush=True,
+        )
     for index, (key, job) in enumerate(map_jobs.items(), start=1):
         gbk, smiles = job["gbk"], list(job.get("smiles") or [])
         try:
@@ -80,7 +102,11 @@ def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
             continue
         answer["map"][key] = {"result": results}
         scores = ", ".join(str(r.get("match_score")) for r in results)
-        print(f"BGC-MAP {index}/{len(map_jobs)} {Path(gbk).name}: {scores}", flush=True)
+        print(
+            f"BGC-MAP {index}/{len(map_jobs)} {Path(gbk).name}: {scores}"
+            f"{_esm_note(results[0] if results else {})}",
+            flush=True,
+        )
     answer["upstream_commit"] = getattr(runner, "upstream_commit", None)
     device = getattr(runner, "device", None)
     answer["device"] = getattr(device, "type", None)

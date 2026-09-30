@@ -72,7 +72,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
-from .bgc_mac_map import METHOD_BGC_MAP
+from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ADomainFeature,
@@ -3151,6 +3151,10 @@ class Step2StructurePredictor:
             prediction.bgc_map_match_score = res["match_score"]
             prediction.metadata["bgc_map_match_score"] = res["match_score"]
             prediction.metadata["bgc_map_method"] = res.get("method", METHOD_BGC_MAP)
+            if res.get("esm_batching") == ESM_BATCHING_LENGTH_SORTED:
+                # ESM-2's batches for this region were sorted by length to bound the memory
+                # (T112): the score is upstream's up to float rounding; say so in the record.
+                prediction.metadata["bgc_map_esm_batching"] = ESM_BATCHING_LENGTH_SORTED
             scored += 1
         return scored
 
