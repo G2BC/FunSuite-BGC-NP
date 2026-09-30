@@ -1,6 +1,6 @@
-# T135 · BiG-SCAPE's families come from an unseeded Affinity Propagation: decide whether to seed it, and pin the numeric stack (found in T111)
+# T135 · BiG-SCAPE's families come from an unseeded Affinity Propagation: seed numpy through a `python -c` launcher and pin the numeric stack (decision 26; found in T111)
 
-Phase 4 · effort S · depends on: T111 (`bigscape.py`; T133 also edits that file, take whichever runs second on top of the other) · needs a decision (below) · spec: —
+Phase 4 · effort S · depends on: T111 (`bigscape.py`; T133 also edits that file, take whichever runs second on top of the other) · spec: — · **decided: decision 26, option B (2026-09-30); deploy together with `funsuite setup --tools bigscape`, ideally after the 2026-10-01 demo (see Deployment)**
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
@@ -18,22 +18,47 @@ T111 measured BiG-SCAPE 2.0.3's run-to-run variability on the real staged Af293 
 - **The families.** `big_scape/network/families.py:149-155` calls scikit-learn's `AffinityPropagation` with no `random_state`; in the installed scikit-learn 1.9.1 the default is `None` (`_affinity_propagation.py:475`), so its tie-breaking noise comes from numpy's unseeded global generator (`:76-78`, `:531`). With the hash seed fixed, the 41 edges at cutoff 0.7 were one and the same set in 33 runs, yet their 13 or 14 families were a different partition in each of 5 runs, at 1, 4 and 10 cores alike; at the default cutoff 0.3 (four distance-0.00 pairs) the partition never changed, only the `FAM_0000n` numbers in 1 of 5 runs. Experiment, not applied: running upstream's own `__main__` after `numpy.random.seed(0)` (`python -c "import runpy, sys, numpy; numpy.random.seed(0); sys.argv = ['big_scape'] + sys.argv[1:]; runpy.run_module('big_scape', run_name='__main__', alter_sys=True)" cluster ...`) gave identical families and `FAM_` numbers at both cutoffs in 5 of 5 runs at 10 cores and 3 of 3 at 1 core (`PYTHONHASHSEED=0` as well), in about the same wall time (18 s and 66 s against 16 s and 59 s).
 - **Unpinned numeric stack.** `workflow/envs/bigscape.yaml` pins `bigscape=2.0.3` and `sqlalchemy=2.0.2` but only `numpy>=1.26`; scikit-learn, scipy and pyhmmer come from the solver (1.9.1, 1.17.1 and 0.12.3 in the named env here). The `random_state` default above is one of them, and BiG-SCAPE itself warns about pyhmmer older than 0.8.2 (`hmm/hmmer.py:478-488`, an `env_start` offset that changes the DSS). `bigscape_cache_key` records only the BiG-SCAPE version.
 
-## Decision needed (user)
+## Decision (user, 2026-09-30)
 
-- **A. Leave it (documented today).** Families of a non-trivial network can differ between two runs on the same files; the docs say so and tell readers to compare partitions, not `FAM_` numbers. Nothing new to maintain; a report's `gcf_id` grouping at a high cutoff is one of several equally valid outcomes.
-- **B. Seed numpy in the BiG-SCAPE process (recommended).** Run BiG-SCAPE as the `python -c` above instead of `python -m big_scape` (same modules, same arguments, upstream's `__main__` untouched, no algorithm changed), record the seed in the manifest `environment` and the cache key, and say in the docs that the seed picks one reproducible tie-breaking outcome, not a better one. Reason: `AGENTS.md` asks for a fixed seed on every stochastic step and this is the only one left in Step 1's clustering; reports become comparable between runs. Cost: a launcher that must keep working when BiG-SCAPE changes its entry point (`__main__.py`, click's `sys.argv` handling), which the wrapper tests below pin, and T111's rule against wrapping BiG-SCAPE is lifted for this one call.
-- Asking upstream to pass `random_state` (an issue or pull request at `medema-group/BiG-SCAPE`) is compatible with both and is the maintainer's to send; FunSuite never patches the installed package.
+**Option B, the card's recommendation, recorded as decision 26** ("T134 e T135 follow recommendation"): run BiG-SCAPE as the `python -c` launcher above instead of `python -m big_scape` (same modules, same arguments, upstream's own `__main__` untouched, no algorithm changed and nothing reimplemented, so `CLAUDE.md`'s rule to wrap the real CLI holds), record the seed in the manifest `environment` and in the cache key, and say in the docs that the seed picks one reproducible tie-breaking outcome, not a better one. Measured: 8 of 8 identical runs (5 at 10 cores, 3 at 1 core) at about the same wall time. Reason: `AGENTS.md` asks for a fixed seed on every stochastic step and this is the only one left in Step 1's clustering; reports become comparable between runs. The numeric stack is pinned in the same change. Cost: a launcher that must keep working when BiG-SCAPE changes its entry point (`__main__.py`, click's `sys.argv` handling), which the command-line test pins; T111's rule against wrapping BiG-SCAPE is lifted for this one call.
+
+Not taken: **A** (leave it, documented): the families of a non-trivial network would stay one of several equally valid outcomes that differ between two runs on the same files. Asking upstream to pass `random_state` (an issue or pull request at `medema-group/BiG-SCAPE`) is compatible and is the maintainer's to send; FunSuite never patches the installed package.
+
+## Deployment (read before merging)
+
+Pinning `scikit-learn`, `scipy`, `numpy` and `pyhmmer` edits `workflow/envs/bigscape.yaml`, and that has two consequences:
+
+- The named env `funsuite-bigscape` records a spec fingerprint (`<prefix>/share/funsuite/env-spec.sha256`: sha256 of the parsed yaml plus the post-deploy without comments, `setup_envs.spec_fingerprint`), so the next `funsuite setup` finds "created from an earlier version of workflow/envs/bigscape.yaml" and **rebuilds the env**. Consolidation's BiG-SCAPE run, `funsuite bigscape` and the web runner reach BiG-SCAPE through that env (`FUNSUITE_BIGSCAPE_ENV`).
+- Snakemake names a rule env by the md5 of the env file's raw bytes (the reason T128 leaves two comments alone), so `snakemake --use-conda` would look for a `bigscape_clustering` env that does not exist yet and **build it at run time**, which `AGENTS.md` forbids. `funsuite setup` pre-builds it in its phase 3 (`SetupStep("bigscape", ..., rule_envs=("bigscape.yaml",))`, `setup_tools.py:203`).
+
+So this card is merged and deployed together with `funsuite setup --tools bigscape` (which rebuilds the named env and pre-builds the rule env) **before** the next Snakemake or web run, and it must not be merged into a checkout a demo runs from: **schedule it after the 2026-10-01 demo**. The card itself does not rebuild any env (it tells the user to).
 
 ## Task card
 
-**T135 · Seed (B) or record (A) the families; pin the numeric stack** — S · needs the decision above
+**T135 · Seed the families through the launcher and pin the numeric stack** — S · spec — · decision 26 applied
 
-Files: `src/funsuite_bgc_np/bigscape.py` (launcher and manifest, B only), `workflow/envs/bigscape.yaml`, `tests/test_bigscape.py`, `docs/step_01_bgc_mining.md`, `config/README.md`, `CLAUDE.md` (its BiG-SCAPE reproducibility line).
+Files: `src/funsuite_bgc_np/bigscape.py` (launcher and manifest), `workflow/envs/bigscape.yaml`, `tests/test_bigscape.py`, `docs/step_01_bgc_mining.md`, `config/README.md`, `CLAUDE.md` (its BiG-SCAPE reproducibility line).
 
 Do:
-1. If B: build the command with the `-c` launcher (the seed a module constant next to `BIGSCAPE_HASH_SEED`), put the seed in the cache key and in the manifest's `environment`, and pin it with a command-line test; measure five real runs at two core counts (a scratch harness comparing families as partitions of GenBank names) and put the numbers in the docs; if A: only refresh the docs.
-2. Pin `scikit-learn`, `scipy`, `numpy` and `pyhmmer` in `workflow/envs/bigscape.yaml` to the versions BiG-SCAPE 2.0.3 was measured with (or state why not), test the spec in `TestPreflight::test_env_spec_pins_python_311_bigscape_203_and_sqlalchemy_202`, and tell the user that `funsuite setup --tools bigscape` rebuilds the named env (the spec fingerprint changes). Do not rebuild it from the card.
+1. Build the command with the `-c` launcher (the seed a module constant next to `BIGSCAPE_HASH_SEED`), put the seed in `bigscape_cache_key` and in the manifest's `environment`, and pin the command line with a test. Measure five real runs at two core counts (a scratch harness comparing families as partitions of GenBank names, not by `FAM_` number) and put the numbers in the docs, with the sentence that the seed picks one reproducible tie-breaking outcome.
+2. Pin `scikit-learn`, `scipy`, `numpy` and `pyhmmer` in `workflow/envs/bigscape.yaml` to the versions BiG-SCAPE 2.0.3 was measured with (read them from the named env: scikit-learn 1.9.1, scipy 1.17.1 and pyhmmer 0.12.3 on 2026-09-30) or state why not; extend `TestPreflight::test_env_spec_pins_python_311_bigscape_203_and_sqlalchemy_202`; and tell the user, in the commit message and the report, to run `funsuite setup --tools bigscape` (see Deployment). Do not rebuild the env from the card.
 
-Verify: the five-run comparison above; `python -m pytest tests/test_bigscape.py -q`, `python -m pytest -m "not integration" -q`, `ruff check src workflow tests`, `snakefmt --check workflow Snakefile`.
+Verify:
 
-Commit: `feat(bigscape): seed the families and pin the numeric stack` (B) or `docs(bigscape): pin the numeric stack; state that families are unseeded` (A)
+```bash
+conda activate funsuite-bgc-np
+python -m pytest tests/test_bigscape.py -q -m "not integration"
+python -m pytest -m "not integration" -q
+ruff check src workflow tests
+snakefmt --check workflow Snakefile
+snakemake -n --configfile .tests/integration/config/config.yaml
+# the five-run comparison of the families (scratch harness, real staged Af293 candidates, two core counts), numbers into docs/step_01_bgc_mining.md
+```
+
+Done when: BiG-SCAPE runs through the seeded launcher, the seed is in the cache key and the manifest, five real runs at two core counts give the same families, the numeric stack is pinned and tested, and the docs say what the seed does and that `funsuite setup --tools bigscape` must be run once after merging.
+
+Commit: `feat(bigscape): seed the families and pin the numeric stack`
+
+## Reporting
+
+End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.
