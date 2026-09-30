@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -9,16 +10,20 @@ import shutil
 import subprocess
 import threading
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 # Force headless non-GUI matplotlib backend (Agg) for thread safety across workers
 os.environ["MPLBACKEND"] = "Agg"
-try:
+# Best effort by design: Agg only keeps a worker thread off the GUI backends, and nothing in the
+# server needs matplotlib. `matplotlib.use(..., force=True)` raises ImportError when the backend
+# cannot be loaded (matplotlib not installed included) and ValueError for a name it does not
+# know (probed with matplotlib 3.11); nothing else.
+with contextlib.suppress(ImportError, ValueError):
     import matplotlib
+
     matplotlib.use("Agg", force=True)
-except Exception:
-    pass
 
 from ..cassis import prepare_smips, resolve_anchors, smips_perl_problems
 from ..defaults import resolve_cpus, thread_environment
@@ -202,13 +207,101 @@ class JobPipelineReporter(PipelineReporter):
         )
 
 
+class EnrichmentError(RuntimeError):
+    """The consolidated dataset cannot be enriched: it cannot be read, is not a BGC report, or
+    Step 2-4 results exist that could not be merged into it (the message names each file)."""
+
+
+@dataclass
+class Enrichment:
+    """The outcome of :func:`enrich_consolidated_json`.
+
+    ``data`` is the dataset with every Step 2-4 report that could be merged. ``failures`` lists
+    the reports that exist but could not be merged (unreadable, not JSON, not the expected shape):
+    the dataset then lacks that step's results, so a job is ``failed`` and ``GET /api/results``
+    answers 500, each with these reasons. ``warnings`` lists optional parts that exist and could
+    not be read (a RAIChU diagram): the structure is still in the dataset, and a job finishes with
+    them as job warnings. A file that does not exist is neither: a step that has not run has no
+    report. ``save_error`` is the reason the merged dataset could not be written back to its file
+    (``None`` when it was, or when a failure stopped the write): a job is ``failed``, because its
+    results did not reach the dataset on disk, while ``GET /api/results`` still serves ``data``.
+    """
+
+    data: dict[str, Any]
+    failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    save_error: str | None = None
+
+
+def _read_step_records(report: Path, key: str) -> list[dict[str, Any]]:
+    """The records of a Step 2-4 report: ``report[key]``, or the whole file when it is a list.
+
+    ``OSError`` for a file that cannot be read; ``ValueError`` (``json.JSONDecodeError`` and
+    ``UnicodeDecodeError`` included) for text that is not JSON or not the shape the writers give:
+    a list of objects.
+    """
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    records = payload.get(key, []) if isinstance(payload, dict) else payload
+    if not isinstance(records, list):
+        raise ValueError(f"'{key}' is a {type(records).__name__}, not a list")
+    for position, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise ValueError(f"entry {position} of '{key}' is a {type(record).__name__}, not an object")
+    return records
+
+
+def _read_svg(svg: Path, what: str, warnings: list[str]) -> str | None:
+    """The text of an optional RAIChU diagram; ``None`` with a warning when it exists and cannot
+    be read (the structure stays in the dataset without that diagram)."""
+    try:
+        return svg.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as err:  # UnicodeDecodeError: the file is not UTF-8 text
+        warnings.append(f"RAIChU {what} diagram {svg} exists but cannot be read ({err}); its structure is kept without it")
+        return None
+
+
+def _embed_svgs(prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, warnings: list[str]) -> None:
+    """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``."""
+    svg_folder = Path(svg_dir) if svg_dir and Path(svg_dir).is_dir() else None
+
+    svg_content = prediction.get("raichu_product_svg_content") or prediction.get("raichu_svg")
+    product_path = prediction.get("raichu_product_svg")
+    if not svg_content and product_path and Path(product_path).is_file():
+        svg_content = _read_svg(Path(product_path), "product", warnings)
+    if not svg_content and svg_folder:
+        for candidate in (
+            svg_folder / f"{bgc_id}_raichu_product.svg",
+            svg_folder / f"{bgc_id}_ripp_product.svg",
+            svg_folder / f"{bgc_id}_raichu.svg",
+            svg_folder / f"{bgc_id}.svg",
+        ):
+            if candidate.is_file():
+                svg_content = _read_svg(candidate, "product", warnings)
+                if svg_content is not None:  # read: an unreadable diagram tries the next candidate
+                    break
+    if svg_content:
+        prediction["raichu_product_svg_content"] = svg_content
+        prediction["raichu_svg"] = svg_content
+
+    pathway_content = prediction.get("raichu_pathway_svg_content")
+    pathway_path = prediction.get("raichu_pathway_svg")
+    if not pathway_content and pathway_path and Path(pathway_path).is_file():
+        pathway_content = _read_svg(Path(pathway_path), "pathway", warnings)
+    if not pathway_content and svg_folder:
+        candidate = svg_folder / f"{bgc_id}_raichu_pathway.svg"
+        if candidate.is_file():
+            pathway_content = _read_svg(candidate, "pathway", warnings)
+    if pathway_content:
+        prediction["raichu_pathway_svg_content"] = pathway_content
+
+
 def enrich_consolidated_json(
     consolidated_json_path: Path,
     step2_json_path: Path | None = None,
     step3_json_path: Path | None = None,
     step4_json_path: Path | None = None,
     svg_dir: Path | None = None,
-) -> None:
+) -> Enrichment:
     """Enrich fungi_bgc_consolidated.json in-place with Step 2, Step 3, Step 4 results and SVGs.
 
     A report path not given is looked up in the sample directory under the output-contract name
@@ -216,20 +309,33 @@ def enrich_consolidated_json(
     the names web runs wrote before T84 (``step3_chemical_classifications.json``,
     ``step4_bioactivity_properties.json``) are not read. A payload already embedded in the JSON is
     kept when no report is found, so a finished older web run still shows its Step 3/4 data.
+
+    Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
+    not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
+    and nothing of that step is merged; while any failure stands the dataset file is left as it
+    was, so a half-merged dataset is never written. A RAIChU diagram that exists and cannot be
+    read is an entry of ``Enrichment.warnings``. The write replaces the file atomically, so a
+    concurrent reader sees the old dataset or the new one, never a cut one; a write that fails is
+    ``Enrichment.save_error``. Returns an ``Enrichment`` (``data`` is the dataset as merged; empty
+    when ``consolidated_json_path`` is no file) and raises ``EnrichmentError`` when the dataset
+    itself cannot be read as a JSON object with a ``bgcs`` list (nothing can be enriched or
+    served then).
     """
     consolidated_p = Path(consolidated_json_path)
     if not consolidated_p.is_file():
-        return
+        return Enrichment(data={})
 
     try:
         data = json.loads(consolidated_p.read_text(encoding="utf-8"))
-    except Exception as err:
-        logger.warning(f"Could not load consolidated JSON for enrichment: {err}")
-        return
+    except (OSError, ValueError) as err:  # ValueError: JSONDecodeError and UnicodeDecodeError
+        raise EnrichmentError(f"the consolidated dataset {consolidated_p} cannot be read: {err}") from err
+    if not isinstance(data, dict) or not isinstance(data.get("bgcs", []), list):
+        raise EnrichmentError(
+            f"the consolidated dataset {consolidated_p} is not a BGC report: expected a JSON object with a 'bgcs' list"
+        )
 
-    bgcs = data.get("bgcs", [])
     bgc_map: dict[str, dict[str, Any]] = {}
-    for b in bgcs:
+    for b in data.get("bgcs", []):
         if isinstance(b, dict):
             # Support both consolidated_id (standard) and bgc_id keys
             cid = b.get("consolidated_id") or b.get("bgc_id")
@@ -261,89 +367,46 @@ def enrich_consolidated_json(
         if cand_svg.is_dir():
             svg_dir = cand_svg
 
-    # 1. Step 2 predictions
-    if step2_json_path and Path(step2_json_path).is_file():
+    failures: list[str] = []
+    warnings: list[str] = []
+
+    # (label, report path, list key in the report, field of the BGC it fills)
+    reports = (
+        ("Step 2 predictions", step2_json_path, "predictions", "structure_prediction"),
+        ("Step 3 classifications", step3_json_path, "classifications", "chemical_classification"),
+        ("Step 4 bioactivity", step4_json_path, "predictions", "bioactivity_properties"),
+    )
+    for label, report, key, bgc_field in reports:
+        if not report or not Path(report).is_file():
+            continue
         try:
-            s2_data = json.loads(Path(step2_json_path).read_text(encoding="utf-8"))
-            preds = s2_data.get("predictions", []) if isinstance(s2_data, dict) else s2_data
-            for p in preds:
-                bid = str(p.get("bgc_id") or p.get("consolidated_id") or "")
-                if bid in bgc_map:
-                    # Embed product SVG if available
-                    svg_content = p.get("raichu_product_svg_content") or p.get("raichu_svg")
-                    prod_path = p.get("raichu_product_svg")
-                    if not svg_content and prod_path and Path(prod_path).is_file():
-                        try:
-                            svg_content = Path(prod_path).read_text(encoding="utf-8")
-                        except Exception:
-                            pass
+            records = _read_step_records(Path(report), key)
+        except (OSError, ValueError) as err:  # ValueError: JSONDecodeError, UnicodeDecodeError, wrong shape
+            failures.append(f"{label} report {report} exists but cannot be merged into the dataset: {err}")
+            continue
+        for record in records:
+            bid = str(record.get("bgc_id") or record.get("consolidated_id") or "")
+            if bid not in bgc_map:
+                continue
+            if bgc_field == "structure_prediction":
+                _embed_svgs(record, bid, svg_dir, warnings)
+            bgc_map[bid][bgc_field] = record
 
-                    if not svg_content and svg_dir and Path(svg_dir).is_dir():
-                        svg_candidates = [
-                            Path(svg_dir) / f"{bid}_raichu_product.svg",
-                            Path(svg_dir) / f"{bid}_ripp_product.svg",
-                            Path(svg_dir) / f"{bid}_raichu.svg",
-                            Path(svg_dir) / f"{bid}.svg",
-                        ]
-                        for cand in svg_candidates:
-                            if cand.is_file():
-                                try:
-                                    svg_content = cand.read_text(encoding="utf-8")
-                                    break
-                                except Exception:
-                                    pass
+    if failures:
+        return Enrichment(data=data, failures=failures, warnings=warnings)
 
-                    if svg_content:
-                        p["raichu_product_svg_content"] = svg_content
-                        p["raichu_svg"] = svg_content
-
-                    # Embed pathway SVG if available
-                    pathway_content = p.get("raichu_pathway_svg_content")
-                    pathway_path = p.get("raichu_pathway_svg")
-                    if not pathway_content and pathway_path and Path(pathway_path).is_file():
-                        try:
-                            pathway_content = Path(pathway_path).read_text(encoding="utf-8")
-                        except Exception:
-                            pass
-                    if not pathway_content and svg_dir and Path(svg_dir).is_dir():
-                        pathway_cand = Path(svg_dir) / f"{bid}_raichu_pathway.svg"
-                        if pathway_cand.is_file():
-                            try:
-                                pathway_content = pathway_cand.read_text(encoding="utf-8")
-                            except Exception:
-                                pass
-                    if pathway_content:
-                        p["raichu_pathway_svg_content"] = pathway_content
-
-                    bgc_map[bid]["structure_prediction"] = p
-        except Exception as err:
-            logger.warning(f"Failed to merge Step 2 predictions: {err}")
-
-    # 2. Step 3 classifications
-    if step3_json_path and Path(step3_json_path).is_file():
-        try:
-            s3_data = json.loads(Path(step3_json_path).read_text(encoding="utf-8"))
-            classes = s3_data.get("classifications", []) if isinstance(s3_data, dict) else s3_data
-            for c in classes:
-                bid = str(c.get("bgc_id") or c.get("consolidated_id") or "")
-                if bid in bgc_map:
-                    bgc_map[bid]["chemical_classification"] = c
-        except Exception as err:
-            logger.warning(f"Failed to merge Step 3 classifications: {err}")
-
-    # 3. Step 4 bioactivity & properties
-    if step4_json_path and Path(step4_json_path).is_file():
-        try:
-            s4_data = json.loads(Path(step4_json_path).read_text(encoding="utf-8"))
-            bios = s4_data.get("predictions", []) if isinstance(s4_data, dict) else s4_data
-            for b in bios:
-                bid = str(b.get("bgc_id") or b.get("consolidated_id") or "")
-                if bid in bgc_map:
-                    bgc_map[bid]["bioactivity_properties"] = b
-        except Exception as err:
-            logger.warning(f"Failed to merge Step 4 predictions: {err}")
-
-    consolidated_p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    # A dataset that is a link is written through, as before: the target is what gets replaced.
+    target = consolidated_p.resolve()
+    tmp = target.with_name(f"{target.name}.tmp")
+    save_error: str | None = None
+    try:
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError as err:
+        with contextlib.suppress(OSError):  # best-effort tidy-up of the partial file; save_error below is the record
+            tmp.unlink()
+        save_error = f"the enriched dataset could not be saved to {consolidated_p}: {err}"
+    return Enrichment(data=data, failures=failures, warnings=warnings, save_error=save_error)
 
 
 def _report_npclassifier_status(job_manager: JobManager, job_id: str, meta: dict[str, Any]) -> None:
@@ -892,18 +955,22 @@ def run_pipeline_worker(
     # Same sample directory rule as discover_bgcs, which writes <sample>/consolidated/.
     sample_out_dir = out_root if out_root.name == sample_name else out_root / sample_name
 
-    # Guarantee headless non-GUI backend in worker thread
+    # Guarantee headless non-GUI backend in worker thread. Best effort by design, as at the top of
+    # this module: ImportError (backend cannot be loaded) and ValueError (unknown name) only.
     os.environ["MPLBACKEND"] = "Agg"
-    try:
+    with contextlib.suppress(ImportError, ValueError):
         import matplotlib
+
         matplotlib.use("Agg", force=True)
-    except Exception:
-        pass
 
-    reporter = JobPipelineReporter(job_id=job_id, job_manager=job_manager)
-    job_manager.start_job(job_id)
-
+    reporter: JobPipelineReporter | None = None
     try:
+        # Inside the try (T116): a run directory that cannot be made (two jobs started in the same
+        # second share its name) fails the job with the reason. Outside it the thread died with a
+        # traceback on stderr only, and the job stayed "pending" for ever.
+        reporter = JobPipelineReporter(job_id=job_id, job_manager=job_manager)
+        job_manager.start_job(job_id)
+
         # -------------------------------------------------------------
         # STEP 1: BGC MINING & MOBILOME
         # -------------------------------------------------------------
@@ -1024,10 +1091,14 @@ def run_pipeline_worker(
             else:
                 job_manager.update_tool_status(job_id, t, "completed", f"{t} mining execution finished")
 
+        # The dataset consolidation just wrote feeds the cards below and every later step: one that
+        # cannot be read is a failed job here, not empty cards that send the reader to a log.
         try:
             consolidated_meta = json.loads(consolidated_json.read_text(encoding="utf-8")).get("metadata", {})
-        except (OSError, ValueError):
-            consolidated_meta = {}
+        except (OSError, ValueError, AttributeError) as err:  # AttributeError: a JSON value that is no object
+            raise RuntimeError(f"Step 1 wrote a consolidated dataset that cannot be read: {consolidated_json}: {err}") from err
+        if not isinstance(consolidated_meta, dict):
+            raise RuntimeError(f"Step 1 wrote a consolidated dataset whose 'metadata' is not an object: {consolidated_json}")
 
         if skip_bigscape:
             job_manager.update_tool_status(job_id, "bigscape", "bypassed", "BiG-SCAPE clustering skipped")
@@ -1292,13 +1363,25 @@ def run_pipeline_worker(
         # UNIFIED DATASET ENRICHMENT & SVG EMBEDDING
         # -------------------------------------------------------------
         job_manager.append_log(job_id, "Consolidating Step 1-4 multi-omics discovery datasets...")
-        enrich_consolidated_json(
+        # An unreadable dataset raises EnrichmentError (the job fails below with the reason).
+        enrichment = enrich_consolidated_json(
             consolidated_json_path=consolidated_json,
             step2_json_path=step2_out,
             step3_json_path=step3_out,
             step4_json_path=step4_out,
             svg_dir=step2_svg,
         )
+        # A diagram that exists and cannot be read leaves its structure in the dataset: a job warning.
+        for message in enrichment.warnings:
+            job_manager.add_warning(job_id, message)
+        # A Step 2-4 report that exists and did not reach the dataset: the web app would show that
+        # step empty, so the job is not completed (the dataset file was left as Step 1 wrote it).
+        unmerged = [*enrichment.failures, *([enrichment.save_error] if enrichment.save_error else [])]
+        if unmerged:
+            raise EnrichmentError(
+                "Steps 1-4 ran, but their results did not all reach the dataset "
+                f"{consolidated_json}: " + "; ".join(unmerged)
+            )
 
         reporter.close()
 
@@ -1313,16 +1396,28 @@ def run_pipeline_worker(
                 tool_logs_dest = logs_dir / "tool_logs"
                 if not tool_logs_dest.exists():
                     shutil.copytree(reporter.run_dir, tool_logs_dest, dirs_exist_ok=True)
-        except Exception as log_err:
-            logger.warning(f"Could not persist run logs to results dir: {log_err}")
+        except OSError as log_err:  # mkdir/write_text/copytree: shutil.Error is an OSError
+            # The results are complete, only their run logs are not saved: a warning of the job,
+            # kept in its state and log, not a line of the server log alone.
+            logger.warning("Could not persist run logs to results dir: %s", log_err)
+            job_manager.add_warning(job_id, f"The run logs could not be saved to {sample_out_dir / 'logs'}: {log_err}")
 
         job_manager.complete_job(job_id, results_path=str(consolidated_json))
-        job_manager.append_log(job_id, "🎉 All 4 pipeline steps completed successfully!")
+        finished = job_manager.get_job(job_id)
+        if finished and finished.warnings:
+            job_manager.append_log(
+                job_id,
+                f"All 4 pipeline steps ran and their results are in the dataset, with {len(finished.warnings)} "
+                "warning(s): see the WARNING lines above.",
+            )
+        else:
+            job_manager.append_log(job_id, "🎉 All 4 pipeline steps completed successfully!")
 
     except Exception as err:
         logger.exception(f"Pipeline job {job_id} encountered an error: {err}")
         job_manager.fail_job(job_id, str(err))
-        reporter.close()
+        if reporter is not None:
+            reporter.close()
 
 
 def launch_pipeline_async(

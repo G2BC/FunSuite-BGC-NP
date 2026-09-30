@@ -67,7 +67,7 @@ const AppContent: React.FC = () => {
             <AlertCircle className="w-6 h-6" />
           </div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">Failed to Load Dataset</h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{error}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 break-words [overflow-wrap:anywhere]">{error}</p>
           <button
             type="button"
             onClick={() => navigate('#/')}

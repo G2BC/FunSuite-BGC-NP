@@ -558,7 +558,7 @@ class TestServerEndpoints:
                 fig, ax = plt.subplots()
                 ax.plot([1, 2, 3], [4, 5, 6])
                 plt.close(fig)
-            except Exception as e:
+            except Exception as e:  # kept blind on purpose: an exception in a thread does not fail pytest, so it is collected here and asserted after join()
                 worker_error.append(str(e))
 
         t = threading.Thread(target=worker)
@@ -1735,3 +1735,390 @@ class TestSourceOffer:
         assert revision is not None and re.fullmatch(r"[0-9a-f]{12}", revision)
         (tmp_path / "pyproject.toml").write_text("[project]\nname = 'changed'\n", encoding="utf-8")
         assert source_revision(tmp_path) == f"{revision}-dirty"
+
+
+# ------------------------------------------------------------------------------
+# A failure is loud, or recorded where the reader sees it (T116)
+# ------------------------------------------------------------------------------
+
+STEP_REPORTS = {
+    "structures/step2_predictions.json": {"predictions": [{"bgc_id": "BGC_1", "predicted_structure_smiles": "CC(=O)O"}]},
+    "classification/step3_classification.json": {
+        "classifications": [{"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"}]
+    },
+    "bioactivity/step4_bioactivity.json": {"predictions": [{"bgc_id": "BGC_1", "molecular_weight": 60.05}]},
+}
+
+
+def _sample_tree(root: Path, sample: str = "S1") -> tuple[Path, Path]:
+    """``(sample dir, consolidated JSON)`` of a sample with one BGC and its three Step 2-4 reports."""
+    sample_dir = root / sample
+    consolidated = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+    consolidated.parent.mkdir(parents=True)
+    consolidated.write_text(json.dumps({"sample_id": sample, "bgcs": [{"consolidated_id": "BGC_1"}]}), encoding="utf-8")
+    for rel, payload in STEP_REPORTS.items():
+        (sample_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (sample_dir / rel).write_text(json.dumps(payload), encoding="utf-8")
+    return sample_dir, consolidated
+
+
+class TestEnrichmentIsNeverSilent:
+    """``enrich_consolidated_json`` used to log a failed merge at WARNING and write the dataset
+    anyway, so a job whose Step 2-4 results never reached it finished as "completed"."""
+
+    @pytest.mark.parametrize(
+        ("report", "content", "label", "reason"),
+        [
+            ("classification/step3_classification.json", b'{"classifications": [{"bgc_id": ', "Step 3 classifications", "Expecting"),
+            ("classification/step3_classification.json", b"\xff\xfe\x00 not utf-8", "Step 3 classifications", "codec"),
+            ("structures/step2_predictions.json", b'{"predictions": "BGC_1"}', "Step 2 predictions", "not a list"),
+            ("bioactivity/step4_bioactivity.json", b'{"predictions": [7]}', "Step 4 bioactivity", "entry 0 of 'predictions' is a int"),
+            ("bioactivity/step4_bioactivity.json", b"", "Step 4 bioactivity", "Expecting"),
+        ],
+    )
+    def test_a_report_that_exists_and_cannot_be_merged_is_a_failure_and_nothing_is_written(
+        self, tmp_path, report, content, label, reason
+    ):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        (sample_dir / report).write_bytes(content)
+        before = consolidated.read_bytes()
+
+        enrichment = enrich_consolidated_json(consolidated)
+
+        assert len(enrichment.failures) == 1
+        assert enrichment.failures[0].startswith(f"{label} report {sample_dir / report} exists but cannot be merged")
+        assert reason in enrichment.failures[0]
+        # No half-merged dataset: the file is what Step 1 wrote, and no temporary file is left.
+        assert consolidated.read_bytes() == before
+        assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]
+
+    def test_every_failing_report_is_named_and_the_others_are_not_blamed(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        (sample_dir / "structures/step2_predictions.json").write_text("{", encoding="utf-8")
+        (sample_dir / "bioactivity/step4_bioactivity.json").write_text("[1]", encoding="utf-8")
+        enrichment = enrich_consolidated_json(consolidated)
+        assert [f.split(" report ")[0] for f in enrichment.failures] == ["Step 2 predictions", "Step 4 bioactivity"]
+
+    def test_a_report_that_does_not_exist_is_a_step_that_has_not_run_not_a_failure(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        (sample_dir / "classification/step3_classification.json").unlink()
+        (sample_dir / "bioactivity/step4_bioactivity.json").unlink()
+        enrichment = enrich_consolidated_json(consolidated)
+        assert enrichment.failures == [] and enrichment.warnings == []
+        bgc = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]
+        assert "structure_prediction" in bgc and "chemical_classification" not in bgc
+
+    def test_a_dataset_that_cannot_be_read_raises_with_the_file_and_the_reason(self, tmp_path):
+        from funsuite_bgc_np.server.pipeline_runner import EnrichmentError
+
+        _, consolidated = _sample_tree(tmp_path)
+        for content, reason in (
+            (b'{"sample_id": "S1", "bgcs": [', "cannot be read"),
+            (b"\xff\xfe\x00", "cannot be read"),
+            (b"[1, 2]", "is not a BGC report"),
+            (b'{"bgcs": {"a": 1}}', "is not a BGC report"),
+        ):
+            consolidated.write_bytes(content)
+            with pytest.raises(EnrichmentError, match=reason) as caught:
+                enrich_consolidated_json(consolidated)
+            assert str(consolidated) in str(caught.value)
+            assert consolidated.read_bytes() == content
+
+    def test_a_dataset_that_cannot_be_saved_is_a_save_error_and_the_merged_data_is_still_returned(self, tmp_path, monkeypatch):
+        _, consolidated = _sample_tree(tmp_path)
+        before = consolidated.read_bytes()
+
+        def refuse(src, dst):
+            raise PermissionError(13, "Permission denied", str(dst))
+
+        monkeypatch.setattr("funsuite_bgc_np.server.pipeline_runner.os.replace", refuse)
+        enrichment = enrich_consolidated_json(consolidated)
+        assert enrichment.failures == []
+        assert "could not be saved" in enrichment.save_error and "Permission denied" in enrichment.save_error
+        assert enrichment.data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+        assert consolidated.read_bytes() == before
+        assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]  # no .tmp left
+
+    def test_the_dataset_is_replaced_atomically_and_a_link_is_written_through(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        real = tmp_path / "elsewhere.json"
+        real.write_bytes(consolidated.read_bytes())
+        consolidated.unlink()
+        consolidated.symlink_to(real)
+
+        enrichment = enrich_consolidated_json(consolidated)
+
+        assert enrichment.failures == []
+        assert consolidated.is_symlink(), "the link stays a link"
+        assert json.loads(real.read_text(encoding="utf-8"))["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+        assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+    def test_a_diagram_that_exists_and_cannot_be_read_is_a_warning_and_the_structure_stays(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        svg_dir = sample_dir / "structures" / "raichu"
+        svg_dir.mkdir()
+        (svg_dir / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00<svg")  # not UTF-8
+        (svg_dir / "BGC_1_raichu_pathway.svg").write_bytes(b"\xff\xfe\x00<svg")
+        (svg_dir / "BGC_1_raichu.svg").write_text("<svg>next candidate</svg>", encoding="utf-8")
+
+        enrichment = enrich_consolidated_json(consolidated)
+
+        assert enrichment.failures == []
+        assert len(enrichment.warnings) == 2
+        assert str(svg_dir / "BGC_1_raichu_product.svg") in enrichment.warnings[0] and "product" in enrichment.warnings[0]
+        assert str(svg_dir / "BGC_1_raichu_pathway.svg") in enrichment.warnings[1] and "pathway" in enrichment.warnings[1]
+        prediction = json.loads(consolidated.read_text(encoding="utf-8"))["bgcs"][0]["structure_prediction"]
+        assert prediction["predicted_structure_smiles"] == "CC(=O)O"
+        assert prediction["raichu_svg"] == "<svg>next candidate</svg>"  # the unreadable one does not stop the next
+        assert "raichu_pathway_svg_content" not in prediction
+
+    def test_a_diagram_that_is_not_there_is_no_warning(self, tmp_path):
+        sample_dir, consolidated = _sample_tree(tmp_path)
+        prediction = STEP_REPORTS["structures/step2_predictions.json"]["predictions"][0]
+        (sample_dir / "structures/step2_predictions.json").write_text(
+            json.dumps({"predictions": [{**prediction, "raichu_product_svg": str(tmp_path / "gone.svg")}]}), encoding="utf-8"
+        )
+        enrichment = enrich_consolidated_json(consolidated)
+        assert enrichment.failures == [] and enrichment.warnings == []
+
+
+class TestJobWarnings:
+    def test_a_warning_is_kept_in_the_job_state_and_the_log_once(self, tmp_path):
+        jm = JobManager()
+        jm.create_job("j", "S1", str(tmp_path), str(tmp_path))
+        jm.start_job("j")
+        assert jm.get_job("j").to_dict()["warnings"] == []
+        jm.add_warning("j", "RAIChU product diagram /r/a.svg exists but cannot be read")
+        jm.add_warning("j", "RAIChU product diagram /r/a.svg exists but cannot be read")
+        jm.add_warning("unknown-job", "goes nowhere")
+        job = jm.get_job("j")
+        assert job.to_dict()["warnings"] == ["RAIChU product diagram /r/a.svg exists but cannot be read"]
+        assert sum("WARNING: RAIChU product diagram" in line for line in job.logs) == 1
+        jm.complete_job("j", results_path="/r/x.json")
+        assert "Pipeline completed with 1 warning(s)!" in job.logs[-1]
+        assert job.status == "completed"  # still completed: the results are in the dataset
+
+    def test_a_job_without_warnings_says_successfully_completed(self, tmp_path):
+        jm = JobManager()
+        jm.create_job("j", "S1", str(tmp_path), str(tmp_path))
+        jm.complete_job("j", results_path="/r/x.json")
+        assert "Pipeline successfully completed!" in jm.get_job("j").logs[-1]
+
+
+class TestUnreadableSamples:
+    server = TestServerEndpoints.server
+
+    def test_a_sample_whose_dataset_cannot_be_read_is_listed_as_unreadable_with_the_reason(self, server, caplog):
+        base_url, _, _, results_dir = server
+        _sample_tree(results_dir, "fine")
+        (results_dir / "fine" / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"sample_id": "fine", "organism": "Aspergillus fumigatus", "metadata": {"strain": "Af293"}, "bgcs": []}),
+            encoding="utf-8",
+        )
+        _sample_tree(results_dir, "cut")
+        (results_dir / "cut" / "consolidated" / "fungi_bgc_consolidated.json").write_text('{"sample_id": "cut", "bgcs": [', encoding="utf-8")
+        _sample_tree(results_dir, "binary")
+        (results_dir / "binary" / "consolidated" / "fungi_bgc_consolidated.json").write_bytes(b"\xff\xfe\x00")
+        _sample_tree(results_dir, "list")
+        (results_dir / "list" / "consolidated" / "fungi_bgc_consolidated.json").write_text("[1]", encoding="utf-8")
+
+        with caplog.at_level("WARNING"):
+            status, data, _ = _send(f"{base_url}/api/samples")
+
+        assert status == 200
+        samples = {s["id"]: s for s in data["samples"]}
+        assert set(samples) == {"fine", "cut", "binary", "list"}
+        assert samples["fine"]["unreadable"] is False and samples["fine"]["error"] is None
+        assert (samples["fine"]["organism"], samples["fine"]["strain"]) == ("Aspergillus fumigatus", "Af293")
+        for name, reason in (("cut", "JSONDecodeError"), ("binary", "UnicodeDecodeError"), ("list", "not a BGC report")):
+            assert samples[name]["unreadable"] is True, name
+            assert reason in samples[name]["error"], (name, samples[name]["error"])
+            assert (samples[name]["organism"], samples[name]["strain"]) == ("", ""), name
+        assert sum("cannot be read" in r.getMessage() for r in caplog.records) == 3
+
+    def test_opening_an_unreadable_sample_is_a_500_that_names_the_file_not_a_404(self, server):
+        base_url, _, _, results_dir = server
+        _, consolidated = _sample_tree(results_dir, "cut")
+        consolidated.write_text('{"sample_id": "cut", "bgcs": [', encoding="utf-8")
+        status, data, _ = _send(f"{base_url}/api/results?sample=cut")
+        assert status == 500 and data["status"] == 500
+        assert "Sample 'cut' cannot be loaded" in data["error"] and str(consolidated) in data["error"]
+
+    def test_opening_a_sample_with_a_report_it_cannot_merge_is_a_500_not_a_dataset_with_an_empty_step(self, server):
+        base_url, _, _, results_dir = server
+        sample_dir, consolidated = _sample_tree(results_dir, "half")
+        (sample_dir / "classification/step3_classification.json").write_text('{"classifications": [', encoding="utf-8")
+        before = consolidated.read_bytes()
+        status, data, _ = _send(f"{base_url}/api/results?sample=half")
+        assert status == 500
+        assert "Step 3 classifications report" in data["error"] and "step3_classification.json" in data["error"]
+        assert consolidated.read_bytes() == before
+
+        (sample_dir / "classification/step3_classification.json").unlink()  # the step has not run: served
+        status, data, _ = _send(f"{base_url}/api/results?sample=half")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["bgc_id"] == "BGC_1"
+
+    def test_a_results_tree_that_cannot_be_written_still_opens_with_a_warning_in_the_server_log(self, server, monkeypatch, caplog):
+        base_url, _, _, results_dir = server
+        _sample_tree(results_dir, "ro")
+
+        def refuse(src, dst):
+            raise PermissionError(13, "Read-only file system", str(dst))
+
+        monkeypatch.setattr("funsuite_bgc_np.server.pipeline_runner.os.replace", refuse)
+        with caplog.at_level("WARNING"):
+            status, data, _ = _send(f"{base_url}/api/results?sample=ro")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
+        assert any("could not be saved" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+    def test_a_diagram_that_cannot_be_read_is_logged_at_warning_and_the_sample_is_served(self, server, caplog):
+        base_url, _, _, results_dir = server
+        sample_dir, _ = _sample_tree(results_dir, "svg")
+        (sample_dir / "structures" / "raichu").mkdir()
+        (sample_dir / "structures" / "raichu" / "BGC_1_raichu_product.svg").write_bytes(b"\xff\xfe\x00")
+        with caplog.at_level("WARNING"):
+            status, data, _ = _send(f"{base_url}/api/results?sample=svg")
+        assert status == 200 and data["bgcs"][0]["structure_prediction"]["predicted_structure_smiles"] == "CC(=O)O"
+        assert any("exists but cannot be read" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
+
+
+class TestUploadAndInternalErrors:
+    server = TestServerEndpoints.server
+
+    @staticmethod
+    def _upload(base_url: str, filename: str, content: bytes):
+        body, ctype = _multipart(filename, content)
+        return _send(f"{base_url}/api/upload", body=body, headers={"Content-Type": ctype})
+
+    @pytest.mark.parametrize(
+        ("filename", "content"),
+        [
+            ("notazip.zip", b"this is plain text, not a zip"),
+            ("empty.zip", b"\x00"),
+            ("cut.zip", _zip_bytes({"genome.fasta": b">c\nACGT\n" * 500})[:60]),
+            ("notgz.tar.gz", b"plain text, not gzip"),
+            ("cut.tgz", _tar_gz_bytes([("genome.fasta", b">c\nACGT\n" * 500, None)])[:40]),  # EOFError
+        ],
+    )
+    def test_a_file_that_is_not_an_archive_is_a_400_and_nothing_stays_staged(self, server, filename, content):
+        base_url, upload_dir, _, _ = server
+        status, data, _ = self._upload(base_url, filename, content)
+        assert status == 400 and f"Refused archive '{filename}'" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_an_encrypted_zip_and_corrupt_data_are_400s_too(self, server):
+        base_url, upload_dir, _, _ = server
+        good = bytearray(_zip_bytes({"genome.fasta": b">c\nACGT\n" * 500}))
+        encrypted = bytearray(good)
+        for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+            encrypted[encrypted.find(signature) + offset] |= 1
+        status, data, _ = self._upload(base_url, "locked.zip", bytes(encrypted))
+        assert status == 400 and "is encrypted" in data["error"], data
+
+        corrupt = bytearray(good)
+        start = corrupt.find(b"PK\x03\x04") + 30 + len("genome.fasta")
+        for i in range(start, start + 6):
+            corrupt[i] ^= 0xFF
+        status, data, _ = self._upload(base_url, "corrupt.zip", bytes(corrupt))
+        assert status == 400 and "Refused archive 'corrupt.zip'" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_a_member_name_the_file_system_cannot_store_is_the_archives_fault(self, server):
+        base_url, upload_dir, _, _ = server
+        status, data, _ = self._upload(base_url, "deep.zip", _zip_bytes({"d" * 300 + "/genome.fasta": b">c\nACGT\n"}))
+        assert status == 400 and "Refused archive 'deep.zip'" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_an_internal_error_while_unpacking_is_a_500_with_a_traceback_in_the_server_log(self, server, monkeypatch, caplog):
+        base_url, upload_dir, _, _ = server
+
+        def broken(archive, dest):
+            (dest / "half.fasta").write_text(">c\n", encoding="utf-8")  # a half-extracted archive
+            raise KeyError("programming error")
+
+        monkeypatch.setattr("funsuite_bgc_np.server.app.extract_zip", broken)
+        with caplog.at_level("ERROR"):
+            status, data, _ = self._upload(base_url, "ok.zip", _zip_bytes({"genome.fasta": b">c\nACGT\n"}))
+        assert status == 500 and data["status"] == 500, data
+        assert "KeyError" in data["error"] and "server log" in data["error"]
+        assert "Refused archive" not in data["error"], "an internal error must not blame the archive"
+        assert "programming error" not in data["error"], "no exception text is sent to the client"
+        assert list(upload_dir.iterdir()) == [], "a half-extracted archive is not left staged"
+        logged = [r for r in caplog.records if "Unhandled error serving POST /api/upload" in r.getMessage()]
+        assert len(logged) == 1 and logged[0].exc_info and logged[0].exc_info[0] is KeyError
+
+    def test_a_full_disk_while_unpacking_is_a_500_not_a_refused_archive(self, server, monkeypatch):
+        import errno
+
+        base_url, upload_dir, _, _ = server
+
+        def full(archive, dest):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr("funsuite_bgc_np.server.app.extract_zip", full)
+        status, data, _ = self._upload(base_url, "ok.zip", _zip_bytes({"genome.fasta": b">c\nACGT\n"}))
+        assert status == 500 and "OSError" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_an_unhandled_error_in_a_get_route_is_a_500_too(self, server, monkeypatch, caplog):
+        from funsuite_bgc_np.server.app import FunSuiteServerHandler
+
+        base_url, _, _, _ = server
+
+        def broken(self):
+            raise RuntimeError("listing exploded")
+
+        monkeypatch.setattr(FunSuiteServerHandler, "_list_available_samples", broken)
+        with caplog.at_level("ERROR"):
+            status, data, _ = _send(f"{base_url}/api/samples")
+        assert status == 500 and "RuntimeError" in data["error"] and "/api/samples" in data["error"]
+        assert any(r.exc_info and r.exc_info[0] is RuntimeError for r in caplog.records)
+        assert _send(f"{base_url}/api/health")[0] == 200, "the server keeps serving"
+
+    def test_a_json_body_that_does_not_parse_is_a_400_and_anything_else_is_not(self, server, monkeypatch, caplog):
+        from funsuite_bgc_np.server.app import FunSuiteServerHandler
+
+        base_url, _, _, _ = server
+        headers = {"Content-Type": "application/json"}
+        for body in (b'{"sample_name": ', b"\xff\xfe\x00{}", b"[]"):
+            status, data, _ = _send(f"{base_url}/api/pipeline/start", body=body, headers=headers)
+            assert status == 400 and "Invalid JSON body" in data["error"], (body, data)
+
+        def broken(self):
+            raise RuntimeError("handler bug")
+
+        monkeypatch.setattr(FunSuiteServerHandler, "_handle_pipeline_start", broken)
+        with caplog.at_level("ERROR"):
+            status, data, _ = _send(f"{base_url}/api/pipeline/start", body=b"{}", headers=headers)
+        assert status == 500 and "RuntimeError" in data["error"]
+
+
+def test_the_extraction_helpers_tell_the_archives_fault_from_the_servers() -> None:
+    import errno
+    import lzma
+    import zlib
+
+    from funsuite_bgc_np.server.app import is_archive_fault
+
+    for err in (
+        zipfile.BadZipFile("x"),
+        tarfile.ReadError("x"),
+        EOFError("cut"),
+        zlib.error("x"),
+        lzma.LZMAError("x"),
+        NotImplementedError("compression"),
+        ValueError("over the bounds"),
+        OSError(errno.ENAMETOOLONG, "File name too long"),
+        OSError("Invalid data stream"),  # bz2: an OSError with no number
+    ):
+        assert is_archive_fault(err), repr(err)
+    for err in (
+        OSError(errno.ENOSPC, "No space left on device"),
+        OSError(errno.EACCES, "Permission denied"),
+        OSError(errno.EROFS, "Read-only file system"),
+        KeyError("bug"),
+        AttributeError("bug"),
+        RuntimeError("bug"),
+        KeyboardInterrupt(),
+    ):
+        assert not is_archive_fault(err), repr(err)

@@ -96,6 +96,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                       ({s.organism})
                     </span>
                   )}
+                  {s.unreadable && (
+                    <span className="font-sans font-normal text-rose-800 dark:text-rose-300 break-words text-left">
+                      (unreadable: {s.error})
+                    </span>
+                  )}
                   <span className="text-cyan-600 dark:text-cyan-400 font-bold">&rarr;</span>
                 </button>
               ))}

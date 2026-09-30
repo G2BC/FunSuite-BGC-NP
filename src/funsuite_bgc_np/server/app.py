@@ -5,10 +5,12 @@ from __future__ import annotations
 import contextlib
 import email
 import email.policy
+import errno
 import io
 import ipaddress
 import json
 import logging
+import lzma
 import os
 import re
 import shutil
@@ -17,6 +19,8 @@ import tarfile
 import urllib.parse
 import webbrowser
 import zipfile
+import zlib
+from collections.abc import Callable
 from email.parser import BytesFeedParser
 from functools import partial
 from http import HTTPStatus
@@ -26,11 +30,14 @@ from typing import Any
 
 # Force headless non-GUI matplotlib backend (Agg) for thread safety across workers
 os.environ["MPLBACKEND"] = "Agg"
-try:
+# Best effort by design: Agg only keeps a request thread off the GUI backends, and nothing here
+# needs matplotlib. `matplotlib.use(..., force=True)` raises ImportError when the backend cannot
+# be loaded (matplotlib not installed included) and ValueError for a name it does not know
+# (probed with matplotlib 3.11); nothing else.
+with contextlib.suppress(ImportError, ValueError):
     import matplotlib
+
     matplotlib.use("Agg", force=True)
-except Exception:
-    pass
 
 from .. import __version__
 from ..base import extract_sample_name
@@ -39,6 +46,7 @@ from ..defaults import available_cpus
 from ..setup_envs import env_variables_warning
 from .job_manager import JobManager, global_job_manager
 from .pipeline_runner import (
+    EnrichmentError,
     enrich_consolidated_json,
     launch_pipeline_async,
     launcher_tool_availability,
@@ -113,12 +121,48 @@ def _check_archive_bounds(members: int, uncompressed: int) -> None:
         raise ValueError(f"it expands to more than {_size_text(MAX_ARCHIVE_UNCOMPRESSED_BYTES)}")
 
 
+#: What unpacking an upload raises when the archive itself is at fault (T116): not an archive at
+#: all or cut short (``BadZipFile``, ``TarError``, ``EOFError``), corrupt compressed data
+#: (``zlib.error``, ``lzma.LZMAError``), a compression method ``zipfile`` does not implement
+#: (``NotImplementedError``), an archive over the bounds or an encrypted member (``ValueError``
+#: from ``extract_zip``). Probed on Python 3.12 against a text file, an empty file, a cut and a
+#: corrupt zip and tar.gz, an encrypted and an unsupported zip member and a 300-character member
+#: name. Every other exception is the server's own (a bug, a full disk) and is a 500.
+ARCHIVE_FAULTS = (
+    zipfile.BadZipFile,
+    tarfile.TarError,
+    EOFError,
+    zlib.error,
+    lzma.LZMAError,
+    NotImplementedError,
+    ValueError,
+)
+#: ``OSError`` numbers that are the server's disk or permissions, not the archive: anything else an
+#: extraction raises as ``OSError`` (a member name too long for the file system, a file where a
+#: folder is needed, ``bz2`` or ``gzip`` refusing the data, which carry no number) is the archive's.
+SERVER_FAULT_ERRNOS = frozenset(
+    {errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EACCES, errno.EPERM, errno.EIO, errno.EMFILE, errno.ENFILE, errno.ENOMEM}
+)
+
+
+def is_archive_fault(err: BaseException) -> bool:
+    """Whether ``err``, raised while unpacking an upload, is the archive's fault (a 400) and not
+    the server's (a 500 with its traceback in the server log)."""
+    if isinstance(err, OSError):
+        return err.errno not in SERVER_FAULT_ERRNOS
+    return isinstance(err, ARCHIVE_FAULTS)
+
+
 def extract_zip(archive: Path, dest: Path) -> None:
     """Extract ``archive`` into ``dest`` within the archive bounds (``ValueError`` otherwise).
-    ``zipfile`` drops absolute and ``..`` parts of member names and creates no links."""
+    ``zipfile`` drops absolute and ``..`` parts of member names and creates no links. An encrypted
+    member is refused (``ValueError``): the server has no password to give."""
     with zipfile.ZipFile(archive, "r") as z:
         infos = z.infolist()
         _check_archive_bounds(len(infos), sum(info.file_size for info in infos))
+        encrypted = next((info.filename for info in infos if info.flag_bits & 0x1), None)
+        if encrypted is not None:
+            raise ValueError(f"member '{encrypted}' is encrypted and the server has no password for it")
         z.extractall(dest)
 
 
@@ -265,6 +309,11 @@ def parse_anchor_ids(raw: Any) -> list[str]:
     return resolve_anchors(ids)
 
 
+class SampleResultsError(RuntimeError):
+    """A sample's results exist on disk and cannot be served (``GET /api/results`` answers 500 with
+    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged."""
+
+
 class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     """HTTP Request Handler providing REST API and serving compiled static assets."""
 
@@ -366,7 +415,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return None
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
-        except Exception as err:
+        except ValueError as err:  # JSONDecodeError and UnicodeDecodeError are both ValueErrors
             self.send_error_json(f"Invalid JSON body: {err}", status=400)
             return None
         if not isinstance(data, dict):
@@ -396,7 +445,28 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
         super().do_HEAD()
 
+    def _guarded(self, route: Callable[[], None]) -> None:
+        """Run ``route``; an exception it does not handle is logged with its traceback and
+        answered with a 500 (T116), never a 400 that blames the client and never a closed
+        connection. The body names the exception type only: the traceback is in the server log."""
+        try:
+            route()
+        except ConnectionError:
+            # The client went away mid-request (a closed tab, a cancelled download): nothing to answer.
+            logger.info("Client closed the connection during %s %s", self.command, self.path)
+        except Exception as err:
+            logger.exception("Unhandled error serving %s %s", self.command, self.path)
+            with contextlib.suppress(OSError):  # the client may be gone too: the log above is the record
+                self.send_error_json(
+                    f"Internal server error ({type(err).__name__}) while handling {self.command} "
+                    f"{urllib.parse.urlparse(self.path).path}; the traceback is in the server log",
+                    status=500,
+                )
+
     def do_GET(self) -> None:
+        self._guarded(self._route_get)
+
+    def _route_get(self) -> None:
         if self._refuse_foreign_request(state_changing=False):
             return
         parsed_url = urllib.parse.urlparse(self.path)
@@ -475,7 +545,11 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     status=404,
                 )
                 return
-            result_json = self._load_sample_results(sample_id)
+            try:
+                result_json = self._load_sample_results(sample_id)
+            except SampleResultsError as err:
+                self.send_error_json(str(err), status=500)
+                return
             if result_json is None:
                 self.send_error_json(
                     f"No consolidated results found for sample '{sample_id}': expected "
@@ -510,6 +584,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     # POST ROUTING
     # -----------------------------------------------------------------
     def do_POST(self) -> None:
+        self._guarded(self._route_post)
+
+    def _route_post(self) -> None:
         if self._refuse_foreign_request(state_changing=True):
             return
         parsed_url = urllib.parse.urlparse(self.path)
@@ -713,8 +790,11 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             if extract is not None:
                 try:
                     extract(dest_file, staging_dir)
-                except Exception as err:
+                except BaseException as err:
+                    # Nothing of a refused or failed archive stays staged, whatever went wrong.
                     shutil.rmtree(staging_dir, ignore_errors=True)
+                    if not is_archive_fault(err):
+                        raise  # the server's own failure (a bug, a full disk): a 500, traceback logged
                     self.send_error_json(f"Refused archive '{fn}': {err}", status=400)
                     return
             elif any(fn_lower.endswith(ext) for ext in (".fasta", ".fna", ".fa")):
@@ -943,7 +1023,13 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.send_json_response({"success": success, "job_id": job_id, "status": "cancelled"})
 
     def _list_available_samples(self) -> list[dict[str, Any]]:
-        """List all available processed samples from results_dir only (no mock or bundled datasets)."""
+        """List all available processed samples from results_dir only (no mock or bundled datasets).
+
+        A sample whose consolidated JSON cannot be read (missing permissions, cut, not JSON, not a
+        JSON object) is listed with ``unreadable: true`` and the reason in ``error`` (T116), not as
+        a normal sample without an organism; a readable one has ``unreadable: false`` and
+        ``error: null``.
+        """
         samples: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
 
@@ -960,24 +1046,21 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                         # Extract organism/strain metadata without loading full BGC list
                         organism: str = ""
                         strain: str = ""
+                        error: str | None = None
                         try:
-                            import json as _json
-                            with cand.open("r", encoding="utf-8") as fh:
-                                data = _json.load(fh)
-                            organism = (
-                                data.get("organism")
-                                or data.get("species")
-                                or (data.get("metadata") or {}).get("organism")
-                                or (data.get("metadata") or {}).get("species")
-                                or ""
-                            )
-                            strain = (
-                                data.get("strain")
-                                or (data.get("metadata") or {}).get("strain")
-                                or ""
-                            )
-                        except Exception:
-                            pass
+                            data = json.loads(cand.read_text(encoding="utf-8"))
+                        except (OSError, ValueError) as err:  # ValueError: JSONDecodeError, UnicodeDecodeError
+                            error = f"{type(err).__name__}: {err}"
+                        else:
+                            if isinstance(data, dict):
+                                metadata = data.get("metadata")
+                                metadata = metadata if isinstance(metadata, dict) else {}
+                                organism = data.get("organism") or data.get("species") or metadata.get("organism") or metadata.get("species") or ""
+                                strain = data.get("strain") or metadata.get("strain") or ""
+                            else:
+                                error = f"the file holds a JSON {type(data).__name__}, not a BGC report (an object)"
+                        if error is not None:
+                            logger.warning("Sample '%s': consolidated JSON %s cannot be read: %s", p.name, cand, error)
                         samples.append(
                             {
                                 "id": p.name,
@@ -986,6 +1069,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                                 "strain": strain,
                                 "path": str(cand),
                                 "is_bundled": False,
+                                "unreadable": error is not None,
+                                "error": error,
                             }
                         )
 
@@ -999,6 +1084,13 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         under ``results_dir`` and contains ``consolidated/fungi_bgc_consolidated.json`` (or the
         legacy flat ``fungi_bgc_consolidated.json``). Anything else returns ``None`` and the caller
         answers 404, so the UI can only ever show results that exist for the sample it asked for.
+
+        A dataset that exists and cannot be served is not a 404 (T116): ``SampleResultsError`` names
+        the file and the reason and the caller answers 500, for a dataset that cannot be read and for
+        a Step 2-4 report that exists and cannot be merged into it (serving the dataset without that
+        step would show the step as empty). A RAIChU diagram that cannot be read, or a merged
+        dataset that cannot be written back (a read-only results tree), is logged at WARNING and the
+        dataset is served.
         """
         target = (sample_id or "").strip()
         if not target or target in (".", "..") or target != os.path.basename(target):
@@ -1020,15 +1112,23 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return None
 
         try:
-            enrich_consolidated_json(cand)
-        except Exception as err:
-            logger.warning(f"Error enriching consolidated JSON for sample '{target}': {err}")
-
-        try:
-            return json.loads(cand.read_text(encoding="utf-8"))
-        except Exception as err:
-            logger.error(f"Error reading consolidated JSON for sample '{target}': {err}")
-            return None
+            enrichment = enrich_consolidated_json(cand)
+        except EnrichmentError as err:
+            logger.error("Sample '%s' cannot be served: %s", target, err)
+            raise SampleResultsError(f"Sample '{target}' cannot be loaded: {err}") from err
+        if enrichment.failures:
+            reasons = "; ".join(enrichment.failures)
+            logger.error("Sample '%s' cannot be served: %s", target, reasons)
+            raise SampleResultsError(
+                f"Sample '{target}' cannot be loaded: its results exist but are not all readable: {reasons}"
+            )
+        for warning in enrichment.warnings:
+            logger.warning("Sample '%s': %s", target, warning)
+        if enrichment.save_error:
+            # The merged dataset is in memory and is served: only the copy on disk is not refreshed
+            # (a read-only results tree opens as before).
+            logger.warning("Sample '%s': %s", target, enrichment.save_error)
+        return enrichment.data
 
     def _handle_download(self, query: dict[str, list[str]]) -> None:
         """Stream a complete ZIP archive containing all results and execution logs."""
@@ -1156,7 +1256,9 @@ def run_server(
     print("=" * 60 + "\n")
 
     if not no_browser:
-        with contextlib.suppress(Exception):
+        # The address is printed above: a browser that cannot be started (webbrowser.Error, or the
+        # OSError of a missing launcher) is not a reason to stop the server.
+        with contextlib.suppress(webbrowser.Error, OSError):
             webbrowser.open(url)
 
     try:

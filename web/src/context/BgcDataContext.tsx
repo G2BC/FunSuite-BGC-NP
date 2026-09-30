@@ -2,6 +2,19 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/novelty';
+import { responseErrorMessage } from '../services/api';
+
+/** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
+export interface AvailableSample {
+  id: string;
+  name: string;
+  organism: string;
+  strain: string;
+  isReal: boolean;
+  unreadable?: boolean;
+  /** Why the dataset cannot be read, when `unreadable`. */
+  error?: string;
+}
 
 export interface RecentProject {
   id: string;
@@ -16,7 +29,7 @@ export interface RecentProject {
 interface BgcContextType {
   report: ConsolidatedSampleReport;
   activeSampleName: string;
-  availableSamples: { id: string; name: string; organism: string; strain: string; isReal: boolean }[];
+  availableSamples: AvailableSample[];
   isLoading: boolean;
   error: string | null;
   loadSampleById: (id: string, options?: { silent?: boolean }) => Promise<void>;
@@ -66,7 +79,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeSampleName, setActiveSampleName] = useState<string>(() => {
     return sessionStorage.getItem('funsuite_active_sample') || sessionStorage.getItem('funsuite_active_sample_name') || '';
   });
-  const [availableSamples, setAvailableSamples] = useState<{ id: string; name: string; organism: string; strain: string; isReal: boolean }[]>([]);
+  const [availableSamples, setAvailableSamples] = useState<AvailableSample[]>([]);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
       const saved = localStorage.getItem('funsuite_recent_projects');
@@ -95,13 +108,23 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const data = await res.json();
         if (data.samples && Array.isArray(data.samples)) {
           setAvailableSamples(
-            data.samples.map((s: { id: string; name: string; organism?: string; strain?: string }) => ({
-              id: s.id,
-              name: s.name,
-              organism: s.organism || '',
-              strain: s.strain || '',
-              isReal: true,
-            }))
+            data.samples.map(
+              (s: {
+                id: string;
+                name: string;
+                organism?: string;
+                strain?: string;
+                unreadable?: boolean;
+                error?: string | null;
+              }): AvailableSample => ({
+                id: s.id,
+                name: s.name,
+                organism: s.organism || '',
+                strain: s.strain || '',
+                isReal: true,
+                ...(s.unreadable ? { unreadable: true, error: s.error || 'The dataset cannot be read.' } : {}),
+              })
+            )
           );
         }
       }
@@ -142,7 +165,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       }
       if (!res.ok) {
-        throw new Error(`The server returned HTTP ${res.status} while loading sample "${targetId}".`);
+        // The server says why (an unreadable dataset, a Step 2-4 report it cannot merge): show its words.
+        const reason = await responseErrorMessage(res);
+        throw new Error(reason ?? `The server returned HTTP ${res.status} while loading sample "${targetId}".`);
       }
 
       const loadedData = (await res.json()) as ConsolidatedSampleReport | null;
@@ -167,7 +192,10 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Keep available samples in sync
       setAvailableSamples((prev) => {
         if (prev.some((s) => s.id === sName)) {
-          return prev.map((s) => (s.id === sName ? { ...s, organism: speciesName, strain: strainName } : s));
+          // It loaded, so it is readable now: drop a stale unreadable mark.
+          return prev.map((s) =>
+            s.id === sName ? { id: s.id, name: s.name, organism: speciesName, strain: strainName, isReal: s.isReal } : s
+          );
         }
         return [{ id: sName, name: sName, organism: speciesName, strain: strainName, isReal: true }, ...prev];
       });
