@@ -211,12 +211,12 @@ def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
 def declared_subdirectories(sample_dir: Path, declared: Iterable[str | os.PathLike[str]]) -> list[str]:
     """The rule's declared input directories as names relative to ``sample_dir`` (``--only``).
 
-    ``bigscape_clustering`` declares the active mining tools' output directories
+    ``bigscape_clustering`` and ``mibig_blast`` declare the active mining tools' output directories
     (``get_primary_mining_dirs``) and ``bgc_consolidation`` those plus the annotation tools'
     (``get_sample_mining_dirs``); each rule script passes exactly what its rule declares to its
-    command as ``--only`` (T133, T146), so a directory an earlier run left under the sample is
-    not read. The names are what ``funsuite bigscape`` / ``funsuite consolidate`` resolve below
-    the sample.
+    command as ``--only`` (T133, T146, T148), so a directory an earlier run left under the sample
+    is not read. The names are what ``funsuite bigscape`` / ``consolidate`` / ``mibig-blast``
+    resolve below the sample.
 
     Raises:
         ValueError: If a declared directory lies outside ``sample_dir``.
@@ -233,7 +233,8 @@ def only_options(cfg: dict[str, Any]) -> list[str]:
     """``["--only", "a,b"]`` for ``cfg["only"]``, the directories of the sample a rule declares.
 
     Nothing when the key is absent, ``None`` or empty: the command then reads every directory of
-    the sample, as it does when it is run by hand (``funsuite bigscape`` / ``funsuite consolidate``).
+    the sample, as it does when it is run by hand (``funsuite bigscape`` / ``consolidate`` /
+    ``mibig-blast``).
     """
     names = [str(name) for name in cfg.get("only") or []]
     return ["--only", ",".join(names)] if names else []

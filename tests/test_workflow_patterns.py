@@ -2048,7 +2048,99 @@ class TestMibigBlastWiring(unittest.TestCase):
         kwargs = run.call_args.kwargs
         self.assertEqual(kwargs["input_path"], Path("results/s1"))
         self.assertEqual(kwargs["output_dir"], Path("results/s1/mibig_blast"))
-        self.assertEqual(kwargs["config"], {"evalue": 1e-5, "database_dir": "/db/antismash"})
+        # the rule's params, and its declared input directories as `--only` (T148)
+        self.assertEqual(kwargs["config"], {"evalue": 1e-5, "database_dir": "/db/antismash", "only": ["antismash"]})
+
+    @staticmethod
+    def _rule_command(inputs, sample="s1", params=None):
+        """The command `run_mibig_blast.main_snakemake` gives `funsuite`, with the process replaced."""
+        import run_mibig_blast
+
+        smk = types.SimpleNamespace(
+            wildcards=types.SimpleNamespace(sample=sample),
+            input=list(inputs),
+            output=[f"results/{sample}/mibig_blast"],
+            log=[f"logs/{sample}/mibig_blast.log"],
+            params={"evalue": None, "database_dir": ""} if params is None else params,
+            threads=3,
+            config={},
+        )
+        captured = {}
+        adapter = ToolAdapterFactory.get_adapter("mibig_blast")
+        with (
+            mock.patch.object(run_mibig_blast.ToolAdapterFactory, "get_adapter", return_value=adapter),
+            mock.patch.object(
+                adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+            ),
+        ):
+            run_mibig_blast.main_snakemake(smk)
+        return captured["cmd"]
+
+    def test_rule_searches_the_directories_it_declares_and_not_the_whole_sample(self):
+        """T148: `funsuite mibig-blast results/<sample> --only <declared directories>`; a mining tool
+        that is not in `tools.step1` (its directory left by an earlier run) is not named."""
+        from funsuite_bgc_np.cli import build_parser
+
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["mibig_blast"]
+        self.assertIn("get_primary_mining_dirs", block)
+        self.assertNotIn("get_sample_mining_dirs", block)
+        # the declared inputs of a sample whose tools.step1 lists antismash and funbgcex only
+        ns = _load_step1_input_functions({"tools": {"step1": ["antismash", "funbgcex", "mibig_blast", "consolidate"]}})
+        inputs = ns["get_primary_mining_dirs"](types.SimpleNamespace(sample="s1"))
+        self.assertEqual(inputs, ["results/s1/antismash", "results/s1/funbgcex"])
+
+        cmd = self._rule_command(inputs)
+
+        self.assertEqual(cmd[:3], ["funsuite", "mibig-blast", "results/s1"])
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex")
+        self.assertNotIn("icsbgc", " ".join(cmd))
+        args = build_parser().parse_args(cmd[1:])  # every emitted flag is accepted by the real parser
+        self.assertEqual(
+            (args.input_path, args.only, args.output_dir), ("results/s1", "antismash,funbgcex", "results/s1/mibig_blast")
+        )
+        options = TestMasprWrapperWiring._cli_options("mibig-blast")
+        for token in (t for t in cmd if t.startswith("--")):
+            self.assertIn(token, options, f"`funsuite mibig-blast` has no option {token}")
+
+    def test_rule_scripts_read_the_declared_directories_through_one_helper(self):
+        import run_bigscape
+        import run_consolidation
+        import run_mibig_blast
+        from adapters.base import declared_subdirectories
+
+        for script in (run_bigscape, run_consolidation, run_mibig_blast):
+            self.assertIs(script.declared_subdirectories, declared_subdirectories, script.__name__)
+        with self.assertRaises(ValueError) as ctx:
+            self._rule_command(["results/s1/antismash", "results/s2/antismash"])
+        self.assertIn("results/s2/antismash", str(ctx.exception))
+
+    def test_standalone_script_takes_only_and_the_adapter_leaves_it_out_when_it_is_not_given(self):
+        import run_mibig_blast
+        from funsuite_bgc_np.cli import build_parser
+
+        captured = {}
+        adapter = ToolAdapterFactory.get_adapter("mibig_blast")
+
+        def run_cli(*argv):
+            with (
+                mock.patch.object(sys, "argv", ["run_mibig_blast.py", "results/s1", "out", *argv]),
+                mock.patch.object(run_mibig_blast.ToolAdapterFactory, "get_adapter", return_value=adapter),
+                mock.patch.object(
+                    adapter, "_execute_command", side_effect=lambda cmd, log_file=None, **kw: captured.update(cmd=cmd)
+                ),
+            ):
+                run_mibig_blast.main_cli()
+            return captured["cmd"]
+
+        self.assertNotIn("--only", run_cli())  # every directory of the sample, as by hand
+        cmd = run_cli("--only", "antismash, funbgcex,")
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,funbgcex")
+        self.assertEqual(build_parser().parse_args(cmd[1:]).only, "antismash,funbgcex")
+        for config in ({"only": None}, {"only": []}, {}):
+            _out, cmd = self._run_adapter(config)
+            self.assertNotIn("--only", cmd)
+        _out, cmd = self._run_adapter({"only": ["antismash", "fbgm"]})
+        self.assertEqual(cmd[cmd.index("--only") + 1], "antismash,fbgm")
 
     def test_rule_passes_the_config_key_and_onstart_exports_it_for_the_gate(self):
         block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["mibig_blast"]

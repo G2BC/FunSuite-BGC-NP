@@ -145,8 +145,9 @@ def declared_directories(
 ) -> list[Path]:
     """The directories below ``input_dir`` that ``only`` names, as absolute paths (T133, T146).
 
-    The one reading of ``--only DIR[,DIR...]`` for ``funsuite bigscape`` and ``funsuite
-    consolidate``, the two commands the Snakemake rules give the mining directories they declare:
+    The one reading of ``--only DIR[,DIR...]`` for ``funsuite bigscape``, ``funsuite consolidate``
+    and ``funsuite mibig-blast``, the three commands that read the tools' predictions and to which
+    the Snakemake rules give the mining directories they declare (T148):
     each entry is a path relative to ``input_dir`` (a bare name such as ``antismash``) or an
     absolute path below it. A symbolic link is kept as written, like the file listing that is
     matched against it. ``label`` names the option in the error messages (``BiG-SCAPE --only``).

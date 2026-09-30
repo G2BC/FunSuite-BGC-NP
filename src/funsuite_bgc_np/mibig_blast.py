@@ -125,7 +125,10 @@ KCB_SUMMARY_SCORE_FIELDS = (
 #: Fields of a summary's ``search`` record (:func:`mibig_search_record`) that must equal those of
 #: a new search for its rankings to be reused (T98): the scoring, the E-value, the content of the
 #: KnownClusterBlast database and the query proteins with their core genes. The database
-#: directory and the query count are recorded but not compared; the thread count is neither.
+#: directory and the query count are recorded but not compared; the thread count is neither, and
+#: nor is ``only``, the directories the queries were read from (T148): the rankings are a function
+#: of the queries, so a summary made from other directories that gave the same queries stands for
+#: this search, and one made from the same directories that gave others (a tool run again) does not.
 MIBIG_REUSE_FIELDS = (
     "method",
     "evalue",
@@ -1014,6 +1017,12 @@ def reusable_mibig_rankings(
     Returns ``(rankings, "")`` when every :data:`MIBIG_REUSE_FIELDS` value of the summary's
     ``search`` record equals the one in ``search``, else ``(None, reason)``. A summary written
     before T98 records no search and is never reused.
+
+    The ``only`` a summary records (``funsuite mibig-blast --only``, T148) is provenance, not a
+    reuse field: the decision reads the queries (``queries_sha256``), which the directories a run
+    read decide, so a summary without ``only`` (written before T148, or by a run without
+    ``--only``) is reused exactly when its queries, database and E-value match. When it is not
+    reused because its queries differ, the reason names the ``only`` it records.
     """
     try:
         summary = json.loads(Path(summary_json).read_text(encoding="utf-8"))
@@ -1024,7 +1033,11 @@ def reusable_mibig_rankings(
         return None, "it records no search (written before T98)"
     differing = [name for name in MIBIG_REUSE_FIELDS if recorded.get(name) != search.get(name)]
     if differing:
-        return None, "its search differs in " + ", ".join(differing)
+        reason = "its search differs in " + ", ".join(differing)
+        scope = recorded.get("only")
+        if "queries_sha256" in differing and isinstance(scope, list) and scope:
+            reason += f" (it searched the predictions of --only {','.join(str(name) for name in scope)})"
+        return None, reason
     rankings = summary.get("bgcs")
     if not isinstance(rankings, dict):
         return None, "it holds no rankings"
@@ -1180,6 +1193,7 @@ def annotate_raw_bgcs_with_mibig(
     time_limit: TimeLimit | None = None,
     reuse_summary: Path | None = None,
     diagnostics: dict[str, Any] | None = None,
+    only: Iterable[str] | None = None,
 ) -> int:
     """Run DIAMOND against MIBiG for all candidate BGCs and decorate RawBGC instances.
 
@@ -1204,6 +1218,10 @@ def annotate_raw_bgcs_with_mibig(
     says what the rankings were made from and ``reused_from`` which summary they were read from
     (``null`` after a search). Every error propagates: a missing database or ``diamond``, a
     failed search or an unknown reference cluster is never a skipped search.
+
+    ``only`` (``funsuite mibig-blast --only``, T148) is the list of directories of the sample the
+    candidate BGCs were read from; it is recorded as ``search["only"]`` when it is given and left
+    out otherwise, and it is not part of the reuse key (:func:`reusable_mibig_rankings`).
 
     The ``search`` record also holds ``diagnostics`` (:func:`mibig_search_diagnostics`, T109): the
     BGCs seen, skipped and searched, the query proteins and those dropped, the DIAMOND rows and
@@ -1271,6 +1289,8 @@ def annotate_raw_bgcs_with_mibig(
         )
 
     search = mibig_search_record(dmnd_path, clusters_path, evalue, all_queries, core_genes)
+    if only is not None:
+        search["only"] = [str(name) for name in only]  # provenance of the queries, not a reuse field
 
     # 2. The rankings of an earlier identical search (T98), else a DIAMOND search of the
     # collected proteins ranked with KnownClusterBlast scoring

@@ -240,17 +240,7 @@ class ConsolidationEngine:
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
-        candidates = [bgc for bgc in raw_bgcs if bgc.has_span]
-        if len(candidates) < len(raw_bgcs):
-            spanless = ", ".join(
-                f"{bgc.tool_name}:{bgc.original_id}" for bgc in raw_bgcs if not bgc.has_span
-            )
-            _warn(
-                reporter,
-                f"{len(raw_bgcs) - len(candidates)} prediction(s) carry no span and are not "
-                f"candidate BGCs (not searched against MIBiG, not staged for BiG-SCAPE): {spanless}.",
-                log_file,
-            )
+        candidates = self._span_candidates(raw_bgcs, reporter, log_file)
 
         # 2.5 Pre-Consolidation Enrichment:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
@@ -416,20 +406,48 @@ class ConsolidationEngine:
         return report
 
     @staticmethod
-    def _only_names(sample_dir: Path, only: Iterable[str | Path] | None) -> list[str] | None:
+    def _only_names(
+        sample_dir: Path, only: Iterable[str | Path] | None, label: str = "consolidate --only"
+    ) -> list[str] | None:
         """``only`` as the names of its directories relative to ``sample_dir``, checked (T146).
 
         ``None`` stays ``None`` (no restriction). Raises what
         :func:`~funsuite_bgc_np.base.declared_directories` raises for a name that is missing,
-        outside ``sample_dir`` or empty.
+        outside ``sample_dir`` or empty; ``label`` names the option in those messages
+        (``mibig-blast --only``, T148).
         """
         if only is None:
             return None
         root = sample_dir.expanduser().resolve()
         return [
             directory.relative_to(root).as_posix()
-            for directory in declared_directories(root, only, "consolidate --only")
+            for directory in declared_directories(root, only, label)
         ]
+
+    @staticmethod
+    def _span_candidates(
+        raw_bgcs: list[RawBGC], reporter: PipelineReporter | None, log_file: Path | None
+    ) -> list[RawBGC]:
+        """The predictions that locate a BGC on its scaffold: the candidates (T108).
+
+        A prediction without a span is not a candidate BGC (:attr:`RawBGC.has_span`), so it is not
+        searched against MIBiG, staged for BiG-SCAPE or merged; a warning names each one. Both
+        consumers of the MIBiG search take their queries from this list, consolidation and
+        :meth:`mibig_blast_sample`, so the summary of the second stands for the search of the
+        first (T148: the query proteins must be the same).
+        """
+        candidates = [bgc for bgc in raw_bgcs if bgc.has_span]
+        if len(candidates) < len(raw_bgcs):
+            spanless = ", ".join(
+                f"{bgc.tool_name}:{bgc.original_id}" for bgc in raw_bgcs if not bgc.has_span
+            )
+            _warn(
+                reporter,
+                f"{len(raw_bgcs) - len(candidates)} prediction(s) carry no span and are not "
+                f"candidate BGCs (not searched against MIBiG, not staged for BiG-SCAPE): {spanless}.",
+                log_file,
+            )
+        return candidates
 
     def extract_predictions(
         self,
@@ -593,6 +611,7 @@ class ConsolidationEngine:
         mibig_evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
         mibig_threads: int | None = None,
         timeout_min: float | None = None,
+        only: Iterable[str | Path] | None = None,
     ) -> Path:
         """``funsuite mibig-blast`` / the ``mibig_blast`` rule: the MIBiG search alone.
 
@@ -605,10 +624,26 @@ class ConsolidationEngine:
         summary (``<sample>_mibig_blast.tsv`` / ``.json``) into ``output_dir`` itself: no
         consensus merge and no ``consolidated/`` set. Every MIBiG error propagates.
 
+        The candidates searched are those :meth:`consolidate_sample` searches: the same directories
+        (``only``) and, of the predictions read, the ones that carry a span
+        (:meth:`_span_candidates`). Both must hold for consolidation to reuse this summary (its
+        ``queries_sha256`` is that of the query proteins).
+
+        ``only`` (``funsuite mibig-blast --only DIR[,DIR...]``, T148) has the meaning it has for
+        :meth:`consolidate_sample` (T146): only the named directories below ``sample_results_dir``
+        (names or paths relative to it) are read for tool predictions, so a tool directory an
+        earlier run left there and the ``mibig_blast`` rule does not declare is not searched as a
+        current result. A directory that is missing or lies outside the sample is an error naming
+        it, raised before the genome is loaded and before anything is written. ``None`` (the
+        default) reads every tool directory present. The names are recorded as ``search["only"]``
+        of the summary (:func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig`).
+
         Returns:
             Path: the summary JSON.
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
+        # A wrong `only` fails before the genome is loaded or anything is written (T148).
+        only_names = self._only_names(sample_dir, only, "mibig-blast --only")
         sample_name = extract_sample_name(sample_dir)
         out_dir = Path(output_dir).expanduser().resolve()
 
@@ -616,12 +651,13 @@ class ConsolidationEngine:
         assembly_recs, _orig_name, _was_synthesized = load_or_synthesize_genome_records(sources)
         known_scaffolds = assembly_record_ids(assembly_recs) or {sample_name}
         raw_bgcs, _captains, _tools = self.extract_predictions(
-            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names
         )
+        candidates = self._span_candidates(raw_bgcs, reporter, log_file)
 
         diagnostics: dict[str, Any] = {}
         count = annotate_raw_bgcs_with_mibig(
-            raw_bgcs=raw_bgcs,
+            raw_bgcs=candidates,
             assembly_records=assembly_recs,
             output_dir=out_dir,
             sample_name=sample_name,
@@ -631,13 +667,14 @@ class ConsolidationEngine:
             threads=mibig_threads,
             time_limit=TimeLimit.start("mibig_blast", timeout_min, tool=f"DIAMOND (MIBiG search of {sample_name})"),
             diagnostics=diagnostics,
+            only=only_names,
         )
         _tsv, summary_json = mibig_summary_paths(out_dir, sample_name)
         if reporter:
             found = (
                 describe_mibig_search(diagnostics)
                 if diagnostics
-                else f"MIBiG search: {count} of {len(raw_bgcs)} candidate BGC(s) ranked"
+                else f"MIBiG search: {count} of {len(candidates)} candidate BGC(s) ranked"
             )
             reporter.progress(f"{found}; summary written to {summary_json}", log_file=log_file)
         return summary_json
