@@ -66,6 +66,7 @@ from .tool_envs import (
     env_python,
     module_status,
     tool_subprocess_env,
+    unset_variable_note,
 )
 
 #: The dedicated CoreFinder environment and the variable naming its prefix (or ``bin/``).
@@ -195,8 +196,8 @@ def corefinder_env_hint() -> str:
     return (
         f"{where}. CoreFinder's runtime (torch, transformers 4.41.2) lives only in conda env "
         f"'{COREFINDER_ENV_NAME}' ({COREFINDER_ENV_FILE}), which 'funsuite setup --tools "
-        f"corefinder' creates and stores in {COREFINDER_ENV_VAR} (activate the environment "
-        "again afterwards); the root environment.yml does not carry transformers."
+        f"corefinder' creates and stores in {COREFINDER_ENV_VAR}; the root environment.yml does "
+        f"not carry transformers.{unset_variable_note(COREFINDER_ENV_VAR)}"
     )
 
 

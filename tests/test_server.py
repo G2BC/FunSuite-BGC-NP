@@ -1514,6 +1514,7 @@ def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) ->
             raise KeyboardInterrupt
 
     monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(app_module, "env_variables_warning", lambda: None)  # what this host stored is not measured here
     monkeypatch.chdir(tmp_path)
     (tmp_path / "web" / "dist").mkdir(parents=True)  # used only when the checkout has no build
     kwargs = {"results_dir": tmp_path / "r", "upload_dir": tmp_path / "u", "no_browser": True}
@@ -1529,8 +1530,54 @@ def test_the_server_binds_localhost_by_default(tmp_path, monkeypatch, capsys) ->
     assert "http://localhost:8099" in out and "WARNING: bound to 0.0.0.0" in out
 
 
+def test_the_server_warns_at_startup_when_its_shell_lacks_the_stored_variables(tmp_path, monkeypatch, capsys) -> None:
+    """A `funsuite view` started from a shell that predates `funsuite setup` says so in its banner,
+    naming the variables and the step that works, instead of letting the first job fail (fix-e2e-web)."""
+    from funsuite_bgc_np.server import app as app_module
+
+    class FakeServer:
+        def __init__(self, address, handler):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+    warning = (
+        "15 variable(s) that 'funsuite setup' stored in this conda environment are not set in this shell "
+        "(FUNSUITE_ANTISMASH_ENV, FUNSUITE_CASSIS_ENV): Run 'conda deactivate && conda activate funsuite-bgc-np'"
+    )
+    monkeypatch.setattr(app_module, "ThreadingHTTPServer", FakeServer)
+    monkeypatch.setattr(app_module, "env_variables_warning", lambda: warning)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "web" / "dist").mkdir(parents=True)
+    kwargs = {"results_dir": tmp_path / "r", "upload_dir": tmp_path / "u", "no_browser": True}
+    assert app_module.run_server(port=8099, **kwargs) == 0
+    out = capsys.readouterr().out
+    assert f"  WARNING: {warning}" in out and "conda deactivate && conda activate funsuite-bgc-np" in out
+    assert out.index("Server active at") < out.index("WARNING: 15 variable(s)") < out.index("Press Ctrl+C")
+
+
 class TestSourceOffer:
     """The offer of this version's source that AGPL-3.0 section 13 asks of a network service (T65)."""
+
+    def test_health_reports_the_variables_the_server_lacks_and_none_when_it_has_them(self, tmp_path, monkeypatch):
+        warning = "2 variable(s) ... Run 'conda deactivate && conda activate funsuite-bgc-np' and start the command again."
+        for index, value in enumerate((warning, None)):
+            monkeypatch.setattr("funsuite_bgc_np.server.app.env_variables_warning", lambda value=value: value)
+            (tmp_path / str(index)).mkdir()
+            httpd, base_url = self._serve(tmp_path / str(index))
+            try:
+                status, data, _ = _send(f"{base_url}/api/health")
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+            assert status == 200 and data["env_warning"] == value
 
     @staticmethod
     def _serve(tmp_path, **handler_kwargs):

@@ -36,6 +36,7 @@ from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..defaults import available_cpus
+from ..setup_envs import env_variables_warning
 from .job_manager import JobManager, global_job_manager
 from .pipeline_runner import (
     enrich_consolidated_json,
@@ -416,6 +417,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     # The most threads a job may ask for and its default (T100): the launcher's
                     # slider maximum. Read-only, like every other field here.
                     "cpus": max_job_cpus(),
+                    # The managed FUNSUITE_* variables this server's environment lacks, with the
+                    # exact remedy (null when none): a server started from a shell that predates
+                    # 'funsuite setup' reports its tools as missing, and the launcher says why.
+                    "env_warning": env_variables_warning(),
                 }
             )
             return
@@ -1144,6 +1149,9 @@ def run_server(
     if not is_loopback_host(host):
         print(f"  WARNING: bound to {host or '0.0.0.0'}, not a loopback address. The server has no")
         print("  authentication: every client that reaches this port can upload files and start runs.")
+    env_warning = env_variables_warning()
+    if env_warning:
+        print(f"  WARNING: {env_warning}")
     print("  Press Ctrl+C to shutdown the server.")
     print("=" * 60 + "\n")
 

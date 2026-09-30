@@ -244,6 +244,9 @@ class StarfishParser(BaseParser):
         method = _manifest_method(manifest)
 
         ids_file, gene_set = outputs.get("ids"), outputs.get("annotate_set")
+        if not ids_file and gene_set is None and manifest.get("candidate_captains") == 0:
+            # MetaEuk predicted no YR gene, so annotate wrote no gene set (starfish.py, T30).
+            return []
         if not ids_file or gene_set not in ("filt_intersect", "filt"):
             raise ValueError(f"{tool_dir / STARFISH_MANIFEST} names no annotate .ids file")
         captain_ids = [gene for gene, _ in _read_rows(tool_dir / ids_file, 2)]

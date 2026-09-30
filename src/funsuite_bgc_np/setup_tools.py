@@ -96,6 +96,7 @@ from .setup_envs import (
     conda_env_prefixes,
     ensure_tool_env,
     find_env_prefix,
+    missing_env_variables,
     prebuild_snakemake_env,
     running_in,
     store_env_variables,
@@ -111,7 +112,15 @@ from .starfish import (
     starfish_binaries_problem,
 )
 from .tool_assets import asset_root_hint
-from .tool_envs import env_bin_dir, env_python, is_current_interpreter
+from .tool_envs import (
+    conda_stored_variables,
+    env_bin_dir,
+    env_python,
+    is_current_interpreter,
+    reactivation_clause,
+    reactivation_step,
+    unset_variable_note,
+)
 
 # ---------------------------------------------------------------------------
 # Readiness gates (AGENTS.md Mandatory Rule: a missing binary, package or model
@@ -435,7 +444,7 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
         status["errors"].append(
             f"Required binary 'perl' not found on {where}: it comes from {CASSIS_ENV_FILE} "
             f"(conda env '{CASSIS_ENV_NAME}'), which 'funsuite setup' creates and stores as "
-            f"{CASSIS_ENV_VAR} in every funsuite environment."
+            f"{CASSIS_ENV_VAR} in every funsuite environment.{unset_variable_note(CASSIS_ENV_VAR)}"
         )
     else:
         missing_modules = check_cassis_perl_modules(perl)
@@ -462,6 +471,7 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
                 "(conda env 'funsuite-meme', linux-64 only) and stores FUNSUITE_MEME_DIR; on "
                 "other hosts point FUNSUITE_MEME_DIR at the bin/ of a MEME 4.12.0 build. "
                 "cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
+                + unset_variable_note("FUNSUITE_MEME_DIR")
             )
 
 
@@ -952,6 +962,22 @@ def check_tool_health(tool_name: str, *, host_only: bool = False) -> dict[str, A
     return status
 
 
+def _run_setup_instruction() -> str:
+    """The last line of a pre-flight failure: what to do about it.
+
+    ``Please run 'funsuite setup'`` is right when the tool is not installed, and wrong, even
+    harmful, when setup already ran and this shell merely predates it: the variables setup stored
+    are missing from this process. Then the instruction is the re-activation, not another setup.
+    """
+    stale = missing_env_variables()["stored_not_set"]
+    if stale:
+        return (
+            f"This shell lacks {len(stale)} variable(s) that 'funsuite setup' already stored in this "
+            f"environment ({', '.join(stale)}). Do not run setup again: {reactivation_clause()}."
+        )
+    return "Please run 'funsuite setup' during installation before starting the pipeline."
+
+
 def ensure_tool_ready(
     tool_name: str,
     reporter: PipelineReporter | None = None,
@@ -984,7 +1010,7 @@ def ensure_tool_ready(
         raise RuntimeError(
             f"Tool '{tool_name}' failed pre-flight verification:\n  - {errors_str}\n\n"
             "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
-            "Please run 'funsuite setup' during installation before starting the pipeline."
+            + _run_setup_instruction()
         )
 
 
@@ -1010,7 +1036,7 @@ def raichu_env_hint() -> str:
     return (
         f"{where}. Step 2 runs where RAIChU is installed, only in conda env '{RAICHU_ENV_NAME}' "
         f"({RAICHU_ENV_FILE} + raichu.post-deploy.sh), which 'funsuite setup --tools raichu' "
-        f"creates and stores in {RAICHU_ENV_VAR} (activate the environment again afterwards)."
+        f"creates and stores in {RAICHU_ENV_VAR}.{unset_variable_note(RAICHU_ENV_VAR)}"
     )
 
 
@@ -1041,8 +1067,7 @@ def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None
         "\n".join(blocks)
         + (f"\n{hint}" if hint else "")
         + "\n\nRule: All downloads and configurations must occur during installation and NOT "
-        "during initialization.\nPlease run 'funsuite setup' during installation before starting "
-        "the pipeline."
+        "during initialization.\n" + _run_setup_instruction()
     )
 
 
@@ -1476,8 +1501,12 @@ def _store_helper_variables(variables: Mapping[str, str], reporter: PipelineRepo
             + ", ".join(prefix.name for prefix in stored)
         )
     if here in stored:
-        # conda sets stored variables on activation only, not in the shell that ran setup.
-        print(f"  ➜ run 'conda activate {here.name}' again so this shell sets them")
+        # conda sets stored variables on activation only, not in the shell that ran setup, and
+        # `conda activate` of the environment that is already active changes nothing.
+        print(
+            f"  ➜ this shell does not have them yet: run '{reactivation_step(here)}' "
+            "(repeated at the end of this run)"
+        )
 
 
 def _names_managed_env(spec: CondaEnvSpec, value: str) -> bool:
@@ -1603,6 +1632,37 @@ def _first_line(text: str, width: int = 160) -> str:
     return line if len(line) <= width else line[: width - 3] + "..."
 
 
+def _unset_stored_variables(before: Mapping[str, str]) -> list[str]:
+    """The ``FUNSUITE_*`` variables stored in this conda environment that the shell which started
+    this run (``before``: its environment at the start) did not have."""
+    return sorted(
+        name for name in conda_stored_variables() if name.startswith("FUNSUITE_") and not before.get(name)
+    )
+
+
+def _print_reactivation(unset: Sequence[str]) -> None:
+    """The step that makes a shell see the stored variables, as the last thing a run prints.
+
+    Phase 4 and ``--check-only`` verify every tool inside its own activated environment, so both
+    pass while the shell that ran them has none of the variables: a web server or Snakemake
+    started from it then reports the tools as missing.
+    """
+    if not unset:
+        return
+    step = reactivation_step()
+    print(
+        f"\nACTION NEEDED: this shell lacks {len(unset)} variable(s) stored in conda env "
+        f"'{Path(sys.prefix).name}' ({', '.join(unset)}). conda sets stored variables on activation "
+        f"only, and 'conda activate {Path(sys.prefix).name}' in a shell where it is already active "
+        "changes nothing. Run:"
+    )
+    print(f"    {step}")
+    print(
+        "then start 'funsuite view' (or 'snakemake') from that shell: until then the web server "
+        "and Snakemake report tools as missing even where the checks above say ready."
+    )
+
+
 def _print_summary(report: SetupReport, check_only: bool) -> None:
     print("\n" + "=" * 70)
     ready = [tool for tool, outcome in report.outcomes.items() if outcome.ready]
@@ -1659,6 +1719,8 @@ def setup_all_tools(
     """
     plan = setup_plan(tools)
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
+    # Phase 1 exports the variables it stores into this process, so remember what the shell had.
+    environment_at_start = dict(os.environ)
     print("=" * 70)
     print(
         "FunSuite-BGC-NP: "
@@ -1683,6 +1745,7 @@ def setup_all_tools(
         _phase("4/4", "verification, in the environment each tool runs in")
     _verify_plan(plan, report)
     _print_summary(report, check_only)
+    _print_reactivation(_unset_stored_variables(environment_at_start))
     return report
 
 

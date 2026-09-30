@@ -2729,4 +2729,5 @@ def test_a_perl_without_the_modules_points_at_the_unset_env_variable(
     assert f"{SMIPS_ENV_VAR} is not set" in smips_problem and "'funsuite-smips'" in smips_problem
     monkeypatch.setenv(CASSIS_ENV_VAR, str(_fake_env_prefix(tmp_path / "env", "perl")))
     with patch("funsuite_bgc_np.cassis.check_cassis_perl_modules", return_value=["Roman"]):
-        assert not any("is not set" in p for p in verify_cassis_dependencies())
+        # FUNSUITE_MEME_DIR is legitimately unset here, and its own message may say so.
+        assert not any(f"{CASSIS_ENV_VAR} is not set" in p for p in verify_cassis_dependencies())

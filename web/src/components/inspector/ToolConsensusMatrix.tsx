@@ -62,10 +62,15 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                   <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {p.original_id}
                   </td>
-                  <td className="py-3">
-                    <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-xs">
-                      {p.raw_class}
-                    </span>
+                  <td className="py-3 pl-3">
+                    {p.raw_class ? (
+                      <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-xs">
+                        {p.raw_class}
+                      </span>
+                    ) : (
+                      // CASSIS reports promoter-motif borders and no product class: never an empty pill.
+                      <span className="text-caption italic text-slate-600 dark:text-slate-400">Not reported</span>
+                    )}
                   </td>
                   <td className="py-3 font-mono text-slate-600 dark:text-slate-300 text-xs">
                     {formatCoords(p.start, p.end)}

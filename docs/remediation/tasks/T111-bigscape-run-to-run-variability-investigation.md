@@ -51,3 +51,13 @@ Commit: `docs(bigscape): measure BiG-SCAPE's run-to-run variability; apply the s
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.
+
+## Result (2026-09-30, branch `t111-bigscape-run-to-run-variability`)
+
+The measurements, the table and the upstream file:line for every cause are in `docs/step_01_bgc_mining.md` (*Reproducibility of a run*). In short, and correcting the facts this card listed as "known":
+
+- **Distances and edges moved because of Python's per-process string-hash seed, not because of the core count.** Upstream numbers its records by iterating a `set` of `GBK` objects hashed by a string; that sets the orientation of each compared pair, and the default `glocal` distance is asymmetric (LCS by `difflib.SequenceMatcher`, `comparison/lcs.py:41`). With a random seed 135 to 141 of 2011 pairs changed between runs (3 to 4 of 780 on T100's input) at 1, 4 and 10 cores alike; T100's two identical 1-core runs were chance. `PYTHONHASHSEED=0` removes it (variant (c) and (d) of the card): identical distances and edges at every core count, no cost, so `run_bigscape` sets it (cache key and manifest `environment`) and `--cores` stays every core.
+- **`get_random_edge` (`LIMIT 1`) is dead code** in 2.0.3: components come from `DBAdjList` and `dfs`. `random` only names temporary tables. `ProcessPoolExecutor` scheduling changed neither a distance nor the `.network` edge order once the seed was fixed (measured at 1, 4 and 10 cores, 5 runs each).
+- **The families are the residual**: `AffinityPropagation` is called without `random_state` (default `None` in the installed scikit-learn 1.9.1), so tie-breaking follows numpy's unseeded RNG. Seeding it needs a launcher around upstream's entry point, which this card forbids; measured and handed to T135.
+- Option (e): `--alignment-mode global` makes the distances symmetric but is another computation (0 edges at 0.3 instead of 4); `--extend-strategy greedy` does not remove the variation (91 pairs). Neither is applied.
+- Threads (T100's question): with the seed fixed the results are identical at 1, 4 and 10 cores; 59 s, 23 s and 16 s on the Af293 candidates (36 s and 9 s on the slices).

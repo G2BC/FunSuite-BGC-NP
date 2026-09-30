@@ -12,6 +12,7 @@ import {
   deepPkStateCounts,
   groupDeepPkEndpoints,
 } from '../utils/deeppk.ts';
+import { briefAvailability, briefReason, SEE_SERVER_WARNING } from '../utils/availabilityReasons.ts';
 import {
   chamoisClassesByProbability,
   chamoisState,
@@ -1381,5 +1382,101 @@ describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reas
     assert.ok(dictionary.includes('`mibig_chemical_class_reason`'), 'the data dictionary must document the reason key');
     assert.match(dictionary, /biosynthetic class, not a ChemOnt or NPClassifier class/);
     assert.match(models, /mibig_chemical_class: str \| None = None {2}# .*cluster_type/);
+  });
+});
+
+describe('the launcher says why the server lacks the variables funsuite setup stored (fix-e2e-web)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const home = read('pages/HomePage.tsx');
+  const api = read('services/api.ts');
+
+  it('reads env_warning from GET /api/health and never invents one', () => {
+    const start = api.indexOf('export async function fetchServerEnvWarning');
+    assert.ok(start >= 0, 'api.ts must export fetchServerEnvWarning');
+    const body = api.slice(start, api.indexOf('\n}\n', start));
+    assert.match(body, /\/api\/health/);
+    assert.match(body, /typeof data\.env_warning === 'string'/, 'only the server text is shown');
+    assert.match(body, /return null/, 'an unreachable server or no warning shows nothing');
+  });
+
+  it('shows the server text in an alert banner with a light and a dark colour pair', () => {
+    assert.match(home, /fetchServerEnvWarning\(/);
+    const banner = home.slice(home.indexOf('{envWarning && ('), home.indexOf('{!stagedInfo ? ('));
+    assert.match(banner, /role="alert"/);
+    assert.match(banner, /\{envWarning\}/, 'the text comes from the server, not from the page');
+    assert.match(banner, /bg-amber-50[^"]*dark:bg-amber-950\/40/, 'a light background with its dark counterpart');
+    assert.match(banner, /text-amber-950[^"]*dark:text-amber-200/, 'text meeting 4.5:1 in both themes');
+    assert.match(banner, /break-words/, 'the long variable list must not widen the card');
+    assert.doesNotMatch(banner, /text-slate-[45]00(?!\s|")/);
+  });
+});
+
+describe('tool cards keep their own first sentence when the banner explains the server (fix-e2e-web)', () => {
+  const long =
+    "Perl modules required by cassis.pl are missing: Bio::SeqIO, Roman. They are installed when workflow/envs/cassis.yaml is created; nothing is installed at run time. FUNSUITE_CASSIS_ENV is stored in this conda environment (/e/funsuite-bgc-np) but this process does not have it: run 'conda deactivate && conda activate funsuite-bgc-np'.";
+  const availability = {
+    cassis: { ready: false, errors: [long, 'second'] },
+    smips: { interproscan_ready: false, interproscan_errors: [long], tsv_ready: false, tsv_errors: [long] },
+    icsbgc: { delimit_ready: false, delimit_errors: [long], anchor_scan_ready: true, anchor_scan_errors: [] },
+    deeppk: { ready: true, errors: [] },
+    chamois: { ready: false, errors: [long] },
+  };
+
+  it('cuts every error to its first sentence and points at the banner', () => {
+    const brief = briefReason(long);
+    assert.strictEqual(
+      brief,
+      `Perl modules required by cassis.pl are missing: Bio::SeqIO, Roman. ${SEE_SERVER_WARNING}`,
+    );
+    assert.doesNotMatch(brief, /conda deactivate/, 'the remedy is stated once, in the banner');
+    const out = briefAvailability(availability, 'the server warning');
+    assert.deepStrictEqual(out.cassis.errors, [brief, briefReason('second')]);
+    assert.deepStrictEqual(out.smips.tsv_errors, [brief]);
+    assert.deepStrictEqual(out.icsbgc.delimit_errors, [brief]);
+    assert.deepStrictEqual(out.chamois.errors, [brief]);
+    assert.deepStrictEqual(out.deeppk.errors, [], 'a ready tool has no error to shorten');
+    assert.strictEqual(out.cassis.ready, false, 'readiness is never changed, only the wording');
+  });
+
+  it('changes nothing without a server warning, so a real problem keeps its full text', () => {
+    assert.strictEqual(briefAvailability(availability, null), availability);
+    assert.strictEqual(briefAvailability(availability, ''), availability);
+    assert.strictEqual(briefAvailability(null, 'w'), null);
+  });
+
+  it('is what the launcher reads its availability through', () => {
+    const home = fs.readFileSync(path.join(webSrcDir, 'pages/HomePage.tsx'), 'utf-8');
+    assert.match(home, /briefAvailability\(serverAvailability, envWarning\)/);
+  });
+});
+
+describe('a loaded dataset with no BGC is not "no dataset", and no evidence row shows an empty pill (fix-e2e-tools)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const dashboard = read('pages/DashboardPage.tsx');
+  const matrix = read('components/inspector/ToolConsensusMatrix.tsx');
+
+  it('tells a loaded zero-BGC dataset from the empty context, and keeps the captains panel visible', () => {
+    // A starfish-only run (or a small slice) has a sample id, no BGC and real candidate captains.
+    const zero = dashboard.indexOf('bgcs.length === 0 && report.sample_id');
+    const none = dashboard.indexOf('No Consolidated Dataset Loaded');
+    assert.ok(zero > 0, 'the dashboard must branch on a loaded dataset that has no BGC');
+    assert.ok(zero < none, 'the loaded-dataset branch must come before the "no dataset" screen');
+    const branch = dashboard.slice(zero, none);
+    assert.match(branch, /<MobilomeRadar \/>/);
+    assert.match(branch, /No consolidated BGCs in \{report\.sample_id\}/);
+    assert.match(branch, /aria-labelledby="zero-bgc-heading"/);
+    assert.match(branch, /id="zero-bgc-heading"/);
+    assert.match(branch, /type="button"/);
+    assert.match(branch, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    // Dual theme: every light colour class has a dark counterpart in this branch.
+    assert.match(branch, /bg-white dark:bg-dark-900/);
+    assert.match(branch, /text-slate-700 dark:text-slate-300/);
+    assert.doesNotMatch(branch, /text-slate-[45]00(?! dark)/);
+  });
+
+  it('never renders an empty class pill for a tool that reports no class (CASSIS)', () => {
+    assert.match(matrix, /\{p\.raw_class \? \(/);
+    assert.match(matrix, />Not reported<\/span>/);
+    assert.match(matrix, /text-caption italic text-slate-600 dark:text-slate-400/);
   });
 });

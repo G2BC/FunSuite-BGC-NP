@@ -152,7 +152,7 @@ from . import tool_assets
 from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
-from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env
+from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
 
 logger = logging.getLogger(__name__)
 
@@ -577,9 +577,9 @@ def perl_env_hint(variable: str, env_name: str) -> str:
     if env_bin_dir(variable) is not None:
         return ""
     return (
-        f" {variable} is not set, so the perl on PATH was used: run 'funsuite setup' (it stores "
-        f"{variable}, the prefix of conda env '{env_name}', in every funsuite environment) and "
-        f"activate the environment again, or run inside '{env_name}'."
+        f" {variable} is not set, so the perl on PATH was used: 'funsuite setup' stores "
+        f"{variable}, the prefix of conda env '{env_name}', in every funsuite environment, or run "
+        f"inside '{env_name}'.{unset_variable_note(variable)}"
     )
 
 
@@ -948,7 +948,7 @@ def nextflow_problem() -> str | None:
     provider = (
         f"Nextflow and the Java 17 it runs on come from {SMIPS_ENV_FILE} (conda env "
         f"'{SMIPS_ENV_NAME}', reached through {SMIPS_ENV_VAR}) when that environment is created; "
-        "nothing is installed at run time."
+        f"nothing is installed at run time.{unset_variable_note(SMIPS_ENV_VAR)}"
     )
     minimum = ".".join(map(str, NEXTFLOW_MIN_VERSION))
     nextflow = find_nextflow()
@@ -1094,6 +1094,7 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
                 f"{where}: create workflow/envs/meme.yaml (conda env 'funsuite-meme') during "
                 "installation and point FUNSUITE_MEME_DIR or --meme-bin-dir at its bin/ "
                 "directory. cassis.pl needs MEME < 5 (FIMO must write fimo.txt)."
+                + unset_variable_note("FUNSUITE_MEME_DIR")
             )
 
     return missing

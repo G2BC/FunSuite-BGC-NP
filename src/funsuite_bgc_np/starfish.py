@@ -196,6 +196,8 @@ _FEATURE_ID_DROP = re.compile(r"[_:;|\s]")
 _SHELL_SAFE_PATH = re.compile(r"^[A-Za-z0-9_./+@=,-]+$")
 #: Closing line of ``annotate``, ``consolidate`` and ``sketch``: ``[<localtime>] done``.
 _STARFISH_DONE = re.compile(r"^\[[^\]]*\] done\s*$", re.MULTILINE)
+#: What ``annotate`` prints when ``hmmsearch`` cannot read the MetaEuk FASTA (``main/annotate:167``).
+_ANNOTATE_HMMSEARCH_DIED = "could not execute hmmsearch on commandline"
 
 __all__ = [
     "REQUIRED_STARFISH_ASSETS",
@@ -215,6 +217,7 @@ __all__ = [
     "StarfishCommandError",
     "StarfishGenome",
     "StarfishInputs",
+    "StarfishNoYrGeneError",
     "StarfishPreconditionError",
     "StarfishTool",
     "bootstrap_starfish",
@@ -242,6 +245,15 @@ __all__ = [
 
 class StarfishPreconditionError(ValueError):
     """The input cannot go through the single-genome chain (FunSuite-side check)."""
+
+
+class StarfishNoYrGeneError(RuntimeError):
+    """``starfish annotate`` stopped because MetaEuk predicted no YR-like gene in the genome.
+
+    Upstream ``annotate`` then runs ``hmmsearch`` on the empty ``<prefix>.fas`` and dies
+    (``main/annotate:167``), and ``bin/starfish`` still exits 0. It is a valid answer, not a
+    failure: the genome has no candidate captain (T30: "zero YR genes is a valid result").
+    """
 
 
 class StarfishCommandError(subprocess.CalledProcessError):
@@ -834,6 +846,24 @@ def _log_tail(path: Path, lines: int = 15) -> str:
     return "\n".join(content[-lines:])
 
 
+def _annotate_found_no_yr_gene(cmd: Sequence[str], cwd: Path, output: str) -> bool:
+    """True when ``annotate`` died only because MetaEuk predicted nothing: the ``-x`` prefix's
+    ``.fas`` and ``.gff`` in ``-o`` exist and are empty (the state ``main/annotate:102`` calls
+    "not done") and the step printed its own ``hmmsearch`` failure. Any other way to die
+    (MetaEuk itself, a bad GFF, no disk) keeps failing the run."""
+    try:
+        prefix = cmd[cmd.index("-x") + 1]
+        outdir = cwd / cmd[cmd.index("-o") + 1]
+    except (ValueError, IndexError):
+        return False
+    if _ANNOTATE_HMMSEARCH_DIED not in output:
+        return False
+    return all(
+        (outdir / f"{prefix}.{ext}").is_file() and (outdir / f"{prefix}.{ext}").stat().st_size == 0
+        for ext in ("fas", "gff")
+    )
+
+
 def _run_step(
     step: str,
     cmd: list[str],
@@ -876,6 +906,7 @@ def _run_step(
         }
     )
     problems: list[str] = []
+    output = ""
     if cmd[0] == "starfish":
         with open(log, "rb") as handle:
             handle.seek(offset)
@@ -885,6 +916,12 @@ def _run_step(
     missing = [name for name in expect if not (cwd / name).is_file()]
     if missing:
         problems.append(f"it did not write {', '.join(missing)}")
+    if problems and step == "annotate" and _annotate_found_no_yr_gene(cmd, cwd, output):
+        raise StarfishNoYrGeneError(
+            "MetaEuk found no protein similar to the YR reference set (YRsuperfamRefs.faa) in "
+            "this genome: its output FASTA and GFF are empty, so upstream 'starfish annotate' "
+            "stopped at its hmmsearch on the empty FASTA (bin/starfish exits 0 anyway)"
+        )
     if problems:
         raise RuntimeError(
             f"starfish {step} failed although it exited 0 (bin/starfish does not pass on the "
@@ -1070,11 +1107,27 @@ def run_starfish(
     annotate += ["-p", yr_hmm, "-P", str(db_dir / STARFISH_YR_REFS)]
     annotate += ["-i", STARFISH_GENE_TAG, "-o", f"{STARFISH_GENE_FINDER_DIR}/"]
     _progress("starfish annotate (metaeuk → hmmsearch → bedtools)")
-    _run_step("annotate", annotate, out_dir, command_log, runs, env=env, limit=limit)
-    gene_set = _annotate_output_set(gene_finder, prefix)
-    gene_set_prefix = f"{STARFISH_GENE_FINDER_DIR}/{prefix}.{gene_set}"
+    warnings: list[str] = []
+    gene_set: str | None
+    try:
+        _run_step("annotate", annotate, out_dir, command_log, runs, env=env, limit=limit)
+        gene_set = _annotate_output_set(gene_finder, prefix)
+        gene_set_prefix = f"{STARFISH_GENE_FINDER_DIR}/{prefix}.{gene_set}"
+    except StarfishNoYrGeneError as exc:
+        # A valid answer (T30): no candidate captain, so nothing for the later steps to read.
+        gene_set = None
+        gene_set_prefix = ""
+        warnings.append(str(exc))
+        _progress(f"0 candidate captains: {exc}")
 
-    if inputs.has_gene_models:
+    consolidated = None
+    sketch_gff_table: Path | None = None
+    if gene_set is None:
+        reason = "0 candidate captains: MetaEuk predicted no YR gene, so annotate wrote no gene set"
+        skipped += [
+            {"step": step, "reason": reason} for step in ("consolidate", "sketch", "hmmsearch")
+        ]
+    elif inputs.has_gene_models:
         consolidated = f"{prefix}.{gene_set}.consolidated.gff"
         _progress("starfish consolidate")
         consolidate = ["starfish", "consolidate", "-o", "./"]
@@ -1092,14 +1145,15 @@ def run_starfish(
         sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2consolidatedGFF.txt"
         _write_table(sketch_gff_table, None, [(ome, (out_dir / consolidated).resolve())])
     else:
-        consolidated = None
         skipped.append({"step": "consolidate", "reason": "the genome has no gene models"})
         sketch_gff_table = out_dir / STARFISH_INPUT_DIR / "ome2filtGFF.txt"
         _write_table(sketch_gff_table, None, [(ome, (out_dir / f"{gene_set_prefix}.gff").resolve())])
 
-    captains = _count_ids(out_dir / f"{gene_set_prefix}.ids")
+    captains = 0 if gene_set is None else _count_ids(out_dir / f"{gene_set_prefix}.ids")
     bed = mat = tblout = None
-    if captains == 0:
+    if gene_set is None:
+        pass  # the steps were recorded as skipped above
+    elif captains == 0:
         reason = "0 candidate captains: annotate confirmed no YR gene"
         skipped += [{"step": "sketch", "reason": reason}, {"step": "hmmsearch", "reason": reason}]
         _progress("0 candidate captains; sketch and the family hmmsearch are skipped")
@@ -1152,7 +1206,9 @@ def run_starfish(
             "gff": f"{STARFISH_INPUT_DIR}/{inputs.gff.name}" if inputs.gff else None,
             "ome2assembly": f"{STARFISH_INPUT_DIR}/{inputs.ome2assembly.name}",
             "ome2gff": f"{STARFISH_INPUT_DIR}/{inputs.ome2gff.name}" if inputs.ome2gff else None,
-            "sketch_gff_table": f"{STARFISH_INPUT_DIR}/{sketch_gff_table.name}",
+            "sketch_gff_table": (
+                f"{STARFISH_INPUT_DIR}/{sketch_gff_table.name}" if sketch_gff_table else None
+            ),
             "contig_map": f"{STARFISH_INPUT_DIR}/{inputs.contig_map.name}",
             "gene_map": f"{STARFISH_INPUT_DIR}/{inputs.gene_map.name}",
         },
@@ -1169,15 +1225,16 @@ def run_starfish(
         "skipped": skipped,
         "outputs": {
             "annotate_set": gene_set,
-            "gff": f"{gene_set_prefix}.gff",
-            "fas": f"{gene_set_prefix}.fas",
-            "ids": f"{gene_set_prefix}.ids",
+            "gff": f"{gene_set_prefix}.gff" if gene_set else None,
+            "fas": f"{gene_set_prefix}.fas" if gene_set else None,
+            "ids": f"{gene_set_prefix}.ids" if gene_set else None,
             "consolidated_gff": consolidated,
             "sketch_bed": bed,
             "sketch_mat": mat,
             "family_tblout": tblout,
         },
         "candidate_captains": captains,
+        "warnings": warnings,
         "log": str(command_log),
     }
     (out_dir / STARFISH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")

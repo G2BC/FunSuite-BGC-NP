@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   UploadCloud,
   Dna,
@@ -14,11 +14,13 @@ import {
   Database,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
+import { briefAvailability } from '../utils/availabilityReasons';
 import {
   uploadGenomeFile,
   startPipeline,
   fetchLauncherToolAvailability,
   fetchServerCpus,
+  fetchServerEnvWarning,
   uploadInterproscanTsv,
   StagedUploadResult,
   LauncherToolAvailability,
@@ -163,6 +165,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const [serverCpus, setServerCpus] = useState<number | null>(null);
   const [cpus, setCpus] = useState<number | null>(null);
   const [cpusChecked, setCpusChecked] = useState<boolean>(false);
+  // The FUNSUITE_* variables `funsuite setup` stored that this server's shell lacks, with the remedy
+  // (from GET /api/health): without them the tools below are reported as missing.
+  const [envWarning, setEnvWarning] = useState<string | null>(null);
   const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>({
     antismash: true,
     starfish: false,
@@ -177,7 +182,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
 
   // SMIPS and CASSIS (T70): selectable only when the server's own pre-flight passes, and started
   // only with their inputs. The launcher sends input kinds, never a path or a tool location.
-  const [availability, setAvailability] = useState<LauncherToolAvailability | null>(null);
+  const [serverAvailability, setAvailability] = useState<LauncherToolAvailability | null>(null);
+  // With the server warning above, each card keeps its tool's own first sentence (utils/availabilityReasons.ts).
+  const availability = useMemo(() => briefAvailability(serverAvailability, envWarning), [serverAvailability, envWarning]);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [smipsInput, setSmipsInput] = useState<SmipsInput>('interproscan');
   const [tsvUpload, setTsvUpload] = useState<InterproscanTsvUploadResult | null>(null);
@@ -203,6 +210,16 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       setServerCpus(count);
       setCpus(count);
       setCpusChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchServerEnvWarning().then((warning) => {
+      if (!cancelled) setEnvWarning(warning);
     });
     return () => {
       cancelled = true;
@@ -404,6 +421,21 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/10 dark:bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
         <div className="relative z-10 p-4 sm:p-5 lg:px-8 lg:py-5">
+          {envWarning && (
+            <div
+              className="mb-4 p-4 bg-amber-50 border border-amber-400 text-amber-950 dark:bg-amber-950/40 dark:border-amber-700/80 dark:text-amber-200 rounded-xl flex items-start gap-3 text-xs"
+              role="alert"
+              data-testid="server-env-warning"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="font-bold text-amber-950 dark:text-amber-100 mb-1">
+                  This server was started from a shell that does not have the variables funsuite setup stored
+                </div>
+                <p className="leading-relaxed break-words">{envWarning}</p>
+              </div>
+            </div>
+          )}
           {!stagedInfo ? (
             /* 2-COLUMN VIEW: HERO / STEPS + UPLOAD DROPZONE / COMPLETED RUNS */
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8 items-stretch">

@@ -26,6 +26,7 @@ import pytest
 
 from funsuite_bgc_np.base import registry
 from funsuite_bgc_np.cli import build_parser, main
+from funsuite_bgc_np.consolidation.parsers.starfish import StarfishParser
 from funsuite_bgc_np.reporting import PipelineReporter
 from funsuite_bgc_np.setup_envs import TOOL_ENVS
 from funsuite_bgc_np.setup_tools import (
@@ -129,7 +130,10 @@ class FakeChain:
     overlapped an existing gene model); ``captains``: rows of the ``.ids`` file; ``fail``:
     the step exits non-zero; ``silent``: the step exits 0 without its ``done`` line (what
     ``bin/starfish`` does when the subcommand died); ``annotate_writes``: False leaves no
-    ``.filt*`` set at all.
+    ``.filt*`` set at all; ``no_prediction``: MetaEuk predicts nothing, so annotate leaves an
+    empty ``<prefix>.fas`` / ``.gff`` and dies at its hmmsearch (``main/annotate:167``) without
+    its ``done`` line, still exiting 0 through ``bin/starfish``; ``hmmsearch_message``: False
+    leaves that hmmsearch failure line out (an empty output for some other reason).
     """
 
     def __init__(
@@ -140,12 +144,16 @@ class FakeChain:
         fail: str | None = None,
         silent: str | None = None,
         annotate_writes: bool = True,
+        no_prediction: bool = False,
+        hmmsearch_message: bool = True,
     ) -> None:
         self.intersect = intersect
         self.captains = captains
         self.fail = fail
         self.silent = silent
         self.annotate_writes = annotate_writes
+        self.no_prediction = no_prediction
+        self.hmmsearch_message = hmmsearch_message
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
 
     @property
@@ -167,11 +175,23 @@ class FakeChain:
             out.write(f"[Thu Sep 24 10:00:01 2026] error: simulated {step} failure\n")
             raise subprocess.CalledProcessError(1, cmd)
         getattr(self, f"_{step}")(cmd, cwd)
-        if cmd[0] == "starfish" and step != self.silent:
+        if step == "annotate" and self.no_prediction:
+            out.write("[Thu Sep 24 10:00:01 2026] running hmmsearch on metaeuk annotations..\n")
+            if self.hmmsearch_message:
+                out.write("\nError: Sequence file geneFinder//x_tyr.fas is empty or misformatted\n")
+                out.write(
+                    "\n\n[Thu Sep 24 10:00:01 2026] error: could not execute hmmsearch on commandline, exiting..\n"
+                )
+        elif cmd[0] == "starfish" and step != self.silent:
             out.write("[Thu Sep 24 10:00:02 2026] done\n")
         return subprocess.CompletedProcess(cmd, 0)
 
     def _annotate(self, cmd: list[str], cwd: Path) -> None:
+        if self.no_prediction:
+            prefix = cmd[cmd.index("-x") + 1]
+            for ext in ("fas", "gff"):
+                (cwd / "geneFinder" / f"{prefix}.{ext}").write_text("")
+            return
         if not self.annotate_writes:
             return
         prefix = cmd[cmd.index("-x") + 1]
@@ -321,6 +341,48 @@ def test_zero_candidate_captains_is_a_valid_result(tmp_path: Path) -> None:
     assert [s["step"] for s in manifest["skipped"]] == ["sketch", "hmmsearch"]
     assert manifest["outputs"]["sketch_bed"] is None
     assert manifest["outputs"]["family_tblout"] is None
+
+
+def test_metaeuk_without_a_prediction_is_zero_captains_not_a_failure(tmp_path: Path) -> None:
+    # Found live on a 120 kb slice of NC_007199.1 (37 genes, no YR-like protein): MetaEuk writes an
+    # empty FASTA, upstream annotate dies at its hmmsearch and bin/starfish still exits 0.
+    fake = FakeChain(no_prediction=True)
+    out = _run(tmp_path, fake)
+    assert [cmd[1] for cmd, _ in fake.chain] == ["annotate"]
+    manifest = load_starfish_manifest(out)
+    assert manifest is not None
+    assert manifest["candidate_captains"] == 0
+    assert manifest["outputs"]["annotate_set"] is None
+    assert manifest["outputs"]["ids"] is None
+    assert manifest["outputs"]["sketch_bed"] is None
+    assert manifest["files"]["sketch_gff_table"] is None
+    assert [s["step"] for s in manifest["skipped"]] == ["consolidate", "sketch", "hmmsearch"]
+    assert len(manifest["warnings"]) == 1
+    assert "no protein similar to the YR reference" in manifest["warnings"][0]
+    assert [c["step"] for c in manifest["commands"]] == ["annotate"]
+    assert registry.get("starfish").is_complete(out) is True
+    # Consolidation reads it as a run with no candidate captain, never as an error.
+    parser = StarfishParser()
+    assert parser.can_parse(out) is True
+    assert parser.parse_candidate_captains(out, SAMPLE) == []
+    assert parser.parse(out, SAMPLE) == []
+
+
+def test_empty_metaeuk_output_without_the_hmmsearch_failure_still_fails(tmp_path: Path) -> None:
+    # Empty files alone are not enough: annotate must have died at ITS hmmsearch on them.
+    fake = FakeChain(no_prediction=True, hmmsearch_message=False)
+    with pytest.raises(RuntimeError, match=r"starfish annotate failed although it exited 0"):
+        _run(tmp_path, fake)
+    assert not (tmp_path / "results" / SAMPLE / "starfish" / STARFISH_MANIFEST).exists()
+
+
+def test_zero_captains_manifest_without_a_gene_set_needs_the_zero_count(tmp_path: Path) -> None:
+    out = _run(tmp_path, FakeChain(no_prediction=True))
+    manifest = json.loads((out / STARFISH_MANIFEST).read_text())
+    manifest["candidate_captains"] = 3  # a manifest that names no .ids for captains is broken
+    (out / STARFISH_MANIFEST).write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match=r"names no annotate \.ids file"):
+        StarfishParser().parse_candidate_captains(out, SAMPLE)
 
 
 # ------------------------------------------------------------------------------

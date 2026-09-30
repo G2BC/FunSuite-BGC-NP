@@ -84,6 +84,7 @@ from .tool_envs import (
     module_location,
     module_status,
     tool_subprocess_env,
+    unset_variable_note,
 )
 
 logger = logging.getLogger("funsuite.chamois")
@@ -189,7 +190,7 @@ def chamois_env_hint() -> str:
     return (
         f"{where}. CHAMOIS is installed only by {CHAMOIS_ENV_FILE} (conda env "
         f"'{CHAMOIS_ENV_NAME}'), which 'funsuite setup --tools chamois' creates and stores in "
-        f"{CHAMOIS_ENV_VAR} (activate the environment again afterwards)"
+        f"{CHAMOIS_ENV_VAR}.{unset_variable_note(CHAMOIS_ENV_VAR)}"
     )
 
 

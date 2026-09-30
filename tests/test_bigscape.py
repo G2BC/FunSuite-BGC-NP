@@ -535,6 +535,7 @@ class _FakeBigscape:
 
     def __init__(self, returncode: int = 0, write_output: bool = True, stderr: str = ""):
         self.calls: list[list[str]] = []
+        self.envs: list[dict[str, str]] = []
         self.returncode = returncode
         self.write_output = write_output
         self.stderr = stderr
@@ -542,6 +543,7 @@ class _FakeBigscape:
 
     def __call__(self, cmd, *args, **kwargs):
         self.calls.append(list(cmd))
+        self.envs.append(dict(kwargs.get("env") or {}))
         if self.returncode == 0 and self.write_output:
             out = Path(cmd[cmd.index("-o") + 1])
             self._clock += timedelta(seconds=1)
@@ -629,6 +631,37 @@ class TestRunBigscape:
         (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS changed\n//\n")
         changed = run_bigscape(in_dir, out_dir, pfam_path=pfam, cutoff=0.3)
         assert len(fake.calls) == 5 and not changed.reused and changed.run_label != first.run_label
+
+    def test_a_fixed_hash_seed_is_set_whatever_the_caller_and_the_cores(self, fake_env, monkeypatch):
+        """T111: upstream has no seed, and its record order (hence every pair's orientation) follows
+        Python's per-process string hashes, so the run gets a fixed ``PYTHONHASHSEED`` (measured: it
+        makes the distances and edges identical run to run at 1, 4 and 10 cores)."""
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+        monkeypatch.setenv("PYTHONHASHSEED", "random")
+
+        run_bigscape(in_dir, out_dir, pfam_path=pfam, cores=1)
+        run_bigscape(in_dir, out_dir / "other", pfam_path=pfam, cores=7)
+
+        assert bigscape.BIGSCAPE_HASH_SEED == "0"
+        assert [env["PYTHONHASHSEED"] for env in fake.envs] == ["0", "0"]
+        assert [cmd[cmd.index("--cores") + 1] for cmd in fake.calls] == ["1", "7"]  # cores stay the caller's
+        (manifest,) = (out_dir / "funsuite_runs").glob("*.json")
+        assert json.loads(manifest.read_text())["environment"] == {"PYTHONHASHSEED": "0"}
+
+    def test_the_hash_seed_is_part_of_the_cache_key(self, fake_env, monkeypatch):
+        """A run made without the seed (or with another) is never reused as this one."""
+        in_dir, out_dir, pfam = fake_env
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+
+        run_bigscape(in_dir, out_dir, pfam_path=pfam)
+        assert run_bigscape(in_dir, out_dir, pfam_path=pfam).reused and len(fake.calls) == 1
+
+        monkeypatch.setattr(bigscape, "BIGSCAPE_HASH_SEED", "1")
+        assert not run_bigscape(in_dir, out_dir, pfam_path=pfam).reused
+        assert [env["PYTHONHASHSEED"] for env in fake.envs] == ["0", "1"]
 
     def test_cache_ignores_a_run_the_database_does_not_record_as_finished(self, fake_env, monkeypatch):
         in_dir, out_dir, pfam = fake_env
