@@ -484,7 +484,7 @@ funsuite icsbgc data/genomes/NC_007194.1 --output-dir results --cpus 8
 # its recipe replayed on macOS); no element boundaries
 funsuite starfish data/genomes/NC_007194.1 --output-dir results --threads 8 --sketch-merge-bp 10000
 # bigscape reads the mining tools' GenBank files under the directory (antiSMASH region files, FunBGCeX and icsBGC clusters), copied to
-# <output-dir>/funsuite_input/: never consolidated/ or another step's directory, nor antiSMASH's multi-region whole-record .gbk (T108);
+# <output-dir>/funsuite_input/: never consolidated/ or another step's directory, nor antiSMASH's combined .gbk of the annotated input, named after the input file, whose regions are the region files' (T108, T147);
 # --only names the tool directories to read (the bigscape_clustering rule passes the ones tools.step1 lists, so a leftover
 # directory of another tool is not read, T133); a byte-identical copy of a selected file is read once (FunBGCeX writes each BGC twice)
 funsuite bigscape results/NC_007194.1 --only antismash,funbgcex --output-dir results/NC_007194.1/bigscape \

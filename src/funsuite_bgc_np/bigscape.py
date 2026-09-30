@@ -616,7 +616,7 @@ class BigscapeSelection:
 
     ``files`` are the selected paths (sorted, absolute). ``elsewhere`` are ``.gbk`` files below a
     directory of another step or of consolidation (:data:`~funsuite_bgc_np.base.NON_MINING_RESULT_DIRS`)
-    or below the output directory; ``whole_record`` are antiSMASH whole-record GenBank files;
+    or below the output directory; ``whole_record`` are antiSMASH's combined GenBank files (T108, T147);
     ``undeclared`` are files outside the directories ``only`` named (T133); ``duplicates`` are
     files byte-identical to an earlier selected one (T133).
     """
@@ -645,26 +645,79 @@ class BigscapeSelection:
         )
 
 
-#: antiSMASH's per-region GenBank file, ``<record id>.region<NNN>.gbk``.
+#: antiSMASH's per-region GenBank file, ``<record id>.region<NNN>.gbk``
+#: (``common/secmet/features/region/structures.py``, ``Region.write_to_genbank``, read in 8.0.4).
 _ANTISMASH_REGION_FILE = re.compile(r"(?P<record>.+)\.region\d+\.gbk")
+#: The delimiters of the ``antiSMASH-Data`` structured comment and the key that only a region file
+#: carries (``region/helpers.py``, ``_build_annotations``: ``NOTE``, ``Orig. start`` and ``Orig. end``
+#: are added to the extract of one region; ``main.py`` writes the combined file from the unextracted
+#: records, so it has ``Version`` and ``Run date`` only). ``parsers/antismash.py`` reads the same block.
+_ANTISMASH_DATA_START = "##antiSMASH-Data-START##"
+_ANTISMASH_DATA_END = "##antiSMASH-Data-END##"
+_REGION_EXTRACT_KEY = re.compile(r"\s*Orig\. start\s*::")
+
+
+def _is_antismash_annotated_input(path: Path) -> bool:
+    """Whether ``path`` was written by antiSMASH and is not the extract of a single region (T147).
+
+    Reads the header of the first record only, up to ``FEATURES``: the file carries antiSMASH's
+    ``antiSMASH-Data`` comment block and that block has no ``Orig. start`` (which antiSMASH adds to
+    the ``<record>.region<NNN>.gbk`` extracts only). That is antiSMASH's combined GenBank, the
+    annotated input with every record and every region, whatever the file is called: antiSMASH names
+    it after the input file (or ``--output-basename``), not after a record. An unreadable file
+    raises: it is not a file to skip in silence.
+    """
+    in_block = written_by_antismash = False
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.startswith(("FEATURES", "ORIGIN", "//")):
+                break
+            if _ANTISMASH_DATA_START in line:
+                in_block = written_by_antismash = True
+            elif _ANTISMASH_DATA_END in line:
+                in_block = False
+            elif in_block and _REGION_EXTRACT_KEY.match(line):
+                return False
+    return written_by_antismash
 
 
 def _antismash_whole_records(files: Iterable[Path]) -> set[Path]:
-    """The ``<record>.gbk`` files of ``files`` that sit beside a ``<record>.region<NNN>.gbk``.
+    """antiSMASH's combined GenBank among ``files``: the annotated input, left out (T108, T147).
 
-    That file is antiSMASH's annotated record with every region as a ``region`` feature.
-    BiG-SCAPE 2.0.3 reads one region per GenBank file and refuses one with more
-    (``big_scape/genbank/gbk.py``: ``GBK file contains more than one region``, which fails the
-    whole run), and its default ``--include-gbk cluster,region`` selects the region files only. The
-    record's regions are the region files' regions, so it is left out.
+    It is looked for in a directory that holds antiSMASH region files (``<record>.region<NNN>.gbk``),
+    where its records and regions are the region files' own. A ``.gbk`` there that is not a region
+    file is left out when it is
+
+    * ``<record>.gbk`` beside a ``<record>.region<NNN>.gbk`` (T108: the file of a single-record input
+      named after its record; decided by name, so it needs no content), or
+    * a file that antiSMASH wrote and that is not a region extract (:func:`_is_antismash_annotated_input`):
+      the combined file of any input, named after the input file, whatever the number of records and
+      regions it holds.
+
+    BiG-SCAPE 2.0.3 cannot use that file, and ``--include-gbk '*'`` (which the wrapper needs, for the
+    files of other tools) selects it. It reads the first record of a file only (``big_scape/genbank/
+    gbk.py`` ``GBK.parse``, "Only the first will be considered") and then stops the whole run when
+    that record has more than one ``region`` feature (``parse_as5up``: ``GBK file contains more than
+    one region``) or none (``GBK file does not contain an antiSMASH region feature``); a first record
+    with one region is read as a second copy of the region file's region. Its default
+    ``--include-gbk cluster,region`` matches file names and skips it only when the input file's name
+    lacks both words. A file that holds several ``region`` features and sits in a directory without
+    region files is not touched: BiG-SCAPE's refusal is then the right message.
     """
     listed = list(files)
-    with_regions = {
+    region_files = {
         (path.parent, match["record"])
         for path in listed
         if (match := _ANTISMASH_REGION_FILE.fullmatch(path.name))
     }
-    return {path for path in listed if (path.parent, path.stem) in with_regions}
+    with_region_files = {directory for directory, _ in region_files}
+    return {
+        path
+        for path in listed
+        if path.parent in with_region_files
+        and not _ANTISMASH_REGION_FILE.fullmatch(path.name)
+        and ((path.parent, path.stem) in region_files or _is_antismash_annotated_input(path))
+    }
 
 
 def declared_directories(input_dir: Path, only: Iterable[str | Path]) -> list[Path]:
@@ -714,7 +767,8 @@ def select_bigscape_inputs(
       is given: the ``bigscape_clustering`` rule reads the mining directories it declares, so the
       ``.gbk`` files of a tool that is no longer active but whose directory an earlier run left
       on disk are not read as current results. ``None`` (the default) restricts nothing;
-    * antiSMASH's whole-record GenBank next to its region files (:func:`_antismash_whole_records`);
+    * antiSMASH's combined GenBank (the annotated input) in a directory of its region files, whatever it
+      is named (:func:`_antismash_whole_records`, T108, T147);
     * a file whose bytes equal those of a file already selected (the first in sorted path
       order is kept, T133). BiG-SCAPE 2.0.3 drops them itself (``load_files.remove_duplicate_gbk``
       compares the SHA-256 of the file's content, ``GBK.parse``), so the results are the same

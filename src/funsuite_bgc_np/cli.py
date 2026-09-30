@@ -1658,8 +1658,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Directory containing BGC GenBank (.gbk) files, or a sample results directory. Every "
             ".gbk below it is read except those in the results directories of other steps "
             "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, "
-            "structures/, classification/, bioactivity/), antiSMASH's whole-record GenBank, "
-            "which BiG-SCAPE refuses when it holds several regions, and any file whose bytes equal "
+            "structures/, classification/, bioactivity/), antiSMASH's combined GenBank of the "
+            "annotated input (its name is the input file's; BiG-SCAPE refuses it when it holds "
+            "several regions and reads its first record only), and any file whose bytes equal "
             "those of one already selected (FunBGCeX writes each BGC twice); the files read are "
             "copied to <output-dir>/funsuite_input/."
         ),

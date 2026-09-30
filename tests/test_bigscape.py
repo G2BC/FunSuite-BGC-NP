@@ -1053,6 +1053,187 @@ class TestSampleInputScope:
         assert not (sample / "bigscape").exists()
 
 
+# T147: antiSMASH's combined GenBank of a multi-record input is named after the input file, not a record.
+
+REAL_REGION_FILE = REPO / "tests" / "fixtures" / "antismash" / "NC_007199.1.region001.gbk"
+
+
+def _antismash_text(records: list[tuple[str, int]], extract: tuple[int, int] | None = None) -> str:
+    """GenBank text shaped like antiSMASH 8.0.4 output: ``records`` are ``(record id, region features)``.
+
+    Without ``extract`` it is the combined file (``Version`` and ``Run date`` in the ``antiSMASH-Data``
+    block, measured on the real output of Af293); with ``extract=(start, end)`` it is one region's file
+    (the block also holds ``NOTE``, ``Orig. start`` and ``Orig. end``, as in the real fixture).
+    """
+    lines: list[str] = []
+    for record_id, regions in records:
+        lines += [
+            f"LOCUS       {record_id.split('.')[0]:<16} {10:>11} bp    DNA     linear   CON 11-DEC-2025",
+            f"VERSION     {record_id}",
+            "COMMENT     ##Genome-Annotation-Data-START##",
+            "            Annotation Provider :: INSDC submitter",
+            "            ##Genome-Annotation-Data-END##",
+            "            ##antiSMASH-Data-START##",
+            "            Version             :: 8.0.4",
+            "            Run date            :: 2026-09-30 16:15:33",
+        ]
+        if extract:
+            lines += [
+                "            NOTE :: This is a single region extracted from a larger record!",
+                f"            Orig. start         :: {extract[0]}",
+                f"            Orig. end           :: {extract[1]}",
+            ]
+        lines += ["            ##antiSMASH-Data-END##", "FEATURES             Location/Qualifiers"]
+        for number in range(1, regions + 1):
+            lines += [f"     region          {number * 100}..{number * 100 + 50}", f'                     /region_number="{number}"']
+        lines += ["ORIGIN", "        1 acgtacgtac", "//"]
+    return "\n".join(lines) + "\n"
+
+
+def _write_files(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+
+def _multi_record_antismash_tree(root: Path, combined: list[tuple[str, int]], combined_name: str = "GCF_1.gbk") -> list[str]:
+    """What antiSMASH writes for a multi-record input ``GCF_1.gbff``: the combined file, named after
+    the input file, beside one ``<record id>.region<NNN>.gbk`` per region, with the other tools' files.
+    Returns the names of the files that must be read."""
+    extracts = {
+        f"antismash/{record}.region{n:03d}.gbk": _antismash_text([(record, 1)], extract=(n * 100, n * 100 + 50))
+        for record, count in combined
+        for n in range(1, count + 1)  # distinct bytes: an identical copy would be read once (T133)
+    }
+    _write_files(root, {f"antismash/{combined_name}": _antismash_text(combined), **extracts})
+    regions = list(extracts)
+    others = ["funbgcex/all_clusters/Org_BGCs/BGC1_NC_1_G1_G2.gbk", "icsbgc/sample_ics_cluster_001.gbk"]
+    _touch_all(root, others)
+    return sorted([*regions, *others])
+
+
+class TestAntismashCombinedGenbank:
+    """``antismash/<input file>.gbk`` holds every record and region of the input; BiG-SCAPE cannot use
+    it, and antiSMASH names it after the input file, so it is recognised by what it is (T147)."""
+
+    def test_the_combined_file_named_after_the_input_is_left_out_and_every_region_file_is_read(self, tmp_path: Path):
+        expected = _multi_record_antismash_tree(tmp_path, [("NC_1.1", 3), ("NC_2.1", 2), ("NC_3.1", 4)])
+
+        selection = select_bigscape_inputs(tmp_path)
+
+        # no record is called GCF_1, so the T108 rule (``<record>.gbk`` beside ``<record>.region<NNN>.gbk``) cannot see it
+        assert not (tmp_path / "antismash" / "GCF_1.region001.gbk").exists()
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/GCF_1.gbk"]
+        assert _relative(selection.files, tmp_path) == expected
+        assert len([name for name in expected if name.startswith("antismash/")]) == 9  # every region, once
+        assert selection.summary() == (
+            f"BiG-SCAPE input: 11 GenBank file(s) under {tmp_path.resolve()}; "
+            "left out: 1 antiSMASH whole-record GenBank file(s)"
+        )
+
+    @pytest.mark.parametrize(
+        "combined",
+        [
+            pytest.param([("NC_1.1", 3), ("NC_2.1", 2)], id="several-regions-in-the-first-record"),
+            pytest.param([("NC_1.1", 0), ("NC_2.1", 2)], id="no-region-in-the-first-record"),
+            pytest.param([("NC_1.1", 1), ("NC_2.1", 2)], id="one-region-in-the-first-record"),
+            pytest.param([("NC_1.1", 1)], id="one-record-one-region-not-named-after-its-record"),
+        ],
+    )
+    def test_the_combined_file_is_left_out_whatever_it_holds(self, tmp_path: Path, combined):
+        """BiG-SCAPE 2.0.3 reads the first record of a file only: more than one region in it, or none, stops the
+        whole run, and one region is read again as a copy of the region file's. A count of ``region`` features
+        would miss the last three; what the file is (antiSMASH's, not one region's extract) does not."""
+        expected = _multi_record_antismash_tree(tmp_path, combined)
+
+        selection = select_bigscape_inputs(tmp_path)
+
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/GCF_1.gbk"]
+        assert _relative(selection.files, tmp_path) == expected
+
+    def test_the_name_of_the_combined_file_does_not_matter(self, tmp_path: Path):
+        expected = _multi_record_antismash_tree(tmp_path, [("NC_1.1", 2), ("NC_2.1", 1)], combined_name="my genome (v2).gbk")
+        selection = select_bigscape_inputs(tmp_path)
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/my genome (v2).gbk"]
+        assert _relative(selection.files, tmp_path) == expected
+
+    def test_only_what_antismash_wrote_and_is_not_one_region_is_left_out(self, tmp_path: Path):
+        _write_files(
+            tmp_path,
+            {
+                "antismash/NC_1.1.region001.gbk": _antismash_text([("NC_1.1", 1)], extract=(100, 150)),
+                # an extract that lost the name antiSMASH gave it is still one region: read
+                "antismash/renamed_extract.gbk": _antismash_text([("NC_1.1", 1)], extract=(200, 250)),
+                # not written by antiSMASH (no antiSMASH-Data block), several regions: read, BiG-SCAPE decides
+                "antismash/other_tool.gbk": "LOCUS       X\nFEATURES             Location/Qualifiers\n     region          1..5\n//\n",
+                "antismash/combined.gbk": _antismash_text([("NC_1.1", 2)]),
+            },
+        )
+        selection = select_bigscape_inputs(tmp_path)
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/combined.gbk"]
+        assert _relative(selection.files, tmp_path) == [
+            "antismash/NC_1.1.region001.gbk",
+            "antismash/other_tool.gbk",
+            "antismash/renamed_extract.gbk",
+        ]
+
+    def test_a_directory_without_region_files_is_not_touched(self, tmp_path: Path):
+        """The regions of the combined file are only left to the region files when there are some: without
+        them (``--no-region-gbks``, or another tool's directory) the file stays and BiG-SCAPE's own message
+        is the right one."""
+        _write_files(tmp_path, {"antismash/GCF_1.gbk": _antismash_text([("NC_1.1", 2)])})
+        selection = select_bigscape_inputs(tmp_path)
+        assert _relative(selection.files, tmp_path) == ["antismash/GCF_1.gbk"]
+        assert selection.whole_record == []
+
+    def test_region_files_of_another_directory_do_not_count(self, tmp_path: Path):
+        _write_files(
+            tmp_path,
+            {
+                "antismash/NC_1.1.region001.gbk": _antismash_text([("NC_1.1", 1)], extract=(1, 50)),
+                "elsewhere/GCF_1.gbk": _antismash_text([("NC_1.1", 2)]),
+            },
+        )
+        selection = select_bigscape_inputs(tmp_path)
+        assert _relative(selection.files, tmp_path) == ["antismash/NC_1.1.region001.gbk", "elsewhere/GCF_1.gbk"]
+
+    def test_the_header_is_all_that_is_read_and_it_is_the_comment_biopython_and_the_parser_read(self, tmp_path: Path):
+        combined = tmp_path / "combined.gbk"
+        # a later record and a feature qualifier that mention the key are not the header of the first record
+        combined.write_text(_antismash_text([("NC_1.1", 2)]).replace("ORIGIN", '                     /note="Orig. start :: 5"\nORIGIN', 1))
+        extract = tmp_path / "extract.gbk"
+        extract.write_text(_antismash_text([("NC_1.1", 1)], extract=(1, 50)))
+
+        assert bigscape._is_antismash_annotated_input(combined) is True
+        assert bigscape._is_antismash_annotated_input(extract) is False
+        assert bigscape._is_antismash_annotated_input(REAL_REGION_FILE) is False  # verbatim antiSMASH 8.0.4 output
+        # the same marker through Biopython, which is what ``parsers/antismash.py`` reads for the region span
+        for path, expected in ((combined, False), (extract, True), (REAL_REGION_FILE, True)):
+            structured = next(SeqIO.parse(path, "genbank")).annotations["structured_comment"]["antiSMASH-Data"]
+            assert ("Orig. start" in structured) is expected
+        with pytest.raises(FileNotFoundError):  # an unreadable file is an error, not a file skipped in silence
+            bigscape._is_antismash_annotated_input(tmp_path / "missing.gbk")
+
+    def test_staging_leaves_the_combined_file_out_and_never_hashes_it(self, tmp_path: Path, monkeypatch):
+        sample, out = tmp_path / "sample", tmp_path / "sample" / "bigscape"
+        expected = _multi_record_antismash_tree(sample, [("NC_1.1", 3), ("NC_2.1", 2)])
+        hashed: list[Path] = []
+        real_hash = bigscape._sha256_file
+        monkeypatch.setattr(bigscape, "_sha256_file", lambda path: hashed.append(Path(path)) or real_hash(path))
+        messages: list[str] = []
+        reporter = MagicMock()
+        reporter.progress.side_effect = lambda message, **_: messages.append(message)
+
+        staged = stage_sample_inputs(sample, out, reporter=reporter, only=["antismash", "funbgcex", "icsbgc"])
+
+        assert _relative(list(staged.rglob("*.gbk")), staged) == expected
+        assert not any(path.name == "GCF_1.gbk" for path in hashed)  # the 56 MB file of a real genome is not read
+        assert messages == [
+            f"BiG-SCAPE input: 7 GenBank file(s) under {sample.resolve()}; left out: 1 antiSMASH whole-record GenBank file(s)"
+        ]
+
+
 class TestDedicatedEnvironment:
     """BiG-SCAPE lives only in funsuite-bigscape, reached through FUNSUITE_BIGSCAPE_ENV."""
 
