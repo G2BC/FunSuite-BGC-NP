@@ -38,7 +38,15 @@ never produced: FunSuite runs starfish on one genome (decision 7).
 
 - **`unit`** (the default): runs on a fresh checkout in the root `funsuite-bgc-np` env, with
   git and perl on PATH. It uses no `funsuite setup` assets, `third_party/` clones, per-tool
-  envs, network, or files under `results/` or `data/`.
+  envs, network, or files under `results/` or `data/`, and it does not see the variables the
+  host exports for the package: before each non-integration test `conftest.py` removes every
+  `FUNSUITE_*` variable (tool envs, asset roots, `FUNSUITE_PFAM_PATH`, `FUNSUITE_BIGSCAPE_MIBIG`,
+  `FUNSUITE_MIBIG_DIR`, ...) and the unprefixed ones of `UNPREFIXED_HOST_VARIABLES`
+  (`PFAM_PATH`, `MIBIG_DB_DIR`, `AUGUSTUS_CONFIG_PATH`, `FBGM_SCRIPT`, `COREFINDER_SCRIPT`,
+  `TORCH_HOME`, `XDG_CACHE_HOME`). A fixture-reading test that needs one sets it itself.
+  Since T99 a wrong value is a hard failure in the code, so a variable left in a developer's
+  shell would otherwise break the tier on that one machine. Integration tests keep the host's
+  values.
 - **`heuristic`**: same requirements; pins a FunSuite heuristic (`method:
   funsuite-heuristic:<name>`).
 - **`integration`**: needs any of the above; skips while naming what is missing.

@@ -31,6 +31,24 @@ function assertMethodLabel(value, where) {
   assert.match(value, METHOD_LABEL_PATTERN, `${where}.method has an invalid provenance label: ${value}`);
 }
 
+// Gene annotation lists of GeneFeature (models.py, web/src/types/bgc.ts, docs/data_dictionary.md
+// section 3): each is a list of strings when present. Which genes carry any of them depends on the
+// qualifiers of the input GenBank (consolidation/genome_io.py), never on the ingestion code, so no
+// test here asks a sample for a non-empty one (T120); the extraction is unit-tested in
+// tests/test_consolidation.py.
+const GENE_ANNOTATION_LISTS = ['kegg', 'eggnog', 'go_terms', 'secreted', 'membrane'];
+
+function assertGeneAnnotationShapes(gene, where) {
+  for (const key of GENE_ANNOTATION_LISTS) {
+    const value = gene[key];
+    if (value === undefined) continue;
+    assert.ok(Array.isArray(value), `${where}.${key} must be an array when present, got ${typeof value}`);
+    for (const item of value) {
+      assert.strictEqual(typeof item, 'string', `${where}.${key} must hold strings, got ${typeof item}`);
+    }
+  }
+}
+
 // Field names of a Pydantic class in models.py (4-space-indented `name:` lines of its body,
 // docstrings removed first).
 function pydanticFields(source, className) {
@@ -191,26 +209,56 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const rawContent = fs.readFileSync(samplePath, 'utf-8');
     const data = JSON.parse(rawContent);
 
+    // Shapes that hold for every sample: optional identity fields are strings, the taxonomy is a list
+    // of strings and every gene annotation list holds strings. Whether a gene has any is not asserted.
+    for (const key of ['organism', 'strain', 'tax_id']) {
+      assert.ok(
+        data[key] === null || data[key] === undefined || typeof data[key] === 'string',
+        `${key} must be a string or null, got ${typeof data[key]}`
+      );
+    }
+    assert.ok(Array.isArray(data.taxonomy), 'taxonomy must be array');
+    assert.ok(data.taxonomy.every((rank) => typeof rank === 'string'), 'taxonomy must hold strings');
+    for (const bgc of data.bgcs) {
+      for (const gene of bgc.genes) {
+        assertGeneAnnotationShapes(gene, `${bgc.consolidated_id}.genes[${gene.locus_tag}]`);
+      }
+    }
+
+    // Identity of one known assembly, keyed on its id (it passes vacuously for any other sample).
+    // Only the source feature's organism and taxonomy are pinned here; the annotations a gene carries
+    // depend on the input GenBank and are not (T120).
     if (data.sample_id === 'GCA_014839625.1') {
       assert.strictEqual(data.organism, 'Penicillium ucsense');
       assert.strictEqual(data.strain, 'S1M29');
-      assert.ok(Array.isArray(data.taxonomy), 'taxonomy must be array');
       assert.ok(data.taxonomy.includes('Penicillium'), 'Taxonomy must include genus Penicillium');
       assert.strictEqual(data.tax_id, 'taxon:2839758');
+    }
+  });
 
-      // Verify genes contain extracted KEGG, EggNOG, and GO annotations
-      const allGenes = data.bgcs.flatMap((b) => b.genes);
-      const genesWithKegg = allGenes.filter((g) => g.kegg && g.kegg.length > 0);
-      assert.ok(genesWithKegg.length > 0, 'Must have genes with KEGG annotations');
-
-      const genesWithEggnog = allGenes.filter((g) => g.eggnog && g.eggnog.length > 0);
-      assert.ok(genesWithEggnog.length > 0, 'Must have genes with EggNOG annotations');
-
-      const genesWithSecreted = allGenes.filter((g) => g.secreted && g.secreted.length > 0);
-      assert.ok(genesWithSecreted.length > 0, 'Must have genes with secreted signal peptides');
-
-      const genesWithMembrane = allGenes.filter((g) => g.membrane && g.membrane.length > 0);
-      assert.ok(genesWithMembrane.length > 0, 'Must have genes with transmembrane topologies');
+  it('should accept only lists of strings for gene functional annotations', () => {
+    // Synthetic genes: verification-only, never rendered by the app. A gene without any annotation
+    // is valid (KEGG reaches a gene only from the input's qualifiers), so is one with empty lists.
+    const annotated = {
+      kegg: ['K06963'],
+      eggnog: ['ENOG50XYZ'],
+      go_terms: ['GO:0003723'],
+      secreted: ['Y(1-20); signal peptide'],
+      membrane: ['1TM(helix)'],
+    };
+    const empty = { kegg: [], eggnog: [], go_terms: [], secreted: [], membrane: [] };
+    for (const gene of [annotated, empty, {}, { kegg: ['K06963'] }]) {
+      assertGeneAnnotationShapes(gene, 'synthetic');
+    }
+    const wrong = [
+      { kegg: 'K06963' },
+      { eggnog: null },
+      { go_terms: [3] },
+      { secreted: true },
+      { membrane: { helix: 1 } },
+    ];
+    for (const gene of wrong) {
+      assert.throws(() => assertGeneAnnotationShapes(gene, 'synthetic'), assert.AssertionError, JSON.stringify(gene));
     }
   });
 
