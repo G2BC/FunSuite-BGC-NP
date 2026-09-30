@@ -27,6 +27,7 @@ from funsuite_bgc_np import bigscape
 from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
     bigscape_run_completed,
+    declared_directories,
     find_bigscape_db,
     find_bigscape_mibig_ref,
     find_pfam_database,
@@ -713,6 +714,9 @@ MINING_FILES = [
     "icsbgc/sample_ics_cluster_001.gbk",
 ]
 WHOLE_RECORD = "antismash/NC_1.gbk"
+# FunBGCeX's second copy of each BGC GenBank (byte-identical to the one under all_clusters/): read once (T133).
+FUNBGCEX_TWIN = "funbgcex/results/NC_1_results/BGCs/BGC1_NC_1_G1_G2.gbk"
+SELECTED = sorted(set(MINING_FILES) - {FUNBGCEX_TWIN})
 # Everything the other steps and consolidation add under the same sample directory.
 OTHER_STEP_FILES = [
     "consolidated/fungi_bgc_consolidated.gbk",
@@ -752,12 +756,13 @@ class TestSampleInputScope:
 
         selection = select_bigscape_inputs(tmp_path)
 
-        assert _relative(selection.files, tmp_path) == sorted(MINING_FILES)
+        assert _relative(selection.files, tmp_path) == SELECTED
         assert _relative(selection.whole_record, tmp_path) == [WHOLE_RECORD]
-        assert selection.elsewhere == []
+        assert _relative(selection.duplicates, tmp_path) == [FUNBGCEX_TWIN]
+        assert selection.elsewhere == [] and selection.undeclared == []
         assert selection.summary() == (
-            f"BiG-SCAPE input: 5 GenBank file(s) under {tmp_path.resolve()}; "
-            "left out: 1 antiSMASH whole-record GenBank file(s)"
+            f"BiG-SCAPE input: 4 GenBank file(s) under {tmp_path.resolve()}; "
+            "left out: 1 antiSMASH whole-record GenBank file(s), 1 byte-identical copy(ies) of a selected file"
         )
 
     def test_a_rerun_after_consolidation_selects_the_same_files(self, tmp_path: Path):
@@ -818,7 +823,7 @@ class TestSampleInputScope:
         staged = stage_sample_inputs(sample, out)
 
         assert staged == out.resolve() / "funsuite_input"
-        assert _relative(list(staged.rglob("*.gbk")), staged) == sorted(MINING_FILES)
+        assert _relative(list(staged.rglob("*.gbk")), staged) == SELECTED
         assert (staged / MINING_FILES[0]).read_bytes() == (sample / MINING_FILES[0]).read_bytes()
         assert (sample / MINING_FILES[0]).is_file()  # copied, not moved
 
@@ -826,7 +831,7 @@ class TestSampleInputScope:
         (staged / "notes.txt").write_text("mine")
         (sample / MINING_FILES[1]).unlink()
         stage_sample_inputs(sample, out)
-        assert _relative(list(staged.rglob("*.gbk")), staged) == sorted(set(MINING_FILES) - {MINING_FILES[1]})
+        assert _relative(list(staged.rglob("*.gbk")), staged) == sorted(set(SELECTED) - {MINING_FILES[1]})
         assert (staged / "notes.txt").read_text() == "mine"
         assert not (staged / "antismash" / "NC_1.region002.gbk").exists()
         # the previous staging under the sample is itself never selected (it lies under bigscape/)
@@ -880,7 +885,7 @@ class TestSampleInputScope:
         assert cmd[cmd.index("-i") + 1] == str(out.resolve() / "funsuite_input")
         (manifest,) = (out / "funsuite_runs").glob("*.json")
         first = json.loads(manifest.read_text())
-        assert first["input_files"] == sorted(MINING_FILES)
+        assert first["input_files"] == SELECTED  # each FunBGCeX record once
 
         _touch_all(sample, OTHER_STEP_FILES)  # a consolidation happened
         assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0
@@ -888,6 +893,164 @@ class TestSampleInputScope:
         assert len(fake.calls) == 1  # the same key: BiG-SCAPE was not run again
         (manifest,) = (out / "funsuite_runs").glob("*.json")
         assert json.loads(manifest.read_text()) == first
+
+    # T133: the rule reads the directories it declares, and each distinct file once
+
+    def test_only_reads_the_named_directories_and_reports_the_leftover_one(self, tmp_path: Path):
+        """A sample tree holding ``antismash/`` and an ``fbgm/`` left by an earlier run: with
+        ``only=["antismash"]`` (the directories the rule declares) nothing of ``fbgm/`` is read."""
+        _touch_all(
+            tmp_path,
+            [
+                "antismash/NC_1.region001.gbk",
+                "antismash/NC_1.region002.gbk",
+                "fbgm/leftover_cluster_1.gbk",
+                "fbgm/leftover_cluster_2.gbk",
+            ],
+        )
+
+        selection = select_bigscape_inputs(tmp_path, only=["antismash"])
+
+        assert _relative(selection.files, tmp_path) == ["antismash/NC_1.region001.gbk", "antismash/NC_1.region002.gbk"]
+        assert _relative(selection.undeclared, tmp_path) == ["fbgm/leftover_cluster_1.gbk", "fbgm/leftover_cluster_2.gbk"]
+        assert selection.summary() == (
+            f"BiG-SCAPE input: 2 GenBank file(s) under {tmp_path.resolve()}; "
+            "left out: 2 in directories the run does not declare (--only)"
+        )
+        # without it, every directory is read (a sample directory given alone keeps its behaviour)
+        assert len(select_bigscape_inputs(tmp_path).files) == 4
+
+    def test_only_with_every_present_mining_directory_selects_what_the_sample_alone_does(self, tmp_path: Path):
+        """The default tools' input set is unchanged: the rule's declared directories are the
+        mining directories of a fresh run, so ``only`` naming them all equals no ``only`` at all."""
+        _touch_all(tmp_path, [*MINING_FILES, WHOLE_RECORD, *OTHER_STEP_FILES])
+        alone = select_bigscape_inputs(tmp_path)
+
+        declared = select_bigscape_inputs(tmp_path, only=["antismash", "funbgcex", "icsbgc"])
+
+        assert declared.files == alone.files
+        assert _relative(declared.elsewhere, tmp_path) == _relative(alone.elsewhere, tmp_path)
+        assert declared.undeclared == []
+
+    def test_only_keeps_the_other_selection_rules_inside_the_named_directories(self, tmp_path: Path):
+        _touch_all(
+            tmp_path,
+            ["antismash/NC_1.gbk", "antismash/NC_1.region001.gbk", "antismash/logs/x.gbk", "consolidated/c.gbk", "fbgm/f.gbk"],
+        )
+        selection = select_bigscape_inputs(tmp_path, only=["antismash", "consolidated"])
+        assert _relative(selection.files, tmp_path) == ["antismash/NC_1.region001.gbk"]
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/NC_1.gbk"]
+        # another step's directory stays out even when it is named, and is reported as such
+        assert _relative(selection.elsewhere, tmp_path) == ["antismash/logs/x.gbk", "consolidated/c.gbk"]
+        assert _relative(selection.undeclared, tmp_path) == ["fbgm/f.gbk"]
+
+    def test_only_takes_names_relative_paths_or_absolute_paths_below_the_input(self, tmp_path: Path):
+        _touch_all(tmp_path, ["a/x.gbk", "b/deep/y.gbk", "c/z.gbk"])
+        assert declared_directories(tmp_path, ["a", "b/deep", tmp_path / "c", " a "]) == [
+            tmp_path.resolve() / "a",
+            tmp_path.resolve() / "b" / "deep",
+            tmp_path.resolve() / "c",
+        ]
+        selection = select_bigscape_inputs(tmp_path, only=["b"])
+        assert _relative(selection.files, tmp_path) == ["b/deep/y.gbk"]
+
+    @pytest.mark.parametrize(
+        ("only", "error", "message"),
+        [
+            (["missing"], FileNotFoundError, "'missing' is not a directory under"),
+            (["a", "../elsewhere"], ValueError, "'../elsewhere' is not below the input directory"),
+            ([], ValueError, "names no directory below"),
+            (["", " "], ValueError, "names no directory below"),
+        ],
+    )
+    def test_a_wrong_only_fails_naming_the_directory_and_never_selects_less_silently(
+        self, tmp_path: Path, only, error, message
+    ):
+        _touch_all(tmp_path, ["a/x.gbk"])
+        (tmp_path.parent / "elsewhere").mkdir(exist_ok=True)
+        with pytest.raises(error, match=message):
+            select_bigscape_inputs(tmp_path, only=only)
+        with pytest.raises(error, match=message):
+            stage_sample_inputs(tmp_path, tmp_path / "out", only=only)
+        assert not (tmp_path / "out").exists()
+
+    def test_a_declared_directory_that_is_a_symbolic_link_is_read(self, tmp_path: Path):
+        real, sample = tmp_path / "real_antismash", tmp_path / "sample"
+        _touch_all(real, ["NC_1.region001.gbk"])
+        sample.mkdir()
+        (sample / "antismash").symlink_to(real, target_is_directory=True)
+        selection = select_bigscape_inputs(sample, only=["antismash"])
+        assert _relative(selection.files, sample.resolve()) == ["antismash/NC_1.region001.gbk"]
+
+    def test_byte_identical_files_are_selected_once_whatever_directory_or_tool_they_come_from(self, tmp_path: Path):
+        """BiG-SCAPE 2.0.3 drops them itself by the SHA-256 of the content
+        (``load_files.remove_duplicate_gbk``); the first path in sorted order is the one kept."""
+        for name in ("x/a.gbk", "y/deep/copy_of_a.gbk", "z/a.gbk"):
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / name).write_text("LOCUS same\n//\n")
+        (tmp_path / "x" / "b.gbk").write_text("LOCUS same \n//\n")  # one byte different: a different record
+
+        selection = select_bigscape_inputs(tmp_path)
+
+        assert _relative(selection.files, tmp_path) == ["x/a.gbk", "x/b.gbk"]
+        assert _relative(selection.duplicates, tmp_path) == ["y/deep/copy_of_a.gbk", "z/a.gbk"]
+
+    def test_only_and_duplicates_reach_the_staged_input_the_manifest_and_the_cache_key(
+        self, tmp_path: Path, monkeypatch
+    ):
+        """What the rule runs (``funsuite bigscape results/<sample> --only <declared>``) with a fake BiG-SCAPE
+        process. A leftover ``fbgm/`` is not read (not staged, not in the manifest) and each FunBGCeX record is
+        listed once; the same ``--only`` again is the same run (same cache key, not run again)."""
+        from funsuite_bgc_np import cli
+
+        sample = tmp_path / "results" / "sample"
+        _touch_all(sample, [*MINING_FILES, WHOLE_RECORD, "fbgm/leftover_1.gbk", "fbgm/leftover_2.gbk"])
+        pfam = tmp_path / "Pfam-A.hmm"
+        pfam.write_text("HMMER3/f")
+        fake = _FakeBigscape()
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
+        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+        monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
+        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "run_process", fake)
+
+        def run(out_name: str, *extra: str, log_name: str) -> dict:
+            out = tmp_path / out_name
+            argv = ["bigscape", str(sample), "--output-dir", str(out), "--pfam-path", str(pfam), *extra]
+            assert cli.main([*argv, "--log-dir", str(tmp_path / log_name)]) == 0
+            (manifest,) = (out / "funsuite_runs").glob("*.json")
+            return json.loads(manifest.read_text())
+
+        everything = run("out_all", log_name="logs1")
+        declared = run("out_declared", "--only", "antismash,funbgcex,icsbgc", log_name="logs2")
+        old_tool_left_behind = run("out_two", "--only", "antismash,funbgcex", log_name="logs3")
+
+        assert everything["input_files"] == sorted([*SELECTED, "fbgm/leftover_1.gbk", "fbgm/leftover_2.gbk"])
+        assert declared["input_files"] == SELECTED
+        assert not any(name.startswith("fbgm/") for name in declared["input_files"])
+        assert old_tool_left_behind["input_files"] == sorted(set(SELECTED) - {"icsbgc/sample_ics_cluster_001.gbk"})
+        for out_name in ("out_declared", "out_two"):
+            assert not (tmp_path / out_name / "funsuite_input" / "fbgm").exists()
+        # the same files give the same key on a rerun (reusable, not run again)
+        again = run("out_declared", "--only", "antismash , funbgcex,icsbgc", log_name="logs4")
+        assert again["cache_key"] == declared["cache_key"]
+        assert len(fake.calls) == 3
+
+    def test_the_cli_refuses_a_wrong_only_before_any_pre_flight_or_output(self, tmp_path: Path, monkeypatch, capsys):
+        from funsuite_bgc_np import cli
+
+        sample = tmp_path / "sample"
+        _touch_all(sample, ["antismash/NC_1.region001.gbk"])
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: pytest.fail("pre-flight ran"))
+        for only in ("funbgcex", ""):
+            with pytest.raises(SystemExit) as exit_info:
+                cli.main(["bigscape", str(sample), "--only", only, "--log-dir", str(tmp_path / "logs")])
+            assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "--only: 'funbgcex' is not a directory under" in err
+        assert "--only names no directory below" in err
+        assert not (sample / "bigscape").exists()
 
 
 class TestDedicatedEnvironment:

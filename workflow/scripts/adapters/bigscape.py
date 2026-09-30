@@ -13,6 +13,8 @@ class BigScapeAdapter(ToolAdapter):
 
     Config keys ``cutoff`` (``--cutoff``) and ``classify`` (``--classify``) are passed only
     when set; otherwise ``funsuite bigscape`` applies its defaults (``TOOL_DEFAULTS``, T62).
+    ``only`` (a list of directory names below ``input_path``, ``--only``) restricts the run to
+    the directories the rule declares (T133); without it every directory of the sample is read.
     """
 
     name: str = "bigscape"
@@ -36,6 +38,8 @@ class BigScapeAdapter(ToolAdapter):
             *self.cpus_options(threads),
             *config_options(cfg, {"cutoff": "--cutoff", "classify": "--classify"}),
         ]
+        if cfg.get("only"):
+            cmd += ["--only", ",".join(str(name) for name in cfg["only"])]
 
         cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
