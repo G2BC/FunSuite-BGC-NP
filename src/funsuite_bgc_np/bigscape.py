@@ -52,7 +52,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .base import NON_MINING_RESULT_DIRS
+from .base import NON_MINING_RESULT_DIRS, declared_directories
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
@@ -720,36 +720,6 @@ def _antismash_whole_records(files: Iterable[Path]) -> set[Path]:
     }
 
 
-def declared_directories(input_dir: Path, only: Iterable[str | Path]) -> list[Path]:
-    """The directories below ``input_dir`` that ``only`` names, as absolute paths (T133).
-
-    Each entry is a path relative to ``input_dir`` (a bare name such as ``antismash``) or an
-    absolute path below it. A symbolic link is kept as written, like the file listing that is
-    matched against it.
-
-    Raises:
-        ValueError: If nothing is named, or an entry lies outside ``input_dir``.
-        FileNotFoundError: If an entry is not a directory: a declared input that is missing is
-            an error, never a directory that is skipped.
-    """
-    root = Path(input_dir).expanduser().resolve()
-    directories: list[Path] = []
-    for entry in only:
-        name = str(entry).strip()
-        if not name:
-            continue
-        directory = Path(os.path.normpath(root / name))
-        if not directory.is_relative_to(root):
-            raise ValueError(f"BiG-SCAPE --only: {name!r} is not below the input directory {root}.")
-        if not directory.is_dir():
-            raise FileNotFoundError(f"BiG-SCAPE --only: {name!r} is not a directory under {root}.")
-        if directory not in directories:
-            directories.append(directory)
-    if not directories:
-        raise ValueError(f"BiG-SCAPE --only names no directory below {root}.")
-    return directories
-
-
 def select_bigscape_inputs(
     input_dir: Path, exclude: Iterable[Path] = (), only: Iterable[str | Path] | None = None
 ) -> BigscapeSelection:
@@ -781,7 +751,7 @@ def select_bigscape_inputs(
     """
     root = Path(input_dir).expanduser().resolve()
     skipped_roots = [Path(p).expanduser().resolve() for p in exclude]
-    declared = declared_directories(root, only) if only is not None else None
+    declared = declared_directories(root, only, "BiG-SCAPE --only") if only is not None else None
     selection = BigscapeSelection(root=root)
     candidates: list[Path] = []
     for path in bigscape_input_files(root):

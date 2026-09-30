@@ -3275,3 +3275,220 @@ class TestSMIPSParser:
         with pytest.raises(ValueError, match="is not the smips.pl header"):
             read_smips_anchor_domains(tool_dir / "proteins.fasta.tsv.anchor_gene_domains.csv")
         assert SMIPS_ANCHOR_DOMAINS_HEADER[0] == "# ID"
+
+
+# ------------------------------------------------------------------------------
+# T146: `funsuite consolidate --only`, the directories the bgc_consolidation rule declares
+# ------------------------------------------------------------------------------
+
+
+class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
+    """``consolidate --only DIR[,DIR...]`` limits the predictions that are read to the directories
+    it names, as ``funsuite bigscape --only`` does (T133): a tool directory an earlier run left
+    under the sample and the rule does not declare is not read as a current result. Without
+    ``--only`` (``funsuite consolidate <dir>``, ``funsuite mine``, the web runner) every tool
+    directory present is read, as before. The real parsers run on real files here."""
+
+    SAMPLE = "SAMPLE_T146"
+
+    @pytest.fixture
+    def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
+        """antiSMASH's region file and an icsBGC summary left by an earlier run (the rule's
+        ``tools.step1`` lists antismash only): the isocyanide locus overlaps the region."""
+        env = _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
+        leftover = env.sample / "icsbgc"
+        leftover.mkdir()
+        (leftover / f"{self.SAMPLE}_ics_summary.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "cluster_id": "ics_001",
+                        "contig": "scaffold_1",
+                        "start": 100,
+                        "end": 400,
+                        "anchor_locus_tag": "GENE_A",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        return env
+
+    @staticmethod
+    def _extract(env: SimpleNamespace, **kwargs):
+        raw_bgcs, _captains, tools = ConsolidationEngine().extract_predictions(
+            env.sample, TestConsolidationReadsOnlyTheDirectoriesItIsGiven.SAMPLE, {"scaffold_1"}, **kwargs
+        )
+        return sorted((b.tool_name, b.original_id) for b in raw_bgcs), sorted(tools)
+
+    ANTISMASH = ("antiSMASH_8", "scaffold_1.region001")
+    ICSBGC = ("icsbgc", "ics_001")
+
+    def test_without_only_every_tool_directory_present_is_read(self, env):
+        predictions, tools = self._extract(env)
+        assert predictions == sorted([self.ANTISMASH, self.ICSBGC])
+        assert tools == ["antiSMASH_8", "icsbgc"]
+
+    def test_only_reads_the_named_directories_and_leaves_a_leftover_one_out(self, env):
+        assert self._extract(env, only=["antismash"])[0] == [self.ANTISMASH]
+        assert self._extract(env, only=["icsbgc"])[0] == [self.ICSBGC]
+        assert self._extract(env, only=["antismash", "icsbgc"])[0] == sorted([self.ANTISMASH, self.ICSBGC])
+        # the tools detected are the ones read, not the ones present
+        assert self._extract(env, only=["antismash"])[1] == ["antiSMASH_8"]
+
+    def test_only_takes_names_relative_paths_and_absolute_paths_below_the_sample(self, env):
+        assert self._extract(env, only=[" antismash "])[0] == [self.ANTISMASH]
+        assert self._extract(env, only=[str(env.sample / "antismash")])[0] == [self.ANTISMASH]
+        assert self._extract(env, only=["antismash/../antismash"])[0] == [self.ANTISMASH]
+        # a nested layout (<sample>/<subfolder>/<tool>) is still found through its subfolder
+        nested = env.sample / "runs"
+        nested.mkdir()
+        shutil.move(str(env.sample / "antismash"), str(nested / "antismash"))
+        assert self._extract(env, only=["runs"])[0] == [self.ANTISMASH]
+        assert self._extract(env, only=["runs/antismash"])[0] == [self.ANTISMASH]
+        assert self._extract(env, only=["icsbgc"])[0] == [self.ICSBGC]
+
+    def test_the_directories_of_other_steps_stay_excluded_even_when_they_are_named(self, env):
+        """T108's exclusions hold: naming ``corefinder`` (whose records are annotations, no span),
+        ``mibig_blast`` or ``bigscape`` adds no candidate, which is how the rule can pass every
+        directory it declares."""
+        TestCorefinderRuleOutputIsNotACandidate._run_the_rule(env)
+        for name in ("mibig_blast", "bigscape", "consolidated", "predicted_bgcs"):
+            (env.sample / name).mkdir()
+        declared = ["antismash", "corefinder", "mibig_blast", "bigscape", "consolidated", "predicted_bgcs"]
+
+        predictions, tools = self._extract(env, only=declared)
+
+        assert predictions == [self.ANTISMASH]
+        assert "CoreFinder" not in tools
+        assert self._extract(env, only=["corefinder"]) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("only", "error", "message"),
+        [
+            (["antismash", "fbgm"], FileNotFoundError, "consolidate --only: 'fbgm' is not a directory under"),
+            (["genome.gbk"], FileNotFoundError, "'genome.gbk' is not a directory under"),
+            (["../elsewhere"], ValueError, "'../elsewhere' is not below the input directory"),
+            ([], ValueError, "consolidate --only names no directory below"),
+            (["", " "], ValueError, "consolidate --only names no directory below"),
+        ],
+    )
+    def test_a_wrong_only_fails_naming_the_directory_before_any_work(
+        self, env, monkeypatch, only, error, message
+    ):
+        from funsuite_bgc_np.consolidation import etl
+
+        (env.sample.parent / "elsewhere").mkdir(exist_ok=True)
+        monkeypatch.setattr(etl, "annotate_raw_bgcs_with_mibig", lambda *a, **k: pytest.fail("MIBiG search ran"))
+        before = sorted(p.name for p in env.sample.iterdir())
+
+        with pytest.raises(error, match=message):
+            ConsolidationEngine().extract_predictions(env.sample, self.SAMPLE, {"scaffold_1"}, only=only)
+        with pytest.raises(error, match=message):
+            consolidate_sample(sample_dir=env.sample, assembly_path=env.sample / "genome.gbk", only=only)
+
+        assert sorted(p.name for p in env.sample.iterdir()) == before  # nothing was written
+        assert env.bigscape.calls == []
+
+    @staticmethod
+    def _consolidate(env: SimpleNamespace, **kwargs):
+        return consolidate_sample(
+            sample_dir=env.sample, assembly_path=env.sample / "genome.gbk", run_mibig_blast=False, **kwargs
+        )
+
+    def test_the_consolidated_report_of_a_run_without_only_reads_the_leftover_and_records_no_scope(self, env):
+        report = self._consolidate(env)
+
+        assert report.tools_detected == ["antiSMASH_8", "icsbgc"]
+        assert [sorted(e.tool_name for e in b.tool_predictions) for b in report.bgcs] == [["antiSMASH_8", "icsbgc"]]
+        assert report.metadata["total_raw_predictions"] == 2
+        assert "only" not in report.metadata  # what a report written before T146 looks like too
+        on_disk = json.loads((env.sample / "consolidated" / "fungi_bgc_consolidated.json").read_text("utf-8"))
+        assert "only" not in on_disk["metadata"]
+
+    def test_the_consolidated_report_of_a_run_with_only_says_which_directories_it_read(self, env):
+        report = self._consolidate(env, only=["antismash"])
+
+        assert report.tools_detected == ["antiSMASH_8"]
+        assert [sorted(e.tool_name for e in b.tool_predictions) for b in report.bgcs] == [["antiSMASH_8"]]
+        assert report.metadata["total_raw_predictions"] == 1
+        assert report.metadata["only"] == ["antismash"]
+        # the leftover's candidate is not staged for BiG-SCAPE either
+        staged = sorted(p.name for p in (env.sample / "consolidated" / "predicted_bgcs").glob("*.gbk"))
+        assert len(staged) == 1 and staged[0].startswith("antiSMASH_8_")
+        # the scope survives the JSON round trip, and a report without it still loads
+        path = env.sample / "consolidated" / "fungi_bgc_consolidated.json"
+        loaded = ConsolidatedSampleReport.model_validate_json(path.read_text(encoding="utf-8"))
+        assert loaded.metadata["only"] == ["antismash"]
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        del raw["metadata"]["only"]
+        assert "only" not in ConsolidatedSampleReport.model_validate(raw).metadata
+
+    def test_only_with_every_declared_directory_gives_the_same_consolidation_as_no_only(self, env):
+        """The rule declares its tools' directories: naming them all is the run without ``--only``
+        (and what a sample with no leftover gives), apart from the recorded scope."""
+        without = self._consolidate(env)
+        shutil.rmtree(env.sample / "consolidated")
+        declared = self._consolidate(env, only=["antismash", "icsbgc"])
+
+        def content(report: ConsolidatedSampleReport):
+            data = report.model_dump(mode="json")
+            data.pop("created_at")
+            data["metadata"] = {k: v for k, v in data["metadata"].items() if k not in ("only", "bigscape")}
+            return data
+
+        assert content(declared) == content(without)
+        assert declared.metadata["only"] == ["antismash", "icsbgc"]
+
+    def test_the_cli_passes_only_and_refuses_a_wrong_one_before_any_work(self, env, capsys, monkeypatch, tmp_path):
+        from funsuite_bgc_np import cli
+
+        runs = itertools.count()  # a log directory per run: they are named by the second and the pid
+
+        def command(*extra: str) -> list[str]:
+            return [
+                "consolidate",
+                str(env.sample),
+                "--assembly",
+                str(env.sample / "genome.gbk"),
+                "--skip-mibig-blast",
+                "--log-dir",
+                str(tmp_path / f"logs{next(runs)}"),
+                *extra,
+            ]
+
+        args = build_parser().parse_args(command("--only", "antismash, icsbgc"))
+        assert args.only == "antismash, icsbgc"
+        assert build_parser().parse_args(command()).only is None
+
+        def run(*extra: str) -> ConsolidatedSampleReport:
+            cli.main(command(*extra))
+            path = env.sample / "consolidated" / "fungi_bgc_consolidated.json"
+            report = ConsolidatedSampleReport.model_validate_json(path.read_text(encoding="utf-8"))
+            shutil.rmtree(env.sample / "consolidated")
+            return report
+
+        limited = run("--only", "antismash")
+        assert (limited.metadata["only"], limited.tools_detected) == (["antismash"], ["antiSMASH_8"])
+        everything = run()
+        assert "only" not in everything.metadata and everything.tools_detected == ["antiSMASH_8", "icsbgc"]
+
+        # a wrong --only is a usage error naming the directory, before the reporter, logs or output
+        monkeypatch.setattr(cli, "PipelineReporter", lambda *a, **k: pytest.fail("a reporter was created"))
+        for only in ("fbgm", ""):
+            with pytest.raises(SystemExit) as exit_info:
+                cli.main(command("--only", only))
+            assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "consolidate --only: 'fbgm' is not a directory under" in err
+        assert "consolidate --only names no directory below" in err
+        assert not (env.sample / "consolidated").exists()
+
+    def test_the_other_paths_still_read_every_directory(self):
+        """``funsuite mine`` and the web runner (``discover_bgcs``) give ``consolidate_sample`` no
+        ``only``: reading every directory present is the default the card leaves alone."""
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["mine", "genome.gbk", "--only", "antismash"])
+        signature = inspect.signature(consolidate_sample)
+        assert signature.parameters["only"].default is None

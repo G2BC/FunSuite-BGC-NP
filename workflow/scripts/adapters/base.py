@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +206,37 @@ def config_options(cfg: dict[str, Any], flags: dict[str, str]) -> list[str]:
         if cfg.get(key) is not None:
             options += [flag, str(cfg[key])]
     return options
+
+
+def declared_subdirectories(sample_dir: Path, declared: Iterable[str | os.PathLike[str]]) -> list[str]:
+    """The rule's declared input directories as names relative to ``sample_dir`` (``--only``).
+
+    ``bigscape_clustering`` declares the active mining tools' output directories
+    (``get_primary_mining_dirs``) and ``bgc_consolidation`` those plus the annotation tools'
+    (``get_sample_mining_dirs``); each rule script passes exactly what its rule declares to its
+    command as ``--only`` (T133, T146), so a directory an earlier run left under the sample is
+    not read. The names are what ``funsuite bigscape`` / ``funsuite consolidate`` resolve below
+    the sample.
+
+    Raises:
+        ValueError: If a declared directory lies outside ``sample_dir``.
+    """
+    paths = [os.fspath(path) for path in declared]
+    names = [os.path.relpath(path, sample_dir) for path in paths]
+    outside = [path for path, name in zip(paths, names, strict=True) if name.split(os.sep)[0] == os.pardir]
+    if outside:
+        raise ValueError(f"Declared input(s) outside {sample_dir}: {', '.join(outside)}")
+    return names
+
+
+def only_options(cfg: dict[str, Any]) -> list[str]:
+    """``["--only", "a,b"]`` for ``cfg["only"]``, the directories of the sample a rule declares.
+
+    Nothing when the key is absent, ``None`` or empty: the command then reads every directory of
+    the sample, as it does when it is run by hand (``funsuite bigscape`` / ``funsuite consolidate``).
+    """
+    names = [str(name) for name in cfg.get("only") or []]
+    return ["--only", ",".join(names)] if names else []
 
 
 def cpus_options(threads: int | None, flag: str = "--cpus") -> list[str]:

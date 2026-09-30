@@ -24,10 +24,10 @@ from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import bigscape
+from funsuite_bgc_np.base import declared_directories
 from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
     bigscape_run_completed,
-    declared_directories,
     find_bigscape_db,
     find_bigscape_mibig_ref,
     find_pfam_database,

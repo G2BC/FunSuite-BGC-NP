@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import os
 import sys
 from pathlib import Path
 
@@ -10,24 +9,11 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_threads, rule_timeout_min
+from adapters.base import declared_subdirectories, rule_threads, rule_timeout_min
 from factory import ToolAdapterFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("run_bigscape")
-
-
-def declared_subdirectories(sample_dir: Path, declared: list[str]) -> list[str]:
-    """The rule's declared input directories as names relative to ``sample_dir`` (``--only``).
-
-    ``bigscape_clustering`` declares the active mining tools' output directories
-    (``get_primary_mining_dirs``); BiG-SCAPE reads those and nothing else under the sample.
-    """
-    names = [os.path.relpath(path, sample_dir) for path in declared]
-    outside = [str(path) for path, name in zip(declared, names, strict=True) if name.split(os.sep)[0] == os.pardir]
-    if outside:
-        raise ValueError(f"Declared BiG-SCAPE input(s) outside {sample_dir}: {', '.join(outside)}")
-    return names
 
 
 def main_snakemake(smk: object) -> None:

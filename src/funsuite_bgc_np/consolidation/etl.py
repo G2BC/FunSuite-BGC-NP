@@ -5,12 +5,12 @@ from __future__ import annotations
 import csv
 import inspect
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..base import NON_MINING_RESULT_DIRS, extract_sample_name
+from ..base import NON_MINING_RESULT_DIRS, declared_directories, extract_sample_name
 from ..bigscape import (
     CANDIDATES_LABEL,
     annotate_raw_bgcs_with_bigscape,
@@ -131,6 +131,7 @@ class ConsolidationEngine:
         corefinder_threads: int | None = None,
         sample_metadata: Mapping[str, Any] | None = None,
         timeout_min: float | None = None,
+        only: Iterable[str | Path] | None = None,
     ) -> ConsolidatedSampleReport:
         """Execute consensus merging ETL across all available tool results for a sample.
 
@@ -151,6 +152,15 @@ class ConsolidationEngine:
         ``tax_id`` values from the sample sheet or CLI flags; they take precedence over the
         GenBank ORGANISM/source fields (see :func:`extract_taxonomic_metadata`).
 
+        ``only`` (``funsuite consolidate --only DIR[,DIR...]``, T146) limits the tool predictions
+        that are read to the directories it names below ``sample_results_dir`` (names or paths
+        relative to it): the ``bgc_consolidation`` rule passes the directories it declares, so a
+        tool that is no longer active but whose directory an earlier run left on disk is not read
+        as a current result. A directory that is missing or lies outside the sample is an error
+        naming it, raised before anything is written. ``None`` (the default, and what ``funsuite
+        mine`` and the web runner pass) reads every tool directory present. The names are recorded
+        as ``metadata["only"]`` of the report; without ``only`` the key is absent.
+
         ``mibig_db_dir`` / ``mibig_evalue`` / ``mibig_threads`` are forwarded to
         :func:`~funsuite_bgc_np.mibig_blast.annotate_raw_bgcs_with_mibig` (``funsuite
         consolidate --mibig-dir / --mibig-evalue / --cpus``, the ``mibig_blast.database_dir`` /
@@ -169,6 +179,8 @@ class ConsolidationEngine:
         (:meth:`run_and_integrate_bigscape`, :meth:`run_and_integrate_corefinder`).
         """
         sample_dir = Path(sample_results_dir).expanduser().resolve()
+        # A wrong `only` fails before any work is done or anything is written (T146).
+        only_names = self._only_names(sample_dir, only)
         sample_name = extract_sample_name(sample_dir)
         limit = TimeLimit.start("consolidation", timeout_min, tool=f"Consolidation of {sample_name}")
 
@@ -223,7 +235,7 @@ class ConsolidationEngine:
         # candidates: T108). A prediction without a span is not a candidate either, so only the
         # placed ones are searched against MIBiG, staged for BiG-SCAPE and merged as BGCs.
         raw_bgcs, captains, tools_detected = self.extract_predictions(
-            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names
         )
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
@@ -336,6 +348,8 @@ class ConsolidationEngine:
             starfish_captains=captains,
             metadata={"total_raw_predictions": len(candidates)},
         )
+        if only_names is not None:
+            report.metadata["only"] = only_names  # the scope of the read; absent: every directory
 
         # Propagate sample organism and strain to every BGC: explicit sample metadata wins,
         # otherwise the report value only fills BGCs whose assembly record declared none.
@@ -401,6 +415,22 @@ class ConsolidationEngine:
 
         return report
 
+    @staticmethod
+    def _only_names(sample_dir: Path, only: Iterable[str | Path] | None) -> list[str] | None:
+        """``only`` as the names of its directories relative to ``sample_dir``, checked (T146).
+
+        ``None`` stays ``None`` (no restriction). Raises what
+        :func:`~funsuite_bgc_np.base.declared_directories` raises for a name that is missing,
+        outside ``sample_dir`` or empty.
+        """
+        if only is None:
+            return None
+        root = sample_dir.expanduser().resolve()
+        return [
+            directory.relative_to(root).as_posix()
+            for directory in declared_directories(root, only, "consolidate --only")
+        ]
+
     def extract_predictions(
         self,
         sample_dir: Path,
@@ -408,6 +438,7 @@ class ConsolidationEngine:
         known_scaffolds: set[str],
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
+        only: Iterable[str | Path] | None = None,
     ) -> tuple[list[RawBGC], list[StarfishCaptain], list[str]]:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
@@ -416,6 +447,14 @@ class ConsolidationEngine:
         of other steps and of consolidation's own outputs (``base.NON_MINING_RESULT_DIRS``) are
         skipped, and so is ``corefinder/``, whose gene-role summaries locate no BGC and are read
         by :meth:`extract_corefinder_annotations` (T108).
+
+        ``only`` names the directories below ``sample_dir`` to look in (T146,
+        :func:`~funsuite_bgc_np.base.declared_directories`): each one and, as without ``only``, its
+        immediate subdirectories are the candidates, so a tool directory the run does not declare
+        is not read even when an earlier run left it there. The exclusions above still apply to a
+        named directory (naming ``corefinder`` reads nothing from it). ``None`` reads every
+        directory under ``sample_dir``. A directory that is missing or outside ``sample_dir`` is a
+        ``FileNotFoundError`` / ``ValueError`` naming it.
 
         ``known_scaffolds`` is the set of the assembly's record ids
         (:func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`). Whatever spelling
@@ -434,7 +473,12 @@ class ConsolidationEngine:
         # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
         ignored_names = NON_MINING_RESULT_DIRS  # results of other steps and consolidation's own (T108)
         candidate_dirs: list[Path] = []
-        for d in sample_dir.iterdir():
+        top_level = (
+            sample_dir.iterdir()
+            if only is None
+            else declared_directories(sample_dir, only, "consolidate --only")
+        )
+        for d in top_level:
             if d.is_dir() and d.name.lower() not in ignored_names:
                 candidate_dirs.append(d)
                 try:
@@ -1280,6 +1324,7 @@ def consolidate_sample(
     corefinder_threads: int | None = None,
     sample_metadata: Mapping[str, Any] | None = None,
     timeout_min: float | None = None,
+    only: Iterable[str | Path] | None = None,
 ) -> ConsolidatedSampleReport:
     """Convenience functional interface for sample consolidation.
 
@@ -1317,6 +1362,7 @@ def consolidate_sample(
         corefinder_threads=corefinder_threads,
         sample_metadata=sample_metadata,
         timeout_min=timeout_min,
+        only=only,
     )
 
 

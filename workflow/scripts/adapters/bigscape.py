@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .base import ToolAdapter, config_options
+from .base import ToolAdapter, config_options, only_options
 
 
 class BigScapeAdapter(ToolAdapter):
@@ -37,9 +37,8 @@ class BigScapeAdapter(ToolAdapter):
             str(output_dir),
             *self.cpus_options(threads),
             *config_options(cfg, {"cutoff": "--cutoff", "classify": "--classify"}),
+            *only_options(cfg),
         ]
-        if cfg.get("only"):
-            cmd += ["--only", ",".join(str(name) for name in cfg["only"])]
 
         cmd += self.timeout_options()
         self._execute_command(cmd, log_file=log_file)
