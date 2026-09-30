@@ -625,6 +625,7 @@ class ConsolidationEngine:
             "starship_distance",
             "cassis_refined_bounds",
             "top_mibig_hit",
+            "funbgcs_similar_bgc",
         ]
         with open(output_file, "w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh, delimiter="\t")
@@ -636,6 +637,12 @@ class ConsolidationEngine:
                 mibig_desc = (
                     f"{b.mibig_top_hit.get('accession')}: {b.mibig_top_hit.get('description')}"
                     if b.mibig_top_hit
+                    else "None"
+                )
+                # FunBGCeX's own FunBGCs entry, apart from the MIBiG hit (T134)
+                funbgcs_desc = (
+                    f"{b.funbgcs_similar_bgc.accession}: {b.funbgcs_similar_bgc.description}"
+                    if b.funbgcs_similar_bgc
                     else "None"
                 )
                 writer.writerow(
@@ -659,6 +666,7 @@ class ConsolidationEngine:
                         b.mobilome.distance_to_bgc,
                         cassis_str,
                         mibig_desc,
+                        funbgcs_desc,
                     ]
                 )
 
@@ -688,6 +696,8 @@ class ConsolidationEngine:
                     attrs.append(f"gcf_id={b.gcf_id}")
                 if b.mibig_top_hit:
                     attrs.append(f"mibig_hit={b.mibig_top_hit.get('accession', '')}")
+                if b.funbgcs_similar_bgc:
+                    attrs.append(f"funbgcs_similar_bgc={b.funbgcs_similar_bgc.accession}")
                 fh.write(
                     f"{b.scaffold}\tFungiBGC-Consolidate\tgene_cluster\t{b.max_start}\t{b.max_end}\t.\t+\t.\t{';'.join(attrs)}\n"
                 )

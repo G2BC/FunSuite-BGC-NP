@@ -4,11 +4,16 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { getGeneRoleColor } from '../../utils/colorScales';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
+import { funbgcsEntryOf } from '../../utils/funbgcs';
+import { knownClusterHit } from '../../utils/novelty';
+import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
 
 export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const hit = bgc.mibig_top_hit;
+  // The MIBiG hit only: FunBGCeX's FunBGCs entry is a different reference and is shown apart (T134).
+  const hit = knownClusterHit(bgc);
+  const funbgcs = funbgcsEntryOf(bgc);
   const hitScore = mibigHitScore(hit);
   const hitScoreLabel = mibigHitScoreLabel(hit);
 
@@ -31,12 +36,15 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
 
   if (!hit) {
     return (
-      <div className="py-12 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-        <Award className="w-8 h-8 text-cyan-500 mx-auto mb-2 opacity-80" />
-        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No MIBiG Homolog Recorded</h4>
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          No MIBiG reference cluster passed the DIAMOND search for this locus, so no homolog is reported. A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.
-        </p>
+      <div className="space-y-4">
+        <div className="py-12 text-center text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-dark-950/40 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+          <Award className="w-8 h-8 text-cyan-500 mx-auto mb-2 opacity-80" />
+          <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No MIBiG Homolog Recorded</h4>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto">
+            No MIBiG reference cluster passed the DIAMOND search for this locus, so no homolog is reported. A cluster without a recorded hit is a candidate for follow-up, not a confirmed novel pathway.
+          </p>
+        </div>
+        {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
       </div>
     );
   }
@@ -55,6 +63,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   };
 
   return (
+    <div className="space-y-4">
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <div>
@@ -116,7 +125,7 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
             href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:text-cyan-300 transition-colors"
+            className="inline-flex items-center gap-1 text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
           >
             <span>MIBiG Entry</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -345,6 +354,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
           </defs>
         </svg>
       </div>
+    </div>
+    {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
     </div>
   );
 };

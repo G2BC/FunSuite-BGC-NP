@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
+import { knownClusterHit } from '../utils/novelty';
 
 export interface RecentProject {
   id: string;
@@ -334,9 +335,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return false;
       }
 
-      // MIBiG hit score filter (FunSuite synteny score, or upstream similarity)
+      // MIBiG hit score filter (KnownClusterBlast similarity; a FunBGCs entry is not a MIBiG hit, T134)
       if (minSimilarity > 0) {
-        const sim = mibigHitScore(b.mibig_top_hit) ?? 0;
+        const sim = mibigHitScore(knownClusterHit(b)) ?? 0;
         if (sim < minSimilarity) return false;
       }
 

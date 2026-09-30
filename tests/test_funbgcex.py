@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.consolidation.models import FunbgcsSimilarBgc
 from funsuite_bgc_np.consolidation.parsers.funbgcex import FunBGCeXParser
 from funsuite_bgc_np.funbgcex import (
     FUNBGCEX_DATA_FILES,
@@ -36,7 +37,7 @@ ALLBGCS_HEADER = (
 )
 ALLBGCS_ROW = (
     '0,Aspergillus fumigatus Af293,1,NC_007194.1,1000,9000,AFUA_1G00100,AFUA_1G00140,5,'
-    'PKS,none,none,BGC0000001,80,fumagillin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
+    'PKS,none,none,FBGC00287,80,fumagillin/pseurotin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
 )
 
 
@@ -398,12 +399,17 @@ def test_run_funbgcex_records_the_pinned_version_for_the_launcher(tmp_path: Path
     assert manifest["version"] == "1.0.1"
     bgcs = FunBGCeXParser().parse(out_dir, "genome")
     assert [b.method for b in bgcs] == ["upstream:funbgcex@1.0.1"]
-    assert bgcs[0].mibig_top_hit == {
-        "accession": "BGC0000001",
-        "description": "fumagillin",
-        "similarity": 80.0,
-        "method": "upstream:funbgcex@1.0.1",
-    }
+    # The "Similar BGC" is an entry of the FunBGCs database, not a MIBiG hit (T134): it is kept in
+    # its own field, labelled with the version, and `mibig_top_hit` stays empty so the MIBiG
+    # search still covers the BGC.
+    assert bgcs[0].mibig_top_hit is None
+    assert bgcs[0].funbgcs_similar_bgc == FunbgcsSimilarBgc(
+        accession="FBGC00287",
+        description="fumagillin/pseurotin",
+        similarity=80.0,
+        method="upstream:funbgcex@1.0.1",
+    )
+    assert bgcs[0].metadata["similar_bgc"] == "FBGC00287"  # the raw columns stay in the evidence
 
 
 def test_run_funbgcex_fails_when_allbgcs_csv_is_missing(tmp_path: Path):
@@ -460,6 +466,35 @@ def test_parser_labels_output_without_manifest_as_unknown_version(tmp_path: Path
     (tool_dir / "allBGCs.csv").write_text(ALLBGCS_HEADER + ALLBGCS_ROW, encoding="utf-8")
     bgcs = FunBGCeXParser().parse(tool_dir, "genome")
     assert [b.method for b in bgcs] == ["upstream:funbgcex@unknown"]
+    assert bgcs[0].funbgcs_similar_bgc.method == "upstream:funbgcex@unknown"
+
+
+def test_parser_never_puts_a_similar_bgc_in_mibig_top_hit(tmp_path: Path):
+    """T134: every "Similar BGC" is a FunBGCs-database entry (`FBGC#####`, `FPROT#####`).
+
+    A row without one (`-`) has no entry; a row without a score keeps the entry with
+    `similarity: None`; a placeholder metabolite (`-`) is an empty description. None of them is a
+    MIBiG hit, whatever the id looks like.
+    """
+    tool_dir = tmp_path / "funbgcex"
+    tool_dir.mkdir()
+    rows = (
+        '0,Aspergillus fumigatus Af293,1,NC_007194.1,1000,9000,AFUA_1G00100,AFUA_1G00140,5,PKS,none,none,-,-,-,"[AFUA_1G00100: KAsynt]"\n'
+        '1,Aspergillus fumigatus Af293,2,NC_007194.1,20000,29000,AFUA_1G00200,AFUA_1G00240,5,NRPS,none,none,FPROT00001,-,-,"[AFUA_1G00200: none]"\n'
+        '2,Aspergillus fumigatus Af293,3,NC_007194.1,40000,49000,AFUA_1G00300,AFUA_1G00340,5,PKS,none,none,FBGC00001,100,pyripyropene A,"[AFUA_1G00300: none]"\n'
+    )
+    (tool_dir / "allBGCs.csv").write_text(ALLBGCS_HEADER + rows, encoding="utf-8")
+    (tool_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+    bgcs = FunBGCeXParser().parse(tool_dir, "genome")
+
+    assert [b.mibig_top_hit for b in bgcs] == [None, None, None]
+    assert bgcs[0].funbgcs_similar_bgc is None
+    assert bgcs[1].funbgcs_similar_bgc == FunbgcsSimilarBgc(
+        accession="FPROT00001", description="", similarity=None, method="upstream:funbgcex@1.0.1"
+    )
+    assert bgcs[2].funbgcs_similar_bgc == FunbgcsSimilarBgc(
+        accession="FBGC00001", description="pyripyropene A", similarity=100.0, method="upstream:funbgcex@1.0.1"
+    )
 
 
 def test_setup_downloads_nothing_for_funbgcex(capsys: pytest.CaptureFixture[str]):

@@ -27,6 +27,7 @@ from Bio.SeqRecord import SeqRecord
 from funsuite_bgc_np.consolidation.merger import RawBGC
 from funsuite_bgc_np.consolidation.models import validate_method_label
 from funsuite_bgc_np.consolidation.parsers.antismash import AntiSMASHParser
+from funsuite_bgc_np.consolidation.parsers.funbgcex import FunBGCeXParser
 from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.mibig_blast import (
     KCB_COUNT_FIELDS,
@@ -722,7 +723,7 @@ class TestMibigBlastCommand:
         printed = capsys.readouterr().out
         assert (
             "MIBiG search: 1 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
-            "already set a hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
+            "already set a MIBiG hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
             "13 reference(s) with a row, 10 ranked; summary written to "
         ) in printed
         block = json.loads((out_dir / f"{self.SAMPLE}_mibig_blast.json").read_text(encoding="utf-8"))["search"]["diagnostics"]
@@ -957,7 +958,7 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         printed = capsys.readouterr().out
         assert (
             "MIBiG search: 1 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
-            "already set a hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
+            "already set a MIBiG hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
             "13 reference(s) with a row, 10 ranked"
         ) in printed
         assert "hit(s))" not in printed
@@ -967,7 +968,7 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
             self._consolidate(sample, db, reporter=PipelineReporter(tmp_path / "logs2"))
         assert (
             "MIBiG search: 0 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
-            "already set a hit; DIAMOND returned 0 row(s), 0 left after the identity/coverage filter, "
+            "already set a MIBiG hit; DIAMOND returned 0 row(s), 0 left after the identity/coverage filter, "
             "0 reference(s) with a row, 0 ranked"
         ) in capsys.readouterr().out
         assert self._summary(sample)["search"]["diagnostics"]["outcome"] == "diamond_returned_no_rows"
@@ -1316,6 +1317,45 @@ class TestSearchDiagnostics:
         assert by_status["searched"]["query_proteins"] == 2
         assert by_status["searched"]["diamond"] == asdict(KcbBgcCounts())
 
+    def test_a_funbgcex_bgc_with_a_funbgcs_entry_is_searched_and_ranked_against_mibig(
+        self, tmp_path: Path, database: Path
+    ):
+        """T134: FunBGCeX's "Similar BGC" (a FunBGCs-database entry) is not a MIBiG hit, so the BGC is
+        searched like any other; the ranking becomes its ``mibig_top_hit`` and the entry stays put."""
+        allbgcs = tmp_path / "funbgcex"
+        allbgcs.mkdir()
+        (allbgcs / "allBGCs.csv").write_text(
+            ",Fungus,BGC no.,Scaffold,Start position,End position,Locus tag start,Locus tag end,"
+            "Number of genes,Core enzymes,Duplicated fungal proteins,Duplicated human homologues,"
+            "Similar BGC,Similarity score,Metabolite from similar BGC,Pfam domains\n"
+            '0,Aspergillus fumigatus Af293,1,scaffold_1,1,9,G1,G2,2,PKS,none,none,FBGC00287,80,'
+            'fumagillin/pseurotin,"[G1: KAsynt]"\n',
+            encoding="utf-8",
+        )
+        (allbgcs / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+        funbgcex = FunBGCeXParser().parse(allbgcs, "s")[0]
+        assert funbgcex.mibig_top_hit is None
+        funbgcex.gene_annotations = {gene: {"translation": PROTEIN + gene} for gene in ("G1", "G2")}
+        entry = funbgcex.funbgcs_similar_bgc.model_copy()
+        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")  # antiSMASH-like: a MIBiG hit already
+
+        key = bgc_query_key(funbgcex, 1, {})
+        lengths = len(PROTEIN) + 2
+        rows = [
+            _hit(f"{key}___G1", "BGC0000001.5|c1|1-100|+|protA|annot|P1.1", 90, lengths),
+            _hit(f"{key}___G2", "BGC0000001.5|c1|1-100|+|protB|annot|P2.1", 90, lengths),
+        ]
+        block = self._search([own, funbgcex], tmp_path, database, rows)
+
+        assert block["bgcs"]["skipped_parser_hit"] == {"count": 1, "ids": ["funbgcex_scaffold_1_region001"]}
+        assert block["bgcs"]["searched"] == 1 and block["bgcs"]["ranked"] == 1
+        assert [row["status"] for row in block["per_bgc"]] == ["skipped_parser_hit", "searched"]
+        assert funbgcex.mibig_top_hit["accession"] == "BGC0000001.5"
+        assert funbgcex.mibig_top_hit["cluster_type"] == "PKS"
+        assert funbgcex.mibig_top_hit["method"] == "upstream:antismash-kcb-algorithm@8.0.4"
+        assert funbgcex.funbgcs_similar_bgc == entry  # FunBGCeX's own entry is untouched
+        assert own.mibig_top_hit["accession"] == "BGC0000361.5"
+
     def test_nothing_queried_is_not_diamond_returning_nothing(self, tmp_path: Path, database: Path):
         own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")
         empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=1, end=9, raw_class="x")
@@ -1427,7 +1467,7 @@ class TestSearchDiagnostics:
         sentence = describe_mibig_search(self._search(bgcs, tmp_path, database, rows))
         assert sentence == (
             "MIBiG search: 0 BGC(s) ranked, 1 searched (2 protein(s)), 1 skipped because a parser had "
-            "already set a hit; DIAMOND returned 1 row(s), 0 left after the identity/coverage filter, "
+            "already set a MIBiG hit; DIAMOND returned 1 row(s), 0 left after the identity/coverage filter, "
             "0 reference(s) with a row, 0 ranked"
         )
         nothing = describe_mibig_search(self._search([bgcs[0]], tmp_path, database, []))

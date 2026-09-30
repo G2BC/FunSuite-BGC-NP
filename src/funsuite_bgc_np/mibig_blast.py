@@ -1141,7 +1141,7 @@ def describe_mibig_search(diagnostics: Mapping[str, Any]) -> str:
     head = (
         f"MIBiG search: {bgcs['ranked']} BGC(s) ranked, {bgcs['searched']} searched "
         f"({proteins['queried']} protein(s)), {bgcs['skipped_parser_hit']['count']} skipped because a "
-        "parser had already set a hit"
+        "parser had already set a MIBiG hit"
     )
     if bgcs["no_query_proteins"]["count"]:
         head += f", {bgcs['no_query_proteins']['count']} without query proteins"
@@ -1189,8 +1189,10 @@ def annotate_raw_bgcs_with_mibig(
     ``evalue`` and ``threads`` are forwarded to DIAMOND (``threads=None``: every available CPU,
     T100); ``custom_db_dir`` overrides the
     database discovery of :func:`find_mibig_database`. All three are exposed as
-    ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. BGCs that already carry a
-    MIBiG hit from their own tool (antiSMASH's KnownClusterBlast) are not searched again.
+    ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. A BGC whose ``mibig_top_hit`` is
+    already set (a MIBiG hit from its own tool: antiSMASH's KnownClusterBlast) is not searched
+    again; every other BGC is, including a FunBGCeX one: its "Similar BGC" is an entry of the
+    FunBGCs database, kept in ``funbgcs_similar_bgc``, not a MIBiG hit (T134).
 
     ``reuse_summary`` names an earlier summary JSON (consolidation passes the ``mibig_blast``
     rule's, T98). When it exists and records the same search (:func:`reusable_mibig_rankings`),
@@ -1234,7 +1236,8 @@ def annotate_raw_bgcs_with_mibig(
             "end": getattr(bgc, "end", 0),
         }
 
-        # If antiSMASH already has a verified top hit, we can preserve it
+        # A MIBiG hit is already set (antiSMASH's KnownClusterBlast): keep it, do not search. Only
+        # MIBiG hits are ever stored in ``mibig_top_hit`` (T134), so this is the whole rule.
         existing_hit = getattr(bgc, "mibig_top_hit", None)
         if existing_hit and isinstance(existing_hit, dict) and existing_hit.get("accession"):
             bgc_rows.append(

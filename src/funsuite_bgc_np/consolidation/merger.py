@@ -20,6 +20,7 @@ from .consolidator import (
 )
 from .models import (
     ConsolidatedBGC,
+    FunbgcsSimilarBgc,
     GeneFeature,
     MobilomeContext,
     StarfishCaptain,
@@ -36,7 +37,8 @@ def mibig_hit_score(hit: dict[str, Any]) -> float:
     """Return the ``similarity`` percentage of a ``MibigHit`` record, whatever produced it.
 
     antiSMASH's KnownClusterBlast similarity (read from its JSON, or computed by
-    ``mibig_blast.py``'s port of the same algorithm) or FunBGCeX's "Similarity score".
+    ``mibig_blast.py``'s port of the same algorithm). FunBGCeX's "Similarity score" is not one:
+    its FunBGCs entry lives in ``funbgcs_similar_bgc`` and is never compared with a MIBiG hit (T134).
     """
     value = hit.get("similarity")
     return float(value) if value is not None else 0.0
@@ -145,7 +147,9 @@ class ConsensusMerger:
         tool_evidences: list[ToolEvidence] = [p.to_evidence() for p in predictions]
 
         # Check top MIBiG hit across predictions (favouring highest similarity, then the
-        # KnownClusterBlast cumulative ``blast_score``).
+        # KnownClusterBlast cumulative ``blast_score``). Every ``mibig_top_hit`` is a MIBiG hit
+        # (antiSMASH's KnownClusterBlast or FunSuite's search): FunBGCeX's own FunBGCs entry is
+        # carried apart, below, and never takes part in this comparison (T134).
         top_mibig: dict[str, Any] | None = None
         for p in predictions:
             if p.mibig_top_hit:
@@ -158,6 +162,16 @@ class ConsensusMerger:
                     new_bit = p.mibig_top_hit.get("blast_score") or 0.0
                     if (new_sim, new_bit) > (cur_sim, cur_bit):
                         top_mibig = p.mibig_top_hit
+
+        # FunBGCeX's "Similar BGC" (an entry of the FunBGCs database, not MIBiG): the record with
+        # the highest similarity when several FunBGCeX predictions were merged into this BGC.
+        funbgcs_entry: FunbgcsSimilarBgc | None = None
+        for p in predictions:
+            entry = p.funbgcs_similar_bgc
+            if entry is not None and (
+                funbgcs_entry is None or (entry.similarity or 0.0) > (funbgcs_entry.similarity or 0.0)
+            ):
+                funbgcs_entry = entry
 
         # Check GCF ID assigned from BiG-SCAPE
         assigned_gcf: str | None = None
@@ -230,6 +244,7 @@ class ConsensusMerger:
             mobilome=mobilome,
             gcf_id=assigned_gcf,
             mibig_top_hit=top_mibig,
+            funbgcs_similar_bgc=funbgcs_entry,
             method=CONSENSUS_SWEEP_METHOD,
             metadata=meta_dict,
         )

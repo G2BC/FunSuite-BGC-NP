@@ -1,7 +1,12 @@
 """Parser for FunBGCeX ``allBGCs.csv`` (https://github.com/ydmatsd/funbgcex).
 
-``method`` (on the BGC and on its ``Similar BGC`` hit) is ``upstream:funbgcex@<version>``
+``method`` (on the BGC and on its ``Similar BGC`` entry) is ``upstream:funbgcex@<version>``
 from the ``funbgcex_manifest.json`` the wrapper writes after a run of the pinned package.
+
+The ``Similar BGC`` column names an entry of the FunBGCs database FunBGCeX ships (``FBGC#####``,
+``FPROT#####``; upstream's ``HTMLgenerator.py`` links each one to the FunBGCs site), not a MIBiG
+cluster. It goes to ``RawBGC.funbgcs_similar_bgc`` and never to ``mibig_top_hit`` (T134): the
+MIBiG search then still covers the BGC.
 """
 
 from __future__ import annotations
@@ -11,7 +16,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from ..models import upstream_method
+from ..models import FunbgcsSimilarBgc, upstream_method
 from ..ontology import standardize_scaffold_name
 from .base import BaseParser, RawBGC, safe_read_json
 
@@ -83,18 +88,18 @@ class FunBGCeXParser(BaseParser):
                 sim_score_str = row.get("Similarity score", "").strip()
                 metabolite = row.get("Metabolite from similar BGC", "").strip()
 
-                top_hit: dict[str, Any] | None = None
+                funbgcs_entry: FunbgcsSimilarBgc | None = None
                 if similar_bgc and similar_bgc != "-":
                     try:
                         score_val = float(sim_score_str)
                     except ValueError:
                         score_val = None
-                    top_hit = {
-                        "accession": similar_bgc,
-                        "description": metabolite if metabolite != "-" else "",
-                        "similarity": score_val,
-                        "method": method,
-                    }
+                    funbgcs_entry = FunbgcsSimilarBgc(
+                        accession=similar_bgc,
+                        description=metabolite if metabolite != "-" else "",
+                        similarity=score_val,
+                        method=method,
+                    )
 
                 domains_raw = row.get("Pfam domains", "")
                 domains = self._parse_funbgcex_domains(domains_raw)
@@ -111,7 +116,7 @@ class FunBGCeXParser(BaseParser):
                         core_genes=core_genes,
                         all_genes=all_genes,
                         domains=domains,
-                        mibig_top_hit=top_hit,
+                        funbgcs_similar_bgc=funbgcs_entry,
                         metadata={
                             "similar_bgc": similar_bgc,
                             "metabolite": metabolite,

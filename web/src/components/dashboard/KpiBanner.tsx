@@ -42,7 +42,7 @@ export const KpiBanner: React.FC = () => {
     ...(captainsWithoutFamily > 0 ? [`${captainsWithoutFamily} with ${NO_FAMILY_HIT}`] : []),
   ].join(' · ');
 
-  // Novelty rate: the one definition of utils/novelty (no reference-cluster hit, no threshold)
+  // Novelty rate: the one definition of utils/novelty (no MIBiG hit, no threshold)
   const novelCount = bgcs.filter(isNovelCandidate).length;
   const noveltyRate = totalBgcs > 0 ? ((novelCount / totalBgcs) * 100).toFixed(1) : '0.0';
   // Singletons carry gcf_id null.
@@ -92,7 +92,7 @@ export const KpiBanner: React.FC = () => {
     {
       label: 'GCF Clusters & Novelty',
       value: `${noveltyRate}% Novel`,
-      subvalue: `${novelCount} with no reference-cluster hit · ${gcfSummary}`,
+      subvalue: `${novelCount} with no MIBiG hit · ${gcfSummary}`,
       icon: Compass,
       color: 'from-purple-500/20 to-pink-500/20',
       border: 'border-purple-500/30',

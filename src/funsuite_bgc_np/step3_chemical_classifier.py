@@ -33,9 +33,11 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   (T106). It is MIBiG's *biosynthetic* class as KnownClusterBlast's ``clusters.txt`` writes it
   (``PKS``, ``NRPS:Type I``, ``terpene``, ``ribosomal:RiPP``, ...), not a ChemOnt or
   NPClassifier class, and no table maps it to one, so nothing is mapped or inferred. ``None``
-  when the BGC has no hit, when the hit carries no ``cluster_type`` (a FunBGCeX "Similar BGC"
-  hit holds only accession, description, similarity and method) or, for a Step 2 input, when
-  the sample's Step 1 report cannot supply the hit; each record's
+  when the BGC has no MIBiG hit (FunBGCeX's own "Similar BGC" is an entry of the FunBGCs
+  database, kept by Step 1 in ``funbgcs_similar_bgc`` since T134 and never read here; a report
+  written before T134 holds it in ``mibig_top_hit``, and it is recognised by its ``FBGC#####`` /
+  ``FPROT#####`` accession and gives no class), when the hit carries no ``cluster_type`` or, for
+  a Step 2 input, when the sample's Step 1 report cannot supply the hit; each record's
   ``metadata.mibig_chemical_class_reason`` says which, and a hit that could not be read is one
   entry of the report's ``metadata.mibig_chemical_class_warnings``. A Step 2 report names its
   BGCs only by id, so their hits are read from ``consolidated/fungi_bgc_consolidated.json``.
@@ -96,6 +98,7 @@ from .consolidation.models import (
     ConsolidatedBGC,
     Step3ClassificationReport,
     heuristic_method,
+    is_funbgcs_accession,
 )
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
 from .reporting import TimeLimit
@@ -153,9 +156,14 @@ def mibig_class_of_hit(
     MIBiG *biosynthetic* class, and no table from it to ChemOnt or NPClassifier classes exists,
     so no mapping is written here. No other key of the hit is read (before T106 this looked for
     two keys no producer writes, so the field was ``null`` everywhere), and a hit without
-    ``cluster_type`` (FunBGCeX's) yields no class: nothing is inferred from its accession or
-    description. ``unread`` is why the hit could not be read at all (Step 2 input without a
-    usable Step 1 report); it is returned as the reason.
+    ``cluster_type`` yields no class: nothing is inferred from its accession or description.
+    ``unread`` is why the hit could not be read at all (Step 2 input without a usable Step 1
+    report); it is returned as the reason.
+
+    Since T134 ``mibig_top_hit`` holds MIBiG hits only, so a BGC FunBGCeX matched to an entry of
+    the FunBGCs database and that MIBiG never ranked has no hit (``no MIBiG hit``). A report
+    written before T134 holds that entry in ``mibig_top_hit``; its ``FBGC#####`` / ``FPROT#####``
+    accession says so, and the reason names it instead of calling it a MIBiG hit.
     """
     if unread:
         return None, unread
@@ -165,6 +173,12 @@ def mibig_class_of_hit(
     if isinstance(cluster_type, str) and cluster_type.strip():
         return cluster_type, None
     hit = f"{mibig_hit.get('accession') or 'unnamed'} ({mibig_hit.get('method') or 'no method'})"
+    if is_funbgcs_accession(mibig_hit.get("accession")):
+        return None, (
+            f"the entry {hit} in mibig_top_hit is a FunBGCs-database entry (FunBGCeX's Similar BGC, "
+            "stored there by a report written before T134), not a MIBiG hit; no class is inferred "
+            "from it"
+        )
     if cluster_type is None:
         return None, (
             f"the MIBiG hit {hit} carries no cluster_type; no class is inferred from its "
