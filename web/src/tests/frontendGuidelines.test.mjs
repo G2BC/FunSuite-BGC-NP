@@ -1449,3 +1449,34 @@ describe('tool cards keep their own first sentence when the banner explains the 
     assert.match(home, /briefAvailability\(serverAvailability, envWarning\)/);
   });
 });
+
+describe('a loaded dataset with no BGC is not "no dataset", and no evidence row shows an empty pill (fix-e2e-tools)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const dashboard = read('pages/DashboardPage.tsx');
+  const matrix = read('components/inspector/ToolConsensusMatrix.tsx');
+
+  it('tells a loaded zero-BGC dataset from the empty context, and keeps the captains panel visible', () => {
+    // A starfish-only run (or a small slice) has a sample id, no BGC and real candidate captains.
+    const zero = dashboard.indexOf('bgcs.length === 0 && report.sample_id');
+    const none = dashboard.indexOf('No Consolidated Dataset Loaded');
+    assert.ok(zero > 0, 'the dashboard must branch on a loaded dataset that has no BGC');
+    assert.ok(zero < none, 'the loaded-dataset branch must come before the "no dataset" screen');
+    const branch = dashboard.slice(zero, none);
+    assert.match(branch, /<MobilomeRadar \/>/);
+    assert.match(branch, /No consolidated BGCs in \{report\.sample_id\}/);
+    assert.match(branch, /aria-labelledby="zero-bgc-heading"/);
+    assert.match(branch, /id="zero-bgc-heading"/);
+    assert.match(branch, /type="button"/);
+    assert.match(branch, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    // Dual theme: every light colour class has a dark counterpart in this branch.
+    assert.match(branch, /bg-white dark:bg-dark-900/);
+    assert.match(branch, /text-slate-700 dark:text-slate-300/);
+    assert.doesNotMatch(branch, /text-slate-[45]00(?! dark)/);
+  });
+
+  it('never renders an empty class pill for a tool that reports no class (CASSIS)', () => {
+    assert.match(matrix, /\{p\.raw_class \? \(/);
+    assert.match(matrix, />Not reported<\/span>/);
+    assert.match(matrix, /text-caption italic text-slate-600 dark:text-slate-400/);
+  });
+});
