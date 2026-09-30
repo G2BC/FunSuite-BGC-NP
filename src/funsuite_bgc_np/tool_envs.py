@@ -65,6 +65,73 @@ _UNMET_PROBE = (
 )
 
 
+def conda_state_file(prefix: Path | None = None) -> Path:
+    """Where conda keeps the variables ``conda env config vars set`` stored in ``prefix``
+    (default: the environment running FunSuite)."""
+    return (Path(sys.prefix) if prefix is None else prefix) / "conda-meta" / "state"
+
+
+def conda_stored_variables(prefix: Path | None = None) -> dict[str, str]:
+    """The variables ``conda env config vars set`` stored in the conda environment ``prefix``
+    (default: the one running FunSuite), read from :func:`conda_state_file`; ``{}`` when it has
+    none or is not a conda environment. Diagnostic only: no tool is ever located through it."""
+    state = conda_state_file(prefix)
+    try:
+        document = json.loads(state.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    stored = document.get("env_vars") if isinstance(document, dict) else None
+    if not isinstance(stored, dict):
+        return {}
+    return {str(key): str(value) for key, value in stored.items() if isinstance(value, str)}
+
+
+def reactivation_step(prefix: Path | None = None) -> str:
+    """The command that makes a shell see the variables ``funsuite setup`` just stored.
+
+    conda sets an environment's stored variables when it is activated, and ``conda activate`` of
+    the environment that is already active changes nothing (verified with conda 26.7: the variable
+    stays unset), so the environment must be deactivated first (or a new terminal opened).
+    """
+    name = (Path(sys.prefix) if prefix is None else prefix).name
+    return f"conda deactivate && conda activate {name}"
+
+
+def reactivation_clause() -> str:
+    """The exact re-activation step and why a second plain ``conda activate`` is not it, as a
+    clause that starts with the verb ("run 'conda deactivate && ...' (...) and start it again")."""
+    return (
+        f"run '{reactivation_step()}' (conda sets stored variables on activation only, and "
+        "'conda activate' of an environment that is already active changes nothing) and start "
+        "the command again"
+    )
+
+
+def unset_variable_note(variable: str) -> str:
+    """Why ``variable`` is missing from this process and the exact remedy, preceded by one space so
+    it appends to a sentence; ``""`` when the variable is set.
+
+    Two causes, told apart by the state file of the running conda environment
+    (:func:`conda_stored_variables`): ``funsuite setup`` stored it but this shell was activated
+    before that (the shell must be re-activated, setup must not be run again), or nothing stored
+    it (setup has not run in this environment).
+    """
+    if os.environ.get(variable):
+        return ""
+    prefix = Path(sys.prefix)
+    if variable in conda_stored_variables(prefix):
+        return (
+            f" {variable} is stored in this conda environment ({prefix}) but this process does "
+            "not have it: the shell was activated before 'funsuite setup' stored it. Do not run "
+            f"setup again: {reactivation_clause()}."
+        )
+    return (
+        f" {variable} is not set here and is not stored in this environment ({prefix}) either: "
+        f"run 'funsuite setup' from it (it creates the tool environment and stores {variable}), "
+        f"then {reactivation_clause()}."
+    )
+
+
 def env_bin_dir(variable: str) -> Path | None:
     """``bin/`` of the environment named by ``variable``, or ``None`` when it is unset."""
     raw = os.environ.get(variable)

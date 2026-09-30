@@ -217,7 +217,8 @@ def _no_host_tool_envs(
     developer may export others: an asset root (``FUNSUITE_<TOOL>_DIR``), the Pfam and BiG-SCAPE
     reference paths that T99 made strict (``FUNSUITE_PFAM_PATH``, ``PFAM_PATH``,
     ``FUNSUITE_BIGSCAPE_MIBIG``), ``FUNSUITE_MIBIG_DIR``, ... A unit test must behave as on a fresh
-    checkout, so every variable of :func:`host_variables_to_clear` is removed and the antiSMASH
+    checkout, so every variable of :func:`host_variables_to_clear` is removed, the state file of the
+    conda environment (its stored variables) is redirected to a missing one and the antiSMASH
     database root points at a directory that does not exist. Tests set what they need explicitly.
     The starfish asset root is the placeholder one above instead of ``~/.funsuite/starfish``.
     Integration tests keep the host's values.
@@ -228,6 +229,12 @@ def _no_host_tool_envs(
     from funsuite_bgc_np.tool_assets import asset_dir_variable
 
     clear_host_variables(monkeypatch)
+    # What `funsuite setup` stored in the running conda environment (conda-meta/state) is host
+    # state too: messages and the startup warning read it, so it is redirected to a missing file.
+    monkeypatch.setattr(
+        "funsuite_bgc_np.tool_envs.conda_state_file",
+        lambda prefix=None: tmp_path_factory.getbasetemp() / "no-conda-state",
+    )
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
     monkeypatch.setenv(asset_dir_variable("starfish"), str(synthetic_starfish_dir))
 

@@ -66,6 +66,7 @@ from .tool_envs import (
     module_location,
     module_status,
     tool_subprocess_env,
+    unset_variable_note,
 )
 
 logger = logging.getLogger("funsuite.admet_ai")
@@ -148,7 +149,7 @@ def admet_ai_env_hint() -> str:
     return (
         f"{where}. ADMET-AI is installed only by {ADMET_AI_ENV_FILE} (conda env "
         f"'{ADMET_AI_ENV_NAME}'), which 'funsuite setup --tools admet_ai' creates and stores in "
-        f"{ADMET_AI_ENV_VAR} (activate the environment again afterwards)"
+        f"{ADMET_AI_ENV_VAR}.{unset_variable_note(ADMET_AI_ENV_VAR)}"
     )
 
 

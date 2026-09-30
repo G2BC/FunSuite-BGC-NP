@@ -4,6 +4,7 @@ Everything here is mocked at the subprocess / bootstrap boundary: no environment
 nothing is downloaded (unit tier).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -14,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-from funsuite_bgc_np import setup_envs
+from funsuite_bgc_np import setup_envs, tool_envs
 from funsuite_bgc_np.setup_envs import REPO_ROOT, TOOL_ENVS, CondaEnvSpec
 from funsuite_bgc_np.setup_tools import (
     BLOCKED,
@@ -34,6 +35,8 @@ from funsuite_bgc_np.setup_tools import (
     verify_tool,
 )
 
+#: The real lookup, bound at import: tests/conftest.py redirects it for every other test.
+REAL_STATE_FILE = tool_envs.conda_state_file
 RULES_DIR = REPO_ROOT / "workflow" / "rules"
 CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
 
@@ -333,6 +336,45 @@ def test_check_only_installs_nothing_and_verifies_every_tool(phases, capsys) -> 
     assert "Pre-flight audit passed" in capsys.readouterr().out
 
 
+def _stored_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored: dict[str, str]) -> None:
+    """This interpreter is the conda env 'funsuite-bgc-np', whose state file holds ``stored``."""
+    monkeypatch.setattr(tool_envs, "conda_state_file", REAL_STATE_FILE)
+    prefix = tmp_path / "funsuite-bgc-np"
+    (prefix / "conda-meta").mkdir(parents=True)
+    (prefix / "conda-meta" / "state").write_text(json.dumps({"env_vars": stored}), encoding="utf-8")
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+
+
+@pytest.mark.parametrize("check_only", [True, False])
+def test_the_end_of_a_run_gives_the_step_that_works_when_the_shell_lacks_the_stored_variables(
+    phases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, check_only: bool
+) -> None:
+    """Setup and --check-only verify each tool inside its own activated environment, so they pass
+    while a web server started from THIS shell would report every tool as missing; the run says so
+    last, with `conda deactivate && conda activate` (a second plain `conda activate` does nothing)."""
+    _stored_state(tmp_path, monkeypatch, {"FUNSUITE_ANTISMASH_ENV": "/a", "FUNSUITE_CASSIS_ENV": "/c", "PATH_X": "y"})
+    assert setup_all_tools(check_only=check_only).ok
+    out = capsys.readouterr().out
+    tail = out[out.rindex("ACTION NEEDED") :]
+    assert "lacks 2 variable(s) stored in conda env 'funsuite-bgc-np' (FUNSUITE_ANTISMASH_ENV, FUNSUITE_CASSIS_ENV)" in tail
+    assert "    conda deactivate && conda activate funsuite-bgc-np" in tail
+    assert "'conda activate funsuite-bgc-np' in a shell where it is already active changes nothing" in tail
+    assert tail.rstrip().endswith("even where the checks above say ready.")
+    # Nothing of it once the shell has the variables.
+    monkeypatch.setenv("FUNSUITE_ANTISMASH_ENV", "/a")
+    monkeypatch.setenv("FUNSUITE_CASSIS_ENV", "/c")
+    assert setup_all_tools(check_only=True).ok
+    assert "ACTION NEEDED" not in capsys.readouterr().out
+
+
+def test_no_action_is_asked_when_nothing_was_stored_in_this_environment(
+    phases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    _stored_state(tmp_path, monkeypatch, {})
+    assert setup_all_tools(check_only=True).ok
+    assert "ACTION NEEDED" not in capsys.readouterr().out
+
+
 def test_skip_snakemake_envs_builds_no_rule_env(phases, capsys) -> None:
     calls, _ = phases
     assert setup_all_tools(snakemake_envs=False).ok
@@ -483,7 +525,10 @@ def test_store_helper_variables_targets_this_env_and_every_funsuite_tool_env(
     out = capsys.readouterr().out
     assert out.count("FUNSUITE_MEME_DIR=/m/bin") == 1 and out.count("FUNSUITE_MASPR_ENV=/p") == 1
     assert "stored in 3 environment(s) (conda env config vars): funsuite-bgc-np, funsuite-cassis, funsuite-raichu" in out
-    assert "run 'conda activate funsuite-bgc-np' again" in out
+    # conda sets stored variables on activation only and `conda activate` of the active
+    # environment changes nothing: the step is deactivate first (fix-e2e-web).
+    assert "run 'conda deactivate && conda activate funsuite-bgc-np'" in out
+    assert "conda activate funsuite-bgc-np' again" not in out
 
 
 def test_cli_setup_passes_the_selection_and_exits_1_when_incomplete(tmp_path: Path, capsys) -> None:

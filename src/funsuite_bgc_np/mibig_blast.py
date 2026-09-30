@@ -81,7 +81,7 @@ from Bio.SeqRecord import SeqRecord
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
-from .tool_envs import env_bin_dir
+from .tool_envs import env_bin_dir, unset_variable_note
 
 #: The environment that carries DIAMOND for KnownClusterBlast (the root environment does not)
 #: and the variable naming its prefix (or ``bin/``).
@@ -312,7 +312,7 @@ def diamond_binary_problem() -> str | None:
         "DIAMOND ('diamond') was not found in this environment and "
         f"{MIBIG_BLAST_ENV_VAR} is not set. KnownClusterBlast scoring needs it: DIAMOND lives in "
         f"the conda env '{MIBIG_BLAST_ENV_NAME}' ({MIBIG_BLAST_ENV_FILE}), which 'funsuite setup' "
-        f"creates and stores in {MIBIG_BLAST_ENV_VAR} (activate the environment again afterwards). "
+        f"creates and stores in {MIBIG_BLAST_ENV_VAR}.{unset_variable_note(MIBIG_BLAST_ENV_VAR)} "
         "Nothing is installed at run time."
     )
 

@@ -62,6 +62,7 @@ from .tool_envs import (
     env_prefix,
     env_python,
     tool_subprocess_env,
+    unset_variable_note,
 )
 
 #: The dedicated BiG-SCAPE environment and the variable naming its prefix (or ``bin/``).
@@ -145,7 +146,7 @@ def bigscape_runtime_problem() -> str | None:
     hint = (
         f"BiG-SCAPE 2 lives only in its own conda env '{BIGSCAPE_ENV_NAME}' ({BIGSCAPE_ENV_FILE}, "
         f"bigscape=2.0.3): 'funsuite setup' creates it and stores {BIGSCAPE_ENV_VAR} in the funsuite "
-        "environments (activate the environment again afterwards). Nothing is installed at run time."
+        f"environments.{unset_variable_note(BIGSCAPE_ENV_VAR)} Nothing is installed at run time."
     )
     if python is None:
         return (

@@ -35,7 +35,7 @@ from .base import (
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_dir_variable, tool_asset_root
-from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env
+from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env, unset_variable_note
 
 # Ordered from the preferred format to the fallback format when several files exist.
 GENBANK_EXTENSIONS = (".gbff", ".gbk", ".genbank")
@@ -61,7 +61,7 @@ REQUIRED_ANTISMASH_DATABASES: tuple[str, ...] = (
 _ANTISMASH_ENV_HINT = (
     f"antiSMASH lives only in its own conda env '{ANTISMASH_ENV_NAME}' ({ANTISMASH_ENV_FILE}, "
     f"antismash=8.0.4): 'funsuite setup' creates it and stores {ANTISMASH_ENV_VAR} in the funsuite "
-    "environments (activate the environment again afterwards so the variable is set)"
+    "environments"
 )
 #: Run in antiSMASH's interpreter: whether ``nrpys`` imports and is the real module.
 _NRPYS_PROBE = (
@@ -123,7 +123,8 @@ def antismash_binaries_problem(found: dict[str, str | None] | None = None) -> st
         )
     return (
         f"antiSMASH ({', '.join(missing)}) is not installed in this environment and "
-        f"{ANTISMASH_ENV_VAR} is not set: {_ANTISMASH_ENV_HINT}. Nothing is installed at run time."
+        f"{ANTISMASH_ENV_VAR} is not set: {_ANTISMASH_ENV_HINT}.{unset_variable_note(ANTISMASH_ENV_VAR)} "
+        "Nothing is installed at run time."
     )
 
 

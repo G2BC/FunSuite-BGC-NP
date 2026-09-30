@@ -71,7 +71,7 @@ from .starfish import (
     STARFISH_TOOLKIT_ENV_NAME,
     STARFISH_TOOLKIT_MACOS_ENV_FILE,
 )
-from .tool_envs import tool_subprocess_env
+from .tool_envs import conda_stored_variables, reactivation_step, tool_subprocess_env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -212,6 +212,58 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
 )
 #: :data:`TOOL_ENV_SPECS` by key, each with the spec file this host creates it from.
 TOOL_ENVS: dict[str, CondaEnvSpec] = {spec.key: for_host(spec) for spec in TOOL_ENV_SPECS}
+
+def managed_variables() -> tuple[str, ...]:
+    """Every variable ``funsuite setup`` stores in the funsuite environments (:data:`TOOL_ENV_SPECS`)."""
+    return tuple(spec.variable for spec in TOOL_ENV_SPECS if spec.variable)
+
+
+def missing_env_variables(environ: Mapping[str, str] | None = None) -> dict[str, list[str]]:
+    """The managed variables this process lacks, split by why.
+
+    ``stored_not_set``: ``funsuite setup`` stored them in the running conda environment (its
+    ``conda-meta/state``) but the shell was activated before that: conda sets stored variables on
+    activation only, so the environment must be deactivated and activated again.
+    ``not_stored``: nothing stored them here, so setup has not run in this environment. Every
+    tool that needs one fails its pre-flight (nothing is looked up elsewhere).
+    """
+    env = os.environ if environ is None else environ
+    stored = conda_stored_variables()
+    missing: dict[str, list[str]] = {"stored_not_set": [], "not_stored": []}
+    for name in managed_variables():
+        if not env.get(name):
+            missing["stored_not_set" if name in stored else "not_stored"].append(name)
+    return missing
+
+
+def env_variables_warning(environ: Mapping[str, str] | None = None) -> str | None:
+    """One line naming the managed variables this process lacks and the exact remedy, or ``None``.
+
+    Printed by ``funsuite view`` at startup, reported by ``GET /api/health`` and shown by the web
+    launcher, because a server started from a shell that predates ``funsuite setup`` reports its
+    tools as missing although setup finished with every tool ready.
+    """
+    missing = missing_env_variables(environ)
+    step = reactivation_step()
+    if missing["stored_not_set"]:
+        names = ", ".join(missing["stored_not_set"])
+        return (
+            f"{len(missing['stored_not_set'])} variable(s) that 'funsuite setup' stored in this conda "
+            f"environment are not set in this shell ({names}): the shell was activated before setup "
+            "stored them (conda sets stored variables on activation only, and 'conda activate' of the "
+            f"environment that is already active changes nothing), so the tools that need them fail "
+            f"their pre-flight. Run '{step}' and start the command again; do not run setup again."
+        )
+    if missing["not_stored"]:
+        names = ", ".join(missing["not_stored"])
+        return (
+            f"{len(missing['not_stored'])} variable(s) that 'funsuite setup' stores are neither set nor "
+            f"stored in this conda environment ({names}), so the tools that need them fail their "
+            f"pre-flight. Run 'funsuite setup' from this environment, then '{step}' and start the "
+            "command again."
+        )
+    return None
+
 
 #: Marker of the JSON lines the in-environment health probe prints, one per tool named.
 _HEALTH_MARKER = "FUNSUITE_HEALTH "

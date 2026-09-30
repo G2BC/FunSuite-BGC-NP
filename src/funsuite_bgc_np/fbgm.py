@@ -45,6 +45,7 @@ from .tool_envs import (
     env_python,
     module_status,
     tool_subprocess_env,
+    unset_variable_note,
 )
 
 #: The dedicated f-BGM environment and the variable naming its prefix (or ``bin/``).
@@ -256,7 +257,7 @@ def fbgm_packages_problem(status: dict[str, bool]) -> str | None:
         f"f-BGM Python dependencies are missing: {', '.join(missing)} ({where}).\n"
         f"They live only in the f-BGM environment, {FBGM_ENV_FILE} (conda env '{FBGM_ENV_NAME}', "
         f"extras ml,web of pyproject.toml), which 'funsuite setup' creates and stores in "
-        f"{FBGM_ENV_VAR} (activate the environment again afterwards).\n"
+        f"{FBGM_ENV_VAR}.{unset_variable_note(FBGM_ENV_VAR)}\n"
         "Nothing is installed at run time."
     )
 

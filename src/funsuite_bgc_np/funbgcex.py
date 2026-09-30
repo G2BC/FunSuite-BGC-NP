@@ -41,6 +41,7 @@ from .tool_envs import (
     module_status,
     tool_subprocess_env,
     unmet_requirements,
+    unset_variable_note,
 )
 
 #: The dedicated FunBGCeX environment and the variable naming its prefix (or ``bin/``).
@@ -136,7 +137,7 @@ def funbgcex_env_hint() -> str:
     return (
         f"{where}. FunBGCeX lives only in conda env '{FUNBGCEX_ENV_NAME}' ({FUNBGCEX_ENV_FILE} + "
         f"funbgcex.post-deploy.sh), which 'funsuite setup --tools funbgcex' creates and stores in "
-        f"{FUNBGCEX_ENV_VAR} (activate the environment again afterwards)."
+        f"{FUNBGCEX_ENV_VAR}.{unset_variable_note(FUNBGCEX_ENV_VAR)}"
     )
 
 

@@ -93,7 +93,13 @@ from .tool_assets import (
     default_asset_root,
     tool_asset_root,
 )
-from .tool_envs import env_bin_dir, env_python, module_status, tool_subprocess_env
+from .tool_envs import (
+    env_bin_dir,
+    env_python,
+    module_status,
+    tool_subprocess_env,
+    unset_variable_note,
+)
 
 logger = logging.getLogger("funsuite.bgc_mac_map")
 
@@ -255,8 +261,8 @@ def bgc_mac_map_env_hint() -> str:
         f"{where}. BGC-MAC/BGC-MAP's runtime (torch, fair-esm, rdkit and the rest of the 'ml' "
         f"and 'bgcmac' extras) lives only in conda env '{BGC_MAC_MAP_ENV_NAME}' "
         f"({BGC_MAC_MAP_ENV_FILE}), which 'funsuite setup --tools bgc_mac_map' creates and "
-        f"stores in {BGC_MAC_MAP_ENV_VAR} (activate the environment again afterwards); "
-        "environment.yml and workflow/envs/raichu.yaml do not carry it."
+        f"stores in {BGC_MAC_MAP_ENV_VAR}; environment.yml and workflow/envs/raichu.yaml do not "
+        f"carry it.{unset_variable_note(BGC_MAC_MAP_ENV_VAR)}"
     )
 
 
