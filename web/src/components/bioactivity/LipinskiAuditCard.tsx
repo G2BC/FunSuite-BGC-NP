@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, XCircle, MinusCircle, ShieldCheck } from 'lucide-react';
 import { BioactivityNotComputed } from './BioactivityNotComputed';
 import { BioactivityProperties } from '../../types/bgc';
+import { withheldReason } from '../../utils/structureCompleteness';
 
 interface LipinskiAuditCardProps {
   bioactivity?: BioactivityProperties | null;
@@ -30,11 +31,16 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
   // QED and the violation count come from ADMET-AI (T40): without either there is no audit to draw.
   if ((qed === null || qed === undefined) && (violations === null || violations === undefined)) {
     const admetError = bioactivity.metadata?.admet_ai_error;
+    // T113: ADMET-AI was not run on a partial structure; the recorded reason comes first.
+    const withheld = withheldReason(bioactivity, 'admet_ai');
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
         {title}
         <BioactivityNotComputed
-          reason={typeof admetError === 'string' ? admetError : 'no ADMET-AI drug-likeness profile for this cluster'}
+          reason={
+            withheld ??
+            (typeof admetError === 'string' ? admetError : 'no ADMET-AI drug-likeness profile for this cluster')
+          }
         />
       </div>
     );

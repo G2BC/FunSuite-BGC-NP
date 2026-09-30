@@ -51,6 +51,11 @@ Answers are cached on disk per canonical SMILES (RDKit; two spellings of aspirin
 answers for all 73 endpoints), ``pred_type`` and endpoint. A service that cannot be reached, an
 HTTP error that persists after the retries, a job that outlives ``job_timeout_s`` or an answer
 that does not follow the shape above raise :class:`DeepPKError` subclasses, which stop the step.
+
+A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned module (T113,
+decision 19), is a fragment and not a compound: it is never sent to the server, not even as part of
+a job. :meth:`DeepPKClient.predict_many` reports it among the failures with ``withheld: true`` and
+the reason ``incomplete structure: ...`` before any cache read, job or request.
 """
 
 from __future__ import annotations
@@ -73,6 +78,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
+from .structure_completeness import split_wildcard
 
 logger = logging.getLogger("funsuite.deeppk")
 
@@ -643,12 +649,20 @@ class DeepPKClient:
         :data:`MAX_MOLECULES_PER_JOB`. When a job of several molecules fails, its molecules are
         re-submitted one at a time and those the service refuses or cannot process become
         failures ``{"stage": "deeppk", "smiles", "message", "job_id"}``. An unreachable service,
-        a job past its deadline or a malformed answer raise :class:`DeepPKError`.
+        a job past its deadline or a malformed answer raise :class:`DeepPKError`. A SMILES with a
+        wildcard atom (T113) is never sent: it is reported first, before any cache read, as a
+        failure with the reason, ``withheld: true`` and no ``job_id``.
         """
         results: dict[str, DeepPKResult] = {}
         failures: list[dict[str, Any]] = []
         pending: list[str] = []
-        for smiles in unique_smiles(smiles_iterable):
+        whole, fragments = split_wildcard(unique_smiles(smiles_iterable))
+        for smiles, reason in fragments.items():
+            logger.warning("Deep-PK: %s: %s; not sent", smiles, reason)
+            failures.append(
+                {**_failure(smiles, f"{reason}; nothing was sent to Deep-PK", None), "withheld": True}
+            )
+        for smiles in whole:
             cached = self._read_cache(smiles)
             if cached is not None:
                 self.cache_hits += 1

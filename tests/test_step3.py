@@ -1906,6 +1906,175 @@ class TestStep3WithClassyFire:
         assert report.metadata["classyfire_unique_smiles"] == 1
 
 
+# ------------------------------------------------------------------ partial structures (T113)
+
+#: RAIChU's SMILES for a BGC with an unassigned module: a fragment with a wildcard atom.
+FRAGMENT_SMILES = "OC(=O)C[*]"
+
+
+def _step2_flag(smiles: str = FRAGMENT_SMILES) -> dict:
+    """The flag Step 2 writes (PIKAChU counts the atoms in funsuite-raichu)."""
+    from funsuite_bgc_np.structure_completeness import TOOLKIT_PIKACHU, assess_structure
+
+    flag = assess_structure(smiles, toolkit=TOOLKIT_PIKACHU, unassigned_modules=[1])
+    assert flag is not None
+    return flag.model_dump()
+
+
+def _write_partial_sample(sample_dir: Path) -> None:
+    """A Step 2 report with one whole structure, one fragment flagged by Step 2 and one fragment
+    from a report older than T113 (no flag at all)."""
+    structures_dir = sample_dir / "structures"
+    structures_dir.mkdir(parents=True)
+    payload = {
+        "sample_id": sample_dir.name,
+        "predictions": [
+            {"bgc_id": "BGC_WHOLE", "consensus_class": "NRPS", "predicted_structure_smiles": ASPIRIN},
+            {
+                "bgc_id": "BGC_FLAGGED",
+                "consensus_class": "T1PKS",
+                "predicted_structure_smiles": FRAGMENT_SMILES,
+                "structure_completeness": _step2_flag(),
+            },
+            {"bgc_id": "BGC_OLD", "consensus_class": "T1PKS", "predicted_structure_smiles": "[*]C(=O)O[*]"},
+        ],
+    }
+    (structures_dir / "step2_predictions.json").write_text(json.dumps(payload))
+
+
+class TestPartialStructuresInStep3:
+    """Decision 19: a SMILES with a wildcard atom is kept and flagged; no service is asked about it."""
+
+    def _classify(self, tmp_path: Path, **kwargs):
+        sample_dir = tmp_path / "sample_partial"
+        _write_partial_sample(sample_dir)
+        np_transport = FakeTransport({ASPIRIN: [ok(ASPIRIN_ANSWER)]})  # any other SMILES: KeyError
+        cf_transport = FakeCfTransport({("GET", MIRROR_ASPIRIN): [(200, ASPIRIN_ENTITY)]})  # any other: AssertionError
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir,
+            skip_bgc_mac=True,
+            npclassifier_client=make_client(tmp_path, np_transport),
+            classyfire_client=make_cf_client(tmp_path, cf_transport),
+            **kwargs,
+        )
+        return sample_dir, report, np_transport, cf_transport
+
+    def test_no_request_reaches_either_service_for_a_fragment(self, tmp_path: Path) -> None:
+        _, report, np_transport, cf_transport = self._classify(tmp_path)
+        assert [parse_qs(urlparse(u).query)["smiles"][0] for u in np_transport.calls] == [ASPIRIN]
+        assert cf_transport.urls() == [MIRROR_ASPIRIN]
+
+        by_id = {c.bgc_id: c for c in report.classifications}
+        _assert_aspirin_taxonomy(by_id["BGC_WHOLE"])
+        _assert_aspirin_chemont(by_id["BGC_WHOLE"])
+        for bgc_id in ("BGC_FLAGGED", "BGC_OLD"):
+            record = by_id[bgc_id]
+            _assert_no_npclassifier(record)
+            _assert_no_classyfire(record)
+            assert record.predicted_structure_smiles  # the fragment stays visible
+            reason = record.structure_completeness.reason  # type: ignore[union-attr]
+            assert reason and reason.startswith("incomplete structure")
+            assert record.metadata["withheld"] == {"npclassifier": reason, "classyfire": reason}
+        assert "withheld" not in by_id["BGC_WHOLE"].metadata
+
+    def test_the_step2_flag_is_copied_and_an_older_report_is_checked_by_step3(self, tmp_path: Path) -> None:
+        _, report, _, _ = self._classify(tmp_path)
+        by_id = {c.bgc_id: c for c in report.classifications}
+        flagged = by_id["BGC_FLAGGED"].structure_completeness
+        assert flagged is not None and flagged.status == "partial" and flagged.unassigned_modules == [1]
+        assert flagged.toolkit.startswith("pikachu-chem@")  # Step 2's own record, not re-made
+        old = by_id["BGC_OLD"].structure_completeness
+        assert old is not None and old.status == "partial" and old.wildcard_atoms == 2
+        assert old.toolkit.startswith("rdkit@") and old.unassigned_modules == []  # Step 3 saw only the SMILES
+        assert old.method == "funsuite-heuristic:wildcard-atom"
+        whole = by_id["BGC_WHOLE"].structure_completeness
+        assert whole is not None and whole.status == "complete"
+
+    def test_the_report_counts_them_and_records_no_failure(self, tmp_path: Path) -> None:
+        sample_dir, report, _, _ = self._classify(tmp_path)
+        meta = report.metadata
+        assert meta["structures_partial"] == 2
+        assert meta["npclassifier_withheld"] == 2 and meta["classyfire_withheld"] == 2
+        assert meta["npclassifier_unique_smiles"] == 1 and meta["classyfire_unique_smiles"] == 1
+        assert meta["npclassifier_warnings"] == [] and meta["classyfire_warnings"] == []
+        assert meta["npclassifier_requests_sent"] == 1 and meta["classyfire_requests_sent"] == 1
+        assert meta["raichu_structures_classified"] == 1  # the two fragments were not classified
+
+        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        flagged = next(c for c in written["classifications"] if c["bgc_id"] == "BGC_FLAGGED")
+        assert flagged["structure_completeness"]["status"] == "partial"
+        assert flagged["metadata"]["withheld"]["classyfire"].startswith("incomplete structure")
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert rows["BGC_FLAGGED"]["predicted_structure_smiles"] == FRAGMENT_SMILES  # visible
+        assert rows["BGC_FLAGGED"]["structure_completeness"] == "partial"
+        assert rows["BGC_FLAGGED"]["classyfire_kingdom"] == "N/A" and rows["BGC_FLAGGED"]["npclassifier_class"] == "N/A"
+        assert rows["BGC_WHOLE"]["structure_completeness"] == "complete"
+
+    def test_only_the_services_the_run_asked_for_are_named_as_withheld(self, tmp_path: Path) -> None:
+        _, report, _, _ = self._classify(tmp_path, skip_classyfire=True)
+        record = next(c for c in report.classifications if c.bgc_id == "BGC_FLAGGED")
+        assert list(record.metadata["withheld"]) == ["npclassifier"]
+        assert report.metadata["classyfire_withheld"] == 0 and report.metadata["npclassifier_withheld"] == 2
+
+    def test_a_sample_of_only_fragments_calls_no_service_and_says_why(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_only_partial"
+        structures_dir = sample_dir / "structures"
+        structures_dir.mkdir(parents=True)
+        (structures_dir / "step2_predictions.json").write_text(
+            json.dumps({"predictions": [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}]})
+        )
+        np_transport, cf_transport = FakeTransport({}), FakeCfTransport({})
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir,
+            skip_bgc_mac=True,
+            npclassifier_client=make_client(tmp_path, np_transport),
+            classyfire_client=make_cf_client(tmp_path, cf_transport),
+        )
+        assert np_transport.calls == [] and cf_transport.calls == []
+        meta = report.metadata
+        assert meta["npclassifier_unique_smiles"] == 0 and meta["classyfire_unique_smiles"] == 0
+        assert meta["npclassifier_requests_sent"] == 0 and meta["classyfire_requests_sent"] == 0
+        assert meta["npclassifier_warnings"] == [] and meta["classyfire_warnings"] == []
+        assert meta["structures_partial"] == 1
+
+    def test_with_both_services_skipped_the_flag_passes_through_without_a_check(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample_skipped"
+        _write_partial_sample(sample_dir)
+        report = Step3ChemicalClassifier().process_sample(
+            sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+        )
+        by_id = {c.bgc_id: c for c in report.classifications}
+        assert by_id["BGC_FLAGGED"].structure_completeness is not None  # Step 2's, copied
+        assert by_id["BGC_WHOLE"].structure_completeness is None and by_id["BGC_OLD"].structure_completeness is None
+        assert all("withheld" not in c.metadata for c in report.classifications)  # nothing was going to be asked
+
+    def test_a_service_answer_for_a_fragment_is_a_caller_error(self) -> None:
+        from funsuite_bgc_np.consolidation.models import StructureCompleteness
+
+        flag = StructureCompleteness.model_validate(_step2_flag())
+        with pytest.raises(ValueError, match="partial structure"):
+            Step3ChemicalClassifier().classify_bgc(
+                bgc_id="BGC_P", consensus_class="T1PKS", smiles=FRAGMENT_SMILES,
+                npclassifier=_aspirin_result(smiles=FRAGMENT_SMILES), structure_completeness=flag,
+            )
+
+    def test_the_rest_of_the_record_is_unaffected_by_the_flag(self) -> None:
+        """BGC-MAC reads the region GenBank file, not the SMILES: its values stay."""
+        from funsuite_bgc_np.consolidation.models import StructureCompleteness
+
+        flag = StructureCompleteness.model_validate(_step2_flag())
+        record = Step3ChemicalClassifier().classify_bgc(
+            bgc_id="BGC_P", consensus_class="T1PKS", smiles=FRAGMENT_SMILES,
+            bgc_mac_prediction="Polyketide", bgc_mac_probabilities={"Polyketide": 0.9},
+            structure_completeness=flag, withheld={"npclassifier": "r", "classyfire": "r"},
+        )
+        assert record.bgc_mac_prediction == "Polyketide" and record.funsuite_rule_based_class == "Polyketide"
+        assert record.predicted_structure_smiles == FRAGMENT_SMILES
+        assert record.metadata["withheld"] == {"npclassifier": "r", "classyfire": "r"}
+        assert record.metadata["provenance"]["classyfire"] == METHOD_NOT_COMPUTED
+
+
 # ------------------------------------------------------------------ MIBiG hit class (T106)
 
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"

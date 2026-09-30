@@ -2864,6 +2864,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"RAIChU synthesized {raichu_count} chemical structure(s) (SMILES and SVG diagrams).",
                 log_file=log,
             )
+        partial_count = int(report.metadata.get("raichu_structures_partial", 0) or 0)
+        if partial_count:
+            reporter.progress(
+                f"{partial_count} of them are partial (a wildcard atom for an unassigned module): kept and "
+                "flagged in structure_completeness, and withheld from BGC-MAP (metadata.withheld.bgc_map).",
+                log_file=log,
+            )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
         if map_scored:
             reporter.progress(
@@ -2954,10 +2961,16 @@ def main(argv: list[str] | None = None) -> int:
             chamois=chamois,
         )
 
-        raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)
+        raichu_classified = int(report.metadata.get("raichu_structures_classified", 0) or 0)
         step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
         if raichu_classified > 0:
             step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
+        partial_count = int(report.metadata.get("structures_partial", 0) or 0)
+        if partial_count > 0:
+            step3_msg += (
+                f" ({partial_count} partial structure(s) with a wildcard atom: sent to no service, "
+                "see metadata.withheld)"
+            )
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             step3_msg += f" ({mac_count} BGC-MAC classified)"
@@ -3124,10 +3137,17 @@ def main(argv: list[str] | None = None) -> int:
                 f"profile(s) ({admet_info.get('smiles_predicted')}/{admet_info.get('smiles_submitted')} "
                 f"unique SMILES; raw CSV: {admet_info.get('output_csv')})"
             )
+        partial_count = int(report.metadata.get("structures_partial", 0) or 0)
+        partial_msg = (
+            f" {partial_count} partial structure(s) with a wildcard atom: nothing computed or sent for "
+            "them (metadata.withheld)."
+            if partial_count
+            else ""
+        )
         step4_msg = (
             f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
-            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}. "
-            "Bioactivity propensity scores are not computed (null)."
+            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}."
+            f"{partial_msg} Bioactivity propensity scores are not computed (null)."
         )
         reporter.progress(
             step4_msg,
@@ -3220,6 +3240,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
             for smi, msg in payload["failures"].items():
                 print(f"[{smi}] FAILED: {msg}")
+            for smi, msg in payload["withheld"].items():
+                print(f"[{smi}] WITHHELD: {msg}")
             reporter.progress(f"Saved ADMET-AI results to: {out_path}", log_file=log)
         else:
             print(json.dumps(payload, indent=2))
@@ -3346,18 +3368,20 @@ def main(argv: list[str] | None = None) -> int:
                     f"glycoside: {r['isglycoside']} ({r['method']}{cached})"
                 )
             for f_rec in payload["failures"]:
-                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+                print(f"[{f_rec['smiles']}] {'WITHHELD' if f_rec.get('withheld') else 'FAILED'}: {f_rec['message']}")
             reporter.progress(f"Saved NPClassifier results to: {out_path}", log_file=log)
         else:
             print(json.dumps(payload, indent=2))
 
         n_ok, n_failed = len(payload["results"]), len(payload["failures"])
+        n_withheld = sum(1 for f_rec in payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
             3,
             1,
             1,
             "NPClassifier (GNPS2 REST service)",
-            details=f"{n_ok} classified, {n_failed} failed, {payload['requests_sent']} request(s), "
+            details=f"{n_ok} classified, {n_failed - n_withheld} failed, {n_withheld} withheld (wildcard atom), "
+            f"{payload['requests_sent']} request(s), "
             f"{payload['cache_hits']} cache hit(s)",
         )
         reporter.close()
@@ -3411,18 +3435,20 @@ def main(argv: list[str] | None = None) -> int:
                 cached = ", cached" if r["from_cache"] else ""
                 print(f"[{r['smiles']}] {len(r['endpoints'])} endpoint(s), job {r['job_id']} ({r['method']}{cached})")
             for f_rec in dp_payload["failures"]:
-                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+                print(f"[{f_rec['smiles']}] {'WITHHELD' if f_rec.get('withheld') else 'FAILED'}: {f_rec['message']}")
             reporter.progress(f"Saved Deep-PK results to: {out_path}", log_file=log)
         else:
             print(json.dumps(dp_payload, indent=2))
 
         n_ok, n_failed = len(dp_payload["results"]), len(dp_payload["failures"])
+        n_withheld = sum(1 for f_rec in dp_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
             4,
             1,
             1,
             "Deep-PK (REST service)",
-            details=f"{n_ok} profiled, {n_failed} failed, {len(dp_payload['jobs'])} job(s), "
+            details=f"{n_ok} profiled, {n_failed - n_withheld} failed, {n_withheld} withheld (wildcard atom), "
+            f"{len(dp_payload['jobs'])} job(s), "
             f"{dp_payload['cache_hits']} cache hit(s)",
         )
         reporter.close()
@@ -3480,18 +3506,20 @@ def main(argv: list[str] | None = None) -> int:
                     f"{parent_txt} ({r['method']}, via {r['via']}{cached})"
                 )
             for f_rec in cf_payload["failures"]:
-                print(f"[{f_rec['smiles']}] FAILED: {f_rec['message']}")
+                print(f"[{f_rec['smiles']}] {'WITHHELD' if f_rec.get('withheld') else 'FAILED'}: {f_rec['message']}")
             reporter.progress(f"Saved ClassyFire results to: {out_path}", log_file=log)
         else:
             print(json.dumps(cf_payload, indent=2))
 
         n_ok, n_failed = len(cf_payload["results"]), len(cf_payload["failures"])
+        n_withheld = sum(1 for f_rec in cf_payload["failures"] if f_rec.get("withheld"))
         reporter.complete_tool(
             3,
             1,
             1,
             "ClassyFire (REST service)",
-            details=f"{n_ok} classified, {n_failed} failed, {cf_payload['requests_sent']} request(s), "
+            details=f"{n_ok} classified, {n_failed - n_withheld} failed, {n_withheld} withheld (wildcard atom), "
+            f"{cf_payload['requests_sent']} request(s), "
             f"{cf_payload['queries_submitted']} quer(y/ies) submitted, {cf_payload['cache_hits']} cache hit(s)",
         )
         reporter.close()
@@ -3596,6 +3624,19 @@ def main(argv: list[str] | None = None) -> int:
                         smiles_list.append(line.split()[0])
         else:
             parser.error("Either --smiles or --smiles-file must be provided for bgc-map.")
+
+        if getattr(args, "upstream_cli", False):
+            from .structure_completeness import split_wildcard
+
+            # predict_new.py would canonicalise a wildcard fragment and score it (T113).
+            _, fragments = split_wildcard(smiles_list)
+            if fragments:
+                parser.error(
+                    "--upstream-cli runs upstream's predict_new.py unchanged and cannot withhold a "
+                    "fragment; BGC-MAP is not run on a SMILES with a wildcard atom. "
+                    + "; ".join(f"{smi}: {why}" for smi, why in fragments.items())
+                    + " Drop --upstream-cli to have the driver report it as withheld."
+                )
 
         ensure_tool_ready("bgc_mac_map")
 

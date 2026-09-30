@@ -11,6 +11,8 @@ import {
   FileCode,
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
+import { PartialStructureNotice, WithheldValue } from '../common/PartialStructure';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface ChemicalStructureViewerProps {
   prediction?: TierAStructurePrediction | null;
@@ -47,6 +49,9 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const currentSmiles = allIsomers[selectedIsomerIdx] || smiles;
   const svgContent = prediction.raichu_product_svg_content || prediction.raichu_svg || undefined;
   const raichuDetails = prediction.raichu_details || {};
+  // T113: a SMILES with a wildcard atom is a fragment; it is drawn as RAIChU wrote it, never scored.
+  const partial = partialStructure(prediction);
+  const mapWithheld = withheldReason(prediction, 'bgc_map');
 
   const handleCopySmiles = () => {
     if (!currentSmiles) return;
@@ -129,6 +134,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           </button>
         </div>
       </div>
+
+      {partial && (
+        <div className="pt-4">
+          <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step2} />
+        </div>
+      )}
 
       {/* Main Structure Canvas Area */}
       <div className="py-6 flex flex-col items-center justify-center">
@@ -231,9 +242,13 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200/60 dark:border-slate-800/60">
           <div className="text-slate-500 dark:text-slate-400 font-medium">BGC-MAP Match</div>
           <div className="text-cyan-600 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">
-            {prediction.bgc_map_match_score !== null && prediction.bgc_map_match_score !== undefined
-              ? `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
-              : 'N/A'}
+            {prediction.bgc_map_match_score !== null && prediction.bgc_map_match_score !== undefined ? (
+              `${(prediction.bgc_map_match_score * 100).toFixed(1)}%`
+            ) : mapWithheld ? (
+              <WithheldValue reason={mapWithheld} label="Not scored" />
+            ) : (
+              'N/A'
+            )}
           </div>
         </div>
 

@@ -27,11 +27,18 @@ Verified against the live service and the upstream source on 2026-09-23:
   documentation, checked 2026-09-23). The client therefore spaces requests at
   ``requests_per_second`` (default one per second), sends a SMILES once thanks to the on-disk
   cache, and identifies itself with a ``User-Agent``.
+
+A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned module (T113,
+decision 19), is a fragment and not a compound: it is never sent. ``classify`` refuses it with the
+reason and ``classify_many`` returns it among the failures with ``withheld: true``, ``attempts: 0``
+and no request counted; RDKit counts the dummy atoms (``structure_completeness``), so the check
+needs RDKit, which ``check_npclassifier_health`` verifies.
 """
 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import logging
 import os
@@ -46,6 +53,7 @@ from pathlib import Path
 from typing import Any
 
 from .consolidation.models import upstream_method
+from .structure_completeness import split_wildcard
 
 logger = logging.getLogger("funsuite.npclassifier")
 
@@ -408,6 +416,9 @@ class NPClassifierClient:
         smiles = smiles.strip()
         if not smiles:
             raise NPClassifierError(smiles, "empty SMILES")
+        _, fragments = split_wildcard([smiles])
+        if fragments:
+            raise NPClassifierError(smiles, f"{fragments[smiles]}; nothing was sent to NPClassifier")
         cached = self._read_cache(smiles)
         if cached is not None:
             self.cache_hits += 1
@@ -425,12 +436,27 @@ class NPClassifierClient:
         "attempts", "http_status"}])``. A SMILES that failed is absent from the mapping.
         Once a SMILES fails without any HTTP answer (the endpoint is unreachable), the
         remaining uncached SMILES of this call are not attempted and are reported with
-        ``attempts: 0``; cached answers are still served.
+        ``attempts: 0``; cached answers are still served. A SMILES with a wildcard atom (T113) is
+        never sent, not even looked up in the cache: it is reported first, with the reason as its
+        message, ``withheld: true`` and ``attempts: 0``.
         """
         results: dict[str, NPClassifierResult] = {}
         failures: list[dict[str, Any]] = []
         unreachable: str | None = None
-        for smiles in unique_smiles(smiles_iterable):
+        whole, fragments = split_wildcard(unique_smiles(smiles_iterable))
+        for smiles, reason in fragments.items():
+            logger.warning("NPClassifier: %s: %s; not sent", smiles, reason)
+            failures.append(
+                {
+                    "stage": "npclassifier",
+                    "smiles": smiles,
+                    "message": f"{reason}; nothing was sent to NPClassifier",
+                    "attempts": 0,
+                    "http_status": None,
+                    "withheld": True,
+                }
+            )
+        for smiles in whole:
             if unreachable is not None:
                 cached = self._read_cache(smiles)
                 if cached is not None:
@@ -553,6 +579,16 @@ def check_npclassifier_health(config: NPClassifierConfig | None = None) -> dict[
         "assets": {},
         "errors": [],
     }
+    rdkit_present = importlib.util.find_spec("rdkit") is not None
+    status["packages"]["rdkit"] = rdkit_present
+    if not rdkit_present:
+        status["ready"] = False
+        status["errors"].append(
+            "Missing Python package: rdkit (a SMILES with a wildcard atom is withheld from "
+            "NPClassifier, and RDKit counts the atoms). It is installed when the environment is "
+            "created from environment.yml (conda-forge rdkit) or workflow/envs/bgc_mac_map.yaml "
+            "(Step 3 rule); nothing is pip-installed at run time."
+        )
     try:
         cfg = config or NPClassifierConfig()
     except ValueError as exc:

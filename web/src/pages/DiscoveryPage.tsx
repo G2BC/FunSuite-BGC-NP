@@ -17,6 +17,8 @@ import { BioactivityNotComputed } from '../components/bioactivity/BioactivityNot
 import { DeepPkSampleSummary } from '../components/bioactivity/DeepPkProfileCard';
 import { ChamoisSampleSummary } from '../components/classification/ChamoisClassesCard';
 import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
+import { PartialStructureSummary, WithheldValue } from '../components/common/PartialStructure';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures, withheldReason } from '../utils/structureCompleteness';
 
 interface DiscoveryPageProps {
   navigate: (route: string) => void;
@@ -144,6 +146,9 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
     (b) => b.bioactivity_properties && b.bioactivity_properties.molecular_weight != null
   ).length;
 
+  // T113: structures with a wildcard atom are kept and flagged, never scored; say how many.
+  const partialCount = countPartialStructures(bgcs);
+
   return (
     <div className="space-y-6">
       {/* Organism / taxonomy panel — shared across all steps */}
@@ -155,6 +160,15 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           bgcs={bgcs}
           activeStage={activeStage}
           onSelectStage={setActiveStage}
+        />
+      )}
+
+      {(activeStep === 'all' || activeStep === 2) && (
+        <PartialStructureSummary
+          partial={partialCount}
+          total={synthesizedCount}
+          totalLabel="clusters with a predicted structure"
+          consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step2}
         />
       )}
 
@@ -207,6 +221,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           </div>
 
           <ChamoisSampleSummary records={bgcs.map((b) => b.chemical_classification)} />
+          <PartialStructureSummary
+            partial={partialCount}
+            total={synthesizedCount}
+            totalLabel="clusters with a predicted structure"
+            consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step3}
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -300,6 +320,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
           </div>
 
           <DeepPkSampleSummary records={bgcs.map((b) => b.bioactivity_properties)} />
+          <PartialStructureSummary
+            partial={partialCount}
+            total={synthesizedCount}
+            totalLabel="clusters with a predicted structure"
+            consequence={`${PARTIAL_STRUCTURE_CONSEQUENCE.step4} Their cells read "Withheld", never 0.`}
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -320,6 +346,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                 {bgcs.map((b) => {
                   const bp = b.bioactivity_properties;
                   const topBio = topBioactivityScore(bp);
+                  const mwWithheld = withheldReason(bp, 'molecular_weight');
+                  const admetWithheld = withheldReason(bp, 'admet_ai');
 
                   return (
                     <tr
@@ -335,13 +363,31 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                         </span>
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.molecular_weight != null ? bp.molecular_weight.toFixed(1) : '—'}
+                        {bp?.molecular_weight != null ? (
+                          bp.molecular_weight.toFixed(1)
+                        ) : mwWithheld ? (
+                          <WithheldValue reason={mwWithheld} />
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.logp != null ? bp.logp.toFixed(2) : '—'}
+                        {bp?.logp != null ? (
+                          bp.logp.toFixed(2)
+                        ) : admetWithheld ? (
+                          <WithheldValue reason={admetWithheld} />
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
-                        {bp?.tpsa != null ? bp.tpsa.toFixed(1) : '—'}
+                        {bp?.tpsa != null ? (
+                          bp.tpsa.toFixed(1)
+                        ) : admetWithheld ? (
+                          <WithheldValue reason={admetWithheld} />
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-mono">
                         {bp?.qed != null ? (
@@ -354,6 +400,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           >
                             {bp.qed.toFixed(2)}
                           </span>
+                        ) : admetWithheld ? (
+                          <WithheldValue reason={admetWithheld} />
                         ) : (
                           '—'
                         )}
@@ -369,6 +417,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                           >
                             {bp.lipinski_violations} {bp.lipinski_violations === 1 ? 'Violation' : 'Violations'}
                           </span>
+                        ) : admetWithheld ? (
+                          <WithheldValue reason={admetWithheld} />
                         ) : (
                           '—'
                         )}

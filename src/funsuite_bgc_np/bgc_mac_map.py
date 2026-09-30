@@ -108,6 +108,7 @@ from typing import Any
 from .consolidation.models import upstream_method
 from .defaults import resolve_cpus, thread_environment
 from .reporting import TimeLimit, guard_process, run_installation, run_process
+from .structure_completeness import WildcardSmilesError, refuse_wildcard
 from .tool_assets import (
     HOME,
     asset_dir_override,
@@ -604,7 +605,11 @@ def upstream_clone_commit(root: Path | None = None) -> str | None:
 def canonical_smiles(smiles: str) -> str:
     """RDKit canonical SMILES, exactly as ``predict_new.py::canonize_smiles`` computes it.
 
-    Raises ``ValueError`` for a SMILES RDKit cannot parse (upstream crashes on the same input).
+    Raises ``ValueError`` for a SMILES RDKit cannot parse (upstream crashes on the same input)
+    and its subclass :class:`~funsuite_bgc_np.structure_completeness.WildcardSmilesError` for one
+    with a wildcard (dummy) atom: RDKit parses ``[*]``, but a fragment is not a compound and its
+    match probability would mean nothing (T113, decision 19). The rule lives in
+    ``structure_completeness``; this is where BGC-MAP applies it.
     """
     from rdkit import Chem
 
@@ -614,6 +619,9 @@ def canonical_smiles(smiles: str) -> str:
     mol = Chem.MolFromSmiles(text)
     if mol is None:
         raise ValueError(f"RDKit could not parse SMILES {text!r}")
+    wildcards = sum(1 for atom in mol.GetAtoms() if atom.GetAtomicNum() == 0)
+    if wildcards:
+        raise WildcardSmilesError(text, wildcards)
     return Chem.MolToSmiles(mol)
 
 
@@ -709,6 +717,8 @@ def run_upstream_predict(
     ESM cache pickle into ``<clone>/data/esm_cache``, which is created when missing (the script
     does not create it).
     """
+    for candidate in [smiles] if isinstance(smiles, str) else list(smiles or []):
+        refuse_wildcard(candidate)  # T113: predict_new.py canonicalises a fragment and scores it
     paths = get_checkpoint_paths()
     root, script = paths["root"], paths["predict_script"]
     if not script.is_file():
@@ -1413,11 +1423,61 @@ class BgcMacMapRunner:
         Each SMILES is canonicalised with RDKit first (a SMILES RDKit rejects raises
         ``ValueError``, as upstream's ``canonize_smiles`` would). All pairs go through one
         ``MAPDataset`` / ``DataLoader`` exactly like the multi-product mode of ``predict_new.py``.
+
+        A SMILES with a wildcard atom (T113) is not scored: its entry has ``match_score`` ``None``,
+        ``withheld`` (the reason, ``incomplete structure: ...``), that reason as its only
+        warning and no ``canonical_smiles``; the other SMILES are scored as they would be alone.
         """
         path = Path(gbk_path).expanduser().resolve()
         if not smiles_list:
             return []
-        canonical = [canonical_smiles(s) for s in smiles_list]
+        canonical: list[str | None] = []
+        withheld: dict[int, str] = {}
+        for index, raw in enumerate(smiles_list):
+            try:
+                canonical.append(canonical_smiles(raw))
+            except WildcardSmilesError as exc:
+                canonical.append(None)
+                withheld[index] = str(exc)
+        if not withheld:
+            return self._match_canonical(path, list(smiles_list), [str(c) for c in canonical], cache_dir)
+        kept = [i for i in range(len(smiles_list)) if i not in withheld]
+        scored = (
+            self._match_canonical(
+                path, [smiles_list[i] for i in kept], [str(canonical[i]) for i in kept], cache_dir
+            )
+            if kept
+            else []
+        )
+        base = scored[0] if scored else self._base_result(self.featurise(path), path, METHOD_BGC_MAP)
+        answers = iter(scored)
+        results: list[dict[str, Any]] = []
+        for index, raw in enumerate(smiles_list):
+            if index in withheld:
+                results.append(
+                    {
+                        **base,
+                        "esm_batching": None,
+                        "esm_batches": None,
+                        "warnings": [f"{path.name}: BGC-MAP not run: {withheld[index]}"],
+                        "smiles": raw,
+                        "canonical_smiles": None,
+                        "match_score": None,
+                        "withheld": withheld[index],
+                    }
+                )
+            else:
+                results.append(next(answers))
+        return results
+
+    def _match_canonical(
+        self,
+        path: Path,
+        smiles_list: Sequence[str],
+        canonical: Sequence[str],
+        cache_dir: Path | str | None,
+    ) -> list[dict[str, Any]]:
+        """Score ``canonical`` (RDKit canonical forms of ``smiles_list``) against ``path``."""
         bgc = self.featurise(path, smiles=canonical)
         base = self._base_result(bgc, path, METHOD_BGC_MAP)
         results = [

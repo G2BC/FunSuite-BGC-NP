@@ -633,6 +633,53 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(types, /\n {2}classes: ChamoisClass\[\];/);
   });
 
+  // T113: the partial-structure flag is typed and documented in all three places, on the three records.
+  it('should type and document the structure-completeness flag of the Step 2, 3 and 4 records (T113)', () => {
+    const models = fs.readFileSync(
+      path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'),
+      'utf-8'
+    );
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+
+    // TierAStructurePrediction is not compared whole: bgc.ts also declares the SVG contents the server embeds.
+    for (const entity of ['StructureCompleteness', 'ChemicalClassification', 'BioactivityProperties']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual(
+        [...tsInterfaceFields(types, entity)].sort(),
+        [...fields].sort(),
+        `bgc.ts ${entity} must declare exactly the models.py fields`
+      );
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) {
+        assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+      }
+    }
+    assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('structure_completeness'));
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `structure_completeness` |'));
+    assert.deepStrictEqual(pydanticFields(models, 'StructureCompleteness'), [
+      'status',
+      'wildcard_atoms',
+      'reason',
+      'unassigned_modules',
+      'toolkit',
+      'method',
+    ]);
+    for (const entity of ['TierAStructurePrediction', 'ChemicalClassification', 'BioactivityProperties']) {
+      assert.ok(pydanticFields(models, entity).includes('structure_completeness'), `${entity} must carry the flag`);
+    }
+    assert.match(types, /\n {2}structure_completeness\?: StructureCompleteness \| null;/);
+    assert.match(types, /status: 'complete' \| 'partial';/);
+    // The flag is FunSuite's own and says so: its provenance label is the one heuristic of the policy.
+    assert.match(dictionarySection(dictionary, 'StructureCompleteness'), /funsuite-heuristic:wildcard-atom/);
+    // Reading an older report is defined where the flag is, and the withheld reasons are documented.
+    assert.match(dictionarySection(dictionary, 'StructureCompleteness'), /Reading an older report/);
+    assert.match(dictionarySection(dictionary, 'StructureCompleteness'), /`metadata\.withheld`/);
+    // The two TSVs gained their trailing column.
+    assert.match(dictionary, /\| `structure_completeness` \| `string` \| `complete` or `partial`/);
+  });
+
   // T64: `metadata.bigscape` is typed in all three places, like the starfish records.
   it('should type and document the BiG-SCAPE run record and its edges (T64)', () => {
     const models = fs.readFileSync(

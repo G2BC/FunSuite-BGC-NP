@@ -1,6 +1,9 @@
 import React from 'react';
 import { Pill, Droplets, Compass, Link2, Sparkles, Layers } from 'lucide-react';
 import { BioactivityProperties } from '../../types/bgc';
+import { BioactivityNotComputed } from './BioactivityNotComputed';
+import { PartialStructureNotice } from '../common/PartialStructure';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface PhysicochemicalMetricsProps {
   bioactivity?: BioactivityProperties | null;
@@ -8,6 +11,24 @@ interface PhysicochemicalMetricsProps {
 
 export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ bioactivity }) => {
   if (!bioactivity) return null;
+
+  // T113: a partial structure (a wildcard atom) has no molecular weight and no ADMET-AI profile;
+  // the recorded reason replaces the six tiles, never six "N/A"s or zeros.
+  const partial = partialStructure(bioactivity);
+  if (partial) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+        <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          Physicochemical & ADMET Properties
+        </h4>
+        <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step4} />
+        <BioactivityNotComputed
+          reason={withheldReason(bioactivity, 'molecular_weight') ?? 'the structure is partial (a wildcard atom)'}
+        />
+      </div>
+    );
+  }
 
   const metrics = [
     {

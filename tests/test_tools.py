@@ -1055,7 +1055,7 @@ def test_pipeline_step_names_are_known_and_checkable() -> None:
     ):
         bio = check_tool_health("bioactivity")
         assert bio["ready"] is False
-        assert bio["packages"] == {"pikachu-chem": False}
+        assert bio["packages"] == {"pikachu-chem": False, "rdkit": False}
         cons = check_tool_health("consolidate")
         assert cons["ready"] is False
         assert set(cons["packages"]) == {"biopython", "pydantic"}

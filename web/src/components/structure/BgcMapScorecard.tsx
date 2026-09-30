@@ -4,9 +4,11 @@ import { Target, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 interface BgcMapScorecardProps {
   score?: number | null;
   bgcId: string;
+  /** `metadata.withheld.bgc_map` of the Step 2 record: why BGC-MAP was not run (a partial structure, T113). */
+  withheldReason?: string | null;
 }
 
-export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId }) => {
+export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId, withheldReason }) => {
   const hasScore = score !== null && score !== undefined;
   const pct = hasScore ? Math.round(score * 100) : 0;
 
@@ -78,7 +80,7 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId }
 
           <div className="absolute flex flex-col items-center justify-center text-center">
             <span className="text-xl font-black text-slate-800 dark:text-slate-100 font-mono">
-              {hasScore ? `${pct}%` : 'N/A'}
+              {hasScore ? `${pct}%` : withheldReason ? '—' : 'N/A'}
             </span>
             <span className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
               Score
@@ -90,12 +92,18 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score, bgcId }
         <div className="flex-1 space-y-2">
           <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${badgeBg}`}>
             {score && score >= 0.4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-            <span>{hasScore ? ratingLabel : 'Not Evaluated'}</span>
+            <span>{hasScore ? ratingLabel : withheldReason ? 'Not Scored' : 'Not Evaluated'}</span>
           </div>
 
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Multi-attention ensemble probability score validating congruence between the BGC gene sequence and synthesized chemical structure.
-          </p>
+          {!hasScore && withheldReason ? (
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words" data-testid="bgc-map-withheld">
+              BGC-MAP was not run on this structure: {withheldReason}.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Multi-attention ensemble probability score validating congruence between the BGC gene sequence and synthesized chemical structure.
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -18,6 +18,13 @@ import {
   chamoisState,
   chamoisStateCounts,
 } from '../utils/chamois.ts';
+import {
+  bgcPartialStructure,
+  countPartialStructures,
+  isPartialStructure,
+  partialStructure,
+  withheldReason,
+} from '../utils/structureCompleteness.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -986,12 +993,24 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     ]);
     assert.deepStrictEqual(counts, {
       available: 1,
+      withheld: 0,
       failed: 0,
       not_requested: 2,
       no_smiles: 0,
       no_answer: 0,
       unknown: 0,
     });
+    // T113: a partial structure was never sent, and that is not a service failure.
+    const reason = 'incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound';
+    assert.deepStrictEqual(
+      deepPkState({
+        bgc_id: 'B',
+        predicted_structure_smiles: 'OC(=O)C[*]',
+        metadata: { deeppk_requested: true, withheld: { deeppk: reason } },
+      }),
+      { kind: 'withheld', reason }
+    );
+    assert.strictEqual(deepPkStateCounts([{ bgc_id: 'B', metadata: { withheld: { deeppk: reason } } }]).withheld, 1);
   });
 
   it('groups the 73 endpoints of a real Deep-PK answer by its own categories and cleans its interpretations', () => {
@@ -1567,5 +1586,151 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
     const novelty = read('utils/novelty.ts');
     assert.match(novelty, /export const NOVELTY_RULE =\s*'No MIBiG reference-cluster hit \(mibig_top_hit is empty\); a FunBGCs entry does not count/);
     assert.match(read('components/dashboard/KpiBanner.tsx'), /with no MIBiG hit/);
+  });
+});
+
+describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, never scored (T113)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const reason = 'incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound';
+  const partialFlag = {
+    status: 'partial',
+    wildcard_atoms: 1,
+    reason,
+    unassigned_modules: [1],
+    toolkit: 'pikachu-chem@1.1.6',
+    method: 'funsuite-heuristic:wildcard-atom',
+  };
+  const wholeFlag = { ...partialFlag, status: 'complete', wildcard_atoms: 0, reason: null, unassigned_modules: [] };
+
+  it('reads the flag and the reasons only from what the report recorded, never from the SMILES', () => {
+    assert.strictEqual(partialStructure(null), null);
+    assert.strictEqual(partialStructure({}), null);
+    assert.strictEqual(partialStructure({ structure_completeness: wholeFlag }), null);
+    assert.strictEqual(partialStructure({ structure_completeness: partialFlag }), partialFlag);
+    assert.ok(isPartialStructure({ structure_completeness: partialFlag }));
+    // A wildcard SMILES without the flag (a report older than T113) is NOT guessed partial here: the
+    // browser has no chemistry toolkit, and the values of an older report are shown as written.
+    assert.strictEqual(isPartialStructure({ predicted_structure_smiles: 'OC(=O)C[*]' }), false);
+    assert.strictEqual(withheldReason({ predicted_structure_smiles: 'OC(=O)C[*]', metadata: {} }, 'bgc_map'), null);
+    // Each consumer's own recorded reason, trimmed; nothing for a consumer that recorded none.
+    const record = { metadata: { withheld: { bgc_map: ` ${reason} `, classyfire: '', deeppk: 7 } } };
+    assert.strictEqual(withheldReason(record, 'bgc_map'), reason);
+    assert.strictEqual(withheldReason(record, 'classyfire'), null);
+    assert.strictEqual(withheldReason(record, 'deeppk'), null);
+    assert.strictEqual(withheldReason(record, 'npclassifier'), null);
+    assert.strictEqual(withheldReason({ metadata: { withheld: 'x' } }, 'bgc_map'), null);
+    assert.strictEqual(withheldReason(undefined, 'bgc_map'), null);
+  });
+
+  it('counts the BGCs with a partial structure from any of their three records, never as zero values', () => {
+    const bgcs = [
+      { consolidated_id: 'A', structure_prediction: { structure_completeness: partialFlag } },
+      { consolidated_id: 'B', chemical_classification: { structure_completeness: partialFlag } },
+      { consolidated_id: 'C', bioactivity_properties: { structure_completeness: partialFlag } },
+      { consolidated_id: 'D', structure_prediction: { structure_completeness: wholeFlag } },
+      { consolidated_id: 'E' },
+    ];
+    assert.strictEqual(countPartialStructures(bgcs), 3);
+    assert.strictEqual(bgcPartialStructure(bgcs[3]), null);
+    assert.strictEqual(bgcPartialStructure(bgcs[4]), null);
+    assert.strictEqual(countPartialStructures([]), 0);
+  });
+
+  it('keeps the flag typed as the Python model declares it, and renders no synthetic value for it', () => {
+    const types = read('types/bgc.ts');
+    assert.match(types, /export interface StructureCompleteness \{/);
+    assert.match(types, /status: 'complete' \| 'partial';/);
+    for (const entity of ['TierAStructurePrediction', 'ChemicalClassification', 'BioactivityProperties']) {
+      const body = types.slice(types.indexOf(`export interface ${entity} {`));
+      assert.match(body.slice(0, body.indexOf('\n}')), /structure_completeness\?: StructureCompleteness \| null;/, entity);
+    }
+    const util = read('utils/structureCompleteness.ts');
+    assert.doesNotMatch(util, /includes\('\*'\)|indexOf\('\*'\)|\/\\\*\//, 'the flag is never derived from the SMILES string');
+  });
+
+  it('draws the fragment with a dual-theme notice, and says "Not scored" instead of a BGC-MAP number', () => {
+    const notice = read('components/common/PartialStructure.tsx');
+    // A note, not an alert: nothing failed. Amber pair for both themes; the flag's own provenance is shown.
+    assert.match(notice, /role="note"/);
+    assert.match(notice, /border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950\/30/);
+    assert.match(notice, /text-amber-900 dark:text-amber-200/);
+    assert.match(notice, /Flag set by FunSuite, not by RAIChU/);
+    assert.match(notice, /completeness\.method/);
+    // The withheld value keeps its reason for screen readers and the tooltip.
+    assert.match(notice, /title=\{`\$\{label\}: \$\{reason\}`\}/);
+    assert.match(notice, /<span className="sr-only">: \{reason\}<\/span>/);
+    assert.doesNotMatch(notice, /<button/);
+
+    const viewer = read('components/structure/ChemicalStructureViewer.tsx');
+    assert.match(viewer, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.step2\} \/>/);
+    assert.match(viewer, /<WithheldValue reason=\{mapWithheld\} label="Not scored" \/>/);
+    const scorecard = read('components/structure/BgcMapScorecard.tsx');
+    assert.match(scorecard, /BGC-MAP was not run on this structure: \{withheldReason\}/);
+    assert.match(scorecard, /'Not Scored'/);
+    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
+      assert.match(read(rel), /withheldReason=\{withheldReason\([^)]*'bgc_map'\)\}/, `${rel} must hand the scorecard the reason`);
+    }
+  });
+
+  it('names why ClassyFire and NPClassifier were not asked, instead of the generic empty text', () => {
+    const tree = read('components/classification/ChemotaxonomyTree.tsx');
+    assert.match(tree, /withheldReason\(classification, 'classyfire'\)/);
+    assert.match(tree, /withheldReason\(classification, 'npclassifier'\)/);
+    assert.match(tree, /ClassyFire was not asked: /);
+    assert.match(tree, /NPClassifier was not asked: /);
+    assert.match(tree, /PARTIAL_STRUCTURE_CONSEQUENCE\.step3/);
+    // The generic empty states are still there for every other cause.
+    assert.match(tree, /No ClassyFire classification: the BGC has no predicted SMILES/);
+    assert.match(tree, /No NPClassifier ontology: the BGC has no predicted SMILES/);
+  });
+
+  it('replaces the Step 4 values of a fragment with their reason, never a zero or an "N/A"', () => {
+    const metrics = read('components/bioactivity/PhysicochemicalMetrics.tsx');
+    assert.match(metrics, /partialStructure\(bioactivity\)/);
+    assert.match(metrics, /<PartialStructureNotice completeness=\{partial\} consequence=\{PARTIAL_STRUCTURE_CONSEQUENCE\.step4\} \/>/);
+    assert.match(metrics, /withheldReason\(bioactivity, 'molecular_weight'\)/);
+    const lipinski = read('components/bioactivity/LipinskiAuditCard.tsx');
+    assert.match(lipinski, /withheldReason\(bioactivity, 'admet_ai'\)/);
+    const deeppk = read('components/bioactivity/DeepPkProfileCard.tsx');
+    assert.match(deeppk, /state\.kind === 'withheld'/);
+    assert.match(deeppk, /Not sent to Deep-PK: /);
+    assert.match(deeppk, /Nothing about this structure left the machine/);
+    assert.match(deeppk, /partial structure\(s\) \(a wildcard atom\) not sent/);
+    const discovery = read('pages/DiscoveryPage.tsx');
+    for (const consumer of ['molecular_weight', 'admet_ai']) {
+      assert.match(discovery, new RegExp(`withheldReason\\(bp, '${consumer}'\\)`), `the Step 4 table must read ${consumer}`);
+    }
+    assert.match(discovery, /<WithheldValue reason=\{mwWithheld\} \/>/);
+    assert.match(discovery, /<WithheldValue reason=\{admetWithheld\} \/>/);
+    assert.match(discovery, /Their cells read "Withheld", never 0\./);
+    const grid = read('components/explorer/BgcDataGrid.tsx');
+    assert.match(grid, /withheldReason\(bgc\.structure_prediction, 'bgc_map'\)/);
+    assert.match(grid, /withheldReason\(bgc\.bioactivity_properties, 'admet_ai'\)/);
+    assert.match(grid, /Partial model/);
+  });
+
+  it('counts a fragment in no aggregate as a zero: the summaries and the scatter say how many are left out', () => {
+    const discovery = read('pages/DiscoveryPage.tsx');
+    for (const step of ['step2', 'step3']) {
+      assert.match(discovery, new RegExp(`PARTIAL_STRUCTURE_CONSEQUENCE\\.${step}`));
+    }
+    assert.match(discovery, /countPartialStructures\(bgcs\)/);
+    const summary = read('components/common/PartialStructure.tsx');
+    assert.match(summary, /if \(partial === 0\) return null;/);
+    const scatter = read('components/discovery/ChemicalSpaceScatter.tsx');
+    assert.match(scatter, /not plotted: a fragment with a wildcard atom has no/);
+    assert.match(scatter, /withheld, not zero/);
+    const funnel = read('components/discovery/TractabilityFunnel.tsx');
+    assert.match(funnel, /partial \(wildcard atom\): kept, not scored/);
+    const gallery = read('components/discovery/MoleculeGallery.tsx');
+    assert.match(gallery, /Partial structure \(not classified\)/);
+    assert.match(gallery, /<WithheldValue reason=\{mapWithheld\} label="Not scored" \/>/);
+  });
+
+  it('documents the flag where the tool cards and the help text say what is sent to a service', () => {
+    const about = read('pages/AboutPipelinePage.tsx');
+    assert.match(about, /A partial structure \(a SMILES with a wildcard atom for an unassigned module\) is never sent: the fields stay null/);
+    assert.match(about, /A partial structure \(a wildcard atom\) is never sent, even when Deep-PK is requested/);
+    assert.match(read('pages/HelpPage.tsx'), /is shown as a partial fragment and is not scored, classified or sent to any service/);
   });
 });

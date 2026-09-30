@@ -74,6 +74,12 @@ const EmptyState: React.FC<{ state: Exclude<DeepPkState, { kind: 'available' }> 
     <div role="note" className={NOTE}>
       <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
       <div className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+        {state.kind === 'withheld' && (
+          <p data-testid="deeppk-withheld">
+            <span className="font-semibold text-slate-900 dark:text-slate-100">Not sent to Deep-PK: </span>
+            {state.reason}. Nothing about this structure left the machine.
+          </p>
+        )}
         {state.kind === 'not_requested' && (
           <>
             <p>
@@ -216,6 +222,7 @@ export const DeepPkSampleSummary: React.FC<{ records: Array<BioactivityPropertie
 
   const clauses: string[] = [];
   if (counts.available) clauses.push(`${counts.available} with Deep-PK predictions`);
+  if (counts.withheld) clauses.push(`${counts.withheld} partial structure(s) (a wildcard atom) not sent`);
   if (counts.failed) clauses.push(`${counts.failed} the service could not process`);
   if (counts.no_answer) clauses.push(`${counts.no_answer} requested with no answer recorded`);
   if (counts.no_smiles) clauses.push(`${counts.no_smiles} without a predicted structure`);

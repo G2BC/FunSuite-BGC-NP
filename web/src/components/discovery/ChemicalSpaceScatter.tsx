@@ -3,6 +3,7 @@ import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { ExportButton } from '../common/ExportButton';
 import { BioactivityNotComputed } from '../bioactivity/BioactivityNotComputed';
 import { ConsolidatedBGC } from '../../types/bgc';
+import { countPartialStructures } from '../../utils/structureCompleteness';
 
 interface ChemicalSpaceScatterProps {
   bgcs: ConsolidatedBGC[];
@@ -42,6 +43,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       bp?.qed !== undefined
     );
   });
+
+  const partialCount = countPartialStructures(bgcs);
 
   if (validPoints.length === 0) {
     return (
@@ -243,6 +246,13 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
             Class: {hoveredPoint.bgc.chemical_classification?.npclassifier_pathway || hoveredPoint.bgc.consensus_class}
           </div>
         </div>
+      )}
+
+      {partialCount > 0 && (
+        <p className="pb-2 text-caption text-amber-800 dark:text-amber-300" data-testid="scatter-partial-note">
+          {partialCount} partial structure{partialCount === 1 ? ' is' : 's are'} not plotted: a fragment with a wildcard atom has no
+          molecular weight or QED (withheld, not zero).
+        </p>
       )}
 
       {/* Legend Bar */}

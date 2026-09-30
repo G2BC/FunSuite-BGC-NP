@@ -210,8 +210,51 @@ class ADomainFeature(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class StructureCompleteness(BaseModel):
+    """FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
+
+    Step 2 keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no predictor
+    called, and RAIChU draws a wildcard (dummy) atom, ``[*]``, there: the SMILES is a fragment,
+    not a compound. ``status`` is ``partial`` when the SMILES has at least one atom of atomic
+    number 0 (counted by ``toolkit``, never by looking for ``*`` in the string) and ``complete``
+    when it has none. The check is FunSuite's, not RAIChU's: ``method`` is
+    ``funsuite-heuristic:wildcard-atom`` and RAIChU's own output is untouched. A ``partial``
+    structure stays visible (``predicted_structure_smiles`` keeps the fragment) but no scorer or
+    service is run on it (BGC-MAP, NPClassifier, ClassyFire, PIKAChU's mass, ADMET-AI, Deep-PK):
+    each consumer's record says so under ``metadata["withheld"]``. ``unassigned_modules`` holds
+    the ``module_index`` of the ``raichu_details.modules`` whose substrate stayed a sentinel;
+    it is empty when the flag was set by a consumer that sees only the SMILES (an older report,
+    Step 3 or Step 4 reading a report without the flag).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["complete", "partial"]
+    wildcard_atoms: int = Field(ge=0)
+    reason: str | None = None  # why the structure is partial; None when complete
+    unassigned_modules: list[int] = Field(default_factory=list)
+    toolkit: str  # the parser that counted the atoms: rdkit@<version> or pikachu-chem@<version>
+    method: MethodLabel  # funsuite-heuristic:wildcard-atom
+
+    @model_validator(mode="after")
+    def _status_matches_atoms(self) -> StructureCompleteness:
+        if (self.status == "partial") != (self.wildcard_atoms > 0):
+            raise ValueError(
+                f"structure_completeness {self.status!r} contradicts wildcard_atoms={self.wildcard_atoms}"
+            )
+        if self.status == "partial" and not self.reason:
+            raise ValueError("a partial structure_completeness carries the reason")
+        return self
+
+
 class TierAStructurePrediction(BaseModel):
-    """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC."""
+    """Tier A (Tractable Assembly Line) chemical structure prediction for a BGC.
+
+    ``structure_completeness`` (T113) says whether ``predicted_structure_smiles`` is a whole
+    molecule; ``None`` for a BGC without a SMILES and for reports written before T113. For a
+    ``partial`` structure ``bgc_map_match_score`` stays ``None`` and
+    ``metadata["withheld"]["bgc_map"]`` holds the reason (BGC-MAP was not run on it).
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -225,6 +268,7 @@ class TierAStructurePrediction(BaseModel):
     predicted_monomer_sequence: list[str] = Field(default_factory=list)
     predicted_structure_smiles: str | None = None
     predicted_structure_cyclic_smiles: list[str] = Field(default_factory=list)
+    structure_completeness: StructureCompleteness | None = None
     raichu_pathway_svg: str | None = None
     raichu_product_svg: str | None = None
     raichu_details: dict[str, Any] = Field(default_factory=dict)
@@ -458,12 +502,20 @@ class ChemicalClassification(BaseModel):
     ask for it (``metadata["chamois_requested"]`` is ``False``; nothing ran), or when it was
     requested and gave this BGC no prediction (``metadata["chamois_error"]`` says why: no region
     GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``.
+
+    ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
+    the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
+    check of the SMILES. For a ``partial`` structure (a wildcard atom: an unassigned module) neither
+    service is asked: the ``classyfire_*`` and ``npclassifier_*`` slots stay ``None`` and
+    ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds the reason; ``bgc_mac_*`` and
+    ``chamois`` read the region GenBank file, not the SMILES, and are unaffected.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     bgc_id: str
     predicted_structure_smiles: str | None = None
+    structure_completeness: StructureCompleteness | None = None
     classyfire_kingdom: str | None = None
     classyfire_superclass: str | None = None
     classyfire_class: str | None = None
@@ -544,6 +596,12 @@ class BioactivityProperties(BaseModel):
     ``False``; nothing was sent), when there is no SMILES, or when the service did not predict the
     SMILES (reason in ``metadata["deeppk_error"]``); reports older than T95 have no
     ``deeppk_requested`` key.
+    ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles`` (copied from the
+    record Step 4 reads, or set by Step 4's own check when it has none). For a ``partial``
+    structure (a wildcard atom: an unassigned module) the molecular weight, the ADMET-AI fields and
+    ``deeppk`` stay ``None`` and ``metadata["withheld"]["molecular_weight"|"admet_ai"|"deeppk"]``
+    holds the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
+    compound, and nothing is sent to Deep-PK for it.
     ``rotatable_bonds``, the five bioactivity scores and
     ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
     ``metadata["provenance"]``, as are the ADMET-AI fields when it is skipped or cannot
@@ -556,6 +614,7 @@ class BioactivityProperties(BaseModel):
 
     bgc_id: str
     predicted_structure_smiles: str | None = None
+    structure_completeness: StructureCompleteness | None = None
     # Physicochemical & drug-likeness properties
     molecular_weight: float | None = None
     logp: float | None = None

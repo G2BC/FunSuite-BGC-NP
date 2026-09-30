@@ -73,6 +73,7 @@ TSV_HEADERS = [
     "antiviral_score",
     "immunosuppressive_score",
     "predicted_targets",
+    "structure_completeness",
 ]
 
 # admet_predict output for Gly-Ala, live run of admet_ai 2.0.1 on 2026-09-23 (physchem block
@@ -614,7 +615,8 @@ class TestStep4ProcessSample:
         assert reloaded.predictions[0].metadata["provenance"]["rotatable_bonds"] == METHOD_NOT_COMPUTED
         assert reloaded.predictions[1].metadata["provenance"]["qed"] == METHOD_NOT_COMPUTED
 
-        # TSV keeps the 16-column contract: ADMET-AI columns filled, the rest N/A.
+        # TSV: the 16 value columns as before (ADMET-AI columns filled, the rest N/A) plus the
+        # structure_completeness column of T113.
         tsv_path = sample_dir / "bioactivity" / "bioactivity_predictions.tsv"
         assert tsv_path.is_file()
         rows = [line.split("\t") for line in tsv_path.read_text(encoding="utf-8").splitlines()]
@@ -625,9 +627,10 @@ class TestStep4ProcessSample:
         assert row["logp"] == "-1.47" and row["tpsa"] == "92.4" and row["hbd"] == "3" and row["hba"] == "3"
         assert row["qed"] == "0.45" and row["lipinski_violations"] == "0"
         assert row["rotatable_bonds"] == "N/A"
-        for column in TSV_HEADERS[10:]:
+        for column in TSV_HEADERS[10:-1]:
             assert row[column] == "N/A", column
-        assert rows[2][2:] == ["N/A"] * 14  # no SMILES → nothing
+        assert row["structure_completeness"] == "complete"
+        assert rows[2][2:] == ["N/A"] * 15  # no SMILES → nothing, not assessed
 
     def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
@@ -898,3 +901,164 @@ class TestStep4CliIntegration:
             main(["bioactivity", str(feature_file), "--log-dir", str(tmp_path / "logs")])
         assert excinfo.value.code == 2
         assert not (tmp_path / "results").exists()
+
+
+# ------------------------------------------------------------------ partial structures (T113)
+
+FRAGMENT_SMILES = "OC(=O)C[*]"  # RAIChU's SMILES for a BGC whose module no predictor called
+
+
+def _flag(smiles: str = FRAGMENT_SMILES, toolkit: str = "pikachu") -> dict:
+    from funsuite_bgc_np.structure_completeness import assess_structure
+
+    flag = assess_structure(smiles, toolkit=toolkit, unassigned_modules=[1])
+    assert flag is not None
+    return flag.model_dump()
+
+
+def _write_step3(sample_dir: Path, records: list[dict]) -> Path:
+    directory = sample_dir / "classification"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "step3_classification.json"
+    path.write_text(json.dumps({"sample_id": sample_dir.name, "classifications": records}), encoding="utf-8")
+    return path
+
+
+class _RecordingDeepPK(step4.DeepPKClient):
+    """A Deep-PK client that records what it is asked and never reaches a network."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        def no_network(*_a, **_k):
+            raise AssertionError("Deep-PK was contacted")
+
+        super().__init__(step4.DeepPKConfig(cache_dir=tmp_path / "dp"), transport=no_network, sleep=lambda _s: None)
+        self.asked: list[list[str]] = []
+
+    def predict_many(self, smiles_iterable):
+        self.asked.append(list(smiles_iterable))
+        return {}, []
+
+
+class TestPartialStructuresInStep4:
+    """Decision 19: a fragment with a wildcard atom gets no value and is sent to no tool."""
+
+    def _step3_sample(self, tmp_path: Path) -> Path:
+        sample_dir = tmp_path / "sample_partial"
+        _write_step3(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_WHOLE", "predicted_structure_smiles": GLY_ALA_SMILES, "metadata": {"consensus_class": "NRPS"}},
+                {
+                    "bgc_id": "BGC_FLAGGED",
+                    "predicted_structure_smiles": FRAGMENT_SMILES,
+                    "structure_completeness": _flag(),
+                    "metadata": {"consensus_class": "T1PKS"},
+                },
+                # a Step 3 report older than T113: a wildcard SMILES and no flag at all
+                {"bgc_id": "BGC_OLD", "predicted_structure_smiles": "[*]C(=O)O[*]", "metadata": {"consensus_class": "T1PKS"}},
+            ],
+        )
+        return sample_dir
+
+    def test_nothing_is_computed_or_sent_for_a_fragment(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = self._step3_sample(tmp_path)
+        deeppk = _RecordingDeepPK(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+
+        # ADMET-AI and Deep-PK are asked about the whole structure only
+        assert len(fake_admet_predict) == 1
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+        ]
+        assert deeppk.asked == [[GLY_ALA_SMILES]] and deeppk.requests_sent == 0
+
+        whole, flagged, old = report.predictions
+        assert whole.qed == 0.4531041896404298 and whole.molecular_weight == 146.15 and "withheld" not in whole.metadata
+        assert whole.structure_completeness is not None and whole.structure_completeness.status == "complete"
+        for record in (flagged, old):
+            assert record.predicted_structure_smiles  # the fragment stays visible
+            assert record.molecular_weight is None and record.deeppk is None
+            _assert_only_molecular_weight_may_be_filled(record)  # every ADMET-AI field null, not_computed
+            assert record.method == METHOD_NOT_COMPUTED and record.metadata["chemoinformatics_engine"] is None
+            reason = record.structure_completeness.reason  # type: ignore[union-attr]
+            assert reason and reason.startswith("incomplete structure")
+            assert record.metadata["withheld"] == {"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}
+            assert "molecular_weight_error" not in record.metadata and "admet_ai_error" not in record.metadata
+            assert record.metadata["deeppk_requested"] is True and "deeppk_error" not in record.metadata
+        # Step 2's flag is copied as written; the older report's record is checked here, with RDKit
+        assert flagged.structure_completeness.toolkit.startswith("pikachu-chem@")  # type: ignore[union-attr]
+        assert old.structure_completeness.toolkit.startswith("rdkit@")  # type: ignore[union-attr]
+
+    def test_the_report_counts_them_and_records_no_failure(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = self._step3_sample(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=_RecordingDeepPK(tmp_path)).process_sample(sample_dir)
+        meta = report.metadata
+        assert meta["structures_partial"] == 2
+        assert meta["molecular_weights_withheld"] == meta["admet_ai_withheld"] == meta["deeppk_withheld"] == 2
+        assert meta["raichu_structures_profiled"] == 1 and meta["molecular_weights_computed"] == 1
+        assert meta["admet_ai"]["smiles_submitted"] == 1 and meta["admet_ai"]["failures"] == {}
+        assert meta["deeppk"]["smiles_submitted"] == 1 and meta["deeppk"]["failures"] == []
+
+        written = json.loads((sample_dir / "bioactivity" / "step4_bioactivity.json").read_text(encoding="utf-8"))
+        flagged = next(p for p in written["predictions"] if p["bgc_id"] == "BGC_FLAGGED")
+        assert flagged["structure_completeness"]["status"] == "partial"
+        assert flagged["metadata"]["withheld"]["molecular_weight"].startswith("incomplete structure")
+        rows = [line.split("\t") for line in (sample_dir / "bioactivity" / "bioactivity_predictions.tsv").read_text(encoding="utf-8").splitlines()]
+        table = {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
+        assert table["BGC_FLAGGED"]["predicted_structure_smiles"] == FRAGMENT_SMILES  # visible
+        assert table["BGC_FLAGGED"]["structure_completeness"] == "partial"
+        assert table["BGC_FLAGGED"]["molecular_weight"] == table["BGC_FLAGGED"]["qed"] == "N/A"
+        assert table["BGC_WHOLE"]["structure_completeness"] == "complete"
+
+    def test_only_the_values_the_run_would_have_computed_are_named_as_withheld(self, tmp_path: Path) -> None:
+        sample_dir = self._step3_sample(tmp_path)
+        with _admet_runs() as sp:
+            report = Step4BioactivityPropertiesPredictor(skip_admet_ai=True).process_sample(sample_dir)
+        sp.run.assert_not_called()
+        record = next(p for p in report.predictions if p.bgc_id == "BGC_FLAGGED")
+        assert list(record.metadata["withheld"]) == ["molecular_weight"]  # ADMET-AI skipped, Deep-PK not requested
+        assert report.metadata["admet_ai_withheld"] == 0 and report.metadata["deeppk_withheld"] == 0
+
+    def test_a_sample_of_only_fragments_runs_no_tool_and_says_why(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_only_partial"
+        _write_step2(sample_dir, [{"bgc_id": "BGC_P", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES}])
+        deeppk = _RecordingDeepPK(tmp_path)
+        report = Step4BioactivityPropertiesPredictor(deeppk=True, deeppk_client=deeppk).process_sample(sample_dir)
+        assert fake_admet_predict == [] and deeppk.asked == []  # admet_predict never invoked, nothing sent
+        assert report.metadata["admet_ai"]["reason"] == "no predicted SMILES to submit (1 partial structure(s) withheld)"
+        assert report.metadata["deeppk"]["reason"] == "no predicted SMILES to submit (1 partial structure(s) withheld)"
+        assert report.metadata["admet_ai"]["failures"] == {} and report.metadata["structures_partial"] == 1
+
+    def test_predict_for_bgc_checks_the_smiles_itself(self) -> None:
+        """No entry point computes a mass for a fragment, flag or no flag."""
+        record = Step4BioactivityPropertiesPredictor().predict_for_bgc("BGC_P", "T1PKS", smiles=FRAGMENT_SMILES)
+        assert record.molecular_weight is None and record.structure_completeness is not None
+        assert record.structure_completeness.status == "partial"
+        assert set(record.metadata["withheld"]) == {"molecular_weight", "admet_ai"}
+        with pytest.raises(ValueError, match="partial structure"):
+            Step4BioactivityPropertiesPredictor().predict_for_bgc(
+                "BGC_P", "T1PKS", smiles=FRAGMENT_SMILES, admet=_gly_ala_prediction()
+            )
+
+    def test_an_older_step2_report_is_not_scored_retroactively(self, tmp_path: Path, fake_admet_predict) -> None:
+        """T113: a wildcard SMILES in a report with no flag is withheld too, and nothing in the
+        input file changes."""
+        sample_dir = tmp_path / "sample_old"
+        path = _write_step2(
+            sample_dir,
+            [
+                {"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES},
+                {"bgc_id": "BGC_2", "consensus_class": "T1PKS", "predicted_structure_smiles": FRAGMENT_SMILES, "bgc_map_match_score": 0.0196},
+            ],
+        )
+        before = path.read_text(encoding="utf-8")
+        report = Step4BioactivityPropertiesPredictor().process_sample(sample_dir)
+        assert path.read_text(encoding="utf-8") == before
+        fragment = report.predictions[1]
+        assert fragment.molecular_weight is None and fragment.qed is None
+        assert fragment.structure_completeness is not None and fragment.structure_completeness.status == "partial"
+        assert (sample_dir / "bioactivity" / "admet_ai" / "admet_ai_input.csv").read_text(encoding="utf-8").splitlines() == [
+            "smiles",
+            GLY_ALA_SMILES,
+        ]
