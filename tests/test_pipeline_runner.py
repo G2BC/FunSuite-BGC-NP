@@ -180,6 +180,39 @@ def test_the_log_says_the_preflight_passed_after_it_ran_and_before_the_first_too
     assert log.index("checked") < log.index("All pre-flight checks passed") < log.index("Started Tool")
 
 
+@pytest.mark.parametrize(
+    ("options", "searches"),
+    [
+        ({}, ["mibig_blast", "bigscape"]),  # the default run: both searches, CoreFinder not asked for
+        ({"skip_mibig_blast": True}, ["bigscape"]),
+        ({"skip_bigscape": True}, ["mibig_blast"]),
+        ({"skip_mibig_blast": True, "skip_bigscape": True}, []),
+        ({"skip_corefinder": False}, ["mibig_blast", "bigscape", "corefinder"]),
+    ],
+)
+def test_the_step1_preflight_verifies_the_searches_the_consolidation_makes(worker, monkeypatch, options, searches):
+    """T118: the web runner lists the mining tools, `consolidate` and the searches from the shared
+    helper (the one `funsuite consolidate`, `funsuite mine` and the Snakemake gate read); a skipped
+    search is not verified."""
+    from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
+
+    run, _results = worker
+    asked: list[tuple[int, list[str]]] = []
+    monkeypatch.setattr(pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: asked.append((step, list(tools))))
+
+    def stop(sample_dir, **kwargs):
+        raise RuntimeError("stopped at the consolidation")
+
+    monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", stop)
+    run(**options)
+    assert asked[0] == (1, ["antismash", "consolidate", *searches])
+    assert searches == required_tools_for_consolidation(
+        skip_mibig_blast=options.get("skip_mibig_blast", False),
+        skip_bigscape=options.get("skip_bigscape", False),
+        run_corefinder=not options.get("skip_corefinder", True),
+    )
+
+
 def test_consolidation_failure_fails_the_job_despite_older_datasets(worker, monkeypatch):
     run, _results = worker
 

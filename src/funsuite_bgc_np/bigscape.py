@@ -169,8 +169,75 @@ def bigscape_version() -> str:
     return version
 
 
+#: Distribution whose version :func:`sqlalchemy_problem` reads in the BiG-SCAPE interpreter.
+SQLALCHEMY_DISTRIBUTION = "sqlalchemy"
+#: SQLAlchemy range BiG-SCAPE 2.0.3 runs with, and the pin ``workflow/envs/bigscape.yaml`` holds (T94,
+#: T118). Sources, read on 2026-10-01: the lower bound and the pin are BiG-SCAPE's own requirement,
+#: ``sqlalchemy=2.0.2`` in its ``environment.yml`` at tag v2.0.3 (the installed ``big-scape``
+#: distribution declares no runtime requirement at all, only ``dev`` extras) and the bioconda recipe's
+#: ``sqlalchemy >=2.0.2``, which has no upper bound. The exclusive upper bound is SQLAlchemy's own: its
+#: 2.1 changelog (2.1.0b1, January 2026) says "The private method ``Connection._execute_compiled`` is
+#: removed", and the sources of 2.1.0 and 2.1.1 have no ``Compiled._execute_on_connection`` (2.0.54
+#: has it), so ``Connection.execute(compiled)`` raises ``ObjectNotExecutableError``. ``DB.init_run`` /
+#: ``DB.set_run_end`` of BiG-SCAPE's ``big_scape/data/sqlite.py`` execute ``insert(...).compile()`` /
+#: ``update(...).compile()``, so every 2.0.3 run fails at start with "Not an executable object:
+#: StrSQLCompiler". Measured on this host (2026-10-01): a full BiG-SCAPE run fails on 2.1.0 and runs on
+#: 2.0.2 (T86, T94), and executing ``insert(...).returning(...).compile()`` itself works on 2.0.2, 2.0.52
+#: and 2.0.54 and raises that error on 2.1.0 and 2.1.1. Not run: a full BiG-SCAPE run on any other
+#: version, and 2.1.2 (the removal is part of the series; the 2.0 changelog never restores or removes it).
+SQLALCHEMY_MIN_VERSION = (2, 0, 2)
+SQLALCHEMY_BELOW_VERSION = (2, 1)
+SQLALCHEMY_PIN = "2.0.2"
+
+
+def _release_tuple(version: str) -> tuple[int, ...] | None:
+    """The leading ``N.N.N`` of a version as integers (``2.1.0b1`` -> ``(2, 1, 0)``), or ``None``."""
+    match = re.match(r"\s*(\d+(?:\.\d+)*)", version)
+    return tuple(int(part) for part in match.group(1).split(".")) if match else None
+
+
+def sqlalchemy_problem(python: Path, version: str | None) -> str | None:
+    """Why SQLAlchemy ``version`` (found in ``python``) cannot run BiG-SCAPE 2.0.3, or ``None``.
+
+    Refuses a SQLAlchemy that is not installed, one that is older than BiG-SCAPE's own requirement
+    and one from the 2.1 series, which removed the ``Connection._execute_compiled`` that
+    BiG-SCAPE's ``DB.init_run`` reaches (:data:`SQLALCHEMY_MIN_VERSION`). A ``funsuite-bigscape``
+    built before the ``sqlalchemy=2.0.2`` pin of ``workflow/envs/bigscape.yaml`` (T94) resolved 2.1.
+    """
+    wanted = f">={'.'.join(map(str, SQLALCHEMY_MIN_VERSION))},<{'.'.join(map(str, SQLALCHEMY_BELOW_VERSION))}"
+    fix = (
+        f"The spec {BIGSCAPE_ENV_FILE} pins sqlalchemy={SQLALCHEMY_PIN}: 'funsuite setup --tools bigscape' "
+        f"recreates '{BIGSCAPE_ENV_NAME}' from it (nothing is installed at run time)."
+    )
+    if version is None:
+        return (
+            f"SQLAlchemy is not installed for {python}, and BiG-SCAPE 2.0.3 needs sqlalchemy {wanted} "
+            f"(it stores its run in an SQLite database). {fix}"
+        )
+    release = _release_tuple(version)
+    if release is None or release < SQLALCHEMY_MIN_VERSION:
+        return (
+            f"SQLAlchemy {version} is installed for {python}, but BiG-SCAPE 2.0.3 needs sqlalchemy "
+            f"{wanted} (its environment.yml pins {SQLALCHEMY_PIN}). {fix}"
+        )
+    if release >= SQLALCHEMY_BELOW_VERSION:
+        return (
+            f"SQLAlchemy {version} is installed for {python}, but BiG-SCAPE 2.0.3 needs sqlalchemy "
+            f"{wanted}: SQLAlchemy 2.1 removed Connection._execute_compiled, which BiG-SCAPE's "
+            "DB.init_run reaches with its compiled insert, so every run would fail at start with "
+            f"'ObjectNotExecutableError: Not an executable object: StrSQLCompiler'. {fix}"
+        )
+    return None
+
+
 def bigscape_runtime_problem() -> str | None:
-    """Why :func:`bigscape_python` cannot run BiG-SCAPE 2, or ``None`` when it can."""
+    """Why :func:`bigscape_python` cannot run BiG-SCAPE 2, or ``None`` when it can.
+
+    That is: no interpreter, no ``big-scape`` there, a version other than 2, or a SQLAlchemy outside
+    the range BiG-SCAPE 2.0.3 runs with (:func:`sqlalchemy_problem`, T118). The setup health check,
+    :func:`verify_bigscape_dependencies`, ``funsuite bigscape`` and the Snakemake ``onstart`` gate
+    all read this one answer.
+    """
     python = bigscape_python()
     hint = (
         f"BiG-SCAPE 2 lives only in its own conda env '{BIGSCAPE_ENV_NAME}' ({BIGSCAPE_ENV_FILE}, "
@@ -194,7 +261,7 @@ def bigscape_runtime_problem() -> str | None:
             f"output layout (pinned bigscape=2.0.3). Recreate '{BIGSCAPE_ENV_NAME}' from "
             f"{BIGSCAPE_ENV_FILE}."
         )
-    return None
+    return sqlalchemy_problem(python, distribution_version(python, SQLALCHEMY_DISTRIBUTION))
 
 
 def verify_bigscape_dependencies(pfam_path: Path | None = None, mibig_ref_dir: Path | None = None) -> None:
@@ -205,8 +272,9 @@ def verify_bigscape_dependencies(pfam_path: Path | None = None, mibig_ref_dir: P
     :func:`find_pfam_database` and :func:`find_bigscape_mibig_ref`).
 
     Raises:
-        RuntimeError: If the ``big_scape`` package is missing or not version 2, Pfam-A.hmm is
-            missing, or an explicit reference directory holds no ``.gbk`` file.
+        RuntimeError: If the ``big_scape`` package is missing or not version 2, its SQLAlchemy is
+            outside the supported range, Pfam-A.hmm is missing, or an explicit reference directory
+            holds no ``.gbk`` file.
     """
     problem = bigscape_runtime_problem()
     if problem:

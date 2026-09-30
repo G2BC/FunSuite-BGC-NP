@@ -354,6 +354,58 @@ def required_tools_for_step(
     raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
 
 
+def required_tools_for_consolidation(
+    *,
+    skip_mibig_blast: bool = False,
+    skip_bigscape: bool = False,
+    run_corefinder: bool = False,
+) -> list[str]:
+    """Names of the tools the consolidation of one sample will call with the given options (T118).
+
+    Consolidation runs the MIBiG DIAMOND search and then BiG-SCAPE over the candidate BGCs, each
+    unless its ``skip_*`` switch is set, and CoreFinder only when asked (``--run-corefinder``), in
+    that order (``consolidation/etl.py``). A search that is skipped is not verified: it does not
+    run. Shared by ``funsuite consolidate``, ``funsuite mine``, the web runner and the Snakemake
+    ``onstart`` gate, so every execution path verifies the same searches before the first tool
+    runs; the BiG-SCAPE checks would otherwise fail after the MIBiG search (T73).
+
+    The ``consolidate`` composite (Biopython, pydantic) is not part of the answer: the callers that
+    list it do so themselves.
+    """
+    tools: list[str] = []
+    if not skip_mibig_blast:
+        tools.append("mibig_blast")
+    if not skip_bigscape:
+        tools.append("bigscape")
+    if run_corefinder:
+        tools.append("corefinder")
+    return tools
+
+
+def step3_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
+    """Keyword arguments of ``required_tools_for_step(3, ...)`` that a Snakemake config asks for (T118).
+
+    The same settings the Step 3 strategy turns into ``funsuite classify`` flags
+    (``workflow/scripts/strategies/classification_strategies.py``): ``npclassifier.enabled: false``
+    becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
+    literal ``false`` counts), and ``step3.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
+    ``true``, ``"true"``, ``"yes"``, ``"on"`` or ``"1"``, as ``chamois_enabled`` of the adapter reads
+    it). The ``onstart`` gate therefore verifies the services the rule will use and no other one.
+    ``tests/test_workflow_patterns.py`` fails when the two read different flags.
+    """
+    chamois_setting = ((config.get("step3") or {}).get("chamois") or {}).get("enabled", False)
+    chamois_on = (
+        chamois_setting.strip().lower() in ("1", "true", "yes", "on")
+        if isinstance(chamois_setting, str)
+        else chamois_setting is True
+    )
+    return {
+        "skip_npclassifier": (config.get("npclassifier") or {}).get("enabled", True) is False,
+        "skip_classyfire": (config.get("classyfire") or {}).get("enabled", True) is False,
+        "chamois": chamois_on,
+    }
+
+
 def _new_status(name: str) -> dict[str, Any]:
     return {
         "name": name,

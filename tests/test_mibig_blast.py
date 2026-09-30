@@ -14,6 +14,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -1038,9 +1039,15 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         empty = tmp_path / "empty"
         empty.mkdir()
         monkeypatch.setenv("FUNSUITE_MIBIG_DIR", str(empty))  # would fail: the flag must win
+        gated: list[tuple[str, str | None]] = []  # (tool, the database directory its pre-flight reads), T118
+        monkeypatch.setattr(
+            "funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: gated.append((tool, os.environ.get("FUNSUITE_MIBIG_DIR")))
+        )
         with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
             argv = ["consolidate", str(sample), "--skip-bigscape", "--log-dir", str(tmp_path / "logs")]
             assert main([*argv, "--mibig-dir", str(db)]) == 0
+        # the pre-flight verifies the database the flag names (not the variable's), and only the search that runs
+        assert gated == [("mibig_blast", str(db.resolve()))]
         assert self._summary(sample)["search"]["database_dir"] == str(db.resolve() / "knownclusterblast" / "4.0")
         assert not (sample / "mibig_blast").exists()
 

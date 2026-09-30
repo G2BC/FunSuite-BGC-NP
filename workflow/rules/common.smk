@@ -258,6 +258,27 @@ def _check_cassis_anchor_source():
 
 _check_cassis_anchor_source()
 
+
+def _check_corefinder_reads_antismash():
+    """`corefinder` in tools.step1 needs `antismash` there too (T118). The corefinder_annotation rule
+    declares the active mining tools' directories as its input, but its job is handed
+    `results/<sample>` and `corefinder.find_corefinder_inputs` reads the region GenBank files of
+    antiSMASH by convention (`results/<sample>/antismash/*.region*.gbk`); without that directory
+    the job fails with "No GenBank files or antiSMASH regions were found in CoreFinder input",
+    after every other tool has run, and neither the dry run nor the onstart gate could tell.
+    Declaring `results/{sample}/antismash` as the rule's input instead would add antiSMASH to the
+    run without being asked, so the workflow stops when it is parsed, a dry run included.
+    """
+    tools = _active_step1_tools()
+    if "corefinder" in tools and "antismash" not in tools:
+        raise WorkflowError(
+            "corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash): add "
+            "antismash to tools.step1 or drop corefinder (config/README.md)."
+        )
+
+
+_check_corefinder_reads_antismash()
+
 #: Keys of the `consolidation:` section: exactly what the bgc_consolidation rule reads.
 CONSOLIDATION_CONFIG_KEYS = (
     "strategy",

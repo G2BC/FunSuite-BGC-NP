@@ -211,10 +211,10 @@ class TestCommandLine:
             seen.update(kwargs)
             return types.SimpleNamespace(bgcs=[], tools_detected=[])
 
-        with patch.object(cli, "consolidate_sample", side_effect=fake_consolidate):
+        with patch.object(cli, "consolidate_sample", side_effect=fake_consolidate), patch.object(cli, "ensure_tool_ready"):
             cli.main(["consolidate", str(tmp_path), "--cpus", "3", "--log-dir", str(tmp_path / "logs1")])
         assert (seen["mibig_threads"], seen["bigscape_cores"], seen["corefinder_threads"]) == (3, 3, 3)
-        with patch.object(cli, "consolidate_sample", side_effect=fake_consolidate):
+        with patch.object(cli, "consolidate_sample", side_effect=fake_consolidate), patch.object(cli, "ensure_tool_ready"):
             cli.main(["consolidate", str(tmp_path), "--log-dir", str(tmp_path / "logs2")])
         cpus = available_cpus()
         assert (seen["mibig_threads"], seen["bigscape_cores"], seen["corefinder_threads"]) == (cpus, cpus, cpus)

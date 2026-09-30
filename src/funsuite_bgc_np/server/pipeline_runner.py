@@ -43,6 +43,7 @@ from ..setup_tools import (
     ensure_tool_ready,
     ensure_tools_ready_with,
     raichu_env_hint,
+    required_tools_for_consolidation,
     required_tools_for_step,
     step2_python,
 )
@@ -999,13 +1000,14 @@ def run_pipeline_worker(
                 if not (t == "smips" and smips_on_tsv) and not (t == "icsbgc" and icsbgc_scan_only)
             ),
             "consolidate",
+            # The searches the consolidation makes (MIBiG DIAMOND, BiG-SCAPE, CoreFinder), as
+            # `funsuite consolidate` and the Snakemake gate verify them (T118).
+            *required_tools_for_consolidation(
+                skip_mibig_blast=skip_mibig_blast,
+                skip_bigscape=skip_bigscape,
+                run_corefinder=not skip_corefinder,
+            ),
         ]
-        if not skip_mibig_blast:
-            step1_required.append("mibig_blast")
-        if not skip_bigscape:
-            step1_required.append("bigscape")
-        if not skip_corefinder:
-            step1_required.append("corefinder")
         _preflight(job_manager, job_id, reporter, 1, step1_required)
         if deeppk:
             # Step 4 verifies Deep-PK again, but only after hours of Steps 1-3: check it now, offline.

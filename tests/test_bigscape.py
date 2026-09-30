@@ -1393,6 +1393,77 @@ class TestDedicatedEnvironment:
         assert bigscape.bigscape_runtime_problem() is None
         assert bigscape.bigscape_python() == python
 
+    @staticmethod
+    def _versions_env(root: Path, **versions: str) -> Path:
+        """An env whose interpreter answers the version probe (``python -c <probe> <distribution>``)
+        with the version of that distribution: ``big-scape`` and ``sqlalchemy`` by name."""
+        cases = "\n".join(f'  {name.replace("_", "-")}) echo {version};;' for name, version in versions.items())
+        return TestDedicatedEnvironment._env(root, f'case "$3" in\n{cases}\n  *) ;;\nesac')
+
+    @pytest.mark.parametrize("sqlalchemy", ["2.0.2", "2.0.3", "2.0.54"])
+    def test_a_supported_sqlalchemy_is_accepted(self, tmp_path: Path, monkeypatch, sqlalchemy: str):
+        """T118: the env `funsuite setup` builds (sqlalchemy=2.0.2) and any 2.0.x after it."""
+        python = self._versions_env(tmp_path / "env", big_scape="2.0.3", sqlalchemy=sqlalchemy)
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
+        assert bigscape.bigscape_runtime_problem() is None
+
+    @pytest.mark.parametrize("sqlalchemy", ["2.1.0", "2.1.2", "2.1.0b1", "2.1.0rc2", "3.0.0"])
+    def test_sqlalchemy_2_1_is_refused_before_any_job_naming_the_fix(self, tmp_path: Path, monkeypatch, sqlalchemy: str):
+        """T118: a `funsuite-bigscape` built before the T94 pin resolved SQLAlchemy 2.1, where every
+        run fails at start (`DB.init_run` executes a compiled statement, which 2.1 no longer runs)."""
+        python = self._versions_env(tmp_path / "env", big_scape="2.0.3", sqlalchemy=sqlalchemy)
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
+        problem = bigscape.bigscape_runtime_problem()
+        assert problem is not None
+        for expected in (
+            f"SQLAlchemy {sqlalchemy}",  # the version found
+            str(python),
+            ">=2.0.2,<2.1",  # the range, and why
+            "Connection._execute_compiled",
+            "sqlalchemy=2.0.2",  # the pin
+            "workflow/envs/bigscape.yaml",
+            "funsuite setup --tools bigscape",
+        ):
+            assert expected in problem
+        with pytest.raises(RuntimeError, match="funsuite setup --tools bigscape"):
+            verify_bigscape_dependencies()  # `bootstrap_bigscape` and `funsuite bigscape` read the same answer
+
+    @pytest.mark.parametrize("sqlalchemy", [None, "2.0.1", "1.4.54"])
+    def test_a_missing_or_older_sqlalchemy_is_refused(self, tmp_path: Path, monkeypatch, sqlalchemy: str | None):
+        versions = {"big_scape": "2.0.3", **({"sqlalchemy": sqlalchemy} if sqlalchemy else {})}
+        python = self._versions_env(tmp_path / "env", **versions)
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
+        problem = bigscape.bigscape_runtime_problem() or ""
+        assert ("is not installed for" if sqlalchemy is None else f"SQLAlchemy {sqlalchemy} is installed") in problem
+        assert "sqlalchemy >=2.0.2,<2.1" in problem and "funsuite setup --tools bigscape" in problem
+
+    def test_the_setup_health_check_refuses_an_env_with_sqlalchemy_2_1(self, tmp_path: Path, monkeypatch):
+        """`funsuite setup --check-only` and the CLI/Snakemake pre-flights go through this check."""
+        from funsuite_bgc_np.setup_tools import check_tool_health
+
+        for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
+            monkeypatch.delenv(variable, raising=False)
+        bad = self._versions_env(tmp_path / "built-before-the-pin", big_scape="2.0.3", sqlalchemy="2.1.0")
+        good = self._versions_env(tmp_path / "funsuite-bigscape", big_scape="2.0.3", sqlalchemy="2.0.2")
+
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(bad.parent.parent))
+        health = check_tool_health("bigscape")
+        assert health["ready"] is False and health["packages"]["big_scape"] is False
+        assert any("SQLAlchemy 2.1.0" in error and "funsuite setup --tools bigscape" in error for error in health["errors"])
+
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(good.parent.parent))
+        health = check_tool_health("bigscape")
+        assert health["packages"]["big_scape"] is True
+        assert not any("SQLAlchemy" in error for error in health["errors"])
+
+    def test_the_constants_match_the_env_spec_pin(self):
+        """The refusal and `workflow/envs/bigscape.yaml` name one SQLAlchemy: the pin is inside the range."""
+        deps = yaml.safe_load((REPO / "workflow" / "envs" / "bigscape.yaml").read_text())["dependencies"]
+        assert f"sqlalchemy={bigscape.SQLALCHEMY_PIN}" in deps
+        pin = bigscape._release_tuple(bigscape.SQLALCHEMY_PIN)
+        assert bigscape.SQLALCHEMY_MIN_VERSION <= pin < bigscape.SQLALCHEMY_BELOW_VERSION
+        assert bigscape.sqlalchemy_problem(Path("python"), bigscape.SQLALCHEMY_PIN) is None
+
     def test_without_the_variable_or_the_package_setup_is_named(self, monkeypatch):
         real_find_spec = importlib.util.find_spec
         monkeypatch.setattr(
@@ -1693,6 +1764,8 @@ class TestConsolidationIntegration:
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.run_bigscape", fake_run)
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.parse_bigscape_results", lambda *a, **k: ({}, []))
         monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", fake_mibig)
+        verified: list[str] = []  # the pre-flight (T118) is not under test here: no DIAMOND or BiG-SCAPE env in CI
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: verified.append(tool))
         argv = ["consolidate", str(sample_dir), "--assembly", str(genome)]
         main([*argv, "--log-dir", str(tmp_path / "logs1"), "--bigscape-cutoff", "0.7", "--bigscape-classify", "class", "--mibig-evalue", "1e-10"])
 
@@ -1704,6 +1777,7 @@ class TestConsolidationIntegration:
 
         main([*argv, "--log-dir", str(tmp_path / "logs2")])  # no flag: the TOOL_DEFAULTS values, as before T62
         assert (seen["bigscape"]["cutoff"], seen["bigscape"]["classify"], seen["mibig_evalue"]) == (0.3, "category", 1e-5)
+        assert verified == ["mibig_blast", "bigscape"] * 2  # both searches it ran were verified first, each time
 
     def test_no_candidate_records_a_skip(self, tmp_path: Path, monkeypatch):
         from funsuite_bgc_np.consolidation import consolidate_sample

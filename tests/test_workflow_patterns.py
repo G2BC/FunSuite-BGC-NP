@@ -1751,7 +1751,7 @@ class TestOnstartStep2Gate(unittest.TestCase):
         preflight.assert_called_once()
         gated = preflight.call_args.kwargs["tools"]
         self.assertNotIn("step2", gated)
-        self.assertEqual(gated["step3"], ["classify"])
+        self.assertEqual(gated["step3"], ["bgc_mac_map", "npclassifier", "classyfire"])  # T118: expanded, not "classify"
         self.assertEqual(preflight.call_args.kwargs["container_images"], {})
         self.assertIs(preflight.call_args.kwargs["auto_download"], False)
 
@@ -1874,8 +1874,8 @@ class TestChamoisOptIn(unittest.TestCase):
                       {"chamois": {"enabled": "no"}}, {"chamois": {"enabled": 1}}):
             with self.subTest(step3=step3):
                 config = {"tools": self.NO_OTHER_STEPS, **({"step3": step3} if step3 is not None else {})}
-                # The composite gate as before: `classify`, which is Step 3 without CHAMOIS.
-                self.assertEqual(self._step3_gate(config), ["classify"])
+                # Step 3 without CHAMOIS: what the composite `classify` gate covered (T118 lists its tools).
+                self.assertEqual(self._step3_gate(config), ["bgc_mac_map", "npclassifier", "classyfire"])
 
     def test_the_composite_classify_gate_holds_no_chamois(self):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
@@ -1903,7 +1903,408 @@ class TestChamoisOptIn(unittest.TestCase):
         rule = (REPO_ROOT / "workflow" / "rules" / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
         for text in (snakefile, rule):
             self.assertNotIn("skip-chamois", text)
-        self.assertIn("chamois_on", snakefile)
+        self.assertIn("step3_options_from_config", snakefile)  # one function reads the flag (T118)
+
+
+def _gate(
+    config: dict, variables: tuple[str, ...] = ("FUNSUITE_MEME_DIR", "FUNSUITE_MIBIG_DIR"), probe=None
+) -> dict:
+    """Run the real `onstart:` body against ``config`` and return what it handed the gate (T118).
+
+    ``preflight_check_tools`` is a stand-in that records the ``tools`` it was given and the value of
+    each of ``variables`` *at that moment*, which is what the real gate would read (``probe``, when
+    given, is called then too and its answer kept as ``seen["probe"]``); the Step 2 probe, the SMIPS
+    and icsBGC-scan-only preparations are stand-ins as well. The environment is restored.
+    """
+    seen: dict = {}
+
+    def record(**kwargs):
+        seen["tools"] = {step: list(tools) for step, tools in kwargs["tools"].items()}
+        seen["env"] = {variable: os.environ.get(variable) for variable in variables}
+        seen["probe"] = probe() if probe is not None else None
+
+    with (
+        mock.patch.dict(os.environ),
+        mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools", side_effect=record),
+        mock.patch("funsuite_bgc_np.setup_tools.ensure_tools_ready_with") as step2_probe,
+        mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")),
+        mock.patch("funsuite_bgc_np.icsbgc.prepare_icsbgc") as scan_only,
+        mock.patch("funsuite_bgc_np.cassis.prepare_smips"),
+    ):
+        _run_onstart(config)
+    seen["step2_probe"] = [call.args[1] for call in step2_probe.call_args_list]
+    seen["icsbgc_scan_only"] = scan_only.call_count
+    return seen
+
+
+def _no_step1(**tools: list[str]) -> dict:
+    """A `tools:` section with every step empty unless named."""
+    return {"step1": [], "step2": [], "step3": [], "step4": [], **tools}
+
+
+class TestOnstartConsolidationSearches(unittest.TestCase):
+    """T118 (19): consolidation makes the MIBiG DIAMOND search and BiG-SCAPE itself, so the gate
+    verifies both whenever `consolidate` is listed, unless the rule is told to skip them."""
+
+    @staticmethod
+    def _step1(config: dict) -> list[str]:
+        return _gate(config)["tools"]["step1"]
+
+    def test_a_consolidate_only_config_gates_both_searches(self):
+        gated = self._step1({"tools": _no_step1(step1=["consolidate"])})
+        self.assertEqual(sorted(gated), ["bigscape", "consolidate", "mibig_blast"])
+
+    def test_the_alias_spelling_gates_them_too(self):
+        gated = self._step1({"tools": _no_step1(step1=["consolidation"])})
+        self.assertEqual(sorted(gated), ["bigscape", "consolidation", "mibig_blast"])
+
+    def test_the_skip_flags_the_rule_passes_leave_the_search_out(self):
+        for skips, expected in (
+            ({"skip_mibig_blast": True}, ["bigscape"]),
+            ({"skip_bigscape": True}, ["mibig_blast"]),
+            ({"skip_mibig_blast": True, "skip_bigscape": True}, []),
+            ({"skip_mibig_blast": False, "skip_bigscape": False}, ["bigscape", "mibig_blast"]),
+            ({"skip_corefinder": True}, ["bigscape", "mibig_blast"]),  # no CoreFinder run inside the rule
+        ):
+            with self.subTest(skips=skips):
+                gated = self._step1({"tools": _no_step1(step1=["consolidate"]), "consolidation": skips})
+                self.assertEqual(sorted(set(gated) - {"consolidate"}), expected)
+
+    def test_a_search_that_is_listed_stays_gated_when_the_consolidation_skips_it(self):
+        """`mibig_blast` in tools.step1 also runs its own rule: that is gated by its own entry."""
+        gated = self._step1(
+            {
+                "tools": _no_step1(step1=["mibig_blast", "consolidate"]),
+                "consolidation": {"skip_mibig_blast": True, "skip_bigscape": True},
+            }
+        )
+        self.assertEqual(sorted(gated), ["consolidate", "mibig_blast"])
+
+    def test_without_consolidate_nothing_is_added(self):
+        for step1 in (["antismash"], ["antismash", "funbgcex"], []):
+            with self.subTest(step1=step1):
+                self.assertEqual(self._step1({"tools": _no_step1(step1=step1)}), step1)
+
+    def test_corefinder_is_never_added_by_the_consolidation(self):
+        """The rule never passes --run-corefinder (the corefinder_annotation rule runs it)."""
+        for consolidation in ({}, {"skip_corefinder": False}, {"skip_corefinder": True}):
+            with self.subTest(consolidation=consolidation):
+                gated = self._step1({"tools": _no_step1(step1=["consolidate"]), "consolidation": consolidation})
+                self.assertNotIn("corefinder", gated)
+
+    def test_the_database_dir_reaches_the_gate_as_the_variable_the_search_reads(self):
+        config = {"tools": _no_step1(step1=["consolidate"]), "mibig_blast": {"database_dir": "/data/kcb"}}
+        seen = _gate(config)
+        self.assertIn("mibig_blast", seen["tools"]["step1"])
+        self.assertEqual(seen["env"]["FUNSUITE_MIBIG_DIR"], str(Path("/data/kcb").resolve()))
+
+    def test_the_shipped_default_config_gates_exactly_what_it_lists(self):
+        """Nothing is newly demanded of the default run: both searches are already in its list, and
+        the opt-in tools (Deep-PK, CHAMOIS) stay out of the default gate."""
+        self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        seen = _gate(config)
+        self.assertEqual(seen["tools"]["step1"], config["tools"]["step1"])
+        self.assertEqual(seen["tools"]["step3"], ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(seen["tools"]["step4"], ["bioactivity", "admet_ai"])
+        self.assertEqual(seen["step2_probe"], [["stachelhaus_nn", "raichu", "bgc_mac_map"]])
+        self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])  # no meme_bin_dir configured: nothing exported
+
+    def test_the_integration_config_gates_what_it_lists(self):
+        config = yaml.safe_load(
+            (REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml").read_text(encoding="utf-8")
+        )
+        # icsbgc runs as the anchor scan alone there (`skip_cassis`): it is prepared apart, not gated
+        self.assertTrue(config["icsbgc"]["skip_cassis"])
+        listed = [tool for tool in config["tools"]["step1"] if tool != "icsbgc"]
+        self.assertEqual(_gate(config)["tools"]["step1"], listed)
+
+
+class TestOnstartMemeDirectory(unittest.TestCase):
+    """T118 (20): the gate verifies the MEME directory the cassis/icsbgc job will use, exactly as
+    `funsuite cassis|icsbgc --meme-bin-dir` exports it (`_apply_meme_bin_dir`)."""
+
+    @staticmethod
+    def _config(step1: list[str], **sections: dict) -> dict:
+        return {"tools": _no_step1(step1=step1), **sections}
+
+    def _meme_dir(self, config: dict) -> str | None:
+        return _gate(config)["env"]["FUNSUITE_MEME_DIR"]
+
+    def test_the_configured_directory_is_what_the_gate_reads(self):
+        for tool in ("cassis", "icsbgc"):
+            with self.subTest(tool=tool):
+                config = self._config([tool], **{tool: {"meme_bin_dir": "/opt/meme/bin", "anchors": ["A"]}})
+                self.assertEqual(self._meme_dir(config), str(Path("/opt/meme/bin").resolve()))
+
+    def test_it_is_resolved_as_the_cli_resolves_its_flag(self):
+        from funsuite_bgc_np import cli
+
+        config = self._config(["icsbgc"], icsbgc={"meme_bin_dir": "~/envs/funsuite-meme/bin"})
+        with mock.patch.dict(os.environ):
+            cli._apply_meme_bin_dir("~/envs/funsuite-meme/bin")
+            from_the_cli = os.environ["FUNSUITE_MEME_DIR"]
+        self.assertEqual(self._meme_dir(config), from_the_cli)
+        self.assertNotIn("~", from_the_cli)
+
+    def test_an_empty_key_leaves_the_stored_variable_alone(self):
+        config = self._config(["cassis", "icsbgc"], cassis={"meme_bin_dir": "", "anchors": ["A"]}, icsbgc={})
+        with mock.patch.dict(os.environ, {"FUNSUITE_MEME_DIR": "/stored/bin"}):
+            self.assertEqual(self._meme_dir(config), "/stored/bin")
+
+    def test_only_the_tools_that_run_cassis_pl_count(self):
+        # icsbgc not listed: its key is not the gate's business
+        config = self._config(["cassis"], cassis={"anchors": ["A"]}, icsbgc={"meme_bin_dir": "/elsewhere/bin"})
+        self.assertIsNone(self._meme_dir(config))
+        # icsbgc with skip_cassis needs no MEME (and never reaches the gate): a wrong key is ignored
+        config = self._config(["icsbgc"], icsbgc={"skip_cassis": True, "meme_bin_dir": "/nonexistent/bin"})
+        seen = _gate(config)
+        self.assertIsNone(seen["env"]["FUNSUITE_MEME_DIR"])
+        self.assertEqual(seen["icsbgc_scan_only"], 1)
+        self.assertNotIn("icsbgc", seen["tools"]["step1"])
+
+    def test_two_different_directories_are_refused_naming_both(self):
+        config = self._config(
+            ["cassis", "icsbgc"],
+            cassis={"meme_bin_dir": "/a/meme/bin", "anchors": ["A"]},
+            icsbgc={"meme_bin_dir": "/b/meme/bin"},
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            _gate(config)
+        message = str(ctx.exception)
+        for expected in ("cassis.meme_bin_dir (/a/meme/bin)", "icsbgc.meme_bin_dir (/b/meme/bin)", "same bin/"):
+            self.assertIn(expected, message)
+
+    def test_the_same_directory_twice_is_one_directory(self):
+        config = self._config(
+            ["cassis", "icsbgc"],
+            cassis={"meme_bin_dir": "/a/meme/bin", "anchors": ["A"]},
+            icsbgc={"meme_bin_dir": "/a/meme/../meme/bin"},
+        )
+        self.assertEqual(self._meme_dir(config), str(Path("/a/meme/bin").resolve()))
+
+    def test_a_working_config_that_the_gate_used_to_refuse_now_passes(self):
+        """MEME only at `cassis.meme_bin_dir`, not on PATH or in FUNSUITE_MEME_DIR: the gate looks
+        where the job does (before, it looked at the variable and PATH only and refused)."""
+        from funsuite_bgc_np.cassis import find_meme_binaries
+
+        def meme_found() -> bool:  # what the cassis health check asks, at the moment the gate runs
+            return all(find_meme_binaries().values())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            for name in ("meme", "fimo"):
+                (bin_dir / name).write_text("#!/bin/sh\n")
+                (bin_dir / name).chmod(0o755)
+            nowhere = Path(tmp) / "empty"  # a PATH that holds no MEME, whatever this host has installed
+            nowhere.mkdir()
+            with mock.patch.dict(os.environ, {"PATH": str(nowhere)}):
+                os.environ.pop("FUNSUITE_MEME_DIR", None)
+                configured = self._config(["cassis"], cassis={"meme_bin_dir": str(bin_dir), "anchors": ["A"]})
+                self.assertTrue(_gate(configured, probe=meme_found)["probe"])
+                unconfigured = self._config(["cassis"], cassis={"anchors": ["A"]})
+                self.assertFalse(_gate(unconfigured, probe=meme_found)["probe"])  # the same host, no key
+
+    def test_gate_meme_bin_dir_ignores_blank_values(self):
+        from funsuite_bgc_np.cassis import gate_meme_bin_dir
+
+        self.assertIsNone(gate_meme_bin_dir({}))
+        self.assertIsNone(gate_meme_bin_dir({"cassis.meme_bin_dir": None, "icsbgc.meme_bin_dir": "  "}))
+        self.assertEqual(
+            gate_meme_bin_dir({"cassis.meme_bin_dir": "", "icsbgc.meme_bin_dir": "/x/bin"}), Path("/x/bin").resolve()
+        )
+
+
+class TestOnstartStep3Flags(unittest.TestCase):
+    """T118 (22): the Step 3 gate verifies the services the rule will use (`--skip-npclassifier`,
+    `--skip-classyfire`, `--chamois`), read by one function, and a test keeps it equal to the strategy."""
+
+    #: Step 3 settings as a config can spell them, including the values that are not a literal false/true.
+    SETTINGS = [
+        {},
+        {"npclassifier": {"enabled": False}},
+        {"npclassifier": {"enabled": True}},
+        {"npclassifier": {"enabled": None}},
+        {"npclassifier": {"enabled": "false"}},  # only a literal false skips (the strategy's test)
+        {"npclassifier": None},
+        {"classyfire": {"enabled": False}},
+        {"classyfire": {"enabled": "no"}},
+        {"classyfire": {"submit_queries": False}},
+        {"npclassifier": {"enabled": False}, "classyfire": {"enabled": False}},
+        {"step3": {"chamois": {"enabled": True}}},
+        {"step3": {"chamois": {"enabled": "yes"}}},
+        {"step3": {"chamois": {"enabled": "off"}}},
+        {"step3": {"chamois": {"enabled": 1}}},
+        {"step3": {"chamois": None}},
+        {"step3": None},
+        {
+            "npclassifier": {"enabled": False},
+            "classyfire": {"enabled": False},
+            "step3": {"chamois": {"enabled": "1"}},
+        },
+    ]
+
+    @staticmethod
+    def _flags_the_strategy_passes(settings: dict) -> dict:
+        """What `funsuite classify` is given for ``settings``: the strategy run with the params the rule builds."""
+        strat = StrategyFactory.get_classification_strategy("bgc_mac")
+        calls: list[list[str]] = []
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0
+        ):
+            strat.classify(
+                Path("s.json"),
+                Path(tmp) / "c.json",
+                Path(tmp) / "c.tsv",
+                config={  # the rule's params (step_03_chemical_classification.smk) and run_chemical_classification.py
+                    "npclassifier": dict(settings.get("npclassifier", {}) or {}),
+                    "classyfire": dict(settings.get("classyfire", {}) or {}),
+                    "chamois": dict((settings.get("step3") or {}).get("chamois", {}) or {}),
+                },
+            )
+        (command,) = calls
+        return {
+            "skip_npclassifier": "--skip-npclassifier" in command,
+            "skip_classyfire": "--skip-classyfire" in command,
+            "chamois": "--chamois" in command,
+        }
+
+    def test_the_gate_reads_the_flags_the_strategy_passes(self):
+        from funsuite_bgc_np.setup_tools import required_tools_for_step, step3_options_from_config
+
+        for settings in self.SETTINGS:
+            with self.subTest(settings=settings):
+                flags = self._flags_the_strategy_passes(settings)
+                self.assertEqual(step3_options_from_config(settings), flags)
+                gated = _gate({"tools": _no_step1(step3=["classify"]), **settings})["tools"]["step3"]
+                self.assertEqual(gated, required_tools_for_step(3, **flags))
+
+    def test_every_skip_flag_the_strategy_can_pass_is_one_the_gate_reads(self):
+        """A new `--skip-*` in the strategy (or an option `required_tools_for_step(3)` learns) that the
+        gate does not read fails here, instead of the gate checking a service the run does not use."""
+        from funsuite_bgc_np.setup_tools import step3_options_from_config
+
+        source = (SCRIPTS_DIR / "strategies" / "classification_strategies.py").read_text(encoding="utf-8")
+        skip_flags = set(re.findall(r'"--skip-([a-z-]+)"', source))
+        self.assertEqual(skip_flags, {"npclassifier", "classyfire"})
+        gate_options = set(step3_options_from_config({}))
+        self.assertEqual({flag.replace("-", "_") for flag in skip_flags} | {"chamois"}, {o.replace("skip_", "") for o in gate_options})
+        from adapters.chamois import CHAMOIS_ENABLE_FLAG
+
+        self.assertEqual(CHAMOIS_ENABLE_FLAG, "--chamois")
+
+    def test_the_rule_hands_the_strategy_the_sections_the_gate_reads(self):
+        rule = (RULES_DIR / "step_03_chemical_classification.smk").read_text(encoding="utf-8")
+        for expected in (
+            'config.get("npclassifier", {})',
+            'config.get("classyfire", {})',
+            'config.get("step3", {}).get("chamois", {})',
+        ):
+            self.assertIn(expected, rule)
+
+    def test_the_chamois_spelling_is_the_adapters(self):
+        from adapters.chamois import chamois_enabled
+        from funsuite_bgc_np.setup_tools import step3_options_from_config
+
+        for value in (True, False, None, 0, 1, "true", " TRUE ", "yes", "on", "1", "no", "off", "0", "", [], "enabled"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    step3_options_from_config({"step3": {"chamois": {"enabled": value}}})["chamois"],
+                    chamois_enabled({"enabled": value}),
+                )
+
+    def test_a_disabled_service_is_not_gated_and_the_others_still_are(self):
+        steps = lambda **settings: _gate({"tools": _no_step1(step3=["classify"]), **settings})["tools"]["step3"]  # noqa: E731
+        self.assertEqual(steps(), ["bgc_mac_map", "npclassifier", "classyfire"])
+        self.assertEqual(steps(classyfire={"enabled": False}), ["bgc_mac_map", "npclassifier"])
+        self.assertEqual(steps(npclassifier={"enabled": False}), ["bgc_mac_map", "classyfire"])
+        self.assertEqual(steps(npclassifier={"enabled": False}, classyfire={"enabled": False}), ["bgc_mac_map"])
+        self.assertEqual(
+            steps(classyfire={"enabled": False}, step3={"chamois": {"enabled": True}}),
+            ["bgc_mac_map", "npclassifier", "chamois"],
+        )
+
+    def test_a_step3_target_that_is_not_classify_adds_nothing(self):
+        self.assertEqual(_gate({"tools": _no_step1(step3=[])})["tools"]["step3"], [])
+
+    def test_a_disabled_classyfire_fails_no_run_on_its_own_check(self):
+        """With ClassyFire off the gate never calls its health check, so a broken ClassyFire setup
+        (the case that used to stop a run that would not have used the service) no longer does."""
+        checked: list[str] = []
+
+        def health(name, **kwargs):
+            checked.append(name)
+            return {"ready": name != "classyfire", "errors": ["ClassyFire cache directory is not writable"]}
+
+        for enabled, refused in ((True, True), (False, False)):
+            checked.clear()
+            with (
+                mock.patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=health),
+                mock.patch("funsuite_bgc_np.setup_tools.ensure_tools_ready_with"),
+                mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")),
+            ):
+                config = {"tools": _no_step1(step3=["classify"]), "classyfire": {"enabled": enabled}}
+                with mock.patch.dict(os.environ):
+                    try:
+                        _run_onstart(config)
+                        stopped = False
+                    except RuntimeError as exc:
+                        stopped = "ClassyFire cache directory" in str(exc)
+            self.assertEqual(stopped, refused, enabled)
+            self.assertEqual("classyfire" in checked, enabled)
+
+
+class TestCorefinderNeedsAntismash(unittest.TestCase):
+    """T118 (23): `corefinder` in tools.step1 without `antismash` fails inside its job (it reads
+    `results/<sample>/antismash`), so the workflow stops when it is parsed, a dry run included."""
+
+    @staticmethod
+    def _parse(step1: list[str] | None):
+        config = {} if step1 is None else {"tools": {"step1": step1}}
+        return _load_step1_input_functions(config)
+
+    def test_corefinder_without_antismash_is_refused_naming_both(self):
+        for step1 in (
+            ["funbgcex", "corefinder", "consolidate"],  # the end-to-end run that failed inside the job
+            ["corefinder"],
+            ["fbgm", "icsbgc", "corefinder", "mibig_blast", "bigscape", "consolidate"],
+        ):
+            with self.subTest(step1=step1), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._parse(step1)
+            message = str(ctx.exception)
+            self.assertIn("corefinder reads antiSMASH's region GenBank files (results/<sample>/antismash)", message)
+            self.assertIn("add antismash to tools.step1 or drop corefinder", message)
+
+    def test_corefinder_with_antismash_and_every_other_list_parses(self):
+        for step1 in (
+            ["antismash", "corefinder", "consolidate"],
+            ["funbgcex", "antismash", "corefinder"],
+            ["funbgcex", "consolidate"],  # no corefinder: nothing to check
+            [],
+            ["antismash"],
+        ):
+            with self.subTest(step1=step1):
+                self._parse(step1)
+        self._parse(None)  # no `tools:` section: the workflow's own default list
+
+    @unittest.skipIf(yaml is None, "PyYAML not installed")
+    def test_the_shipped_configs_parse_unchanged(self):
+        for config_path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            with self.subTest(config=str(config_path.relative_to(REPO_ROOT))):
+                config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+                self.assertIn("corefinder", config["tools"]["step1"])
+                self.assertIn("antismash", config["tools"]["step1"])
+                _load_step1_input_functions(config)
+
+    def test_the_check_is_part_of_the_parsed_workflow_and_the_rule_still_reads_the_mining_dirs(self):
+        text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        self.assertIn("_check_corefinder_reads_antismash()", text)
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["corefinder_annotation"]
+        self.assertIn("get_primary_mining_dirs", block)  # not widened to antiSMASH: that would add a tool unasked
 
 
 class TestMasprWrapperWiring(unittest.TestCase):

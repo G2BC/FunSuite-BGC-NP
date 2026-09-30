@@ -1,7 +1,9 @@
 """Tests for modular tool registry and swappable tool execution."""
 
+import itertools
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -1964,3 +1966,145 @@ def test_gate_without_containers_calls_check_tool_health_unchanged() -> None:
     assert all(c.kwargs == {} for c in health.call_args_list)
     with pytest.raises(ValueError, match="has no image part"):
         check_tool_health("antismash", host_only=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# T118: the searches consolidation makes are verified before anything runs
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, ["mibig_blast", "bigscape"]),  # the etl order: the MIBiG search, then BiG-SCAPE
+        ({"skip_mibig_blast": True}, ["bigscape"]),
+        ({"skip_bigscape": True}, ["mibig_blast"]),
+        ({"skip_mibig_blast": True, "skip_bigscape": True}, []),  # a skipped search is not verified
+        ({"run_corefinder": True}, ["mibig_blast", "bigscape", "corefinder"]),
+        ({"run_corefinder": True, "skip_mibig_blast": True, "skip_bigscape": True}, ["corefinder"]),
+    ],
+)
+def test_required_tools_for_consolidation_follow_the_options_the_run_gets(options: dict, expected: list[str]) -> None:
+    from funsuite_bgc_np.setup_tools import KNOWN_TOOLS, required_tools_for_consolidation
+
+    assert required_tools_for_consolidation(**options) == expected
+    assert set(expected) <= KNOWN_TOOLS  # each name passes ensure_tool_ready
+
+
+def test_the_helper_lists_what_the_consolidation_engine_runs() -> None:
+    """The helper and ``consolidate_sample`` take the same three switches, named alike."""
+    import inspect
+
+    from funsuite_bgc_np.consolidation import consolidate_sample
+    from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
+
+    engine = inspect.signature(consolidate_sample).parameters
+    helper = inspect.signature(required_tools_for_consolidation).parameters
+    assert {"skip_mibig_blast", "skip_bigscape", "run_corefinder"} <= set(engine)
+    assert set(helper) == {"skip_mibig_blast", "skip_bigscape", "run_corefinder"}
+
+
+class TestConsolidateVerifiesItsSearches:
+    """`funsuite consolidate` / `funsuite mine` check the MIBiG search and BiG-SCAPE up front (T118);
+    before, a missing DIAMOND or BiG-SCAPE env surfaced mid-run, after the first search had run."""
+
+    @pytest.fixture
+    def sample(self, tmp_path: Path) -> Path:
+        sample = tmp_path / "S1"
+        (sample / "antismash").mkdir(parents=True)
+        return sample
+
+    @pytest.fixture
+    def database(self, tmp_path: Path) -> Path:
+        """A KnownClusterBlast database that resolves, so only DIAMOND and BiG-SCAPE can fail."""
+        database = tmp_path / "knownclusterblast" / "4.0"
+        database.mkdir(parents=True)
+        (database / "proteins.dmnd").touch()
+        (database / "clusters.txt").touch()
+        return database
+
+    def test_a_missing_diamond_stops_consolidate_before_any_prediction_is_read(
+        self, sample: Path, database: Path, tmp_path: Path
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        with (
+            patch("funsuite_bgc_np.mibig_blast.resolve_binary", return_value=None),
+            patch.object(cli, "consolidate_sample", side_effect=AssertionError("extraction started")) as extraction,
+            pytest.raises(RuntimeError, match="Tool 'mibig_blast' failed pre-flight verification") as failure,
+        ):
+            cli.main(["consolidate", str(sample), "--mibig-dir", str(database), "--log-dir", str(tmp_path / "logs")])
+        assert "DIAMOND ('diamond') was not found" in str(failure.value)
+        extraction.assert_not_called()
+        assert not (sample / "consolidated").exists()
+
+    def test_the_database_the_flag_names_is_the_one_verified(self, sample: Path, tmp_path: Path) -> None:
+        from funsuite_bgc_np import cli
+
+        with (
+            patch("funsuite_bgc_np.mibig_blast.resolve_binary", return_value="/bin/tool"),
+            patch.object(cli, "consolidate_sample", side_effect=AssertionError("extraction started")),
+            pytest.raises(RuntimeError, match="Tool 'mibig_blast' failed pre-flight verification") as failure,
+        ):
+            cli.main(
+                ["consolidate", str(sample), "--mibig-dir", str(tmp_path / "no-such-db"), "--log-dir", str(tmp_path / "logs")]
+            )
+        assert "no-such-db" in str(failure.value)
+
+    def test_bigscape_is_verified_too_and_a_skipped_search_is_not(self, sample: Path, tmp_path: Path) -> None:
+        from funsuite_bgc_np import cli
+
+        ran: dict = {}
+        problem = "BiG-SCAPE 2 is not installed (FUNSUITE_BIGSCAPE_ENV is not set)"
+        with (
+            patch("funsuite_bgc_np.bigscape.bigscape_runtime_problem", return_value=problem),
+            patch.object(cli, "consolidate_sample", side_effect=lambda **kw: ran.update(kw) or SimpleNamespace(bgcs=[], tools_detected=[])),
+        ):
+            with pytest.raises(RuntimeError, match="Tool 'bigscape' failed pre-flight verification") as failure:
+                cli.main(["consolidate", str(sample), "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs1")])
+            assert problem in str(failure.value) and not ran
+            # both searches skipped: nothing to verify, and the consolidation runs
+            cli.main(
+                ["consolidate", str(sample), "--skip-mibig-blast", "--skip-bigscape", "--log-dir", str(tmp_path / "logs2")]
+            )
+        assert ran["skip_bigscape"] is True and ran["skip_mibig_blast"] is True
+
+    def test_mine_verifies_the_searches_after_the_mining_tools_and_only_when_it_consolidates(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from funsuite_bgc_np import cli
+
+        verified: list[str] = []
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, **k: verified.append(tool))
+        monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+        monkeypatch.setattr(cli, "prepare_corefinder", lambda *a, **k: None)
+        monkeypatch.setattr(cli, "discover_bgcs", lambda *a, **k: None)
+        genome = tmp_path / "genome"
+        genome.mkdir()
+        runs = itertools.count()
+
+        def mine(*extra: str) -> list[str]:
+            verified.clear()
+            cli.main(["mine", str(genome), "--tools", "antismash", "--log-dir", str(tmp_path / f"logs{next(runs)}"), *extra])
+            return list(verified)
+
+        assert mine() == ["antismash", "mibig_blast", "bigscape"]
+        assert mine("--skip-bigscape") == ["antismash", "mibig_blast"]
+        assert mine("--skip-mibig-blast") == ["antismash", "bigscape"]
+        assert mine("--skip-mibig-blast", "--skip-bigscape") == ["antismash"]
+        assert mine("--no-consolidate") == ["antismash"]  # no consolidation, no search
+        assert mine("--corefinder") == ["antismash", "mibig_blast", "bigscape", "corefinder"]
+        assert mine("--corefinder", "--no-consolidate") == ["antismash"]
+
+    def test_mine_verifies_the_database_the_flag_names(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from funsuite_bgc_np import cli
+
+        seen: list[tuple[str, str | None]] = []
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, **k: seen.append((tool, os.environ.get("FUNSUITE_MIBIG_DIR"))))
+        monkeypatch.setattr(cli, "prepare_antismash", lambda *a, **k: None)
+        monkeypatch.setattr(cli, "discover_bgcs", lambda *a, **k: None)
+        genome = tmp_path / "genome"
+        genome.mkdir()
+        database = tmp_path / "db"
+        cli.main(["mine", str(genome), "--tools", "antismash", "--mibig-dir", str(database), "--log-dir", str(tmp_path / "logs")])
+        assert ("mibig_blast", str(database.resolve())) in seen
