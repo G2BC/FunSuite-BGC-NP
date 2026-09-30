@@ -122,5 +122,10 @@ class BaseParser(ABC):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
-        """Parse raw output artifacts into a list of standardized RawBGCs."""
+        """Parse raw output artifacts into a list of standardized RawBGCs.
+
+        ``known_scaffolds`` is the set of the assembly's record ids, never the keys of the
+        loaded record dictionary (those include unversioned lookup aliases, T107). A parser
+        names each record by ``standardize_scaffold_name(name, known_scaffolds)``.
+        """
         ...

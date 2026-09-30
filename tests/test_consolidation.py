@@ -40,6 +40,7 @@ from funsuite_bgc_np.consolidation import (
     ConsolidationEngine,
     CoreFinderParser,
     FBGMParser,
+    FunBGCeXParser,
     GeneFeature,
     MobilomeContext,
     RawBGC,
@@ -64,7 +65,7 @@ from funsuite_bgc_np.consolidation import (
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
 from funsuite_bgc_np.consolidation.models import BigscapeMetadata, StarfishCaptain
-from funsuite_bgc_np.consolidation.parsers.base import RawStarfishCaptain
+from funsuite_bgc_np.consolidation.parsers.base import BaseParser, RawStarfishCaptain
 from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_annotation,
     read_cassis_binding_sites,
@@ -118,6 +119,14 @@ def _region_gbk_text(locus: str = "scaffold_1", length: int = 1000) -> str:
         '                     /translation="MEEEEEEEE"'
     )
     return _genbank_text(locus, "a" * length, features)
+
+
+def _ncbi_record(accession: str, version: int | None, length: int) -> SeqRecord:
+    """An NCBI-style record: ``id`` is ``accession.version``, ``name`` (the LOCUS name) is not versioned."""
+    rec_id = accession if version is None else f"{accession}.{version}"
+    rec = SeqRecord(Seq("a" * length), id=rec_id, name=accession, description=".")
+    rec.annotations["molecule_type"] = "DNA"
+    return rec
 
 
 class TestModels:
@@ -394,11 +403,63 @@ class TestOntologyAndUtils:
         cls = synthesize_consensus_class([])
         assert cls == "Other"
 
-    def test_standardize_scaffold_name(self):
-        known = {"NC_007194.1", "NC_007195.1"}
+    def test_standardize_scaffold_name(self, tmp_path):
+        # The set production resolves against: the record ids of what
+        # load_or_synthesize_genome_records returns for a versioned GenBank, whose dictionary
+        # also holds each record's unversioned alias (T107).
+        gbk = tmp_path / "assembly.gbk"
+        SeqIO.write([_ncbi_record("NC_007194", 1, 500), _ncbi_record("NC_007195", 1, 500)], gbk, "genbank")
+        records, _, _ = genome_io.load_or_synthesize_genome_records(
+            genome_io.GenomeSources(sample_name="AF293", gbk_path=gbk)
+        )
+        assert set(records) == {"NC_007194.1", "NC_007194", "NC_007195.1", "NC_007195"}  # aliases included
+        known = genome_io.assembly_record_ids(records)
+        assert known == {"NC_007194.1", "NC_007195.1"}
+
         assert standardize_scaffold_name("NC_007194", known) == "NC_007194.1"
+        assert standardize_scaffold_name(" NC_007194 ", known) == "NC_007194.1"
         assert standardize_scaffold_name("NC_007194.1", known) == "NC_007194.1"
         assert standardize_scaffold_name("unknown_scaffold", known) == "unknown_scaffold"
+        assert standardize_scaffold_name("NC_007194", None) == "NC_007194"
+        # The dictionary's keys are not scaffold names: with the alias "known", the unversioned
+        # spelling stays as it is and antiSMASH's versioned one stays apart from it.
+        assert standardize_scaffold_name("NC_007194", set(records)) == "NC_007194"
+
+    def test_standardize_scaffold_name_without_versions_behaves_as_before(self):
+        known = {"scaffold_1", "scaffold_10"}
+        assert standardize_scaffold_name("scaffold_1", known) == "scaffold_1"
+        assert standardize_scaffold_name("scaffold_10", known) == "scaffold_10"
+        assert standardize_scaffold_name("scaffold_", known) == "scaffold_"
+
+    def test_ambiguous_scaffold_alias_is_kept_and_warned_about(self, caplog):
+        known = {"NC_AMBIG01.1", "NC_AMBIG01.2", "NC_007194.1"}
+        with caplog.at_level(logging.WARNING, logger="funsuite_bgc_np.consolidation.ontology"):
+            assert standardize_scaffold_name("NC_AMBIG01", known) == "NC_AMBIG01"
+            assert standardize_scaffold_name("NC_AMBIG01", known) == "NC_AMBIG01"
+            assert standardize_scaffold_name("NC_AMBIG01.3", known) == "NC_AMBIG01.3"
+        warned = [r.getMessage() for r in caplog.records if "NC_AMBIG01.1, NC_AMBIG01.2" in r.getMessage()]
+        assert len(warned) == 2, "one warning per distinct name, not one per BGC"
+        assert "'NC_AMBIG01'" in warned[0] and "'NC_AMBIG01.3'" in warned[1]
+        # an exact record id is never ambiguous
+        assert standardize_scaffold_name("NC_AMBIG01.2", known) == "NC_AMBIG01.2"
+
+    def test_version_aliases_are_lookup_keys_only_and_never_ambiguous(self):
+        made = [
+            _ncbi_record("NC_007194", 1, 50),
+            _ncbi_record("NC_009999", 1, 50),
+            _ncbi_record("NC_009999", 2, 50),
+            _ncbi_record("chrA", None, 50),
+            _ncbi_record("chrA", 1, 50),
+        ]
+        recs = {r.id: r for r in made}
+        genome_io.add_version_aliases(recs)
+        # unambiguous: the unversioned name finds the record
+        assert recs["NC_007194"] is recs["NC_007194.1"]
+        # NC_009999.1 and NC_009999.2 share a name: no alias, so no lookup can pick one
+        assert "NC_009999" not in recs
+        # an existing record is never replaced by another record's alias
+        assert recs["chrA"].id == "chrA" and recs["chrA.1"].id == "chrA.1"
+        assert genome_io.assembly_record_ids(recs) == {"NC_007194.1", "NC_009999.1", "NC_009999.2", "chrA", "chrA.1"}
 
     def test_calculate_interval_overlap(self):
         # Disjoint
@@ -790,6 +851,202 @@ class TestStarfishCaptainReport:
             RawStarfishCaptain.model_validate({**captain.model_dump(), "element_id": "ship_1"})
         with pytest.raises(ValueError):
             StarfishCaptain.model_validate({**captain.model_dump(), "boundaries": [1, 2]})
+
+
+class TestOneLocusOneScaffoldSpelling:
+    """Tools that spell one record differently report one locus once (T107).
+
+    FunBGCeX writes the GenBank LOCUS name (``NC_007199``, upstream ``SeqHandling.py`` takes
+    ``record.name``) where antiSMASH writes the record id (``NC_007199.1``). The antiSMASH side is
+    the real 8.0.4 JSON of ``tests/fixtures/antismash`` (gliotoxin region, ``9538..110042`` of the
+    slice) and the captains are the real starfish run of ``tests/fixtures/starfish``; the
+    ``allBGCs.csv`` row has the columns upstream's BGCeXtractor writes.
+    """
+
+    SAMPLE = "GCF_000002655.1"
+    RECORD = "NC_007199.1"
+    LOCUS_NAME = "NC_007199"
+    #: header of upstream's BGCeXtractor allBGCs.csv (pandas index column first)
+    ALLBGCS_HEADER = (
+        ",Fungus,BGC no.,Scaffold,Start position,End position,Locus tag start,Locus tag end,"
+        "Number of genes,Core enzymes,Duplicated fungal proteins,Duplicated human homologues,"
+        "Similar BGC,Similarity score,Metabolite from similar BGC,Pfam domains\n"
+    )
+
+    def _assembly(self, tmp_path: Path) -> Path:
+        """The assembly's GenBank file: record ``NC_007199.1`` whose LOCUS name is unversioned."""
+        gbk = tmp_path / f"{self.RECORD}.gbk"
+        SeqIO.write([_ncbi_record(self.LOCUS_NAME, 1, 120_000)], gbk, "genbank")
+        return gbk
+
+    def _sample_dir(self, tmp_path: Path, funbgcex_scaffold: str) -> Path:
+        sample_dir = tmp_path / "results" / self.SAMPLE
+        shutil.copytree(ANTISMASH_FIXTURES, sample_dir / "antismash")
+        shutil.copytree(STARFISH_FIXTURES, sample_dir / "starfish", ignore=shutil.ignore_patterns("no_gene_models"))
+        fun_dir = sample_dir / "funbgcex"
+        fun_dir.mkdir()
+        (fun_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+        row = (
+            f"0,Aspergillus fumigatus Af293,1,{funbgcex_scaffold},9700,109000,AFUA_6G09570,AFUA_6G09930,"
+            '20,NRPS,none,none,BGC0000361,80,gliotoxin,"[AFUA_6G09610: Condensation]"\n'
+        )
+        (fun_dir / "allBGCs.csv").write_text(self.ALLBGCS_HEADER + row, encoding="utf-8")
+        return sample_dir
+
+    def test_the_real_index_carries_the_alias_but_the_known_set_does_not(self, tmp_path):
+        records, _, _ = genome_io.load_or_synthesize_genome_records(
+            genome_io.GenomeSources(sample_name=self.SAMPLE, gbk_path=self._assembly(tmp_path))
+        )
+        assert set(records) == {self.RECORD, self.LOCUS_NAME}
+        assert genome_io.assembly_record_ids(records) == {self.RECORD}
+
+    def test_every_parser_output_names_the_record_by_its_id(self, tmp_path):
+        sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=self.LOCUS_NAME)
+        records, _, _ = genome_io.load_or_synthesize_genome_records(
+            genome_io.GenomeSources(sample_name=self.SAMPLE, gbk_path=self._assembly(tmp_path))
+        )
+        known = genome_io.assembly_record_ids(records)
+
+        [fun] = FunBGCeXParser().parse(sample_dir / "funbgcex", self.SAMPLE, known_scaffolds=known)
+        assert fun.scaffold == self.RECORD, "FunBGCeX's unversioned name resolves to the record id"
+        [anti] = AntiSMASHParser().parse(sample_dir / "antismash", self.SAMPLE, known_scaffolds=known)
+        assert anti.scaffold == self.RECORD
+
+        raw_bgcs, captains, tools = ConsolidationEngine().extract_predictions(sample_dir, self.SAMPLE, known)
+        assert {b.scaffold for b in raw_bgcs} == {self.RECORD}
+        assert {b.tool_name for b in raw_bgcs} == {"antiSMASH_8", "FunBGCeX"}
+        assert {"antiSMASH_8", "FunBGCeX", "starfish"} <= set(tools)
+        assert self.RECORD in {c.contig for c in captains}, "the fixture's captains on chromosome 6 keep their contig"
+
+    def test_extraction_resolves_whatever_a_parser_wrote(self, tmp_path):
+        """The invariant lives in extract_predictions, not only in each parser."""
+
+        class UnawareParser(BaseParser):
+            """A parser that ignores ``known_scaffolds`` (as a future one might)."""
+
+            tool_name = "unaware"
+
+            def can_parse(self, tool_dir: Path) -> bool:
+                return True
+
+            def parse(self, tool_dir, sample_name, known_scaffolds=None):
+                names = ("NC_007199", "NC_007199.1", " NC_007199 ", "ctg_unrelated")
+                return [
+                    RawBGC(tool_name="unaware", original_id=f"u{i}", scaffold=name, start=10, end=99, raw_class="PKS")
+                    for i, name in enumerate(names)
+                ]
+
+        sample_dir = tmp_path / "s"
+        (sample_dir / "unaware").mkdir(parents=True)
+        engine = ConsolidationEngine()
+        engine.parsers = [UnawareParser()]
+        raw_bgcs, _, _ = engine.extract_predictions(sample_dir, "s", {self.RECORD})
+        assert [b.scaffold for b in raw_bgcs] == [self.RECORD, self.RECORD, self.RECORD, "ctg_unrelated"]
+
+    @pytest.mark.parametrize("funbgcex_scaffold", ["NC_007199", "NC_007199.1"])
+    def test_one_consolidated_bgc_with_both_tools_and_its_nearest_captain(self, tmp_path, funbgcex_scaffold):
+        sample_dir = self._sample_dir(tmp_path, funbgcex_scaffold=funbgcex_scaffold)
+        report = consolidate_sample(
+            sample_dir=sample_dir,
+            assembly_path=self._assembly(tmp_path),
+            run_mibig_blast=False,
+            run_bigscape=False,
+        )
+
+        [bgc] = report.bgcs  # one locus, one BGC (two before T107 for the unversioned spelling)
+        assert bgc.scaffold == self.RECORD
+        assert bgc.consolidated_id == f"BGC_001_{self.RECORD}"
+        assert {ev.tool_name for ev in bgc.tool_predictions} == {"antiSMASH_8", "FunBGCeX"}
+        assert bgc.consensus_tier == "Medium"  # two tools agree
+        assert (bgc.max_start, bgc.max_end) == (9538, 110042)
+        assert report.total_consolidated_bgcs == 1
+
+        # The T77 lookup only counts captains on the BGC's own contig: it works across spellings.
+        on_contig = [c for c in report.starfish_captains if c.contig == self.RECORD]
+        assert on_contig, "the real starfish fixture has candidate captains on chromosome 6"
+        gaps = {c.gene_id: max(bgc.max_start, c.start) - min(bgc.max_end, c.end) - 1 for c in on_contig}
+        nearest = min(on_contig, key=lambda c: (max(gaps[c.gene_id], 0), c.start, c.end, c.gene_id))
+        prox = bgc.mobilome.nearest_captain
+        assert prox is not None
+        assert (prox.gene_id, prox.contig) == (nearest.gene_id, self.RECORD)
+        assert prox.distance_bp == max(gaps[nearest.gene_id], 0)
+
+        # written report: only record ids, and it loads back
+        raw = json.loads((sample_dir / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert {b["scaffold"] for b in raw["bgcs"]} == {self.RECORD}
+        assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
+
+    def test_reports_written_before_the_fix_still_load_and_export(self, tmp_path):
+        """Old reports hold both spellings; the scaffold is a free string and the alias still finds the record."""
+        old = {
+            "sample_id": self.SAMPLE,
+            "created_at": "2026-09-01T00:00:00+00:00",
+            "bgcs": [
+                {
+                    "consolidated_id": f"BGC_001_{self.LOCUS_NAME}",
+                    "scaffold": self.LOCUS_NAME,
+                    "consensus_class": "NRPS",
+                    "consensus_tier": "Low",
+                    "max_start": 9700,
+                    "max_end": 109000,
+                    "mobilome": {"is_starship_linked": False},
+                    "tool_predictions": [
+                        {"tool_name": "FunBGCeX", "original_id": "1", "raw_class": "NRPS", "start": 9700, "end": 109000}
+                    ],
+                },
+                {
+                    "consolidated_id": f"BGC_002_{self.RECORD}",
+                    "scaffold": self.RECORD,
+                    "consensus_class": "NRPS",
+                    "consensus_tier": "Low",
+                    "max_start": 9538,
+                    "max_end": 110042,
+                    "mobilome": {"is_starship_linked": False},
+                    "tool_predictions": [
+                        {"tool_name": "antiSMASH_8", "original_id": "region001", "raw_class": "NRPS", "start": 9538, "end": 110042}
+                    ],
+                },
+            ],
+        }
+        report = ConsolidatedSampleReport.model_validate(old)
+        assert [b.scaffold for b in report.bgcs] == [self.LOCUS_NAME, self.RECORD]
+        assert json.loads(report.model_dump_json())["bgcs"][0]["scaffold"] == self.LOCUS_NAME
+
+        records, _, _ = genome_io.load_or_synthesize_genome_records(
+            genome_io.GenomeSources(sample_name=self.SAMPLE, gbk_path=self._assembly(tmp_path))
+        )
+        out = export_consolidated_genbank(records, report, tmp_path / "old.gbk")
+        [exported] = list(SeqIO.parse(str(out), "genbank"))
+        regions = [f.qualifiers["region_id"][0] for f in exported.features if f.type == "region"]
+        assert sorted(regions) == [f"BGC_001_{self.LOCUS_NAME}", f"BGC_002_{self.RECORD}"]
+
+    def test_ambiguous_unversioned_name_is_not_guessed_anywhere(self, tmp_path):
+        """Two versions of one record: the bare name resolves to neither, in extraction or in lookups."""
+        gbk = tmp_path / "two_versions.gbk"
+        SeqIO.write([_ncbi_record("NC_AMBIG02", 1, 2000), _ncbi_record("NC_AMBIG02", 2, 2000)], gbk, "genbank")
+        records, _, _ = genome_io.load_or_synthesize_genome_records(
+            genome_io.GenomeSources(sample_name="amb", gbk_path=gbk)
+        )
+        assert set(records) == {"NC_AMBIG02.1", "NC_AMBIG02.2"}, "no alias for an ambiguous name"
+        known = genome_io.assembly_record_ids(records)
+
+        sample_dir = tmp_path / "amb"
+        (sample_dir / "funbgcex").mkdir(parents=True)
+        (sample_dir / "funbgcex" / "allBGCs.csv").write_text(
+            self.ALLBGCS_HEADER
+            + '0,Fungus,1,NC_AMBIG02,100,900,G1,G2,3,PKS,none,none,-,-,-,"[G1: KAsynt]"\n'
+            + '1,Fungus,2,NC_AMBIG02.2,1000,1900,G3,G4,3,PKS,none,none,-,-,-,"[G3: KAsynt]"\n',
+            encoding="utf-8",
+        )
+        raw_bgcs, _, _ = ConsolidationEngine().extract_predictions(sample_dir, "amb", known)
+        assert [b.scaffold for b in raw_bgcs] == ["NC_AMBIG02", "NC_AMBIG02.2"]
+
+        # genes are not taken from an arbitrary version of the record either
+        genes = ConsensusMerger()._consolidate_genes("NC_AMBIG02", 100, 900, raw_bgcs[:1], records, [])
+        assert genes == []
+        assert ConsensusMerger._unique_alias_record("NC_AMBIG02", records.values()) is None
+        assert ConsensusMerger._unique_alias_record("NC_AMBIG02.1", records.values()) is None  # not an alias
+        assert ConsensusMerger._unique_alias_record("NC_AMBIG02.9", records.values()) is None
 
 
 @pytest.mark.integration

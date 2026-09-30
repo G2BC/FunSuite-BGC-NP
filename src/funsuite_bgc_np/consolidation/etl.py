@@ -23,6 +23,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
+    assembly_record_ids,
     export_cluster_genbanks,
     export_consolidated_genbank,
     extract_taxonomic_metadata,
@@ -37,6 +38,7 @@ from .models import (
     StarfishCaptain,
     ToolEvidence,
 )
+from .ontology import standardize_scaffold_name
 from .parsers import (
     AntiSMASHParser,
     CASSISParser,
@@ -190,8 +192,10 @@ class ConsolidationEngine:
             gff_path=gff_path,
         )
         assembly_recs, _orig_name, was_synthesized = load_or_synthesize_genome_records(sources)
-        primary_scaffolds = set(assembly_recs.keys()) if assembly_recs else set()
-        known_scaffolds = primary_scaffolds if primary_scaffolds else {sample_name}
+        # The record ids, not the dictionary's keys: those also hold each record's unversioned
+        # lookup alias, which would make ``NC_007198`` a "known" scaffold next to ``NC_007198.1``
+        # and split one locus into two BGCs (T107).
+        known_scaffolds = assembly_record_ids(assembly_recs) or {sample_name}
 
         tax_meta = extract_taxonomic_metadata(assembly_recs, sample_metadata=sample_metadata)
         if tax_meta.get("organism") and reporter:
@@ -377,6 +381,14 @@ class ConsolidationEngine:
 
         Returns the raw BGCs, the starfish candidate captains and the names of the tools
         detected. Nothing is written.
+
+        ``known_scaffolds`` is the set of the assembly's record ids
+        (:func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`). Whatever spelling
+        a tool wrote, every BGC's ``scaffold`` and every captain's ``contig`` leaves this method
+        as the id of the record it belongs to (T107), resolved by
+        :func:`~funsuite_bgc_np.consolidation.ontology.standardize_scaffold_name`, so two tools
+        reporting one record can no longer end up on two "scaffolds". A name that matches no
+        record stays as the tool wrote it, and so does one that matches several (with a warning).
         """
         raw_bgcs: list[RawBGC] = []
         captains: list[StarfishCaptain] = []
@@ -439,6 +451,14 @@ class ConsolidationEngine:
                             log_file=log_file,
                         )
 
+        # The invariant, whichever parsers ran: one spelling per assembly record. Parsers resolve
+        # names themselves (some also read them from file names); this is the single place that
+        # guarantees the outcome.
+        for bgc in raw_bgcs:
+            bgc.scaffold = standardize_scaffold_name(bgc.scaffold, known_scaffolds)
+        for captain in captains:
+            captain.contig = standardize_scaffold_name(captain.contig, known_scaffolds)
+
         return raw_bgcs, captains, tools_detected
 
     def mibig_blast_sample(
@@ -472,7 +492,7 @@ class ConsolidationEngine:
 
         sources = resolve_sample_genome_sources(sample_dir=sample_dir, sample_name=sample_name)
         assembly_recs, _orig_name, _was_synthesized = load_or_synthesize_genome_records(sources)
-        known_scaffolds = set(assembly_recs.keys()) if assembly_recs else {sample_name}
+        known_scaffolds = assembly_record_ids(assembly_recs) or {sample_name}
         raw_bgcs, _captains, _tools = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )

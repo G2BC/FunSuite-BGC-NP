@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import re
+from collections.abc import Iterable
+from functools import lru_cache
+
+logger = logging.getLogger(__name__)
 
 # Canonical FungiBGC product classes
 CANONICAL_CLASSES = (
@@ -170,21 +175,58 @@ def synthesize_consensus_class(classes: list[str]) -> str:
     return top_class
 
 
+def scaffold_version_stem(name: str) -> str:
+    """A scaffold name without its ``.<version>`` suffix (``NC_007198.1`` -> ``NC_007198``)."""
+    return name.split(".")[0]
+
+
+def version_alias_matches(name: str, record_ids: Iterable[str]) -> list[str]:
+    """The assembly record ids whose name without the version equals ``name``'s (sorted).
+
+    One id is the record ``name`` is a spelling of; several (``NC_007198.1`` and
+    ``NC_007198.2``) make ``name`` ambiguous: callers must not pick one.
+    """
+    stem = scaffold_version_stem(name)
+    return sorted({rid for rid in record_ids if scaffold_version_stem(rid) == stem})
+
+
+@lru_cache(maxsize=None)
+def _warn_ambiguous_scaffold(name: str, matches: tuple[str, ...]) -> None:
+    """Log once per (name, candidates) that ``name`` cannot be resolved to one record."""
+    logger.warning(
+        "Scaffold name %r matches several assembly records (%s); it is kept as the tool wrote it "
+        "and is not merged with either record.",
+        name,
+        ", ".join(matches),
+    )
+
+
 def standardize_scaffold_name(scaffold: str, known_scaffolds: set[str] | None = None) -> str:
-    """Ensure scaffold name matches assembly coordinate space (resolving version dots)."""
+    """Resolve a tool's scaffold spelling to the assembly's own record id (T107).
+
+    ``known_scaffolds`` is the set of the assembly's **record ids** (the ``rec.id`` of every
+    record, :func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`), never the keys
+    of the record dictionary: those also hold each record's unversioned lookup alias, and a set
+    that contains the alias makes it "known" and keeps a tool's ``NC_007198`` apart from
+    antiSMASH's ``NC_007198.1``, splitting one locus into two BGCs. FunBGCeX writes the GenBank
+    LOCUS name (``NC_007198``) where antiSMASH and icsBGC write the record id
+    (``NC_007198.1``).
+
+    A name equal to a record id is returned as is. Otherwise the record whose id without the
+    version equals the name's is returned, when there is exactly one. With several (an assembly
+    holding both ``NC_007198.1`` and ``NC_007198.2``) the name is ambiguous: a warning is logged
+    and the tool's name is kept, never a guess. A name that matches no record is returned
+    unchanged, as is every name when there is no assembly to resolve against.
+    """
     clean = scaffold.strip()
-    if not known_scaffolds:
+    if not known_scaffolds or clean in known_scaffolds:
         return clean
 
-    if clean in known_scaffolds:
-        return clean
-
-    # Match ignoring dot versions (e.g. NC_007194 -> NC_007194.1)
-    clean_stem = clean.split(".")[0]
-    for candidate in known_scaffolds:
-        if candidate.split(".")[0] == clean_stem:
-            return candidate
-
+    matches = version_alias_matches(clean, known_scaffolds)
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        _warn_ambiguous_scaffold(clean, tuple(matches))
     return clean
 
 
