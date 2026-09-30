@@ -753,6 +753,28 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
+  // T106: Step 3 copies the hit's KnownClusterBlast `cluster_type` (a biosynthetic class) into
+  // `mibig_chemical_class`, unchanged; a null class carries its reason. Records written before
+  // T106 have neither the class nor the reason (`null` everywhere) and are left out.
+  it('should hold the MIBiG hit\'s cluster_type in mibig_chemical_class, or say why it is null', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const cc = bgc.chemical_classification;
+      if (!cc) continue;
+      const id = `${bgc.consolidated_id}.chemical_classification`;
+      const reason = cc.metadata?.mibig_chemical_class_reason;
+      if (cc.mibig_chemical_class) {
+        assert.strictEqual(cc.mibig_chemical_class, bgc.mibig_top_hit?.cluster_type, `${id} is not the hit's cluster_type`);
+      } else if (reason !== undefined) {
+        assert.strictEqual(typeof reason, 'string', `${id} has a null MIBiG class and no reason`);
+        assert.ok(
+          !bgc.mibig_top_hit?.cluster_type || reason.startsWith('MIBiG hit not read'),
+          `${id} dropped the cluster_type ${bgc.mibig_top_hit?.cluster_type}`
+        );
+      }
+    }
+  });
+
   // A hit carrying KnownClusterBlast score parts came from antiSMASH itself or from
   // mibig_blast.py's port of its scoring; nothing else may present them.
   it('should label every KnownClusterBlast-scored MIBiG hit with one of its two producers', { skip: skipReason }, () => {

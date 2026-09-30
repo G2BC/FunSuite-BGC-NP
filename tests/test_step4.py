@@ -698,6 +698,22 @@ class TestStep4ProcessSample:
         assert record.metadata["monomer_count"] == 1
         _assert_not_computed_beyond(record, computed=ADMET_AI_FIELDS)
 
+    def test_step3_mibig_class_is_never_the_consensus_class(self) -> None:
+        """A MIBiG biosynthetic class (``PKS``, ``terpene``, ...) is not a Step 1 consensus class (T106).
+
+        Step 3 always writes ``metadata.consensus_class``; when a report lacks it, the chain
+        ends at the FunSuite rule class and then ``Unknown``, never at ``mibig_chemical_class``.
+        """
+        report = {
+            "classifications": [
+                {"bgc_id": "BGC_A", "mibig_chemical_class": "PKS", "funsuite_rule_based_class": "NRP"},
+                {"bgc_id": "BGC_B", "mibig_chemical_class": "terpene"},
+                {"bgc_id": "BGC_C", "mibig_chemical_class": "terpene", "metadata": {"consensus_class": "Terpene"}},
+            ]
+        }
+        records = step4._records_from_report(report, Path("step3_classification.json"))
+        assert [r["consensus_class"] for r in records] == ["NRP", "Unknown", "Terpene"]
+
     def test_process_sample_from_step1_consolidated(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_step1"
         consolidated_dir = sample_dir / "consolidated"

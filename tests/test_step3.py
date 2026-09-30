@@ -40,6 +40,7 @@ from funsuite_bgc_np.classyfire import (
     validate_entity,
 )
 from funsuite_bgc_np.cli import build_parser, main
+from funsuite_bgc_np.consolidation import AntiSMASHParser, ConsensusMerger, RawBGC
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
@@ -47,6 +48,13 @@ from funsuite_bgc_np.consolidation.models import (
     MobilomeContext,
     Step3ClassificationReport,
     ToolEvidence,
+)
+from funsuite_bgc_np.consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FunBGCeXParser
+from funsuite_bgc_np.mibig_blast import (
+    extract_bgc_cds_proteins,
+    parse_blast_tabular,
+    parse_mibig_clusters_txt,
+    score_knownclusterblast_hits,
 )
 from funsuite_bgc_np.npclassifier import (
     DEFAULT_ENDPOINT,
@@ -64,6 +72,7 @@ from funsuite_bgc_np.npclassifier import (
 from funsuite_bgc_np.step3_chemical_classifier import (
     CLASS_RULE_METHOD,
     Step3ChemicalClassifier,
+    mibig_class_of_hit,
     rule_based_class,
 )
 
@@ -661,12 +670,16 @@ class TestStep3ChemicalClassifier:
         classifier = Step3ChemicalClassifier()
         without_hit = classifier.classify_bgc(bgc_id="BGC_A", consensus_class="NRPS")
         assert without_hit.mibig_chemical_class is None
+        assert without_hit.metadata["mibig_chemical_class_reason"] == "no MIBiG hit"
+        # ``cluster_type`` is what both KnownClusterBlast producers write (T106).
         with_hit = classifier.classify_bgc(
             bgc_id="BGC_B",
             consensus_class="NRPS",
-            mibig_hit={"accession": "BGC0000001", "product_class": "Polyketide"},
+            mibig_hit={"accession": "BGC0000001.5", "cluster_type": "PKS"},
         )
-        assert with_hit.mibig_chemical_class == "Polyketide"
+        assert with_hit.mibig_chemical_class == "PKS"
+        assert "mibig_chemical_class_reason" not in with_hit.metadata
+        # The rule is a separate field: the NRPS consensus still gives NRP beside the hit's PKS.
         assert with_hit.funsuite_rule_based_class == "NRP"
 
     def test_smiles_without_service_answer_yields_no_taxonomy(self) -> None:
@@ -867,7 +880,7 @@ class TestStep3ChemicalClassifier:
                 {
                     "consolidated_id": "BGC_001_scaffold_1",
                     "consensus_class": "T1PKS",
-                    "mibig_top_hit": {"accession": "BGC0000002", "product_class": "Polyketide"},
+                    "mibig_top_hit": {"accession": "BGC0000002.5", "cluster_type": "PKS"},
                     "structure_prediction": {"predicted_structure_smiles": ASPIRIN},
                 },
                 {
@@ -884,10 +897,11 @@ class TestStep3ChemicalClassifier:
             sample_dir, skip_bgc_mac=True, npclassifier_client=make_client(tmp_path, transport), skip_classyfire=True
         )
         by_id = {c.bgc_id: c for c in report.classifications}
-        assert by_id["BGC_001_scaffold_1"].mibig_chemical_class == "Polyketide"
+        assert by_id["BGC_001_scaffold_1"].mibig_chemical_class == "PKS"
         assert by_id["BGC_001_scaffold_1"].funsuite_rule_based_class == "Polyketide"
         _assert_aspirin_taxonomy(by_id["BGC_001_scaffold_1"])
         assert by_id["BGC_002_scaffold_1"].mibig_chemical_class is None
+        assert by_id["BGC_002_scaffold_1"].metadata["mibig_chemical_class_reason"] == "no MIBiG hit"
         assert by_id["BGC_002_scaffold_1"].funsuite_rule_based_class is None
         assert by_id["BGC_002_scaffold_1"].method == METHOD_NOT_COMPUTED
         _assert_no_npclassifier(by_id["BGC_002_scaffold_1"])
@@ -1816,3 +1830,225 @@ class TestStep3WithClassyFire:
         assert report.metadata["classyfire_skipped"] is True
         assert report.metadata["classyfire_mirror"] is None and report.metadata["classyfire_endpoint"] is None
         assert report.metadata["classyfire_unique_smiles"] == 1
+
+
+# ------------------------------------------------------------------ MIBiG hit class (T106)
+
+ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
+MIBIG_FIXTURES = Path(__file__).parent / "fixtures" / "mibig"
+
+#: Layout of FunBGCeX's ``allBGCs.csv`` (``BGCeXtractorMain``; see ``tests/test_funbgcex.py``): its
+#: "Similar BGC" columns are the whole MIBiG evidence it writes, no reference class among them.
+FUNBGCEX_HEADER = (
+    ",Fungus,BGC no.,Scaffold,Start position,End position,Locus tag start,Locus tag end,"
+    "Number of genes,Core enzymes,Duplicated fungal proteins,Duplicated human homologues,"
+    "Similar BGC,Similarity score,Metabolite from similar BGC,Pfam domains\n"
+)
+FUNBGCEX_ROW = (
+    "0,Aspergillus fumigatus Af293,1,NC_007194.1,1000,9000,AFUA_1G00100,AFUA_1G00140,5,"
+    'PKS,none,none,BGC0000001,80,fumagillin,"[AFUA_1G00100: KAsynt, ketoacyl-synt]"\n'
+)
+
+#: Every ``cluster_type`` of the real ``clusters.txt`` excerpt: the strings KnownClusterBlast writes.
+REAL_CLUSTER_TYPES = sorted(
+    {ref.cluster_type for ref in parse_mibig_clusters_txt(MIBIG_FIXTURES / "clusters.txt").values()}
+)
+
+
+class TestMibigClassOfHit:
+    def test_the_real_vocabulary_is_a_biosynthetic_one(self) -> None:
+        # Guards the fixture: these are MIBiG biosynthetic classes, not ChemOnt/NPClassifier ones.
+        assert REAL_CLUSTER_TYPES == ["NRPS:Type I", "PKS", "other:other", "terpene"]
+
+    @pytest.mark.parametrize("cluster_type", REAL_CLUSTER_TYPES)
+    def test_cluster_type_is_copied_unchanged(self, cluster_type: str) -> None:
+        hit = {"accession": "BGC0000001.5", "cluster_type": cluster_type}
+        assert mibig_class_of_hit(hit) == (cluster_type, None)
+        record = Step3ChemicalClassifier().classify_bgc(bgc_id="BGC_X", consensus_class="NRPS", mibig_hit=hit)
+        assert record.mibig_chemical_class == cluster_type
+        assert "mibig_chemical_class_reason" not in record.metadata
+
+    def test_keys_no_producer_writes_are_not_read(self) -> None:
+        # Before T106 the class came from these two keys, which no producer writes.
+        hit = {
+            "accession": "BGC0000001.5",
+            "method": "upstream:antiSMASH@8.0.4",
+            "product_class": "Polyketide",
+            "class": "NRP",
+        }
+        cls, reason = mibig_class_of_hit(hit)
+        assert cls is None
+        assert reason == (
+            "the MIBiG hit BGC0000001.5 (upstream:antiSMASH@8.0.4) carries no cluster_type; "
+            "no class is inferred from its accession or description"
+        )
+
+    @pytest.mark.parametrize("cluster_type", ["", "  ", 3, ["PKS"]])
+    def test_a_cluster_type_that_is_not_a_string_is_no_class(self, cluster_type: object) -> None:
+        cls, reason = mibig_class_of_hit({"accession": "BGC0000001.5", "cluster_type": cluster_type})
+        assert cls is None
+        assert f"cluster_type {cluster_type!r}, not a non-empty string" in reason
+
+    def test_no_hit_and_an_unread_hit_say_why(self) -> None:
+        assert mibig_class_of_hit(None) == (None, "no MIBiG hit")
+        assert mibig_class_of_hit({}) == (None, "no MIBiG hit")
+        assert mibig_class_of_hit(None, unread="MIBiG hit not read: x") == (None, "MIBiG hit not read: x")
+        # An unreadable hit is never masked by a class the record happens to carry.
+        assert mibig_class_of_hit({"cluster_type": "PKS"}, unread="MIBiG hit not read: x") == (
+            None,
+            "MIBiG hit not read: x",
+        )
+
+
+@pytest.fixture(scope="module")
+def producer_bgcs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, RawBGC]:
+    """One ``RawBGC`` per real producer of a MIBiG hit, each on its own scaffold.
+
+    * ``antismash``: ``parsers/antismash.py`` on the real antiSMASH 8.0.4 JSON of the gliotoxin
+      region; its KnownClusterBlast top hit, ``method: upstream:antiSMASH@8.0.4``.
+    * ``diamond``: the entry ``mibig_blast.py`` writes into its summary for the real DIAMOND rows
+      of the same region (``kcb_hit_record``, ``method: upstream:antismash-kcb-algorithm@8.0.4``).
+    * ``funbgcex``: ``parsers/funbgcex.py`` on an ``allBGCs.csv`` row with a "Similar BGC".
+    """
+    antismash = AntiSMASHParser().parse(ANTISMASH_FIXTURES, "fixture")[0]
+    queries = extract_bgc_cds_proteins("gliotoxin", antismash)
+    ranked = score_knownclusterblast_hits(
+        parse_blast_tabular(MIBIG_FIXTURES / "gliotoxin_region_diamond.m8"),
+        parse_mibig_clusters_txt(MIBIG_FIXTURES / "clusters.txt"),
+        {qid: len(seq) for qid, seq in queries},
+        {"gliotoxin": set(antismash.core_genes)},
+        data_version="4.0",
+    )["gliotoxin"]
+    diamond = antismash.model_copy(
+        update={"original_id": "region001_diamond", "scaffold": "scaffold_diamond", "mibig_top_hit": ranked[0]}
+    )
+    funbgcex_dir = tmp_path_factory.mktemp("funbgcex")
+    (funbgcex_dir / "allBGCs.csv").write_text(FUNBGCEX_HEADER + FUNBGCEX_ROW, encoding="utf-8")
+    (funbgcex_dir / FUNBGCEX_MANIFEST_NAME).write_text(json.dumps({"version": "1.0.1"}), encoding="utf-8")
+    funbgcex = FunBGCeXParser().parse(funbgcex_dir, "genome")[0]
+    return {"antismash": antismash, "diamond": diamond, "funbgcex": funbgcex}
+
+
+def _producer_sample(tmp_path: Path, producer_bgcs: dict[str, RawBGC]) -> tuple[Path, dict[str, str]]:
+    """A sample whose Step 1 report holds the three producers' BGCs (through the real merger) and
+    whose Step 2 report names them by id; returns it with ``{producer: consolidated_id}``."""
+    merged = ConsensusMerger().merge(list(producer_bgcs.values()))
+    scaffold_of = {name: raw.scaffold for name, raw in producer_bgcs.items()}
+    ids = {name: next(b.consolidated_id for b in merged if b.scaffold == scaffold) for name, scaffold in scaffold_of.items()}
+    sample_dir = tmp_path / "sample"
+    for sub in ("structures", "consolidated"):
+        (sample_dir / sub).mkdir(parents=True)
+    (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+        json.dumps({"sample_id": "sample", "bgcs": [b.model_dump(mode="json") for b in merged]}), encoding="utf-8"
+    )
+    (sample_dir / "structures" / "step2_predictions.json").write_text(
+        json.dumps({"predictions": [{"bgc_id": b.consolidated_id, "consensus_class": b.consensus_class} for b in merged]}),
+        encoding="utf-8",
+    )
+    return sample_dir, ids
+
+
+def _offline_step3(sample_dir: Path) -> Step3ClassificationReport:
+    return Step3ChemicalClassifier().process_sample(
+        sample_dir, skip_bgc_mac=True, skip_npclassifier=True, skip_classyfire=True
+    )
+
+
+class TestMibigClassFromRealProducers:
+    """The hit each real producer writes reaches ``mibig_chemical_class`` (T106)."""
+
+    def test_the_producers_write_cluster_type_and_no_other_class_key(self, producer_bgcs: dict[str, RawBGC]) -> None:
+        expected = json.loads((MIBIG_FIXTURES / "gliotoxin_region_antismash_kcb.json").read_text(encoding="utf-8"))
+        top_type = expected["ranking"][0]["cluster_type"]
+        assert top_type == "terpene"
+        assert producer_bgcs["antismash"].mibig_top_hit["cluster_type"] == top_type
+        assert producer_bgcs["diamond"].mibig_top_hit["cluster_type"] == top_type
+        assert "cluster_type" not in producer_bgcs["funbgcex"].mibig_top_hit
+        for raw in producer_bgcs.values():
+            assert not {"product_class", "class"} & set(raw.mibig_top_hit)
+
+    def test_both_input_paths_give_the_class_of_the_hits_and_null_for_funbgcex(
+        self, tmp_path: Path, producer_bgcs: dict[str, RawBGC]
+    ) -> None:
+        sample_dir, ids = _producer_sample(tmp_path, producer_bgcs)
+        expected = {ids["antismash"]: "terpene", ids["diamond"]: "terpene", ids["funbgcex"]: None}
+
+        # Step 2 input: the hits are joined from the Step 1 report by id.
+        step2_report = _offline_step3(sample_dir)
+        assert {c.bgc_id: c.mibig_chemical_class for c in step2_report.classifications} == expected
+        # Consolidated input: the same values from the record itself.
+        (sample_dir / "structures" / "step2_predictions.json").unlink()
+        step1_report = _offline_step3(sample_dir)
+        assert {c.bgc_id: c.mibig_chemical_class for c in step1_report.classifications} == expected
+
+        for report in (step2_report, step1_report):
+            assert report.metadata["mibig_chemical_class_classified"] == 2
+            assert report.metadata["mibig_chemical_class_warnings"] == []
+            by_id = {c.bgc_id: c for c in report.classifications}
+            assert "mibig_chemical_class_reason" not in by_id[ids["antismash"]].metadata
+            # Honest null: FunBGCeX names an accession but no class, and none is inferred from it.
+            assert by_id[ids["funbgcex"]].metadata["mibig_chemical_class_reason"] == (
+                "the MIBiG hit BGC0000001 (upstream:funbgcex@1.0.1) carries no cluster_type; "
+                "no class is inferred from its accession or description"
+            )
+
+        written = json.loads((sample_dir / "classification" / "step3_classification.json").read_text())
+        assert {c["bgc_id"]: c["mibig_chemical_class"] for c in written["classifications"]} == expected
+        with open(sample_dir / "classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert rows[ids["diamond"]]["mibig_chemical_class"] == "terpene"
+        assert rows[ids["funbgcex"]]["mibig_chemical_class"] == "N/A"
+
+    def test_a_step2_input_without_a_usable_step1_report_says_why(
+        self, tmp_path: Path, producer_bgcs: dict[str, RawBGC]
+    ) -> None:
+        sample_dir, ids = _producer_sample(tmp_path, producer_bgcs)
+        step1 = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
+        report_path = "consolidated/fungi_bgc_consolidated.json"
+
+        def reasons() -> dict[str, str | None]:
+            report = _offline_step3(sample_dir)
+            assert all(c.mibig_chemical_class is None for c in report.classifications)
+            assert report.metadata["mibig_chemical_class_classified"] == 0
+            warnings = report.metadata["mibig_chemical_class_warnings"]
+            assert [(w["stage"], w["bgc_id"]) for w in warnings] == [
+                ("mibig-class", c.bgc_id) for c in report.classifications
+            ]
+            # The record says the same as the report, and it is never a bare null.
+            assert [w["message"] for w in warnings] == [
+                c.metadata["mibig_chemical_class_reason"] for c in report.classifications
+            ]
+            return {w["bgc_id"]: w["message"] for w in warnings}
+
+        # A report that holds no entry for the BGC.
+        step1.write_text(json.dumps({"sample_id": "sample", "bgcs": []}), encoding="utf-8")
+        assert set(reasons().values()) == {f"MIBiG hit not read: no consolidated record for it in {report_path}"}
+        # A report that is not JSON.
+        step1.write_text("{not json", encoding="utf-8")
+        assert all(
+            msg.startswith(f"MIBiG hit not read: no consolidated record ({report_path} is not readable: ")
+            for msg in reasons().values()
+        )
+        # A report that is absent.
+        step1.unlink()
+        assert set(reasons().values()) == {
+            f"MIBiG hit not read: no consolidated record ({report_path} not found)"
+        }
+        assert ids  # the three BGCs were classified in each case
+
+    def test_a_step1_hit_that_is_not_an_object_is_reported_not_crashed_on(self, tmp_path: Path) -> None:
+        sample_dir = tmp_path / "sample"
+        for sub in ("structures", "consolidated"):
+            (sample_dir / sub).mkdir(parents=True)
+        (sample_dir / "structures" / "step2_predictions.json").write_text(
+            json.dumps({"predictions": [{"bgc_id": "BGC_A", "consensus_class": "NRPS"}]}), encoding="utf-8"
+        )
+        (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").write_text(
+            json.dumps({"bgcs": [{"consolidated_id": "BGC_A", "mibig_top_hit": ["BGC0000001.5"]}]}), encoding="utf-8"
+        )
+        record = _offline_step3(sample_dir).classifications[0]
+        assert record.mibig_chemical_class is None
+        assert record.metadata["mibig_chemical_class_reason"] == (
+            "MIBiG hit not read: its mibig_top_hit in consolidated/fungi_bgc_consolidated.json is not an object"
+        )
+

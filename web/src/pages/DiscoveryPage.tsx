@@ -214,7 +214,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
                   <th scope="col" className="py-2.5 px-3">BGC ID</th>
                   <th scope="col" className="py-2.5 px-3">Consensus Class</th>
-                  <th scope="col" className="py-2.5 px-3">MIBiG-hit Class</th>
+                  <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
                   <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
                   <th scope="col" className="py-2.5 px-3">BGC-MAC Prediction</th>
                   <th scope="col" className="py-2.5 px-3 text-right">Action</th>

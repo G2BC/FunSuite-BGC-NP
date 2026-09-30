@@ -208,6 +208,9 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
     if kind == "classifications":
         for item in raw_data["classifications"]:
             meta = item.get("metadata", {}) if isinstance(item.get("metadata"), dict) else {}
+            # Step 3 always writes metadata.consensus_class. The Step 3 `mibig_chemical_class`
+            # is never a fallback here: it is a MIBiG biosynthetic class (`PKS`, `terpene`, ...),
+            # not the Step 1 consensus class this field records (T106).
             records.append(
                 {
                     "bgc_id": item.get("bgc_id", "unknown"),
@@ -215,7 +218,6 @@ def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[di
                         item.get("consensus_class")
                         or meta.get("consensus_class")
                         or item.get("funsuite_rule_based_class")
-                        or item.get("mibig_chemical_class")
                         or "Unknown"
                     ),
                     "monomers": meta.get("monomers", []),
