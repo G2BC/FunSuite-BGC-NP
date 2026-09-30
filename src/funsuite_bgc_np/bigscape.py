@@ -80,6 +80,15 @@ MANIFEST_DIR = "funsuite_runs"
 #: Sub-directory of the output directory holding a copy of each GenBank file
 #: :func:`stage_sample_inputs` selected, the only directory BiG-SCAPE is given (T108).
 INPUT_DIR = "funsuite_input"
+#: ``PYTHONHASHSEED`` of every BiG-SCAPE process (T111). BiG-SCAPE 2.0.3 has no seed option, but it
+#: numbers its records by iterating a ``set`` of GenBank objects hashed by a string
+#: (``file_input/load_files.py`` ``remove_duplicate_gbk``, ``genbank/gbk.py`` ``__hash__``), and that
+#: order sets the orientation in which every record pair is compared, which the default ``glocal``
+#: distance is not symmetric in. Python draws string hashes at random per process, so without a fixed
+#: seed the same input gave different distances (about 7 % of the pairs), edges and families on every
+#: run, at 1 core as at every core count. A fixed value costs nothing and leaves ``--cores`` alone.
+#: Part of the cache key and the run manifest; see ``docs/step_01_bgc_mining.md`` (Reproducibility).
+BIGSCAPE_HASH_SEED = "0"
 
 _RUN_TIMESTAMP = r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
 _LABEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -756,6 +765,7 @@ def bigscape_cache_key(
         "pfam_path": str(pfam_path),
         "reference_dir": str(reference_dir) if reference_dir else None,
         "version": version,
+        "hash_seed": BIGSCAPE_HASH_SEED,
     }
     digest.update(json.dumps(params, sort_keys=True).encode())
     for f in input_files:
@@ -804,8 +814,14 @@ def run_bigscape(
 
     A completed run is reused only when a FunSuite manifest in
     ``<output_dir>/funsuite_runs/`` has the same cache key (label, cutoff, classify, mix,
-    singletons, Pfam/reference paths, BiG-SCAPE version and the content of every input
-    file) and BiG-SCAPE's database records that run as finished.
+    singletons, Pfam/reference paths, BiG-SCAPE version, ``BIGSCAPE_HASH_SEED`` and the content of
+    every input file) and BiG-SCAPE's database records that run as finished.
+
+    BiG-SCAPE runs with ``PYTHONHASHSEED=BIGSCAPE_HASH_SEED`` whatever the caller's environment
+    holds and whatever ``cores`` is (T111): with it the distances and edges of a run over the same
+    files, listed in the same order by the file system, are identical at any core count; the
+    families, which BiG-SCAPE calls with an unseeded Affinity Propagation, are not (see
+    ``docs/step_01_bgc_mining.md``, *Reproducibility*).
 
     ``pfam_path`` and ``mibig_ref_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
     and ``FUNSUITE_BIGSCAPE_MIBIG`` (:func:`find_pfam_database`, :func:`find_bigscape_mibig_ref`).
@@ -921,9 +937,9 @@ def run_bigscape(
 
     earlier_runs = set(find_run_labels(out_p, cutoff, label))
     limit = time_limit or TimeLimit.start("bigscape", timeout_min, tool=f"BiG-SCAPE {version}")
-    res = run_process(
-        cmd, capture_output=True, text=True, env=tool_subprocess_env(python.parent), limit=limit
-    )
+    # The caller's PYTHONHASHSEED is replaced, not honoured: reuse assumes this value (T111).
+    env = {**tool_subprocess_env(python.parent), "PYTHONHASHSEED": BIGSCAPE_HASH_SEED}
+    res = run_process(cmd, capture_output=True, text=True, env=env, limit=limit)
     if res.returncode != 0:
         err_msg = (res.stderr.strip() or res.stdout.strip())[-1500:]
         raise RuntimeError(
@@ -953,6 +969,7 @@ def run_bigscape(
                 "mix": mix,
                 "include_singletons": include_singletons,
                 "bigscape_version": version,
+                "environment": {"PYTHONHASHSEED": BIGSCAPE_HASH_SEED},
                 "command": cmd,
                 "input_files": [f.relative_to(in_p).as_posix() for f in input_files],
             },
