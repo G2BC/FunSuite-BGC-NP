@@ -49,7 +49,10 @@ another value makes the search, and hence the ranking, differ from antiSMASH's.
 Every summary JSON records the search that made it (``search``: E-value, database content,
 query proteins; :func:`mibig_search_record`). Consolidation writes its own summary into its
 output directory and reuses the ``mibig_blast`` rule's summary only when that record matches
-(:func:`reusable_mibig_rankings`, T98).
+(:func:`reusable_mibig_rankings`, T98). ``search.diagnostics`` (:func:`mibig_search_diagnostics`,
+T109) adds what was queried, what DIAMOND returned and what each filter removed, so that "no hit"
+tells "nothing was queried" from "DIAMOND returned nothing" and "everything was filtered"; it is an
+output, not part of the reuse key.
 
 Rule:
 All database lookups check local disk only. If the required database files are
@@ -67,8 +70,8 @@ import shutil
 import sys
 import tempfile
 from collections import defaultdict
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -98,8 +101,14 @@ KCB_MIN_SEQ_COVERAGE = 40.0
 #: ["evalue"]``, which equals it (pinned by ``tests/test_workflow_patterns.py``, T97).
 KCB_EVALUE = 1e-5
 KCB_MAX_TARGET_SEQS = 10000
+#: A multi-protein reference needs at least this many query proteins with a hit to be ranked
+#: (:func:`rank_reference_clusters`, the port of ``score_clusterblast_output``); a single-protein
+#: reference is exempt.
+KCB_MIN_QUERY_HITS = 2
 #: Reference clusters kept per BGC in ``metadata["mibig_hits"]``.
 KCB_HITS_KEPT = 10
+#: Shortest translation (amino acids) FunSuite sends to DIAMOND; shorter proteins are dropped.
+MIN_QUERY_PROTEIN_LENGTH = 10
 #: Separator between the BGC key and the CDS name in DIAMOND query ids.
 QUERY_ID_SEPARATOR = "___"
 #: Score columns of the ``<sample>_mibig_blast.tsv`` summary, in order.
@@ -212,6 +221,31 @@ class KcbScore:
 
     def sort_score(self) -> tuple[int, float]:
         return (self.score, self.blast_score)
+
+
+@dataclass
+class KcbBgcCounts:
+    """What the DIAMOND rows and the reference clusters of one BGC went through (T109).
+
+    Filled by :func:`group_hits_by_bgc` and :func:`rank_reference_clusters` while they make the
+    ranking, never recomputed: rows ``raw_rows`` = ``duplicate_rows`` + ``removed_by_identity`` +
+    ``removed_by_coverage`` + ``removed_by_both`` + ``rows_kept``, and ``references_with_rows`` =
+    the three ``references_dropped_*`` + ``references_ranked``.
+    """
+
+    raw_rows: int = 0
+    queries_with_raw_rows: int = 0
+    duplicate_rows: int = 0
+    removed_by_identity: int = 0
+    removed_by_coverage: int = 0
+    removed_by_both: int = 0
+    rows_kept: int = 0
+    queries_with_rows_kept: int = 0
+    references_with_rows: int = 0
+    references_dropped_no_scored_pairing: int = 0
+    references_dropped_single_query_hit: int = 0
+    references_dropped_subject_rule: int = 0
+    references_ranked: int = 0
 
 
 def split_query_id(query_id: str) -> tuple[str, str]:
@@ -389,23 +423,48 @@ def parse_mibig_clusters_txt(clusters_file: Path) -> dict[str, MibigClusterDef]:
     return clusters
 
 
-def extract_bgc_cds_proteins(
+@dataclass
+class ExtractedProteins:
+    """The query proteins of one BGC and the CDS that were not sent (T109).
+
+    ``source`` is where they came from: ``region_gbk`` (the region's own GenBank file),
+    ``assembly`` (the CDS overlapping the span in the assembly) or ``gene_annotations``; ``None``
+    when nothing was found. The three ``dropped_*`` counters cover every source tried for the BGC.
+    """
+
+    proteins: list[tuple[str, str]] = field(default_factory=list)
+    source: str | None = None
+    dropped_no_translation: int = 0
+    dropped_too_short: int = 0
+    dropped_duplicate_name: int = 0
+
+
+def collect_bgc_cds_proteins(
     bgc_id: str,
     raw_bgc: Any,
     assembly_records: dict[str, SeqRecord] | None = None,
-) -> list[tuple[str, str]]:
-    """Extract (query_id, translation_seq) tuples for all CDS in a candidate BGC.
+) -> ExtractedProteins:
+    """The (query_id, translation) tuples of all CDS in a candidate BGC, with what was dropped.
 
     CDS names follow antiSMASH's ``CDSFeature.get_name()`` order (locus_tag, gene,
     protein_id) so that they match the tools' ``core_genes``; a name seen twice in one
-    BGC is kept once.
+    BGC is kept once. A CDS without a translation (none in the record and none from its
+    nucleotides), a protein shorter than :data:`MIN_QUERY_PROTEIN_LENGTH` and a repeated name are
+    dropped, and counted in the result.
     """
-    cds_list: list[tuple[str, str]] = []
+    found = ExtractedProteins()
+    cds_list = found.proteins
     seen: set[str] = set()
 
     def _add(name: str, translation: str) -> None:
         query_id = f"{bgc_id}{QUERY_ID_SEPARATOR}{name}"
-        if translation and len(translation) >= 10 and query_id not in seen:
+        if not translation:
+            found.dropped_no_translation += 1
+        elif len(translation) < MIN_QUERY_PROTEIN_LENGTH:
+            found.dropped_too_short += 1
+        elif query_id in seen:
+            found.dropped_duplicate_name += 1
+        else:
             seen.add(query_id)
             cds_list.append((query_id, translation))
 
@@ -433,7 +492,8 @@ def extract_bgc_cds_proteins(
                                 trans = ""
                         _add(lt, trans or "")
             if cds_list:
-                return cds_list
+                found.source = "region_gbk"
+                return found
         except Exception:
             pass
 
@@ -458,14 +518,28 @@ def extract_bgc_cds_proteins(
                             trans = ""
                     _add(lt, trans or "")
         if cds_list:
-            return cds_list
+            found.source = "assembly"
+            return found
 
     # 3. Fallback to gene annotations if translations were parsed
     gene_annotations = getattr(raw_bgc, "gene_annotations", {})
     for lt, ann in gene_annotations.items():
         _add(lt, ann.get("translation") or "")
+    if cds_list:
+        found.source = "gene_annotations"
+    return found
 
-    return cds_list
+
+def extract_bgc_cds_proteins(
+    bgc_id: str,
+    raw_bgc: Any,
+    assembly_records: dict[str, SeqRecord] | None = None,
+) -> list[tuple[str, str]]:
+    """Extract (query_id, translation_seq) tuples for all CDS in a candidate BGC.
+
+    The proteins of :func:`collect_bgc_cds_proteins`, without its drop counts.
+    """
+    return collect_bgc_cds_proteins(bgc_id, raw_bgc, assembly_records).proteins
 
 
 def diamond_command(
@@ -618,25 +692,51 @@ def group_hits_by_bgc(
     query_lengths: dict[str, int],
     min_perc_identity: float = KCB_MIN_PERC_IDENTITY,
     min_seq_coverage: float = KCB_MIN_SEQ_COVERAGE,
+    counts: dict[str, KcbBgcCounts] | None = None,
 ) -> dict[str, dict[str, list[KcbQuery]]]:
     """Group filtered hits per BGC and reference cluster (``parse_all_clusters``, core.py:317-383).
 
     Query indices count the queries with a passing hit, from 0 within each BGC, in
     DIAMOND output order; the synteny score is computed over these indices. A query is
     appended to a reference cluster's list once per subject it hits there, as upstream.
+
+    ``counts`` (T109), when given, receives per BGC key how many rows DIAMOND reported, how many
+    of them repeated a query/subject pair and how many each threshold removed. It changes nothing
+    else.
     """
     queries: dict[str, KcbQuery] = {}
     clusters: dict[str, list[KcbQuery]] = {}
     current_query: KcbQuery | None = None
     clusters_by_bgc: dict[str, dict[str, list[KcbQuery]]] = {}
 
+    if counts is not None:
+        queries_with_rows: set[str] = set()
+        for hit in blast_hits:
+            tally = counts.setdefault(split_query_id(hit["qseqid"])[0], KcbBgcCounts())
+            tally.raw_rows += 1
+            if hit["qseqid"] not in queries_with_rows:
+                queries_with_rows.add(hit["qseqid"])
+                tally.queries_with_raw_rows += 1
+
     for hit in remove_duplicate_hits(blast_hits):
         query = hit["qseqid"]
         if query not in query_lengths:
             raise KeyError(f"DIAMOND reported query {query!r}, which was not in the query FASTA")
         subject = parse_kcb_subject(hit, query_lengths[query])
-        if subject.perc_ident <= min_perc_identity or subject.perc_coverage <= min_seq_coverage:
+        low_identity = subject.perc_ident <= min_perc_identity
+        low_coverage = subject.perc_coverage <= min_seq_coverage
+        if low_identity or low_coverage:
+            if counts is not None:
+                tally = counts[split_query_id(query)[0]]
+                if low_identity and low_coverage:
+                    tally.removed_by_both += 1
+                elif low_identity:
+                    tally.removed_by_identity += 1
+                else:
+                    tally.removed_by_coverage += 1
             continue
+        if counts is not None:
+            counts[split_query_id(query)[0]].rows_kept += 1
 
         if query not in queries:
             current_query = KcbQuery(query, len(queries))
@@ -646,11 +746,18 @@ def group_hits_by_bgc(
                 current_query.index = 0
                 clusters_by_bgc[current_query.bgc_key] = clusters
             queries[query] = current_query
+            if counts is not None:
+                counts[current_query.bgc_key].queries_with_rows_kept += 1
 
         assert current_query is not None
         clusters.setdefault(subject.genecluster, []).append(current_query)
         current_query.add_subject(subject)
 
+    if counts is not None:
+        for tally in counts.values():
+            tally.duplicate_rows = tally.raw_rows - (
+                tally.removed_by_identity + tally.removed_by_coverage + tally.removed_by_both + tally.rows_kept
+            )
     return clusters_by_bgc
 
 
@@ -724,12 +831,16 @@ def rank_reference_clusters(
     clusters: dict[str, MibigClusterDef],
     core_genes: set[str],
     cluster_names_to_queries: dict[str, list[KcbQuery]],
+    counts: KcbBgcCounts | None = None,
 ) -> list[tuple[MibigClusterDef, KcbScore]]:
     """Rank the reference clusters one BGC hit (``score_clusterblast_output``, core.py:598-645).
 
-    A reference needs more than one hit and two distinct subjects, unless it holds a
-    single protein. Sorted by ``(score, blast_score)`` descending; ties keep the order in
-    which DIAMOND first reported the reference, as upstream's stable sort does.
+    A reference needs at least :data:`KCB_MIN_QUERY_HITS` hits and two distinct subjects, unless
+    it holds a single protein. Sorted by ``(score, blast_score)`` descending; ties keep the order
+    in which DIAMOND first reported the reference, as upstream's stable sort does.
+
+    ``counts`` (T109), when given, receives how many references had a row and which rule dropped
+    the ones that were not ranked. It changes nothing else.
     """
     results: dict[str, tuple[MibigClusterDef, KcbScore]] = {}
     for cluster_label, queries in cluster_names_to_queries.items():
@@ -739,11 +850,17 @@ def rank_reference_clusters(
                 f"DIAMOND subject cluster {cluster_label!r} is absent from clusters.txt: "
                 "proteins.dmnd and clusters.txt come from different database versions."
             )
+        if counts is not None:
+            counts.references_with_rows += 1
         single_gene_reference = len(reference.proteins) == 1
         result, hitpositions, hitposcorelist = score_reference_cluster(queries, reference, core_genes)
         if not result.hits:
+            if counts is not None:
+                counts.references_dropped_no_scored_pairing += 1
             continue
-        if not single_gene_reference and result.hits <= 1:
+        if not single_gene_reference and result.hits < KCB_MIN_QUERY_HITS:
+            if counts is not None:
+                counts.references_dropped_single_query_hit += 1
             continue
         hitgroups: dict[int, list[int]] = defaultdict(list)
         for query_index, subject_index in hitpositions:
@@ -756,6 +873,11 @@ def rank_reference_clusters(
             if subject != initial:
                 results[cluster_label] = (reference, result)
                 break
+        if counts is not None:
+            if cluster_label in results:
+                counts.references_ranked += 1
+            else:
+                counts.references_dropped_subject_rule += 1
     return sorted(results.values(), reverse=True, key=lambda pair: pair[1].sort_score())
 
 
@@ -791,6 +913,7 @@ def score_knownclusterblast_hits(
     query_lengths: dict[str, int],
     core_genes: dict[str, set[str]] | None = None,
     data_version: str | None = None,
+    counts: dict[str, KcbBgcCounts] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Rank MIBiG reference clusters per candidate BGC with antiSMASH's KnownClusterBlast scoring.
 
@@ -800,15 +923,21 @@ def score_knownclusterblast_hits(
         query_lengths: translation length of every query id, for the coverage filter.
         core_genes: per BGC key, the CDS names the tool reports as core genes.
         data_version: KnownClusterBlast database version, recorded in every hit.
+        counts: when given, receives per BGC key what its rows and references went through
+            (:class:`KcbBgcCounts`, T109).
 
     Returns:
         dict[bgc_key, list[hit_dict]] in antiSMASH's ranking order.
     """
     core_genes = core_genes or {}
     ranked: dict[str, list[dict[str, Any]]] = {}
-    for bgc_key, cluster_names_to_queries in group_hits_by_bgc(blast_hits, query_lengths).items():
+    grouped = group_hits_by_bgc(blast_hits, query_lengths, counts=counts)
+    for bgc_key, cluster_names_to_queries in grouped.items():
         ranking = rank_reference_clusters(
-            clusters, core_genes.get(bgc_key, set()), cluster_names_to_queries
+            clusters,
+            core_genes.get(bgc_key, set()),
+            cluster_names_to_queries,
+            counts=counts[bgc_key] if counts is not None else None,
         )
         if ranking:
             ranked[bgc_key] = [kcb_hit_record(ref, score, data_version) for ref, score in ranking]
@@ -902,6 +1031,133 @@ def reusable_mibig_rankings(
     return rankings, ""
 
 
+#: Names of the per-BGC counters of :class:`KcbBgcCounts`, in the order the summary lists them.
+KCB_COUNT_FIELDS = tuple(f.name for f in fields(KcbBgcCounts))
+
+
+def recorded_diamond_counts(
+    summary_json: Path, searched_keys: Iterable[str]
+) -> dict[str, dict[str, int]] | None:
+    """The per-BGC DIAMOND counts an earlier summary recorded for ``searched_keys`` (T109).
+
+    ``None`` when the summary holds no ``search.diagnostics`` (it was written before T109) or
+    lacks the counts of one of the BGCs. Only used after :func:`reusable_mibig_rankings` accepted
+    the summary: the same queries, database and E-value give the same DIAMOND rows, so its counts
+    are those of the search being reused.
+    """
+    try:
+        summary = json.loads(Path(summary_json).read_text(encoding="utf-8"))
+        rows = summary["search"]["diagnostics"]["per_bgc"]
+        recorded = {row["bgc_key"]: row["diamond"] for row in rows}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    wanted = list(searched_keys)
+    for key in wanted:
+        counts = recorded.get(key)
+        if not isinstance(counts, dict) or not all(isinstance(counts.get(name), int) for name in KCB_COUNT_FIELDS):
+            return None
+    return {key: {name: recorded[key][name] for name in KCB_COUNT_FIELDS} for key in wanted}
+
+
+def mibig_search_diagnostics(
+    bgc_rows: list[dict[str, Any]],
+    evalue: float,
+    diamond_counts: Mapping[str, Mapping[str, int]] | None,
+    bgcs_ranked: int,
+) -> dict[str, Any]:
+    """The ``search.diagnostics`` block of a MIBiG summary (T109): what was queried, what DIAMOND
+    returned and what each filter removed, so that "no hit" is never ambiguous.
+
+    ``bgc_rows`` are the per-BGC records :func:`annotate_raw_bgcs_with_mibig` builds (``status``
+    is ``searched``, ``skipped_parser_hit`` or ``no_query_proteins``); ``diamond_counts`` maps the
+    key of every searched BGC to its :class:`KcbBgcCounts` as a dict, or is ``None`` when they
+    were not recorded (a reused summary written before T109). ``outcome`` names the stage that
+    ended the search: ``nothing_queried``, ``diamond_returned_no_rows``, ``all_rows_filtered``
+    (identity/coverage), ``all_references_dropped`` (the hit-count and subject rules), ``ranked``
+    or ``not_recorded``.
+    """
+    skipped = [row["bgc_key"] for row in bgc_rows if row["status"] == "skipped_parser_hit"]
+    empty = [row["bgc_key"] for row in bgc_rows if row["status"] == "no_query_proteins"]
+    searched = [row["bgc_key"] for row in bgc_rows if row["status"] == "searched"]
+    queried = sum(row["query_proteins"] or 0 for row in bgc_rows)
+
+    per_bgc = []
+    for row in bgc_rows:
+        counts = diamond_counts.get(row["bgc_key"]) if diamond_counts is not None else None
+        per_bgc.append({**row, "diamond": dict(counts) if counts is not None else None})
+
+    diamond: dict[str, Any]
+    if not queried:
+        diamond = {"status": "nothing_queried"}
+        outcome = "nothing_queried"
+    elif diamond_counts is None:
+        diamond = {"status": "not_recorded"}
+        outcome = "not_recorded"
+    else:
+        diamond = {"status": "ran"}
+        for name in KCB_COUNT_FIELDS:
+            diamond[name] = sum(diamond_counts[key][name] for key in searched)
+        if not diamond["raw_rows"]:
+            outcome = "diamond_returned_no_rows"
+        elif not diamond["rows_kept"]:
+            outcome = "all_rows_filtered"
+        elif not diamond["references_ranked"]:
+            outcome = "all_references_dropped"
+        else:
+            outcome = "ranked"
+
+    return {
+        "outcome": outcome,
+        "thresholds": {
+            "evalue": float(evalue),
+            "max_target_seqs": KCB_MAX_TARGET_SEQS,
+            "min_perc_identity_exclusive": KCB_MIN_PERC_IDENTITY,
+            "min_seq_coverage_exclusive": KCB_MIN_SEQ_COVERAGE,
+            "min_query_hits_multi_gene_reference": KCB_MIN_QUERY_HITS,
+            "min_query_protein_length": MIN_QUERY_PROTEIN_LENGTH,
+            "reference_hits_kept_per_bgc": KCB_HITS_KEPT,
+        },
+        "bgcs": {
+            "seen": len(bgc_rows),
+            "skipped_parser_hit": {"count": len(skipped), "ids": skipped},
+            "no_query_proteins": {"count": len(empty), "ids": empty},
+            "searched": len(searched),
+            "ranked": bgcs_ranked,
+        },
+        "query_proteins": {
+            "queried": queried,
+            "dropped_no_translation": sum(row["dropped_no_translation"] or 0 for row in bgc_rows),
+            "dropped_too_short": sum(row["dropped_too_short"] or 0 for row in bgc_rows),
+            "dropped_duplicate_name": sum(row["dropped_duplicate_name"] or 0 for row in bgc_rows),
+        },
+        "diamond": diamond,
+        "per_bgc": per_bgc,
+    }
+
+
+def describe_mibig_search(diagnostics: Mapping[str, Any]) -> str:
+    """One sentence saying what a MIBiG search covered and where it ended (for the run log, T109)."""
+    bgcs, proteins, diamond = diagnostics["bgcs"], diagnostics["query_proteins"], diagnostics["diamond"]
+    head = (
+        f"MIBiG search: {bgcs['ranked']} BGC(s) ranked, {bgcs['searched']} searched "
+        f"({proteins['queried']} protein(s)), {bgcs['skipped_parser_hit']['count']} skipped because a "
+        "parser had already set a hit"
+    )
+    if bgcs["no_query_proteins"]["count"]:
+        head += f", {bgcs['no_query_proteins']['count']} without query proteins"
+    status = diamond["status"]
+    if status == "nothing_queried":
+        return head + "; nothing was queried, so DIAMOND was not run"
+    if status == "not_recorded":
+        return head + "; the DIAMOND counts were not recorded (reused summary written before T109)"
+    return (
+        head
+        + f"; DIAMOND returned {diamond['raw_rows']} row(s), {diamond['rows_kept']} left after the "
+        f"identity/coverage filter, {diamond['references_with_rows']} reference(s) with a row, "
+        f"{diamond['references_ranked']} ranked"
+    )
+
+
 def _note(reporter: PipelineReporter | None, message: str, *, warning: bool = False) -> None:
     """``message`` on the reporter, or on this module's logger when there is none (Snakemake)."""
     if reporter:
@@ -923,6 +1179,7 @@ def annotate_raw_bgcs_with_mibig(
     threads: int | None = None,
     time_limit: TimeLimit | None = None,
     reuse_summary: Path | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> int:
     """Run DIAMOND against MIBiG for all candidate BGCs and decorate RawBGC instances.
 
@@ -946,6 +1203,12 @@ def annotate_raw_bgcs_with_mibig(
     (``null`` after a search). Every error propagates: a missing database or ``diamond``, a
     failed search or an unknown reference cluster is never a skipped search.
 
+    The ``search`` record also holds ``diagnostics`` (:func:`mibig_search_diagnostics`, T109): the
+    BGCs seen, skipped and searched, the query proteins and those dropped, the DIAMOND rows and
+    what each filter removed. It is written by the run that makes the ranking (a reused search
+    keeps the DIAMOND counts of the summary it reuses) and is not part of the reuse key. When
+    ``diagnostics`` is a dict it is cleared and filled with the same block (for the run log).
+
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
     """
@@ -958,18 +1221,51 @@ def annotate_raw_bgcs_with_mibig(
     all_queries: list[tuple[str, str]] = []
     bgc_id_map: dict[str, Any] = {}
     core_genes: dict[str, set[str]] = {}
+    bgc_rows: list[dict[str, Any]] = []
 
     for idx, bgc in enumerate(raw_bgcs):
         bgc_key = bgc_query_key(bgc, idx, bgc_id_map)
         bgc_id_map[bgc_key] = bgc
+        row: dict[str, Any] = {
+            "bgc_key": bgc_key,
+            "tool": getattr(bgc, "tool_name", ""),
+            "scaffold": getattr(bgc, "scaffold", ""),
+            "start": getattr(bgc, "start", 0),
+            "end": getattr(bgc, "end", 0),
+        }
 
         # If antiSMASH already has a verified top hit, we can preserve it
         existing_hit = getattr(bgc, "mibig_top_hit", None)
         if existing_hit and isinstance(existing_hit, dict) and existing_hit.get("accession"):
+            bgc_rows.append(
+                {
+                    **row,
+                    "status": "skipped_parser_hit",
+                    "parser_hit_accession": existing_hit["accession"],
+                    "protein_source": None,
+                    "query_proteins": None,
+                    "dropped_no_translation": None,
+                    "dropped_too_short": None,
+                    "dropped_duplicate_name": None,
+                }
+            )
             continue
 
-        all_queries.extend(extract_bgc_cds_proteins(bgc_key, bgc, assembly_records))
+        found = collect_bgc_cds_proteins(bgc_key, bgc, assembly_records)
+        all_queries.extend(found.proteins)
         core_genes[bgc_key] = set(getattr(bgc, "core_genes", None) or [])
+        bgc_rows.append(
+            {
+                **row,
+                "status": "searched" if found.proteins else "no_query_proteins",
+                "parser_hit_accession": None,
+                "protein_source": found.source,
+                "query_proteins": len(found.proteins),
+                "dropped_no_translation": found.dropped_no_translation,
+                "dropped_too_short": found.dropped_too_short,
+                "dropped_duplicate_name": found.dropped_duplicate_name,
+            }
+        )
 
     search = mibig_search_record(dmnd_path, clusters_path, evalue, all_queries, core_genes)
 
@@ -977,10 +1273,14 @@ def annotate_raw_bgcs_with_mibig(
     # collected proteins ranked with KnownClusterBlast scoring
     ranked_results: dict[str, list[dict[str, Any]]] = {}
     reused_from: Path | None = None
+    searched_keys = [row["bgc_key"] for row in bgc_rows if row["status"] == "searched"]
+    diamond_counts: dict[str, dict[str, int]] | None = {}
     if reuse_summary is not None and Path(reuse_summary).is_file():
         earlier, why = reusable_mibig_rankings(Path(reuse_summary), search)
         if earlier is not None:
             ranked_results, reused_from = earlier, Path(reuse_summary)
+            # The same search has the same DIAMOND counts; None when the summary records none.
+            diamond_counts = recorded_diamond_counts(reused_from, searched_keys) if searched_keys else {}
             _note(
                 reporter,
                 f"Reused the MIBiG search of {reuse_summary}: same {len(all_queries)} query "
@@ -1011,13 +1311,17 @@ def annotate_raw_bgcs_with_mibig(
             blast_hits = run_diamond_search(
                 query_fasta, dmnd_path, evalue=evalue, threads=threads, time_limit=time_limit
             )
+            counts: dict[str, KcbBgcCounts] = {}
             ranked_results = score_knownclusterblast_hits(
                 blast_hits,
                 clusters,
                 {qid: len(seq) for qid, seq in all_queries},
                 core_genes=core_genes,
                 data_version=data_version,
+                counts=counts,
             )
+            # A searched BGC that DIAMOND gave no row has no entry in ``counts``: all zeros.
+            diamond_counts = {key: asdict(counts.get(key) or KcbBgcCounts()) for key in searched_keys}
         finally:
             if query_fasta.is_file():
                 query_fasta.unlink()
@@ -1049,7 +1353,13 @@ def annotate_raw_bgcs_with_mibig(
                 }
             )
 
-    # 4. Save the summary into output_dir itself
+    # 4. What was queried, returned and filtered, recorded by the run that made the ranking (T109)
+    search["diagnostics"] = mibig_search_diagnostics(bgc_rows, evalue, diamond_counts, annotated_count)
+    if diagnostics is not None:
+        diagnostics.clear()
+        diagnostics.update(search["diagnostics"])
+
+    # 5. Save the summary into output_dir itself
     if output_dir is not None:
         summary_tsv, summary_json = mibig_summary_paths(output_dir, sample_name)
         summary_tsv.parent.mkdir(parents=True, exist_ok=True)

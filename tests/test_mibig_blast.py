@@ -15,6 +15,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,9 +29,13 @@ from funsuite_bgc_np.consolidation.models import validate_method_label
 from funsuite_bgc_np.consolidation.parsers.antismash import AntiSMASHParser
 from funsuite_bgc_np.defaults import TOOL_TIMEOUTS_MIN
 from funsuite_bgc_np.mibig_blast import (
+    KCB_COUNT_FIELDS,
     KCB_METHOD,
+    KcbBgcCounts,
     annotate_raw_bgcs_with_mibig,
     bgc_query_key,
+    collect_bgc_cds_proteins,
+    describe_mibig_search,
     diamond_command,
     extract_bgc_cds_proteins,
     find_mibig_database,
@@ -620,14 +625,16 @@ class TestAnnotation:
         assert mock_search.call_args.kwargs["threads"] == 9
 
 
-def _kcb_database(root: Path, version: str = "4.0") -> Path:
-    """An antiSMASH database root holding the fixture ``clusters.txt`` as KnownClusterBlast ``version``.
+def _kcb_database(root: Path, version: str = "4.0", clusters_text: str | None = None) -> Path:
+    """An antiSMASH database root holding the fixture ``clusters.txt`` (or ``clusters_text``) as
+    KnownClusterBlast ``version``.
 
     ``proteins.dmnd`` is a placeholder: the tests below replace the DIAMOND search itself.
     """
     version_dir = root / "knownclusterblast" / version
     version_dir.mkdir(parents=True)
-    (version_dir / "clusters.txt").write_bytes((MIBIG_FIXTURES / "clusters.txt").read_bytes())
+    clusters = clusters_text.encode() if clusters_text is not None else (MIBIG_FIXTURES / "clusters.txt").read_bytes()
+    (version_dir / "clusters.txt").write_bytes(clusters)
     (version_dir / "proteins.dmnd").write_text("placeholder")
     return root
 
@@ -703,6 +710,23 @@ class TestMibigBlastCommand:
         assert [h["accession"] for h in ranking] == [h["accession"] for h in expected["ranking"]]
         rows = (out_dir / f"{self.SAMPLE}_mibig_blast.tsv").read_text(encoding="utf-8").splitlines()
         assert len(rows) == 2 and expected["ranking"][0]["accession"] in rows[1]
+
+    def test_the_command_says_what_its_count_covers_and_the_summary_holds_the_diagnostics(
+        self, sample: Path, tmp_path: Path, capsys
+    ):
+        """T109: the line names the BGCs ranked and searched and the DIAMOND rows; the JSON has the block."""
+        db = _kcb_database(tmp_path / "databases")
+        out_dir = tmp_path / "out"
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            assert self._run(sample, "--output-dir", str(out_dir), "--mibig-dir", str(db)) == 0
+        printed = capsys.readouterr().out
+        assert (
+            "MIBiG search: 1 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
+            "already set a hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
+            "13 reference(s) with a row, 10 ranked; summary written to "
+        ) in printed
+        block = json.loads((out_dir / f"{self.SAMPLE}_mibig_blast.json").read_text(encoding="utf-8"))["search"]["diagnostics"]
+        assert block["outcome"] == "ranked" and block["diamond"]["raw_rows"] == 2680
 
     def test_default_output_is_the_sample_mibig_blast_dir(self, sample: Path, tmp_path: Path):
         """The Snakemake case: results/<sample>/mibig_blast gets the summary, consolidated/ nothing."""
@@ -923,6 +947,31 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         (bgc,) = report.bgcs
         assert bgc.mibig_top_hit["accession"] == expected["ranking"][0]["accession"]
 
+    def test_the_log_line_says_what_the_ranked_count_covers(self, sample: Path, db: Path, tmp_path: Path, capsys):
+        """T109: consolidation used to print "(N hit(s))" only when N > 0; it now says what N counts, and
+        with zero ranked BGCs says where the search ended."""
+        from funsuite_bgc_np.reporting import PipelineReporter
+
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            self._consolidate(sample, db, reporter=PipelineReporter(tmp_path / "logs"))
+        printed = capsys.readouterr().out
+        assert (
+            "MIBiG search: 1 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
+            "already set a hit; DIAMOND returned 2680 row(s), 30 left after the identity/coverage filter, "
+            "13 reference(s) with a row, 10 ranked"
+        ) in printed
+        assert "hit(s))" not in printed
+
+        rows_from_nowhere = []
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", return_value=rows_from_nowhere):
+            self._consolidate(sample, db, reporter=PipelineReporter(tmp_path / "logs2"))
+        assert (
+            "MIBiG search: 0 BGC(s) ranked, 1 searched (32 protein(s)), 0 skipped because a parser had "
+            "already set a hit; DIAMOND returned 0 row(s), 0 left after the identity/coverage filter, "
+            "0 reference(s) with a row, 0 ranked"
+        ) in capsys.readouterr().out
+        assert self._summary(sample)["search"]["diagnostics"]["outcome"] == "diamond_returned_no_rows"
+
     def test_the_rule_summary_of_the_same_search_is_reused_and_left_untouched(self, sample: Path, db: Path, tmp_path: Path):
         rule_summary = self._search_with_mibig_blast(sample, db)
         before = _snapshot(sample / "mibig_blast")
@@ -1005,3 +1054,381 @@ class TestConsolidationKeepsOutOfTheMibigBlastOutput:
         assert captured["mibig_db_dir"] == db.resolve()
         assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0
         assert captured["mibig_db_dir"] is None
+
+
+def _row_partition_holds(counts: KcbBgcCounts) -> bool:
+    """Every DIAMOND row is a repeat of a pair, removed by one threshold or kept; every reference
+    with a row is ranked or dropped by exactly one rule."""
+    rows = (
+        counts.duplicate_rows
+        + counts.removed_by_identity
+        + counts.removed_by_coverage
+        + counts.removed_by_both
+        + counts.rows_kept
+    )
+    references = (
+        counts.references_dropped_no_scored_pairing
+        + counts.references_dropped_single_query_hit
+        + counts.references_dropped_subject_rule
+        + counts.references_ranked
+    )
+    return rows == counts.raw_rows and references == counts.references_with_rows
+
+
+class TestSearchCounts:
+    """T109: the scoring counts what each filter removed while it makes the ranking, and only counts."""
+
+    def test_each_threshold_and_the_duplicate_rule_is_counted_apart(self, sample_clusters_txt: Path):
+        clusters = parse_mibig_clusters_txt(sample_clusters_txt)
+        a = "BGC0000001.5|c1|1-100|+|protA|annot|protA"
+        b = "BGC0000001.5|c1|1-100|+|protB|annot|protB"
+        c = "BGC0000001.5|c1|1-100|+|protC|annot|protC"
+        d = "BGC0000001.5|c1|1-100|+|protD|annot|protD"
+        lengths = {"k___g1": 100, "k___g2": 100, "k___g3": 100, "k___g4": 100, "k___g5": 100}
+        hits = [
+            _hit("k___g1", a, 90, 100),  # kept
+            _hit("k___g1", a, 95, 100),  # repeats the pair: the first row wins
+            _hit("k___g2", b, 90, 100),  # kept
+            _hit("k___g3", c, 45.4, 100),  # identity rounds to 45: not > 45
+            _hit("k___g4", d, 90, 40),  # coverage exactly 40 %: not > 40
+            _hit("k___g5", a, 30, 10),  # both
+        ]
+        counts: dict[str, KcbBgcCounts] = {}
+        ranked = score_knownclusterblast_hits(hits, clusters, lengths, counts=counts)
+        assert [h["accession"] for h in ranked["k"]] == ["BGC0000001.5"]
+        assert counts["k"] == KcbBgcCounts(
+            raw_rows=6,
+            queries_with_raw_rows=5,
+            duplicate_rows=1,
+            removed_by_identity=1,
+            removed_by_coverage=1,
+            removed_by_both=1,
+            rows_kept=2,
+            queries_with_rows_kept=2,
+            references_with_rows=1,
+            references_ranked=1,
+        )
+        assert _row_partition_holds(counts["k"])
+
+    def test_each_reference_rule_is_counted_apart(self, tmp_path: Path):
+        clusters_file = tmp_path / "clusters.txt"
+        clusters_file.write_text(
+            "BGC0000010.1\tsingle\tc1\tNRPS\ts1\tS1.1\n"
+            "BGC0000011.1\ttwo proteins, one query hit\tc1\tPKS\ty1;y2\tY1.1;Y2.1\n"
+            "BGC0000012.1\ttwo queries, one subject\tc1\tPKS\tz1;z2\tZ1.1;Z2.1\n"
+            "BGC0000013.1\ttwo proteins, two hits\tc1\tPKS\tw1;w2\tW1.1;W2.1\n"
+        )
+        clusters = parse_mibig_clusters_txt(clusters_file)
+        hits = [  # rows of one query are contiguous, as in DIAMOND's output
+            _hit("k___g1", "BGC0000010.1|c1|1-9|+|s1|a|S1.1", 90, 100),  # single-protein reference: ranked
+            _hit("k___g1", "BGC0000011.1|c1|1-9|+|y1|a|Y1.1", 90, 100),  # one query hit on two proteins
+            _hit("k___g1", "BGC0000012.1|c1|1-9|+|z1|a|Z1.1", 90, 100),
+            _hit("k___g1", "BGC0000013.1|c1|1-9|+|w1|a|W1.1", 90, 100),
+            _hit("k___g2", "BGC0000012.1|c1|1-9|+|z1|a|Z1.1", 90, 100),  # two queries, the same subject
+            _hit("k___g2", "BGC0000013.1|c1|1-9|+|w2|a|W2.1", 90, 100),  # ranked
+        ]
+        counts: dict[str, KcbBgcCounts] = {}
+        ranked = score_knownclusterblast_hits(hits, clusters, {"k___g1": 100, "k___g2": 100}, counts=counts)
+        assert sorted(h["accession"] for h in ranked["k"]) == ["BGC0000010.1", "BGC0000013.1"]
+        tally = counts["k"]
+        assert tally.references_with_rows == 4
+        assert tally.references_ranked == 2
+        assert tally.references_dropped_single_query_hit == 1
+        assert tally.references_dropped_subject_rule == 1
+        assert tally.references_dropped_no_scored_pairing == 0
+        assert _row_partition_holds(tally)
+
+    def test_a_reference_whose_subjects_are_outside_its_tags_has_no_scored_pairing(self, sample_clusters_txt: Path):
+        clusters = parse_mibig_clusters_txt(sample_clusters_txt)
+        hits = [_hit("k___g1", "BGC0000001.5|c1|1-9|+|elsewhere|a|x", 90, 100)]
+        counts: dict[str, KcbBgcCounts] = {}
+        assert score_knownclusterblast_hits(hits, clusters, {"k___g1": 100}, counts=counts) == {}
+        assert counts["k"].references_dropped_no_scored_pairing == 1 and counts["k"].references_ranked == 0
+
+    def test_counting_never_changes_the_ranking(self, gliotoxin_inputs: dict, tmp_path: Path):
+        args = (gliotoxin_inputs["hits"], gliotoxin_inputs["clusters"], gliotoxin_inputs["lengths"])
+        plain = score_knownclusterblast_hits(*args, core_genes=gliotoxin_inputs["core_genes"])
+        counts: dict[str, KcbBgcCounts] = {}
+        counted = score_knownclusterblast_hits(*args, core_genes=gliotoxin_inputs["core_genes"], counts=counts)
+        assert counted == plain and plain
+        # The real DIAMOND rows of the gliotoxin region (tests/fixtures/mibig/README.md): 2 680 rows,
+        # 21 of the 32 proteins with a row, 30 rows past both thresholds, 13 references with a row,
+        # 3 of them with a single query hit and 10 ranked, antiSMASH's own `total_hits`.
+        tally = counts["gliotoxin"]
+        assert tally == KcbBgcCounts(
+            raw_rows=2680,
+            queries_with_raw_rows=21,
+            removed_by_identity=2031,
+            removed_by_coverage=5,
+            removed_by_both=614,
+            rows_kept=30,
+            queries_with_rows_kept=14,
+            references_with_rows=13,
+            references_dropped_single_query_hit=3,
+            references_ranked=10,
+        )
+        assert tally.references_ranked == len(plain["gliotoxin"]) == gliotoxin_inputs["expected"]["total_hits"]
+        assert _row_partition_holds(tally)
+
+        clusters_file = tmp_path / "clusters.txt"
+        clusters_file.write_text(EDGE_CLUSTERS)
+        edge = [_hit(f"{bgc}___{cds}", sub, ident, length, bits) for bgc, cds, sub, ident, length, bits in EDGE_HITS]
+        edge_clusters = parse_mibig_clusters_txt(clusters_file)
+        edge_lengths = {h["qseqid"]: 100 for h in edge}
+        plain_edge = score_knownclusterblast_hits(edge, edge_clusters, edge_lengths, EDGE_CORE_GENES)
+        edge_counts: dict[str, KcbBgcCounts] = {}
+        counted_edge = score_knownclusterblast_hits(edge, edge_clusters, edge_lengths, EDGE_CORE_GENES, counts=edge_counts)
+        assert counted_edge == plain_edge
+        assert set(edge_counts) == {"r1", "r2"}
+        assert all(_row_partition_holds(t) for t in edge_counts.values())
+        assert edge_counts["r1"].duplicate_rows == 1  # q6 hits d1 twice
+
+    def test_count_fields_are_the_dataclass_fields(self):
+        assert KCB_COUNT_FIELDS == tuple(KcbBgcCounts.__dataclass_fields__)
+
+
+class TestQueryProteinCounts:
+    """T109: the proteins that are not queried are counted by reason, and the source is named."""
+
+    def test_dropped_proteins_are_counted_by_reason(self):
+        bgc = RawBGC(
+            tool_name="funbgcex",
+            original_id="B1",
+            scaffold="s1",
+            start=1,
+            end=9,
+            raw_class="PKS",
+            gene_annotations={
+                "OK_1": {"translation": "MTESTPROTEINSEQUENCELONG12345"},
+                "SHORT": {"translation": "MSHORT"},  # 6 aa < 10
+                "NONE": {"translation": ""},
+                "ABSENT": {},
+            },
+        )
+        found = collect_bgc_cds_proteins("k", bgc)
+        assert found.proteins == [("k___OK_1", "MTESTPROTEINSEQUENCELONG12345")]
+        assert found.source == "gene_annotations"
+        assert (found.dropped_too_short, found.dropped_no_translation, found.dropped_duplicate_name) == (1, 2, 0)
+        assert extract_bgc_cds_proteins("k", bgc) == found.proteins
+
+    def test_a_name_seen_twice_is_kept_once_and_counted(self):
+        seq = Seq("ATG" * 30)
+        rec = SeqRecord(seq, id="s1")
+        for _ in range(2):
+            rec.features.append(
+                SeqFeature(
+                    FeatureLocation(0, 60, strand=1),
+                    type="CDS",
+                    qualifiers={"locus_tag": ["G1"], "translation": ["MAIVMGRKKKKLLLL"]},
+                )
+            )
+        bgc = RawBGC(tool_name="funbgcex", original_id="B1", scaffold="s1", start=1, end=90, raw_class="PKS")
+        found = collect_bgc_cds_proteins("k", bgc, {"s1": rec})
+        assert len(found.proteins) == 1 and found.source == "assembly"
+        assert found.dropped_duplicate_name == 1
+
+    def test_a_bgc_without_any_protein_has_no_source(self):
+        bgc = RawBGC(tool_name="smips", original_id="B1", scaffold="s1", start=1, end=9, raw_class="x")
+        found = collect_bgc_cds_proteins("k", bgc)
+        assert (found.proteins, found.source) == ([], None)
+
+
+PROTEIN = "MTESTPROTEINSEQUENCELONG12345"
+
+
+def _diagnosed_bgc(original_id: str, *genes: str, hit: str | None = None) -> RawBGC:
+    bgc = RawBGC(
+        tool_name="funbgcex",
+        original_id=original_id,
+        scaffold="scaffold_1",
+        start=1,
+        end=9,
+        raw_class="PKS",
+        gene_annotations={gene: {"translation": PROTEIN + gene} for gene in genes},
+    )
+    if hit:
+        bgc.mibig_top_hit = {"accession": hit, "method": "upstream:antiSMASH@8.0.4"}
+    return bgc
+
+
+class TestSearchDiagnostics:
+    """T109: the summary says what was queried, what DIAMOND returned and what each filter removed."""
+
+    @pytest.fixture
+    def database(self, tmp_path: Path) -> Path:
+        """A database whose only reference is a four-protein Aflatoxin cluster (protA-protD)."""
+        clusters = "BGC0000001.5\tAflatoxin\tc1\tPKS\tprotA;protB;protC;protD\tP1.1;P2.1;P3.1;P4.1\n"
+        return _kcb_database(tmp_path / "databases", clusters_text=clusters)
+
+    @pytest.fixture
+    def gliotoxin_database(self, tmp_path: Path) -> Path:
+        return _kcb_database(tmp_path / "gliotoxin-databases")
+
+    def _search(self, bgcs, tmp_path: Path, database: Path, rows, **kwargs):
+        """Annotate ``bgcs`` with DIAMOND replaced by ``rows``: (block written to the summary, out-param)."""
+        out_param: dict = {}
+        replacement = {"side_effect": rows} if isinstance(rows, BaseException) else {"return_value": rows}
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", **replacement):
+            annotate_raw_bgcs_with_mibig(
+                bgcs, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, diagnostics=out_param, **kwargs
+            )
+        summary = json.loads((tmp_path / "out" / "s_mibig_blast.json").read_text(encoding="utf-8"))
+        assert summary["search"]["diagnostics"] == out_param
+        return summary["search"]["diagnostics"]
+
+    def test_the_block_tells_skipped_empty_and_searched_bgcs_apart(self, tmp_path: Path, database: Path):
+        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")
+        empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=1, end=9, raw_class="x")
+        searched = _diagnosed_bgc("BGC_1", "G1", "G2")
+        searched.gene_annotations["SHORT"] = {"translation": "MSHORT"}
+        block = self._search([own, empty, searched], tmp_path, database, [])
+
+        key = bgc_query_key(searched, 2, {})
+        assert block["bgcs"] == {
+            "seen": 3,
+            "skipped_parser_hit": {"count": 1, "ids": ["funbgcex_scaffold_1_region001"]},
+            "no_query_proteins": {"count": 1, "ids": ["smips_scaffold_1_a1"]},
+            "searched": 1,
+            "ranked": 0,
+        }
+        assert block["query_proteins"] == {
+            "queried": 2,
+            "dropped_no_translation": 0,
+            "dropped_too_short": 1,
+            "dropped_duplicate_name": 0,
+        }
+        assert block["thresholds"] == {
+            "evalue": 1e-5,
+            "max_target_seqs": 10000,
+            "min_perc_identity_exclusive": 45,
+            "min_seq_coverage_exclusive": 40.0,
+            "min_query_hits_multi_gene_reference": 2,
+            "min_query_protein_length": 10,
+            "reference_hits_kept_per_bgc": 10,
+        }
+        by_status = {row["status"]: row for row in block["per_bgc"]}
+        assert set(by_status) == {"skipped_parser_hit", "no_query_proteins", "searched"}
+        assert by_status["skipped_parser_hit"]["parser_hit_accession"] == "BGC0000361.5"
+        assert by_status["skipped_parser_hit"]["diamond"] is None
+        assert by_status["skipped_parser_hit"]["query_proteins"] is None
+        assert by_status["no_query_proteins"]["protein_source"] is None and by_status["no_query_proteins"]["diamond"] is None
+        assert (by_status["searched"]["bgc_key"], by_status["searched"]["protein_source"]) == (key, "gene_annotations")
+        assert by_status["searched"]["query_proteins"] == 2
+        assert by_status["searched"]["diamond"] == asdict(KcbBgcCounts())
+
+    def test_nothing_queried_is_not_diamond_returning_nothing(self, tmp_path: Path, database: Path):
+        own = _diagnosed_bgc("region001", "G1", hit="BGC0000361.5")
+        empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=1, end=9, raw_class="x")
+        nothing = self._search([own, empty], tmp_path, database, AssertionError("nothing to search"))
+        assert nothing["outcome"] == "nothing_queried"
+        assert nothing["diamond"] == {"status": "nothing_queried"}
+
+        returned_nothing = self._search([_diagnosed_bgc("BGC_1", "G1")], tmp_path, database, [])
+        assert returned_nothing["outcome"] == "diamond_returned_no_rows"
+        assert returned_nothing["diamond"]["status"] == "ran" and returned_nothing["diamond"]["raw_rows"] == 0
+
+    def test_each_stage_that_can_end_the_search_has_its_own_outcome(self, tmp_path: Path, database: Path):
+        def bgc() -> RawBGC:
+            return _diagnosed_bgc("BGC_1", "G1", "G2")
+
+        key = bgc_query_key(bgc(), 0, {})
+        lengths = len(PROTEIN) + 2
+        a = "BGC0000001.5|c1|1-100|+|protA|annot|P1.1"
+        b = "BGC0000001.5|c1|1-100|+|protB|annot|P2.1"
+
+        filtered = self._search([bgc()], tmp_path, database, [_hit(f"{key}___G1", a, 30, lengths)])
+        assert filtered["outcome"] == "all_rows_filtered"
+        assert (filtered["diamond"]["raw_rows"], filtered["diamond"]["removed_by_identity"], filtered["diamond"]["rows_kept"]) == (1, 1, 0)
+
+        dropped = self._search([bgc()], tmp_path, database, [_hit(f"{key}___G1", a, 90, lengths)])
+        assert dropped["outcome"] == "all_references_dropped"  # one hit on a four-protein reference
+        assert dropped["diamond"]["rows_kept"] == 1 and dropped["diamond"]["references_with_rows"] == 1
+        assert dropped["diamond"]["references_dropped_single_query_hit"] == 1
+
+        ranked = self._search(
+            [bgc()], tmp_path, database, [_hit(f"{key}___G1", a, 90, lengths), _hit(f"{key}___G2", b, 90, lengths)]
+        )
+        assert ranked["outcome"] == "ranked"
+        assert ranked["diamond"]["references_ranked"] == 1 and ranked["bgcs"]["ranked"] == 1
+        assert ranked["diamond"]["queries_with_raw_rows"] == 2 and ranked["diamond"]["queries_with_rows_kept"] == 2
+
+    def test_the_gliotoxin_region_is_ranked_and_counted(self, tmp_path: Path, gliotoxin_database: Path):
+        region = AntiSMASHParser().parse(FIXTURES / "antismash", "fixture")[0]
+        region.mibig_top_hit = None  # the fixture has no KnownClusterBlast of its own; make it explicit
+        out_param: dict = {}
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=_fixture_diamond):
+            annotate_raw_bgcs_with_mibig(
+                [region], output_dir=tmp_path / "out", sample_name="s", custom_db_dir=gliotoxin_database, diagnostics=out_param
+            )
+        diamond = out_param["diamond"]
+        assert out_param["outcome"] == "ranked"
+        assert (diamond["raw_rows"], diamond["rows_kept"], diamond["references_ranked"]) == (2680, 30, 10)
+        assert out_param["bgcs"]["ranked"] == 1 and len(region.metadata["mibig_hits"]) == 10
+        assert out_param["query_proteins"]["queried"] == out_param["per_bgc"][0]["query_proteins"] == 32
+        assert out_param["per_bgc"][0]["protein_source"] in {"region_gbk", "assembly", "gene_annotations"}
+
+    def test_a_reused_search_keeps_the_counts_of_the_summary_it_reuses(self, tmp_path: Path, database: Path):
+        bgcs = [_diagnosed_bgc("BGC_1", "G1", "G2")]
+        key = bgc_query_key(bgcs[0], 0, {})
+        rule = tmp_path / "rule"
+        rows = [_hit(f"{key}___G1", "BGC0000001.5|c1|1-9|+|protA|a|P1.1", 30, len(PROTEIN) + 2)]
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", return_value=rows):
+            annotate_raw_bgcs_with_mibig(bgcs, output_dir=rule, sample_name="s", custom_db_dir=database)
+        rule_json = rule / "s_mibig_blast.json"
+        recorded = json.loads(rule_json.read_text(encoding="utf-8"))["search"]["diagnostics"]
+        assert recorded["diamond"]["removed_by_identity"] == 1
+
+        out_param: dict = {}
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=AssertionError("searched again")):
+            annotate_raw_bgcs_with_mibig(
+                bgcs, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
+            )
+        assert out_param == recorded
+        assert json.loads((tmp_path / "out" / "s_mibig_blast.json").read_text(encoding="utf-8"))["reused_from"] == str(rule_json)
+
+    def test_a_reused_summary_without_diagnostics_stays_reusable_and_says_so(self, tmp_path: Path, database: Path):
+        """A T98 summary has a ``search`` record and no ``diagnostics``: still reused, counts not recorded."""
+        bgcs = [_diagnosed_bgc("BGC_1", "G1", "G2")]
+        key = bgc_query_key(bgcs[0], 0, {})
+        rows = [
+            _hit(f"{key}___G1", "BGC0000001.5|c1|1-9|+|protA|a|P1.1", 90, len(PROTEIN) + 2),
+            _hit(f"{key}___G2", "BGC0000001.5|c1|1-9|+|protB|a|P2.1", 90, len(PROTEIN) + 2),
+        ]
+        rule = tmp_path / "rule"
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", return_value=rows):
+            annotate_raw_bgcs_with_mibig(bgcs, output_dir=rule, sample_name="s", custom_db_dir=database)
+        rule_json = rule / "s_mibig_blast.json"
+        legacy = json.loads(rule_json.read_text(encoding="utf-8"))
+        del legacy["search"]["diagnostics"]  # what T98 wrote
+        rule_json.write_text(json.dumps(legacy), encoding="utf-8")
+
+        fresh = [_diagnosed_bgc("BGC_1", "G1", "G2")]
+        out_param: dict = {}
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=AssertionError("searched again")):
+            count = annotate_raw_bgcs_with_mibig(
+                fresh, output_dir=tmp_path / "out", sample_name="s", custom_db_dir=database, reuse_summary=rule_json, diagnostics=out_param
+            )
+        assert count == 1 and fresh[0].mibig_top_hit["accession"] == "BGC0000001.5"  # the rankings were reused
+        assert out_param["outcome"] == "not_recorded" and out_param["diamond"] == {"status": "not_recorded"}
+        assert out_param["bgcs"]["searched"] == 1 and out_param["bgcs"]["ranked"] == 1
+        assert out_param["per_bgc"][0]["diamond"] is None
+        assert "not recorded" in describe_mibig_search(out_param)
+
+    def test_diagnostics_are_not_part_of_the_reuse_key(self, tmp_path: Path, database: Path):
+        from funsuite_bgc_np.mibig_blast import MIBIG_REUSE_FIELDS, mibig_search_record
+
+        record = mibig_search_record(database / "knownclusterblast" / "4.0" / "proteins.dmnd", database / "knownclusterblast" / "4.0" / "clusters.txt", 1e-5, [], {})
+        assert "diagnostics" not in MIBIG_REUSE_FIELDS and "diagnostics" not in record
+
+    def test_the_log_sentence_says_what_the_numbers_count(self, tmp_path: Path, database: Path):
+        bgcs = [_diagnosed_bgc("region001", "G1", hit="BGC0000361.5"), _diagnosed_bgc("BGC_1", "G1", "G2")]
+        key = bgc_query_key(bgcs[1], 1, {})
+        rows = [_hit(f"{key}___G1", "BGC0000001.5|c1|1-9|+|protA|a|P1.1", 30, len(PROTEIN) + 2)]
+        sentence = describe_mibig_search(self._search(bgcs, tmp_path, database, rows))
+        assert sentence == (
+            "MIBiG search: 0 BGC(s) ranked, 1 searched (2 protein(s)), 1 skipped because a parser had "
+            "already set a hit; DIAMOND returned 1 row(s), 0 left after the identity/coverage filter, "
+            "0 reference(s) with a row, 0 ranked"
+        )
+        nothing = describe_mibig_search(self._search([bgcs[0]], tmp_path, database, []))
+        assert "nothing was queried, so DIAMOND was not run" in nothing
