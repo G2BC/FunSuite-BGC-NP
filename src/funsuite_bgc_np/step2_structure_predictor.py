@@ -33,6 +33,8 @@ Prediction Engines:
    commit ``bf975f7``), which ``funsuite setup`` downloads, sha256-checked, into
    ``third_party/stachelhaus_nn/`` (exact match, else minimum Hamming distance). No sequence
    embedding or neural network runs here (see ``docs/step_02_structure_prediction.md`` §4.2).
+   Substrates tied at the best similarity are recorded in ``metadata.stachelhaus_ties`` of the
+   domain (T110), and the report's ``metadata.stachelhaus_nn`` names the reference table read.
 3. MASPR (upstream, ``method`` = ``upstream:maspr@<commit>``, ``--engine maspr``; T37):
    :class:`MasprRunner` sends every gene holding A domains to the upstream
    ``maspr_server.py`` (Adduri et al. 2025) launched in the ``funsuite-maspr`` helper
@@ -563,6 +565,36 @@ def load_stachelhaus_reference(path: Path | str | None = None) -> list[dict[str,
     return records
 
 
+#: How the matcher reports a tie and which substrate is the call (T110). Written into every
+#: report's ``metadata.stachelhaus_nn.tie_rule``; the rule itself is the one the matcher has always
+#: applied (T110 changed no call), and ``docs/step_02_structure_prediction.md`` §4.2 states it.
+STACHELHAUS_TIE_RULE = (
+    "Substrates tied at the best similarity are all listed in stachelhaus_ties (table order). "
+    "The call is the first of them: for an exact code match, the substrate of the first table row "
+    "carrying that code; for a nearest neighbour, the tied substrate whose first row (any "
+    "similarity, code of the query's length) comes first in the table. No probability is invented."
+)
+
+
+@dataclass(frozen=True)
+class StachelhausMatch:
+    """What :meth:`StachelhausNearestNeighbour.match_a_domain` found for one Stachelhaus code.
+
+    ``substrate`` / ``similarity`` are ``None`` when no code is available or no reference code
+    has the query's length. ``alternatives`` are the five best-ranked substrates. ``ties`` lists,
+    in table order, every substrate that shares the best similarity (for an exact code match:
+    every substrate of the rows carrying that code) and is empty when the best substrate is
+    unique; it is not cut at five like ``alternatives``, and ``substrate`` is always its first
+    entry when it is not empty (:data:`STACHELHAUS_TIE_RULE`).
+    """
+
+    substrate: str | None
+    similarity: float | None
+    code: str
+    alternatives: list[dict[str, Any]]
+    ties: list[str]
+
+
 class StachelhausNearestNeighbour:
     """Nearest-neighbour Stachelhaus-code matcher for NRPS A-domain specificity.
 
@@ -573,6 +605,12 @@ class StachelhausNearestNeighbour:
     substrate of the first such row with similarity 1.0, otherwise substrates are ranked by the
     minimum Hamming distance between codes and the similarity is
     ``1 - mismatches / len(code)``. That similarity is not a calibrated probability.
+
+    The table has codes that map to several substrates, and several substrates can share the
+    best Hamming distance. Such a tie is never hidden (T110): :meth:`match_a_domain` returns
+    every tied substrate, in table order, and the call is the first of them
+    (:data:`STACHELHAUS_TIE_RULE`). The rule is the one the matcher applied before the ties were
+    reported, so no call changed.
     """
 
     _instance: ClassVar[StachelhausNearestNeighbour | None] = None
@@ -584,6 +622,7 @@ class StachelhausNearestNeighbour:
             else stachelhaus_reference_tsv()
         )
         self._ref_data = load_stachelhaus_reference(self.reference_path)
+        self.reference_sha256 = file_sha256(self.reference_path)
 
     @classmethod
     def get_instance(cls) -> StachelhausNearestNeighbour:
@@ -597,22 +636,54 @@ class StachelhausNearestNeighbour:
         """Number of validated reference records."""
         return len(self._ref_data)
 
+    @property
+    def reference_identity(self) -> dict[str, Any]:
+        """Which table this matcher read: the file's own sha256 next to the pinned one, its record
+        count and the pinned upstream source (the constants the pre-flight checks, T110)."""
+        return {
+            "file": STACHELHAUS_REFERENCE_FILE,
+            "path": str(self.reference_path),
+            "sha256": self.reference_sha256,
+            "sha256_pinned": STACHELHAUS_REFERENCE_SHA256,
+            "records": self.reference_count,
+            "repository": STACHELHAUS_REFERENCE_REPOSITORY,
+            "commit": STACHELHAUS_REFERENCE_COMMIT,
+            "url": STACHELHAUS_REFERENCE_URL,
+        }
+
     def predict_a_domain(
         self, stachelhaus_code: str | None
     ) -> tuple[str | None, float | None, str, list[dict[str, Any]]]:
         """Return ``(substrate, similarity, code, ranked_alternatives)`` for a Stachelhaus code.
 
         ``substrate`` and ``similarity`` are ``None`` when no code is available or no
-        reference code has the same length; callers then record ``not_computed``.
+        reference code has the same length; callers then record ``not_computed``. The ties
+        are in :meth:`match_a_domain`.
         """
+        match = self.match_a_domain(stachelhaus_code)
+        return match.substrate, match.similarity, match.code, match.alternatives
+
+    def match_a_domain(self, stachelhaus_code: str | None) -> StachelhausMatch:
+        """Match a Stachelhaus code against the table: the call, its alternatives and its ties."""
         code = (stachelhaus_code or "").strip()
         if not code or code == "N/A":
-            return None, None, "N/A", []
+            return StachelhausMatch(None, None, "N/A", [], [])
 
-        for row in self._ref_data:
-            if row.get("stachelhaus_code") == code and row.get("substrate"):
-                sub = row["substrate"]
-                return sub, 1.0, code, [{"substrate": sub, "confidence": 1.0}]
+        exact = list(
+            dict.fromkeys(
+                row["substrate"]
+                for row in self._ref_data
+                if row.get("stachelhaus_code") == code and row.get("substrate")
+            )
+        )
+        if exact:
+            return StachelhausMatch(
+                exact[0],
+                1.0,
+                code,
+                [{"substrate": exact[0], "confidence": 1.0}],
+                exact if len(exact) > 1 else [],
+            )
 
         best: dict[str, float] = {}
         for row in self._ref_data:
@@ -625,10 +696,15 @@ class StachelhausNearestNeighbour:
             if sim > best.get(sub, -1.0):
                 best[sub] = sim
         if not best:
-            return None, None, code, []
-        ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)[:5]
-        alts = [{"substrate": s, "confidence": round(sim, 2)} for s, sim in ranked]
-        return alts[0]["substrate"], alts[0]["confidence"], code, alts
+            return StachelhausMatch(None, None, code, [], [])
+        # `best` is in the order each substrate first appears in the table and the sort is
+        # stable, so substrates with the same similarity stay in that order.
+        ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)
+        alts = [{"substrate": s, "confidence": round(sim, 2)} for s, sim in ranked[:5]]
+        tied = [s for s, sim in ranked if sim == ranked[0][1]]
+        return StachelhausMatch(
+            alts[0]["substrate"], alts[0]["confidence"], code, alts, tied if len(tied) > 1 else []
+        )
 
 
 # ==============================================================================
@@ -1068,6 +1144,8 @@ class StachelhausNnRunner(BaseTierATool):
             pred_data = predictions.get(dom.domain_id) or predictions.get(dom.locus_tag)
             stach_in = dom.signature_code or dom.metadata.get("stachelhaus_code") or "N/A"
             method: str | None = None
+            # Set only when the Stachelhaus-NN matcher made this call: the substrates tied with it.
+            ties: list[str] | None = None
 
             if pred_data:
                 substrate = pred_data.get("substrate")
@@ -1105,10 +1183,25 @@ class StachelhausNnRunner(BaseTierATool):
                     stach = stach_in
                     tool_label = dom.tool
                 else:
-                    substrate, conf, stach, alts = self.matcher.predict_a_domain(stach_in)
+                    match = self.matcher.match_a_domain(stach_in)
+                    substrate, conf, stach, alts = (
+                        match.substrate,
+                        match.similarity,
+                        match.code,
+                        match.alternatives,
+                    )
                     tool_label = STACHELHAUS_NN_TOOL
                     method = STACHELHAUS_NN_METHOD if substrate else METHOD_NOT_COMPUTED
+                    if substrate:
+                        ties = match.ties
 
+            # `stachelhaus_ties` exists exactly on the calls the matcher made in this run: `[]`
+            # is a unique best substrate, two or more names the substrates tied with the call.
+            metadata: dict[str, Any] = {
+                key: value for key, value in dom.metadata.items() if key != "stachelhaus_ties"
+            }
+            if ties is not None:
+                metadata["stachelhaus_ties"] = ties
             updated_domains.append(
                 dom.model_copy(
                     update={
@@ -1119,7 +1212,7 @@ class StachelhausNnRunner(BaseTierATool):
                         "tool": tool_label,
                         "method": method,
                         "metadata": {
-                            **dom.metadata,
+                            **metadata,
                             "stachelhaus_code": stach,
                             # Provenance the producer wrote alongside the call (a `funsuite maspr`
                             # file carries maspr_ranking / maspr_smiles / maspr_query / maspr_flank):
@@ -1139,6 +1232,7 @@ class StachelhausNnRunner(BaseTierATool):
                                         "domain_id",
                                         "locus_tag",
                                         "bgc_id",
+                                        "stachelhaus_ties",
                                     )
                                 }
                                 if pred_data
@@ -3060,6 +3154,36 @@ class Step2StructurePredictor:
             scored += 1
         return scored
 
+    def stachelhaus_nn_metadata(
+        self, predictions: Sequence[TierAStructurePrediction], engine: str
+    ) -> dict[str, Any] | None:
+        """The report's ``metadata.stachelhaus_nn`` (T110): what the matcher did in this run.
+
+        ``None`` when the run cannot have used the matcher (``engine`` ``maspr`` or ``antismash``,
+        or no :class:`StachelhausNnRunner` registered). Otherwise the number of calls the matcher
+        made (the domains carrying ``metadata.stachelhaus_ties``), how many of them had a tie, the
+        tie rule and, when there was at least one call, the identity of the reference table it
+        read (:attr:`StachelhausNearestNeighbour.reference_identity`; ``None`` without a call, as
+        no result then came from the table). Counted from the domain records, so nothing carries
+        over from another sample.
+        """
+        runner = next((t for t in self._tools if isinstance(t, StachelhausNnRunner)), None)
+        if runner is None or engine in ("maspr", "antismash"):
+            return None
+        calls = [
+            dom.metadata["stachelhaus_ties"]
+            for pred in predictions
+            for dom in pred.a_domains
+            if "stachelhaus_ties" in dom.metadata
+        ]
+        return {
+            "method": STACHELHAUS_NN_METHOD,
+            "calls": len(calls),
+            "calls_with_ties": sum(1 for tied in calls if tied),
+            "tie_rule": STACHELHAUS_TIE_RULE,
+            "reference_table": runner.matcher.reference_identity if calls else None,
+        }
+
     @staticmethod
     def export_specificity_tsv(
         predictions: Sequence[TierAStructurePrediction],
@@ -3083,6 +3207,7 @@ class Step2StructurePredictor:
             "alternative_substrates",
             "tool",
             "method",
+            "stachelhaus_ties",
         ]
 
         with open(tsv_p, "w", encoding="utf-8", newline="") as f:
@@ -3136,6 +3261,7 @@ class Step2StructurePredictor:
                             alt_str,
                             dom.tool,
                             dom.method or "N/A",
+                            ";".join(dom.metadata.get("stachelhaus_ties") or []) or "N/A",
                         ]
                     )
 
@@ -3286,6 +3412,7 @@ class Step2StructurePredictor:
                     if not skip_raichu and engine in ("ensemble", "raichu")
                     else []
                 ),
+                "stachelhaus_nn": self.stachelhaus_nn_metadata(predictions, engine),
                 "maspr": (
                     {
                         "k": self.maspr_runner().k,
