@@ -1,6 +1,6 @@
 # T115 · No silent fallback: blind `except` sweep, part 2 (Step 2 structure prediction and the RiPP engine) (found in T63, T44)
 
-Phase 4 · effort M · depends on: T63, T44; after T110 (same file `step2_structure_predictor.py`), and after T113 only if that card has been decided and is in flight (an undecided T113 does not block this one) · spec: —
+Phase 4 · effort M · depends on: T63, T44; after T110 (same file `step2_structure_predictor.py`), and after T113 only if that card is in flight (T113 is decided, decision 19; it is not a prerequisite, so an idle T113 does not block this one) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 

@@ -4,7 +4,7 @@ Phase 4 · effort S · depends on: T80, T65 (licence analysis and `NOTICE`), T60
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
-**Status: needs the user's decision.** This card cannot run until the user has decided (see **Decision needed**). Whoever picks it up first checks that the decision is recorded in `docs/remediation/README.md` (Decisions list); if it is not, stop and hand the question back instead of choosing.
+**Status: decided (decision 20, 2026-09-30): option C.** The user answered "Accept all recommendations", so this card runs option C only (mark the three tests integration). The decision is recorded in `docs/remediation/README.md` (Decisions list, number 20); the unchosen options' work items were removed from this card.
 
 ## Protocol
 
@@ -25,22 +25,23 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 - The files: `proteins.fasta.tsv` is the InterProScan 6 TSV reduced to the 33 proteins carrying an anchor domain (202 of 4076 rows; by column 4: Pfam 75, SUPERFAMILY 74, PROSITE patterns 25, SMART 15, NCBIFAM 13; `tests/fixtures/smips/interproscan6/README.md`), 36 KB; the two CSVs are `smips.pl`'s tables of the full run (9 KB and 7 KB); `annotation.tsv` 53 KB; `smips.log` 3 KB.
 - Licence: `docs/third_party_licenses.md:128` already records the problem: "git-ignored and untracked, so the three unit tests fail on a fresh checkout (known; T65 left that alone); tracking them would ship a full InterProScan output with PROSITE (CC BY-NC-ND 4.0) and SMART matches, so read those terms first" (SMART data is "free to academics, but not commercial users", `:192`). The parent `smips/` fixture already ships 3 PROSITE and 2 SMART match rows (`:127`), accepted there as "small analysis results, not the member databases themselves". Note that the row calls the files "a full InterProScan output" and that is wrong: the tracked-to-be TSV is the 202-row subset. `smips.pl` reads Pfam, SUPERFAMILY, PROSITE patterns, SMART and NCBIfam signatures (`cassis.py:48-51,306-325`); whether its anchor calls depend on the PROSITE/SMART rows is **not known** and decides whether a fixture without them can reproduce the same tables.
 
-## Decision needed
+## Decision (user, 2026-09-30)
 
-- **Option A: track the existing reduced files** (`git add -f`), after the user has read the PROSITE and SMART terms and accepted the same treatment as the parent fixture (match rows of a small result set, attribution in `NOTICE`/`docs/third_party_licenses.md`). Smallest change; every real-layout assertion runs in CI. Cost: 25 PROSITE-pattern rows and 15 SMART rows enter the history of an AGPL repository that may be used commercially, which CC BY-NC-ND and SMART's academic-use terms may not allow; it cannot be undone once pushed.
-- **Option B: regenerate a smaller fixture without PROSITE/SMART rows.** Feasible only if `smips.pl`'s anchor calls do not need those signatures (to be checked by running the real `smips.pl` on the excerpt in the perl 5.22 scratch env that exists on the host, and comparing the anchor tables with the full run's). Cost: an InterProScan 6 run (about 10 min) or an edit of the existing TSV followed by a real `smips.pl` run, new README provenance, and the layout test loses its `PROSITE patterns` / `SMART` assertions (so it no longer pins those two names).
-- **Option C (recommended): mark the three tests `integration`** (skip reason naming the untracked files, like the other real-run tests), and keep the parent `tests/fixtures/smips/` fixture (tracked, real, small) as the unit-tier coverage of `smips.pl` output. Nothing is redistributed, CI is green at once, no licence reading is needed. Cost: CI no longer pins the InterProScan 6 layout facts (15 columns, `PROSITE patterns` / `NCBIFAM` names) and the `interproscan6` anchors parse; those stay checked on a host that has the files. Revisit with option B if the user wants them back in CI.
+**Option C: mark the three tests `integration`** (decision 20; the card's recommendation, taken as written). The unit-tier tests that read the untracked `tests/fixtures/smips/interproscan6/` files become integration tests whose skip reason names those files, like the other real-run tests, and the tracked parent `tests/fixtures/smips/` fixture (real, small) stays the unit-tier coverage of `smips.pl` output. Nothing is redistributed, no PROSITE/SMART licence reading is needed, and CI turns green at once (it is red today on these three tests). Accepted cost: CI no longer pins the InterProScan 6 layout facts (15 columns, the `PROSITE patterns` / `NCBIFAM` names) and the `interproscan6` anchors parse; those stay checked on a host that has the files.
+
+Not chosen: **A** (track the reduced files: 25 PROSITE-pattern and 15 SMART rows would enter the history of an AGPL repository that may be used commercially, which CC BY-NC-ND and SMART's academic-use terms may not allow, and it cannot be undone once pushed) and **B** (regenerate a smaller fixture without PROSITE/SMART rows: an InterProScan 6 run or a real `smips.pl` run plus new provenance, feasible only if `smips.pl`'s anchor calls do not need those signatures). B stays the way back if the coverage is wanted in CI.
+
+This card has no dependency left on an open card (T80, T65 and T60 are done): it can run at any time.
 
 ## Task card
 
-**T121 · Fix CI's three failing SMIPS tests (after the decision)** — S · spec — · depends T80, T65, T60
+**T121 · Fix CI's three failing SMIPS tests: mark them integration** — S · spec — · depends T80, T65, T60
 
-Files (option C; A and B add the fixture files): `tests/test_cassis.py` (`_fixture_dirs()` `:2321-2322`, `:2352`, `:2381-2416`), `tests/test_consolidation.py` (`:2444-2468`), `tests/fixtures/smips/interproscan6/README.md` (the "Files" table must say which files are tracked and why), `tests/fixtures/README.md`, `docs/third_party_licenses.md` (`:128`: correct the "full InterProScan output" wording and the outcome), `NOTICE` (option A/B only).
+Files: `tests/test_cassis.py` (`_fixture_dirs()` `:2321-2322`, `:2352`, `:2381-2416`), `tests/test_consolidation.py` (`:2444-2468`), `tests/fixtures/smips/interproscan6/README.md` (the "Files" table must say which files are tracked and why), `tests/fixtures/README.md`, `docs/third_party_licenses.md` (`:128`: correct the "full InterProScan output" wording and the outcome). No `NOTICE` change: nothing is redistributed.
 
-Do (per the chosen option):
-- **C:** `@pytest.mark.integration` on the three tests (or `_fixture_dirs()` without `SMIPS_IPS6_FIXTURES` for the unit tier plus a separate integration test for the `interproscan6` directory), with a skip message that names the files; the fixture README and the licence table say the directory is not tracked on purpose and why.
-- **A:** `git add -f` the five files; confirm with `git status --ignored tests/fixtures` that nothing under the directory is still ignored; add the PROSITE/SMART/SUPERFAMILY attribution lines to `NOTICE` and the licence table.
-- **B:** produce the excerpt with the real tools (never by hand), run the real `smips.pl` on it, replace the CSVs with its output, update the README's provenance and the assertions that named the removed databases, track with `git add -f`.
+Do:
+- `@pytest.mark.integration` on the three tests (or `_fixture_dirs()` without `SMIPS_IPS6_FIXTURES` for the unit tier plus a separate integration test for the `interproscan6` directory, so the tracked parent fixture keeps its unit-tier coverage), with a skip message that names the files.
+- The fixture README and the licence table say the directory is not tracked on purpose and why (tracking the reduced TSV would ship PROSITE, CC BY-NC-ND 4.0, and SMART match rows in an AGPL repository), and that the tracked parent fixture is the unit-tier coverage.
 
 Verify:
 

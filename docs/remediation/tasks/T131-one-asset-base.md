@@ -1,10 +1,10 @@
 # T131 · Two asset bases: `third_party/` for some tools, `~/.funsuite/` for others (found in T89; also `FUNSUITE_CASSIS_DIR`, found in T89)
 
-Phase 4 · effort M · depends on: T89, T65 (CLAUDE.md), T103; after T130 only if that card runs first (same file `bigscape.py`; an undecided T130 does not block this one) · spec: —
+Phase 4 · effort M · depends on: T89, T65 (CLAUDE.md), T103; after T130 if that card runs first (same file `bigscape.py`; T130 is decided, decision 22) · spec: —
 
 This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, and the files listed under **Files**. Do not read the audit report or other task files.
 
-**Status: needs the user's decision.** This card cannot run until the user has decided (see **Decision needed**). Whoever picks it up first checks that the decision is recorded in `docs/remediation/README.md` (Decisions list); if it is not, stop and hand the question back instead of choosing.
+**Status: decided (decision 23, 2026-09-30): option C.** The user answered "Accept all recommendations", so this card runs option C only (keep both bases, write the rule, route the exceptions through `tool_assets`, delete the inert `FUNSUITE_CASSIS_DIR`). The decision is recorded in `docs/remediation/README.md` (Decisions list, number 23); the unchosen options' work items were removed from this card.
 
 ## Protocol
 
@@ -26,22 +26,26 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 - **`FUNSUITE_CASSIS_DIR` is inert.** `cassis.cassis_assets_dir()` (`cassis.py:506-510`) resolves it (default `~/.funsuite/cassis`), "Nothing is read from it: the upstream clones live in `third_party/cassis` and `third_party/smips`" (its own docstring); `bootstrap_cassis` creates the directory and nothing reads it. The clones themselves have no override variable, unlike every other tool. T103 (drop the CASSIS/icsBGC container route) removes an image route only; it does not touch this.
 - Cost of the split, seen in practice: worktrees do not share `third_party/` (each needs a symlink to reuse the installed assets, and the tests relocate the defaults by patching `tool_assets.third_party_dir` / `home_assets_dir`); a wheel install has no checkout to hold `third_party/`; the explanation "which tool keeps what where" exists only in CLAUDE.md's asset paragraph.
 
-## Decision needed
+## Decision (user, 2026-09-30)
 
-- **Option A: one base, `~/.funsuite/`** (per user; overrides per tool stay). Worktrees and the main checkout share one installation; nothing lives in the checkout. Cost: a migration for every existing installation (`funsuite setup` reinstalls the moved tools, or a one-off move of `third_party/*` and `~/.funsuite/*`), large data (antiSMASH databases about 20 GB, InterProScan data about 1.9 GB, model caches) in the home directory, and edits to every accessor above, `setup_tools.py`, tests and CLAUDE.md; the pinned clones stop being visible in the checkout.
-- **Option B: one base, `third_party/`** of the checkout. Everything is visible and disposable with the checkout. Cost: the migration in the other direction (icsBGC, starfish HMMs, Pfam, references, KnownClusterBlast, REST caches move in; caches per checkout instead of per user, so answers cached by ClassyFire/NPClassifier/Deep-PK are not shared across worktrees), and a package installed without a checkout has no place for it.
-- **Option C (recommended): keep both bases and write the rule down, fix the exceptions.** The rule: pinned upstream code clones and their data live in `third_party/` (tied to the checkout's pinned commits); per-user caches and downloads that are not tied to a checkout live in `~/.funsuite/`; every path goes through `tool_asset_root` so `FUNSUITE_<TOOL>_DIR` overrides it. Then: route the hard-coded `~/.funsuite/` paths through `tool_assets` (behaviour unchanged), give the CASSIS/SMIPS/starfish clones override variables, and delete the inert `FUNSUITE_CASSIS_DIR` (with a message if it is set). Cost: S-M; no migration; the two bases remain but with an explicit table.
+**Option C: keep both bases and write the rule down, fix the exceptions** (decision 23; the card's recommendation, taken as written). The rule: pinned upstream code clones and their data live in `third_party/` (tied to the checkout's pinned commits); per-user caches and downloads that are not tied to a checkout live in `~/.funsuite/`; every path goes through `tool_asset_root` so `FUNSUITE_<TOOL>_DIR` overrides it. Then: route the hard-coded `~/.funsuite/` paths through `tool_assets` (behaviour unchanged), give the CASSIS/SMIPS/starfish clones override variables, and delete the inert `FUNSUITE_CASSIS_DIR` (with a message if it is set). Accepted cost: S-M; no migration; the two bases remain but with an explicit table.
+
+Not chosen: **A** (one base, `~/.funsuite/`) and **B** (one base, `third_party/`): each needs a migration for every existing installation and edits to every accessor; A also puts the antiSMASH databases (about 20 GB) and InterProScan data (about 1.9 GB) in the home directory, and B makes the REST caches per checkout and leaves a package installed without a checkout no place for them.
+
+Effort stays **M**: the card's option C cost is S-M and the accessor list spans 14 modules plus `setup_tools.py`, the tests and three docs.
 
 ## Task card
 
-**T131 · The asset base (after the decision)** — M · spec — · depends T89, T65, T103 (after T130 if it runs first)
+**T131 · The asset base: write the rule, route the exceptions through `tool_assets`** — M · spec — · depends T89, T65, T103 (after T130 if it runs first)
 
-Files: `src/funsuite_bgc_np/tool_assets.py`, every accessor named above (`mining.py`, `maspr.py`, `fbgm.py`, `corefinder.py`, `step2_structure_predictor.py`, `cassis.py`, `bgc_mac_map.py`, `icsbgc.py`, `starfish.py`, `bigscape.py`, `mibig_blast.py`, `npclassifier.py`, `deeppk.py`, `classyfire.py`), `src/funsuite_bgc_np/setup_tools.py`, `tests/test_tools.py`, `tests/conftest.py`, `CLAUDE.md` (the asset-root paragraph), `README.md`, `config/README.md`. Option A/B are over the file budget: do the base switch first (with a migration path) and the accessor tidy-up after.
+Files: `src/funsuite_bgc_np/tool_assets.py`, every accessor named above (`mining.py`, `maspr.py`, `fbgm.py`, `corefinder.py`, `step2_structure_predictor.py`, `cassis.py`, `bgc_mac_map.py`, `icsbgc.py`, `starfish.py`, `bigscape.py`, `mibig_blast.py`, `npclassifier.py`, `deeppk.py`, `classyfire.py`), `src/funsuite_bgc_np/setup_tools.py`, `tests/test_tools.py`, `tests/conftest.py`, `CLAUDE.md` (the asset-root paragraph), `README.md`, `config/README.md`.
 
-Do (per the chosen option):
-- **C:** put the rule in `tool_assets.py`'s docstring, CLAUDE.md and the README (a table: tool, base, variable, what it holds); route the hard-coded paths above through `tool_asset_root` keeping today's locations and variables; add override variables for the three clones (`FUNSUITE_CASSIS_CLONE_DIR`-style names decided in the card, following the existing `FUNSUITE_<TOOL>_DIR` pattern); remove `cassis_assets_dir()` and `FUNSUITE_CASSIS_DIR`, refusing a set `FUNSUITE_CASSIS_DIR` with a message that says it was removed and what replaces it; `funsuite setup --check-only` output unchanged for an existing installation.
-- **A/B:** switch the base in `tool_assets`, keep `FUNSUITE_<TOOL>_DIR` overrides strict (T89), move the hard-coded paths through the helper, provide a migration (`funsuite setup` detects the old location and names the one command that moves it, never moving data silently), update the tests' relocation fixtures.
-- In all cases nothing is downloaded at run time and every asset root still fails the pre-flight naming its variable (T89 contract).
+Do:
+- Put the rule in `tool_assets.py`'s docstring, CLAUDE.md and the README (a table: tool, base, variable, what it holds).
+- Route the hard-coded paths above through `tool_asset_root`, keeping today's locations and variables.
+- Add override variables for the three clones (`FUNSUITE_CASSIS_CLONE_DIR`-style names decided in the run, following the existing `FUNSUITE_<TOOL>_DIR` pattern); the new variables join the ones `tests/conftest.py` clears (T120).
+- Remove `cassis_assets_dir()` and `FUNSUITE_CASSIS_DIR`, refusing a set `FUNSUITE_CASSIS_DIR` with a message that says it was removed and what replaces it.
+- `funsuite setup --check-only` output is unchanged for an existing installation. Nothing is downloaded at run time and every asset root still fails the pre-flight naming its variable (T89 contract).
 
 Verify:
 
@@ -51,11 +55,11 @@ python -m pytest tests/test_tools.py tests/test_setup.py -q
 python -m pytest -m "not integration" -q
 ruff check src workflow tests
 funsuite setup --check-only        # same verdict as before the change on this host
-git grep -n -e 'Path.home() / ".funsuite"' -e 'expanduser("~' -- src      # A/B: none outside tool_assets; C: only through tool_asset_root
-git grep -n FUNSUITE_CASSIS_DIR -- . ':!docs/remediation'
+git grep -n -e 'Path.home() / ".funsuite"' -e 'expanduser("~' -- src      # only through tool_asset_root
+git grep -n FUNSUITE_CASSIS_DIR -- . ':!docs/remediation'                  # only the refusal and its test
 ```
 
-Done when: every asset path is resolved by `tool_assets`, the base rule is written where a reader looks for it, `FUNSUITE_CASSIS_DIR` no longer names a directory nothing reads, and `funsuite setup --check-only` is unchanged for an existing installation (or the migration is named).
+Done when: every asset path is resolved by `tool_assets`, the base rule is written where a reader looks for it, `FUNSUITE_CASSIS_DIR` no longer names a directory nothing reads, and `funsuite setup --check-only` is unchanged for an existing installation.
 
 Commit: `refactor(assets): resolve every asset path through tool_assets under the decided base`
 
