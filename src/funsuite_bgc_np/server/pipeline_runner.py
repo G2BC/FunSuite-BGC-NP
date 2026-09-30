@@ -848,8 +848,6 @@ def run_pipeline_worker(
         job_manager.append_log(job_id, "▶ STEP 1: BGC MINING & MOBILOME CONSENSUS")
         job_manager.append_log(job_id, "═══════════════════════════════════════════════════")
 
-        reporter.complete_initialization()
-
         mining_candidates = {"antismash", "fbgm", "funbgcex", "cassis", "starfish", "icsbgc", "smips"}
         tool_list = [t.strip().lower() for t in tools.split(",") if t.strip()]
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
@@ -906,6 +904,9 @@ def run_pipeline_worker(
             prepare_icsbgc(reporter=reporter, skip_cassis=True)
         if "cassis" in mining_tools_list:
             _check_cassis_anchor_source(mining_tools_list, cassis_anchors, cassis_anchors_from_smips)
+        # Only now has every check above passed: said before them, the log claimed that a job
+        # whose pre-flight then failed had passed it.
+        reporter.complete_initialization()
 
         # Mark active mining tools as running
         for t_id in mining_tools_list:

@@ -155,6 +155,31 @@ def worker(tmp_path, monkeypatch):
     return run, results
 
 
+def test_the_log_does_not_say_the_preflight_passed_before_it_ran(worker, monkeypatch):
+    """A job whose Step 1 pre-flight refuses used to log "All pre-flight checks passed" first."""
+    run, _results = worker
+
+    def refuse(jm, jid, reporter, step, tools, **kwargs):
+        jm.append_log(jid, f"Pre-flight verification (Step {step}/4): {', '.join(tools)}")
+        raise RuntimeError("Tool 'antismash' failed pre-flight verification: FUNSUITE_ANTISMASH_ENV is not set")
+
+    monkeypatch.setattr(pipeline_runner, "_preflight", refuse)
+    job = run()
+    log = "\n".join(job.logs)
+    assert job.status == "failed" and "failed pre-flight verification" in job.error_message
+    assert "Pre-flight verification (Step 1/4)" in log
+    assert "All pre-flight checks passed" not in log
+
+
+def test_the_log_says_the_preflight_passed_after_it_ran_and_before_the_first_tool(worker, monkeypatch):
+    run, _results = worker
+    monkeypatch.setattr(pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: jm.append_log(jid, "checked"))
+    job = run()
+    log = "\n".join(job.logs)
+    assert log.count("All pre-flight checks passed") == 1
+    assert log.index("checked") < log.index("All pre-flight checks passed") < log.index("Started Tool")
+
+
 def test_consolidation_failure_fails_the_job_despite_older_datasets(worker, monkeypatch):
     run, _results = worker
 
