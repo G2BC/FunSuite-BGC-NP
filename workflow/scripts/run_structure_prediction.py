@@ -1,8 +1,9 @@
 """Step 2 Chemical Structure Prediction runner using StrategyFactory.
 
-The rule's ``threads`` is a reservation only: `funsuite structure` and the programs it runs
-(RAIChU in-process, the BGC-MAP driver, the MASPR server) have no CPU-count option. The time
-limit is ``timeouts.step2`` of the workflow config, passed as ``--timeout-min`` (T88).
+The rule's ``threads`` become ``funsuite structure --cpus``: the torch/BLAS pools of the BGC-MAP
+driver and of the MASPR server run with that many threads (RAIChU and the Stachelhaus-NN matcher
+are single-threaded Python and take none; T100). The time limit is ``timeouts.step2`` of the
+workflow config, passed as ``--timeout-min`` (T88).
 """
 
 import argparse
@@ -14,7 +15,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_timeout_min
+from adapters.base import rule_threads, rule_timeout_min
 from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -48,6 +49,7 @@ def main_snakemake(smk: object) -> None:
         output_tsv=output_tsv,
         config=step2_config,
         log_file=log_file,
+        threads=rule_threads(smk),
     )
 
 
@@ -62,6 +64,7 @@ def main_cli() -> None:
     parser.add_argument("--maspr-flank", type=int, default=None, help="Residues added to an antiSMASH AMP-binding feature for a MASPR window (engine maspr; default 250)")
     parser.add_argument("--maspr-startup-timeout", type=float, default=None, help="Seconds to wait for maspr_server.py to serve (engine maspr; default 900)")
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.step2; default: funsuite structure's own)")
+    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()
 
@@ -84,6 +87,7 @@ def main_cli() -> None:
         output_tsv=args.output_tsv,
         config=step2_config,
         log_file=args.log,
+        threads=args.threads,
     )
 
 

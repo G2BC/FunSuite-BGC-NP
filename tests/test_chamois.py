@@ -34,6 +34,7 @@ from funsuite_bgc_np.chamois import (
     stage_chamois_input,
 )
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
@@ -247,7 +248,9 @@ class TestRun:
     def test_one_run_over_the_staged_records(self, fake_env, tmp_path: Path) -> None:
         run = run_chamois_predict(_inputs(), tmp_path / "work")
         args = fake_env["args"].read_text(encoding="utf-8").split()
-        assert args[:3] == ["--no-color", "predict", "--cds"]
+        # --jobs is a global option (it precedes the subcommand); without a count it is every
+        # available CPU (T100).
+        assert args[:5] == ["--no-color", "--jobs", str(available_cpus()), "predict", "--cds"]
         assert (tmp_path / "work" / "chamois_input.gbk").is_file()
         assert [r.name for r in SeqIO.parse(tmp_path / "work" / "chamois_input.gbk", "genbank")] == [
             "rec00001", "rec00002",
@@ -463,7 +466,10 @@ class TestCliAndAdapter:
     def test_parsers(self) -> None:
         parser = build_parser()
         args = parser.parse_args(["chamois", "a.gbk", "b.gbk", "--jobs", "2", "-o", "out.json"])
-        assert (args.gbk, args.jobs, args.output) == (["a.gbk", "b.gbk"], 2, "out.json")
+        assert (args.gbk, args.cpus, args.output) == (["a.gbk", "b.gbk"], 2, "out.json")
+        # --cpus is the same option (T100), and left out it is every available CPU.
+        assert parser.parse_args(["chamois", "a.gbk", "--cpus", "3"]).cpus == 3
+        assert parser.parse_args(["chamois", "a.gbk"]).cpus == available_cpus()
         assert parser.parse_args(["classify", "results/s1", "--skip-chamois"]).skip_chamois is True
         assert parser.parse_args(["classify", "results/s1"]).skip_chamois is False
 

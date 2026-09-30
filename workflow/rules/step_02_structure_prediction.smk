@@ -13,9 +13,9 @@ rule step2_structure_prediction:
         "logs/{sample}/structure_prediction.log",
     conda:
         "../envs/raichu.yaml"
-    threads: config.get("step2", {}).get("threads", 4)
+    threads: rule_cpus("step2")
     resources:
-        mem_mb=config.get("step2", {}).get("mem_mb", 8000),
+        mem_mb=config.get("step2", {}).get("mem_mb", 12000),
         time_min=config.get("step2", {}).get("time_min", 60),
     params:
         engine=lambda wildcards: config.get(

@@ -35,6 +35,7 @@ except Exception:
 from .. import __version__
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
+from ..defaults import available_cpus
 from .job_manager import JobManager, global_job_manager
 from .pipeline_runner import (
     enrich_consolidated_json,
@@ -88,8 +89,10 @@ def _size_text(n_bytes: int) -> str:
 
 
 def max_job_cpus() -> int:
-    """The most CPU threads a web job may use: this machine's CPU count."""
-    return os.cpu_count() or 1
+    """The most CPU threads a web job may use, and the default of one that names none: every CPU
+    this server may use (``defaults.available_cpus``: affinity and cgroup limits honoured; T100).
+    ``GET /api/health`` reports it as ``cpus``, so the launcher's slider is sized by the server."""
+    return available_cpus()
 
 
 def upload_file_name(filename: str) -> str | None:
@@ -410,6 +413,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     "commit": self.revision,
                     "license": LICENSE_SPDX,
                     "source_url": self.source_url,
+                    # The most threads a job may ask for and its default (T100): the launcher's
+                    # slider maximum. Read-only, like every other field here.
+                    "cpus": max_job_cpus(),
                 }
             )
             return
@@ -751,8 +757,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         else:
             self.send_error_json("tools must be a comma-separated string or a list of tool names", status=400)
             return
-        # Threads: a positive integer, capped at this machine's CPU count (T61).
-        raw_cpus = data.get("cpus", 8)
+        # Threads: a positive integer, capped at this machine's CPU count (T61); a request that
+        # names none uses every CPU this server may use (T100).
+        raw_cpus = data.get("cpus", max_job_cpus())
         try:
             requested_cpus = 0 if isinstance(raw_cpus, bool) else int(raw_cpus)
         except (TypeError, ValueError):

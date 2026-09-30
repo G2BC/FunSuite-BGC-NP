@@ -59,7 +59,7 @@ class AdmetAiAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -77,6 +77,7 @@ class AdmetAiAdapter(ToolAdapter):
             "--workdir",
             str(workdir),
         ]
+        cmd += self.cpus_options(threads)
         if log_file:
             cmd.extend(["--log-dir", str(Path(log_file).parent)])
 

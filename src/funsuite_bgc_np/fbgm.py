@@ -35,7 +35,7 @@ from .consolidation.parsers.fbgm import (
     FBGM_TOOL,
     latest_fbgm_run_dir,
 )
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
@@ -629,7 +629,7 @@ def run_fbgm(
     pred_score_top_ratio: float | None = TOOL_DEFAULTS["fbgm"]["pred_score_top_ratio"],
     pred_score_threshold: float | None = TOOL_DEFAULTS["fbgm"]["pred_score_threshold"],
     n_submodel: int = TOOL_DEFAULTS["fbgm"]["n_submodel"],
-    threads: int = 1,
+    threads: int | None = None,
     reporter: PipelineReporter | None = None,
     log_file: Path | None = None,
     tool_idx: int = 1,
@@ -646,7 +646,8 @@ def run_fbgm(
         pred_score_top_ratio: ``--pred_score_top_ratio`` (used when no threshold is given).
         pred_score_threshold: ``--pred_score_threshold`` (takes precedence over the ratio).
         n_submodel: ``--n_submodel`` (1-16).
-        threads: CPUs for HMMER and AUGUSTUS (``--n_thread_hmmer`` / ``--n_thread_augustus``).
+        threads: CPUs for HMMER and AUGUSTUS (``--n_thread_hmmer`` / ``--n_thread_augustus``)
+            and torch's thread pool (ESM-2 embeddings, f-BGM model); ``None``: every available CPU.
         reporter: Pipeline reporter instance.
         log_file: Dedicated tool log file.
         tool_idx: Tool index in the execution sequence.
@@ -708,7 +709,7 @@ def run_fbgm(
 
     script = find_fbgm_script(fbgm_script)
     sample_output.mkdir(parents=True, exist_ok=True)
-    threads = max(1, int(threads))
+    threads = resolve_cpus(threads)
 
     python = fbgm_python()
     command = [
@@ -735,7 +736,7 @@ def run_fbgm(
         command.extend(["--pred_score_top_ratio", str(pred_score_top_ratio)])
 
     # The f-BGM environment's bin/ first: pygustus runs its `augustus` binary.
-    environment = tool_subprocess_env(python.parent)
+    environment = thread_environment(threads, base=tool_subprocess_env(python.parent))
     aug_path = _find_augustus_config_path()
     if aug_path:
         environment["AUGUSTUS_CONFIG_PATH"] = aug_path
@@ -858,7 +859,7 @@ class FBGMTool(BaseTool):
         # The f-BGM options a caller leaves out (the web runner passes none) take run_fbgm's
         # own defaults, which read TOOL_DEFAULTS["fbgm"] (T97); the other tools' are dropped.
         fbgm_kwargs = own_options(kwargs, self.run_options)
-        cpus = fbgm_kwargs.pop("cpus", 1)
+        cpus = fbgm_kwargs.pop("cpus", None)
         threads = fbgm_kwargs.pop("threads", cpus)
         return run_fbgm(
             input_path,

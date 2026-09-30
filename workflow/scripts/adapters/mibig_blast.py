@@ -25,7 +25,7 @@ class MibigBlastAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 4,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -36,8 +36,7 @@ class MibigBlastAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir),
-            "--cpus",
-            str(threads),
+            *self.cpus_options(threads),
             *config_options(cfg, {"evalue": "--evalue"}),
         ]
         if cfg.get("database_dir"):

@@ -1,8 +1,9 @@
 """Step 4 Bioactivity and Properties Prediction runner using StrategyFactory.
 
-The rule's ``threads`` is a reservation only: `funsuite bioactivity` and the programs it runs
-(ADMET-AI's admet_predict, the Deep-PK web service) have no CPU-count option. The time limit is
-``timeouts.step4`` of the workflow config, passed as ``--timeout-min`` (T88).
+The rule's ``threads`` become ``funsuite bioactivity --cpus``: ADMET-AI's ``admet_predict`` runs
+with its torch/OpenMP/BLAS pools at that count (the Deep-PK web service and PIKAChU use none;
+T100). The time limit is ``timeouts.step4`` of the workflow config, passed as ``--timeout-min``
+(T88).
 """
 
 import argparse
@@ -14,7 +15,7 @@ script_dir = Path(__file__).resolve().parent
 if str(script_dir) not in sys.path:
     sys.path.insert(0, str(script_dir))
 
-from adapters.base import rule_timeout_min
+from adapters.base import rule_threads, rule_timeout_min
 from factory import StrategyFactory
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -53,6 +54,7 @@ def main_snakemake(smk: object) -> None:
             "timeout_min": rule_timeout_min(smk, "step4"),
         },
         log_file=log_file,
+        threads=rule_threads(smk),
     )
 
 
@@ -64,6 +66,7 @@ def main_cli() -> None:
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--model", default="ensemble", choices=StrategyFactory.list_bioactivity_strategies(), help="Prediction model")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
+    parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bioactivity --cpus; default: every available CPU)")
     parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 4 past this many minutes (timeouts.step4; default: funsuite bioactivity's own)")
     parser.add_argument(
         "--skip-admet-ai",
@@ -89,6 +92,7 @@ def main_cli() -> None:
             "timeout_min": args.timeout_min,
         },
         log_file=args.log,
+        threads=args.threads,
     )
 
 

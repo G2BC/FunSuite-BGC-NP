@@ -249,6 +249,11 @@ funsuite bioactivity results/GCA_014839625.1
 # Deep-PK keeps its own --deeppk-timeout / --deeppk-job-timeout): past it the command fails (T88).
 funsuite bioactivity results/GCA_014839625.1 --timeout-min 120
 
+# Every available CPU by default (T100): admet_predict's torch/OpenMP/BLAS pools run with --cpus
+# threads (Deep-PK is a REST call, PIKAChU takes none). --num-workers on `funsuite admet-ai` is a
+# different thing (data-loader processes) and is never derived from --cpus. --cpus N caps it.
+funsuite bioactivity results/GCA_014839625.1 --cpus 4
+
 # With command aliases:
 funsuite predict results/GCA_014839625.1
 funsuite predict-bioactivity results/GCA_014839625.1

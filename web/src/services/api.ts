@@ -138,6 +138,22 @@ export async function checkServerHealth(): Promise<boolean> {
 }
 
 /**
+ * The number of CPUs the server may give one job, from `GET /api/health` (`cpus`): the launcher's
+ * slider maximum and its default. `null` when the server does not answer or reports no positive
+ * whole number: the launcher then names no thread count and the server uses every CPU it has.
+ */
+export async function fetchServerCpus(): Promise<number | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/health`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Number.isInteger(data.cpus) && data.cpus >= 1 ? data.cpus : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The running version, its licence and where its source is offered (AGPL-3.0 section 13), from
  * `GET /api/health`. `null` when the server does not answer or gives no http(s) source address.
  */

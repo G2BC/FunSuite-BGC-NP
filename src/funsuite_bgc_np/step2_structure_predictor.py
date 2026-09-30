@@ -1219,6 +1219,7 @@ class MasprRunner(BaseTierATool):
         server_log: Path | str | None = None,
         client: MasprClient | None = None,
         smiles_table: dict[str, str] | None = None,
+        threads: int | None = None,
     ) -> None:
         if int(k) < 1:
             raise ValueError(f"MASPR k must be >= 1, got {k!r}")
@@ -1231,6 +1232,7 @@ class MasprRunner(BaseTierATool):
         self.startup_timeout = float(startup_timeout)
         self.request_timeout = float(request_timeout)
         self.server_log = Path(server_log).expanduser().resolve() if server_log else None
+        self.threads = threads
         self._client = client
         self._owns_client = client is None
         self._server: MasprServer | None = None
@@ -1284,6 +1286,7 @@ class MasprRunner(BaseTierATool):
                 python=maspr_env_python(self.env),
                 startup_timeout=self.startup_timeout,
                 log_file=self.server_log,
+                threads=self.threads,
             )
             self._client = self._server.start()
             self._client.timeout = self.request_timeout
@@ -1516,6 +1519,7 @@ def predict_sample_with_maspr(
     startup_timeout: float = 900.0,
     server_log: Path | str | None = None,
     runner: MasprRunner | None = None,
+    threads: int | None = None,
 ) -> dict[str, Any]:
     """Standalone ``funsuite maspr``: MASPR calls for every A domain of every Tier A BGC.
 
@@ -1536,7 +1540,12 @@ def predict_sample_with_maspr(
 
     extractor = StachelhausNnRunner()
     runner = runner or MasprRunner(
-        k=k, flank=flank, env=env, startup_timeout=startup_timeout, server_log=server_log
+        k=k,
+        flank=flank,
+        env=env,
+        startup_timeout=startup_timeout,
+        server_log=server_log,
+        threads=threads,
     )
     rows: list[dict[str, Any]] = []
     uncalled: list[dict[str, Any]] = []
@@ -2584,13 +2593,17 @@ class Step2StructurePredictor:
         tools: Sequence[BaseTierATool] | None = None,
         maspr: MasprRunner | None = None,
         timeout_min: float | None = None,
+        cpus: int | None = None,
     ) -> None:
         """Initialize Step 2 Structure Predictor.
 
         ``timeout_min`` (``funsuite structure --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["step2"]``) bounds the BGC-MAP driver runs of each
         :meth:`process_sample` together (T88). The MASPR server is bounded by its own startup
-        and request timeouts.
+        and request timeouts. ``cpus`` (``funsuite structure --cpus``; ``None``: every available
+        CPU, T100) is the job's allocation: the BGC-MAP driver's torch/BLAS pools and the MASPR
+        server this predictor starts run with that many threads. RAIChU and the Stachelhaus-NN
+        matcher are single-threaded Python and take no count.
 
         ``tools`` holds the specificity runners (the Strategy plug-in point). RAIChU is
         not one of them: it calls no substrate and extracts no domain feature, it only
@@ -2611,6 +2624,7 @@ class Step2StructurePredictor:
         self._map_unavailable: bool = False
         self.bgc_map_warnings: list[dict[str, Any]] = []
         self.timeout_min = timeout_min
+        self.cpus = cpus
         self._time_limit: TimeLimit | None = None
 
     def time_limit(self) -> TimeLimit:
@@ -2629,7 +2643,7 @@ class Step2StructurePredictor:
     def maspr_runner(self) -> MasprRunner:
         """The MASPR runner of ``engine="maspr"`` (its server starts on the first prediction)."""
         if self._maspr is None:
-            self._maspr = MasprRunner()
+            self._maspr = MasprRunner(threads=self.cpus)
         return self._maspr
 
     def close(self) -> None:
@@ -3022,7 +3036,9 @@ class Step2StructurePredictor:
             return 0
         jobs = {str(i): (gbk, [smiles]) for i, (_, _, smiles, gbk) in enumerate(pending)}
         try:
-            answer = run_bgc_mac_map_batch(map_jobs=jobs, log=logger, time_limit=self.time_limit())
+            answer = run_bgc_mac_map_batch(
+                map_jobs=jobs, log=logger, time_limit=self.time_limit(), threads=self.cpus
+            )
         except BgcMacMapDriverError as exc:
             self._map_warning(None, f"BGC-MAP driver failed: {exc}")
             return 0

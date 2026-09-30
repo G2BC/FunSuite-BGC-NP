@@ -487,6 +487,7 @@ def test_cli_options_are_exactly_the_single_genome_ones() -> None:
         "--help",
         "--output-dir",
         "--threads",
+        "--cpus",  # the same option, spelled like every other command's (T100)
         "--sketch-merge-bp",
         "--log-dir",
         "--timeout-min",  # the chain's time limit (T88)

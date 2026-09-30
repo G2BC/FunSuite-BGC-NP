@@ -14,7 +14,7 @@ rule step4_bioactivity_and_properties:
         "logs/{sample}/bioactivity_prediction.log",
     conda:
         "../envs/admet_ai.yaml"
-    threads: config.get("step4", {}).get("threads", 4)
+    threads: rule_cpus("step4")
     resources:
         mem_mb=config.get("step4", {}).get("mem_mb", 8000),
         time_min=config.get("step4", {}).get("time_min", 60),

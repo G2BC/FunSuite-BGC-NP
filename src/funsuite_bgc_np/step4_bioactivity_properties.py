@@ -254,15 +254,19 @@ class Step4BioactivityPropertiesPredictor:
         skip_deeppk: bool = False,
         deeppk_client: DeepPKClient | None = None,
         timeout_min: float | None = None,
+        cpus: int | None = None,
     ) -> None:
         """``timeout_min`` (``funsuite bioactivity --timeout-min``; default
         ``TOOL_TIMEOUTS_MIN["step4"]``) bounds the ADMET-AI run of each sample (T88); Deep-PK is
-        bounded by its own request and job timeouts."""
+        bounded by its own request and job timeouts. ``cpus`` (``funsuite bioactivity --cpus``;
+        ``None``: every available CPU, T100) is the job's allocation: ADMET-AI's torch/BLAS pools
+        run with that many threads."""
         self.logger = logger_instance or logger
         self.skip_admet_ai = skip_admet_ai
         self.skip_deeppk = skip_deeppk
         self.deeppk_client = deeppk_client
         self.timeout_min = timeout_min
+        self.cpus = cpus
 
     def predict_for_bgc(
         self,
@@ -419,6 +423,7 @@ class Step4BioactivityPropertiesPredictor:
                 smiles_list,
                 workdir,
                 log_file=log_file,
+                threads=self.cpus,
                 time_limit=TimeLimit.start(
                     "step4", self.timeout_min, tool="ADMET-AI (Step 4, funsuite bioactivity)"
                 ),

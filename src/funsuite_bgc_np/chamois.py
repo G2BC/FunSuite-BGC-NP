@@ -75,6 +75,7 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 from .consolidation.models import ChamoisClass, ChamoisPrediction, upstream_method
+from .defaults import resolve_cpus, thread_environment
 from .reporting import TimeLimit, run_process
 from .tool_envs import (
     distribution_version,
@@ -475,6 +476,8 @@ def run_chamois_predict(
     """Run ``chamois predict --cds`` once over ``inputs`` and parse its output.
 
     ``workdir`` receives the staged GenBank file, the upstream HDF5 output and its JSON export.
+    ``jobs`` is the job's CPU allocation (``None``: every available CPU, T100): ``chamois --jobs``
+    (the threads of its HMMER search) and the command's OpenMP/BLAS pools.
     ``time_limit`` bounds both commands (default: a fresh ``TOOL_TIMEOUTS_MIN["chamois"]``
     budget; Step 3 passes its own): past it the process group is killed and
     ``ToolTimeoutError`` is raised (T88). A missing binary raises
@@ -499,12 +502,13 @@ def run_chamois_predict(
             f"'{CHAMOIS_BINARY}' was not found: {chamois_env_hint()}. Create that environment "
             "during installation, or skip CHAMOIS (--skip-chamois); nothing is installed at run time."
         )
+    jobs = resolve_cpus(jobs)
     cmd = chamois_predict_command(staged, output_hdf5, binary=binary, jobs=jobs)
     logger.info("CHAMOIS: %s", " ".join(cmd))
     # From another environment, the CHAMOIS env's bin/ leads PATH and none of this
     # environment's PYTHONPATH reaches its interpreter; inside it, everything is inherited.
     env_bin = env_bin_dir(CHAMOIS_ENV_VAR)
-    run_env = tool_subprocess_env(env_bin) if env_bin is not None else None
+    run_env = thread_environment(jobs, base=tool_subprocess_env(env_bin) if env_bin is not None else None)
     limit = time_limit or TimeLimit.start("chamois", tool=f"CHAMOIS chamois predict ({len(inputs)} records)")
     _run_logged(cmd, env=run_env, limit=limit, log_file=log_file, label="chamois predict")
     if not output_hdf5.is_file():

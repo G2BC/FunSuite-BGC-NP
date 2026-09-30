@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from ..adapters.base import run_logged_command
+    from ..adapters.base import cpus_options, run_logged_command
 except (ImportError, ValueError):
-    from adapters.base import run_logged_command
+    from adapters.base import cpus_options, run_logged_command
 
 logger = logging.getLogger(__name__)
 
@@ -29,15 +29,18 @@ def run_step_command(
     timeout_key: str,
     config: dict[str, Any] | None,
     log_file: Path | None = None,
+    threads: int | None = None,
 ) -> None:
     """Run a strategy's ``funsuite`` command, output appended to ``log_file`` (T88).
 
     ``config["timeout_min"]`` is the rule's ``timeouts.<timeout_key>`` value: it is forwarded as
     ``--timeout-min`` (the command bounds every program it runs by it) and the command itself is
     stopped past it, its whole process group killed, with an error naming the step and the key.
-    Unset, the command applies its own default and no limit is added here. A non-zero exit
-    raises ``CalledProcessError``.
+    Unset, the command applies its own default and no limit is added here. ``threads`` (the
+    rule's) becomes ``--cpus``; ``None`` adds no flag, so the command uses every available CPU
+    (T100). A non-zero exit raises ``CalledProcessError``.
     """
+    cmd = [*cmd, *cpus_options(threads)]
     timeout_min = (config or {}).get("timeout_min")
     if timeout_min is not None:
         cmd = [*cmd, "--timeout-min", str(timeout_min)]
@@ -63,7 +66,7 @@ class MiningStrategy(ABC):
         gff: Path | None = None,
         sample_metadata: Mapping[str, str] | None = None,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         """Consolidate the mining tools' outputs of one sample; return its consolidated JSON.
@@ -75,7 +78,8 @@ class MiningStrategy(ABC):
         holds the sample sheet's ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` values.
         ``config`` carries the rule's parameters (a key that is absent or ``None`` is not
         forwarded, so the command's own default applies) and ``timeout_min``
-        (``timeouts.consolidation``); ``threads`` sizes the searches made inside the consolidation.
+        (``timeouts.consolidation``); ``threads`` sizes the searches made inside the consolidation
+        (``None``: every available CPU).
         """
         pass
 
@@ -93,8 +97,12 @@ class StructurePredictionStrategy(ABC):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
-        """Execute structure prediction strategy and return (output_json, output_tsv)."""
+        """Execute structure prediction strategy and return (output_json, output_tsv).
+
+        ``threads`` is the rule's CPU allocation, forwarded as ``--cpus`` (``None``: the
+        command's default, every available CPU)."""
         pass
 
 
@@ -111,8 +119,12 @@ class ChemicalClassificationStrategy(ABC):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
-        """Execute chemical classification strategy and return (output_json, output_tsv)."""
+        """Execute chemical classification strategy and return (output_json, output_tsv).
+
+        ``threads`` is the rule's CPU allocation, forwarded as ``--cpus`` (``None``: the
+        command's default, every available CPU)."""
         pass
 
 
@@ -130,7 +142,11 @@ class BioactivityPredictionStrategy(ABC):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
-        """Execute bioactivity prediction strategy and return (output_json, output_tsv)."""
+        """Execute bioactivity prediction strategy and return (output_json, output_tsv).
+
+        ``threads`` is the rule's CPU allocation, forwarded as ``--cpus`` (``None``: the
+        command's default, every available CPU)."""
         pass
 

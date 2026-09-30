@@ -37,6 +37,37 @@ def get_genome_input(wildcards):
     return str(candidate_dir)
 
 
+# ------------------------------------------------------------------------------
+# Threads of a rule (T100, board decision 17): every available core by default
+# ------------------------------------------------------------------------------
+# No rule carries a thread number of its own. A rule's `threads` is `workflow.cores`, the
+# cores Snakemake was given (`--cores N`, `--cores all` or `-j N`; a dry run without `--cores`
+# counts 1), which Snakemake caps a rule's threads at anyway, so the tool and the rule run on
+# every core the run may use. The `threads:` key of a rule's config section (`antismash:`,
+# `fbgm:`, ..., `step2:`) is an optional override, absent by default: set it to run several
+# rules side by side, or on a cluster, where `workflow.cores` is the local `--cores` and not
+# what a node gives one job. The rule script hands `threads` to the adapter or strategy, which
+# passes it to the command's `--cpus`, and the command to the tool's own parallelism option or
+# thread pools (config/README.md lists them). A tool that cannot use more than one core
+# reserves one (`single_process=True`), so it never blocks the run for cores it leaves idle.
+def rule_cpus(section, single_process=False):
+    """The `threads` of the rule that runs `section`'s tool.
+
+    `config[section]["threads"]` when set (a positive integer), else `workflow.cores`; 1 when
+    `single_process` says the tool cannot use more (FunBGCeX analyses one genome per process
+    and upstream pins TensorFlow to one intra-op thread, T74).
+    """
+    override = (config.get(section) or {}).get("threads")
+    if override is not None:
+        if isinstance(override, bool) or not isinstance(override, int) or override < 1:
+            raise WorkflowError(
+                f"'{section}.threads' must be a positive integer (an optional override; leave it "
+                f"out to use every core Snakemake was given), not {override!r} (config/README.md)."
+            )
+        return override
+    return 1 if single_process else workflow.cores
+
+
 # Optional sample-sheet columns forwarded to consolidation as explicit taxonomic metadata.
 SAMPLE_METADATA_COLUMNS = ("organism", "strain", "taxonomy", "tax_id")
 

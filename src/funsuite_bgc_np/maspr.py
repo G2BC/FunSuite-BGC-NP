@@ -68,6 +68,7 @@ from .bgc_mac_map import (
     _size_ok,
 )
 from .bgc_mac_map import torch_hub_checkpoints_dir as _bgc_torch_hub_checkpoints_dir
+from .defaults import thread_environment
 from .reporting import run_installation
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import module_status
@@ -649,8 +650,12 @@ class MasprServer:
         startup_timeout: float = 900.0,
         request_timeout: float = 900.0,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> None:
         self.root = (root or maspr_root()).resolve()
+        #: The job's CPU allocation: the server's torch/OpenMP/BLAS pools run with that many
+        #: threads (``None``: every available CPU, T100).
+        self.threads = threads
         self.python = Path(python) if python else maspr_env_python()
         self.host = host
         #: ``None`` lets uvicorn bind an ephemeral port, which :meth:`start` reads back from its
@@ -694,6 +699,7 @@ class MasprServer:
         env["PATH"] = os.pathsep.join([str(Path(self.python).parent), env.get("PATH", "")])
         env["TORCH_HOME"] = str(torch_home())
         env["PYTHONUNBUFFERED"] = "1"
+        env = thread_environment(self.threads, base=env)
         cmd = [
             str(self.python),
             "-m",

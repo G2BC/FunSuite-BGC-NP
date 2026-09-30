@@ -149,6 +149,7 @@ from .consolidation.parsers.smips import (
     read_smips_anchor_genes,
 )
 from . import tool_assets
+from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env
@@ -2135,7 +2136,7 @@ def build_cassis_command(
     frequency: Any = CASSIS_DEFAULT_FREQUENCY,
     meme_evalue: Any = CASSIS_DEFAULT_MEME_EVALUE,
     fimo_pvalue: Any = CASSIS_DEFAULT_FIMO_PVALUE,
-    num_cpus: int = 1,
+    num_cpus: int | None = None,
     cluster: str | None = None,
     annotation: str = ANNOTATION_FILE_NAME,
     genome: str = GENOME_FILE_NAME,
@@ -2149,10 +2150,9 @@ def build_cassis_command(
     ``--dir``, ``--annotation`` and ``--genome`` must match ``^[-\\w./+]+$`` upstream (lines
     213-252); running from the output directory with bare file names keeps any output path
     (spaces, unicode) acceptable. ``--cluster`` defaults to the anchor ID, as upstream does.
+    ``num_cpus`` is ``--num-cpus`` (``None``: every available CPU, T100).
     """
-    cpus = int(num_cpus)
-    if cpus < 1:
-        raise ValueError(f"CASSIS --num-cpus must be >= 1, got {num_cpus!r}")
+    cpus = resolve_cpus(num_cpus)
     _validate_anchor_ids([anchor], "Anchor gene ID")
     cluster_name = cluster or anchor
     _validate_anchor_ids([cluster_name], "Cluster name")
@@ -2233,7 +2233,24 @@ def is_cassis_complete(
         done = {run.get("anchor") for run in runs}
         if not set(anchors) <= done:
             return False
-    return parameters is None or manifest.get("parameters") == parameters
+    return parameters is None or _same_parameters(manifest.get("parameters"), parameters)
+
+
+#: Manifest parameters that record the CPU count a run used; they are not part of its identity.
+_CPU_PARAMETER_KEYS = ("num_cpus", "cpus")
+
+
+def _same_parameters(recorded: Any, wanted: dict[str, Any]) -> bool:
+    """A recorded run is the run wanted when every parameter equals, except the CPU count: the
+    results do not depend on it (T100), so a run made with other cores is reused, never redone
+    (the count stays in the manifest as what that run used)."""
+    if not isinstance(recorded, dict):
+        return False
+
+    def identity(parameters: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in parameters.items() if key not in _CPU_PARAMETER_KEYS}
+
+    return identity(recorded) == identity(wanted)
 
 
 def _git_commit(directory: Path) -> str | None:
@@ -2304,7 +2321,7 @@ def run_cassis(
     max_frequency: Any = None,
     meme_evalue: Any = CASSIS_DEFAULT_MEME_EVALUE,
     fimo_pvalue: Any = CASSIS_DEFAULT_FIMO_PVALUE,
-    cpus: int = 1,
+    cpus: int | None = None,
     meme_dir: str | Path | None = None,
     sample_name: str | None = None,
     work_dir: str | Path | None = None,
@@ -2341,7 +2358,7 @@ def run_cassis(
         ),
         "meme_evalue": format_meme_evalue(meme_evalue),
         "fimo_pvalue": format_fimo_pvalue(fimo_pvalue),
-        "num_cpus": max(1, int(cpus)),
+        "num_cpus": resolve_cpus(cpus),
     }
 
     genome_path = Path(input_path).expanduser().resolve()
@@ -2526,7 +2543,7 @@ def build_interproscan_command(
     output_dir: str | Path,
     *,
     engine: str,
-    cpus: int = 1,
+    cpus: int | None = None,
     applications: Sequence[str] | str = INTERPROSCAN_APPLICATIONS,
     work_dir: str | Path | None = None,
     log_file: str | Path | None = None,
@@ -2573,7 +2590,7 @@ def build_interproscan_command(
         "--outprefix",
         Path(proteins_fasta).name,
         "--max-workers",
-        str(max(1, int(cpus))),
+        str(resolve_cpus(cpus)),
     ]
     if not precalc_lookup:
         cmd.append("--no-matches-api")
@@ -2635,7 +2652,7 @@ def is_smips_complete(
     tables = (manifest.get("results") or {}).get("tables") or []
     if not tables or not all((Path(result_dir) / table).is_file() for table in tables):
         return False
-    return parameters is None or manifest.get("parameters") == parameters
+    return parameters is None or _same_parameters(manifest.get("parameters"), parameters)
 
 
 def _smips_tool_versions(
@@ -2707,7 +2724,7 @@ def run_smips(
     interproscan_tsv: str | Path | None = None,
     applications: Sequence[str] | str | None = None,
     precalc_lookup: bool = False,
-    cpus: int = 1,
+    cpus: int | None = None,
     sample_name: str | None = None,
     timeout_min: float | None = None,
     **kwargs: Any,
@@ -2741,7 +2758,7 @@ def run_smips(
     supplied = Path(interproscan_tsv).expanduser().resolve() if interproscan_tsv else None
     parameters: dict[str, Any] = {
         "applications": apps,
-        "cpus": max(1, int(cpus)),
+        "cpus": resolve_cpus(cpus),
         "precalc_lookup": bool(precalc_lookup),
         "interproscan": {
             "mode": "supplied" if supplied is not None else "run",

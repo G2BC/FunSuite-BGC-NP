@@ -50,7 +50,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import (
@@ -653,7 +653,7 @@ def run_bigscape(
     output_dir: str | Path,
     pfam_path: Path | None = None,
     mibig_ref_dir: Path | None = None,
-    cores: int | None = 4,
+    cores: int | None = None,
     cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
     label: str = DEFAULT_LABEL,
@@ -769,8 +769,8 @@ def run_bigscape(
         "--quiet",
     ]
 
-    if cores:
-        cmd.extend(["--cores", str(cores)])
+    # BiG-SCAPE's own CPU option, always stated: `cores=None` is every available CPU (T100).
+    cmd.extend(["--cores", str(resolve_cpus(cores))])
     if no_trees:
         cmd.append("--no-trees")
     if force_gbk:

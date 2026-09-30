@@ -39,6 +39,7 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
         output_tsv: Path,
         config: dict[str, Any] | None = None,
         log_file: Path | None = None,
+        threads: int | None = None,
     ) -> tuple[Path, Path]:
         cfg = config or {}
         output_json.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +55,6 @@ class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
         cmd.extend(admet_ai_cli_options(cfg.get("admet_ai") or {}))
         cmd.extend(deeppk_bioactivity_options(cfg.get("deeppk") or {}))
 
-        run_step_command(cmd, name="EnsembleBioactivityStrategy", timeout_key="step4", config=config, log_file=log_file)
+        run_step_command(cmd, name="EnsembleBioactivityStrategy", timeout_key="step4", config=config, log_file=log_file, threads=threads)
 
         return output_json, output_tsv

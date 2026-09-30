@@ -271,6 +271,11 @@ funsuite structure results/GCA_014839625.1
 # for Snakemake; the web runner bounds the whole `funsuite structure` run by the same value): past it
 # their process group is killed and the command fails (T88). MASPR keeps --maspr-startup-timeout.
 funsuite structure results/GCA_014839625.1 --timeout-min 2880
+
+# Every available CPU by default (T100): the BGC-MAP driver's torch/BLAS pools and the MASPR server
+# run with --cpus threads (RAIChU and the Stachelhaus-NN matcher are single-threaded Python).
+# --cpus N caps it; the Snakemake rule passes its `threads` (`snakemake --cores N`), the web job its CPU slider.
+funsuite structure results/GCA_014839625.1 --cpus 4
 ```
 
 Or target the consolidated JSON explicitly with custom output:

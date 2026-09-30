@@ -75,7 +75,7 @@ from typing import Any
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
-from .defaults import TOOL_DEFAULTS
+from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_envs import env_bin_dir
@@ -475,7 +475,7 @@ def diamond_command(
     out_path: Path,
     tmp_dir: Path,
     evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-    threads: int = 4,
+    threads: int | None = None,
 ) -> list[str]:
     """The DIAMOND blastp invocation antiSMASH's KnownClusterBlast makes (core.py:74-82).
 
@@ -498,7 +498,7 @@ def diamond_command(
         "--outfmt",
         "6",
         "--threads",
-        str(threads),
+        str(resolve_cpus(threads)),
         "--tmpdir",
         str(tmp_dir),
         "--ignore-warnings",
@@ -512,7 +512,7 @@ def run_diamond_search(
     query_fasta: Path,
     dmnd_path: Path,
     evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-    threads: int = 4,
+    threads: int | None = None,
     time_limit: TimeLimit | None = None,
 ) -> list[dict[str, Any]]:
     """Run DIAMOND blastp against the KnownClusterBlast database; hits in output order.
@@ -920,7 +920,7 @@ def annotate_raw_bgcs_with_mibig(
     reporter: PipelineReporter | None = None,
     custom_db_dir: Path | None = None,
     evalue: float = TOOL_DEFAULTS["mibig_blast"]["evalue"],
-    threads: int = 4,
+    threads: int | None = None,
     time_limit: TimeLimit | None = None,
     reuse_summary: Path | None = None,
 ) -> int:
@@ -929,7 +929,8 @@ def annotate_raw_bgcs_with_mibig(
     ``time_limit`` bounds the DIAMOND run (T88): the ``mibig_blast`` or ``consolidation``
     budget of the command that asked for the search.
 
-    ``evalue`` and ``threads`` are forwarded to DIAMOND; ``custom_db_dir`` overrides the
+    ``evalue`` and ``threads`` are forwarded to DIAMOND (``threads=None``: every available CPU,
+    T100); ``custom_db_dir`` overrides the
     database discovery of :func:`find_mibig_database`. All three are exposed as
     ``funsuite mibig-blast --evalue / --cpus / --mibig-dir``. BGCs that already carry a
     MIBiG hit from their own tool (antiSMASH's KnownClusterBlast) are not searched again.
@@ -948,6 +949,7 @@ def annotate_raw_bgcs_with_mibig(
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
     """
+    threads = resolve_cpus(threads)
     dmnd_path, _fasta_path, clusters_path = find_mibig_database(custom_db_dir)
     clusters = parse_mibig_clusters_txt(clusters_path)
     data_version = kcb_data_version(clusters_path)

@@ -10,9 +10,9 @@ from typing import Any
 from .base import MiningStrategy, run_step_command
 
 try:
-    from ..adapters.base import config_options
+    from ..adapters.base import config_options, cpus_options
 except (ImportError, ValueError):
-    from adapters.base import config_options
+    from adapters.base import config_options, cpus_options
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +57,9 @@ class ConsensusMiningStrategy(MiningStrategy):
     ``["mibig_evalue"]`` and ``["mibig_db_dir"]`` (``--mibig-dir``), the ``skip_bigscape`` /
     ``skip_mibig_blast`` / ``skip_corefinder`` switches, ``assembly`` / ``gff`` (``--assembly`` /
     ``--gff``) and the ``organism`` / ``strain`` / ``taxonomy`` / ``tax_id`` entries of
-    ``sample_metadata``. ``threads`` becomes ``--cpus`` (the cores of the BiG-SCAPE run and the
-    DIAMOND threads of the MIBiG search made inside consolidation) and ``config["timeout_min"]``
+    ``sample_metadata``. ``threads`` becomes ``--cpus`` (the cores of the BiG-SCAPE run, the
+    DIAMOND threads of the MIBiG search and CoreFinder made inside consolidation; ``None`` adds no
+    flag, so the command uses every available CPU) and ``config["timeout_min"]``
     (``timeouts.consolidation``) its ``--timeout-min``, which also stops the command past it (T88).
     CoreFinder runs only with ``--run-corefinder``, which this strategy never passes: the
     ``corefinder_annotation`` rule's output is what consolidation reads.
@@ -74,7 +75,7 @@ class ConsensusMiningStrategy(MiningStrategy):
         gff: Path | None = None,
         sample_metadata: Mapping[str, str] | None = None,
         config: dict[str, Any] | None = None,
-        threads: int = 4,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -84,8 +85,7 @@ class ConsensusMiningStrategy(MiningStrategy):
             str(sample_dir),
             "--output-dir",
             str(output_dir),
-            "--cpus",
-            str(threads),
+            *cpus_options(threads),
         ]
         if assembly is not None:
             cmd += ["--assembly", str(assembly)]

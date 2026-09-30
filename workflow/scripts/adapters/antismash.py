@@ -22,7 +22,7 @@ class AntiSmashAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 1,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -34,8 +34,7 @@ class AntiSmashAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "--cpus",
-            str(threads),
+            *self.cpus_options(threads),
             *config_options(cfg, {"annotation_profile": "--annotation-profile"}),
         ]
 

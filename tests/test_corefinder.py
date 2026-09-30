@@ -14,6 +14,7 @@ from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np import corefinder_driver
+from funsuite_bgc_np.defaults import THREAD_ENV_VARS, available_cpus
 from funsuite_bgc_np.corefinder import (
     COREFINDER_MODEL_REVISION,
     ESM_FILES,
@@ -355,6 +356,14 @@ def test_annotation_runs_the_driver_with_the_funsuite_corefinder_env_interpreter
     assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
     assert "PYTHONPATH" not in env
     assert env["HF_HUB_OFFLINE"] == "1" and env["TRANSFORMERS_OFFLINE"] == "1"
+    # T100: torch/OpenMP/BLAS run with the job's allocation, every available CPU when none is given
+    assert {env[name] for name in THREAD_ENV_VARS} == {str(available_cpus())}
+
+    stub = upstream_stub()
+    with patch("funsuite_bgc_np.corefinder.run_process", side_effect=stub):
+        annotate_with_corefinder(source, tmp_path / "out3", threads=3)
+    [env] = stub.environments
+    assert {env[name] for name in THREAD_ENV_VARS} == {"3"}
 
 
 def test_source_commit_is_read_without_git(tmp_path: Path) -> None:

@@ -27,7 +27,7 @@ class CassisAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 2,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -38,8 +38,7 @@ class CassisAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "--cpus",
-            str(threads),
+            *self.cpus_options(threads),
         ]
 
         anchors = cfg.get("anchors") or []

@@ -69,7 +69,7 @@ from .deeppk import (
     check_deeppk_health,
     run_deeppk,
 )
-from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN
+from .defaults import TOOL_DEFAULTS, TOOL_TIMEOUTS_MIN, available_cpus
 from .fbgm import bootstrap_fbgm, prepare_fbgm, run_fbgm
 from .funbgcex import prepare_funbgcex, run_funbgcex
 from .icsbgc import bootstrap_icsbgc, prepare_icsbgc, run_icsbgc
@@ -150,6 +150,36 @@ def _positive_minutes(value: str) -> float:
     if not minutes > 0:
         raise argparse.ArgumentTypeError(f"must be a positive number of minutes, got {value}")
     return minutes
+
+
+def _positive_cpus(value: str) -> int:
+    """``--cpus`` / ``--threads``: a whole number of CPUs, at least 1."""
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a positive whole number of CPUs, got {value}") from None
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"must be a positive whole number of CPUs, got {value}")
+    return count
+
+
+def _add_cpus_option(
+    parser: argparse.ArgumentParser | argparse._ArgumentGroup,
+    what: str,
+    *flags: str,
+    dest: str = "cpus",
+) -> None:
+    """The CPU-count option of a command (T100, decision 17): its default is every CPU this
+    process may use (``defaults.available_cpus()``: affinity and cgroup limits honoured), so no
+    command carries a thread number of its own. ``N`` caps it; ``what`` names what gets the CPUs."""
+    parser.add_argument(
+        *(flags or ("--cpus",)),
+        dest=dest,
+        type=_positive_cpus,
+        default=available_cpus(),
+        metavar="N",
+        help=f"CPUs {what} (default: every available CPU, %(default)s here; N caps it).",
+    )
 
 
 def _source_url(value: str) -> str:
@@ -530,11 +560,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_sample_metadata_args(mine_parser)
     _add_consolidation_search_args(mine_parser)
-    mine_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=8,
-        help="CPU count passed to antiSMASH / mining tools.",
+    _add_cpus_option(
+        mine_parser,
+        "given to every mining tool, the BiG-SCAPE and DIAMOND runs of the consolidation and CoreFinder",
     )
     mine_parser.add_argument(
         "--antismash-annotation-profile",
@@ -741,9 +769,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="results",
         help="Directory for antiSMASH output.",
     )
-    antismash_parser.add_argument(
-        "--cpus", type=int, default=8, help="CPU count passed to antiSMASH."
-    )
+    _add_cpus_option(antismash_parser, "passed to antiSMASH (--cpus)")
     antismash_parser.add_argument(
         "--annotation-profile",
         choices=["comprehensive", "standard", "minimal"],
@@ -806,12 +832,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=TOOL_DEFAULTS["fbgm"]["n_submodel"],
         help="Submodel number for prediction, 1-16 (default: %(default)s).",
     )
-    fbgm_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=1,
-        help="CPUs for f-BGM's HMMER and AUGUSTUS steps (--n_thread_hmmer / --n_thread_augustus). Default: 1.",
-    )
+    _add_cpus_option(fbgm_parser, "for f-BGM's HMMER and AUGUSTUS steps (--n_thread_hmmer / --n_thread_augustus)")
     fbgm_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -949,12 +970,7 @@ def build_parser() -> argparse.ArgumentParser:
             "(perl, the CASSIS clone and MEME/FIMO are then not required)."
         ),
     )
-    icsbgc_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=1,
-        help="cassis.pl --num-cpus: parallel MEME/FIMO processes per anchor (default: 1).",
-    )
+    _add_cpus_option(icsbgc_parser, "for cassis.pl --num-cpus: parallel MEME/FIMO processes per anchor")
     icsbgc_parser.add_argument(
         "--meme-bin-dir",
         default=None,
@@ -1034,11 +1050,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=CASSIS_DEFAULT_FIMO_PVALUE,
         help="cassis.pl --fimo: FIMO binding-site p-value cut-off (upstream default: 0.00006).",
     )
-    cassis_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=1,
-        help="cassis.pl --num-cpus: parallel MEME/FIMO processes (default: 1; about 40 min per anchor with 2 CPUs upstream).",
+    _add_cpus_option(
+        cassis_parser,
+        "for cassis.pl --num-cpus: parallel MEME/FIMO processes (about 40 min per anchor with 2 CPUs upstream)",
     )
     cassis_parser.add_argument(
         "--meme-bin-dir",
@@ -1091,9 +1105,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow InterProScan's online Matches API lookup of precalculated matches (default: off, --no-matches-api, fully local).",
     )
-    smips_parser.add_argument(
-        "--cpus", type=int, default=1, help="Maximum InterProScan tasks run in parallel (--max-workers). Default: 1."
-    )
+    _add_cpus_option(smips_parser, "for InterProScan: the most tasks run in parallel (--max-workers)")
     smips_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
     )
@@ -1111,11 +1123,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="results",
         help="Root output directory; starfish writes to <output-dir>/<sample>/starfish/.",
     )
-    starfish_parser.add_argument(
+    _add_cpus_option(
+        starfish_parser,
+        "for starfish annotate (-T) and the family hmmsearch (--cpu)",
         "--threads",
-        type=int,
-        default=4,
-        help="Threads for starfish annotate (-T) and the family hmmsearch (--cpu). Default: 4.",
+        "--cpus",
+        dest="threads",
     )
     starfish_parser.add_argument(
         "--sketch-merge-bp",
@@ -1234,14 +1247,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Skip pre-consolidation DIAMOND BLAST against MIBiG database across candidate BGCs.",
     )
-    consolidate_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=4,
-        help=(
-            "CPU cores of the BiG-SCAPE run and threads of the DIAMOND search made inside the "
-            "consolidation (default: %(default)s)."
-        ),
+    _add_cpus_option(
+        consolidate_parser,
+        "for the BiG-SCAPE run (--cores), the DIAMOND search (--threads) and CoreFinder made inside the consolidation",
     )
     _add_sample_metadata_args(consolidate_parser)
     _add_consolidation_search_args(consolidate_parser)
@@ -1638,12 +1646,7 @@ def build_parser() -> argparse.ArgumentParser:
             "by a default; exported as FUNSUITE_PFAM_PATH for the pre-flight check."
         ),
     )
-    bigscape_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=4,
-        help="Number of CPU cores for BiG-SCAPE (default: 4).",
-    )
+    _add_cpus_option(bigscape_parser, "for BiG-SCAPE (--cores)")
     bigscape_parser.add_argument(
         "--cutoff",
         type=float,
@@ -1708,12 +1711,7 @@ def build_parser() -> argparse.ArgumentParser:
             "filled."
         ),
     )
-    mibig_parser.add_argument(
-        "--cpus",
-        type=int,
-        default=4,
-        help="Number of CPU threads for DIAMOND BLAST.",
-    )
+    _add_cpus_option(mibig_parser, "for DIAMOND BLAST (--threads)")
     mibig_parser.add_argument(
         "--evalue",
         type=float,
@@ -1987,11 +1985,11 @@ def build_parser() -> argparse.ArgumentParser:
         "export (chamois_input.gbk, chamois_predictions.hdf5, chamois_predictions.json). "
         "Default: a temporary directory.",
     )
-    chamois_parser.add_argument(
+    _add_cpus_option(
+        chamois_parser,
+        "for chamois --jobs (the threads of its HMMER search) and its OpenMP/BLAS pools",
+        "--cpus",
         "--jobs",
-        type=int,
-        default=None,
-        help="Forwarded as chamois --jobs (threads of the HMMER search; upstream default: every CPU).",
     )
     chamois_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -2064,6 +2062,24 @@ def build_parser() -> argparse.ArgumentParser:
         (chamois_parser, "chamois", "chamois predict"),
     ):
         _add_timeout_option(command_parser, key, what)
+
+    # The CPU count of the commands that run a torch/BLAS program with no thread option of its
+    # own (T100): the count reaches its OpenMP/BLAS pools (and torch's own) instead of a library
+    # default below the allocation.
+    for command_parser, what in (
+        (corefinder_parser, "for CoreFinder's torch/OpenMP thread pools"),
+        (
+            structure_parser,
+            "for the BGC-MAP driver's and the MASPR server's torch pools (RAIChU and Stachelhaus-NN are single-threaded Python)",
+        ),
+        (classify_parser, "for the BGC-MAC driver's torch pools and CHAMOIS --jobs"),
+        (bioactivity_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
+        (mac_parser, "for the BGC-MAC driver's torch pools"),
+        (map_parser, "for the BGC-MAP driver's torch pools"),
+        (admet_parser, "for ADMET-AI's torch/OpenMP pools (--num-workers is data-loader processes, not this)"),
+        (maspr_parser, "for the MASPR server's torch pools"),
+    ):
+        _add_cpus_option(command_parser, what)
 
     return parser
 
@@ -2500,6 +2516,7 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=args.model_dir,
             reporter=reporter,
             timeout_min=args.timeout_min,
+            threads=args.cpus,
         )
         reporter.complete_step(1)
         reporter.close()
@@ -2559,6 +2576,7 @@ def main(argv: list[str] | None = None) -> int:
             mibig_db_dir=_mibig_dir_arg(args.mibig_dir),
             mibig_threads=args.cpus,
             bigscape_cores=args.cpus,
+            corefinder_threads=args.cpus,
             timeout_min=args.timeout_min,
             sample_metadata=_sample_metadata_from_args(args),
         )
@@ -2708,11 +2726,12 @@ def main(argv: list[str] | None = None) -> int:
                 env=getattr(args, "maspr_env", None),
                 startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
                 server_log=out_p.parent / "maspr_server.log",
+                threads=args.cpus,
             )
             if engine == "maspr"
             else None
         )
-        predictor = Step2StructurePredictor(maspr=maspr_runner, timeout_min=args.timeout_min)
+        predictor = Step2StructurePredictor(maspr=maspr_runner, timeout_min=args.timeout_min, cpus=args.cpus)
         report = predictor.process_sample(
             input_path=consolidated_json,
             output_path=out_p,
@@ -2797,7 +2816,7 @@ def main(argv: list[str] | None = None) -> int:
             log_file=log,
         )
 
-        classifier = Step3ChemicalClassifier(timeout_min=args.timeout_min)
+        classifier = Step3ChemicalClassifier(timeout_min=args.timeout_min, cpus=args.cpus)
         report = classifier.process_sample(
             input_path=in_p,
             output_path=Path(args.output_path).expanduser().resolve() if args.output_path else None,
@@ -2920,6 +2939,7 @@ def main(argv: list[str] | None = None) -> int:
             skip_deeppk=skip_deeppk,
             deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
             timeout_min=args.timeout_min,
+            cpus=args.cpus,
         )
         out_p = Path(args.output_path).expanduser().resolve() if getattr(args, "output_path", None) else None
         tsv_p = (
@@ -3034,6 +3054,7 @@ def main(argv: list[str] | None = None) -> int:
                 admet_workdir,
                 log_file=log,
                 num_workers=getattr(args, "num_workers", None),
+                threads=args.cpus,
                 timeout_min=args.timeout_min,
             )
         except AdmetAiError as exc:
@@ -3099,7 +3120,7 @@ def main(argv: list[str] | None = None) -> int:
                 gbk_files,
                 chamois_workdir,
                 log_file=log,
-                jobs=getattr(args, "jobs", None),
+                jobs=args.cpus,
                 timeout_min=args.timeout_min,
             )
         except (ChamoisError, OSError, ValueError) as exc:
@@ -3363,13 +3384,16 @@ def main(argv: list[str] | None = None) -> int:
             from .bgc_mac_map import run_upstream_predict
 
             for f in files:
-                run = run_upstream_predict(f, time_limit=limit)
+                run = run_upstream_predict(f, time_limit=limit, threads=args.cpus)
                 reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
                 results.extend(run["rows"])
         else:
             # One driver process in funsuite-bgc-mac-map for every file (T85).
             answer = run_bgc_mac_map_batch(
-                mac_jobs={str(i): f for i, f in enumerate(files)}, cache_dir=cache_dir, time_limit=limit
+                mac_jobs={str(i): f for i, f in enumerate(files)},
+                cache_dir=cache_dir,
+                time_limit=limit,
+                threads=args.cpus,
             )
             failures = []
             for i, f in enumerate(files):
@@ -3445,14 +3469,20 @@ def main(argv: list[str] | None = None) -> int:
             from .bgc_mac_map import run_upstream_predict
 
             run = run_upstream_predict(
-                gbk_p, smiles=smiles_list[0] if len(smiles_list) == 1 else smiles_list, time_limit=limit
+                gbk_p,
+                smiles=smiles_list[0] if len(smiles_list) == 1 else smiles_list,
+                time_limit=limit,
+                threads=args.cpus,
             )
             reporter.progress(f"Upstream CSV: {run['csv']}", log_file=log)
             results = run["rows"]
         else:
             # The driver process in funsuite-bgc-mac-map (T85).
             answer = run_bgc_mac_map_batch(
-                map_jobs={"0": (gbk_p, smiles_list)}, cache_dir=cache_dir, time_limit=limit
+                map_jobs={"0": (gbk_p, smiles_list)},
+                cache_dir=cache_dir,
+                time_limit=limit,
+                threads=args.cpus,
             )
             entry = answer["map"]["0"]
             if "error" in entry:
@@ -3559,6 +3589,7 @@ def main(argv: list[str] | None = None) -> int:
             antismash_dir=getattr(args, "antismash_dir", None),
             startup_timeout=getattr(args, "maspr_startup_timeout", 900.0),
             server_log=out_p.parent / "maspr_server.log",
+            threads=args.cpus,
         )
         reporter.progress(
             f"MASPR called {len(result['predictions'])} A-domain(s); {len(result['uncalled'])} left uncalled "

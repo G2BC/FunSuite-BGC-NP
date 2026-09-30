@@ -29,7 +29,7 @@ class StarfishAdapter(ToolAdapter):
         input_path: Path,
         output_dir: Path,
         config: dict[str, Any] | None = None,
-        threads: int = 4,
+        threads: int | None = None,
         log_file: Path | None = None,
     ) -> Path:
         cfg = config or {}
@@ -46,8 +46,7 @@ class StarfishAdapter(ToolAdapter):
             str(input_path),
             "--output-dir",
             str(output_dir.parent),
-            "--threads",
-            str(threads),
+            *self.cpus_options(threads, "--threads"),
         ]
         if cfg.get("sketch_merge_bp") is not None:
             cmd += ["--sketch-merge-bp", str(cfg["sketch_merge_bp"])]

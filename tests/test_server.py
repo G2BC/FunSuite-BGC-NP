@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import io
 import json
-import os
 import socket
 import tarfile
 import threading
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.server import (
     FunSuiteServerHandler,
     JobManager,
@@ -204,6 +204,8 @@ class TestServerEndpoints:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
             assert data["status"] == "healthy"
+            # The most threads a job may use and its default (T100): the launcher's slider maximum.
+            assert data["cpus"] == available_cpus() and data["cpus"] >= 1
 
     def test_samples_endpoint_starts_empty_and_loads_processed(self, server):
         base_url, _, _, results_dir = server
@@ -1299,9 +1301,12 @@ class TestServerSecurity:
             assert status == 400 and "cpus must be a positive integer" in data["error"], cpus
         assert launched == []
         status, data, _ = self._start(base_url, {**base, "cpus": 10**6})
-        assert status == 200 and data["cpus"] == launched[-1]["cpus"] == (os.cpu_count() or 1)
+        assert status == 200 and data["cpus"] == launched[-1]["cpus"] == available_cpus()
         status, data, _ = self._start(base_url, {**base, "cpus": 1})
         assert status == 200 and launched[-1]["cpus"] == 1
+        # A request that names no count runs on every CPU this server may use (T100).
+        status, data, _ = self._start(base_url, base)
+        assert status == 200 and data["cpus"] == launched[-1]["cpus"] == available_cpus()
 
     def test_cross_origin_writes_are_refused(self, server, launched):
         base_url, upload_dir, _, _ = server

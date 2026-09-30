@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import BaseTool, extract_sample_name, keyword_options, own_options, registry, resolve_tool_output_dir
+from .defaults import thread_environment
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
@@ -774,13 +775,16 @@ def annotate_with_corefinder(
     timeout_min: float | None = None,
     time_limit: TimeLimit | None = None,
     reuse_completed: bool = True,
+    threads: int | None = None,
     **kwargs: Any,
 ) -> Path:
     """Run CoreFinder annotation for every selected antiSMASH region or genome GenBank.
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["corefinder"]``) bounds all
     the CoreFinder runs of the call together (T88); ``time_limit`` is a budget already running
-    (consolidation's), used instead.
+    (consolidation's), used instead. ``threads`` is the job's CPU allocation (``None``: every
+    available CPU, T100): CoreFinder's torch/OpenMP thread pools run with that many threads, in
+    the driver's environment before torch loads. Predictions do not depend on it.
 
     Generates manifest.tsv, <sample>_corefinder_summary.tsv, and
     <sample>_corefinder_summary.json alongside upstream pickle outputs. The summary JSON
@@ -901,6 +905,7 @@ def annotate_with_corefinder(
         environment["HF_HUB_OFFLINE"] = "1"
         environment["TRANSFORMERS_OFFLINE"] = "1"
         environment.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+        environment = thread_environment(threads, base=environment)
         if reporter and log_file:
             reporter.run_command(
                 command, log_file=log_file, cwd=script.parent, env=environment, limit=limit
@@ -1062,6 +1067,8 @@ class CoreFinderTool(BaseTool):
         **kwargs: Any,
     ) -> Path:
         kwargs_copy = own_options(kwargs, self.run_options)
+        # ``discover_bgcs`` passes its CPU count as ``cpus``; annotate_with_corefinder's own name is ``threads``.
+        kwargs_copy.setdefault("threads", kwargs.get("cpus"))
         corefinder_script = kwargs_copy.pop("corefinder_script", None)
         model_dir = kwargs_copy.pop("model_dir", None)
 

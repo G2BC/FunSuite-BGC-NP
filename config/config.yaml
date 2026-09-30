@@ -111,6 +111,18 @@ timeouts:
   chamois: 1440 # standalone `funsuite chamois` (run_mining_tool.py chamois)
 
 # ------------------------------------------------------------------------------
+# Threads (T100, board decision 17): every available core by default
+# ------------------------------------------------------------------------------
+# No section below sets `threads`: a rule's `threads` is `workflow.cores`, the cores Snakemake was
+# given (`snakemake --cores N`, `--cores all`, `-j N`), which the rule hands to the tool's own
+# parallelism option (config/README.md, "Threads reach the tool"). Cap the run with `--cores N`.
+# A `threads: N` key in a tool's section (`antismash:`, `fbgm:`, ..., `step2:`, `step3:`, `step4:`)
+# is an optional override of that one rule, for running several rules side by side or on a
+# cluster, where `workflow.cores` is not what a node gives one job. `mem_mb` (below) is what
+# `--resources mem_mb=<RAM in MB>` counts, so that rules running side by side never exceed the
+# host's memory: it does not change with the thread count.
+#
+# ------------------------------------------------------------------------------
 # Step 1: Tool-specific Parameters & Resource Allocations
 # ------------------------------------------------------------------------------
 # The tool thresholds below (antismash.annotation_profile, fbgm, funbgcex, icsbgc.evalue,
@@ -120,7 +132,6 @@ timeouts:
 antismash:
   annotation_profile: "comprehensive" # Options: comprehensive, standard, minimal
   extra_args: ""
-  threads: 8
   mem_mb: 12000
   time_min: 240
 
@@ -130,14 +141,15 @@ fbgm:
   pred_score_threshold: null
   n_submodel: 16
   fbgm_script: ""
-  threads: 4
   mem_mb: 8000
   time_min: 120
 
-# funbgcex: `threads` only reserves cores for the rule. One GenBank file is staged and upstream
-# always runs with `-w 1` (T74: with more workers FunBGCeX 1.0.1 drops a genome whose analysis
-# crashes and reports "no BGC found"), so there is no workers key. The numeric thresholds are
-# upstream's own defaults (funbgcex 1.0.1 -g, -bg, -ml, -n, -mi, -ag).
+# funbgcex: the one rule that never takes every core. One GenBank file is staged and upstream
+# always runs with `-w 1` (the genomes analysed at once, one here; T74: with more workers FunBGCeX
+# 1.0.1 drops a genome whose analysis crashes and reports "no BGC found"), and its TensorFlow model
+# is pinned to one intra-op thread upstream, so the rule reserves one core (an optional `threads`
+# override still wins). There is no workers key. The numeric thresholds are upstream's own defaults
+# (funbgcex 1.0.1 -g, -bg, -ml, -n, -mi, -ag).
 funbgcex:
   mode: "all"
   gap: 2500
@@ -147,7 +159,6 @@ funbgcex:
   min_identity: 50
   additional_genes: 0
   funbgcex_script: ""
-  threads: 2
   mem_mb: 8000
   time_min: 120
 
@@ -160,13 +171,12 @@ funbgcex:
 # single-gene locus with boundary_method = not_computed and the reason in boundary_note.
 # `skip_cassis: true` emits anchor-only loci for every anchor and drops perl, the CASSIS clone
 # and MEME/FIMO from the pre-flight. `meme_bin_dir` is the bin/ of the funsuite-meme env
-# (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR);
-# `threads` becomes cassis.pl --num-cpus.
+# (workflow/envs/meme.yaml) when meme/fimo are not on PATH (same as FUNSUITE_MEME_DIR); the rule's
+# threads become cassis.pl --num-cpus.
 icsbgc:
   evalue: 1.0e-4
   skip_cassis: false
   meme_bin_dir: ""
-  threads: 2
   mem_mb: 8000
   time_min: 120
 
@@ -175,7 +185,7 @@ icsbgc:
 # InterProScan 6.0.2.2 Nextflow pipeline that `funsuite setup` installed, offline
 # (`nextflow run <install>/pipeline/main.nf -profile <engine> --input proteins.fasta
 # --datadir <install>/data --interpro 110.0 --skip-interpro-version-check --applications
-# <applications> --formats tsv --outprefix proteins.fasta --max-workers <threads>
+# <applications> --formats tsv --outprefix proteins.fasta --max-workers <rule threads>
 # --no-matches-api`), then `perl third_party/smips/smips.pl proteins.fasta.tsv`; anchor
 # genes come only from the tables smips.pl writes, which the
 # consolidation parser reads into single-gene loci (`boundary_method: not_computed`). See
@@ -205,7 +215,6 @@ cassis:
   meme_evalue: 1.0e+5
   fimo_pvalue: 6.0e-5
   meme_bin_dir: ""
-  threads: 2
   mem_mb: 8000
   time_min: 120
 
@@ -231,7 +240,6 @@ smips:
   # true re-enables InterProScan's online Matches API lookup of precalculated matches
   # (default off: --no-matches-api, every analysis runs locally).
   precalc_lookup: false
-  threads: 2
   mem_mb: 4000
   time_min: 60
 
@@ -242,7 +250,7 @@ smips:
 # FunSuite has one genome per sample, so they never run and no key here can add comparison
 # genomes or a BLAST database (any other key is refused). `sketch_merge_bp` is `starfish
 # sketch -m`: candidate captains closer than this many bp share a neighbourhood (10000, the
-# tutorial value); a neighbourhood is not an element. `threads` feeds `annotate -T` and
+# tutorial value); a neighbourhood is not an element. The rule's threads feed `annotate -T` and
 # `hmmsearch --cpu`. egluckthaler::starfish 1.1.0 (linux-64; its recipe replayed by
 # workflow/envs/starfish_toolkit_macos.yaml on macOS) lives in the helper env
 # workflow/envs/starfish_toolkit.yaml (conda env funsuite-starfish-toolkit), never in the
@@ -251,15 +259,15 @@ smips:
 # sets it itself. There is no config key for it: export the variable before `snakemake` (T79).
 starfish:
   sketch_merge_bp: 10000
-  threads: 4
   mem_mb: 8000
   time_min: 120
 
+# corefinder: ESM-2 650M + RoBERTa on the CPU; one 11 kb region peaked at 9.5 GB at 1 and at 10 threads
+# (T100), hence 12000 (it was 8000).
 corefinder:
   corefinder_script: ""
   model_dir: ""
-  threads: 1
-  mem_mb: 8000
+  mem_mb: 12000
   time_min: 60
 
 # `funsuite mibig-blast` (rule mibig_blast): DIAMOND against antiSMASH's KnownClusterBlast
@@ -276,7 +284,6 @@ corefinder:
 mibig_blast:
   evalue: 1.0e-5
   database_dir: ""
-  threads: 4
   mem_mb: 8000
   time_min: 60
 
@@ -286,15 +293,15 @@ mibig_blast:
 bigscape:
   cutoff: 0.30
   classify: "category"  # BiG-SCAPE --classify: category, class or legacy
-  threads: 4
   mem_mb: 8000
   time_min: 120
 
 # consolidation: `strategy` selects the Step 1 strategy the bgc_consolidation rule runs through
 # StrategyFactory (T96, workflow/scripts/strategies/mining_strategies.py): "consensus" is the
 # only one registered (it runs `funsuite consolidate`); any other name, or a null, stops the
-# workflow when it is parsed. `threads` are the cores of the BiG-SCAPE run and the DIAMOND
-# threads of the MIBiG search that bgc_consolidation makes itself (`funsuite consolidate --cpus`).
+# workflow when it is parsed. The rule's threads are the cores of the BiG-SCAPE run, the DIAMOND
+# threads of the MIBiG search and the thread pools of CoreFinder that bgc_consolidation makes
+# itself (`funsuite consolidate --cpus`).
 consolidation:
   strategy: "consensus" # Options: consensus (any other name aborts the run)
   min_overlap_bp: 1
@@ -302,7 +309,6 @@ consolidation:
   skip_bigscape: false
   skip_mibig_blast: false
   skip_corefinder: false
-  threads: 4
 
 # ------------------------------------------------------------------------------
 # Step 2: Chemical Structure Prediction
@@ -316,8 +322,9 @@ step2:
   maspr_k: 5
   maspr_flank: 250
   maspr_startup_timeout: 900
-  threads: 2
-  mem_mb: 8000
+  # BGC-MAP (ESM-2 650M + the 9-model MAP ensemble on the CPU) took 6.6 GB for one 11 kb region and
+  # 9.8 GB for a sample whose largest region is 225 kb (T100, at 1 to 10 threads alike): 12000.
+  mem_mb: 12000
   time_min: 60
 
 # ------------------------------------------------------------------------------
@@ -325,8 +332,11 @@ step2:
 # ------------------------------------------------------------------------------
 step3:
   method: "bgc_mac" # Options: bgc_mac (any other name aborts the run)
-  threads: 2
-  mem_mb: 4000
+  # BGC-MAC embeds every protein of a region with ESM-2 650M on the CPU: the peak follows the
+  # number and length of the proteins, not the thread count. Measured (T100): 6.0 GB for two small
+  # regions at 1, 4 and 10 threads, 17.8 GB for six (one of 225 kb) at 10; T85 saw 38 GB for a
+  # 30-BGC sample. 20000 fits the reference run; raise it for a larger sample (T112 studies the growth).
+  mem_mb: 20000
   time_min: 30
   # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
   # `chamois predict --cds` command predicts ChemOnt classes from the genes of every region
@@ -389,7 +399,6 @@ classyfire:
 # ------------------------------------------------------------------------------
 step4:
   model: "ensemble" # Options: ensemble (any other name aborts the run)
-  threads: 2
   mem_mb: 8000
   time_min: 60
   # ADMET-AI (T40, Swanson et al. 2024): the upstream `admet_predict` command profiles every
