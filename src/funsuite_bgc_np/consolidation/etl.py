@@ -20,7 +20,7 @@ from ..bigscape import (
     staged_record_stem,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
+from ..mibig_blast import annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
     CLUSTERS_DIR,
@@ -249,6 +249,7 @@ class ConsolidationEngine:
         # is only read, and its summary reused when it records the same search.
         if run_mibig_blast and not skip_mibig_blast and candidates:
             _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
+            mibig_diagnostics: dict[str, Any] = {}
             mibig_count = annotate_raw_bgcs_with_mibig(
                 raw_bgcs=candidates,
                 assembly_records=assembly_recs,
@@ -260,11 +261,16 @@ class ConsolidationEngine:
                 threads=mibig_threads,
                 time_limit=limit,
                 reuse_summary=rule_summary,
+                diagnostics=mibig_diagnostics,
             )
-            if reporter and mibig_count > 0:
+            if reporter:
+                # Names what the number counts (T109): the BGCs that received a ranking, out of those
+                # searched; with zero ranked it also shows where the search ended (nothing queried,
+                # DIAMOND returned nothing, everything filtered).
                 reporter.progress(
-                    f"Enriched candidate BGCs with MIBiG DIAMOND hits ranked by "
-                    f"antiSMASH KnownClusterBlast scoring ({mibig_count} hit(s))",
+                    describe_mibig_search(mibig_diagnostics)
+                    if mibig_diagnostics
+                    else f"MIBiG search: {mibig_count} candidate BGC(s) ranked by antiSMASH KnownClusterBlast scoring",
                     log_file=log_file,
                 )
 
@@ -569,6 +575,7 @@ class ConsolidationEngine:
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
 
+        diagnostics: dict[str, Any] = {}
         count = annotate_raw_bgcs_with_mibig(
             raw_bgcs=raw_bgcs,
             assembly_records=assembly_recs,
@@ -579,14 +586,16 @@ class ConsolidationEngine:
             evalue=mibig_evalue,
             threads=mibig_threads,
             time_limit=TimeLimit.start("mibig_blast", timeout_min, tool=f"DIAMOND (MIBiG search of {sample_name})"),
+            diagnostics=diagnostics,
         )
         _tsv, summary_json = mibig_summary_paths(out_dir, sample_name)
         if reporter:
-            reporter.progress(
-                f"{count} of {len(raw_bgcs)} candidate BGC(s) carry a MIBiG hit ranked by antiSMASH "
-                f"KnownClusterBlast scoring; summary written to {summary_json}",
-                log_file=log_file,
+            found = (
+                describe_mibig_search(diagnostics)
+                if diagnostics
+                else f"MIBiG search: {count} of {len(raw_bgcs)} candidate BGC(s) ranked"
             )
+            reporter.progress(f"{found}; summary written to {summary_json}", log_file=log_file)
         return summary_json
 
     def _export_json(self, report: ConsolidatedSampleReport, output_file: Path) -> None:

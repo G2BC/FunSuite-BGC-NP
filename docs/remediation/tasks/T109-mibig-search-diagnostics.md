@@ -53,6 +53,10 @@ Done when: the summary lets a reader tell "nothing queried", "DIAMOND returned n
 
 Commit: `feat(mibig): record the search's counts and filters in the summary`
 
+## Outcome (2026-09-30, branch `t109-mibig-search-diagnostics`)
+
+Done as written: `search.diagnostics` (with `outcome`, `thresholds`, `bgcs`, `query_proteins`, `diamond`, `per_bgc`) is in every summary, and the two log lines say what they count. The Af293 question is answered in `docs/step_01_bgc_mining.md` §5.1 with the recorded counts. In short, on the FunBGCeX + icsbgc sample of T62: 61 BGCs seen, 43 skipped (FunBGCeX had set a "Similar BGC"), 18 searched with 51 proteins; DIAMOND returned 4 318 rows; identity > 45 removed 4 306 of them (3 246 also failed coverage), coverage > 40 removed 2 more; the 10 rows left (2 proteins) hit 10 multi-protein references with one query hit each, and all 10 were dropped by "more than one query hit": 0 ranked. That is what antiSMASH 8.0.4's own scoring code gives on the same rows (0 for FunBGCeX and icsbgc, 25 of 44 antiSMASH regions, identical scores), so **0 is expected and the search has no defect**. What the number hides is recorded as card T134: the 43 skipped BGCs carry FunBGCs-database accessions, not MIBiG ones, and 27 of them have a MIBiG ranking when searched.
+
 ## Reporting
 
 End with: the `Verify` output (honest, including failures), the docs you updated, the Conventional Commits message, and the status update in `docs/remediation/README.md`.
