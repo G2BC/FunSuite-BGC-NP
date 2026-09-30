@@ -68,6 +68,16 @@ class RawBGC(BaseModel):
         if not self.standardized_class:
             self.standardized_class = standardize_product_class(self.raw_class)
 
+    @property
+    def has_span(self) -> bool:
+        """True when the record locates a BGC on its scaffold (1-based inclusive ``start <= end``).
+
+        A record without a span (``start`` or ``end`` of 0, as CoreFinder's gene-role summaries
+        are) is never a candidate BGC: it is not merged, staged for BiG-SCAPE or searched against
+        MIBiG, and only contributes gene roles (T108).
+        """
+        return self.start > 0 and self.end >= self.start
+
     def to_evidence(self) -> ToolEvidence:
         """Convert to lossless ToolEvidence schema."""
         meta = dict(self.metadata)

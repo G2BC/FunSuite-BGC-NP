@@ -2084,6 +2084,32 @@ def _corefinder_stub(commands: list[list[str]]):
     return run
 
 
+def _consolidation_env(tmp_path: Path, monkeypatch, sample_name: str) -> SimpleNamespace:
+    """A sample with one antiSMASH region and its genome, a fake BiG-SCAPE process and a stubbed BGC-Finder."""
+    from funsuite_bgc_np import bigscape
+
+    pfam = tmp_path / "Pfam-A.hmm"
+    pfam.write_text("HMMER3/f", encoding="utf-8")
+    monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
+    monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+    monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+    monkeypatch.setattr(bigscape, "find_pfam_database", lambda *a, **k: pfam)
+    fake_bigscape = _FakeBigscapeProcess()
+    monkeypatch.setattr(bigscape, "run_process", fake_bigscape)
+
+    _fake_corefinder_assets(tmp_path / "corefinder_assets", monkeypatch)
+    corefinder_calls: list[list[str]] = []
+    monkeypatch.setattr("funsuite_bgc_np.corefinder.run_process", _corefinder_stub(corefinder_calls))
+
+    sample = tmp_path / "results" / sample_name
+    (sample / "antismash").mkdir(parents=True)
+    gbk_text = _region_gbk_text()
+    (sample / "antismash" / "scaffold_1.region001.gbk").write_text(gbk_text, encoding="utf-8")
+    (sample / "genome.gbk").write_text(gbk_text, encoding="utf-8")
+    return SimpleNamespace(sample=sample.resolve(), bigscape=fake_bigscape, corefinder=corefinder_calls)
+
+
 class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
     """T105: consolidation stages and runs BiG-SCAPE and runs CoreFinder under consolidated/,
     never in <sample>/bigscape/ or <sample>/corefinder/ (the bigscape_clustering and
@@ -2093,28 +2119,7 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
 
     @pytest.fixture
     def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
-        from funsuite_bgc_np import bigscape
-
-        pfam = tmp_path / "Pfam-A.hmm"
-        pfam.write_text("HMMER3/f", encoding="utf-8")
-        monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
-        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
-        monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
-        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
-        monkeypatch.setattr(bigscape, "find_pfam_database", lambda *a, **k: pfam)
-        fake_bigscape = _FakeBigscapeProcess()
-        monkeypatch.setattr(bigscape, "run_process", fake_bigscape)
-
-        _fake_corefinder_assets(tmp_path / "corefinder_assets", monkeypatch)
-        corefinder_calls: list[list[str]] = []
-        monkeypatch.setattr("funsuite_bgc_np.corefinder.run_process", _corefinder_stub(corefinder_calls))
-
-        sample = tmp_path / "results" / self.SAMPLE
-        (sample / "antismash").mkdir(parents=True)
-        gbk_text = _region_gbk_text()
-        (sample / "antismash" / "scaffold_1.region001.gbk").write_text(gbk_text, encoding="utf-8")
-        (sample / "genome.gbk").write_text(gbk_text, encoding="utf-8")
-        return SimpleNamespace(sample=sample.resolve(), bigscape=fake_bigscape, corefinder=corefinder_calls)
+        return _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
 
     @staticmethod
     def _consolidate(sample: Path, **kwargs):
@@ -2238,6 +2243,360 @@ class TestConsolidationKeepsOutOfTheBigscapeAndCorefinderOutputs:
             "output_dir": str(env.sample / "corefinder"),
             "bgcs_enriched": first.metadata["corefinder"]["bgcs_enriched"],
         }
+
+
+# ------------------------------------------------------------------------------
+# T108: the rule-made CoreFinder output is an annotation, never a candidate BGC
+# ------------------------------------------------------------------------------
+
+
+class TestCorefinderRuleOutputIsNotACandidate:
+    """``<sample>/corefinder/`` (the ``corefinder_annotation`` rule's output) labels the genes of the
+    antiSMASH regions and locates nothing: it sets gene roles and adds no candidate BGC (T108)."""
+
+    SAMPLE = "SAMPLE_T108"
+
+    @pytest.fixture
+    def env(self, tmp_path: Path, monkeypatch) -> SimpleNamespace:
+        return _consolidation_env(tmp_path, monkeypatch, self.SAMPLE)
+
+    @staticmethod
+    def _run_the_rule(env: SimpleNamespace) -> Path:
+        """What the rule runs: ``funsuite corefinder results/<sample>`` (stubbed BGC-Finder)."""
+        from funsuite_bgc_np.corefinder import annotate_with_corefinder
+
+        annotate_with_corefinder(env.sample, output_dir=env.sample.parent)
+        return env.sample / "corefinder"
+
+    @staticmethod
+    def _consolidate(sample: Path, **kwargs):
+        return consolidate_sample(
+            sample_dir=sample, assembly_path=sample / "genome.gbk", run_mibig_blast=False, **kwargs
+        )
+
+    def test_the_shared_names_are_the_directories_of_other_steps_and_consolidation(self):
+        from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
+
+        assert NON_MINING_RESULT_DIRS == {
+            "consolidated",
+            "predicted_bgcs",
+            "bigscape",
+            "mibig_blast",
+            "corefinder",
+            "logs",
+            "structures",
+            "classification",
+            "bioactivity",
+        }
+        # every directory the Step 1 annotation rules write is one of them, the mining rules' are not
+        rules = _step1_rule_outputs()
+        assert {"corefinder", "mibig_blast", "bigscape"} <= NON_MINING_RESULT_DIRS
+        assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"} & NON_MINING_RESULT_DIRS)
+        assert {"antismash", "corefinder", "bigscape", "mibig_blast"} <= rules
+
+    def test_extract_predictions_does_not_read_the_rule_output(self, env):
+        rule_dir = self._run_the_rule(env)
+        known = {"scaffold_1"}
+
+        raw_bgcs, _captains, tools = ConsolidationEngine().extract_predictions(env.sample, self.SAMPLE, known)
+
+        assert [(b.tool_name, b.original_id) for b in raw_bgcs] == [("antiSMASH_8", "scaffold_1.region001")]
+        assert "CoreFinder" not in tools
+        assert all(b.has_span for b in raw_bgcs)
+        # its records are spanless annotations, read only through the explicit path
+        records = CoreFinderParser().parse(rule_dir, self.SAMPLE, known_scaffolds=known)
+        assert [(r.start, r.end, r.has_span) for r in records] == [(0, 0, False)]
+        annotations = ConsolidationEngine().extract_corefinder_annotations(env.sample, self.SAMPLE, known)
+        assert [(r.tool_name, r.original_id) for r in annotations] == [("CoreFinder", "scaffold_1_region001")]
+
+    def test_the_same_candidates_with_and_without_the_rule_output_and_only_gene_roles_differ(self, env):
+        self._run_the_rule(env)
+        with_rule = self._consolidate(env.sample, skip_bigscape=True)
+        shutil.rmtree(env.sample / "corefinder")
+        shutil.rmtree(env.sample / "consolidated")
+        without_rule = self._consolidate(env.sample, skip_bigscape=True)
+
+        def candidates(report: ConsolidatedSampleReport):
+            return [
+                (b.consolidated_id, b.scaffold, b.max_start, b.max_end, sorted(e.tool_name for e in b.tool_predictions))
+                for b in report.bgcs
+            ]
+
+        assert candidates(with_rule) == candidates(without_rule) == [("BGC_001_scaffold_1", "scaffold_1", 1, 1000, ["antiSMASH_8"])]
+        assert with_rule.metadata["total_raw_predictions"] == without_rule.metadata["total_raw_predictions"] == 1
+        # no CoreFinder evidence on the BGC, only on the gene whose role BGC-Finder labelled
+        assert all(e.tool_name != "CoreFinder" for e in with_rule.bgcs[0].tool_predictions)
+        gene_a = next(g for g in with_rule.bgcs[0].genes if g.locus_tag == "GENE_A")
+        assert (gene_a.is_core, gene_a.function) == (True, "biosynthetic")
+        assert "CoreFinder" in {o.tool_name for o in gene_a.origins}
+        assert "CoreFinder" in with_rule.tools_detected
+        gene_a_without = next(g for g in without_rule.bgcs[0].genes if g.locus_tag == "GENE_A")
+        assert not any(o.tool_name == "CoreFinder" for o in gene_a_without.origins)
+        assert "CoreFinder" not in without_rule.tools_detected
+
+    def test_no_corefinder_record_is_staged_for_bigscape_or_searched_against_mibig(self, env, monkeypatch):
+        """Before T108 the record became ``predicted_bgcs/CoreFinder_scaffold_1_..._region001.gbk``
+        sliced from ``[0:0]`` and its genes were MIBiG query proteins."""
+        from funsuite_bgc_np.consolidation import etl
+
+        self._run_the_rule(env)
+        searched: list[list[tuple[str, str]]] = []
+
+        def spy(raw_bgcs, **_kwargs):
+            searched.append([(b.tool_name, b.original_id) for b in raw_bgcs])
+            return 0
+
+        monkeypatch.setattr(etl, "annotate_raw_bgcs_with_mibig", spy)
+        report = consolidate_sample(sample_dir=env.sample, assembly_path=env.sample / "genome.gbk")
+
+        assert searched == [[("antiSMASH_8", "scaffold_1.region001")]]
+        staged = sorted(p.name for p in (env.sample / "consolidated" / "predicted_bgcs").glob("*.gbk"))
+        assert len(staged) == 1 and staged[0].startswith("antiSMASH_8_") and not any("CoreFinder" in n for n in staged)
+        (cmd,) = env.bigscape.calls
+        assert not any("CoreFinder" in n for n in {p.name for p in Path(cmd[cmd.index("-i") + 1]).rglob("*.gbk")})
+        assert report.metadata["bigscape"]["records_staged"] == 1
+        assert report.metadata["total_raw_predictions"] == 1
+
+    def test_a_rule_output_made_from_other_region_files_is_stale_and_not_read(self, env, caplog):
+        rule_dir = self._run_the_rule(env)
+        region = env.sample / "antismash" / "scaffold_1.region001.gbk"
+        region.write_text(region.read_text(encoding="utf-8").replace("GENE_B", "GENE_C"), encoding="utf-8")
+        before = _snapshot(rule_dir)
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            report = self._consolidate(env.sample, skip_bigscape=True)
+
+        assert (
+            f"Not reading the CoreFinder annotation in {rule_dir}: its run differs in inputs "
+            "(it read 1 GenBank file(s), 0 of them identical to the 1 read here)"
+        ) in caplog.text
+        gene_a = next(g for g in report.bgcs[0].genes if g.locus_tag == "GENE_A")
+        assert gene_a.is_core is False and "CoreFinder" not in report.tools_detected
+        assert _snapshot(rule_dir) == before  # only read, never changed
+
+    def test_a_rule_output_written_before_t105_records_no_run_and_is_not_read(self, env, caplog):
+        rule_dir = self._run_the_rule(env)
+        summary = rule_dir / f"{self.SAMPLE}_corefinder_summary.json"
+        legacy = json.loads(summary.read_text(encoding="utf-8"))
+        del legacy["run"]
+        summary.write_text(json.dumps(legacy), encoding="utf-8")
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            report = self._consolidate(env.sample, skip_bigscape=True)
+
+        assert "it records no run (written before T105)" in caplog.text
+        assert "CoreFinder" not in report.tools_detected
+
+    def test_a_rule_output_whose_regions_are_gone_is_stale(self, env, caplog):
+        rule_dir = self._run_the_rule(env)
+        (env.sample / "antismash" / "scaffold_1.region001.gbk").unlink()
+        (env.sample / "antismash" / "scaffold_1.gbk").write_text(_region_gbk_text(), encoding="utf-8")  # not a region file
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            records = ConsolidationEngine().extract_corefinder_annotations(env.sample, self.SAMPLE, {"scaffold_1"})
+
+        assert records == []
+        assert f"Not reading the CoreFinder annotation in {rule_dir}: " in caplog.text
+
+    def test_a_prediction_without_a_span_is_never_a_candidate(self, env, monkeypatch, caplog):
+        """A candidate parser that reports 0..0 does not get its record searched, staged or merged."""
+        from funsuite_bgc_np.consolidation import etl
+
+        class SpanlessParser(BaseParser):
+            tool_name = "Spanless"
+
+            def can_parse(self, tool_dir):
+                return True
+
+            def parse(self, tool_dir, sample_name, known_scaffolds=None):
+                return [
+                    RawBGC(tool_name="Spanless", original_id="x1", scaffold="scaffold_1", start=0, end=0, raw_class="NRPS")
+                ]
+
+        (env.sample / "spanless").mkdir()
+        engine = ConsolidationEngine()
+        engine.parsers = [AntiSMASHParser(), SpanlessParser()]
+        searched: list[list[str]] = []
+        monkeypatch.setattr(
+            etl, "annotate_raw_bgcs_with_mibig", lambda raw_bgcs, **_: searched.append([b.tool_name for b in raw_bgcs]) or 0
+        )
+
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.consolidation.etl"):
+            report = engine.consolidate_sample(env.sample, assembly_path=env.sample / "genome.gbk", skip_bigscape=True)
+
+        assert searched == [["antiSMASH_8"]]
+        assert "1 prediction(s) carry no span and are not candidate BGCs" in caplog.text and "Spanless:x1" in caplog.text
+        assert report.total_consolidated_bgcs == 1 and report.metadata["total_raw_predictions"] == 1
+
+
+class TestRecordsWithoutASpan:
+    @pytest.mark.parametrize(
+        ("start", "end", "placed"), [(1, 1, True), (100, 900, True), (0, 0, False), (0, 50, False), (-5, 50, False), (90, 10, False)]
+    )
+    def test_has_span(self, start, end, placed):
+        bgc = RawBGC(tool_name="T", original_id="x", scaffold="s", start=start, end=end, raw_class="NRPS")
+        assert bgc.has_span is placed
+
+    def test_the_merger_takes_annotations_as_gene_roles_only(self):
+        gene_map_record = SeqRecord(Seq("a" * 2000), id="s1", name="s1")
+        gene_map_record.annotations["molecule_type"] = "DNA"
+        gene_map_record.features = [
+            SeqFeature(FeatureLocation(99, 400, strand=1), type="CDS", qualifiers={"locus_tag": ["G1"]}),
+            SeqFeature(FeatureLocation(499, 800, strand=1), type="CDS", qualifiers={"locus_tag": ["G2"]}),
+        ]
+        placed = RawBGC(tool_name="antiSMASH_8", original_id="r1", scaffold="s1", start=1, end=1000, raw_class="NRPS")
+        annotation = RawBGC(
+            tool_name="CoreFinder",
+            original_id="r1_region",
+            scaffold="s1",
+            start=0,
+            end=0,
+            raw_class="NRP",
+            gene_annotations={"G1": {"is_core": True, "is_tailoring": False, "function": "biosynthetic"}},
+        )
+
+        merged = ConsensusMerger().merge([placed], gene_map_record, annotations=[annotation])
+
+        assert len(merged) == 1
+        assert [e.tool_name for e in merged[0].tool_predictions] == ["antiSMASH_8"]
+        assert merged[0].consensus_tier == "Low"
+        g1 = next(g for g in merged[0].genes if g.locus_tag == "G1")
+        assert (g1.is_core, [o.tool_name for o in g1.origins]) == (True, ["CoreFinder"])
+        # annotations alone never make a BGC
+        assert ConsensusMerger().merge([], gene_map_record, annotations=[annotation]) == []
+
+
+# ------------------------------------------------------------------------------
+# T108: clusters/ and clusters_excluded/ hold exactly the last export, and name their BGC
+# ------------------------------------------------------------------------------
+
+
+def _slice_assembly(scaffold: str = "scaffold_1", length: int = 3000) -> dict[str, SeqRecord]:
+    """A scaffold with one CDS (declared translation) in each of three 1000-bp windows."""
+    rec = SeqRecord(Seq("a" * length), id=scaffold, name=scaffold)
+    rec.annotations["molecule_type"] = "DNA"
+    rec.features = [
+        SeqFeature(
+            FeatureLocation(100 + 1000 * i, 400 + 1000 * i, strand=1),
+            type="CDS",
+            qualifiers={"locus_tag": [f"{scaffold}_G{i}"], "translation": ["M" * 99]},
+        )
+        for i in range(3)
+    ]
+    return {scaffold: rec}
+
+
+def _slice_bgc(number: int, scaffold: str = "scaffold_1", start: int = 1, end: int = 1000) -> ConsolidatedBGC:
+    return ConsolidatedBGC(
+        consolidated_id=f"BGC_{number:03d}_{scaffold}",
+        scaffold=scaffold,
+        consensus_class="PKS",
+        consensus_tier="Medium",
+        max_start=start,
+        max_end=end,
+        mobilome=MobilomeContext(is_starship_linked=False),
+    )
+
+
+class TestClusterDirectoriesHoldTheLastExport:
+    THREE = [_slice_bgc(1, start=1, end=1000), _slice_bgc(2, start=1001, end=2000), _slice_bgc(3, start=2001, end=3000)]
+
+    def test_a_second_export_with_fewer_bgcs_leaves_exactly_its_files(self, tmp_path):
+        export_cluster_genbanks(_slice_assembly(), self.THREE, tmp_path)
+        assert sorted(p.name for p in (tmp_path / "clusters").glob("*.gbk")) == [
+            "BGC_001_scaffold_1.gbk",
+            "BGC_002_scaffold_1.gbk",
+            "BGC_003_scaffold_1.gbk",
+        ]
+
+        # BGC_003 is gone and BGC_002 now sits elsewhere: renumbered ids, as on every run
+        second = export_cluster_genbanks(
+            _slice_assembly(), [_slice_bgc(1, start=1, end=1000), _slice_bgc(2, start=2001, end=3000)], tmp_path
+        )
+
+        assert sorted(p.name for p in (tmp_path / "clusters").glob("*.gbk")) == [
+            "BGC_001_scaffold_1.gbk",
+            "BGC_002_scaffold_1.gbk",
+        ]
+        assert sorted(p.name for p in second.usable) == ["BGC_001_scaffold_1.gbk", "BGC_002_scaffold_1.gbk"]
+        moved = SeqIO.read(str(tmp_path / "clusters" / "BGC_002_scaffold_1.gbk"), "genbank")
+        assert "scaffold_1:2001-3000" in moved.description
+
+    def test_clusters_excluded_is_cleared_too(self, tmp_path):
+        first = export_cluster_genbanks({}, [_slice_bgc(1, scaffold="absent")], tmp_path)
+        assert [p.name for p in first.excluded] == ["BGC_001_absent.gbk"]
+        assert (tmp_path / "clusters_excluded" / "BGC_001_absent.gbk").is_file()
+
+        second = export_cluster_genbanks(_slice_assembly(), [_slice_bgc(1)], tmp_path)
+
+        assert second.excluded == {}
+        assert list((tmp_path / "clusters_excluded").glob("*.gbk")) == []
+        assert [p.name for p in (tmp_path / "clusters").glob("*.gbk")] == ["BGC_001_scaffold_1.gbk"]
+
+    def test_only_gbk_files_directly_in_those_two_directories_are_removed(self, tmp_path):
+        clusters, excluded = tmp_path / "clusters", tmp_path / "clusters_excluded"
+        (clusters / "nested").mkdir(parents=True)
+        excluded.mkdir()
+        keep = {
+            clusters / "notes.txt": "kept",
+            clusters / "nested" / "BGC_009_x.gbk": "kept",
+            tmp_path / "BGC_001_scaffold_1.gbk": "kept",  # beside clusters/, not in it
+            tmp_path / "user.gbk": "kept",
+            excluded / "readme.md": "kept",
+        }
+        for path, text in keep.items():
+            path.write_text(text, encoding="utf-8")
+        for stale in (clusters / "BGC_014_scaffold_1.gbk", excluded / "BGC_015_scaffold_1.gbk"):
+            stale.write_text("stale", encoding="utf-8")
+
+        export_cluster_genbanks(_slice_assembly(), [_slice_bgc(1)], tmp_path)
+
+        assert all(path.read_text(encoding="utf-8") == "kept" for path in keep)
+        assert not (clusters / "BGC_014_scaffold_1.gbk").exists()
+        assert not (excluded / "BGC_015_scaffold_1.gbk").exists()
+
+    def test_the_clusters_directory_name_is_the_constant_the_writer_and_step_3_share(self, tmp_path):
+        from funsuite_bgc_np.step3_chemical_classifier import CLUSTER_SLICES_DIR
+
+        assert (genome_io.CLUSTERS_DIR, genome_io.CLUSTERS_EXCLUDED_DIR) == ("clusters", "clusters_excluded")
+        assert CLUSTER_SLICES_DIR == Path("consolidated") / genome_io.CLUSTERS_DIR
+        export_cluster_genbanks(_slice_assembly(), [_slice_bgc(1)], tmp_path / "consolidated")
+        assert (tmp_path / CLUSTER_SLICES_DIR / "BGC_001_scaffold_1.gbk").is_file()
+
+
+class TestClusterSliceSaysWhichBgcItIs:
+    """``cluster_slice_mismatch`` reads back what ``export_cluster_genbanks`` wrote (T108)."""
+
+    @pytest.mark.filterwarnings("ignore::Bio.BiopythonWarning")  # Biopython says a 90-character id is too long
+    @pytest.mark.parametrize(
+        "scaffold",
+        ["scaffold_1", "NC_007199.1", "Very_Long_Scaffold_Name_With_Many_Characters_And_Underscores_0123456789_v2.1"],
+    )
+    def test_the_written_file_matches_its_own_bgc_and_no_other(self, tmp_path, scaffold):
+        bgc = _slice_bgc(12, scaffold=scaffold, start=1001, end=2000)
+        export = export_cluster_genbanks(_slice_assembly(scaffold), [bgc], tmp_path)
+        (written,) = export.usable
+        assert written.stem == bgc.consolidated_id
+
+        assert genome_io.cluster_slice_mismatch(written, bgc.consolidated_id, scaffold, 1001, 2000) is None
+        assert "BGC_013" in genome_io.cluster_slice_mismatch(written, "BGC_013_" + scaffold, scaffold, 1001, 2000)
+        assert "on scaffold_2:1001-2000" in genome_io.cluster_slice_mismatch(
+            written, bgc.consolidated_id, "scaffold_2", 1001, 2000
+        )
+        reason = genome_io.cluster_slice_mismatch(written, bgc.consolidated_id, scaffold, 1001, 2500)
+        assert f"its DEFINITION says {bgc.consolidated_id} on {scaffold}:1001-2000, this BGC is " in reason
+        assert reason.endswith(f"on {scaffold}:1001-2500")
+
+    def test_a_file_that_does_not_name_its_bgc_or_cannot_be_read_is_refused(self, tmp_path):
+        other = tmp_path / "other.gbk"
+        other.write_text("LOCUS       x   4 bp DNA UNK 01-JAN-1980\nDEFINITION  Aspergillus region.\nORIGIN\n//\n")
+        assert "does not say which BGC it was cut for" in genome_io.cluster_slice_mismatch(other, "BGC_001_s", "s", 1, 4)
+        bare = tmp_path / "bare.gbk"
+        bare.write_text("LOCUS x\n", encoding="utf-8")
+        assert genome_io.cluster_slice_mismatch(bare, "BGC_001_s", "s", 1, 4) == (
+            "it has no DEFINITION saying which BGC it was cut for"
+        )
+        assert genome_io.cluster_slice_mismatch(tmp_path / "missing.gbk", "b", "s", 1, 4).startswith("it cannot be read")
 
 
 # ------------------------------------------------------------------------------

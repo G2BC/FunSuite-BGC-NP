@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..base import extract_sample_name
+from ..base import NON_MINING_RESULT_DIRS, extract_sample_name
 from ..bigscape import (
     CANDIDATES_LABEL,
     annotate_raw_bgcs_with_bigscape,
@@ -23,6 +23,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..mibig_blast import annotate_raw_bgcs_with_mibig, mibig_summary_paths
 from ..reporting import PipelineReporter, TimeLimit
 from .genome_io import (
+    CLUSTERS_DIR,
     assembly_record_ids,
     export_cluster_genbanks,
     export_consolidated_genbank,
@@ -91,9 +92,11 @@ class ConsolidationEngine:
             min_overlap_bp=min_overlap_bp,
             min_overlap_fraction=min_overlap_fraction,
         )
+        # The producers of candidate BGCs. CoreFinder is not one: its summaries label the genes
+        # of antiSMASH regions and locate nothing (T108), so they are read separately by
+        # extract_corefinder_annotations and only set gene roles.
         self.parsers = [
             AntiSMASHParser(),
-            CoreFinderParser(),
             FBGMParser(),
             FunBGCeXParser(),
             SMIPSParser(),
@@ -216,10 +219,26 @@ class ConsolidationEngine:
                 log_file=log_file,
             )
 
-        # 2. Extract: parse all tool predictions
+        # 2. Extract: parse all tool predictions, and the gene roles CoreFinder annotated (never
+        # candidates: T108). A prediction without a span is not a candidate either, so only the
+        # placed ones are searched against MIBiG, staged for BiG-SCAPE and merged as BGCs.
         raw_bgcs, captains, tools_detected = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
+        annotations = self.extract_corefinder_annotations(
+            sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
+        )
+        candidates = [bgc for bgc in raw_bgcs if bgc.has_span]
+        if len(candidates) < len(raw_bgcs):
+            spanless = ", ".join(
+                f"{bgc.tool_name}:{bgc.original_id}" for bgc in raw_bgcs if not bgc.has_span
+            )
+            _warn(
+                reporter,
+                f"{len(raw_bgcs) - len(candidates)} prediction(s) carry no span and are not "
+                f"candidate BGCs (not searched against MIBiG, not staged for BiG-SCAPE): {spanless}.",
+                log_file,
+            )
 
         # 2.5 Pre-Consolidation Enrichment:
         # A. MIBiG DIAMOND search + antiSMASH KnownClusterBlast scoring across all raw_bgcs
@@ -228,10 +247,10 @@ class ConsolidationEngine:
         # The summary goes to this consolidation's own output directory (T98). The sample's
         # mibig_blast/ directory belongs to `funsuite mibig-blast` (the `mibig_blast` rule): it
         # is only read, and its summary reused when it records the same search.
-        if run_mibig_blast and not skip_mibig_blast and raw_bgcs:
+        if run_mibig_blast and not skip_mibig_blast and candidates:
             _tsv, rule_summary = mibig_summary_paths(sample_dir / "mibig_blast", sample_name)
             mibig_count = annotate_raw_bgcs_with_mibig(
-                raw_bgcs=raw_bgcs,
+                raw_bgcs=candidates,
                 assembly_records=assembly_recs,
                 output_dir=target_out,
                 sample_name=sample_name,
@@ -255,10 +274,10 @@ class ConsolidationEngine:
         # run go under this consolidation's own output directory (T105).
         bigscape_meta: dict[str, Any] | None = None
         if run_bigscape and not skip_bigscape:
-            if raw_bgcs:
+            if candidates:
                 bigscape_meta = self.run_and_integrate_bigscape(
                     output_dir=target_out,
-                    raw_bgcs=raw_bgcs,
+                    raw_bgcs=candidates,
                     assembly_records=assembly_recs,
                     sample_name=sample_name,
                     reporter=reporter,
@@ -277,7 +296,14 @@ class ConsolidationEngine:
             raw_bgcs=raw_bgcs,
             assembly_record=assembly_recs,
             captains=captains,
+            annotations=annotations,
         )
+        # A tool that only annotated (CoreFinder) is listed as detected when its gene roles
+        # reached a BGC, as integrate_corefinder_results lists it once it enriched one.
+        annotated_by = {a.tool_name for a in annotations} & {
+            ev.tool_name for bgc in consolidated for gene in bgc.genes for ev in gene.origins
+        }
+        tools_detected = [*tools_detected, *sorted(annotated_by)]
 
         # 4. Summary metrics
         tier_counts = {"High": 0, "Medium": 0, "Low": 0}
@@ -302,7 +328,7 @@ class ConsolidationEngine:
             class_summary=class_counts,
             bgcs=consolidated,
             starfish_captains=captains,
-            metadata={"total_raw_predictions": len(raw_bgcs)},
+            metadata={"total_raw_predictions": len(candidates)},
         )
 
         # Propagate sample organism and strain to every BGC: explicit sample metadata wins,
@@ -380,7 +406,10 @@ class ConsolidationEngine:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
         Returns the raw BGCs, the starfish candidate captains and the names of the tools
-        detected. Nothing is written.
+        detected. Nothing is written. Only the mining tools' directories are read: the directories
+        of other steps and of consolidation's own outputs (``base.NON_MINING_RESULT_DIRS``) are
+        skipped, and so is ``corefinder/``, whose gene-role summaries locate no BGC and are read
+        by :meth:`extract_corefinder_annotations` (T108).
 
         ``known_scaffolds`` is the set of the assembly's record ids
         (:func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`). Whatever spelling
@@ -397,7 +426,7 @@ class ConsolidationEngine:
         # Find tool directories under sample_dir
         # Can be sample_dir/<tool>/ or sample_dir itself if tools are subfolders
         # Or nested under a sample subfolder (e.g. sample_dir/<subfolder>/<tool>)
-        ignored_names = {"consolidated", "logs", "structures", "bioactivity", "classification", "mibig_blast", "bigscape"}
+        ignored_names = NON_MINING_RESULT_DIRS  # results of other steps and consolidation's own (T108)
         candidate_dirs: list[Path] = []
         for d in sample_dir.iterdir():
             if d.is_dir() and d.name.lower() not in ignored_names:
@@ -460,6 +489,49 @@ class ConsolidationEngine:
             captain.contig = standardize_scaffold_name(captain.contig, known_scaffolds)
 
         return raw_bgcs, captains, tools_detected
+
+    def extract_corefinder_annotations(
+        self,
+        sample_dir: Path,
+        sample_name: str,
+        known_scaffolds: set[str],
+        reporter: PipelineReporter | None = None,
+        log_file: Path | None = None,
+    ) -> list[RawBGC]:
+        """The gene roles of ``<sample_dir>/corefinder/``, the ``corefinder_annotation`` rule's output.
+
+        That directory annotates the antiSMASH regions of the sample (``funsuite corefinder``):
+        one summary record per region with the role of each of its genes, and no coordinates. Its
+        records are annotations, not predictions, so they are returned apart from
+        :meth:`extract_predictions`' candidates and reach only the merger, which sets the role
+        of a gene a consolidated BGC holds (``ConsensusMerger.merge(annotations=...)``). In the
+        Snakemake route consolidation does not run CoreFinder itself
+        (``consolidate_sample(run_corefinder=False)``), so this is the only way the rule's output
+        reaches the report; ``funsuite consolidate --run-corefinder`` integrates its own run
+        instead (:meth:`integrate_corefinder_results`).
+
+        A run that is not the annotation of the regions ``<sample_dir>/antismash/`` holds now (made
+        from other files, or from none, or written before T105) is a stale file: it is reported
+        with the reason and not read (:func:`~funsuite_bgc_np.corefinder.corefinder_annotation_problem`).
+        """
+        from ..corefinder import corefinder_annotation_problem
+
+        cf_dir = sample_dir / "corefinder"
+        parser = CoreFinderParser()
+        if not parser.can_parse(cf_dir):
+            return []
+        problem = corefinder_annotation_problem(cf_dir, sample_name, sample_dir)
+        if problem is not None:
+            _warn(reporter, f"Not reading the CoreFinder annotation in {cf_dir}: {problem}.", log_file)
+            return []
+        records = parser.parse(cf_dir, sample_name, known_scaffolds=known_scaffolds)
+        if reporter:
+            reporter.progress(
+                f"Read the CoreFinder gene roles of {len(records)} antiSMASH region(s) from {cf_dir} "
+                "(annotations: not candidate BGCs)",
+                log_file=log_file,
+            )
+        return records
 
     def mibig_blast_sample(
         self,
@@ -774,7 +846,7 @@ class ConsolidationEngine:
         )
 
         # 1. Export individual cluster GenBanks for all consolidated BGCs
-        clusters_dir = target_out / "clusters"
+        clusters_dir = target_out / CLUSTERS_DIR
         export = export_cluster_genbanks(
             assembly_records=assembly_records,
             bgcs=report.bgcs,

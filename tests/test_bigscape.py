@@ -7,6 +7,7 @@ files of four real BiG-SCAPE 2.0.3 runs sharing one output directory (see its RE
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import sqlite3
 import subprocess
@@ -33,7 +34,9 @@ from funsuite_bgc_np.bigscape import (
     parse_bigscape_results,
     run_bigscape,
     sanitize_locus_tag,
+    select_bigscape_inputs,
     stage_predicted_bgcs,
+    stage_sample_inputs,
     staged_record_stem,
     verify_bigscape_dependencies,
 )
@@ -665,6 +668,193 @@ class TestRunBigscape:
         with pytest.raises(RuntimeError, match="No .gbk input"):
             run_bigscape(empty, out_dir, pfam_path=pfam)
         assert fake.calls == []
+
+
+# What a sample holds after a fresh Snakemake run of the mining rules: antiSMASH's whole-record GenBank
+# beside its region files, FunBGCeX's per-BGC GenBank in its two output trees, icsBGC's cluster files.
+MINING_FILES = [
+    "antismash/NC_1.region001.gbk",
+    "antismash/NC_1.region002.gbk",
+    "funbgcex/all_clusters/Org_BGCs/BGC1_NC_1_G1_G2.gbk",
+    "funbgcex/results/NC_1_results/BGCs/BGC1_NC_1_G1_G2.gbk",
+    "icsbgc/sample_ics_cluster_001.gbk",
+]
+WHOLE_RECORD = "antismash/NC_1.gbk"
+# Everything the other steps and consolidation add under the same sample directory.
+OTHER_STEP_FILES = [
+    "consolidated/fungi_bgc_consolidated.gbk",
+    "consolidated/sample_consolidated.gbk",
+    "consolidated/clusters/BGC_001_NC_1.gbk",
+    "consolidated/clusters_excluded/BGC_002_NC_1.gbk",
+    "consolidated/predicted_bgcs/antiSMASH_8_NC_1_NC_1.region001.gbk",
+    "consolidated/corefinder/x.gbk",
+    "predicted_bgcs/legacy_before_t105.gbk",
+    "bigscape/funsuite_input/antismash/NC_1.region001.gbk",
+    "mibig_blast/hit.gbk",
+    "corefinder/region.gbk",
+    "logs/run.gbk",
+    "structures/s.gbk",
+    "classification/c.gbk",
+    "bioactivity/b.gbk",
+]
+
+
+def _touch_all(root: Path, names: list[str]) -> None:
+    for name in names:
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"LOCUS {Path(name).stem}\n//\n")
+
+
+def _relative(paths: list[Path], root: Path) -> list[str]:
+    return sorted(p.relative_to(root).as_posix() for p in paths)
+
+
+class TestSampleInputScope:
+    """``funsuite bigscape <sample>`` reads the mining tools' GenBank files only, the same set
+    before and after the sample was consolidated (T108)."""
+
+    def test_the_selection_is_the_mining_files_less_the_antismash_whole_record(self, tmp_path: Path):
+        _touch_all(tmp_path, [*MINING_FILES, WHOLE_RECORD])
+
+        selection = select_bigscape_inputs(tmp_path)
+
+        assert _relative(selection.files, tmp_path) == sorted(MINING_FILES)
+        assert _relative(selection.whole_record, tmp_path) == [WHOLE_RECORD]
+        assert selection.elsewhere == []
+        assert selection.summary() == (
+            f"BiG-SCAPE input: 5 GenBank file(s) under {tmp_path.resolve()}; "
+            "left out: 1 antiSMASH whole-record GenBank file(s)"
+        )
+
+    def test_a_rerun_after_consolidation_selects_the_same_files(self, tmp_path: Path):
+        _touch_all(tmp_path, [*MINING_FILES, WHOLE_RECORD])
+        fresh = select_bigscape_inputs(tmp_path)
+
+        _touch_all(tmp_path, OTHER_STEP_FILES)  # consolidation, the other rules and Steps 2-4 ran
+        after = select_bigscape_inputs(tmp_path)
+
+        assert after.files == fresh.files
+        assert _relative(after.elsewhere, tmp_path) == sorted(OTHER_STEP_FILES)
+        assert "14 in results directories of other steps" in after.summary()
+        # BiG-SCAPE's own recursive listing is the set that used to be read: it grew by all of them
+        assert len(bigscape.bigscape_input_files(tmp_path)) == len(MINING_FILES) + 1 + len(OTHER_STEP_FILES)
+
+    def test_names_are_matched_by_directory_at_any_depth_below_the_input_and_never_by_the_input_itself(self, tmp_path: Path):
+        _touch_all(tmp_path, ["run/Consolidated/x.gbk", "run/antismash/NC_1.region001.gbk", "run/deeper/logs/y.gbk"])
+        selection = select_bigscape_inputs(tmp_path / "run")
+        assert _relative(selection.files, tmp_path / "run") == ["antismash/NC_1.region001.gbk"]
+        assert _relative(selection.elsewhere, tmp_path / "run") == ["Consolidated/x.gbk", "deeper/logs/y.gbk"]
+
+        # a directory of candidate records is read whole, whatever it is called or lies under
+        _touch_all(tmp_path, ["results/consolidated/predicted_bgcs/a.gbk", "results/consolidated/predicted_bgcs/b.gbk"])
+        staged = select_bigscape_inputs(tmp_path / "results" / "consolidated" / "predicted_bgcs")
+        assert _relative(staged.files, tmp_path / "results" / "consolidated" / "predicted_bgcs") == ["a.gbk", "b.gbk"]
+
+    def test_whole_record_is_left_out_only_beside_its_own_region_files(self, tmp_path: Path):
+        _touch_all(
+            tmp_path,
+            [
+                "antismash/A.gbk", "antismash/A.region001.gbk",  # A.gbk is a whole record
+                "antismash/B.gbk",  # no region file of B: kept, it is the only file for B
+                "other/A.gbk",  # same name, another directory: kept
+                "antismash/C.region.gbk",  # not antiSMASH's `.region<NNN>.gbk`
+                "antismash/C.gbk",
+            ],
+        )
+        selection = select_bigscape_inputs(tmp_path)
+        assert _relative(selection.whole_record, tmp_path) == ["antismash/A.gbk"]
+        assert _relative(selection.files, tmp_path) == [
+            "antismash/A.region001.gbk",
+            "antismash/B.gbk",
+            "antismash/C.gbk",
+            "antismash/C.region.gbk",
+            "other/A.gbk",
+        ]
+
+    def test_the_output_directory_is_never_an_input_whatever_it_is_called(self, tmp_path: Path):
+        _touch_all(tmp_path, ["antismash/NC_1.region001.gbk", "my_run/funsuite_input/antismash/NC_1.region001.gbk"])
+        selection = select_bigscape_inputs(tmp_path, exclude=[tmp_path / "my_run"])
+        assert _relative(selection.files, tmp_path) == ["antismash/NC_1.region001.gbk"]
+        assert _relative(selection.elsewhere, tmp_path) == ["my_run/funsuite_input/antismash/NC_1.region001.gbk"]
+
+    def test_staging_copies_the_selection_keeping_relative_paths_and_replaces_an_earlier_staging(self, tmp_path: Path):
+        sample, out = tmp_path / "sample", tmp_path / "sample" / "bigscape"
+        _touch_all(sample, [*MINING_FILES, WHOLE_RECORD, *OTHER_STEP_FILES])
+
+        staged = stage_sample_inputs(sample, out)
+
+        assert staged == out.resolve() / "funsuite_input"
+        assert _relative(list(staged.rglob("*.gbk")), staged) == sorted(MINING_FILES)
+        assert (staged / MINING_FILES[0]).read_bytes() == (sample / MINING_FILES[0]).read_bytes()
+        assert (sample / MINING_FILES[0]).is_file()  # copied, not moved
+
+        # a file that is no longer selected leaves the staging; a file FunSuite did not stage stays
+        (staged / "notes.txt").write_text("mine")
+        (sample / MINING_FILES[1]).unlink()
+        stage_sample_inputs(sample, out)
+        assert _relative(list(staged.rglob("*.gbk")), staged) == sorted(set(MINING_FILES) - {MINING_FILES[1]})
+        assert (staged / "notes.txt").read_text() == "mine"
+        assert not (staged / "antismash" / "NC_1.region002.gbk").exists()
+        # the previous staging under the sample is itself never selected (it lies under bigscape/)
+        assert not any("funsuite_input" in p.parts for p in select_bigscape_inputs(sample).files)
+
+    def test_staging_reports_what_it_left_out_and_fails_when_nothing_is_left(self, tmp_path: Path):
+        sample = tmp_path / "sample"
+        _touch_all(sample, ["consolidated/predicted_bgcs/a.gbk", "antismash/NC_1.gbk", "antismash/NC_1.region001.gbk"])
+        messages: list[str] = []
+        reporter = MagicMock()
+        reporter.progress.side_effect = lambda message, **_: messages.append(message)
+
+        stage_sample_inputs(sample, tmp_path / "out", reporter=reporter)
+
+        assert messages == [
+            f"BiG-SCAPE input: 1 GenBank file(s) under {sample.resolve()}; left out: 1 in results directories of "
+            "other steps, 1 antiSMASH whole-record GenBank file(s)"
+        ]
+        empty = tmp_path / "only_consolidated"
+        _touch_all(empty, ["consolidated/predicted_bgcs/a.gbk"])
+        with pytest.raises(RuntimeError, match=r"No \.gbk input for BiG-SCAPE under .*left out: 1 in results directories"):
+            stage_sample_inputs(empty, tmp_path / "out2")
+        with pytest.raises(FileNotFoundError, match="BiG-SCAPE input directory not found"):
+            stage_sample_inputs(tmp_path / "missing", tmp_path / "out3")
+
+    def test_the_cli_runs_bigscape_on_the_staged_selection_and_reuses_it_after_consolidation(
+        self, tmp_path: Path, monkeypatch
+    ):
+        """What the ``bigscape_clustering`` rule runs (``funsuite bigscape results/<sample>``), with a fake
+        BiG-SCAPE process: the command's ``-i`` is the staged copy, its manifest lists exactly the mining
+        files, and the run after ``consolidated/`` appeared is the same run (same cache key, not run again)."""
+        from funsuite_bgc_np import cli
+
+        sample = tmp_path / "results" / "sample"
+        out = sample / "bigscape"
+        _touch_all(sample, [*MINING_FILES, WHOLE_RECORD])
+        pfam = tmp_path / "Pfam-A.hmm"
+        pfam.write_text("HMMER3/f")
+        fake = _FakeBigscape()
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
+        monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
+        monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
+        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "run_process", fake)
+        argv = ["bigscape", str(sample), "--output-dir", str(out), "--pfam-path", str(pfam)]
+
+        assert cli.main([*argv, "--log-dir", str(tmp_path / "logs1")]) == 0
+
+        (cmd,) = fake.calls
+        assert cmd[cmd.index("-i") + 1] == str(out.resolve() / "funsuite_input")
+        (manifest,) = (out / "funsuite_runs").glob("*.json")
+        first = json.loads(manifest.read_text())
+        assert first["input_files"] == sorted(MINING_FILES)
+
+        _touch_all(sample, OTHER_STEP_FILES)  # a consolidation happened
+        assert cli.main([*argv, "--log-dir", str(tmp_path / "logs2")]) == 0
+
+        assert len(fake.calls) == 1  # the same key: BiG-SCAPE was not run again
+        (manifest,) = (out / "funsuite_runs").glob("*.json")
+        assert json.loads(manifest.read_text()) == first
 
 
 class TestDedicatedEnvironment:

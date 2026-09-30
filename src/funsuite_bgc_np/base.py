@@ -116,6 +116,29 @@ STEP_TOOL_ORDER: dict[int, list[str]] = {
 }
 
 
+#: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
+#: (T108): the results of Steps 2-4, the log directory, the MIBiG search, the BiG-SCAPE and
+#: CoreFinder rule outputs, and what consolidation writes (``consolidated/`` with its own
+#: ``predicted_bgcs/``, ``clusters/``, ``bigscape/`` and ``corefinder/``; ``predicted_bgcs/``
+#: also sat directly under the sample before T105). Matched by lower-cased name. Consolidation
+#: (``extract_predictions``) skips them when it looks for the tools' outputs and the BiG-SCAPE
+#: input scope (``bigscape.select_bigscape_inputs``) skips every file below them, so a sample's
+#: files are read as the same set whether or not it was consolidated before.
+NON_MINING_RESULT_DIRS: frozenset[str] = frozenset(
+    {
+        "consolidated",
+        "predicted_bgcs",
+        "bigscape",
+        "mibig_blast",
+        "corefinder",
+        "logs",
+        "structures",
+        "classification",
+        "bioactivity",
+    }
+)
+
+
 def _tool_sort_key(tool: BaseTool) -> tuple[int, int, str]:
     """Sort key prioritizing step, canonical tool sequence, then name."""
     order_list = STEP_TOOL_ORDER.get(tool.step, [])

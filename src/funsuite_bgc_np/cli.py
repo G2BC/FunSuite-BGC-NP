@@ -25,7 +25,7 @@ from .bgc_mac_map import (
     bootstrap_bgc_annotation,
     run_bgc_mac_map_batch,
 )
-from .bigscape import run_bigscape
+from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
     CASSIS_DEFAULT_FREQUENCY,
@@ -1650,11 +1650,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     bigscape_parser = subparsers.add_parser(
         "bigscape",
-        help="Run BiG-SCAPE 2 GCF clustering on candidate or consolidated BGCs.",
+        help="Run BiG-SCAPE 2 GCF clustering on the GenBank files of a directory or sample.",
     )
     bigscape_parser.add_argument(
         "input_path",
-        help="Directory containing BGC GenBank (.gbk) files or a sample directory.",
+        help=(
+            "Directory containing BGC GenBank (.gbk) files, or a sample results directory. Every "
+            ".gbk below it is read except those in the results directories of other steps "
+            "(consolidated/, bigscape/, predicted_bgcs/, mibig_blast/, corefinder/, logs/, "
+            "structures/, classification/, bioactivity/) and antiSMASH's whole-record GenBank, "
+            "which BiG-SCAPE refuses when it holds several regions; the files read are copied "
+            "to <output-dir>/funsuite_input/."
+        ),
     )
     bigscape_parser.add_argument(
         "--output-dir",
@@ -2625,8 +2632,11 @@ def main(argv: list[str] | None = None) -> int:
             else in_p / "bigscape"
         )
         log = reporter.start_tool(1, 1, 1, "BiG-SCAPE Clustering")
+        # Only the selected files reach BiG-SCAPE (T108): the same set before and after the
+        # sample was consolidated, whatever else lies under the directory.
+        staged = stage_sample_inputs(in_p, out_dir, reporter=reporter, log_file=log)
         bs_run = run_bigscape(
-            input_dir=in_p,
+            input_dir=staged,
             output_dir=out_dir,
             pfam_path=Path(args.pfam_path).expanduser().resolve() if args.pfam_path else None,
             cores=args.cpus,

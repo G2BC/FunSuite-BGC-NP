@@ -10,7 +10,16 @@ from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
 
 
 class CoreFinderParser(BaseParser):
-    """Parses CoreFinder summary TSV/JSON and gene role classifications."""
+    """Parses CoreFinder summary TSV/JSON into gene-role records, never into candidate BGCs.
+
+    The summary of ``funsuite corefinder`` / the ``corefinder_annotation`` rule labels the genes of
+    the antiSMASH regions it read (``region``, ``locus_tag``, ``gene_function``) and carries no
+    coordinates, so every record has ``start = end = 0``: it locates nothing and is not a BGC
+    prediction (:attr:`RawBGC.has_span` is false). ``ConsolidationEngine`` does not run this parser
+    among the candidate producers of ``extract_predictions``; it reads the sample's ``corefinder/``
+    directory once, through ``extract_corefinder_annotations``, and hands the records to the merger
+    as annotations (T108).
+    """
 
     tool_name = "CoreFinder"
 
@@ -132,9 +141,8 @@ class CoreFinderParser(BaseParser):
                     "function": func,
                 }
 
-            # Coordinates are determined relative to the assembly / region
-            # If coordinates are missing from TSV, set placeholder (0, 0)
-            # which will be resolved during interval unification with upstream antiSMASH regions
+            # The summary carries no coordinates: (0, 0) marks a record without a span, which
+            # the merger sets aside as a gene-role annotation (RawBGC.has_span, T108)
             raw_bgcs.append(
                 RawBGC(
                     tool_name=self.tool_name,
