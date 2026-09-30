@@ -24,6 +24,7 @@ from Bio.SeqFeature import CompoundLocation, FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
 from .models import ConsolidatedBGC, ConsolidatedSampleReport
+from .ontology import scaffold_version_stem
 
 GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
 FASTA_EXTS = (".fasta", ".fa", ".fna")
@@ -400,6 +401,36 @@ def _translation_unavailable_reason(feature: SeqFeature) -> str:
     return "flagged /pseudo in the assembly annotation, no /translation"
 
 
+def add_version_aliases(records: dict[str, SeqRecord]) -> dict[str, SeqRecord]:
+    """Key each versioned record a second time under its unversioned name (``NC_007198``).
+
+    The alias exists only so that a lookup by the unversioned name, for instance a GFF3
+    ``seqid``, finds the record. It is not a scaffold name: :func:`assembly_record_ids` never
+    contains it, and it is added only when it is unambiguous, that is when exactly one record
+    has that name without its version and no record is already called that (``NC_007198.1`` and
+    ``NC_007198.2`` give no ``NC_007198``). ``records`` is changed in place and returned.
+    """
+    by_stem: dict[str, list[str]] = {}
+    for record_id in records:
+        if "." in record_id:
+            by_stem.setdefault(scaffold_version_stem(record_id), []).append(record_id)
+    for stem, record_ids in by_stem.items():
+        if len(record_ids) == 1 and stem not in records:
+            records[stem] = records[record_ids[0]]
+    return records
+
+
+def assembly_record_ids(records: Mapping[str, SeqRecord]) -> set[str]:
+    """The assembly's own record ids: the canonical scaffold names (T107).
+
+    ``records`` is the dictionary of :func:`load_or_synthesize_genome_records`, whose keys also
+    hold the unversioned lookup aliases of :func:`add_version_aliases`. The ids are read from the
+    records, so an alias is never taken for a scaffold and ``known_scaffolds`` (the set the
+    parsers resolve tool spellings against) holds exactly the ids the report will carry.
+    """
+    return {rec.id for rec in records.values()}
+
+
 def create_records_from_fasta_gff(
     fasta_path: Path,
     gff_path: Path,
@@ -413,8 +444,8 @@ def create_records_from_fasta_gff(
         rec.annotations["topology"] = "linear"
         rec.features = []
         records[rec.id] = rec
-        if "." in rec.id:
-            records[rec.id.split(".")[0]] = rec
+    # Lookup aliases only (a GFF3 seqid may drop the version); never scaffold names
+    add_version_aliases(records)
 
     # Parse GFF3 lines
     # Phase 1: Index parent attributes (gene, mRNA)
@@ -578,8 +609,8 @@ def load_or_synthesize_genome_records(
         for rec in SeqIO.parse(str(sources.gbk_path), "genbank"):
             rec.annotations["molecule_type"] = "DNA"
             records[rec.id] = rec
-            if "." in rec.id:
-                records[rec.id.split(".")[0]] = rec
+        # Lookup aliases only (``records.get("NC_007198")``); never scaffold names
+        add_version_aliases(records)
         return records, sources.gbk_path.name, False
 
     if sources.fasta_path and sources.gff_path:
@@ -701,11 +732,9 @@ def export_consolidated_genbank(
             # Deep copy to leave original records pristine
             distinct_records.append(copy.deepcopy(r))
 
-    record_by_scaffold: dict[str, SeqRecord] = {}
-    for r in distinct_records:
-        record_by_scaffold[r.id] = r
-        if "." in r.id:
-            record_by_scaffold[r.id.split(".")[0]] = r
+    # Keyed by record id; the unversioned aliases are lookup keys only, for a report whose BGC
+    # names its scaffold without the version (written before T107)
+    record_by_scaffold = add_version_aliases({r.id: r for r in distinct_records})
 
     # 1. Add Consolidated BGCs & Tool Predictions
     for bgc in report.bgcs:
@@ -934,15 +963,17 @@ def export_cluster_genbanks(
     clusters_dir.mkdir(parents=True, exist_ok=True)
     result = ClusterExportResult()
 
-    # Map records by original, case-folded, punctuation-normalised and version-stripped keys
+    # Map records by original, case-folded, punctuation-normalised and version-stripped keys.
+    # The version-stripped key is a lookup alias only (T107), and only for a name no other
+    # record shares: an ambiguous one is never resolved to whichever record comes first.
     norm_records: dict[str, SeqRecord] = {}
     for k, v in assembly_records.items():
         norm_records[k] = v
         norm_records[k.lower()] = v
         clean_k = re.sub(r"[^a-zA-Z0-9_.]", "_", k).lower()
         norm_records[clean_k] = v
-        if "." in k:
-            norm_records.setdefault(k.split(".")[0].lower(), v)
+    for alias, rec in add_version_aliases({r.id: r for r in assembly_records.values()}).items():
+        norm_records.setdefault(alias.lower(), rec)
 
     for bgc in bgcs:
         scaff = bgc.scaffold

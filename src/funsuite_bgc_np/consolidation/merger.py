@@ -27,6 +27,7 @@ from .models import (
 )
 from .ontology import (
     synthesize_consensus_class,
+    version_alias_matches,
 )
 from .parsers.base import RawBGC
 
@@ -227,6 +228,13 @@ class ConsensusMerger:
             metadata=meta_dict,
         )
 
+    @staticmethod
+    def _unique_alias_record(scaffold: str, records: Any) -> Any | None:
+        """The record whose id is ``scaffold`` without its version, or ``None`` (none or several)."""
+        by_id = {rid: r for r in records if (rid := getattr(r, "id", ""))}
+        matches = version_alias_matches(scaffold, by_id)
+        return by_id[matches[0]] if len(matches) == 1 else None
+
     def _consolidate_genes(
         self,
         scaffold: str,
@@ -243,19 +251,17 @@ class ConsensusMerger:
         # 1. If an assembly GenBank record is available, extract all CDS features in [max_start, max_end]
         rec = None
         if assembly_record is not None:
+            # The scaffold is a record id (T107). A name that is not one is looked up as a version
+            # alias of a record, and only when exactly one record has it: never the first of
+            # several (``NC_007198.1`` / ``NC_007198.2``).
             if isinstance(assembly_record, dict):
                 rec = assembly_record.get(scaffold)
                 if rec is None:
-                    for k, v in assembly_record.items():
-                        if k.split(".")[0] == scaffold.split(".")[0]:
-                            rec = v
-                            break
+                    rec = self._unique_alias_record(scaffold, assembly_record.values())
             elif isinstance(assembly_record, list):
-                for r in assembly_record:
-                    r_id = getattr(r, "id", "")
-                    if r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:
-                        rec = r
-                        break
+                rec = next((r for r in assembly_record if getattr(r, "id", "") == scaffold), None)
+                if rec is None:
+                    rec = self._unique_alias_record(scaffold, assembly_record)
             elif hasattr(assembly_record, "features"):
                 r_id = getattr(assembly_record, "id", "")
                 if not r_id or r_id == scaffold or r_id.split(".")[0] == scaffold.split(".")[0]:

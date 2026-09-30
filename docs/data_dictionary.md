@@ -91,8 +91,8 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `consolidated_id` | `string` | Yes | Canonical cluster ID formatted as `BGC_{idx:03d}_{scaffold}`. |
-| `scaffold` | `string` | Yes | Contig, scaffold, or chromosome identifier where the BGC is located. |
+| `consolidated_id` | `string` | Yes | Canonical cluster ID formatted as `BGC_{idx:03d}_{scaffold}` (with the record id of `scaffold`: `BGC_003_NC_007198.1`, where reports before T107 hold `BGC_003_NC_007198` for a FunBGCeX row). |
+| `scaffold` | `string` | Yes | Contig, scaffold, or chromosome identifier where the BGC is located: the **record id** of the assembly (`NC_007199.1`, the `VERSION` line of a GenBank record, the header of a FASTA record), whichever spelling each tool wrote (T107). FunBGCeX writes the GenBank LOCUS name (`NC_007199`, upstream `SeqHandling.py` reads `record.name`) where antiSMASH and icsBGC write the record id, so a name equal to a record id without its version is resolved to that record; one locus reported under both spellings is one BGC. A name that matches no record, or several (`NC_007199.1` and `NC_007199.2` in one assembly), is kept as the tool wrote it and logged as a warning. Reports written before T107 may hold FunBGCeX rows under the unversioned name (and a locus split into two BGCs); they still load, the field is a free string, and the later steps find the antiSMASH region of such a record by its unversioned name. |
 | `consensus_class` | `string` | Yes | Resolved secondary metabolite product class. Always one of the nine canonical classes (`PKS`, `NRPS`, `Hybrid PKS-NRPS`, `Terpene`, `RiPP`, `Isocyanide`, `Saccharide`, `Alkaloid`, `Other`); raw tool labels are mapped as described in §10.C. |
 | `consensus_tier` | `string` | Yes | Confidence tier assigned based on tool ensemble agreement (`High`, `Medium`, `Low`). |
 | `max_start` | `integer` | Yes | Earliest 1-based genomic start coordinate across all agreeing tools ($\min_{t} start_t$). |
@@ -171,7 +171,7 @@ The distance and side from a BGC to the nearest candidate captain on its own con
 | :--- | :--- | :--- | :--- |
 | `gene_id` | `string` | Yes | `gene_id` of the nearest record in `starfish_captains`. |
 | `captain_family` | `string \| null` | No | That captain's `captain_family`, copied verbatim (upstream `YRsuperfams.p1-512.hmm` profile name), or `null`. |
-| `contig` | `string` | Yes | Contig of the captain, always equal to the BGC's `scaffold`. |
+| `contig` | `string` | Yes | Contig of the captain, always equal to the BGC's `scaffold` (both are record ids of the assembly, T107). |
 | `distance_bp` | `integer` | Yes | `0` when the BGC and the captain overlap. Otherwise the number of bases between the two 1-based inclusive intervals: `max(starts) - min(ends) - 1`, so adjacent intervals give `0`. No cutoff. |
 | `bgc_side` | `string` | Yes | `overlaps`, `3prime` or `5prime`, relative to the captain's strand. `3prime` means downstream of the captain: higher coordinates for a `+1` captain, lower for a `-1` one. The starfish README defines the element architecture as "a 'captain' gene with zero or more 'cargo' genes downstream of its 3' end" (clone `37a0544`, `README.md:16`), so `3prime` is where cargo would lie *if* an element existed. It is not a claim that one does. |
 | `method` | `string` | Yes | Always `funsuite-heuristic:captain-proximity`. |
