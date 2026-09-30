@@ -166,6 +166,22 @@ export async function fetchServerCpus(): Promise<number | null> {
 }
 
 /**
+ * What `GET /api/health` says about the environment this server runs in (`env_warning`): the
+ * `FUNSUITE_*` variables `funsuite setup` stores that this process lacks, with the exact remedy.
+ * `null` when none is missing, when the server does not answer, or when it reports no text.
+ */
+export async function fetchServerEnvWarning(): Promise<string | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/health`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data.env_warning === 'string' && data.env_warning.trim() ? data.env_warning : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The running version, its licence and where its source is offered (AGPL-3.0 section 13), from
  * `GET /api/health`. `null` when the server does not answer or gives no http(s) source address.
  */
