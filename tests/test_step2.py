@@ -2629,3 +2629,426 @@ class TestPartialStructures:
         assert unassigned
         flag = Step2StructurePredictor.assess_structure_completeness(result["smiles"], result["details"])
         assert flag is not None and flag.status == "partial" and flag.unassigned_modules == unassigned
+
+
+# ==============================================================================
+# T115: no failure is visible only at DEBUG level
+# ==============================================================================
+
+
+class TestRecordedFailures:
+    """A failure is loud, or recorded with its reason where the reader of the report sees it."""
+
+    # -- antiSMASH input the harvest cannot read ---------------------------------------------
+
+    @staticmethod
+    def _antismash_json(directory: Path, name: str = "sample_genomic.json") -> Path:
+        path = directory / name
+        path.write_text(
+            json.dumps(
+                {
+                    "records": [
+                        {
+                            "id": "ctg1",
+                            "modules": {
+                                "antismash.modules.nrps_pks": {
+                                    "consensus": {"nrpspksdomains_LOCUS_1_AMP-binding.1": "Leu"},
+                                    "domain_predictions": {
+                                        "nrpspksdomains_LOCUS_1_AMP-binding.1": {
+                                            "nrpys": {"aa10": "DAGFAGVIMK", "aa34": "S", "stachelhaus_matches": []}
+                                        }
+                                    },
+                                }
+                            },
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_unreadable_region_genbanks_are_listed_with_their_reason_and_the_harvest_goes_on(self, tmp_path: Path) -> None:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        self._antismash_json(as_dir, "sample.json")
+        region = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        (as_dir / "a.region001.gbk").write_text("", encoding="utf-8")  # empty: Biopython yields no record
+        (as_dir / "b.region001.gbk").write_text(region[: len(region) * 3 // 10], encoding="utf-8")  # cut: ValueError
+        (as_dir / "c.region001.gbk").write_bytes(b"\xff\xfe\x00LOCUS\x80")  # UnicodeDecodeError, a ValueError
+        (as_dir / "d.region001.gbk").write_text(region, encoding="utf-8")  # fine
+
+        harvested = AntiSmashHarvester.harvest_domains(as_dir)
+
+        assert {p["file"]: p["stage"] for p in harvested.problems} == {
+            "a.region001.gbk": "antismash-gbk",
+            "b.region001.gbk": "antismash-gbk",
+            "c.region001.gbk": "antismash-gbk",
+        }
+        by_file = {p["file"]: p["message"] for p in harvested.problems}
+        assert "no GenBank record" in by_file["a.region001.gbk"]
+        assert "ValueError" in by_file["b.region001.gbk"] and "UnicodeDecodeError" in by_file["c.region001.gbk"]
+        assert all("could not be read" in p["message"] and p["bgc_id"] is None for p in harvested.problems)
+        # the JSON and the readable region were still harvested; the dict is a plain dict
+        assert "LOCUS_1" in harvested and isinstance(harvested, dict)
+
+    def test_a_malformed_antismash_json_is_listed_and_a_layout_antismash_never_writes_propagates(
+        self, tmp_path: Path
+    ) -> None:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        good = self._antismash_json(as_dir, "a_genomic.json")
+        (as_dir / "b_genomic.json").write_text(good.read_text(encoding="utf-8")[:40], encoding="utf-8")  # cut
+        (as_dir / "c_genomic.json").write_text("[1, 2]", encoding="utf-8")  # JSON, but not a result
+        (as_dir / "d_genomic.json").write_bytes(b"\xff\xfe{")  # not UTF-8
+
+        harvested = AntiSmashHarvester.harvest_domains(as_dir)
+
+        assert {p["file"]: p["stage"] for p in harvested.problems} == {
+            "b_genomic.json": "antismash-json",
+            "c_genomic.json": "antismash-json",
+            "d_genomic.json": "antismash-json",
+        }
+        by_file = {p["file"]: p["message"] for p in harvested.problems}
+        assert "JSONDecodeError" in by_file["b_genomic.json"] and "no top-level 'records' list" in by_file["c_genomic.json"]
+        assert "UnicodeDecodeError" in by_file["d_genomic.json"]
+        assert "LOCUS_1" in harvested  # the readable JSON still gave its domains
+
+        # an unexpected type is not classed as "no data": it propagates
+        (as_dir / "a_genomic.json").write_text(json.dumps({"records": [5]}), encoding="utf-8")
+        with pytest.raises(AttributeError):
+            AntiSmashHarvester.harvest_domains(as_dir)
+
+    def test_a_named_antismash_directory_that_does_not_exist_is_listed_none_is_not(self, tmp_path: Path) -> None:
+        missing = AntiSmashHarvester.harvest_domains(tmp_path / "nope")
+        assert [p["stage"] for p in missing.problems] == ["antismash-dir"] and dict(missing) == {}
+        assert AntiSmashHarvester.harvest_domains(None).problems == []
+
+    def test_a_clean_antismash_directory_lists_no_problem(self, tmp_path: Path) -> None:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        self._antismash_json(as_dir)
+        (as_dir / "x.region001.gbk").write_text(
+            (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        assert AntiSmashHarvester.harvest_domains(as_dir).problems == []
+
+    def test_the_report_and_each_affected_bgc_carry_the_unreadable_antismash_files(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        """A BGC whose antiSMASH input is unreadable is still predicted (never dropped); the report
+        lists each problem once, the BGC shows the ones it depends on: the JSON (every BGC) and its own
+        region GenBank, not another BGC's."""
+        as_dir = tmp_path / "sample" / "antismash"
+        as_dir.mkdir(parents=True)
+        good = self._antismash_json(as_dir)
+        good.write_text(good.read_text(encoding="utf-8")[:60], encoding="utf-8")  # the JSON is cut
+        region = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        (as_dir / "scaffold_1.region001.gbk").write_text("", encoding="utf-8")  # this BGC's region: empty
+        (as_dir / "scaffold_2.region001.gbk").write_text(region, encoding="utf-8")  # the other BGC's: fine
+        other = mock_nrps_bgc.model_copy(
+            update={"consolidated_id": "BGC_010_scaffold_2", "scaffold": "scaffold_2", "tool_predictions": []}
+        )
+        report_in = ConsolidatedSampleReport(
+            sample_id="S", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc, other]
+        )
+        in_file = tmp_path / "sample" / "consolidated" / "fungi_bgc_consolidated.json"
+        in_file.parent.mkdir()
+        in_file.write_text(report_in.model_dump_json(), encoding="utf-8")
+        out = tmp_path / "sample" / "structures" / "step2_predictions.json"
+
+        with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
+            report = Step2StructurePredictor().process_sample(
+                in_file, output_path=out, antismash_dir=as_dir, skip_raichu=True, skip_bgc_map=True
+            )
+
+        assert [p.bgc_id for p in report.predictions] == ["BGC_001_scaffold_1", "BGC_010_scaffold_2"]  # none dropped
+        meta = report.metadata
+        assert {(w["stage"], w["file"]) for w in meta["step2_warnings"]} == {
+            ("antismash-json", "sample_genomic.json"),
+            ("antismash-gbk", "scaffold_1.region001.gbk"),
+        }
+        assert meta["step2_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
+        own = {p.bgc_id: {w["stage"] for w in p.metadata.get("step2_warnings", [])} for p in report.predictions}
+        assert own == {"BGC_001_scaffold_1": {"antismash-json", "antismash-gbk"}, "BGC_010_scaffold_2": {"antismash-json"}}
+        entry = next(w for w in report.predictions[0].metadata["step2_warnings"] if w["stage"] == "antismash-gbk")
+        assert entry["bgc_id"] == "BGC_001_scaffold_1" and "no GenBank record" in entry["message"]
+        # written to the report the web reads
+        written = json.loads(out.read_text(encoding="utf-8"))
+        assert written["metadata"]["step2_warnings_by_stage"] == {"antismash-json": 1, "antismash-gbk": 1}
+        assert written["predictions"][1]["metadata"]["step2_warnings"][0]["stage"] == "antismash-json"
+
+    def test_a_clean_sample_has_no_warning_keys_on_its_bgcs(self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC) -> None:
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(
+            ConsolidatedSampleReport(sample_id="S", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc]).model_dump_json(),
+            encoding="utf-8",
+        )
+        with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
+            report = Step2StructurePredictor().process_sample(in_file, skip_raichu=True, skip_bgc_map=True)
+        assert report.metadata["step2_warnings"] == [] and report.metadata["step2_warnings_by_stage"] == {}
+        assert report.metadata["raichu_structures_failed"] == 0
+        assert "step2_warnings" not in report.predictions[0].metadata
+
+    def test_the_standalone_maspr_driver_lists_the_unreadable_files_in_its_warnings(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        (as_dir / "x.region001.gbk").write_text("", encoding="utf-8")
+        in_file = tmp_path / "fungi_bgc_consolidated.json"
+        in_file.write_text(
+            ConsolidatedSampleReport(sample_id="S", created_at="2026-09-30T00:00:00Z", bgcs=[]).model_dump_json(),
+            encoding="utf-8",
+        )
+        runner, _ = _maspr_runner({}, tmp_path)
+        result = predict_sample_with_maspr(in_file, antismash_dir=as_dir, runner=runner)
+        assert [w["stage"] for w in result["warnings"]] == ["antismash-gbk"]
+
+    # -- RAIChU and PIKAChU calls ------------------------------------------------------------
+
+    class _Module:
+        def __init__(self, type_, subtype, substrate, domains) -> None:
+            self.type, self.subtype, self.substrate, self.domains = type_, subtype, substrate, list(domains)
+
+    class _Domain:
+        def __init__(self, gene_name, type_) -> None:
+            self.gene_name, self.type = gene_name, type_
+
+    class _Cluster:
+        """A RAIChU cluster whose every call can be made to fail."""
+
+        def __init__(self, *, compute=None, cyclic=(), draw_cluster=None, draw_product=None, silent=()) -> None:
+            self._compute, self._draw_cluster, self._draw_product, self._silent = compute, draw_cluster, draw_product, silent
+            self.linear_product, self.chain_intermediate = "linear", "chain"
+            self.cyclic_products, self.cyclisation_type = list(cyclic), "none"
+
+        def compute_structures(self, compute_cyclic_products=False) -> None:
+            if self._compute:
+                raise self._compute
+
+        def draw_cluster(self, as_string=False, out_file=None) -> None:
+            if self._draw_cluster:
+                raise self._draw_cluster
+            if "pathway" not in self._silent:
+                Path(out_file).write_text("<svg/>", encoding="utf-8")
+
+        def draw_product(self, as_string=False, out_file=None) -> None:
+            if self._draw_product:
+                raise self._draw_product
+            if "product" not in self._silent:
+                Path(out_file).write_text("<svg/>", encoding="utf-8")
+
+    def _fake_raichu(self, monkeypatch: pytest.MonkeyPatch, cluster: Any = None, *, load_region: Any = None, to_smiles: Any = None) -> None:
+        import funsuite_bgc_np.step2_structure_predictor as step2
+        from types import SimpleNamespace
+
+        def no_region(path: str) -> Any:
+            raise AssertionError("RAIChU must not parse a region here")
+
+        api = SimpleNamespace(
+            build_cluster=lambda representation, strict=False: cluster or self._Cluster(),
+            load_antismash_gbk=load_region or no_region,
+            structure_to_smiles=to_smiles or (lambda molecule: f"SMILES<{molecule}>"),
+            ClusterRepresentation=lambda modules: SimpleNamespace(modules=modules),
+            DomainRepresentation=self._Domain,
+            ModuleRepresentation=self._Module,
+            KRDomainSubtype=None,
+        )
+        monkeypatch.setattr(step2, "_require_raichu", lambda: api)
+
+    @staticmethod
+    def _domains() -> list[ADomainFeature]:
+        return [_a_domain("GENE_1", 1, start=100, strand=1, substrate="Val")]
+
+    def test_a_failing_svg_draw_sets_svg_error_keeps_the_smiles_and_warns(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        self._fake_raichu(monkeypatch, self._Cluster(draw_cluster=ValueError("no coordinates"), silent=("product",)))
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), output_svg_dir=tmp_path / "svg")
+        assert res["smiles"] == "SMILES<linear>" and res["pathway_svg"] is None and res["product_svg"] is None
+        details = res["details"]
+        assert "pathway SVG: ValueError: no coordinates" in details["svg_error"]
+        assert "product SVG: RAIChU wrote no BGC_001_scaffold_1_raichu_product.svg" in details["svg_error"]
+        assert "error" not in details  # the structure itself is fine
+        (warning,) = res["warnings"]
+        assert warning["stage"] == "raichu-svg" and warning["bgc_id"] == mock_nrps_bgc.consolidated_id
+        assert "the SMILES is kept" in warning["message"]
+
+    def test_drawn_svgs_record_no_problem(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        self._fake_raichu(monkeypatch)
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), output_svg_dir=tmp_path / "svg")
+        assert res["warnings"] == [] and "svg_error" not in res["details"] and "error" not in res["details"]
+        assert Path(res["pathway_svg"]).is_file() and Path(res["product_svg"]).is_file()
+
+    def test_a_cyclic_product_that_cannot_be_written_is_named_and_the_others_kept(
+        self, monkeypatch: pytest.MonkeyPatch, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        def to_smiles(molecule: str) -> str:
+            if molecule == "ring-2":
+                raise Exception("Cycle should contain the current atom.")  # PIKAChU's own bare Exception
+            return f"SMILES<{molecule}>"
+
+        self._fake_raichu(monkeypatch, self._Cluster(cyclic=["ring-1", "ring-2"]), to_smiles=to_smiles)
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains())
+        assert res["cyclic_smiles"] == ["SMILES<ring-1>"] and res["smiles"] == "SMILES<ring-1>"
+        assert res["details"]["cyclic_products_failed"] == ["Exception: Cycle should contain the current atom."]
+        assert res["details"]["cyclic_products_count"] == 1 and "error" not in res["details"]
+        (warning,) = res["warnings"]
+        assert warning["stage"] == "raichu-cyclic" and "Cycle should contain" in warning["message"]
+
+    def test_a_failing_structure_computation_is_in_the_bgcs_error_field_and_the_report(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        self._fake_raichu(monkeypatch, self._Cluster(compute=RuntimeError("Could not release chain through reduction.")))
+        in_file = tmp_path / "sample" / "consolidated" / "fungi_bgc_consolidated.json"
+        in_file.parent.mkdir(parents=True)
+        in_file.write_text(
+            ConsolidatedSampleReport(sample_id="S", created_at="2026-09-30T00:00:00Z", bgcs=[mock_nrps_bgc]).model_dump_json(),
+            encoding="utf-8",
+        )
+        out = tmp_path / "sample" / "structures" / "step2_predictions.json"
+        with patch.object(StachelhausNnRunner, "predict", lambda self, bgc, domains, **kw: domains):
+            report = Step2StructurePredictor().process_sample(in_file, output_path=out, skip_bgc_map=True)
+        (prediction,) = report.predictions
+        assert prediction.predicted_structure_smiles is None and prediction.method is None
+        assert prediction.raichu_details["error"] == "RuntimeError: Could not release chain through reduction."
+        (warning,) = prediction.metadata["step2_warnings"]
+        assert warning["stage"] == "raichu-structure" and "the BGC has no SMILES" in warning["message"]
+        assert report.metadata["raichu_structures_failed"] == 1 and report.metadata["raichu_structures_predicted"] == 0
+        assert report.metadata["step2_warnings"] == [warning]
+        written = json.loads(out.read_text(encoding="utf-8"))
+        assert written["predictions"][0]["raichu_details"]["error"].startswith("RuntimeError")
+        assert written["metadata"]["raichu_structures_failed"] == 1
+
+    def test_nothing_to_assemble_is_not_counted_as_a_raichu_failure(
+        self, monkeypatch: pytest.MonkeyPatch, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        self._fake_raichu(monkeypatch)
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, [])
+        assert res["details"]["source_mode"] == "none" and "no collinear module" in res["details"]["error"]
+        assert res["warnings"] == []
+
+    def test_a_region_raichu_cannot_parse_is_a_warning_and_the_synthetic_fallback_still_builds(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        def load_region(path: str) -> Any:
+            raise Exception("Cluster is empty. This can happen with Type III PKS clusters. Please check the input file.")
+
+        self._fake_raichu(monkeypatch, load_region=load_region)
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        region = as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk"
+        region.write_text((ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8"), encoding="utf-8")
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
+        details = res["details"]
+        assert details["source_mode"] == "synthetic" and res["smiles"] == "SMILES<linear>"
+        assert details["region_parse_error"].startswith("Exception: Cluster is empty")
+        (warning,) = res["warnings"]
+        assert warning["stage"] == "raichu-region" and warning["file"] == region.name
+        assert "assembled from the harvested catalytic domains instead" in warning["message"]
+
+    def test_an_unreadable_region_loses_its_module_domains_with_a_warning(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        def load_region(path: str) -> Any:
+            raise ValueError("Premature end of line during features table")
+
+        self._fake_raichu(monkeypatch, load_region=load_region)
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        (as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk").write_text("", encoding="utf-8")
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
+        assert [w["stage"] for w in res["warnings"]] == ["raichu-region", "region-domains"]
+        assert "no GenBank record" in res["warnings"][1]["message"] and "lack them" in res["warnings"][1]["message"]
+        assert res["smiles"] == "SMILES<linear>"  # the synthetic build still ran
+
+    def test_harvest_module_domains_raises_for_a_file_that_exists_and_cannot_be_read(self, tmp_path: Path) -> None:
+        empty = tmp_path / "empty.gbk"
+        empty.write_text("", encoding="utf-8")
+        with pytest.raises(ValueError, match="no GenBank record"):
+            RaichuRunner.harvest_module_domains(empty)
+        region = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        cut = tmp_path / "cut.gbk"
+        cut.write_text(region[: len(region) * 3 // 10], encoding="utf-8")
+        with pytest.raises(ValueError):
+            RaichuRunner.harvest_module_domains(cut)
+        assert RaichuRunner.harvest_module_domains(None) == [] and RaichuRunner.harvest_module_domains(tmp_path / "x") == []
+
+    @pytest.mark.integration
+    @needs_raichu
+    def test_real_raichu_keeps_its_smiles_when_only_a_diagram_fails(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        """Real RAIChU builds and serialises the structure; its product drawer is made to fail."""
+        import funsuite_bgc_np.step2_structure_predictor as step2
+        from types import SimpleNamespace
+
+        real = step2._require_raichu()
+
+        def build(representation: Any, strict: bool = False) -> Any:
+            cluster = real.build_cluster(representation, strict=strict)
+
+            def broken(**kwargs: Any) -> None:
+                raise ValueError("drawer failed")
+
+            cluster.draw_product = broken
+            return cluster
+
+        monkeypatch.setattr(step2, "_require_raichu", lambda: SimpleNamespace(**{**vars(real), "build_cluster": build}))
+        res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), output_svg_dir=tmp_path / "svg")
+        assert res["smiles"] and Path(res["pathway_svg"]).is_file() and res["product_svg"] is None
+        assert res["details"]["svg_error"] == "product SVG: ValueError: drawer failed"
+        assert [w["stage"] for w in res["warnings"]] == ["raichu-svg"]
+
+    @pytest.mark.integration
+    @needs_raichu
+    def test_real_raichu_cannot_parse_an_empty_or_cut_region_and_the_reason_reaches_the_warnings(
+        self, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        """RAIChU 1.0.2 raises a bare Exception for an empty file and ValueError for a cut one; the
+        synthetic fallback still gives the BGC its structure."""
+        region = (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8")
+        for kind, text, expected in (
+            ("empty", "", "Exception: Cluster is empty"),
+            ("cut", region[: len(region) * 3 // 10], "ValueError"),
+        ):
+            as_dir = tmp_path / kind
+            as_dir.mkdir()
+            (as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk").write_text(text, encoding="utf-8")
+            res = RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)
+            assert res["details"]["source_mode"] == "synthetic" and res["smiles"], kind
+            assert res["details"]["region_parse_error"].startswith(expected), kind
+            assert [w["stage"] for w in res["warnings"]] == ["raichu-region", "region-domains"], kind
+
+    def test_a_missing_raichu_still_stops_the_run_instead_of_being_recorded(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        import funsuite_bgc_np.step2_structure_predictor as step2
+        from funsuite_bgc_np.ripp import RaichuUnavailableError
+
+        def gone() -> Any:
+            raise RaichuUnavailableError("RAIChU/PIKAChU are not importable (funsuite setup)")
+
+        monkeypatch.setattr(step2, "_require_raichu", gone)
+        with pytest.raises(RaichuUnavailableError):
+            Step2StructurePredictor().predict_bgc(mock_nrps_bgc, skip_bgc_map=True)
+
+    def test_raichu_vanishing_while_a_region_is_parsed_is_not_a_region_parse_error(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_nrps_bgc: ConsolidatedBGC
+    ) -> None:
+        from funsuite_bgc_np.ripp import RaichuUnavailableError
+
+        def load_region(path: str) -> Any:
+            raise RaichuUnavailableError("gone")
+
+        self._fake_raichu(monkeypatch, load_region=load_region)
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        (as_dir / f"{mock_nrps_bgc.scaffold}.region001.gbk").write_text(
+            (ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        with pytest.raises(RaichuUnavailableError):
+            RaichuRunner().predict_structure(mock_nrps_bgc, self._domains(), antismash_dir=as_dir)

@@ -20,10 +20,17 @@ Three components:
    as linear (``is_cyclic`` is always ``False``). A missing RAIChU install is a
    loud :class:`RaichuUnavailableError`, never a silent fallback.
 3. :func:`predict_ripp_from_genbank` — standalone facade over the two above.
+
+Failures are never swallowed (T115). A GenBank file that cannot be read raises
+:class:`RippInputError` (the caller decides: Step 2 records it on the BGC, ``funsuite ripp`` stops);
+an ORF with a codon that is not DNA, or a record without sequence, is skipped and named in the
+hunter's ``warnings``; a RAIChU failure is returned in ``error`` (the assembly) or ``svg_error``
+(the drawing) of the result.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -32,14 +39,18 @@ from typing import Any
 
 # Force headless non-GUI matplotlib backend (Agg) to prevent macOS thread crash
 os.environ["MPLBACKEND"] = "Agg"
-try:
+# Best effort by design: Agg only keeps a headless run off the GUI backends, and nothing here
+# needs matplotlib. `matplotlib.use(..., force=True)` raises ImportError when the backend cannot be
+# loaded and ValueError for a name it does not know (probed with matplotlib 3.11); nothing else.
+with contextlib.suppress(ImportError, ValueError):
     import matplotlib
+
     matplotlib.use("Agg", force=True)
-except Exception:
-    pass
 
 from Bio import SeqIO
-from Bio.Seq import Seq
+from Bio.Data.CodonTable import TranslationError
+from Bio.Seq import Seq, UndefinedSequenceError
+from Bio.SeqRecord import SeqRecord
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +65,32 @@ STANDARD_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
 
 class RaichuUnavailableError(RuntimeError):
     """RAIChU (or PIKAChU) is not importable; raised instead of degrading silently."""
+
+
+class RippInputError(ValueError):
+    """The GenBank file handed to the precursor hunter cannot be read (T115).
+
+    The message names the file and the reason. Callers choose what to do: Step 2 records it on the
+    BGC's prediction and in the report, ``funsuite ripp`` stops with it.
+    """
+
+
+def read_genbank_records(gbk_path: Path | str) -> list[SeqRecord]:
+    """Parse a GenBank file, or raise :class:`RippInputError` naming it and the reason.
+
+    ``SeqIO.parse`` raises ``OSError`` (missing file, a directory, no permission) or ``ValueError``
+    (a file cut inside its feature table, bytes that are not UTF-8: ``UnicodeDecodeError`` is a
+    ``ValueError``); for an empty or non-GenBank file it yields no record and no error
+    (Biopython 1.81), which is an input failure here too.
+    """
+    p = Path(gbk_path)
+    try:
+        records = list(SeqIO.parse(str(p), "genbank"))
+    except (OSError, ValueError) as exc:
+        raise RippInputError(f"{p.name}: {type(exc).__name__}: {exc}") from exc
+    if not records:
+        raise RippInputError(f"{p.name}: no GenBank record found (empty or not a GenBank file)")
+    return records
 
 
 # Keyword / Pfam signatures of fungal RiPP tailoring enzymes. Accessions were
@@ -87,29 +124,29 @@ class FungalRippPrecursorHunter:
 
     @classmethod
     def detect_machinery(cls, gbk_path: Path | str) -> list[str]:
-        """Report which tailoring-enzyme keywords occur in a GenBank file's annotation text."""
+        """Report which tailoring-enzyme keywords occur in a GenBank file's annotation text.
+
+        Raises:
+            RippInputError: the file cannot be read (:func:`read_genbank_records`).
+        """
+        return cls._machinery_of(read_genbank_records(gbk_path))
+
+    @staticmethod
+    def _machinery_of(records: list[SeqRecord]) -> list[str]:
         detected = set()
-        p = Path(gbk_path)
-        if not p.is_file():
-            return []
+        for record in records:
+            for feat in record.features:
+                if feat.type not in {"CDS", "gene", "misc_feature"}:
+                    continue
+                text_blocks = []
+                for q in ("product", "gene_kind", "note", "function", "gene", "sec_met_domain", "db_xref"):
+                    vals = feat.qualifiers.get(q, [])
+                    text_blocks.extend(str(v) for v in vals)
+                joined = " ".join(text_blocks)
 
-        try:
-            for record in SeqIO.parse(str(p), "genbank"):
-                for feat in record.features:
-                    if feat.type not in {"CDS", "gene", "misc_feature"}:
-                        continue
-                    text_blocks = []
-                    for q in ("product", "gene_kind", "note", "function", "gene", "sec_met_domain", "db_xref"):
-                        vals = feat.qualifiers.get(q, [])
-                        text_blocks.extend(str(v) for v in vals)
-                    joined = " ".join(text_blocks)
-
-                    for enzyme_name, pattern in RIPP_ENZYME_PATTERNS.items():
-                        if pattern.search(joined):
-                            detected.add(enzyme_name)
-        except Exception as exc:
-            logger.debug("Error inspecting tailoring machinery in %s: %s", p, exc)
-
+                for enzyme_name, pattern in RIPP_ENZYME_PATTERNS.items():
+                    if pattern.search(joined):
+                        detected.add(enzyme_name)
         return sorted(detected)
 
     @classmethod
@@ -119,58 +156,74 @@ class FungalRippPrecursorHunter:
         min_len: int = 15,
         max_len: int = 140,
     ) -> list[dict[str, Any]]:
-        """Extract candidate precursor peptides from existing CDS and small 6-frame ORFs (smORFs)."""
+        """Extract candidate precursor peptides from existing CDS and small 6-frame ORFs (smORFs).
+
+        Raises:
+            RippInputError: the file cannot be read (:func:`read_genbank_records`).
+        """
+        return cls._smorfs_of(read_genbank_records(gbk_path), min_len, max_len, Path(gbk_path).name)[0]
+
+    @staticmethod
+    def _smorfs_of(
+        records: list[SeqRecord], min_len: int, max_len: int, source: str
+    ) -> tuple[list[dict[str, Any]], list[str]]:
+        """The candidates of ``records`` and what the scan skipped of ``source``, one sentence each."""
         candidates: list[dict[str, Any]] = []
         seen_seqs: set[str] = set()
-        p = Path(gbk_path)
-        if not p.is_file():
-            return candidates
+        skipped: list[str] = []
+        untranslatable = 0
 
-        try:
-            for record in SeqIO.parse(str(p), "genbank"):
-                # 1. Harvest existing annotated CDS translations
-                for feat in record.features:
-                    if feat.type == "CDS":
-                        locus = feat.qualifiers.get("locus_tag", ["unknown"])[0]
-                        trans_list = feat.qualifiers.get("translation", [])
-                        if trans_list:
-                            seq_str = str(trans_list[0]).upper().replace("*", "")
-                            if min_len <= len(seq_str) <= max_len and seq_str not in seen_seqs:
-                                seen_seqs.add(seq_str)
-                                candidates.append({
-                                    "source": "annotated_cds",
-                                    "locus_tag": locus,
-                                    "sequence": seq_str,
-                                    "start": int(feat.location.start),
-                                    "end": int(feat.location.end),
-                                    "strand": int(feat.location.strand or 1),
-                                })
+        for record in records:
+            # 1. Harvest existing annotated CDS translations
+            for feat in record.features:
+                if feat.type == "CDS":
+                    locus = feat.qualifiers.get("locus_tag", ["unknown"])[0]
+                    trans_list = feat.qualifiers.get("translation", [])
+                    if trans_list:
+                        seq_str = str(trans_list[0]).upper().replace("*", "")
+                        if min_len <= len(seq_str) <= max_len and seq_str not in seen_seqs:
+                            seen_seqs.add(seq_str)
+                            candidates.append({
+                                "source": "annotated_cds",
+                                "locus_tag": locus,
+                                "sequence": seq_str,
+                                "start": int(feat.location.start),
+                                "end": int(feat.location.end),
+                                "strand": int(feat.location.strand or 1),
+                            })
 
-                # 2. Six-frame smORF scan across the record DNA sequence
+            # 2. Six-frame smORF scan across the record DNA sequence
+            try:
                 dna_str = str(record.seq).upper()
-                if len(dna_str) >= 60:
-                    for strand, strand_seq in ((1, dna_str), (-1, str(record.seq.reverse_complement()).upper())):
-                        for frame in range(3):
-                            for match in re.finditer(r"(?=(ATG(?:...)*?(?:TAA|TAG|TGA)))", strand_seq[frame:], re.IGNORECASE):
-                                orf_dna = match.group(1)
-                                try:
-                                    pep = str(Seq(orf_dna).translate(to_stop=True)).upper()
-                                    if min_len <= len(pep) <= max_len and pep not in seen_seqs:
-                                        # Only consider peptides with valid standard amino acids
-                                        if all(aa in STANDARD_AMINO_ACIDS for aa in pep):
-                                            seen_seqs.add(pep)
-                                            candidates.append({
-                                                "source": "smorf_scan",
-                                                "locus_tag": f"smorf_{len(candidates)+1}",
-                                                "sequence": pep,
-                                                "strand": strand,
-                                            })
-                                except Exception:
-                                    continue
-        except Exception as exc:
-            logger.debug("Error extracting smORFs from %s: %s", p, exc)
-
-        return candidates
+            except UndefinedSequenceError:  # a ValueError: a record whose ORIGIN section is empty
+                skipped.append(f"record {record.id} of {source} has no sequence: its six-frame smORF scan was skipped")
+                continue
+            if len(dna_str) >= 60:
+                for strand, strand_seq in ((1, dna_str), (-1, str(record.seq.reverse_complement()).upper())):
+                    for frame in range(3):
+                        for match in re.finditer(r"(?=(ATG(?:...)*?(?:TAA|TAG|TGA)))", strand_seq[frame:], re.IGNORECASE):
+                            orf_dna = match.group(1)
+                            try:
+                                pep = str(Seq(orf_dna).translate(to_stop=True)).upper()
+                            except TranslationError:
+                                # Biopython raises TranslationError (an Exception, not a ValueError)
+                                # for a codon that is not IUPAC DNA ("ZZZ", "123"); ambiguity codes
+                                # such as N translate to X. The ORF is skipped and counted, never hidden.
+                                untranslatable += 1
+                                continue
+                            if min_len <= len(pep) <= max_len and pep not in seen_seqs:
+                                # Only consider peptides with valid standard amino acids
+                                if all(aa in STANDARD_AMINO_ACIDS for aa in pep):
+                                    seen_seqs.add(pep)
+                                    candidates.append({
+                                        "source": "smorf_scan",
+                                        "locus_tag": f"smorf_{len(candidates)+1}",
+                                        "sequence": pep,
+                                        "strand": strand,
+                                    })
+        if untranslatable:
+            skipped.append(f"{untranslatable} ORF(s) with a codon that is not DNA were skipped by the smORF scan of {source}")
+        return candidates, skipped
 
     @classmethod
     def predict_core_peptide(
@@ -251,9 +304,16 @@ class FungalRippPrecursorHunter:
         candidates within this function. It is not a probability, an e-value or a
         calibrated confidence, and it is comparable only against other candidates
         from the same record.
+
+        The file is parsed once. ``warnings`` lists what the scan skipped (a record without sequence,
+        ORFs with a codon that is not DNA); an unreadable file raises instead.
+
+        Raises:
+            RippInputError: the file cannot be read (:func:`read_genbank_records`).
         """
-        machinery = cls.detect_machinery(gbk_path)
-        candidates = cls.extract_candidate_smorfs(gbk_path)
+        records = read_genbank_records(gbk_path)
+        machinery = cls._machinery_of(records)
+        candidates, warnings = cls._smorfs_of(records, 15, 140, Path(gbk_path).name)
 
         # Prioritize candidates:
         # 1. Matches MSDIN or basic repeat
@@ -304,6 +364,7 @@ class FungalRippPrecursorHunter:
             "candidates_count": len(scored_candidates),
             "top_candidate": top_candidate,
             "candidates": scored_candidates[:10],
+            "warnings": warnings,
             "method": RIPP_HUNTER_METHOD,
         }
 
@@ -336,6 +397,7 @@ class RaichuRippRunner:
             "full_peptide": full_peptide or core_peptide,
             "is_cyclic": False,
             "svg_path": None,
+            "svg_error": None,
             "error": None,
         }
 
@@ -362,6 +424,10 @@ class RaichuRippRunner:
                 "structure synthesis."
             ) from exc
 
+        # RAIChU and PIKAChU have no exception contract: they raise ValueError, RuntimeError,
+        # PIKAChU's own StructureError / DrawingError and, for input conditions, a bare Exception
+        # (raichu 1.0.2, pikachu-chem 1.1.6), so the two catches below stay broad. Neither hides
+        # anything: the failure is returned in ``error`` / ``svg_error`` with its type and message.
         try:
             # RAIChU assembles the linear chain; macrocyclisations=None because no
             # upstream tool supplies the ring-closure atoms.
@@ -376,8 +442,8 @@ class RaichuRippRunner:
             # Render publication-ready vector SVG diagram of the linear product
             if output_svg_path and linear_struct:
                 svg_p = Path(output_svg_path).expanduser().resolve()
-                svg_p.parent.mkdir(parents=True, exist_ok=True)
                 try:
+                    svg_p.parent.mkdir(parents=True, exist_ok=True)
                     drawer = RaichuDrawer(
                         linear_struct,
                         dont_show=True,
@@ -388,12 +454,16 @@ class RaichuRippRunner:
                     drawer.write_svg(str(svg_p))
                     if svg_p.is_file() and svg_p.stat().st_size > 0:
                         result["svg_path"] = str(svg_p)
+                    else:
+                        result["svg_error"] = f"RAIChU wrote no SVG to {svg_p.name}"
                 except Exception as svg_err:
-                    logger.warning("Rendering SVG failed for %s: %s", gene_name, svg_err)
+                    result["svg_error"] = f"{type(svg_err).__name__}: {svg_err}"
+                if result["svg_error"]:
+                    logger.warning("Rendering SVG failed for %s: %s", gene_name, result["svg_error"])
 
         except Exception as exc:
-            result["error"] = str(exc)
-            logger.warning("RAIChU RiPP assembly failed for %s: %s", gene_name, exc)
+            result["error"] = f"{type(exc).__name__}: {exc}"
+            logger.warning("RAIChU RiPP assembly failed for %s: %s", gene_name, result["error"])
 
         return result
 
@@ -402,7 +472,12 @@ def predict_ripp_from_genbank(
     gbk_path: Path | str,
     output_svg_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    """End-to-end standalone RiPP precursor hypothesis + linear structure assembly."""
+    """End-to-end standalone RiPP precursor hypothesis + linear structure assembly.
+
+    Raises:
+        RippInputError: the GenBank file cannot be read.
+        RaichuUnavailableError: RAIChU / PIKAChU are not installed.
+    """
     p = Path(gbk_path)
     hunt_res = FungalRippPrecursorHunter.hunt(p)
 
@@ -412,6 +487,7 @@ def predict_ripp_from_genbank(
             "status": "No candidate RiPP precursor found",
             "machinery": hunt_res.get("machinery", []),
             "smiles": None,
+            "warnings": hunt_res.get("warnings", []),
             "method": RIPP_HUNTER_METHOD,
         }
 
@@ -431,7 +507,7 @@ def predict_ripp_from_genbank(
     )
 
     return {
-        "status": "Success",
+        "status": "Success" if not struct_res.get("error") else "Precursor found, RAIChU assembly failed",
         "bgc_id": p.stem,
         "machinery": hunt_res.get("machinery", []),
         "ripp_family_hypothesis": top_cand.get("ripp_family_hypothesis"),
@@ -444,5 +520,8 @@ def predict_ripp_from_genbank(
         "cyclic_smiles": struct_res.get("cyclic_smiles", []),
         "is_cyclic": struct_res.get("is_cyclic", False),
         "product_svg": struct_res.get("svg_path"),
+        "error": struct_res.get("error"),
+        "svg_error": struct_res.get("svg_error"),
+        "warnings": hunt_res.get("warnings", []),
         "all_candidates": hunt_res.get("candidates", []),
     }

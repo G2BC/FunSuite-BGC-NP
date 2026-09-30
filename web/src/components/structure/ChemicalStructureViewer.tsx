@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
 import { PartialStructureNotice, WithheldValue } from '../common/PartialStructure';
+import { Step2ProblemsNotice } from '../common/Step2Problems';
+import { step2Problems } from '../../utils/step2Problems';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, withheldReason } from '../../utils/structureCompleteness';
 
 interface ChemicalStructureViewerProps {
@@ -52,6 +54,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   // T113: a SMILES with a wildcard atom is a fragment; it is drawn as RAIChU wrote it, never scored.
   const partial = partialStructure(prediction);
   const mapWithheld = withheldReason(prediction, 'bgc_map');
+  // T115: what Step 2 could not read, parse or draw for this BGC, with the reason it recorded.
+  const problems = step2Problems(prediction);
 
   const handleCopySmiles = () => {
     if (!currentSmiles) return;
@@ -138,6 +142,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       {partial && (
         <div className="pt-4">
           <PartialStructureNotice completeness={partial} consequence={PARTIAL_STRUCTURE_CONSEQUENCE.step2} />
+        </div>
+      )}
+
+      {problems.length > 0 && (
+        <div className="pt-4">
+          <Step2ProblemsNotice problems={problems} />
         </div>
       )}
 

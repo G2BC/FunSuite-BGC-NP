@@ -621,6 +621,17 @@ def _report_step2_status(
             else "No A domain in a Tier A BGC",
         )
 
+    # The recorded failures (T115): how many of each stage, from the report's own count.
+    by_stage = {str(k): int(v) for k, v in (report.metadata.get("step2_warnings_by_stage") or {}).items()}
+    ripp_problems = {k: v for k, v in by_stage.items() if k.startswith("ripp-")}
+    other_problems = {k: v for k, v in by_stage.items() if k not in ripp_problems}
+
+    def _problems(counts: dict[str, int]) -> str:
+        if not counts:
+            return ""
+        listed = ", ".join(f"{stage} {n}" for stage, n in sorted(counts.items()))
+        return f"; {sum(counts.values())} warning(s) in metadata.step2_warnings ({listed})"
+
     hunted = sum(1 for p in preds if p.metadata.get("engine") == "ripp_hunter_raichu")
     proposed = sum(1 for p in preds if p.raichu_details.get("source_mode") == "fungal_ripp_hunter")
     if hunted:
@@ -628,7 +639,7 @@ def _report_step2_status(
             job_id,
             "ripp",
             "completed",
-            f"{proposed} of {hunted} RiPP BGC(s) searched gave a core peptide hypothesis",
+            f"{proposed} of {hunted} RiPP BGC(s) searched gave a core peptide hypothesis" + _problems(ripp_problems),
         )
     else:
         job_manager.update_tool_status(
@@ -639,16 +650,20 @@ def _report_step2_status(
     svgs = sum(1 for p in preds if p.raichu_product_svg)
     meta = report.metadata
     partial = int(meta.get("raichu_structures_partial") or 0)
+    failed = int(meta.get("raichu_structures_failed") or 0)
     job_manager.update_tool_status(
         job_id,
         "raichu",
-        "completed",
+        # RAIChU failed on every BGC it was given: nothing was drawn, and the reasons are recorded
+        "failed" if failed and not drawn else "completed",
         f"{drawn} SMILES and {svgs} product SVG(s) for {report.tier_a_eligible_count} Tier A BGC(s)"
+        + (f"; RAIChU failed on {failed} BGC(s)" if failed else "")
         + (
             f"; {partial} partial (a wildcard atom for an unassigned module: flagged, not scored)"
             if partial
             else ""
-        ),
+        )
+        + _problems(other_problems),
         str(svg_dir) if svgs and svg_dir.is_dir() else "",
     )
 
