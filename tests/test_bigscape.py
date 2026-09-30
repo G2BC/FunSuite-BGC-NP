@@ -112,9 +112,10 @@ class TestStaging:
             find_pfam_database(custom_path=tmp_path / "nonexistent.hmm")
 
     def test_find_pfam_database_reads_the_antismash_database_root(self, tmp_path: Path, monkeypatch):
-        """antiSMASH is not installed here: its Pfam comes from the database root, newest first."""
-        monkeypatch.delenv("FUNSUITE_PFAM_PATH", raising=False)
-        monkeypatch.delenv("PFAM_PATH", raising=False)
+        """antiSMASH is not installed here: its Pfam comes from the database root, newest first.
+
+        No Pfam variable is set: ``conftest.py`` unsets them for every unit test (T120).
+        """
         monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
         monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
         for version in ("35.0", "37.0"):
@@ -295,12 +296,13 @@ class TestStaging:
 def default_locations(tmp_path: Path, monkeypatch) -> dict[str, Path]:
     """Every default Pfam and reference location moved into ``tmp_path``, all variables unset.
 
-    Nothing exists yet: ``home_pfam`` (``~/.funsuite/pfam/Pfam-A.hmm``), ``antismash_pfam`` (the
-    antiSMASH databases' Pfam 35.0), ``home_ref`` (``~/.funsuite/bigscape/mibig``) and ``env_ref``
+    ``FUNSUITE_PFAM_PATH``, ``PFAM_PATH`` and ``FUNSUITE_BIGSCAPE_MIBIG`` are unset for every unit
+    test by ``conftest.py`` (``_no_host_tool_envs``, T120; pinned in ``test_host_environment.py``),
+    so each test below sets the ones it needs. Nothing exists yet: ``home_pfam``
+    (``~/.funsuite/pfam/Pfam-A.hmm``), ``antismash_pfam`` (the antiSMASH databases' Pfam 35.0),
+    ``home_ref`` (``~/.funsuite/bigscape/mibig``) and ``env_ref``
     (``<FUNSUITE_BIGSCAPE_ENV>/share/bigscape/mibig``).
     """
-    for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
-        monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))  # what `~` in a variable expands to
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))

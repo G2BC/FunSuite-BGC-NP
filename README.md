@@ -112,7 +112,8 @@ FunSuite-BGC-NP/
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, CHAMOIS, NPClassifier, ClassyFire, MIBiG-hit class and rule-based class labels
 │       └── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
 ├── tests/
-│   ├── conftest.py             # Test tiers: unit (default), heuristic, integration
+│   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
+│   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)
 │   ├── fixtures/               # Real upstream outputs the parser tests read (README.md: provenance)
 │   ├── test_consolidator.py    # Unit & integration tests for consensus engine
 │   ├── test_consolidation.py   # Full pipeline backward compatibility tests
@@ -1297,7 +1298,7 @@ npm --prefix web run build
 
 | tier | runs where | selects |
 | --- | --- | --- |
-| `unit` (default) | a fresh checkout in the root environment, with git and perl on PATH: no `funsuite setup` assets, `third_party/` clones, per-tool envs, network, `results/` or `data/` | `-m unit` |
+| `unit` (default) | a fresh checkout in the root environment, with git and perl on PATH: no `funsuite setup` assets, `third_party/` clones, per-tool envs, network, `results/` or `data/`, and none of the variables the host exports for the package (every `FUNSUITE_*` variable, `PFAM_PATH`, `MIBIG_DB_DIR`, `AUGUSTUS_CONFIG_PATH`, `FBGM_SCRIPT`, `COREFINDER_SCRIPT`, `TORCH_HOME`, `XDG_CACHE_HOME` are removed before each test) | `-m unit` |
 | `heuristic` | same as `unit`; pins a FunSuite heuristic (`method: funsuite-heuristic:<name>`) | `-m heuristic` |
 | `integration` | needs an upstream clone, weights or databases from `funsuite setup`, a per-tool env (RAIChU, the CASSIS perl), the network, real genomes or results, or an opt-in variable | `-m integration` |
 

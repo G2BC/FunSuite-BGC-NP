@@ -3,7 +3,8 @@
 * ``unit``: every test without another tier gets this mark here. It runs on a fresh checkout
   inside the root ``funsuite-bgc-np`` environment (``environment.yml``) with git and perl on
   PATH: no ``funsuite setup`` assets, no ``third_party/`` clones, no per-tool environment, no
-  network, nothing under ``results/`` or ``data/``.
+  network, nothing under ``results/`` or ``data/``, and none of the variables the host exports
+  for the package (every ``FUNSUITE_*`` variable and ``UNPREFIXED_HOST_VARIABLES``, T120).
 * ``heuristic``: the same requirements as ``unit``, for tests that pin a FunSuite heuristic
   (values carrying ``method: funsuite-heuristic:<name>``), so they stay apart from the tests
   of wrapped upstream tools.
@@ -19,6 +20,7 @@ behind a green run, so a skip outside the integration tier is reported as a fail
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -77,12 +79,16 @@ def synthetic_stachelhaus_dir(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def _synthetic_stachelhaus_table(monkeypatch: pytest.MonkeyPatch, synthetic_stachelhaus_dir: Path) -> None:
+def _synthetic_stachelhaus_table(
+    monkeypatch: pytest.MonkeyPatch, synthetic_stachelhaus_dir: Path, _no_host_tool_envs: None
+) -> None:
     """Every test's Stachelhaus-NN matcher reads the synthetic table above, in every tier.
 
     Tests run it on synthetic domains; none needs the downloaded table except
     ``host_stachelhaus_table``'s. Its checksum is not the pinned one, so
     ``check_tool_health("stachelhaus_nn")`` reports it not ready, as on a fresh checkout.
+    It depends on ``_no_host_tool_envs`` so that the host variables are cleared first (autouse
+    fixtures otherwise run in name order, which this must not rely on).
     """
     monkeypatch.setenv(STACHELHAUS_NN_DIR_VAR, str(synthetic_stachelhaus_dir))
 
@@ -118,28 +124,85 @@ def synthetic_starfish_dir(tmp_path_factory) -> Path:
     return root
 
 
+#: Every variable of the package starts with this prefix (tool environments ``FUNSUITE_<TOOL>_ENV``,
+#: asset roots ``FUNSUITE_<TOOL>_DIR``, the Pfam and BiG-SCAPE reference paths, ...), so the unit
+#: tier clears whatever of that shape the host exports instead of a list of names: a variable added
+#: or renamed later is covered without touching this file (T120).
+HOST_VARIABLE_PREFIX = "FUNSUITE_"
+#: The variables the package reads that do not start with the prefix and name an asset, a tool or a
+#: model cache. The one list to extend for a new such name; ``test_host_environment.py`` scans
+#: ``src/`` and ``workflow/`` and fails for a variable read there that is in neither this tuple nor
+#: its own list of variables that are not locations.
+UNPREFIXED_HOST_VARIABLES = (
+    "PFAM_PATH",  # bigscape.PFAM_PATH_VARIABLES (also imported below)
+    "MIBIG_DB_DIR",  # mibig_blast.py: the MIBiG DIAMOND database directory
+    "AUGUSTUS_CONFIG_PATH",  # fbgm.py: the Augustus config tree
+    "FBGM_SCRIPT",  # fbgm.py: an f-BGM script other than the clone's
+    "COREFINDER_SCRIPT",  # corefinder.py: a CoreFinder script other than the clone's
+    "TORCH_HOME",  # maspr.py, bgc_mac_map.py: where the ESM-2 weights are looked for
+    "XDG_CACHE_HOME",  # the same lookup, when TORCH_HOME is unset
+)
+
+
+def host_variables_to_clear(environ: Mapping[str, str] | None = None) -> list[str]:
+    """The names, set in ``environ`` (default: the process's), that an environment-independent test
+    must not see: every ``FUNSUITE_*`` variable and :data:`UNPREFIXED_HOST_VARIABLES`, plus the
+    Pfam variables of :mod:`bigscape` whatever they are called."""
+    from funsuite_bgc_np.bigscape import MIBIG_REF_VARIABLE, PFAM_PATH_VARIABLES
+
+    environ = os.environ if environ is None else environ
+    named = {*UNPREFIXED_HOST_VARIABLES, *PFAM_PATH_VARIABLES, MIBIG_REF_VARIABLE}
+    return sorted(name for name in environ if name.startswith(HOST_VARIABLE_PREFIX) or name in named)
+
+
+@pytest.fixture
+def clear_host_variables():
+    """``clear_host_variables(monkeypatch) -> list[str]``: what ``_no_host_tool_envs`` does, for
+    the tests of that policy (``test_host_environment.py``)."""
+
+    def clear(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        cleared = host_variables_to_clear()
+        for name in cleared:
+            monkeypatch.delenv(name, raising=False)
+        return cleared
+
+    return clear
+
+
+@pytest.fixture
+def unprefixed_host_variables() -> tuple[str, ...]:
+    """:data:`UNPREFIXED_HOST_VARIABLES`, for ``test_host_environment.py``."""
+    return UNPREFIXED_HOST_VARIABLES
+
+
 @pytest.fixture(autouse=True)
 def _no_host_tool_envs(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory, synthetic_starfish_dir: Path
-):
-    """Outside the integration tier, ignore what ``funsuite setup`` stored on this host.
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory,
+    synthetic_starfish_dir: Path,
+    clear_host_variables,
+) -> None:
+    """Outside the integration tier, ignore what this host exports for the package (T60, T120).
 
-    Setup stores the variables that locate the tool environments (``FUNSUITE_ANTISMASH_ENV``,
-    ``FUNSUITE_MEME_DIR``, ...) in the root environment, and fills the antiSMASH database root.
-    A unit test must behave as on a fresh checkout: the variables are cleared and the database
-    root points at a directory that does not exist. Tests set them explicitly when they need them.
+    ``funsuite setup`` stores the variables that locate the tool environments
+    (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MEME_DIR``, ...) in the root environment, and a
+    developer may export others: an asset root (``FUNSUITE_<TOOL>_DIR``), the Pfam and BiG-SCAPE
+    reference paths that T99 made strict (``FUNSUITE_PFAM_PATH``, ``PFAM_PATH``,
+    ``FUNSUITE_BIGSCAPE_MIBIG``), ``FUNSUITE_MIBIG_DIR``, ... A unit test must behave as on a fresh
+    checkout, so every variable of :func:`host_variables_to_clear` is removed and the antiSMASH
+    database root points at a directory that does not exist. Tests set what they need explicitly.
     The starfish asset root is the placeholder one above instead of ``~/.funsuite/starfish``.
+    Integration tests keep the host's values.
     """
     if request.node.get_closest_marker("integration") is not None:
         return
     from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
-    from funsuite_bgc_np.setup_envs import TOOL_ENVS
+    from funsuite_bgc_np.tool_assets import asset_dir_variable
 
-    for spec in TOOL_ENVS.values():
-        if spec.variable:
-            monkeypatch.delenv(spec.variable, raising=False)
+    clear_host_variables(monkeypatch)
     monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path_factory.getbasetemp() / "no-antismash-databases"))
-    monkeypatch.setenv("FUNSUITE_STARFISH_DIR", str(synthetic_starfish_dir))
+    monkeypatch.setenv(asset_dir_variable("starfish"), str(synthetic_starfish_dir))
 
 
 @pytest.hookimpl(wrapper=True)
