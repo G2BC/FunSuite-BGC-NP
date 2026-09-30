@@ -1,7 +1,12 @@
 """Step 3: Chemical Classification.
 
 Consumes the Step 2 predictions (``structures/step2_predictions.json``) or the Step 1
-consolidated report and writes one ``ChemicalClassification`` record per BGC:
+consolidated report and writes one ``ChemicalClassification`` record per BGC. A Step 1 report is a
+fall-back, not a silent one: with no Step 2 report in the sample the run logs a WARNING naming the
+file it read, the report that is missing, the command that writes it, and what stays null. A
+sample with no report, a file that is not JSON and JSON of another shape raise
+:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite classify`` answers them with
+a usage error, exit status 2; T136):
 
 * ``bgc_mac_prediction`` / ``bgc_mac_probabilities``: BGC-MAC ensemble output (upstream
   EvoCatalysis code, ``method: upstream:bgc-mac@zenodo-20688675``), for every region of the
@@ -93,6 +98,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -115,6 +121,14 @@ from .consolidation.models import (
 from .npclassifier import NPClassifierClient, NPClassifierConfig, NPClassifierResult
 from .reporting import TimeLimit, configure_step_logger
 from .step2_structure_predictor import antismash_region_lookup
+from .step_reports import (
+    STEP1_REPORT,
+    STEP1_WITH_STRUCTURES_REPORT,
+    STEP2_REPORT,
+    first_report,
+    read_report,
+    require_object_list,
+)
 from .structure_completeness import (
     CONSUMER_CLASSYFIRE,
     CONSUMER_NPCLASSIFIER,
@@ -131,7 +145,7 @@ CLASS_RULE_METHOD = heuristic_method("class-rule")
 
 #: The Step 1 report of a sample, relative to its directory: the scaffold, span and tool
 #: evidence of each BGC a Step 2 report names only by id.
-CONSOLIDATED_REPORT = Path("consolidated") / "fungi_bgc_consolidated.json"
+CONSOLIDATED_REPORT = STEP1_REPORT
 
 #: Where consolidation writes the sliced GenBank of each BGC (``<id>.gbk``, T108), relative to
 #: the sample directory: ``consolidated/clusters/``, the directory the writer owns
@@ -216,6 +230,20 @@ def rule_based_class(consensus_class: str | None) -> str | None:
     if "INDOLE" in c_class or "ALKALOID" in c_class:
         return "Alkaloid"
     return None
+
+
+@dataclass(frozen=True)
+class Step3Input:
+    """The report Step 3 reads (:meth:`Step3ChemicalClassifier.read_input`)."""
+
+    #: The JSON file that was read.
+    source_json: Path
+    #: The sample directory the output goes into and the Step 1 / region files are looked up in.
+    sample_dir: Path
+    #: One dict per BGC (:meth:`Step3ChemicalClassifier._record_inputs`).
+    records: list[dict[str, Any]]
+    #: ``True`` when the records come from a Step 1 (``bgcs``) report, not a Step 2 one.
+    from_step1: bool
 
 
 class Step3ChemicalClassifier:
@@ -747,11 +775,18 @@ class Step3ChemicalClassifier:
 
     @staticmethod
     def _record_inputs(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
-        """Per-BGC inputs of ``classify_bgc`` from a Step 2 report or a Step 1 consolidated report."""
+        """Per-BGC inputs of ``classify_bgc`` from a Step 2 report or a Step 1 consolidated report.
+
+        A document of another shape raises :class:`~funsuite_bgc_np.step_reports.ReportInputError`.
+        """
         records: list[dict[str, Any]] = []
-        if not isinstance(raw_data, dict):
-            raise TypeError(f"Unrecognized JSON structure in {source_json}: expected an object")
-        if "predictions" in raw_data and isinstance(raw_data["predictions"], list):
+        kind = require_object_list(
+            raw_data,
+            ("predictions", "bgcs"),
+            source_json,
+            reports="a Step 2 report with a `predictions` list or a Step 1 report with a `bgcs` list",
+        )
+        if kind == "predictions":
             # Case 1: Step 2 structure report.
             for pred in raw_data["predictions"]:
                 records.append(
@@ -768,7 +803,7 @@ class Step3ChemicalClassifier:
                         "structure_completeness": pred.get("structure_completeness"),
                     }
                 )
-        elif "bgcs" in raw_data and isinstance(raw_data["bgcs"], list):
+        else:
             # Case 2: Step 1 consolidated report (optionally augmented with structures).
             for bgc in raw_data["bgcs"]:
                 struct_pred = bgc.get("structure_prediction") or {}
@@ -786,9 +821,37 @@ class Step3ChemicalClassifier:
                         "consolidated": bgc,
                     }
                 )
-        else:
-            raise ValueError(f"Unrecognized JSON structure in {source_json}")
         return records
+
+    @classmethod
+    def read_input(cls, input_path: Path) -> Step3Input:
+        """Find and read the report of a sample directory or a JSON file (T136).
+
+        A directory gives ``structures/step2_predictions.json``, else
+        ``structures/fungi_bgc_consolidated_with_structures.json``, else
+        ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
+        document that is not a Step 2 or Step 1 report raise
+        :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or
+        directory (and, for a missing report, the command that writes it). Nothing is written.
+        """
+        in_p = Path(input_path).expanduser().resolve()
+        if in_p.is_dir():
+            sample_dir = in_p
+            source_json = first_report(
+                sample_dir,
+                (STEP2_REPORT, STEP1_WITH_STRUCTURES_REPORT, STEP1_REPORT),
+                next_command=(
+                    f"Run `funsuite structure {sample_dir}` first (Step 2 writes the report Step 3 reads; "
+                    f"its own input, {STEP1_REPORT.as_posix()}, is written by `funsuite mine` or `funsuite consolidate`)."
+                ),
+            )
+        else:
+            source_json = in_p
+            sample_dir = in_p.parent.parent if in_p.parent.name in ("structures", "consolidated") else in_p.parent
+        raw_data = read_report(source_json)
+        records = cls._record_inputs(raw_data, source_json)
+        # `_record_inputs` prefers a `predictions` list (Step 2) and otherwise reads `bgcs` (Step 1).
+        return Step3Input(source_json, sample_dir, records, from_step1=not isinstance(raw_data.get("predictions"), list))
 
     def process_sample(
         self,
@@ -815,30 +878,13 @@ class Step3ChemicalClassifier:
         ``config/config.yaml`` or the CLI flags to change hosts, timeouts, retries, request
         rate or cache directories. ``skip_npclassifier`` / ``skip_classyfire`` make no request
         to that service at all (offline hosts).
+
+        Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
+        written) when the sample has no report, the file is not JSON or it is not a report.
         """
         log = setup_logger(log_file)
-        in_p = Path(input_path).expanduser().resolve()
-
-        # Resolve sample directory and input files
-        if in_p.is_dir():
-            sample_dir = in_p
-            step2_json = sample_dir / "structures" / "step2_predictions.json"
-            step1_with_structs = sample_dir / "structures" / "fungi_bgc_consolidated_with_structures.json"
-            step1_json = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
-
-            if step2_json.is_file():
-                source_json = step2_json
-            elif step1_with_structs.is_file():
-                source_json = step1_with_structs
-            elif step1_json.is_file():
-                source_json = step1_json
-            else:
-                raise FileNotFoundError(
-                    f"Neither step2_predictions.json nor fungi_bgc_consolidated.json found in {sample_dir}"
-                )
-        else:
-            source_json = in_p
-            sample_dir = in_p.parent.parent if in_p.parent.name in ("structures", "consolidated") else in_p.parent
+        step_input = self.read_input(input_path)
+        source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
         out_dir = sample_dir / "classification"
@@ -849,11 +895,18 @@ class Step3ChemicalClassifier:
 
         log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
+        if step_input.from_step1 and not (sample_dir / STEP2_REPORT).is_file():
+            # A Step 1 report with no Step 2 report beside it (T136): the run goes on, and says so.
+            with_structure = sum(1 for rec in records if rec.get("smiles"))
+            log.warning(
+                "Step 3 read %s, a Step 1 report: %s is missing (run `funsuite structure %s` to write it). "
+                "%d of %d BGC(s) carry a predicted structure in it; the NPClassifier and ClassyFire fields "
+                "(they classify a structure) stay null for the other %d. The MIBiG-hit class, the "
+                "FunSuite rule class and BGC-MAC do not need one.",
+                source_json, (sample_dir / STEP2_REPORT).as_posix(), sample_dir,
+                with_structure, len(records), len(records) - with_structure,
+            )
 
-        with open(source_json, encoding="utf-8") as f:
-            raw_data = json.load(f)
-
-        records = self._record_inputs(raw_data, source_json)
         self._join_mibig_hits(records, sample_dir)
 
         # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and

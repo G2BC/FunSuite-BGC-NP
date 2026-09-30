@@ -254,6 +254,19 @@ conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI 
 
 Step 4 accepts a sample results directory or one of the Step 1/2/3 JSON reports. There is no "feature file" mode: any other input is rejected with a usage error (and `funsuite_bgc_np.prediction.predict_bioactivity` raises `ValueError`).
 
+**Input report and exit status (T136).** A sample directory is read from `classification/step3_classification.json`, else `structures/step2_predictions.json`, else `structures/fungi_bgc_consolidated_with_structures.json`, else `consolidated/fungi_bgc_consolidated.json`; a file path is read as given. Step 4 needs only the SMILES, the class string and the structure flag of each record, so a Step 2 report gives the same values as a Step 3 report (the Snakemake rule passes the Step 2 report, with Step 3's beside it). What the command does with each input:
+
+| Input | Exit | What is said |
+| :--- | :--- | :--- |
+| a sample directory with none of the four reports | 2 | `funsuite: error: No report in <dir>: looked for <the four files>. Run `funsuite classify <dir>` first ...`; no traceback, no run directory, nothing written |
+| a file that is not JSON, JSON that is not an object, an object with no `classifications`, `predictions` or `bgcs` list, or a list whose entries are not objects | 2 | `funsuite: error: Cannot read <file> as a JSON report: ...` or `<file> is not a FunSuite report: expected ...; its keys are: ...` |
+| a Step 2 report with no `classification/step3_classification.json` in the sample | 0 | one `[WARNING] [Step 4]` line: the file read, the Step 3 report that is missing, `funsuite classify <dir>`; the values do not change (the Step 2 report carries the same SMILES), the sample has no Step 3 classification |
+| a Step 1 report with no Step 3 report in the sample | 0 | one `[WARNING] [Step 4]` line: the file read, the report(s) missing and the command(s) that write them, and how many BGCs carry a predicted structure: the molecular weight, the ADMET-AI profile and the Deep-PK endpoints stay null for the rest |
+| a report with 0 BGCs | 0 | `0 BGCs in <file>: nothing to profile (a genome with no BGC is a result, not an error: exit status 0)` instead of `Step 4 Complete`; the report is written with `total_evaluated_bgcs: 0` |
+| a report with BGCs and no predicted structure | 0 | `Step 4 Complete: N BGC(s) processed; ...` and `0 of N BGC(s) have a predicted structure: ADMET-AI and PIKAChU had nothing to profile` (the engines this run uses are named, Deep-PK only with `--deeppk`) |
+
+Exit 2 is the usage-error status `funsuite structure` already uses for a missing input; it is raised before the pre-flight and any work. Exit 0 for a genome with no BGC is intended: the web app shows a zero-BGC dataset as a truthful state, and the web runner and Snakemake reach this case with the Step 3 report of a report with no BGC. `Step4BioactivityPropertiesPredictor.process_sample` raises `funsuite_bgc_np.step_reports.ReportInputError` (a `ValueError`) for the first two rows, before it writes anything. Exit 1 stays for a failed run (an unreachable Deep-PK service, ADMET-AI failing).
+
 ```bash
 # Standard invocation on a sample results directory (root environment; ADMET-AI through FUNSUITE_ADMET_AI_ENV):
 funsuite bioactivity results/GCA_014839625.1

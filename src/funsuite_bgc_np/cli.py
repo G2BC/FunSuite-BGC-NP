@@ -106,7 +106,8 @@ from .step2_structure_predictor import (
     predict_sample_with_maspr,
 )
 from .step3_chemical_classifier import Step3ChemicalClassifier
-from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor
+from .step4_bioactivity_properties import Step4BioactivityPropertiesPredictor, read_step4_input
+from .step_reports import ReportInputError
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
@@ -2962,6 +2963,13 @@ def main(argv: list[str] | None = None) -> int:
                 "ChemOnt classes from the genes of each region (it runs locally in the "
                 "funsuite-chamois env and sends nothing anywhere)."
             )
+        # A sample with no report, a file that is not JSON and JSON of another shape are usage
+        # errors (exit 2, as `funsuite structure` answers a missing input), raised before the
+        # reporter, the pre-flight or any work (T136).
+        try:
+            step3_input = Step3ChemicalClassifier.read_input(in_p)
+        except ReportInputError as exc:
+            parser.error(str(exc))
         reporter = PipelineReporter(args.log_dir)
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
@@ -3020,7 +3028,13 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         raichu_classified = int(report.metadata.get("raichu_structures_classified", 0) or 0)
-        step3_msg = f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
+        no_bgc = report.total_classified_bgcs == 0
+        step3_msg = (
+            f"0 BGCs in {step3_input.source_json}: nothing to classify (a genome with no BGC is a result, "
+            "not an error: exit status 0)."
+            if no_bgc
+            else f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
+        )
         if raichu_classified > 0:
             step3_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
         partial_count = int(report.metadata.get("structures_partial", 0) or 0)
@@ -3063,12 +3077,25 @@ def main(argv: list[str] | None = None) -> int:
             step3_msg,
             log_file=log,
         )
+        services = [
+            name for name, skipped in (("NPClassifier", skip_npclassifier), ("ClassyFire", skip_classyfire)) if not skipped
+        ]
+        if not no_bgc and not raichu_classified and not partial_count:
+            reporter.progress(
+                f"0 of {report.total_classified_bgcs} BGC(s) have a predicted structure"
+                + (f": {' and '.join(services)} had nothing to classify" if services else ""),
+                log_file=log,
+            )
         reporter.complete_tool(
             3,
             1,
             1,
             tool_label,
-            details=f"Processed {report.total_classified_bgcs} BGCs",
+            details=(
+                f"0 BGCs in {step3_input.source_json.name}"
+                if no_bgc
+                else f"Processed {report.total_classified_bgcs} BGCs"
+            ),
         )
         reporter.complete_step(3)
         reporter.close()
@@ -3111,6 +3138,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             deeppk_config = _deeppk_config_from_args(args) if deeppk else None
         except ValueError as exc:
+            parser.error(str(exc))
+        # No report, a file that is not JSON or JSON of another shape: a usage error (exit 2), raised
+        # before the reporter, the pre-flight or any work (T136).
+        try:
+            step4_input = read_step4_input(in_p)
+        except ReportInputError as exc:
             parser.error(str(exc))
         reporter = PipelineReporter(args.log_dir)
         # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
@@ -3202,15 +3235,32 @@ def main(argv: list[str] | None = None) -> int:
             if partial_count
             else ""
         )
+        no_bgc = report.total_evaluated_bgcs == 0
         step4_msg = (
-            f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
-            f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}."
-            f"{partial_msg} Bioactivity propensity scores are not computed (null)."
+            f"0 BGCs in {step4_input.source_json}: nothing to profile (a genome with no BGC is a result, "
+            "not an error: exit status 0)."
+            if no_bgc
+            else (
+                f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
+                f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}."
+                f"{partial_msg} Bioactivity propensity scores are not computed (null)."
+            )
         )
         reporter.progress(
             step4_msg,
             log_file=log,
         )
+        if (
+            not no_bgc
+            and not int(report.metadata.get("raichu_structures_profiled", 0) or 0)
+            and not partial_count
+        ):
+            engine_names = engines[0] if len(engines) == 1 else f"{', '.join(engines[:-1])} and {engines[-1]}"
+            reporter.progress(
+                f"0 of {report.total_evaluated_bgcs} BGC(s) have a predicted structure: "
+                f"{engine_names} had nothing to profile",
+                log_file=log,
+            )
 
         reporter.complete_tool(4, 1, 1, tool_label, details=str(in_p))
         reporter.complete_step(4)

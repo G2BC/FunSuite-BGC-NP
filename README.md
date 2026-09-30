@@ -110,7 +110,8 @@ FunSuite-BGC-NP/
 │       ├── step2_structure_predictor.py # Step 2: Chemical Structure Predictor (Tractability Gate, Stachelhaus-NN, RAIChU)
 │       ├── chamois.py                 # CHAMOIS wrapper: upstream `chamois predict --cds` in funsuite-chamois, ChemOnt classes from a region's genes (T51)
 │       ├── step3_chemical_classifier.py # Step 3: BGC-MAC, CHAMOIS, NPClassifier, ClassyFire, MIBiG-hit class and rule-based class labels
-│       └── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
+│       ├── step4_bioactivity_properties.py # Step 4: PIKAChU molecular weight; other fields null (not_computed)
+│       └── step_reports.py            # Which report Steps 3 and 4 read and the usage error for a missing or unreadable one (T136)
 ├── tests/
 │   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
 │   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)
@@ -845,6 +846,12 @@ funsuite chamois results/GCA_014839625.1/antismash/*.region*.gbk --output chamoi
 # Ground truth: the same file through upstream's unmodified experiment/predict_new.py (parses its MAC_*.csv):
 funsuite bgc-mac results/GCA_014839625.1/antismash/WIWV01000005.1.region001.gbk --upstream-cli
 
+# Input: a sample directory (structures/step2_predictions.json, else the Step 1 consolidated report) or a
+# report file. A directory with no report, a file that is not JSON and JSON of another shape exit 2 with a
+# one-line message naming the file and `funsuite structure <dir>`; a Step 1 report read without a Step 2
+# report beside it logs a WARNING saying what stays null; a report with 0 BGCs says "0 BGCs in <file>:
+# nothing to classify" and exits 0 (a genome with no BGC is a result).
+
 # Outputs:
 # - results/<sample>/classification/step3_classification.json
 # - results/<sample>/classification/chemical_classification.tsv
@@ -871,6 +878,11 @@ funsuite bioactivity results/GCA_014839625.1 --deeppk --deeppk-pred-type toxicit
 funsuite deeppk --smiles "CC(=O)Oc1ccccc1C(=O)O"
 funsuite deeppk --input results/GCA_014839625.1/structures/step2_predictions.json \
     --output results/GCA_014839625.1/bioactivity/deeppk_results.json
+
+# Input: a sample directory (classification/step3_classification.json, else the Step 2 or Step 1 report) or a
+# report file. A directory with no report, a file that is not JSON and JSON of another shape exit 2 with a
+# one-line message naming the file and `funsuite classify <dir>`; a report read while Step 3's is missing
+# logs a WARNING; a report with 0 BGCs says "0 BGCs in <file>: nothing to profile" and exits 0.
 
 # Outputs:
 # - results/<sample>/bioactivity/step4_bioactivity.json

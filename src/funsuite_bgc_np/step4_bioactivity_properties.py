@@ -75,6 +75,18 @@ states the source of every field.
 A missing ``pikachu-chem`` package is a loud failure (``PikachuUnavailableError``),
 never a silent empty result; ``funsuite setup`` verifies it and the Step 4 pre-flight
 checks it before any work starts.
+
+Input report (T136)
+-------------------
+Step 4 reads ``classification/step3_classification.json``, else ``structures/step2_predictions.json``,
+else ``structures/fungi_bgc_consolidated_with_structures.json``, else
+``consolidated/fungi_bgc_consolidated.json``. Only the SMILES, the class string and the structure flag
+of each record matter to it, so a Step 2 report gives the same values as a Step 3 report; a Step 1 report
+usually holds no SMILES. A run that read an earlier step's report while the previous step's is missing
+logs a WARNING naming the file, the missing report, the command that writes it and what stays null.
+A sample with no report, a file that is not JSON and JSON of another shape raise
+:class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite bioactivity`` answers them with a
+usage error, exit status 2).
 """
 
 from __future__ import annotations
@@ -82,6 +94,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -98,6 +111,15 @@ from .consolidation.models import (
 from .deeppk import DeepPKClient, DeepPKConfig, DeepPKResult
 from .npclassifier import unique_smiles
 from .reporting import TimeLimit, configure_step_logger
+from .step_reports import (
+    STEP1_REPORT,
+    STEP1_WITH_STRUCTURES_REPORT,
+    STEP2_REPORT,
+    STEP3_REPORT,
+    first_report,
+    read_report,
+    require_object_list,
+)
 from .structure_completeness import (
     CONSUMER_ADMET_AI,
     CONSUMER_DEEPPK,
@@ -214,12 +236,68 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
     return configure_step_logger("funsuite.step4", "Step 4", log_file)
 
 
-def _records_from_report(raw_data: dict[str, Any], source_json: Path) -> list[dict[str, Any]]:
-    """One ``{bgc_id, consensus_class, monomers, smiles}`` per BGC of a Step 1/2/3 report."""
+@dataclass(frozen=True)
+class Step4Input:
+    """The report Step 4 reads (:func:`read_step4_input`)."""
+
+    #: The JSON file that was read.
+    source_json: Path
+    #: The sample directory the output goes into.
+    sample_dir: Path
+    #: One dict per BGC (:func:`_records_from_report`).
+    records: list[dict[str, Any]]
+    #: ``classifications`` (Step 3), ``predictions`` (Step 2) or ``bgcs`` (Step 1): the list that was read.
+    kind: str
+
+
+def read_step4_input(input_path: Path) -> Step4Input:
+    """Find and read the report of a sample directory or a JSON file (T136).
+
+    A directory gives ``classification/step3_classification.json``, else
+    ``structures/step2_predictions.json``, else
+    ``structures/fungi_bgc_consolidated_with_structures.json``, else
+    ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
+    document that is not a Step 1, 2 or 3 report raise
+    :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or directory (and,
+    for a missing report, the command that writes it). Nothing is written.
+    """
+    in_p = Path(input_path).expanduser().resolve()
+    if in_p.is_dir():
+        sample_dir = in_p
+        source_json = first_report(
+            sample_dir,
+            (STEP3_REPORT, STEP2_REPORT, STEP1_WITH_STRUCTURES_REPORT, STEP1_REPORT),
+            next_command=(
+                f"Run `funsuite classify {sample_dir}` first (Step 3 writes the report Step 4 reads; "
+                f"it needs the Step 2 report that `funsuite structure {sample_dir}` writes)."
+            ),
+        )
+    else:
+        source_json = in_p
+        sample_dir = (
+            in_p.parent.parent
+            if in_p.parent.name in ("structures", "classification", "consolidated")
+            else in_p.parent
+        )
+    raw_data = read_report(source_json)
+    records = _records_from_report(raw_data, source_json)
+    kind = next(k for k in ("classifications", "predictions", "bgcs") if isinstance(raw_data.get(k), list))
+    return Step4Input(source_json, sample_dir, records, kind)
+
+
+def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
+    """One ``{bgc_id, consensus_class, monomers, smiles}`` per BGC of a Step 1/2/3 report.
+
+    A document of another shape raises :class:`~funsuite_bgc_np.step_reports.ReportInputError`.
+    """
     records: list[dict[str, Any]] = []
-    kind = next((k for k in ("classifications", "predictions", "bgcs") if isinstance(raw_data.get(k), list)), None)
-    if kind is None:
-        raise ValueError(f"Unrecognized JSON structure in {source_json}")
+    kind = require_object_list(
+        raw_data,
+        ("classifications", "predictions", "bgcs"),
+        source_json,
+        reports="a Step 3 report with a `classifications` list, a Step 2 report with a `predictions` "
+        "list or a Step 1 report with a `bgcs` list",
+    )
     # Case 0: Step 3 Chemical Classification Report
     if kind == "classifications":
         for item in raw_data["classifications"]:
@@ -413,6 +491,34 @@ class Step4BioactivityPropertiesPredictor:
             **admet_values,
         )
 
+    @staticmethod
+    def _warn_if_earlier_report_missing(log: logging.Logger, step_input: Step4Input) -> None:
+        """One WARNING when the report read is not Step 3's and Step 3's does not exist (T136).
+
+        A Snakemake run hands Step 4 the Step 2 report with Step 3's beside it: the normal path,
+        which says nothing. The warning is for a sample Step 3 has not run on.
+        """
+        sample_dir, records = step_input.sample_dir, step_input.records
+        if step_input.kind == "classifications" or (sample_dir / STEP3_REPORT).is_file():
+            return
+        if step_input.kind == "predictions":
+            log.warning(
+                "Step 4 read %s, a Step 2 report: %s is missing (run `funsuite classify %s` to write it). "
+                "Step 4 needs only the predicted SMILES, which the Step 2 report carries, so its values do "
+                "not change; the sample has no Step 3 classification.",
+                step_input.source_json, (sample_dir / STEP3_REPORT).as_posix(), sample_dir,
+            )
+            return
+        with_structure = sum(1 for rec in records if rec.get("smiles"))
+        structure_first = "" if (sample_dir / STEP2_REPORT).is_file() else f"`funsuite structure {sample_dir}`, then "
+        log.warning(
+            "Step 4 read %s, a Step 1 report: %s is missing (run %s`funsuite classify %s` to write it). "
+            "%d of %d BGC(s) carry a predicted structure in it; the molecular weight, the ADMET-AI "
+            "profile and the Deep-PK endpoints (they need a structure) stay null for the other %d.",
+            step_input.source_json, (sample_dir / STEP3_REPORT).as_posix(), structure_first, sample_dir,
+            with_structure, len(records), len(records) - with_structure,
+        )
+
     def process_sample(
         self,
         input_path: Path,
@@ -420,37 +526,14 @@ class Step4BioactivityPropertiesPredictor:
         output_tsv: Path | None = None,
         log_file: Path | None = None,
     ) -> Step4BioactivityReport:
-        """Process a sample results directory or JSON file through Step 4 Bioactivity and Properties."""
+        """Process a sample results directory or JSON file through Step 4 Bioactivity and Properties.
+
+        Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
+        written) when the sample has no report, the file is not JSON or it is not a report.
+        """
         log = setup_logger(log_file)
-        in_p = Path(input_path).expanduser().resolve()
-
-        # Resolve sample directory and input files
-        if in_p.is_dir():
-            sample_dir = in_p
-            step3_json = sample_dir / "classification" / "step3_classification.json"
-            step2_json = sample_dir / "structures" / "step2_predictions.json"
-            step1_with_structs = sample_dir / "structures" / "fungi_bgc_consolidated_with_structures.json"
-            step1_json = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
-
-            if step3_json.is_file():
-                source_json = step3_json
-            elif step2_json.is_file():
-                source_json = step2_json
-            elif step1_with_structs.is_file():
-                source_json = step1_with_structs
-            elif step1_json.is_file():
-                source_json = step1_json
-            else:
-                raise FileNotFoundError(
-                    f"Neither step3_classification.json, step2_predictions.json nor fungi_bgc_consolidated.json found in {sample_dir}"
-                )
-        else:
-            source_json = in_p
-            sample_dir = (
-                in_p.parent.parent
-                if in_p.parent.name in ("structures", "classification", "consolidated")
-                else in_p.parent
-            )
+        step_input = read_step4_input(input_path)
+        source_json, sample_dir, records = step_input.source_json, step_input.sample_dir, step_input.records
 
         sample_id = sample_dir.name
         out_dir = sample_dir / "bioactivity"
@@ -461,10 +544,7 @@ class Step4BioactivityPropertiesPredictor:
 
         log.info("Executing Step 4 Bioactivity and Properties for sample: %s", sample_id)
         log.info("Reading input data from: %s", source_json)
-
-        with open(source_json, encoding="utf-8") as f:
-            raw_data = json.load(f)
-        records = _records_from_report(raw_data, source_json)
+        self._warn_if_earlier_report_missing(log, step_input)
 
         # Partial structures (T113): a SMILES with a wildcard atom gets no value and is sent to no
         # tool. The input record's flag is honoured; without it (an older report) or with
