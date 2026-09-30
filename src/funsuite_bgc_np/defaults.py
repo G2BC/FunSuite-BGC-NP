@@ -87,10 +87,13 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "chamois": 1440,
 }
 
-# Short probes (a `--version`, a health check, `conda env list`) and installation commands
-# (a clone, an archive extraction, an image pull, a conda environment build) are not tool runs:
-# they get these fixed limits, in seconds.
+# Short probes (a `--version`, a module lookup in another interpreter, `conda env list`), health
+# checks and installation commands (a clone, an archive extraction, an image pull, a conda
+# environment build) are not tool runs: they get these fixed limits, in seconds. A health check
+# (`check_tool_health` evaluated in a tool's environment, T117) imports the package and starts
+# each binary's `--version`, so it gets a longer limit than one probe.
 PROBE_TIMEOUT_S = 120
+HEALTH_CHECK_TIMEOUT_S = 600
 INSTALL_TIMEOUT_S = 6 * 3600
 
 

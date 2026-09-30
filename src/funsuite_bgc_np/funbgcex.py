@@ -18,6 +18,7 @@ environment, so the root environment (``funsuite mine``, the web runner, the Sna
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import shutil
@@ -295,6 +296,88 @@ def prepare_funbgcex(
     return cmd
 
 
+#: Upstream's own list of protein family names for ``-m pfam -p``: the ``NAME`` lines of this file
+#: of the package (``funbgcex/main.py`` reads the same ones).
+FUNBGCEX_PFAM_HMM = "hmm/fungalSM/fungalSM.hmm"
+
+
+def funbgcex_launches_package(cmd: list[str]) -> bool:
+    """True when ``cmd`` (from :func:`find_funbgcex_executable`) runs the installed package through
+    the launcher, not a user-supplied script (whose own databases are unknown here)."""
+    return cmd[1:] == ["-m", FUNBGCEX_LAUNCHER_MODULE]
+
+
+def funbgcex_pfam_names() -> tuple[Path, list[str]]:
+    """The ``fungalSM.hmm`` of the ``funbgcex`` package of :func:`funbgcex_python` and the ``NAME``
+    of each of its profiles, in file order: the protein families ``-m pfam -p`` accepts.
+
+    The file is read, never the package imported (it lives in another environment) and nothing is
+    downloaded. Raises ``FileNotFoundError`` when the package or the file is absent: a pre-flight
+    failure that names ``funsuite setup``.
+    """
+    python = funbgcex_python()
+    package = module_location(python, "funbgcex") if python.is_file() else None
+    hmm = None if package is None else package / "data" / FUNBGCEX_PFAM_HMM
+    if hmm is None or not hmm.is_file():
+        raise FileNotFoundError(
+            f"FunBGCeX's protein family list ({FUNBGCEX_PFAM_HMM} of the funbgcex package for "
+            f"{python}) is missing, so a --pfam name cannot be checked. {funbgcex_env_hint()}"
+        )
+    names: list[str] = []
+    with hmm.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.startswith("NAME"):  # upstream's own test; the name is the last word
+                names.append(line.split()[-1])
+    return hmm, names
+
+
+def check_funbgcex_query(
+    mode: str,
+    *,
+    fasta: str | Path | None = None,
+    pfam: str | None = None,
+    check_pfam_names: bool = True,
+) -> None:
+    """Refuse, before FunBGCeX starts, a ``target`` or ``pfam`` run that upstream would end on its own.
+
+    Upstream 1.0.1 (``funbgcex/main.py``) exits at once when ``-m target`` has no FASTA file, and
+    when ``-m pfam`` has no ``-p`` name; for a ``-p`` name that is not a ``NAME`` of
+    ``fungalSM.hmm`` it prints "does not exist in the database." and then asks
+    ``input("Do you want to check the available protein family names? y/n: ")`` in a loop until
+    it reads ``y`` or ``n`` (an ``EOFError`` from a closed input). This reads the same list
+    (:func:`funbgcex_pfam_names`, pre-flight only) and raises ``ValueError`` naming the value and
+    the closest names, so the message is actionable and nothing is launched.
+    ``check_pfam_names=False`` skips the name check (a user-supplied script has its own list).
+    """
+    if mode == "target":
+        if not fasta:
+            raise ValueError(
+                "FunBGCeX mode 'target' needs the FASTA file of the proteins whose homologues to "
+                "look for (--fasta)."
+            )
+        if not Path(fasta).resolve().is_file():
+            raise ValueError(f"FunBGCeX mode 'target': the FASTA file does not exist: {Path(fasta).resolve()}")
+    elif mode == "pfam":
+        if not pfam:
+            raise ValueError(
+                "FunBGCeX mode 'pfam' needs the name of a protein family to extract BGCs for (--pfam NAME)."
+            )
+        if not check_pfam_names:
+            return
+        hmm, names = funbgcex_pfam_names()
+        if pfam in names:
+            return
+        by_lower = {name.lower(): name for name in names}
+        close = [by_lower[key] for key in difflib.get_close_matches(pfam.lower(), by_lower, n=5, cutoff=0.5)]
+        hint = f"Closest names: {', '.join(close)}." if close else "No name resembles it."
+        raise ValueError(
+            f"FunBGCeX mode 'pfam': {pfam!r} is not a protein family of its database ({len(names)} "
+            f"names, the NAME lines of {hmm}). FunBGCeX would ask 'Do you want to check the "
+            f"available protein family names? y/n' and wait for an answer. {hint} "
+            f"List them all with: grep '^NAME' {hmm}"
+        )
+
+
 def is_funbgcex_complete(output_dir: Path) -> bool:
     """True when FunBGCeX wrote its final ``allBGCs.csv``.
 
@@ -368,7 +451,6 @@ def run_funbgcex(
     no_kexb: bool = False,
     csv: bool = True,
     reporter: PipelineReporter | None = None,
-    auto_download: bool = False,
     log_file: Path | None = None,
     tool_idx: int = 1,
     total_tools: int = 1,
@@ -376,6 +458,12 @@ def run_funbgcex(
     **kwargs: Any,
 ) -> Path:
     """Run FunBGCeX on a genome input directory.
+
+    ``mode="target"`` needs ``fasta`` and ``mode="pfam"`` a ``pfam`` name of FunBGCeX's own
+    list; both are checked before anything runs (:func:`check_funbgcex_query`, ``ValueError``),
+    and the command starts with a closed standard input, so upstream's "check the available
+    protein family names? y/n" prompt can never wait for a terminal (T117). Nothing is downloaded:
+    there is no ``auto_download`` option (installation is ``funsuite setup``).
 
     ``timeout_min`` (``--timeout-min``; default ``TOOL_TIMEOUTS_MIN["funbgcex"]``) stops the run
     past that many minutes, killing FunBGCeX and its DIAMOND/HMMER children (T88).
@@ -405,6 +493,8 @@ def run_funbgcex(
 
     # Pre-flight check first, so a reused output never skips it (verification only)
     cmd_base = prepare_funbgcex(reporter=None, explicit_path=funbgcex_script)
+    launched_package = funbgcex_launches_package(cmd_base)
+    check_funbgcex_query(mode, fasta=fasta, pfam=pfam, check_pfam_names=launched_package)
 
     if is_funbgcex_complete(sample_out):
         if reporter and log_file:
@@ -494,7 +584,6 @@ def run_funbgcex(
     with open(csv_file, encoding="utf-8") as fh:
         bgc_count = max(0, sum(1 for line in fh if line.strip()) - 1)
 
-    launched_package = cmd_base[1:] == ["-m", FUNBGCEX_LAUNCHER_MODULE]
     manifest = {
         "tool": FUNBGCEX_TOOL,
         # A user-supplied script is not version-checked, so it records no version.

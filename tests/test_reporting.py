@@ -114,6 +114,108 @@ def test_a_failed_command_carries_the_end_of_its_output(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------------------------
+# A closed standard input (T117)
+# ---------------------------------------------------------------------------------------------
+
+#: A tool that asks a question on the terminal, as FunBGCeX 1.0.1 does in ``-m pfam`` for a name
+#: it does not know (``input("Do you want to check the available protein family names? y/n: ")``).
+_ASKS_ON_THE_TERMINAL = "input('Do you want to check the available protein family names? y/n: ')"
+
+#: Runs ``run_process`` / ``run_command`` of the package from a process whose own standard input
+#: is a pipe the test keeps open and silent: a child that inherited it would wait for ever.
+_STDIN_RUNNER = textwrap.dedent(
+    """
+    import subprocess, sys, tempfile
+    from pathlib import Path
+    from funsuite_bgc_np.reporting import PipelineReporter, TimeLimit, run_process
+
+    via, program, stdin_mode = sys.argv[1:4]
+    child = [sys.executable, "-c", program]
+    limit = TimeLimit.fixed("the child", 20, "nothing")
+    extra = {} if stdin_mode == "default" else {"stdin": None}
+    if via == "run_process":
+        done = run_process(child, limit=limit, capture_output=True, text=True, **extra)
+        print(done.returncode, repr(done.stdout), done.stderr.strip().splitlines()[-1:] or "")
+    else:
+        reporter = PipelineReporter(tempfile.mkdtemp())
+        try:
+            reporter.run_command(child, log_file=reporter.initialization_log, limit=limit, **extra)
+            print(0)
+        except subprocess.CalledProcessError as exc:
+            print(exc.returncode, exc.output.strip().splitlines()[-1:])
+    """
+)
+
+
+def _run_with_an_open_silent_stdin(via: str, program: str, stdin_mode: str, *, feed: bytes = b"") -> tuple[str, float]:
+    """The runner's last output line and the seconds it took, with a stdin pipe that never reaches
+    EOF (``feed`` is written to it first). A child that inherited it waits until the runner's own
+    20 s limit kills it, which fails the assertions on the answer and on the time."""
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    started = time.monotonic()
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _STDIN_RUNNER, via, program, stdin_mode],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=env,
+        text=False,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    try:
+        if feed:
+            proc.stdin.write(feed)
+            proc.stdin.flush()
+        output = proc.stdout.read().decode()  # to EOF: the runner ends by itself, at the latest at its limit
+        proc.wait(timeout=30)
+    finally:
+        proc.stdin.close()
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()
+    return output.strip().splitlines()[-1], time.monotonic() - started  # the last line: the reporter prints a banner
+
+
+@pytest.mark.parametrize("via", ["run_process", "run_command"])
+def test_a_child_that_reads_the_terminal_gets_end_of_file_at_once(via: str) -> None:
+    """No wrapped tool is meant to read the terminal: its question would be captured into a log
+    nobody watches (FunBGCeX's pfam prompt), so the child's input is /dev/null and it fails at once
+    instead of waiting for an answer, although the caller's own input is open and silent."""
+    output, seconds = _run_with_an_open_silent_stdin(via, _ASKS_ON_THE_TERMINAL, "default")
+    assert output.startswith("1 ") and "EOFError" in output, output
+    assert seconds < 15
+
+
+@pytest.mark.parametrize("via", ["run_process", "run_command"])
+def test_stdin_none_hands_the_callers_input_to_the_child(via: str) -> None:
+    """The opt-out: ``stdin=None`` inherits the caller's input (no FunSuite tool needs it)."""
+    program = "import sys; sys.exit(0 if sys.stdin.readline() == 'from the caller\\n' else 3)"
+    output, _seconds = _run_with_an_open_silent_stdin(via, program, "inherit", feed=b"from the caller\n")
+    assert output.startswith("0"), output
+
+
+def test_stdin_can_be_another_file(tmp_path: Path) -> None:
+    answer = tmp_path / "answer.txt"
+    answer.write_text("n\n", encoding="utf-8")
+    with answer.open(encoding="utf-8") as handle:
+        done = run_process(
+            [sys.executable, "-c", "print(repr(input()))"],
+            limit=TimeLimit.fixed("the child", 20, "nothing"),
+            capture_output=True,
+            text=True,
+            stdin=handle,
+        )
+    assert done.stdout.strip() == "'n'"
+
+
+def test_a_probe_limit_is_fixed_and_says_so() -> None:
+    limit = TimeLimit.probe("the probe run with python")
+    assert limit.minutes == PROBE_TIMEOUT_S / 60
+    assert "nothing: probes have a fixed limit" in limit.setting
+    assert TimeLimit.probe("the health check", 600).minutes == 10
+
+
+# ---------------------------------------------------------------------------------------------
 # Time limits (T88)
 # ---------------------------------------------------------------------------------------------
 

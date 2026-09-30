@@ -21,10 +21,11 @@ import importlib.metadata
 import importlib.util
 import json
 import os
-import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+
+from .reporting import TimeLimit, ToolTimeoutError, run_process
 
 #: Probe run in another interpreter: ``{module: importable}`` without importing anything.
 _MODULES_PROBE = (
@@ -166,6 +167,27 @@ def is_current_interpreter(python: Path) -> bool:
         return False
 
 
+def _run_probe(python: Path, script: str, *args: str) -> tuple[int, str] | None:
+    """``python -c script args``: the exit code and stdout, or ``None`` when it could not run or
+    outlived its fixed limit (``PROBE_TIMEOUT_S``).
+
+    The probe goes through :func:`~funsuite_bgc_np.reporting.run_process` (T117): its own process
+    group, killed whole when the limit expires, and a closed standard input, as for a tool run.
+    Every caller treats ``None`` as "the probe gave no answer" (a missing package, an unmet
+    requirement), which is what a plain ``subprocess.run`` timing out gave before.
+    """
+    try:
+        res = run_process(
+            [str(python), "-c", script, *args],
+            limit=TimeLimit.probe(f"the probe run with {python}"),
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, ToolTimeoutError):
+        return None
+    return res.returncode, res.stdout
+
+
 def module_status(python: Path, modules: Mapping[str, str]) -> dict[str, bool]:
     """``{pip name: importable}`` for ``{module: pip name}`` in the interpreter ``python``.
 
@@ -174,16 +196,10 @@ def module_status(python: Path, modules: Mapping[str, str]) -> dict[str, bool]:
     """
     if is_current_interpreter(python):
         return {pip: importlib.util.find_spec(mod) is not None for mod, pip in modules.items()}
+    answer = _run_probe(python, _MODULES_PROBE, *modules)
     try:
-        res = subprocess.run(
-            [str(python), "-c", _MODULES_PROBE, *modules],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        found = json.loads(res.stdout.strip() or "{}") if res.returncode == 0 else {}
-    except (OSError, subprocess.SubprocessError, ValueError):
+        found = json.loads(answer[1].strip() or "{}") if answer is not None and answer[0] == 0 else {}
+    except ValueError:
         found = {}
     return {pip: bool(found.get(mod, False)) for mod, pip in modules.items()}
 
@@ -195,17 +211,10 @@ def distribution_version(python: Path, distribution: str) -> str | None:
             return importlib.metadata.version(distribution)
         except importlib.metadata.PackageNotFoundError:
             return None
-    try:
-        res = subprocess.run(
-            [str(python), "-c", _VERSION_PROBE, distribution],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+    answer = _run_probe(python, _VERSION_PROBE, distribution)
+    if answer is None or answer[0] != 0:
         return None
-    return (res.stdout.strip() or None) if res.returncode == 0 else None
+    return answer[1].strip() or None
 
 
 def module_location(python: Path, module: str) -> Path | None:
@@ -215,17 +224,10 @@ def module_location(python: Path, module: str) -> Path | None:
         spec = importlib.util.find_spec(module)
         origin = spec.origin if spec is not None else None
     else:
-        try:
-            res = subprocess.run(
-                [str(python), "-c", _ORIGIN_PROBE, module],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
+        answer = _run_probe(python, _ORIGIN_PROBE, module)
+        if answer is None:
             return None
-        origin = res.stdout.strip() if res.returncode == 0 else None
+        origin = answer[1].strip() if answer[0] == 0 else None
     return Path(origin).parent if origin else None
 
 
@@ -259,16 +261,10 @@ def unmet_requirements(python: Path, distribution: str) -> list[str]:
     """
     if is_current_interpreter(python):
         return _unmet_requirements_here(distribution)
+    answer = _run_probe(python, _UNMET_PROBE, distribution)
     try:
-        res = subprocess.run(
-            [str(python), "-c", _UNMET_PROBE, distribution],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-        found = json.loads(res.stdout.strip()) if res.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError, ValueError):
+        found = json.loads(answer[1].strip()) if answer is not None and answer[0] == 0 else None
+    except ValueError:
         found = None
     if not isinstance(found, list):
         return [f"the requirements of {distribution} could not be checked with {python}"]

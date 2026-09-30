@@ -3041,7 +3041,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/maspr.py", "start"),
             ("workflow/scripts/adapters/base.py", "run_logged_command"),
         }
-        unbounded, popen_sites = [], set()
+        unbounded, popen_sites, popen_with_open_stdin = [], set(), []
         for base in ("src", "workflow/scripts"):
             for path in sorted((REPO_ROOT / base).rglob("*.py")):
                 rel = str(path.relative_to(REPO_ROOT))
@@ -3057,11 +3057,28 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
                             continue
                         if node.func.attr == "Popen":
                             popen_sites.add((rel, func.name))
+                            # T117: a tool of the package never reads the terminal, so the Popen of
+                            # the package says what its input is (the adapters run `funsuite`, which
+                            # closes the input of every tool it starts).
+                            if rel.startswith("src/") and not any(k.arg == "stdin" for k in node.keywords):
+                                popen_with_open_stdin.append(f"{rel}:{node.lineno} ({func.name})")
                         elif node.func.attr in ("run", "call", "check_call", "check_output"):
                             if not any(k.arg == "timeout" for k in node.keywords):
                                 unbounded.append(f"{rel}:{node.lineno} ({func.name})")
         self.assertEqual(unbounded, [])
         self.assertEqual(popen_sites, guarded_popen)
+        self.assertEqual(popen_with_open_stdin, [])
+
+    def test_mine_has_a_timeout_option_without_a_table_key(self):
+        """T117: `funsuite mine` runs several tools, so its --timeout-min has no TOOL_TIMEOUTS_MIN
+        key and no `timeouts.` entry (Snakemake and the web runner bound each tool themselves):
+        unset, every tool and the consolidation keep their own limit."""
+        parser, commands = self._subparsers()
+        self.assertIsNone(commands["mine"].get_default("timeout_min"))
+        self.assertNotIn("mine", _TIMEOUT_COMMANDS)
+        self.assertEqual(parser.parse_args(["mine", "g", "--timeout-min", "45"]).timeout_min, 45.0)
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["mine", "g", "--timeout-min", "0"])
 
 
 if __name__ == "__main__":

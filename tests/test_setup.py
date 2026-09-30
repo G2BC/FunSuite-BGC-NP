@@ -16,6 +16,8 @@ import pytest
 import yaml
 
 from funsuite_bgc_np import setup_envs, tool_envs
+from funsuite_bgc_np.defaults import HEALTH_CHECK_TIMEOUT_S
+from funsuite_bgc_np.reporting import TimeLimit, ToolTimeoutError
 from funsuite_bgc_np.setup_envs import REPO_ROOT, TOOL_ENVS, CondaEnvSpec
 from funsuite_bgc_np.setup_tools import (
     BLOCKED,
@@ -726,7 +728,7 @@ def test_check_tool_health_in_env_reads_the_probe_line(tmp_path: Path) -> None:
         patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
         patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
         patch(
-            "funsuite_bgc_np.setup_envs.subprocess.run",
+            "funsuite_bgc_np.setup_envs.run_process",
             return_value=subprocess.CompletedProcess([], 0, stdout=out, stderr=""),
         ) as run,
     ):
@@ -734,17 +736,29 @@ def test_check_tool_health_in_env_reads_the_probe_line(tmp_path: Path) -> None:
     assert health == {"name": "cassis", "ready": True, "errors": [], "environment": "funsuite-cassis"}
     command = run.call_args.args[0]
     assert command[-2:] == [setup_envs._HEALTH_PROBE, "cassis"] and command[5] == str(prefix)
+    # Bounded as a tool run is (T117): its own process group, killed whole past the fixed limit.
+    assert run.call_args.kwargs["limit"].minutes == HEALTH_CHECK_TIMEOUT_S / 60
 
     with (
         patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
         patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
         patch(
-            "funsuite_bgc_np.setup_envs.subprocess.run",
+            "funsuite_bgc_np.setup_envs.run_process",
             return_value=subprocess.CompletedProcess([], 1, stdout="", stderr="ModuleNotFoundError: funsuite_bgc_np"),
         ),
     ):
         broken = setup_envs.check_tool_health_in_env("cassis", SPEC)
     assert broken["ready"] is False and "ModuleNotFoundError" in broken["errors"][0]
+
+    # A check that outlives its limit is not ready and says so, naming the limit (T117).
+    timed_out = ToolTimeoutError(TimeLimit.probe("the health check of cassis", HEALTH_CHECK_TIMEOUT_S), ["python"])
+    with (
+        patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=prefix),
+        patch("funsuite_bgc_np.setup_envs.conda_executable", return_value="conda"),
+        patch("funsuite_bgc_np.setup_envs.run_process", side_effect=timed_out),
+    ):
+        hung = setup_envs.check_tool_health_in_env("cassis", SPEC)
+    assert hung["ready"] is False and "time limit of 10 min" in hung["errors"][0]
 
     with patch("funsuite_bgc_np.setup_envs.find_env_prefix", return_value=None):
         missing = setup_envs.check_tool_health_in_env("cassis", SPEC)
@@ -778,6 +792,55 @@ def test_env_probes_answer_as_the_other_interpreter_does(tmp_path: Path) -> None
     ]
 
 
+def test_env_probes_kill_their_process_group_past_the_limit_and_give_no_answer(tmp_path: Path) -> None:
+    """T117: the probes of another interpreter run as tool runs do (own process group, closed
+    stdin): one that hangs is stopped with the workers it started and answers "nothing" (a
+    missing package, an unmet requirement), as the plain ``subprocess.run`` timeout did."""
+    import time
+
+    pid_file = tmp_path / "worker.pid"
+    hung = tmp_path / "hung" / "bin" / "python"
+    hung.parent.mkdir(parents=True)
+    hung.write_text(f"#!/bin/sh\nsleep 300 &\necho $! > {pid_file}\nwait\n", encoding="utf-8")
+    hung.chmod(0o755)
+
+    def worker_gone() -> bool:
+        deadline = time.monotonic() + 10
+        while not (pid_file.is_file() and pid_file.read_text().strip()):
+            assert time.monotonic() < deadline, "the probe never started its worker"
+            time.sleep(0.05)
+        pid = int(pid_file.read_text())
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    short = lambda what, seconds=0: TimeLimit.fixed(what, 1, "nothing")  # noqa: E731
+    with patch.object(tool_envs.TimeLimit, "probe", side_effect=short):
+        assert tool_envs.module_status(hung, {"json": "json"}) == {"json": False}
+        assert worker_gone()
+        pid_file.unlink()
+        assert tool_envs.unmet_requirements(hung, "funbgcex") == [
+            f"the requirements of funbgcex could not be checked with {hung}"
+        ]
+        assert worker_gone()
+
+
+def test_env_probes_run_with_a_closed_stdin(tmp_path: Path) -> None:
+    """A probe reads no terminal: its interpreter is started with /dev/null as input (T117)."""
+    reads = tmp_path / "bin" / "python"
+    reads.parent.mkdir(parents=True)
+    # Answers like a healthy probe only when its stdin is at end-of-file.
+    reads.write_text(
+        '#!/bin/sh\nif read -r line; then exit 4; fi\necho \'{"json": true}\'\n', encoding="utf-8"
+    )
+    reads.chmod(0o755)
+    assert tool_envs.module_status(reads, {"json": "json"}) == {"json": True}
+
+
 def test_check_tools_health_with_runs_one_probe_with_the_named_interpreter(tmp_path: Path) -> None:
     """The web runner's Step 2 pre-flight (T87): every tool is checked by the interpreter of the
     environment Step 2 runs in, in one subprocess, that env's bin/ first on PATH and without
@@ -794,12 +857,13 @@ def test_check_tools_health_with_runs_one_probe_with_the_named_interpreter(tmp_p
     with (
         patch.dict("os.environ", {"PYTHONPATH": "/root/src", "PATH": "/usr/bin", "FUNSUITE_MASPR_ENV": "/m"}),
         patch(
-            "funsuite_bgc_np.setup_envs.subprocess.run",
+            "funsuite_bgc_np.setup_envs.run_process",
             return_value=subprocess.CompletedProcess([], 1, stdout=out, stderr="Traceback: bgc_mac_map crashed"),
         ) as run,
     ):
         healths = setup_envs.check_tools_health_with(python, tools)
     assert run.call_args.args[0] == [str(python), "-c", setup_envs._HEALTH_PROBE, *tools]
+    assert run.call_args.kwargs["limit"].minutes == HEALTH_CHECK_TIMEOUT_S / 60  # bounded as a tool run is (T117)
     env = run.call_args.kwargs["env"]
     assert env["PATH"].split(os.pathsep)[0] == str(python.parent) and "PYTHONPATH" not in env
     assert env["FUNSUITE_MASPR_ENV"] == "/m"  # the other variables reach the check

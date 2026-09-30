@@ -18,9 +18,12 @@ from funsuite_bgc_np.funbgcex import (
     FUNBGCEX_RUN_ENTRIES,
     FUNBGCEX_RUNTIME_BINARIES,
     check_funbgcex_assets,
+    check_funbgcex_query,
     find_funbgcex_executable,
     funbgcex_binaries,
+    funbgcex_launches_package,
     funbgcex_package_problem,
+    funbgcex_pfam_names,
     is_funbgcex_complete,
     run_funbgcex,
     stage_genbank_inputs,
@@ -332,6 +335,168 @@ def _genome(tmp_path: Path) -> Path:
         "LOCUS       test 1000 bp DNA linear\n//\n", encoding="utf-8"
     )
     return genome_dir
+
+
+#: What upstream 1.0.1's ``data/hmm/fungalSM/fungalSM.hmm`` looks like where ``-m pfam`` reads it:
+#: HMMER3 profiles, one ``NAME`` line each (the real file lists 623, among them ``PKS_KS``).
+FAKE_FUNGALSM_HMM = "".join(
+    f"HMMER3/f [3.4 | Aug 2023]\nNAME  {name}\nACC   PF00001.1\nLENG  100\n//\n"
+    for name in ("2-Hacid_dh", "PKS_AT", "PKS_KS", "PKS_NRPS_MT", "fPKS_DH", "fPKS_KR")
+)
+
+
+def _fake_funbgcex_package(tmp_path: Path) -> Path:
+    package = tmp_path / "site-packages" / "funbgcex"
+    hmm = package / "data" / "hmm" / "fungalSM" / "fungalSM.hmm"
+    hmm.parent.mkdir(parents=True)
+    hmm.write_text(FAKE_FUNGALSM_HMM, encoding="utf-8")
+    return package
+
+
+def test_pfam_names_are_the_name_lines_of_the_installed_packages_hmm(tmp_path: Path):
+    package = _fake_funbgcex_package(tmp_path)
+    with patch("funsuite_bgc_np.funbgcex.module_location", return_value=package) as where:
+        hmm, names = funbgcex_pfam_names()
+    where.assert_called_once()  # the package is located in FunBGCeX's interpreter, never imported here
+    assert hmm == package / "data" / "hmm" / "fungalSM" / "fungalSM.hmm"
+    assert names == ["2-Hacid_dh", "PKS_AT", "PKS_KS", "PKS_NRPS_MT", "fPKS_DH", "fPKS_KR"]
+
+
+def test_pfam_names_fail_loudly_when_the_package_or_its_list_is_missing(tmp_path: Path):
+    with patch("funsuite_bgc_np.funbgcex.module_location", return_value=None):
+        with pytest.raises(FileNotFoundError, match=r"protein family list .*funsuite setup --tools funbgcex"):
+            funbgcex_pfam_names()
+    with patch("funsuite_bgc_np.funbgcex.module_location", return_value=tmp_path / "no_package"):
+        with pytest.raises(FileNotFoundError, match="cannot be checked"):
+            funbgcex_pfam_names()
+
+
+def test_an_unknown_pfam_name_is_refused_with_the_closest_names(tmp_path: Path):
+    package = _fake_funbgcex_package(tmp_path)
+    with patch("funsuite_bgc_np.funbgcex.module_location", return_value=package):
+        check_funbgcex_query("pfam", pfam="PKS_KS")  # a NAME of the file: accepted
+        with pytest.raises(ValueError) as typo:
+            check_funbgcex_query("pfam", pfam="PKS_K")
+        with pytest.raises(ValueError) as case:
+            check_funbgcex_query("pfam", pfam="pks_ks")  # upstream is case-sensitive, the hint is not
+        with pytest.raises(ValueError) as unrelated:
+            check_funbgcex_query("pfam", pfam="zzzzzzzz")
+    message = str(typo.value)
+    assert "'PKS_K' is not a protein family" in message and "6 names" in message
+    assert "Closest names: PKS_KS" in message
+    assert "y/n" in message and "grep '^NAME'" in message  # why it is refused, and how to list them
+    assert "Closest names: PKS_KS" in str(case.value)
+    assert "No name resembles it" in str(unrelated.value)
+
+
+def test_a_pfam_or_target_run_without_its_query_is_refused_before_launch(tmp_path: Path):
+    with pytest.raises(ValueError, match=r"mode 'pfam' needs the name .*--pfam"):
+        check_funbgcex_query("pfam", pfam=None)
+    with pytest.raises(ValueError, match=r"mode 'target' needs the FASTA file .*--fasta"):
+        check_funbgcex_query("target", fasta=None)
+    with pytest.raises(ValueError, match=r"mode 'target': the FASTA file does not exist: .*missing\.fa"):
+        check_funbgcex_query("target", fasta=tmp_path / "missing.fa")
+    queries = tmp_path / "queries.fa"
+    queries.write_text(">q\nMKV\n", encoding="utf-8")
+    check_funbgcex_query("target", fasta=queries)
+
+
+def test_the_pfam_list_is_read_only_for_a_pfam_run_of_the_installed_package():
+    with patch("funsuite_bgc_np.funbgcex.module_location") as where:
+        for mode in ("all", "ripps", "sre", "human", "target"):
+            check_funbgcex_query(mode, fasta=__file__)
+        check_funbgcex_query("pfam", pfam="whatever", check_pfam_names=False)  # a user-supplied script
+    where.assert_not_called()
+    assert funbgcex_launches_package([sys.executable, "-m", FUNBGCEX_LAUNCHER_MODULE]) is True
+    assert funbgcex_launches_package([sys.executable, "/scripts/my_funbgcex.py"]) is False
+
+
+def test_run_funbgcex_refuses_a_bad_pfam_name_before_anything_is_launched(tmp_path: Path):
+    package = _fake_funbgcex_package(tmp_path)
+    genome_dir = _genome(tmp_path)
+    launcher = [sys.executable, "-m", FUNBGCEX_LAUNCHER_MODULE]
+    with (
+        patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=launcher),
+        patch("funsuite_bgc_np.funbgcex.module_location", return_value=package),
+        patch("funsuite_bgc_np.funbgcex.run_process") as launched,
+        pytest.raises(ValueError, match="'PKS_K' is not a protein family"),
+    ):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results", mode="pfam", pfam="PKS_K")
+    launched.assert_not_called()
+    assert not [f for f in (tmp_path / "results").rglob("*") if f.is_file()]  # nothing was written either
+    assert not list((tmp_path / "results").rglob("_staged_gbk"))  # the input was not even staged
+
+
+def test_run_funbgcex_passes_a_good_pfam_name_and_does_not_check_a_custom_script(tmp_path: Path):
+    package = _fake_funbgcex_package(tmp_path)
+    genome_dir = _genome(tmp_path)
+    out_dir = tmp_path / "results" / "genome" / "funbgcex"
+
+    def fake_run(cmd, **kwargs):
+        (out_dir / "allBGCs.csv").write_text(ALLBGCS_HEADER, encoding="utf-8")
+        return MagicMock(returncode=0)
+
+    launcher = [sys.executable, "-m", FUNBGCEX_LAUNCHER_MODULE]
+    with (
+        patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=launcher),
+        patch("funsuite_bgc_np.funbgcex.module_location", return_value=package),
+        patch("funsuite_bgc_np.funbgcex.run_process", side_effect=fake_run) as launched,
+    ):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results", mode="pfam", pfam="PKS_KS")
+    command = launched.call_args[0][0]
+    assert command[command.index("-p") + 1] == "PKS_KS"
+
+    # A user-supplied script has its own database: its names are not checked against the package's.
+    (out_dir / "allBGCs.csv").unlink()
+    custom = [sys.executable, "/scripts/my_funbgcex.py"]
+    with (
+        patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=custom),
+        patch("funsuite_bgc_np.funbgcex.module_location") as where,
+        patch("funsuite_bgc_np.funbgcex.run_process", side_effect=fake_run),
+    ):
+        run_funbgcex(genome_dir, output_dir=tmp_path / "results", mode="pfam", pfam="my_own_family")
+    where.assert_not_called()
+
+
+def test_run_funbgcex_has_no_download_option():
+    """T117: `auto_download` was accepted and never read, so a caller that passed it believed
+    something was downloaded. Downloads happen only in `funsuite setup`."""
+    import inspect
+
+    from funsuite_bgc_np.mining import discover_bgcs
+
+    assert "auto_download" not in inspect.signature(run_funbgcex).parameters
+    with pytest.raises(TypeError, match="'auto_download'"):
+        discover_bgcs(["x"], auto_download=True)
+
+
+def test_funsuite_funbgcex_hands_a_closed_stdin_to_upstream(tmp_path: Path):
+    """T117, end to end on a stand-in for upstream 1.0.1's pfam prompt: the launcher command is
+    started through the reporter with a closed stdin, so the question meets end-of-file at once
+    (here exit 1) instead of waiting for a terminal; the failure reaches the caller."""
+    from funsuite_bgc_np.reporting import PipelineReporter
+
+    genome_dir = _genome(tmp_path)
+    asks = tmp_path / "asks.py"
+    asks.write_text(
+        "print('PKS_K does not exist in the database.')\n"
+        "input('Do you want to check the available protein family names? y/n: ')\n",
+        encoding="utf-8",
+    )
+    reporter = PipelineReporter(tmp_path / "logs")
+    with (
+        patch("funsuite_bgc_np.funbgcex.prepare_funbgcex", return_value=[sys.executable, str(asks)]),
+        pytest.raises(subprocess.CalledProcessError) as failed,
+    ):
+        run_funbgcex(
+            genome_dir,
+            output_dir=tmp_path / "results",
+            mode="pfam",
+            pfam="PKS_K",
+            reporter=reporter,
+            timeout_min=1,
+        )
+    assert failed.value.returncode == 1 and "EOFError" in failed.value.output
 
 
 def test_run_funbgcex_constructs_command(tmp_path: Path):
