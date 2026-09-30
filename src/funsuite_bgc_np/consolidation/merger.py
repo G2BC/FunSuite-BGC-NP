@@ -58,12 +58,18 @@ class ConsensusMerger:
         raw_bgcs: list[RawBGC],
         assembly_record: Any | None = None,
         captains: Sequence[StarfishCaptain] | None = None,
+        annotations: Sequence[RawBGC] | None = None,
     ) -> list[ConsolidatedBGC]:
         """Merge raw multi-tool predictions into consolidated super-BGCs.
 
         ``captains`` are the starfish candidate captains of the genome; each BGC's
         ``mobilome.nearest_captain`` is measured against them. A single-genome starfish run
         delimits no Starship element, so no BGC is ever Starship-linked.
+
+        ``annotations`` are records that carry gene roles but no span (CoreFinder's
+        summaries, T108): they are never candidates, so they add no BGC, tier or tool
+        evidence, and only set the role of a gene that a consolidated BGC already holds. A
+        record of ``raw_bgcs`` without a span (:attr:`RawBGC.has_span`) is set aside the same way.
         """
         if not raw_bgcs:
             return []
@@ -74,10 +80,10 @@ class ConsensusMerger:
         from collections import defaultdict
 
         by_scaffold: dict[str, list[RawBGC]] = defaultdict(list)
-        unplaced_bgcs: list[RawBGC] = []
+        unplaced_bgcs: list[RawBGC] = list(annotations or [])
 
         for bgc in raw_bgcs:
-            if bgc.start > 0 and bgc.end >= bgc.start:
+            if bgc.has_span:
                 by_scaffold[bgc.scaffold].append(bgc)
             else:
                 unplaced_bgcs.append(bgc)

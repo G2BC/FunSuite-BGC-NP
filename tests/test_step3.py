@@ -19,6 +19,9 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from Bio.Seq import Seq
+from Bio.SeqFeature import FeatureLocation, SeqFeature
+from Bio.SeqRecord import SeqRecord
 
 from funsuite_bgc_np.classyfire import (
     DEFAULT_ENDPOINT as CF_ORIGIN,
@@ -40,7 +43,12 @@ from funsuite_bgc_np.classyfire import (
     validate_entity,
 )
 from funsuite_bgc_np.cli import build_parser, main
-from funsuite_bgc_np.consolidation import AntiSMASHParser, ConsensusMerger, RawBGC
+from funsuite_bgc_np.consolidation import (
+    AntiSMASHParser,
+    ConsensusMerger,
+    RawBGC,
+    export_cluster_genbanks,
+)
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
@@ -958,6 +966,21 @@ def _region_sample(tmp_path: Path, bgcs: list[dict], extra_predictions: tuple[st
     return sample_dir
 
 
+def _write_slice(sample_dir: Path, bgc: dict) -> Path:
+    """The file consolidation writes for ``bgc`` (a record of ``_bgc_record``): the real writer."""
+    scaffold = SeqRecord(Seq("a" * (bgc["max_end"] + 1000)), id=bgc["scaffold"], name=bgc["scaffold"])
+    scaffold.annotations["molecule_type"] = "DNA"
+    start = bgc["max_start"]
+    scaffold.features = [
+        SeqFeature(FeatureLocation(start + 9, start + 309, strand=1), type="CDS", qualifiers={"locus_tag": ["g1"], "translation": ["M" * 99]})
+    ]
+    export = export_cluster_genbanks(
+        {bgc["scaffold"]: scaffold}, [ConsolidatedBGC.model_validate(bgc)], sample_dir / "consolidated"
+    )
+    (written,) = export.usable
+    return written
+
+
 def _lookup(sample_dir: Path, source: str = "structures/step2_predictions.json") -> dict[str, tuple]:
     source_json = sample_dir / source
     records = Step3ChemicalClassifier._record_inputs(json.loads(source_json.read_text(encoding="utf-8")), source_json)
@@ -1037,26 +1060,77 @@ class TestRegionLookup:
         )
         assert found["BGC_023_NC_007199.1"][1] == (
             "no region GenBank file: no consolidated record for it in consolidated/fungi_bgc_consolidated.json, "
-            "so its region cannot be located by its coordinates, and no single file of clusters/ or antismash/ "
+            "so its region cannot be located by its coordinates, and no single file of antismash/ "
             "is named after it"
         )
 
-    def test_without_the_step1_report_only_files_named_after_the_bgc_are_used(self, tmp_path: Path) -> None:
+    def test_without_the_step1_report_only_a_region_file_named_after_the_bgc_is_used(self, tmp_path: Path) -> None:
         sample_dir = _region_sample(tmp_path, [_bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000)])
         (sample_dir / "consolidated" / "fungi_bgc_consolidated.json").unlink()
-        (sample_dir / "clusters").mkdir()
-        (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").write_text("LOCUS x\n", encoding="utf-8")
-        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
-        (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").unlink()
+        # A slice of consolidated/clusters/ cannot be checked without the BGC's record: not used
+        _write_slice(sample_dir, _bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000))
         path, reason = _lookup(sample_dir)["BGC_001_NC_007199.1"]
         assert path is None
         assert "no consolidated record (consolidated/fungi_bgc_consolidated.json not found)" in reason
+        assert reason.endswith("; consolidated/clusters/BGC_001_NC_007199.1.gbk cannot be checked without the BGC's consolidated record")
+        (sample_dir / "antismash" / "BGC_001_NC_007199.1.gbk").write_text("LOCUS x\n", encoding="utf-8")
+        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
 
-    def test_clusters_file_named_after_the_bgc_comes_first(self, tmp_path: Path) -> None:
-        sample_dir = _region_sample(tmp_path, [_bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000)])
+    def test_the_slice_consolidation_cut_for_the_bgc_comes_first(self, tmp_path: Path) -> None:
+        bgc = _bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000, "region001")
+        sample_dir = _region_sample(tmp_path, [bgc])
+        slice_file = _write_slice(sample_dir, bgc)
+        assert slice_file.parent == sample_dir / "consolidated" / "clusters"
+        # not the antiSMASH region the coordinates would give: the BGC's own slice
+        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
+
+    def test_a_stale_slice_of_the_same_name_is_refused_and_the_region_is_found_by_coordinates(
+        self, tmp_path: Path
+    ) -> None:
+        """Ids are renumbered on every consolidation: last run's BGC_016 was another locus."""
+        older = _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 12000, 80000, "region001")
+        newer = _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 500001, 600000, "region002")
+        sample_dir = _region_sample(tmp_path, [newer])
+        _write_slice(sample_dir, older)
+        assert _lookup(sample_dir)["BGC_016_NC_007199.1"] == ("NC_007199.1.region002.gbk", None)
+
+        # and when no region overlaps either, the refusal is part of the reason
+        elsewhere = _bgc_record("BGC_016_NC_007199.1", "NC_007199.1", 200000, 300000, "region003")
+        sample_dir = _region_sample(tmp_path / "other", [elsewhere])
+        _write_slice(sample_dir, older)
+        path, reason = _lookup(sample_dir)["BGC_016_NC_007199.1"]
+        assert path is None
+        assert reason.startswith("no region GenBank file located by its coordinates: ")
+        assert reason.endswith(
+            "; consolidated/clusters/BGC_016_NC_007199.1.gbk is not this BGC's region: its DEFINITION says "
+            "BGC_016_NC_007199.1 on NC_007199.1:12000-80000, this BGC is BGC_016_NC_007199.1 on NC_007199.1:200000-300000"
+        )
+
+    def test_a_slice_is_never_matched_by_a_file_name_or_taken_from_the_old_sample_clusters_path(
+        self, tmp_path: Path
+    ) -> None:
+        bgc = _bgc_record("BGC_001_NC_007199.1", "NC_007199.1", 12000, 80000, "region001")
+        sample_dir = _region_sample(tmp_path, [bgc])
+        slice_file = _write_slice(sample_dir, bgc)
+        # the file's name holds the id, but it is not <id>.gbk: the old `*<id>*` glob took it
+        slice_file.rename(slice_file.with_name("copy_of_BGC_001_NC_007199.1.gbk"))
+        # nothing writes <sample>/clusters/ any more: a file there is never read
         (sample_dir / "clusters").mkdir()
         (sample_dir / "clusters" / "BGC_001_NC_007199.1.gbk").write_text("LOCUS x\n", encoding="utf-8")
-        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("BGC_001_NC_007199.1.gbk", None)
+        assert _lookup(sample_dir)["BGC_001_NC_007199.1"] == ("NC_007199.1.region001.gbk", None)
+
+    def test_a_file_written_by_something_else_is_refused_with_its_reason(self, tmp_path: Path) -> None:
+        bgc = _bgc_record("BGC_020_NC_007199.1", "NC_007199.1", 200000, 300000, "region003")
+        sample_dir = _region_sample(tmp_path, [bgc])
+        stale = sample_dir / "consolidated" / "clusters" / "BGC_020_NC_007199.1.gbk"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("LOCUS x\n", encoding="utf-8")
+        path, reason = _lookup(sample_dir)["BGC_020_NC_007199.1"]
+        assert path is None
+        assert reason.endswith(
+            "; consolidated/clusters/BGC_020_NC_007199.1.gbk is not this BGC's region: it has no DEFINITION "
+            "saying which BGC it was cut for"
+        )
 
     def test_a_consolidated_report_input_carries_its_own_records(self, tmp_path: Path) -> None:
         sample_dir = _region_sample(

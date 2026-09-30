@@ -67,8 +67,10 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   ``metadata.provenance``; no tool produces them.
 
 BGC-MAC and CHAMOIS read the same region GenBank file of a BGC, located by the BGC's
-coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): ``clusters/<id>.gbk``,
-else the antiSMASH region of its scaffold that its consolidated record (scaffold, span, antiSMASH
+coordinates (T102, :meth:`Step3ChemicalClassifier._find_bgc_genbank`): the slice consolidation
+cut for it, ``consolidated/clusters/<id>.gbk``, when that file's DEFINITION names this BGC's id,
+scaffold and span (T108: a stale file of the same name is refused, never matched by name), else
+the antiSMASH region of its scaffold that its consolidated record (scaffold, span, antiSMASH
 evidence) falls in, never the first region of the scaffold. Its path is each record's
 ``metadata.region_genbank_file``.
 """
@@ -86,6 +88,7 @@ from pydantic import ValidationError
 
 from .bgc_mac_map import METHOD_BGC_MAC
 from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
+from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChamoisPrediction,
@@ -106,6 +109,11 @@ CLASS_RULE_METHOD = heuristic_method("class-rule")
 #: The Step 1 report of a sample, relative to its directory: the scaffold, span and tool
 #: evidence of each BGC a Step 2 report names only by id.
 CONSOLIDATED_REPORT = Path("consolidated") / "fungi_bgc_consolidated.json"
+
+#: Where consolidation writes the sliced GenBank of each BGC (``<id>.gbk``, T108), relative to
+#: the sample directory: ``consolidated/clusters/``, the directory the writer owns
+#: (``genome_io.CLUSTERS_DIR``); nothing writes ``<sample>/clusters/``.
+CLUSTER_SLICES_DIR = CONSOLIDATED_REPORT.parent / CLUSTERS_DIR
 
 #: ``(region GenBank file, None)`` or ``(None, why there is none)`` for one BGC.
 RegionLookup = tuple[Path | None, str | None]
@@ -347,32 +355,41 @@ class Step3ChemicalClassifier:
     ) -> RegionLookup:
         """The regional or sliced GenBank file of a BGC in the sample directory, or why none.
 
-        1. ``clusters/<bgc_id>.gbk``, else the one file of ``clusters/`` whose name holds the id.
-        2. With the BGC's consolidated record ``bgc``: the antiSMASH region of ``antismash/``
-           its coordinates fall in (Step 2's ``antismash_region_lookup``: the region its
-           antiSMASH evidence names when that region's span overlaps the BGC, else the region
-           of its scaffold that overlaps it the most).
+        1. With the BGC's consolidated record ``bgc``: ``consolidated/clusters/<bgc_id>.gbk``,
+           the slice consolidation cut for it, when its DEFINITION names this BGC's id, scaffold
+           and span (:func:`~funsuite_bgc_np.consolidation.genome_io.cluster_slice_mismatch`).
+           Ids are renumbered on every consolidation, so a file of that name from an earlier run
+           can describe another locus: it is never taken by its name, only by what it says, and
+           the refusal (with its reason) is appended to the reason of a BGC left without a region.
+        2. With ``bgc``: the antiSMASH region of ``antismash/`` its coordinates fall in (Step
+           2's ``antismash_region_lookup``: the region its antiSMASH evidence names when that
+           region's span overlaps the BGC, else the region of its scaffold that overlaps it the
+           most).
         3. Without one (``no_record`` says why): the one file of ``antismash/`` whose name
-           holds the id.
+           holds the id. A slice of ``clusters/`` cannot be checked without the record and is
+           not used.
 
         A scaffold-wide glob is never used: its first match handed every BGC of a scaffold
         with several antiSMASH regions the scaffold's first region (6 of 30 BGCs of
         GCA_014839625.1 before T51; T51 made it refuse several matches, T102 removed it).
         """
-        clusters_dir = sample_dir / "clusters"
-        if clusters_dir.is_dir():
-            target = clusters_dir / f"{bgc_id}.gbk"
-            if target.is_file():
-                return target, None
-            matches = sorted(clusters_dir.glob(f"*{bgc_id}*.gbk"))
-            if len(matches) == 1:
-                return matches[0], None
+        slice_file = sample_dir / CLUSTER_SLICES_DIR / f"{bgc_id}.gbk"
+        slice_note = ""
+        if slice_file.is_file():
+            shown = f"{CLUSTER_SLICES_DIR.as_posix()}/{slice_file.name}"
+            if bgc is None:
+                slice_note = f"; {shown} cannot be checked without the BGC's consolidated record"
+            else:
+                mismatch = cluster_slice_mismatch(slice_file, bgc_id, bgc.scaffold, bgc.max_start, bgc.max_end)
+                if mismatch is None:
+                    return slice_file, None
+                slice_note = f"; {shown} is not this BGC's region: {mismatch}"
 
         if bgc is not None:
             region, reason = antismash_region_lookup(bgc, sample_dir / "antismash")
             if region is not None:
                 return region, None
-            return None, f"no region GenBank file located by its coordinates: {reason}"
+            return None, f"no region GenBank file located by its coordinates: {reason}{slice_note}"
 
         as_dir = sample_dir / "antismash"
         if as_dir.is_dir():
@@ -381,7 +398,7 @@ class Step3ChemicalClassifier:
                 return matches[0], None
         return None, (
             f"no region GenBank file: {no_record}, so its region cannot be located by its "
-            "coordinates, and no single file of clusters/ or antismash/ is named after it"
+            f"coordinates, and no single file of antismash/ is named after it{slice_note}"
         )
 
     @staticmethod

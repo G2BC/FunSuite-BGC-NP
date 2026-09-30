@@ -781,6 +781,53 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         self.assertIn("default_target: True", text)
 
 
+class TestBigscapeRuleInputScope(unittest.TestCase):
+    """The ``bigscape_clustering`` rule's input is the mining tools' outputs, not whatever lies
+    under ``results/<sample>/`` (T108)."""
+
+    def setUp(self):
+        from funsuite_bgc_np.base import NON_MINING_RESULT_DIRS
+
+        self.non_mining = NON_MINING_RESULT_DIRS
+        self.ns = _load_step1_input_functions({"tools": {"step1": []}})
+        self.rules_text = (RULES_DIR / "step_01_bgc_mining.smk").read_text(encoding="utf-8")
+
+    def test_every_step1_output_that_is_not_a_mining_tool_is_outside_the_scope(self):
+        """The directories the annotation and consolidation rules write are the ones BiG-SCAPE skips."""
+        outputs = set(re.findall(r'"results/\{sample\}/([^"/]+)(?:/[^"]*)?"', self.rules_text))
+        mining = set(self.ns["STEP1_MINING_TOOLS"])
+        self.assertLessEqual(mining, outputs)
+        self.assertEqual(outputs - mining, {"corefinder", "mibig_blast", "bigscape", "consolidated"})
+        self.assertLessEqual(outputs - mining, self.non_mining)
+        self.assertFalse(mining & self.non_mining)
+
+    def test_the_rule_declares_only_mining_outputs_whatever_else_is_active(self):
+        wc = types.SimpleNamespace(sample="s1")
+        block = _parse_rule_blocks(RULES_DIR / "step_01_bgc_mining.smk")["bigscape_clustering"]
+        self.assertIn("get_primary_mining_dirs", block)
+        self.assertNotIn("get_sample_mining_dirs", block)
+        everything = ["antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "smips", "starfish"]
+        ns = _load_step1_input_functions(
+            {
+                "tools": {"step1": [*everything, "corefinder", "mibig_blast", "bigscape", "consolidate"]},
+                "cassis": {"anchors": ["AFUA_6G09610"]},
+            }
+        )
+        declared = ns["get_primary_mining_dirs"](wc)
+        self.assertEqual(declared, [f"results/s1/{tool}" for tool in everything])
+        self.assertFalse({Path(d).name for d in declared} & self.non_mining)
+
+    def test_the_rule_script_hands_the_sample_directory_to_the_cli_which_selects_the_files(self):
+        script = (SCRIPTS_DIR / "run_bigscape.py").read_text(encoding="utf-8")
+        self.assertIn('Path("results") / sample', script)
+        cli_text = (REPO_ROOT / "src" / "funsuite_bgc_np" / "cli.py").read_text(encoding="utf-8")
+        command = cli_text[cli_text.index('elif args.command == "bigscape":') :]
+        command = command[: command.index('elif args.command == "bootstrap-bigscape":')]
+        self.assertIn("stage_sample_inputs(in_p, out_dir", command)
+        self.assertLess(command.index("stage_sample_inputs("), command.index("run_bigscape("))
+        self.assertIn("input_dir=staged", command)
+
+
 class _ProbeAdapter(ToolAdapter):
     name = "probe"
 

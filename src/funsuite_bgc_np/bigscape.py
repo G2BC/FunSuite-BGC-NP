@@ -39,8 +39,10 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +52,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
 
+from .base import NON_MINING_RESULT_DIRS
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
@@ -74,6 +77,9 @@ CANDIDATES_LABEL = "funsuite_candidates"
 CLASSIFY_MODES = ("none", "class", "category", "legacy")
 #: Sub-directory of the output directory holding one FunSuite manifest per completed run.
 MANIFEST_DIR = "funsuite_runs"
+#: Sub-directory of the output directory holding a copy of each GenBank file
+#: :func:`stage_sample_inputs` selected, the only directory BiG-SCAPE is given (T108).
+INPUT_DIR = "funsuite_input"
 
 _RUN_TIMESTAMP = r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
 _LABEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -592,6 +598,130 @@ def bigscape_run_completed(output_dir: str | Path, run_label: str) -> bool:
 def bigscape_input_files(input_dir: Path) -> list[Path]:
     """The ``.gbk`` files BiG-SCAPE reads with ``--include-gbk '*'`` (recursive input mode)."""
     return sorted(Path(f) for f in glob.glob(os.path.join(input_dir, "**/*.gbk"), recursive=True))
+
+
+@dataclass
+class BigscapeSelection:
+    """The GenBank files of a sample directory that BiG-SCAPE is given, and what was left out.
+
+    ``files`` are the selected paths (sorted, absolute). ``elsewhere`` are ``.gbk`` files below a
+    directory of another step or of consolidation (:data:`~funsuite_bgc_np.base.NON_MINING_RESULT_DIRS`)
+    or below the output directory; ``whole_record`` are antiSMASH whole-record GenBank files.
+    """
+
+    root: Path
+    files: list[Path] = field(default_factory=list)
+    elsewhere: list[Path] = field(default_factory=list)
+    whole_record: list[Path] = field(default_factory=list)
+
+    def summary(self) -> str:
+        """One sentence: how many files were selected under ``root`` and how many were left out."""
+        left = []
+        if self.elsewhere:
+            left.append(f"{len(self.elsewhere)} in results directories of other steps")
+        if self.whole_record:
+            left.append(f"{len(self.whole_record)} antiSMASH whole-record GenBank file(s)")
+        return (
+            f"BiG-SCAPE input: {len(self.files)} GenBank file(s) under {self.root}"
+            + (f"; left out: {', '.join(left)}" if left else "")
+        )
+
+
+#: antiSMASH's per-region GenBank file, ``<record id>.region<NNN>.gbk``.
+_ANTISMASH_REGION_FILE = re.compile(r"(?P<record>.+)\.region\d+\.gbk")
+
+
+def _antismash_whole_records(files: Iterable[Path]) -> set[Path]:
+    """The ``<record>.gbk`` files of ``files`` that sit beside a ``<record>.region<NNN>.gbk``.
+
+    That file is antiSMASH's annotated record with every region as a ``region`` feature.
+    BiG-SCAPE 2.0.3 reads one region per GenBank file and refuses one with more
+    (``big_scape/genbank/gbk.py``: ``GBK file contains more than one region``, which fails the
+    whole run), and its default ``--include-gbk cluster,region`` selects the region files only. The
+    record's regions are the region files' regions, so it is left out.
+    """
+    listed = list(files)
+    with_regions = {
+        (path.parent, match["record"])
+        for path in listed
+        if (match := _ANTISMASH_REGION_FILE.fullmatch(path.name))
+    }
+    return {path for path in listed if (path.parent, path.stem) in with_regions}
+
+
+def select_bigscape_inputs(input_dir: Path, exclude: Iterable[Path] = ()) -> BigscapeSelection:
+    """The ``.gbk`` files under ``input_dir`` that ``funsuite bigscape`` gives BiG-SCAPE (T108).
+
+    Every ``.gbk`` below ``input_dir`` (BiG-SCAPE's recursive mode) except:
+
+    * files below a directory named in ``base.NON_MINING_RESULT_DIRS`` (``consolidated/``,
+      ``bigscape/``, ``predicted_bgcs/``, ``mibig_blast/``, ``corefinder/``, ``logs/``,
+      ``structures/``, ``classification/``, ``bioactivity/``; matched by lower-cased name at any
+      depth below ``input_dir``) or below a path in ``exclude`` (the output directory): they are
+      the results of other steps and of consolidation, so the selection is the same before and
+      after the sample was consolidated, and never includes this run's own staged copies;
+    * antiSMASH's whole-record GenBank next to its region files (:func:`_antismash_whole_records`).
+
+    ``consolidation`` stages its own directory of candidate records and does not use this: it gives
+    :func:`run_bigscape` that directory, whose files are all read.
+    """
+    root = Path(input_dir).expanduser().resolve()
+    skipped_roots = [Path(p).expanduser().resolve() for p in exclude]
+    selection = BigscapeSelection(root=root)
+    candidates: list[Path] = []
+    for path in bigscape_input_files(root):
+        below = path.relative_to(root).parts[:-1]
+        if any(part.lower() in NON_MINING_RESULT_DIRS for part in below) or any(
+            path.resolve().is_relative_to(skipped) for skipped in skipped_roots
+        ):
+            selection.elsewhere.append(path)
+        else:
+            candidates.append(path)
+    whole_records = _antismash_whole_records(candidates)
+    for path in candidates:
+        (selection.whole_record if path in whole_records else selection.files).append(path)
+    return selection
+
+
+def stage_sample_inputs(
+    input_dir: Path,
+    output_dir: Path,
+    reporter: PipelineReporter | None = None,
+    log_file: Path | None = None,
+) -> Path:
+    """Copy the files :func:`select_bigscape_inputs` selects into ``<output_dir>/funsuite_input/``.
+
+    BiG-SCAPE reads every ``.gbk`` below the directory it is given and cannot skip a directory,
+    so a sample directory is never handed to it: the selected files are copied there, keeping
+    their path relative to ``input_dir``, and that directory is the run's input. The staged list
+    is what :func:`run_bigscape` hashes into its cache key and records as ``input_files`` in its
+    manifest. ``.gbk`` files an earlier staging left there are removed first (that directory is
+    FunSuite's; nothing else is touched). Returns the staging directory.
+
+    Raises:
+        FileNotFoundError: If ``input_dir`` does not exist.
+        RuntimeError: If no file is selected (the message says what was left out).
+    """
+    root = Path(input_dir).expanduser().resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"BiG-SCAPE input directory not found: {root}")
+    staging = Path(output_dir).expanduser().resolve() / INPUT_DIR
+    selection = select_bigscape_inputs(root, exclude=[Path(output_dir)])
+    if not selection.files:
+        raise RuntimeError(f"No .gbk input for BiG-SCAPE under {root}. {selection.summary()}.")
+    if staging.is_dir():
+        for stale in staging.rglob("*.gbk"):
+            stale.unlink()
+        for directory in sorted((p for p in staging.rglob("*") if p.is_dir()), reverse=True):
+            if not any(directory.iterdir()):
+                directory.rmdir()  # children sort first; a directory holding another file stays
+    for source in selection.files:
+        target = staging / source.relative_to(root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    if reporter:
+        reporter.progress(selection.summary(), log_file=log_file)
+    return staging
 
 
 def _sha256_file(path: Path) -> str:

@@ -30,6 +30,13 @@ GENBANK_EXTS = (".gbk", ".gbff", ".genbank")
 FASTA_EXTS = (".fasta", ".fa", ".fna")
 GFF_EXTS = (".gff3", ".gff")
 
+#: The two directories ``export_cluster_genbanks`` writes under the consolidated output directory,
+#: which consolidation owns: the sliced GenBank of each consolidated BGC that CoreFinder can read
+#: (``clusters/``) and those it cannot (``clusters_excluded/``). Step 3 reads a BGC's slice from the
+#: first one, through :func:`cluster_slice_mismatch` (T108).
+CLUSTERS_DIR = "clusters"
+CLUSTERS_EXCLUDED_DIR = "clusters_excluded"
+
 # Text of the /note qualifiers written by this module (tests and docs refer to them).
 TRANSLATION_UNAVAILABLE_NOTE = "translation unavailable"
 SYNTHETIC_PLACEHOLDER_NOTE = "synthetic placeholder"
@@ -861,6 +868,86 @@ class ClusterExportResult:
     dropped_cds: dict[str, list[str]] = field(default_factory=dict)
 
 
+def cluster_record_description(bgc: ConsolidatedBGC) -> str:
+    """The DEFINITION of a BGC's sliced cluster GenBank: its id, scaffold and 1-based span.
+
+    ``export_cluster_genbanks`` writes it and :func:`cluster_slice_mismatch` reads the id,
+    scaffold and span back, so the file itself says which BGC's region it is.
+    """
+    return (
+        f"Consolidated BGC {bgc.consolidated_id} on {bgc.scaffold}:{bgc.max_start}-{bgc.max_end} "
+        f"({bgc.consensus_class}, {bgc.consensus_tier} tier)"
+    )
+
+
+_CLUSTER_DESCRIPTION = re.compile(
+    r"Consolidated BGC (?P<id>\S+) on (?P<scaffold>.+):(?P<start>\d+)-(?P<end>\d+) \("
+)
+
+
+def _genbank_definition(path: Path) -> str | None:
+    """The DEFINITION of the first record of a GenBank file (wrapped lines joined), or ``None``."""
+    parts: list[str] = []
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.startswith("DEFINITION"):
+                parts.append(line[len("DEFINITION") :].strip())
+            elif parts:
+                if not line.startswith(" "):
+                    break
+                parts.append(line.strip())
+            elif line.startswith(("FEATURES", "ORIGIN", "//")):
+                break
+    return " ".join(parts) if parts else None
+
+
+def cluster_slice_mismatch(genbank: Path, bgc_id: str, scaffold: str, start: int, end: int) -> str | None:
+    """``None`` when ``genbank`` is the slice ``export_cluster_genbanks`` wrote for this BGC, else why not.
+
+    The file names the BGC it was cut for in its DEFINITION (:func:`cluster_record_description`);
+    a file is that BGC's region only when its id, scaffold and span equal the BGC's
+    (``start``/``end`` 1-based inclusive, as in the report). A file named after the id is not
+    enough: consolidated ids are renumbered on every run, so an older file of the same name can
+    describe another locus. A file with no such DEFINITION (written by another version or tool)
+    is refused too.
+    """
+    try:
+        definition = _genbank_definition(genbank)
+    except OSError as exc:
+        return f"it cannot be read ({exc})"
+    match = _CLUSTER_DESCRIPTION.search(definition or "")
+    if match is None:
+        return (
+            "its DEFINITION does not say which BGC it was cut for "
+            f"({definition!r}, not 'Consolidated BGC <id> on <scaffold>:<start>-<end> (...)')"
+            if definition
+            else "it has no DEFINITION saying which BGC it was cut for"
+        )
+    found = (match["id"], match["scaffold"], int(match["start"]), int(match["end"]))
+    wanted = (bgc_id, scaffold, int(start), int(end))
+    if found != wanted:
+        return (
+            f"its DEFINITION says {found[0]} on {found[1]}:{found[2]}-{found[3]}, "
+            f"this BGC is {wanted[0]} on {wanted[1]}:{wanted[2]}-{wanted[3]}"
+        )
+    return None
+
+
+def _remove_stale_cluster_files(directory: Path) -> None:
+    """Delete the ``*.gbk`` files an earlier export left directly in ``directory``.
+
+    Consolidation owns ``clusters/`` and ``clusters_excluded/``. The files are named by the
+    consolidated id, which is renumbered on every run, so what an earlier, larger run left would
+    otherwise sit beside the new files as another BGC's region (T108). Only ``*.gbk`` files of
+    that one directory are removed: no other name and no sub-directory.
+    """
+    if not directory.is_dir():
+        return
+    for stale in directory.glob("*.gbk"):
+        if stale.is_file() or stale.is_symlink():
+            stale.unlink()
+
+
 def _cds_features_from_genes(bgc: ConsolidatedBGC, seq_len: int) -> list[SeqFeature]:
     """Single-interval CDS features rebuilt from consolidated gene coordinates.
 
@@ -957,9 +1044,16 @@ def export_cluster_genbanks(
     ``/translation`` unconditionally). A BGC whose scaffold has no sequence, or no CDS with a
     derivable translation, is written to ``<output_dir>/clusters_excluded/`` instead and is not
     reported as usable. No translation is ever fabricated.
+
+    Both directories are consolidation's: the ``*.gbk`` files an earlier export left in them are
+    removed first, so they hold exactly this run's files (consolidated ids are renumbered on every
+    run; T108). Each file's DEFINITION names its BGC, scaffold and span
+    (:func:`cluster_record_description`).
     """
-    clusters_dir = output_dir / "clusters"
-    excluded_dir = output_dir / "clusters_excluded"
+    clusters_dir = output_dir / CLUSTERS_DIR
+    excluded_dir = output_dir / CLUSTERS_EXCLUDED_DIR
+    _remove_stale_cluster_files(clusters_dir)
+    _remove_stale_cluster_files(excluded_dir)
     clusters_dir.mkdir(parents=True, exist_ok=True)
     result = ClusterExportResult()
 
@@ -1000,10 +1094,7 @@ def export_cluster_genbanks(
             sub_rec = copy.deepcopy(rec[start_0:end_0])
             sub_rec.id = bgc.consolidated_id
             sub_rec.name = bgc.consolidated_id[:16]
-            sub_rec.description = (
-                f"Consolidated BGC {bgc.consolidated_id} on {scaff}:{bgc.max_start}-{bgc.max_end} "
-                f"({bgc.consensus_class}, {bgc.consensus_tier} tier)"
-            )
+            sub_rec.description = cluster_record_description(bgc)
             sub_rec.annotations["molecule_type"] = "DNA"
 
             # No CDS annotation inside the window: rebuild intervals from the consolidated genes.

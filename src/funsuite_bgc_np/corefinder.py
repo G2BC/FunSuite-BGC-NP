@@ -763,6 +763,37 @@ def reusable_corefinder_run(
     return summary, ""
 
 
+def corefinder_annotation_problem(output_dir: Path, sample_name: str, sample_dir: Path) -> str | None:
+    """Why the run in ``output_dir`` is not the CoreFinder annotation of ``sample_dir`` now, or ``None``.
+
+    ``output_dir`` is ``<sample_dir>/corefinder/``, the ``corefinder_annotation`` rule's output. The
+    rule annotates the antiSMASH regions of ``<sample_dir>/antismash/`` (:func:`find_corefinder_inputs`),
+    and its summary records the name and SHA-256 of every GenBank file it read (``run.inputs``, T105).
+    Consolidation reads that summary as gene roles only when those are the files
+    ``<sample_dir>/antismash/`` holds now (T108); a run made from other files, one whose inputs can no
+    longer be found, or a summary that records no run (written before T105) is a stale file, not
+    the current annotation. Nothing is written and no CoreFinder asset is needed.
+    """
+    if not is_corefinder_complete(output_dir, sample_name):
+        return "it holds no completed run"
+    _tsv, summary_json = corefinder_summary_paths(output_dir, sample_name)
+    try:
+        summary = json.loads(summary_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return f"its summary cannot be read ({exc})"
+    recorded = summary.get("run") if isinstance(summary, dict) else None
+    if not isinstance(recorded, dict):
+        return "it records no run (written before T105)"
+    try:
+        current = find_corefinder_inputs(sample_dir, antismash_dir=sample_dir / "antismash")
+    except (FileNotFoundError, ValueError) as exc:
+        return f"the GenBank files it read cannot be found now ({exc})"
+    now = [{"genbank": path.name, "sha256": _sha256_file(path)} for path in current]
+    if recorded.get("inputs") != now:
+        return "its run differs in " + _inputs_difference(recorded.get("inputs"), now)
+    return None
+
+
 def annotate_with_corefinder(
     input_path: str | Path,
     output_dir: str | Path = "results",

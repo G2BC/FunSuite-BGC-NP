@@ -19,8 +19,8 @@ FunSuite-BGC-NP/
 │       ├── antismash/        # Raw antiSMASH 8.0 output artifacts
 │       ├── fbgm/             # Raw f-BGM deep learning predictions (putative_BGC.csv)
 │       ├── starfish/         # Raw Starfish mobile element predictions & cargo
-│       ├── corefinder/       # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions
-│       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite)
+│       ├── corefinder/       # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions (consolidation reads its gene roles only, never as candidate BGCs; T108)
+│       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite) on the mining tools' GenBank files only, copied to funsuite_input/ (T108)
 │       ├── funbgcex/         # Raw FunBGCeX predictions
 │       ├── cassis/           # Raw CASSIS motif co-regulation islands
 │       ├── icsbgc/           # Raw ICSBGC isocyanide predictions
@@ -33,7 +33,7 @@ FunSuite-BGC-NP/
 │       │   ├── <sample_id>_mibig_blast.tsv/.json  # The MIBiG search behind the consolidated hits (searched here, or reused from mibig_blast/)
 │       │   ├── predicted_bgcs/ + bigscape/  # The consolidation's staged candidates and BiG-SCAPE 2 run (T105)
 │       │   ├── corefinder/                  # The consolidation's CoreFinder run over clusters/ (--run-corefinder; T105)
-│       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input)
+│       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input, --run-corefinder); exactly the last export, each file's DEFINITION names its BGC (T108)
 │       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)
 │       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
 │       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
