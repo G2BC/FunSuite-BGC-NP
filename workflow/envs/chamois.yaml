@@ -8,8 +8,10 @@
 # bioconda's noarch chamois 0.2.2 (build pyhdfd78af_0) ships everything a prediction reads: the
 # trained model (chamois/predictor/predictor.json) and the Pfam 38.0 profile HMMs of its features
 # (chamois/domains/Pfam38.0.hmm.zst, fetched when the package was built). Nothing is downloaded at
-# setup or run time. PyPI's 0.3.x (2026-09-28) adds an NP.classifier model; bioconda stops at
-# 0.2.2, the release this environment and the parser were verified with.
+# setup or run time. PyPI's 0.3.0/0.3.1 (2026-09-28) add a pre-trained NP.classifier model and a
+# `--labels` flag to select it (upstream CHANGELOG read); bioconda stops at 0.2.2, the release this
+# environment and the parser were verified with (`conda search -c bioconda chamois` on 2026-09-30
+# lists 0.1.3 to 0.2.2). Watch, not a task: an upgrade card waits until bioconda ships 0.3.x.
 name: funsuite-chamois
 channels:
   - conda-forge

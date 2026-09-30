@@ -168,6 +168,17 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     status: 'pending',
     outputArtifact: 'classification/chemical_classification.tsv',
   },
+  // CHAMOIS (T51) is opt-in (T101): its card reads "not requested" (bypassed) unless the launcher's
+  // box was ticked, so no card may claim it ran when it did not (T11). It runs locally: nothing is
+  // sent anywhere. Its artifact is the Step 3 report, which holds the `chamois` blocks.
+  {
+    id: 'chamois',
+    name: 'CHAMOIS (ChemOnt classes from the BGC genes, local; optional)',
+    step: 3,
+    stageName: 'Step 3: Chemical Classification',
+    status: 'pending',
+    outputArtifact: 'classification/step3_classification.json',
+  },
 
   // STEP 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the
   // upstream admet_predict command per unique SMILES). Deep-PK (T91) is opt-in (T95): its card
@@ -198,6 +209,12 @@ const DEFAULT_TOOLS: ToolTelemetry[] = [
     outputArtifact: 'bioactivity/step4_bioactivity.json',
   },
 ];
+
+// The opt-in tools (CHAMOIS, T101; Deep-PK, T95) and how the completion text names them.
+const OPTIONAL_TOOL_LABELS: Record<string, string> = {
+  chamois: 'CHAMOIS ChemOnt classes from the BGC genes',
+  deeppk: 'Deep-PK pharmacokinetic and toxicity endpoints',
+};
 
 export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { activeSampleName, loadSampleById } = useBgcData();
@@ -393,7 +410,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
       step: 3,
       title: 'Chemical Classification',
       badge: 'Step 3',
-      tools: 'BGC-MAC Multi-Attention Ensemble, MIBiG-hit class, FunSuite rule-based class',
+      tools: 'BGC-MAC Multi-Attention Ensemble, MIBiG-hit class, FunSuite rule-based class, CHAMOIS (optional, local: ChemOnt classes from the BGC genes)',
       color: 'purple',
     },
     {
@@ -406,6 +423,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   ];
 
   const currentStepTools = tools.filter((t) => t.step === activeStepIndex);
+  // The opt-in tools the job asked for and that completed are named in the completion text; a tool that
+  // did not run is never implied by the fixed sentence above it.
+  const optionalToolsRan = tools
+    .filter((t) => t.id in OPTIONAL_TOOL_LABELS && t.status === 'completed')
+    .map((t) => OPTIONAL_TOOL_LABELS[t.id]);
   const sampleDisplayName = activeJob?.sample_name || activeSampleName;
 
   return (
@@ -448,6 +470,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <p className="leading-relaxed">
                 All <strong>4 pipeline steps</strong> have completed: BGC coordinates consolidated, 2D RAIChU chemical structures synthesized, BGC-MAC biosynthetic classes predicted, and PIKAChU molecular weights computed for the predicted SMILES.
               </p>
+              {optionalToolsRan.length > 0 && (
+                <p className="leading-relaxed">
+                  The optional tools you asked for also ran: {optionalToolsRan.join('; ')}.
+                </p>
+              )}
               <div className="flex items-center gap-2 pt-1 text-caption font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                 <FileArchive className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Full results package + complete execution logs are ready for download.</span>

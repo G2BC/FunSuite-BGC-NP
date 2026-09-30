@@ -17,6 +17,7 @@ import { RippPrecursorViewer } from '../structure/RippPrecursorViewer';
 import { BgcMapScorecard } from '../structure/BgcMapScorecard';
 import { ChemotaxonomyTree } from '../classification/ChemotaxonomyTree';
 import { BgcMacProbabilityBar } from '../classification/BgcMacProbabilityBar';
+import { ChamoisClassesCard } from '../classification/ChamoisClassesCard';
 import { BioactivityRadar } from '../bioactivity/BioactivityRadar';
 import { PhysicochemicalMetrics } from '../bioactivity/PhysicochemicalMetrics';
 import { LipinskiAuditCard } from '../bioactivity/LipinskiAuditCard';
@@ -104,6 +105,9 @@ export const ChemicalDiscoveryCockpit: React.FC<ChemicalDiscoveryCockpitProps> =
           />
         </div>
       </div>
+
+      {/* Row 4b: CHAMOIS (local, opt-in): ChemOnt classes from the genes, or why there are none */}
+      <ChamoisClassesCard classification={cc} />
 
       {/* Row 5: Step 4 Bioactivity & ADMET Profiling */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

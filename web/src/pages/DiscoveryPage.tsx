@@ -15,6 +15,7 @@ import { GenomeBioactivityRadar } from '../components/discovery/GenomeBioactivit
 import { BgcMacEnsembleChart } from '../components/discovery/BgcMacEnsembleChart';
 import { BioactivityNotComputed } from '../components/bioactivity/BioactivityNotComputed';
 import { DeepPkSampleSummary } from '../components/bioactivity/DeepPkProfileCard';
+import { ChamoisSampleSummary } from '../components/classification/ChamoisClassesCard';
 import { isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 
 interface DiscoveryPageProps {
@@ -196,7 +197,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
                   Step 3 &bull; Chemical Classification
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  BGC-MAC attention scoring, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class &amp; FunSuite rule-based class
+                  BGC-MAC attention scoring, NPClassifier and ClassyFire ChemOnt taxonomies of predicted SMILES (REST), MIBiG-hit class &amp; FunSuite rule-based class; CHAMOIS ChemOnt classes from the BGC genes only when requested (open a cluster's Step 3 tab)
                 </p>
               </div>
             </div>
@@ -204,6 +205,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
               {classifiedCount} of {bgcs.length} Classified
             </span>
           </div>
+
+          <ChamoisSampleSummary records={bgcs.map((b) => b.chemical_classification)} />
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">

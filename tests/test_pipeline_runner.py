@@ -199,11 +199,12 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
     assert job.error_message == "Step 2 started"
 
 
-def _run_steps_3_and_4(worker, monkeypatch, step4_report, **options):
+def _run_steps_3_and_4(worker, monkeypatch, step4_report, step3_report=None, **options):
     """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
 
     Returns ``(job, sample_dir, written, constructed, called)``: what each step read and wrote,
     the keyword arguments it was constructed with and the ones ``process_sample`` got.
+    ``step3_report`` is what the stub classifier returns (default: a report of no BGC).
     """
     run, results = worker
     sample_dir = results / SAMPLE
@@ -242,7 +243,7 @@ def _run_steps_3_and_4(worker, monkeypatch, step4_report, **options):
 
     monkeypatch.setattr(pipeline_runner, "Step3ChemicalClassifier", stub(
         3, "classifications", {"bgc_id": "BGC_1", "funsuite_rule_based_class": "NRP"},
-        SimpleNamespace(classifications=[], metadata={}),
+        step3_report or SimpleNamespace(classifications=[], metadata={}),
     ))
     monkeypatch.setattr(pipeline_runner, "Step4BioactivityPropertiesPredictor", stub(
         4, "predictions", {"bgc_id": "BGC_1", "molecular_weight": 146.15}, step4_report,
@@ -273,8 +274,8 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
     # predictor (T100): their BGC-MAC/CHAMOIS and ADMET-AI runs use that many threads.
     assert constructed[4] == {"deeppk": False, "cpus": 1}
     assert constructed[3] == {"cpus": 1}
-    # Nor CHAMOIS (its stage card and display are T101): Step 3 skips it.
-    assert called[3]["skip_chamois"] is True
+    # Nor CHAMOIS (opt-in, decision 15, T101): a job that did not tick its box runs Step 3 without it.
+    assert called[3]["chamois"] is False
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
     assert bgc["chemical_classification"]["funsuite_rule_based_class"] == "NRP"
@@ -376,6 +377,98 @@ def test_an_unreachable_deeppk_service_fails_its_card_and_the_job(worker, monkey
     status, snippet, artifact = _deeppk_card(job)
     assert status == "failed" and "gave no usable answer" in snippet and "offline" in snippet
     assert artifact == ""
+
+
+def _chamois_card(job) -> tuple[str, str, str]:
+    card = job.tools["chamois"]
+    return card.status, card.log_snippet, card.output_artifact
+
+
+def _step3_report(**metadata):
+    return SimpleNamespace(classifications=[], metadata=metadata)
+
+
+def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatch):
+    """The CHAMOIS card exists in every job; unticked, it says nothing ran (never "pending")."""
+    report3 = _step3_report(chamois_skipped=True, chamois=None, chamois_classified=0, chamois_warnings=[])
+    checked: list[tuple[int, list[str]]] = []
+    monkeypatch.setattr(
+        pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
+    )
+    job, _sample_dir, _written, _constructed, called = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3
+    )
+
+    assert job.status == "completed", job.error_message
+    assert called[3]["chamois"] is False
+    status, snippet, artifact = _chamois_card(job)
+    assert status == "bypassed" and snippet.startswith("Not requested") and "did not run" in snippet
+    assert artifact == ""
+    assert not any("CHAMOIS was requested" in line for line in job.logs)
+    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1.
+    assert (3, ["bgc_mac_map", "npclassifier", "classyfire"]) in checked
+    assert not any("chamois" in tools for _step, tools in checked)
+
+
+def test_chamois_ticked_runs_step3_with_it_and_reports_what_happened(worker, monkeypatch):
+    report3 = _step3_report(
+        chamois_skipped=False,
+        chamois={"version": "0.2.2", "records_submitted": 2, "records_predicted": 2},
+        chamois_classified=3,
+        chamois_warnings=[{"stage": "chamois", "bgc_id": "BGC_9", "message": "no region GenBank file located"}],
+    )
+    checked: list[tuple[int, list[str]]] = []
+    monkeypatch.setattr(
+        pipeline_runner, "_preflight", lambda jm, jid, rep, step, tools, **kw: checked.append((step, list(tools)))
+    )
+    job, sample_dir, _written, constructed, called = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+    )
+
+    assert job.status == "completed", job.error_message
+    assert called[3]["chamois"] is True and constructed[3] == {"cpus": 1}
+    # Verified before Step 1 starts (not after hours of mining) and again with Step 3's tools.
+    assert checked[0][0] == 1 and checked[1] == (3, ["chamois"])
+    assert (3, ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]) in checked
+    assert any("CHAMOIS was requested" in line and "nothing is sent anywhere" in line for line in job.logs)
+    status, snippet, artifact = _chamois_card(job)
+    assert status == "completed"
+    assert snippet == "3 BGC(s) predicted from 2 region file(s) by CHAMOIS 0.2.2; 1 miss(es), blocks left null (metadata.chamois_warnings)"
+    # The artifact is the file the runner really wrote: the Step 3 report whose chamois blocks hold the answers.
+    assert artifact == str(sample_dir / "classification" / "step3_classification.json")
+    assert Path(artifact).is_file()
+
+
+def test_chamois_card_fails_when_a_requested_run_predicted_nothing(worker, monkeypatch):
+    report3 = _step3_report(
+        chamois_skipped=False,
+        chamois=None,
+        chamois_classified=0,
+        chamois_warnings=[
+            {"stage": "chamois", "bgc_id": "BGC_1", "message": "no region GenBank file located by its coordinates"},
+            {"stage": "chamois", "bgc_id": None, "message": "CHAMOIS run failed: chamois predict exited with code 2"},
+        ],
+    )
+    job, *_ = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+    )
+
+    # The rest of the job is not thrown away (BGC-MAC and the REST classes were computed), but the
+    # card is loud: it names the run-wide message, not the first per-BGC miss.
+    assert job.status == "completed", job.error_message
+    status, snippet, _artifact = _chamois_card(job)
+    assert status == "failed"
+    assert snippet == "Requested, but CHAMOIS predicted no BGC (2 miss(es)): CHAMOIS run failed: chamois predict exited with code 2"
+
+
+def test_chamois_ticked_with_no_bgc_says_so(worker, monkeypatch):
+    report3 = _step3_report(chamois_skipped=False, chamois=None, chamois_classified=0, chamois_warnings=[])
+    job, *_ = _run_steps_3_and_4(
+        worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), step3_report=report3, chamois=True
+    )
+
+    status, snippet, _artifact = _chamois_card(job)
+    assert status == "bypassed" and snippet == "No BGC to classify with CHAMOIS"
 
 
 @pytest.fixture

@@ -341,11 +341,14 @@ step3:
   # CHAMOIS (T51, Larralde & Zeller 2025, doi:10.1101/2025.03.13.642868): the upstream
   # `chamois predict --cds` command predicts ChemOnt classes from the genes of every region
   # GenBank (no predicted structure needed), in workflow/envs/chamois.yaml, reached through
-  # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded.
-  # A missing `chamois` fails the pre-flight. `enabled: false` passes --skip-chamois: every
-  # `chamois` block stays null (not_computed) and the pre-flight does not check it.
+  # FUNSUITE_CHAMOIS_ENV; its model and HMMs ship inside the package, so nothing is downloaded and
+  # nothing leaves the machine. OPT-IN (decision 15, T101): `enabled: false` is the default and no
+  # CHAMOIS run happens. `enabled: true` passes `funsuite classify --chamois` and adds `chamois` to
+  # the pre-flight (a missing one fails it). With `enabled: false` no flag is passed, the
+  # pre-flight does not check it, every `chamois` block stays null and the report says "not
+  # requested". `funsuite setup` installs the environment either way.
   chamois:
-    enabled: true
+    enabled: false
 
 # NPClassifier REST service (Step 3, T38; Kim et al. 2021, doi:10.1021/acs.jnatprod.1c00399).
 # `funsuite classify` sends one GET {endpoint}/classify?smiles= per unique Step 2 SMILES and

@@ -12,6 +12,11 @@ import {
   deepPkStateCounts,
   groupDeepPkEndpoints,
 } from '../utils/deeppk.ts';
+import {
+  chamoisClassesByProbability,
+  chamoisState,
+  chamoisStateCounts,
+} from '../utils/chamois.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1117,5 +1122,234 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 view
     assert.match(block, /University of Queensland/);
     assert.match(block, /7 days/);
     assert.doesNotMatch(about, /not in the web runner yet|but not in the web runner/);
+  });
+});
+
+describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 views (T101)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const home = read('pages/HomePage.tsx');
+  const progress = read('pages/ProgressPage.tsx');
+  const api = read('services/api.ts');
+  const card = read('components/classification/ChamoisClassesCard.tsx');
+  const util = read('utils/chamois.ts');
+  const jobManager = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
+
+  it('offers the box as a labelled, focusable checkbox that is unticked by default (WCAG 2.2 AA)', () => {
+    assert.match(home, /const \[chamois, setChamois\] = useState<boolean>\(false\)/);
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="chamois-opt-in"'));
+    assert.ok(box, 'the launcher must render the CHAMOIS checkbox');
+    assert.match(box.attributes, /type="checkbox"/);
+    assert.match(box.attributes, /checked=\{chamois\}/);
+    assert.match(box.attributes, /onChange=\{\(e\) => setChamois\(e\.target\.checked\)\}/);
+    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(box.attributes, /aria-describedby="chamois-status"/);
+    assert.match(home, /<label htmlFor="chamois-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
+    // The label says what it does and that nothing leaves the machine.
+    assert.match(
+      home,
+      /Predict ChemOnt classes from the BGC sequence with CHAMOIS \(runs locally, sends nothing anywhere\)/
+    );
+    assert.match(home, /id="chamois-status" role="status"/);
+    assert.match(home, /<section\s+aria-labelledby="chamois-option-heading"/);
+  });
+
+  it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*\}\}/);
+    assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
+    assert.match(home, /if \(chamois\) options\.chamois = true;/);
+    assert.match(api, /chamois\?: boolean;/);
+    // Select All picks mining engines only: it must never tick the box.
+    assert.doesNotMatch(home, /setChamois\(true\)/);
+    // The launcher never names a binary, an environment or a path for CHAMOIS.
+    for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
+      assert.doesNotMatch(read(rel), /chamois_(env|dir|path|binary)|FUNSUITE_CHAMOIS/i, `${rel} must not send CHAMOIS locations`);
+    }
+  });
+
+  it('shows the readiness from the server and blocks the launch when the ticked box would fail its pre-flight', () => {
+    assert.match(api, /chamois: \{ ready: boolean; errors: string\[\] \};/);
+    assert.match(home, /chamois && availability && !availability\.chamois\.ready/);
+    for (const text of [
+      'availability.chamois.ready',
+      'availability.chamois.errors[0]',
+      'the chamois command, its packages and its bundled model were checked locally',
+    ]) {
+      assert.ok(home.includes(text), `the launcher status must mention ${text}`);
+    }
+    const section = home.slice(home.indexOf('id="chamois-option-heading"'), home.indexOf('id="deeppk-option-heading"'));
+    for (const pair of [
+      /text-emerald-800 dark:text-emerald-300/,
+      /text-rose-700 dark:text-rose-300/,
+      /text-slate-700 dark:text-slate-300/,
+      /text-slate-600 dark:text-slate-400/,
+    ]) {
+      assert.match(section, pair);
+    }
+  });
+
+  it('gives CHAMOIS a stage card whose artifact is a file the runner really writes', () => {
+    const entry = jobManager.split('\n').find((l) => l.includes('"id": "chamois"'));
+    assert.ok(entry && /"step": 3/.test(entry), 'job_manager.py must have a Step 3 chamois card');
+    const start = progress.indexOf("id: 'chamois'");
+    assert.ok(start > 0, 'ProgressPage must list the chamois card');
+    const block = progress.slice(start, progress.indexOf('}', start));
+    assert.match(block, /step: 3,/);
+    assert.match(block, /outputArtifact: 'classification\/step3_classification\.json'/);
+    assert.match(runner, /STEP3_CLASSIFICATION_JSON = Path\("classification"\) \/ "step3_classification\.json"/);
+    assert.match(runner, /_report_chamois_status\(job_manager, job_id, report3\.metadata, step3_out\)/);
+    assert.doesNotMatch(progress + jobManager, /chamois_results\.json|chamois_predictions\.tsv/);
+    // The completion text names an opt-in tool only when its card completed.
+    assert.match(progress, /t\.id in OPTIONAL_TOOL_LABELS && t\.status === 'completed'/);
+  });
+
+  it('tells "not requested", "requested, no prediction", "no answer" and "unknown" apart, never a zero', () => {
+    const block = { method: 'upstream:chamois@0.2.2', probability_threshold: 0.5, classes: [] };
+    assert.strictEqual(chamoisState(null), null);
+    assert.strictEqual(chamoisState(undefined), null);
+    assert.strictEqual(chamoisState({ bgc_id: 'B', metadata: { chamois_requested: false } }).kind, 'not_requested');
+    assert.deepStrictEqual(
+      chamoisState({
+        bgc_id: 'B',
+        metadata: {
+          chamois_requested: true,
+          chamois_error: ' no region GenBank file located by its coordinates: no antiSMASH region file of scaffold X ',
+        },
+      }),
+      { kind: 'failed', error: 'no region GenBank file located by its coordinates: no antiSMASH region file of scaffold X' }
+    );
+    assert.strictEqual(chamoisState({ bgc_id: 'B', metadata: { chamois_requested: true } }).kind, 'no_answer');
+    // A report older than T101 records nothing about the request.
+    assert.strictEqual(chamoisState({ bgc_id: 'B', metadata: {} }).kind, 'unknown');
+    assert.strictEqual(chamoisState({ bgc_id: 'B' }).kind, 'unknown');
+    // A prediction wins over everything else that is recorded; an empty class list is still an answer.
+    assert.strictEqual(chamoisState({ bgc_id: 'B', chamois: block, metadata: { chamois_requested: true } }).kind, 'available');
+    assert.strictEqual(chamoisState({ bgc_id: 'B', chamois: block, metadata: {} }).kind, 'available');
+    // A recorded error is never hidden behind "not requested".
+    assert.strictEqual(
+      chamoisState({ bgc_id: 'B', metadata: { chamois_requested: false, chamois_error: 'x' } }).kind,
+      'failed'
+    );
+    assert.deepStrictEqual(
+      chamoisStateCounts([
+        { bgc_id: 'A', metadata: { chamois_requested: false } },
+        { bgc_id: 'B', metadata: { chamois_requested: false } },
+        { bgc_id: 'C', chamois: block },
+        { bgc_id: 'D', metadata: { chamois_requested: true, chamois_error: 'e' } },
+        null,
+      ]),
+      { available: 1, failed: 1, not_requested: 2, no_answer: 0, unknown: 0 }
+    );
+  });
+
+  it('lists the classes of a real CHAMOIS run, most probable first, with every value untouched', () => {
+    // The committed upstream run on the gliotoxin region (tests/fixtures/chamois/README.md): fixtures live in tests only.
+    const results = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/fixtures/chamois/chamois_results.json'), 'utf-8'));
+    const prediction = results.results[0];
+    assert.strictEqual(prediction.method, 'upstream:chamois@0.2.2');
+    assert.ok(prediction.classes.length > 1);
+    const sorted = chamoisClassesByProbability(prediction);
+    assert.strictEqual(sorted.length, prediction.classes.length);
+    for (let i = 1; i < sorted.length; i++) {
+      assert.ok(sorted[i - 1].probability >= sorted[i].probability, 'probabilities must not increase down the table');
+    }
+    // Sorting reorders, never rewrites: the same objects, all above upstream's own call.
+    for (const klass of sorted) {
+      assert.ok(prediction.classes.includes(klass));
+      assert.ok(klass.probability > prediction.probability_threshold && klass.probability <= 1);
+      assert.match(klass.chemont_id, /^CHEMONTID:\d{7}$/);
+    }
+    // The input is not mutated by the sort.
+    assert.deepStrictEqual(prediction.classes.map((k) => k.chemont_id).sort(), sorted.map((k) => k.chemont_id).sort());
+  });
+
+  it('renders the CHAMOIS card as an accessible, dual-theme table, with an empty state per case', () => {
+    for (const th of findOpeningTags(card, 'th')) {
+      assert.match(th.attributes, /scope="(col|row)"/, `<th> without scope: ${th.fullTag}`);
+    }
+    assert.match(card, /<caption className="sr-only">/);
+    const region = findOpeningTags(card, 'div').find((t) => t.attributes.includes('role="region"'));
+    assert.ok(region, 'the table wrapper must be a labelled region');
+    assert.match(region.attributes, /tabIndex=\{0\}/);
+    assert.match(region.attributes, /aria-label=/);
+    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    // Kept apart from ClassyFire's labels: a different input (the genes, not the SMILES).
+    assert.match(card, /independent of ClassyFire&apos;s\s+labels above/);
+    assert.match(card, /CHAMOIS: ChemOnt classes from the BGC genes \(local, optional\)/);
+    for (const text of [
+      'CHAMOIS was not requested for this sample.',
+      'Requested, but CHAMOIS gave no prediction for this BGC',
+      'Requested, but no answer was recorded',
+      'does not record whether CHAMOIS was requested',
+      'CHAMOIS ran and called no class for this region',
+      'CHAMOIS_HOW_TO_ENABLE',
+      'CHAMOIS_LOCAL_STATEMENT',
+      'CHAMOIS_CITATION',
+    ]) {
+      assert.ok(card.includes(text), `the card must say: ${text}`);
+    }
+    assert.match(card, /border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950\/40/);
+    assert.match(card, /border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950\/30/);
+    assert.match(card, /role="alert"/);
+    assert.match(card, /role="note"/);
+    // The probability bar is decorative and hidden from assistive tech; the number is the content.
+    assert.match(card, /aria-hidden="true"\s+className="hidden sm:block h-2 w-24/);
+    // No value is invented: the probability is CHAMOIS' own (3 decimals shown), the count and ic come from the block.
+    assert.match(card, /klass\.probability\.toFixed\(3\)/);
+    assert.doesNotMatch(card, /\?\?\s*-?\d|\|\|\s*-?\d/);
+    assert.match(util, /Larralde & Zeller \(2025\) bioRxiv, doi:10\.1101\/2025\.03\.13\.642868/);
+    assert.match(util, /nothing is sent to any external service/);
+    assert.match(util, /set step3\.chamois\.enabled: true in config\/config\.yaml/);
+    assert.match(util, /funsuite classify --chamois/);
+  });
+
+  it('puts the card in both Step 3 views and the one-line summary above the Step 3 table', () => {
+    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
+      assert.match(read(rel), /<ChamoisClassesCard classification=\{[^}]+\} \/>/, `${rel} must render the CHAMOIS card`);
+    }
+    // In the visualizer it sits in the Step 3 tab, after (never inside) the ClassyFire tree.
+    const visualizer = read('pages/VisualizerPage.tsx');
+    const tab = visualizer.slice(visualizer.indexOf("shownTab === 'classification'"));
+    assert.ok(tab.indexOf('<ChemotaxonomyTree') < tab.indexOf('<ChamoisClassesCard'));
+    const discovery = read('pages/DiscoveryPage.tsx');
+    assert.match(discovery, /<ChamoisSampleSummary records=\{bgcs\.map\(\(b\) => b\.chemical_classification\)\} \/>/);
+    // The summary says "not requested" when nothing was asked, never "0 predicted".
+    assert.match(card, /not requested for this sample, so no ChemOnt classes were predicted from the BGC genes/);
+  });
+
+  it('reads the request flags the Python side writes and documents, in all three places', () => {
+    const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
+    const types = read('types/bgc.ts');
+    assert.match(step3, /"chamois_requested": chamois_requested/);
+    assert.match(step3, /meta\["chamois_error"\] = chamois_error/);
+    assert.match(step3, /"chamois_skipped": not chamois/);
+    assert.match(util, /cc\.metadata\?\.chamois_requested/);
+    assert.match(util, /cc\.metadata\?\.chamois_error/);
+    for (const key of ['chamois_requested', 'chamois_error', 'chamois_reason', 'chamois_skipped']) {
+      assert.ok(dictionary.includes('`' + key + '`'), `the data dictionary must document ${key}`);
+    }
+    assert.match(dictionary, /CHAMOIS is opt-in/);
+    assert.match(models, /metadata\["chamois_requested"\]/);
+    assert.match(types, /`metadata\.chamois_requested`/);
+    // The view reads the block and these two keys, nothing else of the record's metadata.
+    assert.deepStrictEqual([...new Set([...util.matchAll(/cc\.metadata\?\.(\w+)/g)].map((m) => m[1]))].sort(), [
+      'chamois_error',
+      'chamois_requested',
+    ]);
+  });
+
+  it('describes CHAMOIS on the About page with its citation and the local, opt-in statement', () => {
+    const about = read('pages/AboutPipelinePage.tsx');
+    const start = about.indexOf("name: 'CHAMOIS'");
+    assert.ok(start > 0, 'the About page must list CHAMOIS');
+    const block = about.slice(start, about.indexOf('},\n    {', start));
+    assert.match(block, /doi: '10\.1101\/2025\.03\.13\.642868'/);
+    assert.match(block, /Larralde & Zeller \(2025\)/);
+    assert.match(block, /Off unless you ask for it/);
+    assert.match(block, /nothing is sent anywhere/);
+    assert.match(block, /GPL-3\.0-or-later/);
   });
 });

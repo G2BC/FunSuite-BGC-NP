@@ -98,9 +98,10 @@ def main_cli() -> None:
         help="On-disk cache of ClassyFire answers (default ~/.funsuite/classyfire/cache).",
     )
     parser.add_argument(
-        "--skip-chamois",
+        "--chamois",
         action="store_true",
-        help="Do not run CHAMOIS (every chamois block stays null).",
+        help="Also predict ChemOnt classes with CHAMOIS (opt-in, off by default; runs locally: "
+        "funsuite classify --chamois).",
     )
     args = parser.parse_args()
 
@@ -124,7 +125,7 @@ def main_cli() -> None:
         config={
             "npclassifier": npclassifier_cfg,
             "classyfire": classyfire_cfg,
-            "chamois": {"enabled": not args.skip_chamois},
+            "chamois": {"enabled": args.chamois},
             "timeout_min": args.timeout_min,
         },
         log_file=args.log,

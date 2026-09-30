@@ -19,26 +19,30 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite classify`` takes when ``step3.chamois.enabled`` is ``false``.
-CHAMOIS_SKIP_FLAG = "--skip-chamois"
+#: Flag ``funsuite classify`` takes when ``step3.chamois.enabled`` is true (opt-in, T101): without
+#: it Step 3 runs no CHAMOIS.
+CHAMOIS_ENABLE_FLAG = "--chamois"
 
 
-def _is_false(value: Any) -> bool:
+def chamois_enabled(config: dict[str, Any] | None) -> bool:
+    """Whether ``step3.chamois.enabled`` asks for CHAMOIS: only a true value does (opt-in, T101).
+
+    A missing key, ``false``, ``null`` and every other spelling mean off.
+    """
+    value = (config or {}).get("enabled")
     if isinstance(value, str):
-        return value.strip().lower() in ("0", "false", "no", "off")
-    return value is False
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value is True
 
 
 def chamois_cli_options(config: dict[str, Any] | None) -> list[str]:
     """CLI flags of ``funsuite classify`` for the ``step3.chamois:`` config section.
 
-    ``enabled: false`` becomes ``--skip-chamois`` (CHAMOIS is not run; every ``chamois`` block
-    stays ``null``, ``not_computed``). Unknown keys are ignored.
+    Opt-in (T101): ``enabled: true`` becomes ``--chamois``; anything else returns no flag, so no
+    CHAMOIS run happens and every ``chamois`` block stays ``null`` ("not requested"). Unknown
+    keys are ignored.
     """
-    cfg = config or {}
-    if _is_false(cfg.get("enabled")):
-        return [CHAMOIS_SKIP_FLAG]
-    return []
+    return [CHAMOIS_ENABLE_FLAG] if chamois_enabled(config) else []
 
 
 class ChamoisAdapter(ToolAdapter):

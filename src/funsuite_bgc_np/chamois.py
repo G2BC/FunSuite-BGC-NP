@@ -500,7 +500,8 @@ def run_chamois_predict(
     if binary is None:
         raise ChamoisUnavailableError(
             f"'{CHAMOIS_BINARY}' was not found: {chamois_env_hint()}. Create that environment "
-            "during installation, or skip CHAMOIS (--skip-chamois); nothing is installed at run time."
+            "during installation (funsuite setup --tools chamois); CHAMOIS is opt-in, so a run "
+            "that does not ask for it (no --chamois) needs none. Nothing is installed at run time."
         )
     jobs = resolve_cpus(jobs)
     cmd = chamois_predict_command(staged, output_hdf5, binary=binary, jobs=jobs)
@@ -568,13 +569,19 @@ def run_chamois_payload(
     """Standalone ``funsuite chamois`` payload: one entry per GenBank record plus failures.
 
     Every record of every file is a BGC. A record :func:`record_input_problem` refuses is
-    listed under ``failures`` (``<file>:<record>``), never submitted. ``timeout_min`` is
+    listed under ``failures`` (``<file>:<record>``), never submitted. A file named twice (the
+    same resolved path) counts once. ``timeout_min`` is
     ``--timeout-min`` (default ``TOOL_TIMEOUTS_MIN["chamois"]``, T88).
     """
     inputs: list[ChamoisInput] = []
     refused: dict[str, str] = {}
+    seen: set[Path] = set()
     for gbk in genbank_files:
         gbk = Path(gbk)
+        if gbk.resolve() in seen:
+            # The same file named twice is staged, predicted and listed once (T101).
+            continue
+        seen.add(gbk.resolve())
         records = read_genbank_records(gbk)
         if not records:
             refused[gbk.name] = "no GenBank record in the file"

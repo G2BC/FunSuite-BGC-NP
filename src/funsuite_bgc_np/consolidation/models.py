@@ -419,7 +419,10 @@ class ChemicalClassification(BaseModel):
     ``metadata["provenance"]`` marks them ``not_computed``; a filled ClassyFire slot always has
     its ``chemont_id`` in ``metadata["classyfire"]``. ``chamois`` holds the ChemOnt classes
     CHAMOIS predicts from the BGC's genes (T51), with its own provenance; it never fills the
-    ``classyfire_*`` slots.
+    ``classyfire_*`` slots. CHAMOIS is opt-in (T101): the block is ``None`` when the run did not
+    ask for it (``metadata["chamois_requested"]`` is ``False``; nothing ran), or when it was
+    requested and gave this BGC no prediction (``metadata["chamois_error"]`` says why: no region
+    GenBank file, a run that failed, ...); reports older than T101 have no ``chamois_requested``.
     """
 
     model_config = ConfigDict(extra="ignore")

@@ -225,6 +225,17 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: '10.1021/acs.jcim.5c02082',
     },
     {
+      name: 'CHAMOIS',
+      step: 'Step 3',
+      category: 'Chemical Classification',
+      methodology: 'Pfam domain content of the BGC genes to ChemOnt class probabilities (539 classes; upstream chamois predict --cds, model and Pfam HMMs inside the package); needs no predicted structure',
+      role: 'Optional and opt-in. Predicts the ChemOnt classes of each BGC region from its genes and lists every class above upstream\'s 0.5 call with its probability, in the chamois block, beside ClassyFire\'s labels and never merged with them (ClassyFire classifies the predicted SMILES); method upstream:chamois@0.2.2.',
+      status: 'wrapped',
+      statusNote: 'Off unless you ask for it: tick the CHAMOIS box in the launcher, run funsuite classify --chamois, or set step3.chamois.enabled: true. It runs locally: the upstream chamois command (GPL-3.0-or-later, run as a separate program in its own environment, workflow/envs/chamois.yaml; its model and Pfam HMMs ship inside the package) reads each antiSMASH region; nothing is sent anywhere. A run without it says "not requested" and leaves every chamois block null; a BGC without a usable region file says why.',
+      citation: 'Larralde & Zeller (2025) bioRxiv',
+      doi: '10.1101/2025.03.13.642868',
+    },
+    {
       name: 'ClassyFire',
       step: 'Step 3',
       category: 'Chemical Classification',
@@ -386,6 +397,9 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
               </p>
               <p>
                 <strong className="text-purple-700 dark:text-purple-300">NPClassifier</strong> classifies each predicted SMILES into natural-product pathway, superclass and class through the GNPS2 REST service (one call per unique SMILES, cached on disk; <code className="font-mono">upstream:npclassifier@&lt;date&gt;</code>). <strong className="text-purple-700 dark:text-purple-300">ClassyFire</strong> classifies the same SMILES into the ChemOnt kingdom, superclass, class and subclass through its REST service (RDKit InChIKey lookup on the Fiehn mirror, then the Wishart origin; <code className="font-mono">upstream:classyfire@2.1</code>), each label with its <code className="font-mono">chemont_id</code>; a structure it does not hold leaves the fields <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>).
+              </p>
+              <p>
+                <strong className="text-purple-700 dark:text-purple-300">CHAMOIS</strong> is optional and off by default: only if you ask for it does the upstream <code className="font-mono">chamois</code> command predict ChemOnt classes from the genes of each BGC region, locally (nothing is sent anywhere). Its classes appear beside ClassyFire&apos;s labels, never merged with them.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-purple-700 dark:text-purple-400 font-semibold">

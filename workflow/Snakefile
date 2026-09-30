@@ -176,20 +176,27 @@ onstart:
             for t in required_tools_for_step(2, engine=step2_engine)
             if t not in step2_gate
         )
-    # CHAMOIS (T51) is part of Step 3's composite "classify" gate unless step3.chamois.enabled
-    # is false, which makes the rule pass --skip-chamois: the gate then verifies the other Step 3
-    # tools only, exactly as `funsuite classify --skip-chamois` does.
+    # CHAMOIS (T51) is opt-in (T101): it is checked only when step3.chamois.enabled is true,
+    # which is also what makes the rule pass --chamois. Off (the default) the composite
+    # "classify" gate verifies the other Step 3 tools only, exactly as `funsuite classify`
+    # without --chamois does; enabled, `chamois` is added, as `funsuite classify --chamois` does.
+    # The spelling test is the adapter's (`chamois_enabled`): true, "true", "yes", "on", "1".
     step3_gate = list(STEP3_TOOLS)
-    if (
-        "classify" in step3_gate
-        and config.get("step3", {}).get("chamois", {}).get("enabled", True) is False
-    ):
+    chamois_setting = (
+        config.get("step3", {}).get("chamois", {}).get("enabled", False)
+    )
+    chamois_on = (
+        chamois_setting.strip().lower() in ("1", "true", "yes", "on")
+        if isinstance(chamois_setting, str)
+        else chamois_setting is True
+    )
+    if "classify" in step3_gate and chamois_on:
         from funsuite_bgc_np.setup_tools import required_tools_for_step
 
         step3_gate.remove("classify")
         step3_gate.extend(
             t
-            for t in required_tools_for_step(3, skip_chamois=True)
+            for t in required_tools_for_step(3, chamois=True)
             if t not in step3_gate
         )
     # `use_container: true` (T81): an active tool whose rule runs in an image (starfish only

@@ -1490,7 +1490,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser = subparsers.add_parser(
         "classify",
         aliases=["classify-chemical", "step3"],
-        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, CHAMOIS ChemOnt classes predicted from the genes of each region (upstream chamois predict), NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC.",
+        help="Step 3: Chemical Classification — BGC-MAC biosynthetic class ensemble, NPClassifier pathway/superclass/class (GNPS2 REST service) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service, RDKit InChIKey) of the predicted SMILES, MIBiG-hit chemical class and a FunSuite rule-based class label per BGC, plus, only with --chamois, the CHAMOIS ChemOnt classes predicted from the genes of each region (opt-in; upstream chamois predict, run locally).",
     )
     classify_parser.add_argument(
         "sample_dir_or_json",
@@ -1539,11 +1539,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_classyfire_options(classify_parser, prefix="--classyfire-")
     classify_parser.add_argument(
-        "--skip-chamois",
+        "--chamois",
+        dest="chamois",
         action="store_true",
         default=False,
-        help="Do not run CHAMOIS (e.g. without the funsuite-chamois env that FUNSUITE_CHAMOIS_ENV "
-        "names); every chamois block stays null.",
+        help="Also predict ChemOnt classes from the genes of each region with CHAMOIS (opt-in, off "
+        "by default; upstream `chamois predict --cds`, run locally in the funsuite-chamois env that "
+        "FUNSUITE_CHAMOIS_ENV names: nothing is sent anywhere). Without this flag no CHAMOIS run "
+        "happens, every chamois block stays null and the report says 'not requested'.",
+    )
+    # Removed in T101 (decision 15): CHAMOIS is off unless asked for. The hidden flag stays only so
+    # that an old command line fails loudly, naming --chamois, instead of silently changing meaning.
+    classify_parser.add_argument(
+        "--skip-chamois",
+        dest="skip_chamois_removed",
+        action="store_true",
+        default=False,
+        help=argparse.SUPPRESS,
     )
     classify_parser.add_argument(
         "--log-dir", default="logs", help="Directory for structured run logs."
@@ -2793,25 +2805,33 @@ def main(argv: list[str] | None = None) -> int:
         if not in_p.exists():
             parser.error(f"Input path does not exist: {in_p}")
 
+        if getattr(args, "skip_chamois_removed", False):
+            parser.error(
+                "--skip-chamois was removed: CHAMOIS is off unless you ask for it, so there is "
+                "nothing to skip. Drop the flag to run no CHAMOIS, or pass --chamois to predict "
+                "ChemOnt classes from the genes of each region (it runs locally in the "
+                "funsuite-chamois env and sends nothing anywhere)."
+            )
         reporter = PipelineReporter(args.log_dir)
         skip_bgc_mac = getattr(args, "skip_bgc_mac", False)
         skip_npclassifier = getattr(args, "skip_npclassifier", False)
         skip_classyfire = getattr(args, "skip_classyfire", False)
-        skip_chamois = getattr(args, "skip_chamois", False)
+        chamois = bool(getattr(args, "chamois", False))
         try:
             np_config = _npclassifier_config_from_args(args)
             cf_config = _classyfire_config_from_args(args)
         except ValueError as exc:
             parser.error(str(exc))
-        # Pre-flight: BGC-MAC assets, CHAMOIS (FUNSUITE_CHAMOIS_ENV) and the NPClassifier /
-        # ClassyFire settings are verified before any work starts (no downloads at runtime). The
-        # REST adapters are checked with the flags given here rather than with the package defaults.
+        # Pre-flight: BGC-MAC assets, the NPClassifier / ClassyFire settings and, only with
+        # --chamois (opt-in, T101), CHAMOIS (FUNSUITE_CHAMOIS_ENV) are verified before any work
+        # starts (no downloads at runtime). The REST adapters are checked with the flags given
+        # here rather than with the package defaults.
         for tool in required_tools_for_step(
             3,
             skip_bgc_mac=skip_bgc_mac,
             skip_npclassifier=skip_npclassifier,
             skip_classyfire=skip_classyfire,
-            skip_chamois=skip_chamois,
+            chamois=chamois,
         ):
             if tool == "npclassifier":
                 _ensure_npclassifier_ready(np_config)
@@ -2820,10 +2840,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        tool_label = "Chemical Classification (BGC-MAC / CHAMOIS / NPClassifier / ClassyFire / FunSuite class rule)"
+        tool_label = (
+            "Chemical Classification (BGC-MAC / "
+            + ("CHAMOIS / " if chamois else "")
+            + "NPClassifier / ClassyFire / FunSuite class rule)"
+        )
         log = reporter.start_tool(3, 1, 1, tool_label)
         reporter.progress(
-            f"Assigning BGC-MAC, CHAMOIS, NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}...",
+            "Assigning BGC-MAC, "
+            + ("CHAMOIS, " if chamois else "")
+            + f"NPClassifier, ClassyFire, MIBiG-hit and rule-based class labels for {in_p.name}"
+            + ("" if chamois else " (CHAMOIS not requested: pass --chamois to add it)")
+            + "...",
             log_file=log,
         )
 
@@ -2838,7 +2866,7 @@ def main(argv: list[str] | None = None) -> int:
             npclassifier_client=None if skip_npclassifier else NPClassifierClient(np_config),
             skip_classyfire=skip_classyfire,
             classyfire_client=None if skip_classyfire else ClassyFireClient(cf_config),
-            skip_chamois=skip_chamois,
+            chamois=chamois,
         )
 
         raichu_classified = sum(1 for c in report.classifications if c.predicted_structure_smiles)

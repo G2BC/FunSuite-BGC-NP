@@ -287,6 +287,20 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       if (provenance.chamois === 'not_computed') {
         assert.ok(cc.chamois === null || cc.chamois === undefined, `${cc.bgc_id}.chamois must be null when not_computed`);
       }
+      // CHAMOIS is opt-in (T101): a record says whether the run asked for it, and a requested run
+      // that gave no block says why. Reports older than T101 carry neither key and must still load.
+      const chamoisRequested = cc.metadata ? cc.metadata.chamois_requested : undefined;
+      if (chamoisRequested !== undefined) {
+        assert.strictEqual(typeof chamoisRequested, 'boolean', `${cc.bgc_id}.metadata.chamois_requested must be a boolean`);
+      }
+      if (cc.chamois) {
+        assert.notStrictEqual(chamoisRequested, false, `${cc.bgc_id}: a CHAMOIS block proves the run asked for it`);
+      }
+      if (cc.metadata && cc.metadata.chamois_error !== undefined) {
+        assert.strictEqual(chamoisRequested, true, `${cc.bgc_id}: chamois_error only exists on a requested run`);
+        assert.ok(cc.chamois === null || cc.chamois === undefined, `${cc.bgc_id}: chamois_error and a block are exclusive`);
+        assert.strictEqual(typeof cc.metadata.chamois_error, 'string');
+      }
       if (cc.chamois) {
         assert.match(cc.chamois.method, /^upstream:chamois@\S+$/);
         assert.strictEqual(provenance.chamois, cc.chamois.method);
