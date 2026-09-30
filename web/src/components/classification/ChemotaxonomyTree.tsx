@@ -41,6 +41,15 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
     { label: 'Subclass', val: classification.classyfire_subclass, id: chemontId('subclass') },
   ].filter((lvl) => lvl.val);
 
+  // Step 3 copies the MIBiG hit's KnownClusterBlast `cluster_type` verbatim (T106): a biosynthetic
+  // class (`PKS`, `NRPS:Type I`, `terpene`), not a ChemOnt or NPClassifier class. When it is null,
+  // `metadata.mibig_chemical_class_reason` says why (no hit, a FunBGCeX hit that carries no class,
+  // or a Step 1 report Step 3 could not read); reports older than T106 have no reason.
+  const mibigReason =
+    typeof classification.metadata?.mibig_chemical_class_reason === 'string'
+      ? classification.metadata.mibig_chemical_class_reason
+      : null;
+
   const npLevels = [
     { label: 'Pathway', val: classification.npclassifier_pathway },
     { label: 'Superclass', val: classification.npclassifier_superclass },
@@ -150,11 +159,17 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
 
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-dark-950/40 border border-slate-200 dark:border-slate-800">
           <div className="text-caption uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold mb-1">
-            MIBiG Secondary Metabolite Category
+            MIBiG Biosynthetic Class (KnownClusterBlast)
           </div>
-          <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400 font-mono">
-            {classification.mibig_chemical_class || 'No MIBiG hit'}
-          </div>
+          {classification.mibig_chemical_class ? (
+            <div className="text-sm font-bold text-cyan-700 dark:text-cyan-400 font-mono">
+              {classification.mibig_chemical_class}
+            </div>
+          ) : (
+            <div className="text-xs italic text-slate-600 dark:text-slate-400 break-words">
+              {mibigReason ?? 'No class recorded for this BGC.'}
+            </div>
+          )}
         </div>
       </div>
     </div>

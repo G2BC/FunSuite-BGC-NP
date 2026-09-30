@@ -2,13 +2,13 @@
 
 ## 1. Overview & Architecture
 
-Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. For BGC-MAC and CHAMOIS it also reads the Step 1 report (each BGC's scaffold, span and antiSMASH evidence) and the antiSMASH region files under `antismash/`, to locate the region each BGC's coordinates fall in (§2.7, **Region lookup**); the Snakemake rule declares the Step 1 report as an input. Six sources fill the record (CHAMOIS only when it is asked for: it is opt-in, T101); every other field is left `null` and declared as such in `metadata.provenance`:
+Step 3 of **FunSuite-BGC-NP** consumes the Step 2 predictions (`structures/step2_predictions.json`, or the Step 1 `consolidated/fungi_bgc_consolidated.json` when Step 2 output is absent) and writes one `ChemicalClassification` record per BGC. For BGC-MAC and CHAMOIS it also reads the Step 1 report (each BGC's scaffold, span and antiSMASH evidence) and the antiSMASH region files under `antismash/`, to locate the region each BGC's coordinates fall in (§2.7, **Region lookup**); the Snakemake rule declares the Step 1 report as an input. A Step 2 input also takes each BGC's MIBiG top hit from that report (`mibig_chemical_class`, §2.2). Six sources fill the record (CHAMOIS only when it is asked for: it is opt-in, T101); every other field is left `null` and declared as such in `metadata.provenance`:
 
 | Field(s) | Producer | Provenance |
 | :--- | :--- | :--- |
 | `bgc_mac_prediction`, `bgc_mac_probabilities` | BGC-MAC ensemble (`BgcMacMapRunner`, upstream EvoCatalysis code, run in conda env `funsuite-bgc-mac-map` by one batch-driver process per sample, T85) on the BGC's regional GenBank file | BGC-MAC model output, `metadata.provenance.bgc_mac = upstream:bgc-mac@zenodo-20688675`; `null` (`not_computed`) with `--skip-bgc-mac` or whenever upstream produced no value, with the reason in the report's `metadata.bgc_mac_warnings` |
 | `chamois` | CHAMOIS (`chamois.py`, T51; **opt-in since T101**: `funsuite classify --chamois`): the upstream `chamois predict --cds` 0.2.2 run once over the distinct regional GenBank files of the sample, locally in conda env `funsuite-chamois` (`FUNSUITE_CHAMOIS_ENV`) | CHAMOIS output, `chamois.method` = `metadata.provenance.chamois = upstream:chamois@<version>`; the ChemOnt classes above upstream's 0.5 call with their probabilities and the record's information content; `null` (`not_computed`) when CHAMOIS was not requested (the default: `metadata.chamois_skipped: true`, `metadata.chamois_reason`, the record's `metadata.chamois_requested: false`) or, when it was requested, whenever it produced no value for the BGC, with the reason in the report's `metadata.chamois_warnings` and the record's `metadata.chamois_error`. Never fills the `classyfire_*` fields |
-| `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.product_class` | Step 1 MIBiG top hit; `null` when the BGC has no MIBiG hit |
+| `mibig_chemical_class` | Copied verbatim from the Step 1 `mibig_top_hit.cluster_type` (T106): MIBiG's biosynthetic class as KnownClusterBlast writes it, not a ChemOnt or NPClassifier class | Step 1 MIBiG top hit (its `method` names the producer); `null` when the BGC has no hit, when the hit carries no `cluster_type` (FunBGCeX), or when a Step 2 input's hit could not be read, with the reason in the record's `metadata.mibig_chemical_class_reason` |
 | `funsuite_rule_based_class` | `rule_based_class()`: a string rule over the Step 1 consensus class | `method: funsuite-heuristic:class-rule`; `null` (`not_computed`) outside the rule |
 | `classyfire_kingdom` / `_superclass` / `_class` / `_subclass` | `ClassyFireClient` (`classyfire.py`, T39): RDKit InChIKey per unique Step 2 `predicted_structure_smiles`, `GET /entities/{InChIKey}.json` on the Fiehn HTTPS mirror, then on the Wishart origin, then a `POST /queries.json` that is polled; cached on disk | ClassyFire service answer, `metadata.provenance.classyfire = upstream:classyfire@<classification_version>` (`2.1`), every level with its `chemont_id` in `metadata.classyfire`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-classyfire`, when RDKit cannot parse the SMILES, when ClassyFire holds no classification for the structure, or when the service failed after bounded retries, with the reason in the report's `metadata.classyfire_warnings` |
 | `npclassifier_pathway` / `_superclass` / `_class` | `NPClassifierClient` (`npclassifier.py`, T38): one `GET /classify?smiles=` to the NPClassifier REST service per unique Step 2 `predicted_structure_smiles`, cached on disk | NPClassifier service answer, `metadata.provenance.npclassifier = upstream:npclassifier@<retrieval date>`, verbatim lists and `isglycoside` in `metadata.npclassifier`; `null` (`not_computed`) when the BGC has no SMILES, with `--skip-npclassifier`, or when the service failed after bounded retries, with the reason in the report's `metadata.npclassifier_warnings` |
@@ -58,7 +58,14 @@ A string rule over the Step 1 consensus label (`rule_based_class` in `step3_chem
 A record whose rule fired carries `method: funsuite-heuristic:class-rule`; otherwise `method: not_computed`.
 
 ### 2.2 MIBiG hit class (`mibig_chemical_class`)
-Copied from `mibig_top_hit.product_class` (or `class`) of the Step 1 consolidated record. It is only available when Step 3 reads the consolidated report; it is never inferred from the consensus class, so a BGC without a MIBiG hit has `mibig_chemical_class: null`.
+The `cluster_type` of the Step 1 `mibig_top_hit`, copied unchanged (T106). It is **MIBiG's biosynthetic class, not a ChemOnt or NPClassifier class**: the fourth column of KnownClusterBlast's `clusters.txt`, which antiSMASH's own KnownClusterBlast record (`method: upstream:antiSMASH@<version>`) and `mibig_blast.py`'s summary entry (`method: upstream:antismash-kcb-algorithm@8.0.4`) both carry. In the `knownclusterblast/4.0` database the 2432 references use strings such as `PKS` (475), `NRPS:Type I` (455), `other:other` (304), `NRPS:Type I+PKS` (198), `ribosomal:RiPP` (125), `terpene` (122), `saccharide` (122) and `ribosomal:RiPP:Lanthipeptide` (81). No table from that vocabulary to chemical classes ships with the database or is known upstream, so Step 3 maps nothing and infers nothing: the value is the string, or `null`.
+
+`null` has three causes, and every one is written down (`null` with no explanation never happens):
+- **The BGC has no MIBiG hit**: `metadata.mibig_chemical_class_reason` is `no MIBiG hit`.
+- **The hit carries no `cluster_type`**: a FunBGCeX "Similar BGC" hit holds only `accession`, `description`, `similarity` and `method`, so the reason reads `the MIBiG hit <accession> (upstream:funbgcex@<version>) carries no cluster_type; no class is inferred from its accession or description`.
+- **A Step 2 input whose hit could not be read**: a Step 2 report holds no MIBiG field and names its BGCs only by id, so Step 3 joins each hit from the sample's Step 1 report (`consolidated/fungi_bgc_consolidated.json`) by `consolidated_id`, the report it already reads for the region lookup (§2.7). When that report is absent, unreadable, holds no entry for the BGC or holds a `mibig_top_hit` that is not an object, the reason reads `MIBiG hit not read: <why>` and the same text is one entry of the report's `metadata.mibig_chemical_class_warnings` (`{stage: "mibig-class", bgc_id, message}`, also logged at WARNING level). A consolidated-report input carries its hits and never needs the join.
+
+The report's `metadata.mibig_chemical_class_classified` counts the BGCs that got a class. Step 4 does not read this field: its `metadata.consensus_class` is the Step 1 consensus class, never a MIBiG string (T106). Reports written before T106 hold `null` for every BGC: Step 3 then looked for two keys no producer writes.
 
 ### 2.3 NPClassifier natural-product taxonomy (`npclassifier_pathway` / `_superclass` / `_class`)
 **NPClassifier** (Kim et al., *J. Nat. Prod.* 2021, 84(11): 2795–2807, [DOI: 10.1021/acs.jnatprod.1c00399](https://doi.org/10.1021/acs.jnatprod.1c00399)) is a deep-neural-network classifier of natural products into the three-level ontology *Pathway → Superclass → Class* plus a glycoside flag. It is served by GNPS2 at [https://npclassifier.gnps2.org](https://npclassifier.gnps2.org) (upstream source [mwang87/NP-Classifier](https://github.com/mwang87/NP-Classifier); the same `docker-compose.yml` self-hosts it after `Classifier/models_folder/models/get_models.sh`, TensorFlow 2.3.0). FunSuite only calls that service (`NPClassifierClient` in `src/funsuite_bgc_np/npclassifier.py`, T38): no fingerprint, model or ontology lives in this repository, so every `npclassifier_*` value was returned by the service.
@@ -188,6 +195,7 @@ Top-level container conforming to `Step3ClassificationReport`:
         "consensus_class": "NRPS",
         "monomer_count": 2,
         "monomers": ["Phe", "Val"],
+        "mibig_chemical_class_reason": "no MIBiG hit",
         "region_genbank_file": "antismash/WIWV01000006.1.region001.gbk",
         "provenance": {
           "classyfire": "not_computed",
@@ -220,6 +228,8 @@ Top-level container conforming to `Step3ClassificationReport`:
   "metadata": {
     "source_file": ".../structures/step2_predictions.json",
     "raichu_structures_classified": 12,
+    "mibig_chemical_class_classified": 0,
+    "mibig_chemical_class_warnings": [],
     "bgc_mac_method": "upstream:bgc-mac@zenodo-20688675",
     "bgc_mac_classified": 121,
     "bgc_mac_skipped": false,
@@ -262,7 +272,7 @@ Standardized 17-column tab-delimited file. Columns 3-6 hold the ChemOnt label na
 7. `npclassifier_pathway` (`"; "`-joined service answer, or `N/A`)
 8. `npclassifier_superclass` (idem)
 9. `npclassifier_class` (idem)
-10. `mibig_chemical_class`
+10. `mibig_chemical_class` (the MIBiG hit's `cluster_type`, a biosynthetic class, or `N/A`)
 11. `funsuite_rule_based_class`
 12. `scaffold_family` (`N/A`)
 13. `confidence` (`N/A`)

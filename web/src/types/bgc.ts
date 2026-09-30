@@ -296,6 +296,10 @@ export interface ChemicalClassification {
   npclassifier_pathway?: string | null;
   npclassifier_superclass?: string | null;
   npclassifier_class?: string | null;
+  // The Step 1 MIBiG top hit's `cluster_type`, copied verbatim (T106): MIBiG's biosynthetic class as
+  // KnownClusterBlast writes it (`PKS`, `NRPS:Type I`, `terpene`), not a ChemOnt or NPClassifier
+  // class. null when there is no hit, the hit carries no class (FunBGCeX) or Step 3 could not read
+  // it; `metadata.mibig_chemical_class_reason` says which.
   mibig_chemical_class?: string | null;
   funsuite_rule_based_class?: string | null;
   scaffold_family?: string | null;

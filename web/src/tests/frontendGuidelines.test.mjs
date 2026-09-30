@@ -1353,3 +1353,33 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Step 3 view
     assert.match(block, /GPL-3\.0-or-later/);
   });
 });
+
+describe('the MIBiG class is the hit\'s biosynthetic cluster_type, with the reason when null (T106)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const tree = read('components/classification/ChemotaxonomyTree.tsx');
+  const discovery = read('pages/DiscoveryPage.tsx');
+  const step3 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step3_chemical_classifier.py'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
+  const models = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/consolidation/models.py'), 'utf-8');
+
+  it('labels the value a biosynthetic class, never a ChemOnt or "secondary metabolite" category', () => {
+    assert.match(tree, /MIBiG Biosynthetic Class \(KnownClusterBlast\)/);
+    assert.match(discovery, /MIBiG-hit Biosynthetic Class/);
+    assert.doesNotMatch(tree, /MIBiG Secondary Metabolite Category/);
+  });
+
+  it('shows the recorded reason instead of claiming "No MIBiG hit" for a hit without a class', () => {
+    assert.match(tree, /classification\.metadata\?\.mibig_chemical_class_reason/);
+    assert.doesNotMatch(tree, /No MIBiG hit/);
+    // No made-up value stands in for a missing class.
+    assert.match(tree, /\{mibigReason \?\? 'No class recorded for this BGC\.'\}/);
+  });
+
+  it('reads the reason key the Python side writes, and documents it in the dictionary', () => {
+    assert.match(step3, /meta\["mibig_chemical_class_reason"\] = mibig_class_reason/);
+    assert.ok(dictionary.includes('`mibig_chemical_class_reason`'), 'the data dictionary must document the reason key');
+    assert.match(dictionary, /biosynthetic class, not a ChemOnt or NPClassifier class/);
+    assert.match(models, /mibig_chemical_class: str \| None = None {2}# .*cluster_type/);
+  });
+});

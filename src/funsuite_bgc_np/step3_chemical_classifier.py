@@ -29,8 +29,16 @@ consolidated report and writes one ``ChemicalClassification`` record per BGC:
   ``metadata.chamois_warnings``, is logged at WARNING level and is written into the record it
   concerns as ``metadata.chamois_error``, so a view can tell "not requested" from "requested,
   no answer for this BGC".
-* ``mibig_chemical_class``: copied verbatim from the Step 1 MIBiG top hit; ``None`` when the
-  BGC has no hit.
+* ``mibig_chemical_class``: the ``cluster_type`` of the Step 1 MIBiG top hit, copied verbatim
+  (T106). It is MIBiG's *biosynthetic* class as KnownClusterBlast's ``clusters.txt`` writes it
+  (``PKS``, ``NRPS:Type I``, ``terpene``, ``ribosomal:RiPP``, ...), not a ChemOnt or
+  NPClassifier class, and no table maps it to one, so nothing is mapped or inferred. ``None``
+  when the BGC has no hit, when the hit carries no ``cluster_type`` (a FunBGCeX "Similar BGC"
+  hit holds only accession, description, similarity and method) or, for a Step 2 input, when
+  the sample's Step 1 report cannot supply the hit; each record's
+  ``metadata.mibig_chemical_class_reason`` says which, and a hit that could not be read is one
+  entry of the report's ``metadata.mibig_chemical_class_warnings``. A Step 2 report names its
+  BGCs only by id, so their hits are read from ``consolidated/fungi_bgc_consolidated.json``.
 * ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the Step 1 consensus
   class into the MIBiG-style vocabulary (``NRP``, ``Polyketide``, ``Polyketide+NRP``,
   ``Terpene``, ``Alkaloid``). It is labelled ``method: funsuite-heuristic:class-rule`` and is
@@ -127,6 +135,36 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
     return log
 
 
+def mibig_class_of_hit(
+    mibig_hit: dict[str, Any] | None, unread: str | None = None
+) -> tuple[str | None, str | None]:
+    """``(class, None)`` or ``(None, why there is none)`` for a Step 1 MIBiG top hit (T106).
+
+    The class is the hit's ``cluster_type``, unchanged: the fourth column of KnownClusterBlast's
+    ``clusters.txt`` (antiSMASH's own record and ``mibig_blast.py``'s both carry it). It is a
+    MIBiG *biosynthetic* class, and no table from it to ChemOnt or NPClassifier classes exists,
+    so no mapping is written here. No other key of the hit is read (before T106 this looked for
+    two keys no producer writes, so the field was ``null`` everywhere), and a hit without
+    ``cluster_type`` (FunBGCeX's) yields no class: nothing is inferred from its accession or
+    description. ``unread`` is why the hit could not be read at all (Step 2 input without a
+    usable Step 1 report); it is returned as the reason.
+    """
+    if unread:
+        return None, unread
+    if not mibig_hit:
+        return None, "no MIBiG hit"
+    cluster_type = mibig_hit.get("cluster_type")
+    if isinstance(cluster_type, str) and cluster_type.strip():
+        return cluster_type, None
+    hit = f"{mibig_hit.get('accession') or 'unnamed'} ({mibig_hit.get('method') or 'no method'})"
+    if cluster_type is None:
+        return None, (
+            f"the MIBiG hit {hit} carries no cluster_type; no class is inferred from its "
+            "accession or description"
+        )
+    return None, f"the MIBiG hit {hit} has cluster_type {cluster_type!r}, not a non-empty string"
+
+
 def rule_based_class(consensus_class: str | None) -> str | None:
     """Rewrite a Step 1 consensus class into the MIBiG-style biosynthetic class vocabulary.
 
@@ -187,6 +225,7 @@ class Step3ChemicalClassifier:
         chamois: ChamoisPrediction | None = None,
         chamois_requested: bool = False,
         chamois_error: str | None = None,
+        mibig_hit_unread: str | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -203,7 +242,9 @@ class Step3ChemicalClassifier:
         record alone tells "not requested" from "requested, no answer".
         ``bgc_mac_method`` is the provenance label of the BGC-MAC values
         (``upstream:bgc-mac@zenodo-<record>``); it defaults to that label when a prediction
-        is given and to ``not_computed`` otherwise.
+        is given and to ``not_computed`` otherwise. ``mibig_hit_unread`` is why the MIBiG hit
+        could not be read at all (:func:`mibig_class_of_hit`); ``mibig_chemical_class`` is then
+        ``None`` and ``metadata.mibig_chemical_class_reason`` holds that text.
         """
         monomers = monomers or []
         is_cyclic = bool(cyclic_smiles) or (
@@ -211,12 +252,8 @@ class Step3ChemicalClassifier:
             and raichu_details.get("cyclic_products_count", 0) > 0
         )
 
-        # Chemical class of the MIBiG top hit, when Step 1 found one. Never filled from a rule.
-        mibig_chem_class: str | None = None
-        if mibig_hit:
-            raw_mibig_class = mibig_hit.get("product_class") or mibig_hit.get("class")
-            if raw_mibig_class:
-                mibig_chem_class = str(raw_mibig_class)
+        # The MIBiG top hit's cluster_type, verbatim, or why there is none. Never filled from a rule.
+        mibig_chem_class, mibig_class_reason = mibig_class_of_hit(mibig_hit, mibig_hit_unread)
 
         rule_class = rule_based_class(consensus_class)
         rule_method = CLASS_RULE_METHOD if rule_class else METHOD_NOT_COMPUTED
@@ -254,6 +291,8 @@ class Step3ChemicalClassifier:
                 "chamois": chamois.method if chamois is not None else METHOD_NOT_COMPUTED,
             },
         }
+        if mibig_class_reason:
+            meta["mibig_chemical_class_reason"] = mibig_class_reason
         if smiles:
             meta["predicted_structure_smiles"] = smiles
             meta["is_cyclic"] = is_cyclic
@@ -346,8 +385,55 @@ class Step3ChemicalClassifier:
         )
 
     @staticmethod
+    def _step1_entries(sample_dir: Path) -> tuple[dict[str, Any] | None, str | None]:
+        """``({consolidated_id: entry}, None)`` of the sample's Step 1 report, or ``(None, why not)``."""
+        try:
+            with open(sample_dir / CONSOLIDATED_REPORT, encoding="utf-8") as fh:
+                step1_data = json.load(fh)
+            return {
+                str(entry.get("consolidated_id")): entry
+                for entry in step1_data.get("bgcs", [])
+                if isinstance(entry, dict)
+            }, None
+        except FileNotFoundError:
+            return None, f"no consolidated record ({CONSOLIDATED_REPORT} not found)"
+        except (OSError, ValueError, AttributeError) as exc:
+            return None, f"no consolidated record ({CONSOLIDATED_REPORT} is not readable: {exc})"
+
+    @classmethod
+    def _join_mibig_hits(cls, records: list[dict[str, Any]], sample_dir: Path) -> None:
+        """Give each record of a Step 2 report its Step 1 MIBiG top hit (T106).
+
+        A Step 2 report holds no MIBiG field and names its BGCs only by id, so the hit is read from
+        the sample's Step 1 report by ``consolidated_id``, as :meth:`_consolidated_records` reads
+        it for the region lookup. A record read from a consolidated report already carries its own
+        hit and is left alone. A report that is absent or unreadable, or holds no entry for the
+        BGC, is written into the record as ``mibig_hit_unread`` (the reason ``mibig_class_of_hit``
+        returns and ``classify_bgc`` records), never a silent ``None``.
+        """
+        pending = [rec for rec in records if "consolidated" not in rec]
+        if not pending:
+            return
+        entries, problem = cls._step1_entries(sample_dir)
+        for rec in pending:
+            if entries is None:
+                rec["mibig_hit_unread"] = f"MIBiG hit not read: {problem}"
+            elif rec["bgc_id"] not in entries:
+                rec["mibig_hit_unread"] = (
+                    f"MIBiG hit not read: no consolidated record for it in {CONSOLIDATED_REPORT}"
+                )
+            else:
+                hit = entries[rec["bgc_id"]].get("mibig_top_hit")
+                if hit is None or isinstance(hit, dict):
+                    rec["mibig_hit"] = hit
+                else:
+                    rec["mibig_hit_unread"] = (
+                        f"MIBiG hit not read: its mibig_top_hit in {CONSOLIDATED_REPORT} is not an object"
+                    )
+
+    @classmethod
     def _consolidated_records(
-        records: list[dict[str, Any]], sample_dir: Path
+        cls, records: list[dict[str, Any]], sample_dir: Path
     ) -> list[ConsolidatedBGC | str]:
         """Each record's ``ConsolidatedBGC`` (scaffold, span, tool evidence), or why it has none.
 
@@ -359,20 +445,8 @@ class Step3ChemicalClassifier:
         """
         step1_entries: dict[str, Any] | None = None
         step1_problem: str | None = None
-        step1_json = sample_dir / CONSOLIDATED_REPORT
         if any("consolidated" not in rec for rec in records):
-            try:
-                with open(step1_json, encoding="utf-8") as fh:
-                    step1_data = json.load(fh)
-                step1_entries = {
-                    str(entry.get("consolidated_id")): entry
-                    for entry in step1_data.get("bgcs", [])
-                    if isinstance(entry, dict)
-                }
-            except FileNotFoundError:
-                step1_problem = f"no consolidated record ({CONSOLIDATED_REPORT} not found)"
-            except (OSError, ValueError, AttributeError) as exc:
-                step1_problem = f"no consolidated record ({CONSOLIDATED_REPORT} is not readable: {exc})"
+            step1_entries, step1_problem = cls._step1_entries(sample_dir)
 
         out: list[ConsolidatedBGC | str] = []
         for rec in records:
@@ -627,6 +701,8 @@ class Step3ChemicalClassifier:
                         "bgc_id": pred.get("bgc_id", "unknown"),
                         "consensus_class": pred.get("consensus_class", "Unknown"),
                         "monomers": pred.get("predicted_monomer_sequence", []),
+                        # A Step 2 report has no MIBiG field: process_sample joins the hit from
+                        # the Step 1 report (_join_mibig_hits).
                         "mibig_hit": None,
                         "smiles": pred.get("predicted_structure_smiles"),
                         "cyclic_smiles": pred.get("predicted_structure_cyclic_smiles", []),
@@ -718,6 +794,7 @@ class Step3ChemicalClassifier:
             raw_data = json.load(f)
 
         records = self._record_inputs(raw_data, source_json)
+        self._join_mibig_hits(records, sample_dir)
 
         # The region GenBank file of each BGC, located by its coordinates (T102); BGC-MAC and
         # CHAMOIS read the same file.
@@ -809,6 +886,7 @@ class Step3ChemicalClassifier:
                 consensus_class=rec["consensus_class"],
                 monomers=rec["monomers"],
                 mibig_hit=rec.get("mibig_hit"),
+                mibig_hit_unread=rec.get("mibig_hit_unread"),
                 smiles=smiles,
                 cyclic_smiles=rec["cyclic_smiles"],
                 raichu_details=rec["raichu_details"],
@@ -832,6 +910,15 @@ class Step3ChemicalClassifier:
                 )
             classifications.append(classification)
 
+        # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.
+        mibig_warnings = [
+            {"stage": "mibig-class", "bgc_id": rec["bgc_id"], "message": rec["mibig_hit_unread"]}
+            for rec in records
+            if rec.get("mibig_hit_unread")
+        ]
+        for warning in mibig_warnings:
+            log.warning("MIBiG class: %s: %s", warning["bgc_id"], warning["message"])
+
         smiles_count = sum(1 for c in classifications if c.predicted_structure_smiles)
         np_classified = sum(1 for c in classifications if c.metadata.get("npclassifier"))
         cf_classified = sum(1 for c in classifications if c.metadata.get("classyfire"))
@@ -845,6 +932,10 @@ class Step3ChemicalClassifier:
             metadata={
                 "source_file": str(source_json),
                 "raichu_structures_classified": smiles_count,
+                # BGCs whose MIBiG top hit carries a cluster_type (T106); each other record's
+                # metadata.mibig_chemical_class_reason says why it has none.
+                "mibig_chemical_class_classified": sum(1 for c in classifications if c.mibig_chemical_class),
+                "mibig_chemical_class_warnings": mibig_warnings,
                 "bgc_mac_method": METHOD_NOT_COMPUTED if skip_bgc_mac else METHOD_BGC_MAC,
                 "bgc_mac_classified": sum(1 for c in classifications if c.bgc_mac_prediction),
                 "bgc_mac_skipped": skip_bgc_mac,
@@ -893,6 +984,8 @@ class Step3ChemicalClassifier:
         The ``classyfire_*`` columns hold the ChemOnt label names ClassyFire returned (their
         ``chemont_id`` is in the JSON record's ``metadata.classyfire``) or ``N/A``; the
         ``npclassifier_*`` columns hold the "; "-joined service answer or ``N/A``;
+        ``mibig_chemical_class`` holds the MIBiG hit's ``cluster_type`` (a biosynthetic class) or
+        ``N/A`` (the JSON record's ``metadata.mibig_chemical_class_reason`` says why);
         ``chamois_classes`` holds the ChemOnt classes CHAMOIS predicted, "; "-joined as
         ``<CHEMONTID> <name> (<probability>)``, or ``N/A`` when CHAMOIS gave no value (an empty
         string when it predicted no class); ``method`` carries the provenance of the rule-based

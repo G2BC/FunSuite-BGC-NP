@@ -436,7 +436,7 @@ class ChemicalClassification(BaseModel):
     npclassifier_pathway: str | None = None
     npclassifier_superclass: str | None = None
     npclassifier_class: str | None = None
-    mibig_chemical_class: str | None = None  # Copied from the Step 1 MIBiG top hit; never inferred
+    mibig_chemical_class: str | None = None  # Step 1 MIBiG top hit's cluster_type (biosynthetic class), verbatim; never inferred
     funsuite_rule_based_class: str | None = None  # Consensus-class string rule (funsuite-heuristic:class-rule)
     scaffold_family: str | None = None
     bgc_mac_prediction: str | None = None  # Top BGC-MAC attention class (e.g. NRP, Polyketide, Terpene)
