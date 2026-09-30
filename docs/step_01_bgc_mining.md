@@ -531,7 +531,7 @@ The gate is `check_tool_health` (`src/funsuite_bgc_np/setup_tools.py`), shared b
 - `mining.discover_bgcs` (`funsuite mine`, the web runner) hands one set of options to every Step 1 tool; each tool picks the ones it names (`BaseTool.run_options`: the `_ICSBGC_KWARG_MAP` / `_CASSIS_KWARG_MAP` / `_SMIPS_KWARG_MAP` keys, `STARFISH_RUN_OPTIONS`, and the parameters of `run_antismash`, `run_fbgm` and `run_funbgcex`) and the consolidation the ones `consolidate_sample` names (`CONSOLIDATE_SAMPLE_OPTIONS`, T97). A key that none of them takes, or one `discover_bgcs` sets itself (`log_file`, `assembly_path`, ...), is a `TypeError` raised before any tool runs, naming the key and the closest valid option (T104). Every tool's set includes `timeout_min` (the icsbgc, CASSIS, SMIPS and starfish maps dropped it before T104). The consolidation switches are resolved once: `run_<stage>` or `skip_<stage>` for `mibig_blast`, `bigscape` and `corefinder`, or both when they agree (contradicting values are a `ValueError`), so `consolidate_sample` receives each keyword once. Before T104, `funsuite mine` with consolidation failed with `consolidate_sample() got multiple values for keyword argument 'skip_corefinder'` (it passed both CoreFinder spellings and the T97 filter forwarded the second again).
 
 ```bash
-conda activate funsuite-bgc-np
+conda activate funsuite-bgc-np     # right after `funsuite setup` use: conda deactivate && conda activate funsuite-bgc-np
 funsuite setup --check-only        # per-tool ready / NOT ready with the missing items listed
 ```
 

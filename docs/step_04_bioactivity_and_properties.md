@@ -230,11 +230,11 @@ A second run on the same SMILES sent nothing (`funsuite deeppk --input .../step3
 
 ## 4. Command-Line Execution Reference
 
-**Environment.** `funsuite setup` creates the ADMET-AI environment (`funsuite-admet-ai`, from `workflow/envs/admet_ai.yaml`) during installation and stores its prefix as `FUNSUITE_ADMET_AI_ENV` in the root environment, which reaches ADMET-AI through it (activate the root environment again after setup):
+**Environment.** `funsuite setup` creates the ADMET-AI environment (`funsuite-admet-ai`, from `workflow/envs/admet_ai.yaml`) during installation and stores its prefix as `FUNSUITE_ADMET_AI_ENV` in the root environment, which reaches ADMET-AI through it (run `conda deactivate && conda activate funsuite-bgc-np` after setup: conda sets stored variables on activation only, and a second plain `conda activate` of the active environment changes nothing):
 
 ```bash
 funsuite setup --tools bioactivity                            # installation: creates funsuite-admet-ai (admet-ai==2.0.1, weights in the wheel), stores FUNSUITE_ADMET_AI_ENV
-conda activate funsuite-bgc-np
+conda deactivate && conda activate funsuite-bgc-np            # the stored variable is set on activation only
 funsuite setup --check-only --tools admet_ai                  # verification only, through FUNSUITE_ADMET_AI_ENV
 conda run -n funsuite-admet-ai admet_predict --help          # the upstream CLI (flags verified 2026-09-23)
 ```
