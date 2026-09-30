@@ -1208,14 +1208,20 @@ def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None
     )
 
 
-def bootstrap_tool(tool_name: str, reporter: PipelineReporter | None = None) -> bool:
-    """Bootstrap assets and databases for a tool during installation."""
+def bootstrap_tool(
+    tool_name: str, reporter: PipelineReporter | None = None, force: bool = False
+) -> bool:
+    """Bootstrap assets and databases for a tool during installation.
+
+    ``force`` is read by :data:`FORCEABLE_TOOLS` only: ``antismash`` skips its downloader when
+    antiSMASH's own check calls the databases complete, unless it is forced (T137).
+    """
     name = tool_name.lower().strip()
     if reporter:
         reporter.initialization(f"Installing and configuring tool assets: {name}")
 
     if name == "antismash":
-        setup_antismash(reporter=reporter)
+        setup_antismash(reporter=reporter, force=force)
         return True
     elif name == "corefinder":
         bootstrap_corefinder(reporter=reporter)
@@ -1481,6 +1487,24 @@ def _expand_setup_name(name: str) -> list[str]:
     return [name]
 
 
+#: Tools whose installation is skipped when their assets are already complete, unless
+#: ``funsuite setup --tools`` names them (T137): naming a tool asks for its full installation,
+#: here upstream's checksum pass. Only ``antismash``: the downloader of its 9 GB of databases
+#: always fetches ``antismash.js`` and checksums every file, which an offline or repeated
+#: ``funsuite setup`` should not need.
+FORCEABLE_TOOLS: frozenset[str] = frozenset({"antismash"})
+
+
+def _forced_tools(tools: Iterable[str] | None) -> frozenset[str]:
+    """The :data:`FORCEABLE_TOOLS` that ``--tools`` names itself; a tool that is only pulled in
+    as a requirement (``--tools bigscape`` installs ``antismash`` first), and ``tools=None``
+    (every tool), force nothing."""
+    if tools is None:
+        return frozenset()
+    named = {name for raw in tools for name in _expand_setup_name(raw.lower().strip())}
+    return FORCEABLE_TOOLS & named
+
+
 def setup_plan(tools: Iterable[str] | None = None) -> list[SetupStep]:
     """The selected tools and every tool they require, in installation order.
 
@@ -1696,10 +1720,14 @@ def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | Non
 
 
 def _install_assets(
-    plan: Sequence[SetupStep], report: SetupReport, reporter: PipelineReporter | None
+    plan: Sequence[SetupStep],
+    report: SetupReport,
+    reporter: PipelineReporter | None,
+    forced: frozenset[str] = frozenset(),
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
-    that require the failed one; the others go on."""
+    that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
+    that ``--tools`` names) is installed even when its assets are complete."""
     for step in plan:
         outcome = report.outcomes[step.tool]
         print(f"\n[Install: {step.tool}]")
@@ -1712,7 +1740,10 @@ def _install_assets(
             print(f"  ✗ {step.tool}: {outcome.errors[0]}")
             continue
         try:
-            bootstrap_tool(step.tool, reporter=reporter)
+            if step.tool in forced:
+                bootstrap_tool(step.tool, reporter=reporter, force=True)
+            else:
+                bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
             outcome.state = FAILED
             outcome.errors = [f"installation failed: {exc}"]
@@ -1845,7 +1876,9 @@ def setup_all_tools(
        ``FUNSUITE_MASPR_ENV``, ``FUNSUITE_STARFISH_ENV``,
        ``FUNSUITE_CHAMOIS_ENV``) are stored in the environments so every activation sets them;
     2. the tool assets (databases, models, upstream clones) in dependency order
-       (:func:`setup_plan`);
+       (:func:`setup_plan`); the antiSMASH databases are downloaded only when antiSMASH's own
+       ``--check-prereqs`` does not call them complete, or when ``tools`` names ``antismash``
+       (:data:`FORCEABLE_TOOLS`, T137);
     3. Snakemake's copy of every rule environment, so ``snakemake --use-conda`` creates nothing
        (skipped with ``snakemake_envs=False``);
     4. every tool verified in the environment it runs in.
@@ -1869,7 +1902,7 @@ def setup_all_tools(
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
         report.env_problems = _setup_tool_envs(plan, reporter)
         _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
-        _install_assets(plan, report, reporter)
+        _install_assets(plan, report, reporter, forced=_forced_tools(tools))
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")
             report.rule_env_problems = _prebuild_rule_envs(plan, reporter)

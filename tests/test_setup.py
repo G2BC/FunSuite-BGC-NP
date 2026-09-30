@@ -260,7 +260,7 @@ def phases(monkeypatch: pytest.MonkeyPatch):
     mocks.ensure_tool_env.side_effect = lambda spec, reporter=None: (
         calls.append(("env", spec.key)) or Path(f"/envs/{spec.name}")
     )
-    mocks.bootstrap_tool.side_effect = lambda tool, reporter=None: calls.append(("install", tool))
+    mocks.bootstrap_tool.side_effect = lambda tool, reporter=None, force=False: calls.append(("install", tool))
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: calls.append(
         ("rule_env", env_file)
     )
@@ -456,7 +456,7 @@ def test_a_helper_variable_stored_by_an_earlier_setup_does_not_skip_its_env(phas
 def test_a_failed_command_prints_the_end_of_its_output(phases, capsys) -> None:
     _, mocks = phases
 
-    def install(tool: str, reporter=None) -> None:
+    def install(tool: str, reporter=None, force: bool = False) -> None:
         if tool == "antismash":
             raise subprocess.CalledProcessError(
                 1, ["download-antismash-databases"], output="Traceback\nImportError: nrpys.abi3.so\n"
@@ -467,6 +467,40 @@ def test_a_failed_command_prints_the_end_of_its_output(phases, capsys) -> None:
     assert report.outcomes["antismash"].state == FAILED
     out = capsys.readouterr().out
     assert "    ImportError: nrpys.abi3.so" in out
+
+
+def _forced_installs(mocks) -> list[str]:
+    """The tools ``setup_all_tools`` asked ``bootstrap_tool`` to install with ``force=True``."""
+    return [call.args[0] for call in mocks.bootstrap_tool.call_args_list if call.kwargs.get("force")]
+
+
+@pytest.mark.parametrize("name", ["antismash", "AntiSMASH"])
+def test_naming_antismash_in_tools_forces_its_database_download(phases, name: str) -> None:
+    _, mocks = phases
+    assert setup_all_tools(tools=[name]).ok
+    assert [c.args[0] for c in mocks.bootstrap_tool.call_args_list] == ["antismash"]
+    assert _forced_installs(mocks) == ["antismash"]
+
+
+@pytest.mark.parametrize("tools", [None, ["mibig_blast"], ["bigscape"]])
+def test_antismash_installed_by_default_or_as_a_requirement_is_not_forced(phases, tools) -> None:
+    calls, mocks = phases
+    assert setup_all_tools(tools=tools).ok
+    assert "antismash" in [t for k, t in calls if k == "install"]
+    assert _forced_installs(mocks) == []
+
+
+def test_only_antismash_asks_for_its_download_to_be_forced() -> None:
+    from funsuite_bgc_np.setup_tools import FORCEABLE_TOOLS, bootstrap_tool
+
+    assert FORCEABLE_TOOLS == {"antismash"}
+    with patch("funsuite_bgc_np.setup_tools.setup_antismash") as download:
+        assert bootstrap_tool("antismash") is True
+        assert download.call_args.kwargs == {"reporter": None, "force": False}
+        assert bootstrap_tool("antismash", force=True) is True
+        assert download.call_args.kwargs == {"reporter": None, "force": True}
+        assert bootstrap_tool("mibig_blast", force=True) is True  # nothing to force: no download
+    assert download.call_count == 2
 
 
 def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:

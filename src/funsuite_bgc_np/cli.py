@@ -2127,7 +2127,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Comma-separated tools to install or check, plus the tools they require "
             "(e.g. 'icsbgc' also installs 'cassis'). Pipeline steps 'structure', 'classify' and "
-            "'bioactivity' expand to their tools. Default: every tool."
+            "'bioactivity' expand to their tools. Default: every tool. A plain setup skips the "
+            "antiSMASH database download when antiSMASH's own `--check-prereqs` passes; naming "
+            "'antismash' here always runs the downloader (a checksum pass of every file)."
         ),
     )
     setup_parser.add_argument(

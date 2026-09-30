@@ -7,7 +7,9 @@ from any funsuite environment (:func:`find_antismash_binaries`). The databases l
 environment, in :func:`antismash_database_dir`, so the named environment, Snakemake's copy of the
 rule environment and the tools that read them (``mibig_blast``, ``bigscape``, ``icsbgc``)
 all use one download: ``download-antismash-databases --database-dir`` fills it at
-installation and every run passes it as ``--databases``.
+installation and every run passes it as ``--databases``. A second ``funsuite setup`` skips that
+download when antiSMASH's own ``--check-prereqs`` calls the databases complete
+(:func:`antismash_databases_complete`, T137); ``funsuite setup --tools antismash`` always runs it.
 """
 
 from __future__ import annotations
@@ -62,6 +64,22 @@ _ANTISMASH_ENV_HINT = (
     f"antiSMASH lives only in its own conda env '{ANTISMASH_ENV_NAME}' ({ANTISMASH_ENV_FILE}, "
     f"antismash=8.0.4): 'funsuite setup' creates it and stores {ANTISMASH_ENV_VAR} in the funsuite "
     "environments"
+)
+#: What ``antismash --check-prereqs`` prints on standard output, with exit status 0, when every
+#: module's prerequisites (binaries, databases) are met (``antismash/main.py``,
+#: ``_run_antismash``, antiSMASH 8.0.4). Its failure is status 1 with "Some module prerequisites
+#: not satisfied", or a traceback when a database directory is missing altogether.
+_ANTISMASH_PREREQS_OK = "All prerequisites satisfied"
+#: Run in antiSMASH's interpreter with the database root as ``argv[1]``: upstream's own lookup of
+#: ``antismash.js`` (``antismash/outputs/html/generator.py``, ``find_local_antismash_js_path``:
+#: the copy in the package, else ``<databases>/as-js/<version>/antismash.js``), which
+#: ``--check-prereqs`` never looks at.
+_ANTISMASH_JS_PROBE = (
+    "import sys\n"
+    "from types import SimpleNamespace\n"
+    "from antismash.outputs.html.generator import find_local_antismash_js_path\n"
+    "path = find_local_antismash_js_path(SimpleNamespace(database_dir=sys.argv[1]))\n"
+    "print('found' if path else 'missing')\n"
 )
 #: Run in antiSMASH's interpreter: whether ``nrpys`` imports and is the real module.
 _NRPYS_PROBE = (
@@ -211,14 +229,126 @@ def _missing_databases_error() -> str:
     )
 
 
-def setup_antismash(reporter: PipelineReporter | None = None) -> None:
-    """Download the antiSMASH databases into :func:`antismash_database_dir` (installation only)."""
+def _setup_note(message: str, reporter: PipelineReporter | None) -> None:
+    """One line of the installation's progress: the reporter's log and console, else the console."""
+    if reporter:
+        reporter.initialization(message)
+    else:
+        print(f"  ➜ {message}")
+
+
+def _last_lines(text: str | None, count: int) -> list[str]:
+    """The last ``count`` non-blank lines of ``text``, each cut at 300 characters."""
+    return [line.strip()[:300] for line in (text or "").splitlines() if line.strip()][-count:]
+
+
+def antismash_databases_complete(found: dict[str, str | None]) -> tuple[bool, str]:
+    """Whether antiSMASH itself accepts the databases in :func:`antismash_database_dir` (T137).
+
+    Installation only. It asks upstream, it does not look at the directory layout: the completeness
+    test is ``antismash --check-prereqs --databases <dir>`` (``antismash/main.py``,
+    ``_run_antismash``, antiSMASH 8.0.4), which checks every module's binaries and database
+    files, so that one of them missing, or a download interrupted before the last of them,
+    fails it. Complete means exit status 0 with "All prerequisites satisfied", and
+    ``antismash.js`` found by upstream's own lookup, which ``--check-prereqs`` does not check
+    (:data:`_ANTISMASH_JS_PROBE`).
+
+    ``--check-prereqs`` is not read-only: upstream's "preparing data files where possible" rebuilds a
+    missing or outdated derived file (a DIAMOND or BLAST index, a pressed HMM). That is what the
+    downloader's last step does too, but it is why this runs at installation and never in the
+    pre-flight (:func:`prepare_antismash`, ``funsuite setup --check-only``). It is weaker than the
+    downloader in two ways, which is why ``funsuite setup --tools antismash`` (``force``) stays:
+    it compares no checksum, and a CompaRiPPson database missing altogether is not noticed
+    (upstream enumerates the ones found, ``comparippson/databases.py``, ``get_databases``; a run
+    shares that blind spot). Measured with 8.0.4 on a copy of a complete tree: removing pfam,
+    tigrfam, resfam, clusterblast, knownclusterblast, clustercompare, mite, nrps_pks/svm,
+    nrps_pks/stachelhaus or nrps_pks/transATor fails the check; removing comparippson/asdb does not.
+
+    Returns ``(complete, detail)``, ``detail`` being the reason it is not, or what was verified.
+    Every answer but "complete" sends :func:`setup_antismash` to the downloader, as before: an
+    empty or absent directory, a check that fails, crashes or cannot be started (``detail`` says
+    which, with antiSMASH's own last lines). Only a check that runs past the installation time
+    limit raises (``ToolTimeoutError``).
+    """
+    db_dir = antismash_database_dir()
+    if not db_dir.is_dir() or not any(db_dir.iterdir()):
+        return False, f"no antiSMASH database in {db_dir}"
+    antismash_path = str(found["antismash"])
+    env = tool_subprocess_env(Path(antismash_path).parent)
+    command = [antismash_path, "--check-prereqs", "--databases", str(db_dir)]
+    limit = TimeLimit.installation("the antiSMASH database check (antismash --check-prereqs)")
+    try:
+        result = run_process(
+            command, env=env, limit=limit, capture_output=True, text=True, errors="replace"
+        )
+    except OSError as exc:
+        return False, f"'antismash --check-prereqs' could not be started: {exc}"
+    if result.returncode != 0 or _ANTISMASH_PREREQS_OK not in (result.stdout or ""):
+        lines = [*_last_lines(result.stderr, 3), *_last_lines(result.stdout, 1)]
+        return False, f"'antismash --check-prereqs' exited {result.returncode}" + (
+            f": {' | '.join(lines)}" if lines else ""
+        )
+    python = antismash_python(found)
+    if python is None:
+        return False, f"no Python interpreter next to {antismash_path}, so antismash.js was not looked for"
+    try:
+        probe = run_process(
+            [str(python), "-c", _ANTISMASH_JS_PROBE, str(db_dir)],
+            env=env,
+            limit=TimeLimit.probe("the antismash.js lookup"),
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+    except OSError as exc:
+        return False, f"the antismash.js lookup could not be started: {exc}"
+    if probe.returncode != 0 or (probe.stdout or "").strip() != "found":
+        lines = _last_lines(probe.stderr, 1)
+        status = f"; the lookup exited {probe.returncode}: {lines[0]}" if probe.returncode != 0 and lines else ""
+        return False, (
+            f"'antismash --check-prereqs' passed, but antiSMASH's own lookup finds no antismash.js "
+            f"under {db_dir}/as-js{status}"
+        )
+    return True, f"antismash --check-prereqs: {_ANTISMASH_PREREQS_OK}; antismash.js present"
+
+
+def setup_antismash(reporter: PipelineReporter | None = None, force: bool = False) -> None:
+    """Download the antiSMASH databases into :func:`antismash_database_dir` (installation only).
+
+    The downloader is skipped when antiSMASH's own check calls the databases complete
+    (:func:`antismash_databases_complete`): ``download-antismash-databases`` always fetches
+    ``antismash.js`` first (an unconditional request, which fails offline) and then checksums
+    every database file, so a second ``funsuite setup`` on a complete host needs neither the
+    network nor that pass, and an offline one no longer blocks ``mibig_blast`` and ``bigscape``,
+    which require this step. An absent, empty or incomplete directory, or a check that could not
+    say, runs the downloader exactly as before, with the reason printed. ``force`` (the tool is
+    named in ``funsuite setup --tools``) always runs it: that asks for the checksum pass.
+    """
     found = find_antismash_binaries()
     problem = antismash_binaries_problem(found)
     if problem:
         raise RuntimeError(problem)
     downloader_path = str(found["download-antismash-databases"])
     db_dir = antismash_database_dir()
+    if force:
+        _setup_note(
+            f"antiSMASH is named in --tools: running download-antismash-databases on {db_dir} "
+            "even if it is complete (it checksums every database file)",
+            reporter,
+        )
+    else:
+        complete, detail = antismash_databases_complete(found)
+        if complete:
+            _setup_note(
+                f"antiSMASH databases complete in {db_dir} ({detail}); nothing to download",
+                reporter,
+            )
+            return
+        _setup_note(
+            f"antiSMASH databases not confirmed complete in {db_dir} ({detail}); "
+            "running download-antismash-databases",
+            reporter,
+        )
     db_dir.mkdir(parents=True, exist_ok=True)
     command = [downloader_path, "--database-dir", str(db_dir)]
     env = tool_subprocess_env(Path(downloader_path).parent)
