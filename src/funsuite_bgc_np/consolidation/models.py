@@ -501,8 +501,11 @@ class BioactivityProperties(BaseModel):
     ``lipinski_violations`` from ADMET-AI (the upstream ``admet_predict`` command,
     ``upstream:admet-ai@<version>``, T40; the rest of its row is kept in
     ``metadata["admet_ai"]``). ``deeppk`` holds the Deep-PK service's own endpoints with their
-    own provenance (T91); it never fills or overrides an ADMET-AI field and is ``None`` when
-    Deep-PK was skipped or did not predict the SMILES (reason in ``metadata["deeppk_error"]``).
+    own provenance (T91); it never fills or overrides an ADMET-AI field. Deep-PK is opt-in (T95):
+    the block is ``None`` when the run did not ask for it (``metadata["deeppk_requested"]`` is
+    ``False``; nothing was sent), when there is no SMILES, or when the service did not predict the
+    SMILES (reason in ``metadata["deeppk_error"]``); reports older than T95 have no
+    ``deeppk_requested`` key.
     ``rotatable_bonds``, the five bioactivity scores and
     ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
     ``metadata["provenance"]``, as are the ADMET-AI fields when it is skipped or cannot

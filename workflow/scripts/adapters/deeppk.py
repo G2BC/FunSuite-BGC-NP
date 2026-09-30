@@ -18,8 +18,9 @@ from typing import Any
 
 from .base import ToolAdapter
 
-#: Flag ``funsuite bioactivity`` takes when ``deeppk.enabled`` is ``false``.
-DEEPPK_SKIP_FLAG = "--skip-deeppk"
+#: Flag ``funsuite bioactivity`` takes when ``deeppk.enabled`` is true (opt-in, T95): without it
+#: Step 4 sends nothing to the Deep-PK server.
+DEEPPK_ENABLE_FLAG = "--deeppk"
 
 #: ``config/config.yaml`` ``deeppk:`` key -> CLI option suffix of ``funsuite deeppk``
 #: (``--endpoint``) and of ``funsuite bioactivity`` (``--deeppk-endpoint``).
@@ -34,10 +35,16 @@ DEEPPK_OPTION_KEYS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _is_false(value: Any) -> bool:
+def deeppk_enabled(config: dict[str, Any] | None) -> bool:
+    """Whether ``deeppk.enabled`` asks for Deep-PK: only a true value does (opt-in, T95).
+
+    A missing key, ``false``, ``null`` and every other spelling mean off: the SMILES go to an
+    external server, so nothing is sent unless the config says ``enabled: true``.
+    """
+    value = (config or {}).get("enabled")
     if isinstance(value, str):
-        return value.strip().lower() in ("0", "false", "no", "off")
-    return value is False
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return value is True
 
 
 def deeppk_cli_options(config: dict[str, Any] | None, prefix: str = "--") -> list[str]:
@@ -55,13 +62,14 @@ def deeppk_cli_options(config: dict[str, Any] | None, prefix: str = "--") -> lis
 def deeppk_bioactivity_options(config: dict[str, Any] | None) -> list[str]:
     """``funsuite bioactivity`` flags for the ``deeppk:`` section.
 
-    ``enabled: false`` becomes ``--skip-deeppk`` (no SMILES is sent, every ``deeppk`` block stays
-    ``null``); otherwise the set keys become ``--deeppk-*`` options.
+    Opt-in (T95): ``enabled: true`` becomes ``--deeppk`` followed by the ``--deeppk-*`` options for
+    the keys that are set; anything else returns no flag at all, so nothing is sent to the
+    Deep-PK server and every ``deeppk`` block stays ``null`` ("not requested").
     """
     cfg = config or {}
-    if _is_false(cfg.get("enabled")):
-        return [DEEPPK_SKIP_FLAG]
-    return deeppk_cli_options(cfg, prefix="--deeppk-")
+    if not deeppk_enabled(cfg):
+        return []
+    return [DEEPPK_ENABLE_FLAG, *deeppk_cli_options(cfg, prefix="--deeppk-")]
 
 
 class DeepPKAdapter(ToolAdapter):

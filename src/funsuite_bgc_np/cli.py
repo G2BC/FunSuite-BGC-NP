@@ -394,7 +394,7 @@ def _ensure_deeppk_ready(config: DeepPKConfig) -> None:
         raise RuntimeError(
             f"Tool 'deeppk' failed pre-flight verification:\n  - {errors_str}\n\n"
             "Fix the --deeppk-* flags (or the deeppk: section of config/config.yaml), "
-            "or pass --skip-deeppk to send nothing to Deep-PK."
+            "or leave --deeppk out to send nothing to Deep-PK (it is off by default)."
         )
 
 
@@ -1555,11 +1555,11 @@ def build_parser() -> argparse.ArgumentParser:
         aliases=["predict", "predict-bioactivity", "step4"],
         help=(
             "Step 4: Bioactivity and Properties — ADMET-AI (upstream admet_predict: logP, TPSA, "
-            "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints), the Deep-PK web service's 73 "
-            "pharmacokinetic and toxicity endpoints (the SMILES are sent to the University of "
-            "Queensland server; --skip-deeppk sends nothing) and PIKAChU molecular weight per "
-            "predicted SMILES. The bioactivity propensity scores are null (not_computed): no "
-            "predictor is wired."
+            "HBD/HBA, QED, Lipinski and the TDC ADMET endpoints) and PIKAChU molecular weight per "
+            "predicted SMILES, plus, only with --deeppk, the Deep-PK web service's 73 "
+            "pharmacokinetic and toxicity endpoints (opt-in: the SMILES are sent to the University "
+            "of Queensland server; nothing is sent without it). The bioactivity propensity scores "
+            "are null (not_computed): no predictor is wired."
         ),
     )
     bioactivity_parser.add_argument(
@@ -1597,11 +1597,22 @@ def build_parser() -> argparse.ArgumentParser:
         "QED and Lipinski stay null (not_computed); only the PIKAChU molecular weight is computed.",
     )
     bioactivity_parser.add_argument(
-        "--skip-deeppk",
-        dest="skip_deeppk",
+        "--deeppk",
+        dest="deeppk",
         action="store_true",
-        help="Send nothing to the Deep-PK web service (offline hosts, or molecules that must not "
-        "leave the machine): every deeppk block stays null.",
+        help="Also predict the 73 pharmacokinetic and toxicity endpoints with the Deep-PK web "
+        "service (opt-in, off by default). This SENDS the unique predicted SMILES to the "
+        "University of Queensland server (biosig.lab.uq.edu.au/deeppk), which keeps submitted "
+        "molecules for 7 days; without this flag nothing is sent and every deeppk block stays "
+        "null, reported as 'not requested'. The --deeppk-* options need it.",
+    )
+    # Removed in T95 (decision 15): Deep-PK is off unless asked for. The hidden flag stays only so
+    # that an old command line fails loudly, naming --deeppk, instead of silently changing meaning.
+    bioactivity_parser.add_argument(
+        "--skip-deeppk",
+        dest="skip_deeppk_removed",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
     _add_deeppk_options(bioactivity_parser, prefix="--deeppk-")
     bioactivity_parser.add_argument(
@@ -2895,16 +2906,33 @@ def main(argv: list[str] | None = None) -> int:
                 f"Step 4 expects a sample results directory or a step1/step2/step3 JSON report, got: {in_p}"
             )
 
+        if getattr(args, "skip_deeppk_removed", False):
+            parser.error(
+                "--skip-deeppk was removed: Deep-PK is off unless you ask for it, so there is nothing "
+                "to skip. Drop the flag to send nothing, or pass --deeppk to predict with Deep-PK "
+                "(it sends the predicted SMILES to the University of Queensland server)."
+            )
         skip_admet_ai = bool(getattr(args, "skip_admet_ai", False))
-        skip_deeppk = bool(getattr(args, "skip_deeppk", False))
+        deeppk = bool(getattr(args, "deeppk", False))
+        stray = sorted(
+            f"--{name.replace('_', '-')}"
+            for name in vars(args)
+            if name.startswith("deeppk_") and getattr(args, name) is not None
+        )
+        if stray and not deeppk:
+            parser.error(
+                f"{', '.join(stray)} only apply with --deeppk: Deep-PK is off by default and sends "
+                "nothing. Add --deeppk to run it, or drop the option."
+            )
         try:
-            deeppk_config = None if skip_deeppk else _deeppk_config_from_args(args)
+            deeppk_config = _deeppk_config_from_args(args) if deeppk else None
         except ValueError as exc:
             parser.error(str(exc))
         reporter = PipelineReporter(args.log_dir)
-        # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command and the
-        # Deep-PK settings are verified before any work starts; nothing is installed at run time.
-        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai, skip_deeppk=skip_deeppk):
+        # Pre-flight: PIKAChU and, unless skipped, the upstream admet_predict command are verified
+        # before any work starts, and the Deep-PK settings only when --deeppk asks for it (no
+        # network); nothing is installed at run time.
+        for tool in required_tools_for_step(4, skip_admet_ai=skip_admet_ai, deeppk=deeppk):
             if tool == "deeppk":
                 _ensure_deeppk_ready(deeppk_config)
                 continue
@@ -2913,7 +2941,7 @@ def main(argv: list[str] | None = None) -> int:
         engines = ["PIKAChU"]
         if not skip_admet_ai:
             engines.insert(0, "ADMET-AI")
-        if not skip_deeppk:
+        if deeppk:
             engines.append("Deep-PK")
         tool_label = f"Bioactivity and Properties ({' + '.join(engines)})"
         log = reporter.start_tool(4, 1, 1, tool_label)
@@ -2925,10 +2953,10 @@ def main(argv: list[str] | None = None) -> int:
                 else " and ADMET-AI physicochemical/ADMET profile"
             )
             + (
-                "; Deep-PK skipped (nothing sent)"
-                if skip_deeppk
-                else f"; Deep-PK endpoints from {deeppk_config.endpoint} (the SMILES leave this machine; "
-                f"one job, polled every {deeppk_config.poll_interval_s:.0f} s)"
+                f"; Deep-PK endpoints from {deeppk_config.endpoint} (--deeppk: the SMILES leave this "
+                f"machine; one job, polled every {deeppk_config.poll_interval_s:.0f} s)"
+                if deeppk
+                else "; Deep-PK not requested (nothing sent; pass --deeppk to add it)"
             )
             + " (bioactivity scores are not computed)...",
             log_file=log,
@@ -2936,7 +2964,7 @@ def main(argv: list[str] | None = None) -> int:
 
         predictor = Step4BioactivityPropertiesPredictor(
             skip_admet_ai=skip_admet_ai,
-            skip_deeppk=skip_deeppk,
+            deeppk=deeppk,
             deeppk_client=DeepPKClient(deeppk_config) if deeppk_config is not None else None,
             timeout_min=args.timeout_min,
             cpus=args.cpus,
@@ -2961,8 +2989,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         mw_computed = sum(1 for p in report.predictions if p.molecular_weight is not None)
         deeppk_info = report.metadata.get("deeppk") or {}
-        if skip_deeppk:
-            deeppk_msg = "Deep-PK skipped (nothing sent; deeppk blocks are null)"
+        if not deeppk:
+            deeppk_msg = "Deep-PK not requested (nothing sent; deeppk blocks are null; add --deeppk to run it)"
         elif not deeppk_info.get("smiles_submitted"):
             deeppk_msg = "Deep-PK not called (no predicted SMILES)"
         else:

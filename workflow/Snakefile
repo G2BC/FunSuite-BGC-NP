@@ -34,12 +34,14 @@ if (
     and config.get("step4", {}).get("admet_ai", {}).get("enabled", True) is not False
 ):
     STEP4_TOOLS = [*STEP4_TOOLS, "admet_ai"]
-# The Deep-PK REST adapter (T91) is verified with Step 4 (settings, cache directory, rdkit; no
-# network) unless deeppk.enabled is false, which makes the rule pass --skip-deeppk.
+# The Deep-PK REST adapter (T91) is opt-in (T95): its SMILES go to an external server, so it is
+# verified with Step 4 (settings, cache directory, rdkit; no network) only when deeppk.enabled is
+# true, which is also what makes the rule pass --deeppk. Off (the default), no flag is passed,
+# nothing is sent and the gate does not check it.
 if (
     ("bioactivity" in STEP4_TOOLS or "predict" in STEP4_TOOLS)
     and "deeppk" not in STEP4_TOOLS
-    and config.get("deeppk", {}).get("enabled", True) is not False
+    and config.get("deeppk", {}).get("enabled", False) is True
 ):
     STEP4_TOOLS = [*STEP4_TOOLS, "deeppk"]
 

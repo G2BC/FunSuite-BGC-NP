@@ -21,6 +21,7 @@ import { BioactivityRadar } from '../bioactivity/BioactivityRadar';
 import { PhysicochemicalMetrics } from '../bioactivity/PhysicochemicalMetrics';
 import { LipinskiAuditCard } from '../bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../bioactivity/MechanismTargetChips';
+import { DeepPkProfileCard } from '../bioactivity/DeepPkProfileCard';
 
 interface ChemicalDiscoveryCockpitProps {
   bgc: ConsolidatedBGC;
@@ -121,6 +122,9 @@ export const ChemicalDiscoveryCockpit: React.FC<ChemicalDiscoveryCockpitProps> =
           <MechanismTargetChips bioactivity={bp} />
         </div>
       </div>
+
+      {/* Row 6: Deep-PK (external server, opt-in): its own endpoints, or why there are none */}
+      <DeepPkProfileCard bioactivity={bp} />
     </div>
   );
 };

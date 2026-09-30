@@ -31,6 +31,7 @@ import { BioactivityRadar } from '../components/bioactivity/BioactivityRadar';
 import { PhysicochemicalMetrics } from '../components/bioactivity/PhysicochemicalMetrics';
 import { LipinskiAuditCard } from '../components/bioactivity/LipinskiAuditCard';
 import { MechanismTargetChips } from '../components/bioactivity/MechanismTargetChips';
+import { DeepPkProfileCard } from '../components/bioactivity/DeepPkProfileCard';
 
 interface VisualizerPageProps {
   bgcId?: string;
@@ -313,18 +314,21 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
         )}
 
         {shownTab === 'bioactivity' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5">
-              <BioactivityRadar
-                bioactivity={currentBgc.bioactivity_properties}
-                bgcId={currentBgc.consolidated_id}
-              />
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5">
+                <BioactivityRadar
+                  bioactivity={currentBgc.bioactivity_properties}
+                  bgcId={currentBgc.consolidated_id}
+                />
+              </div>
+              <div className="lg:col-span-7 space-y-6">
+                <PhysicochemicalMetrics bioactivity={currentBgc.bioactivity_properties} />
+                <LipinskiAuditCard bioactivity={currentBgc.bioactivity_properties} />
+                <MechanismTargetChips bioactivity={currentBgc.bioactivity_properties} />
+              </div>
             </div>
-            <div className="lg:col-span-7 space-y-6">
-              <PhysicochemicalMetrics bioactivity={currentBgc.bioactivity_properties} />
-              <LipinskiAuditCard bioactivity={currentBgc.bioactivity_properties} />
-              <MechanismTargetChips bioactivity={currentBgc.bioactivity_properties} />
-            </div>
+            <DeepPkProfileCard bioactivity={currentBgc.bioactivity_properties} />
           </div>
         )}
 

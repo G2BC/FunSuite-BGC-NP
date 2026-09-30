@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 
 // Pure helper of the running app, loaded through Node's TypeScript type stripping (types-only imports).
 import { boundaryProvenance } from '../utils/boundaryProvenance.ts';
+import {
+  deepPkInterpretation,
+  deepPkState,
+  deepPkStateCounts,
+  groupDeepPkEndpoints,
+} from '../utils/deeppk.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -739,7 +745,7 @@ describe('icsBGC anchor-scan-only toggle and truthful boundaries (T71)', () => {
     assert.match(block, /outputArtifact: 'icsbgc\/<sample>_ics_summary\.json'/);
     assert.doesNotMatch(progress + jobManager, /icsbgc_predictions\.tsv|anchor scan \+ cassis\.pl borders/);
     // The card shows the server's whole line (loci per boundary_method), not a truncated one.
-    assert.match(progress, /font-mono leading-relaxed break-words">\s*\{tool\.logSnippet/);
+    assert.match(progress, /font-mono leading-relaxed break-words[\s\S]{0,400}\{tool\.logSnippet \|\| tool\.outputArtifact/);
   });
 
   it('shows every evidence row with its boundary provenance in the consensus table', () => {
@@ -845,5 +851,271 @@ describe('the launcher sizes its CPU slider from the server (T100)', () => {
     const home = read('pages/HomePage.tsx');
     assert.match(home, /if \(cpus !== null\) options\.cpus = cpus;/, 'cpus is sent only when known: the server default is every CPU');
     assert.doesNotMatch(home, /cpus:\s*cpus,/, 'the request never carries a stale fixed count');
+  });
+});
+
+describe('Deep-PK is opt-in everywhere: launcher box, stage card and Step 4 views (T95)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const home = read('pages/HomePage.tsx');
+  const progress = read('pages/ProgressPage.tsx');
+  const api = read('services/api.ts');
+  const card = read('components/bioactivity/DeepPkProfileCard.tsx');
+  const jobManager = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8');
+  const runner = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8');
+
+  it('offers the box as a labelled, focusable checkbox that is unticked by default (WCAG 2.2 AA)', () => {
+    assert.match(home, /const \[deeppk, setDeeppk\] = useState<boolean>\(false\)/);
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="deeppk-opt-in"'));
+    assert.ok(box, 'the launcher must render the Deep-PK checkbox');
+    assert.match(box.attributes, /type="checkbox"/);
+    assert.match(box.attributes, /checked=\{deeppk\}/);
+    assert.match(box.attributes, /onChange=\{\(e\) => setDeeppk\(e\.target\.checked\)\}/);
+    assert.match(box.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    assert.match(box.attributes, /aria-describedby="deeppk-status"/);
+    assert.match(home, /<label htmlFor="deeppk-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 /, 'the label is the click target: at least 24px tall (WCAG 2.5.8)');
+    // The label carries the privacy statement: what it sends and where.
+    assert.match(
+      home,
+      /Predict pharmacokinetics\/toxicity with Deep-PK \(sends predicted structures to an external server\)/
+    );
+    assert.match(home, /id="deeppk-status" role="status"/);
+    assert.match(home, /<section\s+aria-labelledby="deeppk-option-heading"/);
+  });
+
+  it('untick it on Defaults and on a replaced genome, and send it only when ticked, as a boolean', () => {
+    assert.match(home, /corefinder: false,\n\s*\}\);\n\s*setIcsbgcAnchorScanOnly\(false\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /setTsvError\(null\);\n\s*setDeeppk\(false\);/);
+    assert.match(home, /if \(deeppk\) options\.deeppk = true;/);
+    assert.match(api, /deeppk\?: boolean;/);
+    // Select All picks mining engines only: it must never tick the external service.
+    assert.doesNotMatch(home, /setDeeppk\(true\)/);
+    // The launcher never names an endpoint, a cache folder or a location for Deep-PK.
+    for (const rel of ['pages/HomePage.tsx', 'services/api.ts']) {
+      assert.doesNotMatch(read(rel), /deeppk_(endpoint|cache|dir|url)|deeppk-endpoint/i, `${rel} must not send Deep-PK settings`);
+    }
+  });
+
+  it('shows the readiness from the server and blocks the launch when the ticked box would fail its pre-flight', () => {
+    assert.match(api, /deeppk: \{ ready: boolean; errors: string\[\] \};/);
+    assert.match(home, /deeppk && availability && !availability\.deeppk\.ready/);
+    for (const text of [
+      'availability.deeppk.ready',
+      'availability.deeppk.errors[0]',
+      'checked offline; the service is contacted only if you tick this box',
+    ]) {
+      assert.ok(home.includes(text), `the launcher status must mention ${text}`);
+    }
+    // Dual-theme colour pairs on the status lines.
+    const section = home.slice(home.indexOf('id="deeppk-option-heading"'), home.indexOf('FunSuite Consensus & BiG-SCAPE'));
+    for (const pair of [
+      /text-emerald-800 dark:text-emerald-300/,
+      /text-rose-700 dark:text-rose-300/,
+      /text-amber-800 dark:text-amber-300/,
+      /text-slate-700 dark:text-slate-300/,
+    ]) {
+      assert.match(section, pair);
+    }
+  });
+
+  it('gives Deep-PK a stage card whose artifact is a file the runner really writes', () => {
+    const entry = jobManager.split('\n').find((l) => l.includes('"id": "deeppk"'));
+    assert.ok(entry && /"step": 4/.test(entry), 'job_manager.py must have a Step 4 deeppk card');
+    const start = progress.indexOf("id: 'deeppk'");
+    assert.ok(start > 0, 'ProgressPage must list the deeppk card');
+    const block = progress.slice(start, progress.indexOf('}', start));
+    assert.match(block, /step: 4,/);
+    assert.match(block, /outputArtifact: 'bioactivity\/step4_bioactivity\.json'/);
+    // ...which is what the runner writes and hands to the card, never an invented name.
+    assert.match(runner, /STEP4_BIOACTIVITY_JSON = Path\("bioactivity"\) \/ "step4_bioactivity\.json"/);
+    assert.match(runner, /_report_deeppk_status\(job_manager, job_id, report4\.metadata, step4_out\)/);
+    assert.doesNotMatch(progress + jobManager, /deeppk_results\.json|deeppk_predictions|deeppk\/</);
+  });
+
+  it('shows a failed card loudly, in both themes, and announces it', () => {
+    assert.match(progress, /tool\.status === 'failed'\s*\?\s*'bg-rose-50 dark:bg-rose-950\/30 border-rose-400 dark:border-rose-700'/);
+    assert.match(progress, /bg-rose-100 text-rose-900 border border-rose-400 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-700/);
+    assert.match(progress, /role=\{tool\.status === 'failed' \? 'alert' : undefined\}/);
+    assert.match(progress, /text-rose-800 dark:text-rose-300/);
+  });
+
+  it('tells "not requested", "failed", "no structure" and "unknown" apart, never a zero', () => {
+    const smiles = 'CC(=O)Oc1ccccc1C(=O)O';
+    const profile = { method: 'upstream:deep-pk@2026-09-29', endpoints: [], job_id: 'j' };
+    assert.strictEqual(deepPkState(null), null);
+    assert.strictEqual(deepPkState(undefined), null);
+    assert.strictEqual(
+      deepPkState({ bgc_id: 'B', predicted_structure_smiles: smiles, metadata: { deeppk_requested: false } }).kind,
+      'not_requested'
+    );
+    // Not requested wins over "no structure": the run never asked, whatever the record holds.
+    assert.strictEqual(deepPkState({ bgc_id: 'B', metadata: { deeppk_requested: false } }).kind, 'not_requested');
+    assert.deepStrictEqual(
+      deepPkState({
+        bgc_id: 'B',
+        predicted_structure_smiles: smiles,
+        metadata: { deeppk_requested: true, deeppk_error: ' No valid molecules were provided ' },
+      }),
+      { kind: 'failed', error: 'No valid molecules were provided' }
+    );
+    assert.strictEqual(deepPkState({ bgc_id: 'B', metadata: { deeppk_requested: true } }).kind, 'no_smiles');
+    assert.strictEqual(
+      deepPkState({ bgc_id: 'B', predicted_structure_smiles: smiles, metadata: { deeppk_requested: true } }).kind,
+      'no_answer'
+    );
+    // A report older than T95 records nothing about the request.
+    assert.strictEqual(deepPkState({ bgc_id: 'B', predicted_structure_smiles: smiles, metadata: {} }).kind, 'unknown');
+    assert.strictEqual(deepPkState({ bgc_id: 'B', metadata: {} }).kind, 'no_smiles');
+    assert.strictEqual(deepPkState({ bgc_id: 'B', deeppk: profile, metadata: {} }).kind, 'available');
+    // An answer wins over everything else that is recorded.
+    assert.strictEqual(
+      deepPkState({ bgc_id: 'B', deeppk: profile, metadata: { deeppk_requested: false, deeppk_error: 'x' } }).kind,
+      'available'
+    );
+    const counts = deepPkStateCounts([
+      { bgc_id: 'A', metadata: { deeppk_requested: false } },
+      { bgc_id: 'B', metadata: { deeppk_requested: false } },
+      { bgc_id: 'C', deeppk: profile },
+      null,
+    ]);
+    assert.deepStrictEqual(counts, {
+      available: 1,
+      failed: 0,
+      not_requested: 2,
+      no_smiles: 0,
+      no_answer: 0,
+      unknown: 0,
+    });
+  });
+
+  it('groups the 73 endpoints of a real Deep-PK answer by its own categories and cleans its interpretations', () => {
+    // A recorded live answer for aspirin (tests/fixtures/deeppk/README.md): fixtures live in tests only.
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, 'tests/fixtures/deeppk/poll_done_aspirin.json'), 'utf-8')
+    );
+    const record = (typeof raw === 'string' ? JSON.parse(raw) : raw)['0'];
+    const byKey = new Map();
+    for (const [key, value] of Object.entries(record)) {
+      const m = key.match(/^\[([^/\]]+)\/([^\]]+)\] (Predictions|Probability|Interpretation)$/);
+      if (!m) continue;
+      const id = `${m[1]}/${m[2]}`;
+      const entry = byKey.get(id) ?? { category: m[1], name: m[2] };
+      entry[m[3]] = value;
+      byKey.set(id, entry);
+    }
+    const endpoints = [...byKey.values()].map((e) => ({
+      category: e.category,
+      name: e.name,
+      task: typeof e.Probability === 'number' ? 'classification' : 'regression',
+      prediction: e.Predictions,
+      probability: typeof e.Probability === 'number' ? e.Probability : null,
+      interpretation: e.Interpretation ?? null,
+    }));
+    assert.strictEqual(endpoints.length, 73);
+    const groups = groupDeepPkEndpoints([...endpoints].reverse());
+    assert.deepStrictEqual(
+      groups.map((g) => [g.category, g.endpoints.length]),
+      [
+        ['Absorption', 8],
+        ['Distribution', 5],
+        ['Metabolism', 13],
+        ['Excretion', 3],
+        ['Toxicity', 35],
+        ['General Properties', 9],
+      ]
+    );
+    // A category the service adds later is kept, after the known ones.
+    const extra = groupDeepPkEndpoints([{ category: 'Novel', name: 'x', task: 'regression', prediction: 1 }, ...endpoints]);
+    assert.strictEqual(extra[extra.length - 1].category, 'Novel');
+
+    for (const e of endpoints) {
+      const text = deepPkInterpretation(e.interpretation);
+      assert.ok(text === null || !/<br|&nbsp;/i.test(text), `${e.name}: HTML must not reach the page`);
+    }
+    // Real values, verbatim: the interpretation with HTML line breaks, and the string "None".
+    assert.strictEqual(
+      deepPkInterpretation('MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High'),
+      'MTRD <= 0.477: Low MTRD > 0.477: High'
+    );
+    assert.strictEqual(deepPkInterpretation('None'), null);
+    assert.strictEqual(deepPkInterpretation(null), null);
+    assert.strictEqual(deepPkInterpretation('Safe  (High Confidence)'), 'Safe (High Confidence)');
+    // A regression endpoint has no probability; the table shows no value for it (the card renders a dash).
+    const caco = endpoints.find((e) => e.name === 'Caco-2 (logPaap)');
+    assert.strictEqual(caco.task, 'regression');
+    assert.strictEqual(caco.probability, null);
+  });
+
+  it('renders the Deep-PK card as an accessible, dual-theme table, with an empty state per case', () => {
+    for (const th of findOpeningTags(card, 'th')) {
+      assert.match(th.attributes, /scope="(col|row)"/, `<th> without scope: ${th.fullTag}`);
+    }
+    assert.match(card, /<caption className="sr-only">/);
+    // The scrolling table region can be reached from the keyboard, with a visible focus ring.
+    const region = findOpeningTags(card, 'div').find((t) => t.attributes.includes('role="region"'));
+    assert.ok(region, 'the table wrapper must be a labelled region');
+    assert.match(region.attributes, /tabIndex=\{0\}/);
+    assert.match(region.attributes, /aria-label=/);
+    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-500/);
+    // Same-named properties keep both producers' labels: the block is its own card, apart from ADMET-AI's.
+    assert.match(card, /kept apart from the ADMET-AI values/);
+    // Truthful empty states, named after what happened, in both themes.
+    for (const text of [
+      'Deep-PK was not requested for this sample.',
+      'Nothing was sent to the Deep-PK server',
+      'Requested, but Deep-PK did not predict this structure',
+      'has no predicted structure (SMILES)',
+      'Requested, but no answer was recorded',
+      'does not record whether Deep-PK was requested',
+      'DEEPPK_HOW_TO_ENABLE',
+      'DEEPPK_PRIVACY_STATEMENT',
+    ]) {
+      assert.ok(card.includes(text), `the card must say: ${text}`);
+    }
+    assert.match(card, /border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950\/40/);
+    assert.match(card, /border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950\/30/);
+    assert.match(card, /role="alert"/);
+    assert.match(card, /role="note"/);
+    // No value is invented: predictions and probabilities print as returned, never rounded or defaulted.
+    assert.match(card, /String\(endpoint\.prediction\)/);
+    assert.match(card, /String\(endpoint\.probability\)/);
+    assert.doesNotMatch(card, /\?\?\s*-?\d|\|\|\s*-?\d|toFixed|Math\.round/);
+    const util = read('utils/deeppk.ts');
+    assert.match(util, /the University of Queensland[\s\S]*7 days/);
+    assert.match(util, /set deeppk\.enabled: true in config\/config\.yaml/);
+    assert.match(util, /funsuite bioactivity --deeppk/);
+  });
+
+  it('puts the card in both Step 4 views and the one-line summary above the Step 4 table', () => {
+    for (const rel of ['pages/VisualizerPage.tsx', 'components/inspector/ChemicalDiscoveryCockpit.tsx']) {
+      assert.match(read(rel), /<DeepPkProfileCard bioactivity=\{[^}]+\} \/>/, `${rel} must render the Deep-PK card`);
+    }
+    const discovery = read('pages/DiscoveryPage.tsx');
+    assert.match(discovery, /<DeepPkSampleSummary records=\{bgcs\.map\(\(b\) => b\.bioactivity_properties\)\} \/>/);
+    // The summary says "not requested" when nothing was asked, never "0 profiled".
+    assert.match(card, /not requested for this sample, so nothing was sent/);
+  });
+
+  it('reads the request flag the Python side writes and documents, in all three places', () => {
+    const step4 = fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/step4_bioactivity_properties.py'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs/data_dictionary.md'), 'utf-8');
+    assert.match(step4, /"deeppk_requested": deeppk_requested/);
+    assert.match(read('utils/deeppk.ts'), /bp\.metadata\?\.deeppk_requested/);
+    assert.match(dictionary, /`deeppk_requested`/);
+    assert.match(dictionary, /opt-in/);
+    assert.match(dictionary, /`metadata\.deeppk\.enabled` is `false`/);
+  });
+
+  it('describes Deep-PK on the About page with its citation and the opt-in privacy statement', () => {
+    const about = read('pages/AboutPipelinePage.tsx');
+    const start = about.indexOf("name: 'Deep-PK'");
+    assert.ok(start > 0, 'the About page must list Deep-PK');
+    const block = about.slice(start, about.indexOf('},', start));
+    assert.match(block, /doi: '10\.1093\/nar\/gkae254'/);
+    assert.match(block, /Myung, de Sá & Ascher \(2024\)/);
+    assert.match(block, /Off unless you ask for it/);
+    assert.match(block, /University of Queensland/);
+    assert.match(block, /7 days/);
+    assert.doesNotMatch(about, /not in the web runner yet|but not in the web runner/);
   });
 });

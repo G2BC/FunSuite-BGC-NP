@@ -34,8 +34,14 @@ What this step computes
   overrides one, even where the two cover the same property (e.g. BBB, hERG, solubility). A
   molecule the service refuses or cannot process keeps ``deeppk: null`` with the reason in
   ``metadata.deeppk_error``; an unreachable service, a job past its deadline or a malformed
-  answer stop the step (:class:`~funsuite_bgc_np.deeppk.DeepPKError`). ``--skip-deeppk``
-  (``deeppk.enabled: false``) sends nothing and leaves every ``deeppk`` ``null``.
+  answer stop the step (:class:`~funsuite_bgc_np.deeppk.DeepPKError`).
+
+  **Deep-PK is opt-in (decision 15, T95).** The SMILES leave the machine, so nothing is sent
+  unless the run asks for it: ``funsuite bioactivity --deeppk``, ``deeppk.enabled: true`` in
+  ``config/config.yaml`` or the web launcher's Deep-PK box. Without it every ``deeppk`` block is
+  ``null``, ``metadata.deeppk`` is ``{"enabled": false, "reason": "not requested ..."}`` and each
+  record's ``metadata.deeppk_requested`` is ``false``: a report that says "not requested", never
+  one that looks like missing data.
 
 What this step does NOT compute (``null``, provenance ``not_computed``)
 --------------------------------------------------------------------
@@ -118,6 +124,12 @@ BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
 
 #: Directory under the bioactivity output directory that keeps ADMET-AI's raw CSVs.
 ADMET_AI_WORKDIR_NAME = "admet_ai"
+
+#: ``metadata.deeppk.reason`` of a report whose run did not ask for Deep-PK (T95).
+DEEPPK_NOT_REQUESTED_REASON = (
+    "not requested (opt-in: --deeppk / deeppk.enabled: true / the web launcher's Deep-PK box): "
+    "no SMILES was sent"
+)
 
 
 class PikachuUnavailableError(RuntimeError):
@@ -242,8 +254,10 @@ class Step4BioactivityPropertiesPredictor:
     ``skip_admet_ai=True`` (``funsuite bioactivity --skip-admet-ai``) never calls
     ``admet_predict``; the ADMET-AI fields then stay ``None`` and are declared
     ``not_computed`` in ``metadata["provenance"]`` (see the module docstring).
-    ``skip_deeppk=True`` (``--skip-deeppk``) sends nothing to Deep-PK; ``deeppk_client``
-    defaults to a client on the public service with the default settings.
+    ``deeppk=True`` (``funsuite bioactivity --deeppk``) sends the unique SMILES to the Deep-PK
+    web service; it is off by default and nothing is sent without it (decision 15, T95).
+    ``deeppk_client`` defaults to a client on the public service with the default settings and is
+    used only when ``deeppk`` is true.
     """
 
     def __init__(
@@ -251,7 +265,7 @@ class Step4BioactivityPropertiesPredictor:
         logger_instance: logging.Logger | None = None,
         *,
         skip_admet_ai: bool = False,
-        skip_deeppk: bool = False,
+        deeppk: bool = False,
         deeppk_client: DeepPKClient | None = None,
         timeout_min: float | None = None,
         cpus: int | None = None,
@@ -263,7 +277,7 @@ class Step4BioactivityPropertiesPredictor:
         run with that many threads."""
         self.logger = logger_instance or logger
         self.skip_admet_ai = skip_admet_ai
-        self.skip_deeppk = skip_deeppk
+        self.deeppk_requested = bool(deeppk)
         self.deeppk_client = deeppk_client
         self.timeout_min = timeout_min
         self.cpus = cpus
@@ -310,6 +324,9 @@ class Step4BioactivityPropertiesPredictor:
         for field_name in PHYSCHEM_FIELDS:
             provenance[field_name] = admet.method if (admet is not None and field_name in admet_values) else METHOD_NOT_COMPUTED
         provenance["deeppk"] = deeppk.method if deeppk is not None else METHOD_NOT_COMPUTED
+        # Whether this run asked for Deep-PK: the record alone tells "not requested" (nothing was
+        # sent) from "requested, no answer for this SMILES" (T95).
+        deeppk_requested = self.deeppk_requested or deeppk is not None
         provenance["bioactivity_scores"] = METHOD_NOT_COMPUTED
         provenance["predicted_targets"] = METHOD_NOT_COMPUTED
         method = admet.method if admet is not None else mw_method
@@ -329,6 +346,7 @@ class Step4BioactivityPropertiesPredictor:
             ),
             "consensus_class": consensus_class,
             "monomer_count": len(monomers),
+            "deeppk_requested": deeppk_requested,
             "provenance": provenance,
         }
         if mw_error:
@@ -437,15 +455,19 @@ class Step4BioactivityPropertiesPredictor:
                 admet_run.output_csv,
             )
 
-        # Deep-PK: one job over the unique SMILES of the sample (T91). An unreachable service
-        # or a malformed answer raises DeepPKError and stops the step; per-molecule failures
-        # are recorded, never filled.
+        # Deep-PK: opt-in (T95), one job over the unique SMILES of the sample (T91). An
+        # unreachable service or a malformed answer raises DeepPKError and stops the step;
+        # per-molecule failures are recorded, never filled.
         deeppk_results: dict[str, DeepPKResult] = {}
         deeppk_failures: dict[str, str] = {}
-        deeppk_meta: dict[str, Any] = {"enabled": not self.skip_deeppk, "smiles_submitted": 0, "smiles_predicted": 0}
-        if self.skip_deeppk:
-            deeppk_meta["reason"] = "skipped (--skip-deeppk / deeppk.enabled: false): no SMILES was sent"
-            log.info("Deep-PK skipped: no SMILES sent, every deeppk block stays null")
+        deeppk_meta: dict[str, Any] = {
+            "enabled": self.deeppk_requested,
+            "smiles_submitted": 0,
+            "smiles_predicted": 0,
+        }
+        if not self.deeppk_requested:
+            deeppk_meta["reason"] = DEEPPK_NOT_REQUESTED_REASON
+            log.info("Deep-PK not requested: no SMILES sent, every deeppk block stays null")
         elif not smiles_list:
             deeppk_meta["reason"] = "no predicted SMILES to submit"
             log.info("Deep-PK not called: no predicted SMILES in %s", source_json.name)

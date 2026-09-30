@@ -412,22 +412,24 @@ step4:
 
 
 # Deep-PK REST service (Step 4, T91; Myung, de Sá & Ascher 2024, doi:10.1093/nar/gkae254).
-# `funsuite bioactivity` submits the unique Step 2 SMILES as one job to the University of
-# Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
-# `poll_interval_s` until the answer or `job_timeout_s`) and records, per BGC, the service's
-# own prediction, probability and interpretation for each endpoint in `deeppk` (method
-# upstream:deep-pk@<retrieval date>: the API exposes no version). It sits beside ADMET-AI and
-# never fills or overrides an ADMET-AI field. `pred_type: admet` returns all 73 endpoints
-# (64 ADMET + 9 general properties); the service also accepts absorption, distribution,
-# metabolism, excretion and toxicity. The SMILES leave the machine (the server keeps submitted
-# molecules for 7 days). Answers are cached under `cache_dir` by canonical SMILES; a molecule
-# the service refuses or cannot process keeps `deeppk: null` with the reason in
-# metadata.deeppk_error, while an unreachable service, a job past `job_timeout_s` or a
-# malformed answer stops Step 4. No rate limit is published: requests are sequential and polls
-# `poll_interval_s` apart (jobs took 1-2 minutes on 2026-09-28). `enabled: false` passes
-# --skip-deeppk: nothing is sent and every `deeppk` block stays null.
+# OPT-IN (decision 15, T95): `enabled: false` is the default and NOTHING is sent. Set
+# `enabled: true` only if the predicted structures may leave this machine: the rule then passes
+# `funsuite bioactivity --deeppk`, which submits the unique Step 2 SMILES as one job to the
+# University of Queensland server (POST {endpoint}, then GET {endpoint} with the job id every
+# `poll_interval_s` until the answer or `job_timeout_s`; the server keeps submitted molecules
+# for 7 days) and records, per BGC, the service's own prediction, probability and
+# interpretation for each endpoint in `deeppk` (method upstream:deep-pk@<retrieval date>: the
+# API exposes no version). It sits beside ADMET-AI and never fills or overrides an ADMET-AI
+# field. `pred_type: admet` returns all 73 endpoints (64 ADMET + 9 general properties); the
+# service also accepts absorption, distribution, metabolism, excretion and toxicity. Answers are
+# cached under `cache_dir` by canonical SMILES; a molecule the service refuses or cannot process
+# keeps `deeppk: null` with the reason in metadata.deeppk_error, while an unreachable service, a
+# job past `job_timeout_s` or a malformed answer stops Step 4. No rate limit is published:
+# requests are sequential and polls `poll_interval_s` apart (jobs took 1-2 minutes on
+# 2026-09-28). With `enabled: false` no flag is passed, the pre-flight does not check Deep-PK,
+# nothing is sent and every `deeppk` block stays null (the report says "not requested").
 deeppk:
-  enabled: true
+  enabled: false
   endpoint: "https://biosig.lab.uq.edu.au/deeppk/api/predict"
   pred_type: "admet"
   timeout_s: 60

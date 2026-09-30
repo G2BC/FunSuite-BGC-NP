@@ -234,6 +234,8 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
     SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
     # Deep-PK (T91) is a web service: nothing to install; the Step 4 rule env is admet_ai.yaml.
+    # It is opt-in at run time (T95) but still set up and verified offline here: `funsuite setup`
+    # never contacts the service, and opt-in governs running, never installing.
     SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
 )
 SETUP_STEP_BY_TOOL: dict[str, SetupStep] = {step.tool: step for step in SETUP_STEPS}
@@ -296,7 +298,7 @@ def required_tools_for_step(
     skip_classyfire: bool = False,
     skip_chamois: bool = False,
     skip_admet_ai: bool = False,
-    skip_deeppk: bool = False,
+    deeppk: bool = False,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -328,11 +330,12 @@ def required_tools_for_step(
         return tools
     if step == 4:
         # PIKAChU (molecular weight) always; ADMET-AI (T40) unless --skip-admet-ai; the Deep-PK
-        # REST adapter (T91) unless --skip-deeppk.
+        # REST adapter (T91) only when the run asks for it (`--deeppk`, `deeppk.enabled: true`,
+        # the launcher's box; opt-in, T95): a run that sends nothing has nothing to verify.
         tools = ["bioactivity"]
         if not skip_admet_ai:
             tools.append("admet_ai")
-        if not skip_deeppk:
+        if deeppk:
             tools.append("deeppk")
         return tools
     raise ValueError(f"required_tools_for_step: step must be 2, 3 or 4, got {step!r}")
@@ -1302,6 +1305,7 @@ def _expand_setup_name(name: str) -> list[str]:
     if name == "classify":
         return required_tools_for_step(3)
     if name in ("bioactivity", "predict"):
+        # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
         return ["admet_ai", "deeppk"]
     return [name]
 

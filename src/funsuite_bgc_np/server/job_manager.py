@@ -47,10 +47,12 @@ ALL_PIPELINE_TOOLS = [
     {"id": "classyfire", "name": "ClassyFire (ChemOnt REST service)", "step": 3, "stageName": "Step 3: Chemical Classification"},
     # Step 4: PIKAChU (molecular weight from the predicted SMILES) and ADMET-AI (T40: the upstream
     # admet_predict command, RDKit physicochemical block + TDC ADMET endpoints per unique SMILES).
-    # The web runner does not call Deep-PK (T91 wires it in the CLI and Snakemake; its card is
-    # T95), so no card may claim it ran (T11).
+    # Deep-PK (T91, opt-in since T95) sends the SMILES to an external server, so its card is
+    # `bypassed` ("not requested") unless the launcher's box was ticked; no card may claim it ran
+    # when it did not (T11).
     {"id": "pikachu", "name": "PIKAChU (molecular weight from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
     {"id": "admet_ai", "name": "ADMET-AI (physicochemical & ADMET endpoints from SMILES)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
+    {"id": "deeppk", "name": "Deep-PK (pharmacokinetics & toxicity, external server; optional)", "step": 4, "stageName": "Step 4: Bioactivity & Properties"},
 ]
 
 

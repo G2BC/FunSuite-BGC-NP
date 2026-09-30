@@ -870,6 +870,15 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
         icsbgc_skip_cassis = icsbgc_skip_cassis and "icsbgc" in mining_tools_list
 
+        # Deep-PK (T95, decision 15): an explicit JSON boolean, off unless sent. True sends the
+        # unique predicted SMILES of Step 4 to the Deep-PK server (University of Queensland),
+        # which keeps them 7 days; anything but true or false is refused, never coerced. The web
+        # job always runs Step 4, so the field always applies.
+        deeppk = data.get("deeppk", False)
+        if not isinstance(deeppk, bool):
+            self.send_error_json(f"deeppk must be true or false, not {deeppk!r}", status=400)
+            return
+
         job_id = launch_pipeline_async(
             sample_name=sample_name,
             input_folder=input_path,
@@ -883,6 +892,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             cassis_anchors=cassis_anchors,
             cassis_anchors_from_smips=cassis_from_smips,
             icsbgc_skip_cassis=icsbgc_skip_cassis,
+            deeppk=deeppk,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

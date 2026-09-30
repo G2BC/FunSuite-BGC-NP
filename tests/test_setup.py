@@ -115,6 +115,25 @@ def test_every_third_party_tool_is_installed_in_a_dedicated_env() -> None:
         assert Path(TOOL_ENVS[tool].file).name in step.rule_envs
 
 
+def test_setup_verifies_deeppk_offline_and_never_contacts_the_service() -> None:
+    """T95: opt-in governs running. `funsuite setup` still installs and checks Deep-PK, but its
+    step and its health check are offline (settings, cache directory, rdkit): no request is sent."""
+    from funsuite_bgc_np import deeppk
+    from funsuite_bgc_np.setup_tools import bootstrap_tool
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("funsuite setup must not contact the Deep-PK service")
+
+    with (
+        patch.object(deeppk, "urllib_transport", refuse),
+        patch("urllib.request.urlopen", refuse),
+    ):
+        assert bootstrap_tool("deeppk") is True
+        health = check_tool_health("deeppk")
+    assert health["name"] == "deeppk" and health["ready"] is True, health["errors"]
+    assert "deeppk" in SETUP_STEP_BY_TOOL and "deeppk" in KNOWN_TOOLS
+
+
 def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() -> None:
     assert [s.tool for s in setup_plan(["icsbgc"])] == ["cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["bigscape"])] == ["antismash", "bigscape"]
@@ -122,6 +141,7 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["maspr", "bgc_mac_map"])] == ["bgc_mac_map", "maspr"]
     assert [s.tool for s in setup_plan(["icsbgc", "antismash"])] == ["antismash", "cassis", "icsbgc"]
     assert [s.tool for s in setup_plan(["structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
+    # Deep-PK is opt-in when running (T95), but installing governs setup, never running: it stays.
     assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
     # Step 3's tools, CHAMOIS included (T51).
     assert [s.tool for s in setup_plan(["classify"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]

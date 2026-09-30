@@ -125,7 +125,7 @@ npclassifier:
 classyfire:
   enabled: false
 
-# Deep-PK (T91) is a remote REST service too: disabled here, so the rule passes --skip-deeppk,
-# no SMILES leaves the machine and every deeppk block stays null.
+# Deep-PK (T91) is a remote REST service too, and opt-in (T95): disabled here, so the rule passes
+# no --deeppk, no SMILES leaves the machine and every deeppk block stays null.
 deeppk:
   enabled: false

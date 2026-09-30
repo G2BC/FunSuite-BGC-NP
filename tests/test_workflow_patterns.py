@@ -211,33 +211,75 @@ class TestWorkflowPatterns(unittest.TestCase):
             self.assertIn("step3.method", str(ctx.exception))
             self.assertIn("bgc_mac", str(ctx.exception))
 
-    def test_bioactivity_strategy_forwards_deeppk_config(self):
-        """The `deeppk:` config section becomes --deeppk-* flags; enabled=false skips (T91)."""
+    def test_bioactivity_strategy_forwards_deeppk_config_only_when_enabled(self):
+        """Deep-PK is opt-in (T95): `enabled: true` passes --deeppk and the --deeppk-* flags; a
+        missing, false or null `enabled` passes none of them, so nothing is sent (never a skip flag)."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
         calls = []
+        settings = {"endpoint": "http://dp.local/api/predict", "pred_type": "toxicity",
+                    "poll_interval_s": 10, "job_timeout_s": 600, "cache_dir": "/tmp/dpk"}
+        configs = [
+            {"deeppk": {"enabled": True, **settings}},
+            {"deeppk": {"enabled": False, "endpoint": "http://dp.local/api/predict"}, "admet_ai": {"enabled": False}},
+            {"deeppk": settings},  # the section without `enabled`: off
+            {"deeppk": {"enabled": None, **settings}},
+            {"deeppk": {"enabled": "false", **settings}},
+            None,
+        ]
         with mock.patch("strategies.base.run_logged_command", side_effect=lambda cmd, **kw: calls.append(cmd) or 0):
-            strat.predict_bioactivity(
-                Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"),
-                config={"deeppk": {"endpoint": "http://dp.local/api/predict", "pred_type": "toxicity",
-                                   "poll_interval_s": 10, "job_timeout_s": 600, "cache_dir": "/tmp/dpk"}},
-            )
-            strat.predict_bioactivity(
-                Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"),
-                config={"deeppk": {"enabled": False, "endpoint": "http://dp.local/api/predict"}, "admet_ai": {"enabled": False}},
-            )
+            for config in configs:
+                strat.predict_bioactivity(
+                    Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"), config=config
+                )
             strat.predict_bioactivity(Path("s.json"), Path("c.json"), Path("out/b.json"), Path("out/b.tsv"))
-        self.assertEqual(calls[0][:3], ["funsuite", "bioactivity", "s.json"])
-        self.assertEqual(calls[0][calls[0].index("--deeppk-endpoint") + 1], "http://dp.local/api/predict")
-        self.assertEqual(calls[0][calls[0].index("--deeppk-pred-type") + 1], "toxicity")
-        self.assertEqual(calls[0][calls[0].index("--deeppk-poll-interval") + 1], "10")
-        self.assertEqual(calls[0][calls[0].index("--deeppk-job-timeout") + 1], "600")
-        self.assertIn("--deeppk-cache-dir", calls[0])
-        self.assertNotIn("--skip-deeppk", calls[0])
-        self.assertIn("--skip-deeppk", calls[1])
+        on = calls[0]
+        self.assertEqual(on[:3], ["funsuite", "bioactivity", "s.json"])
+        self.assertEqual(on.count("--deeppk"), 1)
+        self.assertLess(on.index("--deeppk"), on.index("--deeppk-endpoint"))
+        self.assertEqual(on[on.index("--deeppk-endpoint") + 1], "http://dp.local/api/predict")
+        self.assertEqual(on[on.index("--deeppk-pred-type") + 1], "toxicity")
+        self.assertEqual(on[on.index("--deeppk-poll-interval") + 1], "10")
+        self.assertEqual(on[on.index("--deeppk-job-timeout") + 1], "600")
+        self.assertIn("--deeppk-cache-dir", on)
         self.assertIn("--skip-admet-ai", calls[1])
-        self.assertNotIn("--deeppk-endpoint", calls[1])
-        self.assertNotIn("--skip-deeppk", calls[2])
-        self.assertFalse([a for a in calls[2] if a.startswith("--deeppk-")])
+        for call in calls[1:]:
+            self.assertNotIn("--deeppk", call)
+            self.assertNotIn("--skip-deeppk", call)
+            self.assertFalse([a for a in call if a.startswith("--deeppk-")], call)
+        self.assertEqual(len(calls), len(configs) + 1)
+
+    def test_deeppk_flags_the_workflow_emits_exist_in_the_funsuite_cli(self):
+        """The strategy's flags are options `funsuite bioactivity` really has, and `--skip-deeppk`
+        (removed, T95) is not among the ones it advertises."""
+        from adapters.deeppk import deeppk_bioactivity_options
+
+        flags = deeppk_bioactivity_options({"enabled": True, **{
+            "endpoint": "http://x/y", "pred_type": "admet", "timeout_s": 1, "max_retries": 2,
+            "poll_interval_s": 3, "job_timeout_s": 4, "cache_dir": "/c"}})
+        self.assertEqual(flags[0], "--deeppk")
+        options = TestMasprWrapperWiring._cli_options("bioactivity")
+        for token in (t for t in flags if t.startswith("--")):
+            self.assertIn(token, options, f"`funsuite bioactivity` has no option {token}")
+        self.assertEqual(deeppk_bioactivity_options({"enabled": False}), [])
+        self.assertEqual(deeppk_bioactivity_options({}), [])
+        self.assertEqual(deeppk_bioactivity_options(None), [])
+
+    def test_deeppk_enabled_only_for_a_true_value(self):
+        from adapters.deeppk import deeppk_enabled
+
+        for on in (True, "true", "True", "yes", "1", "on"):
+            self.assertTrue(deeppk_enabled({"enabled": on}), on)
+        for off in (False, None, "false", "no", "0", "", 0, 1, [], {}):
+            self.assertFalse(deeppk_enabled({"enabled": off}), off)
+        self.assertFalse(deeppk_enabled({}))
+        self.assertFalse(deeppk_enabled(None))
+
+    def test_rule_script_takes_deeppk_as_an_opt_in_flag(self):
+        """`run_bioactivity_prediction.py` (standalone mode) has `--deeppk` and no `--skip-deeppk`."""
+        text = (SCRIPTS_DIR / "run_bioactivity_prediction.py").read_text(encoding="utf-8")
+        self.assertIn('"--deeppk"', text)
+        self.assertNotIn("skip-deeppk", text)
+        self.assertIn('"deeppk": {"enabled": args.deeppk}', text)
 
     def test_strategy_factory_bioactivity(self):
         """Verify Step 4 bioactivity prediction strategies."""
@@ -1490,6 +1532,61 @@ class TestOnstartStep2Gate(unittest.TestCase):
             "funsuite setup --tools raichu",
         ):
             self.assertIn(expected, message)
+
+
+class TestDeepPKOptIn(unittest.TestCase):
+    """T95 (decision 15): Deep-PK sends the predicted SMILES to an external server, so Snakemake
+    runs it only with `deeppk.enabled: true`, and the `onstart` gate verifies it only then."""
+
+    NO_STEP2 = {"step1": [], "step2": [], "step3": [], "step4": ["bioactivity"]}
+
+    @staticmethod
+    def _step4_gate(config: dict) -> list[str]:
+        with mock.patch("funsuite_bgc_np.setup_tools.preflight_check_tools") as preflight, mock.patch(
+            "funsuite_bgc_np.setup_tools.ensure_tools_ready_with"
+        ), mock.patch("funsuite_bgc_np.setup_tools.step2_python", return_value=Path("/envs/py")):
+            _run_onstart(config)
+        return preflight.call_args.kwargs["tools"]["step4"]
+
+    def test_both_shipped_configs_leave_deeppk_off(self):
+        self.assertIsNotNone(yaml, "PyYAML is needed to read the config files")
+        for path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            deeppk = yaml.safe_load(path.read_text(encoding="utf-8"))["deeppk"]
+            self.assertIs(deeppk["enabled"], False, path)
+        prod = (REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("OPT-IN", prod)
+        self.assertNotIn("--skip-deeppk", prod)
+
+    def test_the_gate_leaves_deeppk_out_unless_it_is_enabled(self):
+        for config in (
+            {"tools": self.NO_STEP2},
+            {"tools": self.NO_STEP2, "deeppk": {}},
+            {"tools": self.NO_STEP2, "deeppk": {"enabled": False}},
+            {"tools": self.NO_STEP2, "deeppk": {"enabled": None}},
+        ):
+            with self.subTest(config=config):
+                gated = self._step4_gate(config)
+                self.assertNotIn("deeppk", gated)
+                self.assertEqual(gated, ["bioactivity", "admet_ai"])
+
+    def test_the_gate_adds_deeppk_when_it_is_enabled(self):
+        gated = self._step4_gate({"tools": self.NO_STEP2, "deeppk": {"enabled": True}})
+        self.assertEqual(gated, ["bioactivity", "admet_ai", "deeppk"])
+
+    def test_the_production_config_gates_no_deeppk(self):
+        self.assertIsNotNone(yaml)
+        config = yaml.safe_load((REPO_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn("deeppk", self._step4_gate({**config, "tools": {**config["tools"], "step1": [], "step2": []}}))
+
+    def test_the_rule_and_snakefile_describe_the_opt_in(self):
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        rule = (REPO_ROOT / "workflow" / "rules" / "step_04_bioactivity_and_properties.smk").read_text(encoding="utf-8")
+        for text in (snakefile, rule):
+            self.assertNotIn("skip-deeppk", text)
+        self.assertIn('.get("enabled", False) is True', snakefile)
 
 
 class TestMasprWrapperWiring(unittest.TestCase):

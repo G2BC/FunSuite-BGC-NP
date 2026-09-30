@@ -336,8 +336,11 @@ export interface DeepPKProfile {
 // (`upstream:pikachu-chem@<version>`); `logp`, `tpsa`, `hbd`, `hba`, `qed` and
 // `lipinski_violations` come from ADMET-AI (`upstream:admet-ai@<version>`, T40) and are null
 // when ADMET-AI was skipped or could not parse the SMILES. `deeppk` is the Deep-PK service's
-// own profile (T91), kept apart from the ADMET-AI fields; null when Deep-PK was skipped (the
-// web runner always skips it until T95) or did not predict the SMILES. `rotatable_bonds`, the
+// own profile (T91), kept apart from the ADMET-AI fields. Deep-PK is opt-in (T95): `deeppk` is
+// null when the run did not ask for it (`metadata.deeppk_requested` is false: nothing was sent),
+// when there is no SMILES, or when the service did not predict it (`metadata.deeppk_error`);
+// reports older than T95 have no `deeppk_requested`. `utils/deeppk.ts` tells these apart and the
+// views render an empty state for each, never a zero. `rotatable_bonds`, the
 // five `*_score` fields and `predicted_targets` are always null / empty (`not_computed` in
 // `metadata.provenance`). Consumers must render an empty state for a null, never a 0.
 export interface BioactivityProperties {
