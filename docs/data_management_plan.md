@@ -36,9 +36,9 @@ FunSuite-BGC-NP/
 │       │   └── clusters/                    # Extracted per-BGC GenBank records (the CoreFinder input, --run-corefinder); exactly the last export, each file's DEFINITION names its BGC (T108)
 │       ├── structures/       # Step 2 Structure predictions (step2_predictions.json, stachelhaus_nn_predictions.tsv, raichu/*.svg)
 │       ├── classification/   # Step 3 Chemical classifications (step3_classification.json, chemical_classification.tsv, chamois/ = the CHAMOIS run)
-│       └── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
-├── logs/                     # Structured execution logs and telemetry
-│   └── run-<timestamp>-<pid>/ # Per-stage and per-tool execution logs
+│       ├── bioactivity/      # Step 4 Bioactivity & physicochemical properties (step4_bioactivity.json, bioactivity_predictions.tsv)
+│       └── logs/             # Structured execution logs of this sample (T129): run-<timestamp>-<pid>/ per command or web job (initialization.log, step_*/tool_*.log) and pipeline_execution.log of a web job
+├── logs/                     # Snakemake's rule logs (logs/<sample>/<rule>.log, with the run-<timestamp>-<pid>/ of each command) and the logs of funsuite setup
 ├── docs/
 │   ├── step_01_bgc_mining.md                  # Step 1: BGC Mining (Identification and Annotation)
 │   ├── step_02_structure_prediction.md        # Step 2: Chemical Structure Prediction

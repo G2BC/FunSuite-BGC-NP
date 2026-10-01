@@ -91,8 +91,7 @@ class ClassyFireAdapter(ToolAdapter):
             str(output_path),
         ]
         cmd.extend(classyfire_cli_options(cfg))
-        if log_file:
-            cmd.extend(["--log-dir", str(Path(log_file).parent)])
+        cmd += self.log_dir_options(log_file)
 
         self._execute_command(cmd, log_file=log_file)
         return output_path

@@ -1303,7 +1303,8 @@ class TestConsolidationRuleScript(unittest.TestCase):
         self.assertEqual(len(flags), len(set(flags)))
         # the rule has no assembly or annotation input: every other option is forwarded, `--only`
         # (T146) from the rule's declared input directories
-        self.assertEqual(set(flags), TestConsolidationStrategyWiring.FULL_FLAGS - {"--assembly", "--gff"})
+        # and the directory of the rule's log as `--log-dir` (T129)
+        self.assertEqual(set(flags), TestConsolidationStrategyWiring.FULL_FLAGS - {"--assembly", "--gff"} | {"--log-dir"})
         parser, _commands = TestThresholdsDefinedOnce._subparsers()
         args = parser.parse_args(cmd[1:])
         self.assertEqual((args.sample_dir, args.output_dir), ("results/s1", "results/s1/consolidated"))
@@ -1323,7 +1324,7 @@ class TestConsolidationRuleScript(unittest.TestCase):
             cmd,
             [
                 "funsuite", "consolidate", "results/s1", "--output-dir", "results/s1/consolidated", "--cpus", "4",
-                "--only", "antismash,mibig_blast",
+                "--only", "antismash,mibig_blast", "--log-dir", "logs/s1",
             ],
         )
         self.assertIsNone(captured["timeout_min"])
@@ -3966,3 +3967,134 @@ class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRuleCommandsPassTheirLogDirectory(unittest.TestCase):
+    """T129: every ``funsuite`` command a rule runs gets ``--log-dir <directory of the rule's log>``,
+    so no job leaves ``logs/run-*`` in Snakemake's working directory (the directory of the rule's own
+    ``logs/<sample>/<rule>.log`` holds the command's ``run-<timestamp>-<pid>/`` as well)."""
+
+    _subparsers = staticmethod(TestThresholdsDefinedOnce._subparsers)
+
+    #: Config an adapter's ``run`` needs to build its command.
+    _ADAPTER_CONFIG = {"cassis": {"anchors": ["G1"]}}
+
+    def _adapter_commands(self, log_file):
+        """``{adapter: its command}`` for every registered adapter, run with ``log_file``."""
+        commands = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for tool in ToolAdapterFactory.list_tools():
+                adapter = ToolAdapterFactory.get_adapter(tool)
+                with mock.patch.object(adapter, "_execute_command") as execute:
+                    adapter.run(
+                        Path("data/genomes/s1"),
+                        Path(tmp) / "s1" / tool,
+                        config=dict(self._ADAPTER_CONFIG.get(tool, {})),
+                        threads=2,
+                        log_file=log_file(tmp) if log_file else None,
+                    )
+                commands[tool] = execute.call_args.args[0]
+        return commands
+
+    def test_every_adapter_command_carries_the_directory_of_the_rule_log(self):
+        parser, _commands = self._subparsers()
+        log_dir = Path("logs") / "s1"
+        commands = self._adapter_commands(lambda tmp: Path(tmp) / log_dir / "rule.log")
+        self.assertEqual(set(commands), set(ToolAdapterFactory.list_tools()))
+        for tool, cmd in commands.items():
+            with self.subTest(adapter=tool):
+                self.assertEqual(cmd[0], "funsuite")
+                self.assertEqual(cmd.count("--log-dir"), 1, cmd)
+                directory = cmd[cmd.index("--log-dir") + 1]
+                self.assertTrue(directory.endswith(str(log_dir)), directory)
+                # the real parser reads it as the command's own --log-dir
+                self.assertEqual(parser.parse_args(cmd[1:]).log_dir, directory)
+
+    def test_a_rule_without_a_log_leaves_the_command_to_resolve_its_own_directory(self):
+        parser, _commands = self._subparsers()
+        for tool, cmd in self._adapter_commands(None).items():
+            with self.subTest(adapter=tool):
+                self.assertNotIn("--log-dir", cmd)
+                self.assertIsNone(parser.parse_args(cmd[1:]).log_dir)
+
+    def test_every_module_that_builds_a_funsuite_command_adds_the_option(self):
+        """A pattern check over the sources: a new adapter that builds ``["funsuite", ...]`` and never
+        calls ``log_dir_options`` fails here, whether or not the test above lists it."""
+        for directory, skip in (("adapters", {"base.py", "__init__.py"}), ("strategies", {"base.py", "__init__.py"})):
+            for path in sorted((SCRIPTS_DIR / directory).glob("*.py")):
+                if path.name in skip:
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                builds_command = any(
+                    isinstance(node, ast.Constant) and node.value == "funsuite" for node in ast.walk(tree)
+                )
+                uses_option = any(
+                    isinstance(node, ast.Attribute | ast.Name)
+                    and getattr(node, "attr", getattr(node, "id", None)) == "log_dir_options"
+                    for node in ast.walk(tree)
+                ) or any(
+                    isinstance(node, ast.Call) and getattr(node.func, "id", None) == "run_step_command"
+                    for node in ast.walk(tree)
+                )
+                with self.subTest(module=f"{directory}/{path.name}"):
+                    if builds_command:
+                        self.assertTrue(uses_option, f"{path} builds a funsuite command with no --log-dir")
+
+    def test_every_strategy_command_carries_the_directory_of_the_rule_log(self):
+        parser, _commands = self._subparsers()
+        seen = []
+
+        def record(cmd, **kwargs):
+            seen.append(([str(part) for part in cmd], kwargs))
+            return 0
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            log_file = tmp / "logs" / "s1" / "rule.log"
+            calls = {
+                **{
+                    f"structure/{name}": lambda s: s.predict(
+                        tmp / "c.json", tmp / "p.json", tmp / "p.tsv", config={}, log_file=log_file, threads=2
+                    )
+                    for name in StrategyFactory._structure_strategies
+                },
+                **{
+                    f"classification/{name}": lambda s: s.classify(
+                        tmp / "s.json", tmp / "c.json", tmp / "c.tsv", config={}, log_file=log_file, threads=2
+                    )
+                    for name in StrategyFactory._classification_strategies
+                },
+                **{
+                    f"bioactivity/{name}": lambda s: s.predict_bioactivity(
+                        tmp / "s.json", tmp / "c.json", tmp / "b.json", tmp / "b.tsv", config={}, log_file=log_file, threads=2
+                    )
+                    for name in StrategyFactory._bioactivity_strategies
+                },
+                **{
+                    f"mining/{name}": lambda s: s.mine(
+                        tmp / "S1", tmp / "S1" / "consolidated", config={}, log_file=log_file, threads=2
+                    )
+                    for name in StrategyFactory._mining_strategies
+                },
+            }
+            getters = {
+                "structure": StrategyFactory.get_structure_strategy,
+                "classification": StrategyFactory.get_classification_strategy,
+                "bioactivity": StrategyFactory.get_bioactivity_strategy,
+                "mining": StrategyFactory.get_mining_strategy,
+            }
+            self.assertGreaterEqual(len(calls), 6)  # ensemble/raichu/maspr, bgc_mac, ensemble, consensus
+            for label, call in calls.items():
+                kind, name = label.split("/")
+                seen.clear()
+                with mock.patch("strategies.base.run_logged_command", side_effect=record):
+                    with contextlib.suppress(FileNotFoundError):  # mining: no consolidated JSON was written
+                        call(getters[kind](name))
+                with self.subTest(strategy=label):
+                    self.assertEqual(len(seen), 1)
+                    cmd, _kwargs = seen[0]
+                    self.assertEqual(cmd[0], "funsuite")
+                    self.assertEqual(cmd.count("--log-dir"), 1, cmd)
+                    directory = cmd[cmd.index("--log-dir") + 1]
+                    self.assertEqual(directory, str(log_file.parent))
+                    self.assertEqual(parser.parse_args(cmd[1:]).log_dir, directory)

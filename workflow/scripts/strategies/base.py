@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from ..adapters.base import cpus_options, run_logged_command
+    from ..adapters.base import cpus_options, log_dir_options, run_logged_command
 except (ImportError, ValueError):
-    from adapters.base import cpus_options, run_logged_command
+    from adapters.base import cpus_options, log_dir_options, run_logged_command
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +38,11 @@ def run_step_command(
     stopped past it, its whole process group killed, with an error naming the step and the key.
     Unset, the command applies its own default and no limit is added here. ``threads`` (the
     rule's) becomes ``--cpus``; ``None`` adds no flag, so the command uses every available CPU
-    (T100). A non-zero exit raises ``CalledProcessError``.
+    (T100). The command's run logs go to the directory of ``log_file`` (``--log-dir``, T129), so the
+    rule leaves no ``logs/run-*`` in Snakemake's working directory. A non-zero exit raises
+    ``CalledProcessError``.
     """
-    cmd = [*cmd, *cpus_options(threads)]
+    cmd = [*cmd, *cpus_options(threads), *log_dir_options(log_file)]
     timeout_min = (config or {}).get("timeout_min")
     if timeout_min is not None:
         cmd = [*cmd, "--timeout-min", str(timeout_min)]

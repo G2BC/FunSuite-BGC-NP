@@ -250,13 +250,39 @@ def extract_sample_name(input_path: str | Path) -> str:
     return inp.stem
 
 
+def sample_root_dir(output_dir: str | Path, sample_name: str) -> Path:
+    """``<output_dir>/<sample>``: the sample's results directory of ``discover_bgcs`` (T129).
+
+    ``output_dir`` itself when it is already named after the sample (the Snakemake adapters pass
+    ``results/<sample>/<tool>``'s parent), else a ``<sample>`` directory below it. Nothing is
+    created.
+    """
+    out = Path(output_dir).expanduser().resolve()
+    return out if out.name == sample_name else out / sample_name
+
+
 def resolve_tool_output_dir(
     input_path: str | Path,
     output_dir: str | Path,
     tool_name: str,
     sample_name: str | None = None,
 ) -> Path:
-    """Resolve sample-centric output directory: <output_root>/<sample>/<tool>.
+    """Resolve and create the sample-centric output directory: <output_root>/<sample>/<tool>.
+
+    :func:`tool_output_path` computes the path; this function also makes it.
+    """
+    target = tool_output_path(input_path, output_dir, tool_name, sample_name=sample_name)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def tool_output_path(
+    input_path: str | Path,
+    output_dir: str | Path,
+    tool_name: str,
+    sample_name: str | None = None,
+) -> Path:
+    """Resolve sample-centric output directory: <output_root>/<sample>/<tool> (nothing is created).
 
     Guarantees that results are organized as a single result folder named
     after the input folder (the sample), containing subfolders for each
@@ -269,7 +295,7 @@ def resolve_tool_output_dir(
         sample_name: Optional explicit sample name (overrides filename stem inference).
 
     Returns:
-        Resolved Path to `<sample_root>/<tool_name>` guaranteed to exist on disk.
+        Resolved Path to `<sample_root>/<tool_name>`; it may not exist yet.
     """
     sample_name = sample_name or extract_sample_name(input_path)
     out = Path(output_dir).expanduser().resolve()
@@ -309,7 +335,6 @@ def resolve_tool_output_dir(
     else:
         target = out / sample_name / t_name
 
-    target.mkdir(parents=True, exist_ok=True)
     return target
 
 

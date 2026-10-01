@@ -52,8 +52,7 @@ class MasprAdapter(ToolAdapter):
         if cfg.get("startup_timeout") is not None:
             cmd += ["--maspr-startup-timeout", str(cfg["startup_timeout"])]
         cmd += self.cpus_options(threads)
-        if log_file:
-            cmd += ["--log-dir", str(Path(log_file).parent)]
+        cmd += self.log_dir_options(log_file)
 
         self._execute_command(cmd, log_file=log_file)
         return output_path

@@ -465,3 +465,31 @@ def test_a_handler_somebody_else_attached_is_left_alone(step_logger_name: str, t
     configure_step_logger(step_logger_name, "Step 9", tmp_path / "a.log")
     log = configure_step_logger(step_logger_name, "Step 9", tmp_path / "b.log")
     assert foreign in log.handlers and foreign.stream is not None
+
+
+def test_a_reporter_without_a_directory_resolves_it_as_the_commands_do(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T129: ``None`` is ``FUNSUITE_LOG_DIR``, else ``logs/`` of the current directory; an explicit
+    root is used as given and the run directory is made in it."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("FUNSUITE_LOG_DIR", raising=False)
+    here = PipelineReporter()
+    assert here.run_dir.parent == (tmp_path / "logs").resolve()
+    monkeypatch.setenv("FUNSUITE_LOG_DIR", str(tmp_path / "from-variable"))
+    assert PipelineReporter().run_dir.parent == tmp_path / "from-variable"
+    assert PipelineReporter(tmp_path / "explicit").run_dir.parent == tmp_path / "explicit"
+
+
+def test_a_run_directory_that_cannot_be_made_names_it_and_the_two_ways_to_choose_another(tmp_path: Path) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    with pytest.raises(OSError, match=r"cannot make the run-log directory .*file.*--log-dir or FUNSUITE_LOG_DIR"):
+        PipelineReporter(blocker)
+    # two reporters of one process in one second share a name: still the FileExistsError the web runner reports
+    first = PipelineReporter(tmp_path / "logs")
+    stamp = first.run_dir.name.removeprefix("run-").removesuffix(f"-{os.getpid()}")
+    with mock.patch("funsuite_bgc_np.reporting.datetime") as clock:
+        clock.now.return_value.strftime.return_value = stamp
+        with pytest.raises(FileExistsError):
+            PipelineReporter(tmp_path / "logs")

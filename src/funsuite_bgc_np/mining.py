@@ -33,6 +33,7 @@ from .base import (
     own_options,
     registry,
     resolve_tool_output_dir,
+    sample_root_dir,
 )
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
@@ -889,9 +890,7 @@ def discover_bgcs(
             )
 
             # Sample-centric output directory: <output_root>/<sample>/<tool>
-            sample_root = (
-                output_path if output_path.name == s_name else output_path / s_name
-            )
+            sample_root = sample_root_dir(output_path, s_name)
             tool_out = sample_root / tool.name
             tool_out.mkdir(parents=True, exist_ok=True)
 
@@ -938,9 +937,7 @@ def discover_bgcs(
                 if (sample_name and len(genomes) == 1)
                 else extract_sample_name(genome)
             )
-            sample_root = (
-                output_path if output_path.name == s_name else output_path / s_name
-            )
+            sample_root = sample_root_dir(output_path, s_name)
             if sample_root.is_dir():
                 try:
                     consolidate_sample(
