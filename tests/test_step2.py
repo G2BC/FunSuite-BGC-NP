@@ -11,6 +11,7 @@ import importlib.util
 import json
 import logging
 import os
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -3290,3 +3291,212 @@ class TestHarvestedDomainCoordinatesAreScaffoldCoordinates:
         header, body = rows[0], rows[1:]
         by_id = {row[header.index("domain_id")]: (int(row[header.index("start")]), int(row[header.index("end")])) for row in body}
         assert by_id == self._scaffold()
+
+
+# ==============================================================================
+# T167: a domain's sequence is its producer's own translation or nothing, never a slice of the gene
+# ==============================================================================
+
+
+class TestDomainSequenceIsItsOwnTranslation:
+    """``_extract_subsequence`` cut ``translation[(start - gene.start) // 3 : (end - gene.start + 1) // 3]``
+    out of the gene protein: from the gene's LEFT end whatever the strand (the N-terminus of a minus-strand
+    gene is at its right end) and counting nucleotides of the genomic span as if they were all coding (an
+    intron before the domain shifts every residue after it). A domain with no translation of its own now
+    has ``sequence = None`` and a ``metadata["sequence_note"]``."""
+
+    PROTEIN = "".join(random.Random(167).choices("ACDEFGHIKLMNPQRSTVWY", k=600))  # 600 aa: 1800 coding nt
+
+    @classmethod
+    def _bgc(cls, gene: GeneFeature) -> ConsolidatedBGC:
+        return ConsolidatedBGC(
+            consolidated_id="BGC_T167", scaffold="s", consensus_class="NRPS", consensus_tier="High",
+            max_start=gene.start, max_end=gene.end, tool_predictions=[], mobilome=MobilomeContext(), genes=[gene],
+        )
+
+    @classmethod
+    def _minus_strand_gene(cls, **overrides: Any) -> GeneFeature:
+        """1800 nt of CDS, no intron, on the minus strand: residue 1 is at 11799."""
+        fields: dict[str, Any] = {
+            "locus_tag": "MINUS", "start": 10000, "end": 11799, "strand": -1, "is_core": True,
+            "annotations": {"translation": cls.PROTEIN},
+        }
+        return GeneFeature(**{**fields, **overrides})
+
+    @classmethod
+    def _intron_gene(cls, **overrides: Any) -> GeneFeature:
+        """Plus strand, genomic span 1000..3199 (2200 nt) = 1800 coding nt + a 400 nt intron: the genomic
+        offset of a domain after the intron is 400 nt more than its coding offset."""
+        fields: dict[str, Any] = {
+            "locus_tag": "INTRON", "start": 1000, "end": 3199, "strand": 1, "is_core": True,
+            "annotations": {"translation": cls.PROTEIN},
+        }
+        return GeneFeature(**{**fields, **overrides})
+
+    @staticmethod
+    def _harvest(locus: str, start: int, end: int, strand: int, sequence: str | None = None) -> dict[str, Any]:
+        """One harvested antiSMASH A domain: inside its gene, with the Stachelhaus code, and (by default)
+        without the ``/translation`` the real ones carry."""
+        return {
+            locus: [{
+                "domain_type": "A", "domain_id": f"{locus}_A1", "start": start, "end": end, "strand": strand,
+                "sequence": sequence, "stachelhaus_code": "DAWTIAAICK", "predicted_substrate": "Phe",
+                "tool": "antiSMASH_NRPSPredictor", "consensus": "Phe",
+            }]
+        }
+
+    @staticmethod
+    def _old_slice(protein: str, gene_start: int, start: int, end: int) -> str:
+        """What ``_extract_subsequence`` returned for a domain inside the gene."""
+        return protein[(start - gene_start) // 3 : (end - gene_start + 1) // 3]
+
+    def test_a_minus_strand_domain_without_a_translation_gets_no_sequence_not_the_mirror_image(self) -> None:
+        gene = self._minus_strand_gene()
+        start, end = 10300, 10900  # residues 300..500 of the protein: 11799 - 10900 = 899 nt in
+        old = self._old_slice(self.PROTEIN, gene.start, start, end)
+        assert old == self.PROTEIN[100:300]  # what the removed code gave: 200 residues of the wrong end
+        (dom,) = StachelhausNnRunner().extract_features(
+            self._bgc(gene), antismash_data=self._harvest("MINUS", start, end, -1)
+        )
+        assert dom.sequence is None
+        assert dom.metadata["sequence_note"].startswith("no sequence: antiSMASH wrote no translation")
+        assert "strand" in dom.metadata["sequence_note"] and "introns" in dom.metadata["sequence_note"]
+        assert (dom.start, dom.end, dom.strand) == (start, end, -1)  # the coordinates stay the producer's
+
+    def test_a_domain_after_an_intron_without_a_translation_gets_no_sequence_not_a_shifted_slice(self) -> None:
+        gene = self._intron_gene()
+        start, end = 2200, 2500  # after the intron: its coding offset is 400 nt less than its genomic one
+        old = self._old_slice(self.PROTEIN, gene.start, start, end)
+        assert old == self.PROTEIN[400:500]  # the removed code: the residues 133 positions too far on
+        (dom,) = StachelhausNnRunner().extract_features(
+            self._bgc(gene), antismash_data=self._harvest("INTRON", start, end, 1)
+        )
+        assert dom.sequence is None
+        assert "sequence_note" in dom.metadata
+
+    def test_a_step1_domain_without_a_sequence_gets_none_on_either_strand_and_names_its_producer(self) -> None:
+        """The Step 1 domain entries of antiSMASH, FunBGCeX and f-BGM carry no start, end or sequence, so
+        the domain spans the gene; the removed code then returned (almost) the whole protein as the
+        domain's sequence."""
+        for gene in (self._minus_strand_gene(), self._intron_gene()):
+            for source in ("FunBGCeX", "f-BGM", "antiSMASH"):
+                gene.domains = [{"locus_tag": gene.locus_tag, "domain": "AMP-binding", "source": source}]
+                (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
+                assert dom.sequence is None
+                assert dom.metadata["sequence_note"].startswith(f"no sequence: {source} wrote no translation")
+                assert dom.metadata["source"] == source
+                assert (dom.start, dom.end, dom.strand) == (gene.start, gene.end, gene.strand)
+
+    def test_a_step1_domain_with_coordinates_but_no_sequence_is_not_sliced(self) -> None:
+        for gene, (start, end) in ((self._minus_strand_gene(), (10300, 10900)), (self._intron_gene(), (2200, 2500))):
+            gene.domains = [{"domain": "AMP-binding", "start": start, "end": end, "source": "Step1"}]
+            (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
+            assert dom.sequence is None and "sequence_note" in dom.metadata
+            assert (dom.start, dom.end) == (start, end)
+
+    def test_a_pfam_accession_has_no_sequence_and_does_not_present_the_whole_gene_as_the_domain(self) -> None:
+        for accession, domain_type in (("PF00501", "A"), ("PF00698", "AT")):
+            gene = self._minus_strand_gene(pfam=[accession])
+            (dom,) = StachelhausNnRunner().extract_features(self._bgc(gene))
+            assert dom.domain_type == domain_type
+            assert dom.sequence is None  # the gene carries a translation, and it is not the domain's
+            assert accession in dom.metadata["sequence_note"] and "spans the gene" in dom.metadata["sequence_note"]
+            assert dom.metadata["source"] == f"Pfam_{accession}"
+            assert (dom.start, dom.end) == (gene.start, gene.end)
+
+    def test_the_translation_a_producer_wrote_is_kept_as_written_and_carries_no_note(self) -> None:
+        own = self.PROTEIN[299:500]
+        gene = self._minus_strand_gene()
+        (harvested,) = StachelhausNnRunner().extract_features(
+            self._bgc(gene), antismash_data=self._harvest("MINUS", 10300, 10900, -1, sequence=own)
+        )
+        assert harvested.sequence == own
+        assert "sequence_note" not in harvested.metadata
+        gene.domains = [{"domain": "AMP-binding", "start": 10300, "end": 10900, "sequence": own, "source": "Step1"}]
+        (step1,) = StachelhausNnRunner().extract_features(self._bgc(gene))
+        assert step1.sequence == own and "sequence_note" not in step1.metadata
+
+    def test_an_empty_translation_is_no_translation(self) -> None:
+        for empty in ("", "   ", None):
+            (dom,) = StachelhausNnRunner().extract_features(
+                self._bgc(self._minus_strand_gene()), antismash_data=self._harvest("MINUS", 10300, 10900, -1, empty)
+            )
+            assert dom.sequence is None and "sequence_note" in dom.metadata
+
+    def test_the_slice_is_gone_and_no_whole_gene_protein_stands_in_for_a_domain(self) -> None:
+        assert not hasattr(StachelhausNnRunner, "_extract_subsequence")
+        for gene in (self._minus_strand_gene(), self._intron_gene()):
+            for start, end in ((gene.start, gene.end), (gene.start + 300, gene.start + 900)):
+                (dom,) = StachelhausNnRunner().extract_features(
+                    self._bgc(gene), antismash_data=self._harvest(gene.locus_tag, start, end, gene.strand)
+                )
+                assert dom.sequence is None  # not the slice, and not the whole protein either
+
+    def test_the_real_antismash_domains_keep_their_own_translation_unchanged(self, tmp_path: Path) -> None:
+        """Every ``aSDomain`` of the real region fixture carries a ``/translation``: the sequence is that
+        qualifier, the record gains no key, and nothing else of the record moved."""
+        from Bio import SeqIO
+
+        fixture = TestHarvestedDomainCoordinatesAreScaffoldCoordinates  # the real region + a record-level copy
+        as_dir = fixture._directory(tmp_path)
+        region = fixture.REGION
+        own = {
+            f.qualifiers["domain_id"][0]: f.qualifiers["translation"][0]
+            for f in next(SeqIO.parse(region, "genbank")).features
+            if f.type == "aSDomain" and f.qualifiers["domain_id"][0] in fixture.A_DOMAINS
+        }
+        assert len(own) == 3
+        harvest = AntiSmashHarvester.harvest_domains(as_dir)
+        assert harvest.problems == []
+        genes = [
+            GeneFeature(locus_tag=locus, start=30000, end=60000, strand=-1, is_core=True)
+            for locus in ("AFUA_6G09610", "AFUA_6G09660")
+        ]
+        bgc = ConsolidatedBGC(
+            consolidated_id="BGC_007", scaffold="NC_007199.1", consensus_class="NRPS", consensus_tier="High",
+            max_start=30000, max_end=60000, tool_predictions=[], mobilome=MobilomeContext(), genes=genes,
+        )
+        domains = StachelhausNnRunner().extract_features(bgc, antismash_data=harvest)
+        assert {d.domain_id: d.sequence for d in domains} == own
+        assert all(set(d.metadata) == {"source", "stachelhaus_code", "consensus"} for d in domains)
+
+    def test_a_report_without_the_key_loads_and_the_key_round_trips(self) -> None:
+        old = {
+            "domain_id": "G_A1", "locus_tag": "G", "domain_type": "A", "start": 1, "end": 300, "strand": 1,
+            "sequence": None, "tool": STACHELHAUS_NN_TOOL, "metadata": {"source": "Pfam_PF00501"},
+        }
+        assert "sequence_note" not in ADomainFeature(**old).metadata
+        (dom,) = StachelhausNnRunner().extract_features(self._bgc(self._minus_strand_gene(pfam=["PF00501"])))
+        again = ADomainFeature.model_validate_json(dom.model_dump_json())
+        assert again == dom and again.metadata["sequence_note"] == dom.metadata["sequence_note"]
+
+    def test_the_note_survives_the_substrate_call(self) -> None:
+        gene = self._minus_strand_gene()
+        runner = StachelhausNnRunner()
+        domains = runner.extract_features(self._bgc(gene), antismash_data=self._harvest("MINUS", 10300, 10900, -1))
+        (out,) = runner.predict(self._bgc(gene), domains)
+        assert out.sequence is None and "sequence_note" in out.metadata
+        assert out.predicted_substrate == "Phe"  # the call reads the Stachelhaus code, never the sequence
+
+    def test_maspr_is_not_asked_about_a_wrong_window_of_the_protein(self, tmp_path: Path) -> None:
+        """MASPR found two A domains where Step 2 isolated one, so it retries the domain on its own
+        window of the protein, which needs the domain's sequence. The removed slice was a real substring
+        of the protein (the wrong one), so the retry asked about the wrong residues; now there is nothing
+        to retry with and the run says so."""
+        gene = self._minus_strand_gene()
+        bgc = self._bgc(gene)
+        runner, client = _maspr_runner({self.PROTEIN: [["Val"], ["Leu"]]}, tmp_path)
+        specificity = StachelhausNnRunner()
+        domains = specificity.extract_features(bgc, antismash_data=self._harvest("MINUS", 10300, 10900, -1))
+        domains = specificity.predict(bgc, domains, engine="maspr")  # the substrate is MASPR's to call
+        (out,) = runner.predict(bgc, domains)
+        assert client.calls == [(self.PROTEIN, 3)]  # the gene, once; no window of the wrong residues
+        assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
+        assert "has no sequence to retry with" in out.metadata["maspr_note"]
+        assert "sequence_note" in out.metadata
+
+    def test_the_documents_describe_the_rule(self) -> None:
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        for name in ("data_dictionary.md", "step_02_structure_prediction.md"):
+            text = (docs / name).read_text(encoding="utf-8")
+            assert "sequence_note" in text, name
