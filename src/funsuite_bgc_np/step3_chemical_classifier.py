@@ -656,14 +656,15 @@ class Step3ChemicalClassifier:
 
         Every region GenBank file found (``regions``, from :meth:`_locate_regions`) goes to one
         run of the batch driver in ``funsuite-bgc-mac-map`` (``bgc_mac_map.run_bgc_mac_map_batch``),
-        so ESM-2 650M and the ensemble are loaded once; a region located for several BGCs (an
+        so the ensemble is loaded once and the proteins of every region are embedded together by
+        upstream's ``generate_embedding`` (T132); a region located for several BGCs (an
         antiSMASH region and a FunBGCeX BGC inside it) is scored once and its answer given to
         each. A record is left out, and the reason appended to ``warnings`` (and logged at
         WARNING level), when the host is not ready, no regional GenBank file was located, the
         driver fails, upstream raises or upstream cannot score the cluster; nothing is swallowed.
-        ``esm_batching`` receives ``{record index: "length-sorted"}`` for every BGC whose ESM-2
-        batches the driver sorted and packed to bound the memory (T112); a region embedded with
-        upstream's batches adds nothing.
+        ``esm_batching`` receives ``{record index: "length-sorted"}`` for every BGC whose proteins
+        the driver sorted by length, to bound the memory of upstream's embedding calls (T112,
+        T132); a region embedded with upstream's own batches adds nothing.
         """
         from .bgc_mac_map import (
             BgcMacMapDriverError,
@@ -1160,8 +1161,9 @@ class Step3ChemicalClassifier:
                     else str(region.relative_to(sample_dir) if region.is_relative_to(sample_dir) else region)
                 )
             if index in mac_esm_batching:
-                # ESM-2's batches for this region were sorted by length to bound the memory
-                # (T112): the values are upstream's up to float rounding; say so in the record.
+                # The sample's proteins were sorted by length to bound the memory of upstream's
+                # generate_embedding (T112, T132): the values are upstream's up to float
+                # rounding; say so in the record.
                 classification.metadata["bgc_mac_esm_batching"] = mac_esm_batching[index]
             classifications.append(classification)
 

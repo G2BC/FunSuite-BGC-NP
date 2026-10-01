@@ -49,17 +49,19 @@ from funsuite_bgc_np.bgc_mac_map import (
     UPSTREAM_TO_FUNSUITE_CLASS,
     BgcMacMapDriverError,
     BgcMacMapRunner,
+    EsmBatching,
     EsmMemoryError,
+    EsmRegion,
     bootstrap_bgc_annotation,
     canonical_smiles,
     check_bgc_annotation_assets,
-    embed_in_plan,
     esm_batch_bytes,
     esm_working_set_limit,
     get_checkpoint_paths,
     parse_upstream_mac_csv,
     parse_upstream_map_csv,
-    plan_esm_batches,
+    plan_esm_calls,
+    refuse_protein_too_long,
     run_bgc_mac_map_batch,
     run_upstream_predict,
     verify_asset_checksums,
@@ -121,10 +123,10 @@ def _bare_runner(tmp_path: Path) -> BgcMacMapRunner:
     runner.upstream_commit = None
     runner._cache = {}
     runner._verified = set()
-    runner._esm_model = runner._esm_alphabet = None
     runner._mac_models = runner._map_models = None
-    runner._esm_plans = {}
-    runner.last_esm_plan = None
+    runner._esm_batching = {}
+    runner._esm_refused = {}
+    runner._esm_failed = {}
     runner.esm_limit_bytes = esm_working_set_limit({})
     return runner
 
@@ -433,8 +435,9 @@ def test_runner_scores_through_upstream_predictors(tmp_path: Path, monkeypatch: 
 # ESM-2 batching and its memory on the CPU (T112)
 # ---------------------------------------------------------------------------------------------
 
-#: Peak RSS of ``BgcMacMapRunner.embed_sequences`` above the loaded model on the development Mac
-#: (psutil, ``docs/step_03_chemical_classification.md``): (proteins, residues each, GB).
+#: Peak RSS of one ESM-2 batch above the loaded model on the development Mac, measured in T112 with
+#: the embedding loop of that day (the same upstream computation as ``generate_embedding``'s batch;
+#: psutil, ``docs/step_03_chemical_classification.md``): (proteins, residues each, GB).
 MEASURED_ESM_PEAKS = [
     (1, 500, 0.07), (1, 1000, 0.22), (1, 2000, 0.67), (1, 3000, 1.76), (1, 4000, 2.99),
     (4, 2000, 3.44), (8, 1000, 2.13), (4, 3000, 7.47), (8, 2000, 7.24),
@@ -468,53 +471,68 @@ def test_esm_working_set_limit_is_8000_mb_unless_the_variable_names_another() ->
 
 
 def _tokens(*residues: int) -> list[int]:
-    return [n + 2 for n in residues]  # the two special tokens, as embed_sequences counts them
+    return [n + 2 for n in residues]  # the two special tokens, as embed_regions counts them
 
 
-def test_plan_keeps_upstreams_batches_when_every_one_fits() -> None:
+def test_plan_makes_one_call_in_the_given_order_when_upstream_batches_fit() -> None:
     lengths = _tokens(*([300] * 70))
-    plan = plan_esm_batches(lengths, 8 * GB)
+    plan = plan_esm_calls(lengths, 8 * GB)
     assert plan.strategy == ESM_BATCHING_UPSTREAM
+    assert plan.calls == [list(range(70))]  # the frame in the sample's order: nothing reordered
     assert plan.batches == [list(range(0, 32)), list(range(32, 64)), list(range(64, 70))]  # DataLoader(batch_size=32)
     assert plan.peak_bytes == esm_batch_bytes(32, 302)
     # A host with the memory keeps upstream's batches whatever the proteins: the limit is the only input.
     big = _tokens(3839, *([350] * 14))
-    assert plan_esm_batches(big, 100 * GB).strategy == ESM_BATCHING_UPSTREAM
-    assert plan_esm_batches([], 8 * GB).batches == []
+    assert plan_esm_calls(big, 100 * GB).strategy == ESM_BATCHING_UPSTREAM
+    assert plan_esm_calls([], 8 * GB).calls == [] and plan_esm_calls([], 8 * GB).batches == []
 
 
-def test_plan_sorts_and_packs_when_an_upstream_batch_exceeds_the_limit() -> None:
+def test_plan_sorts_by_length_and_splits_into_calls_when_an_upstream_batch_exceeds_the_limit() -> None:
     # The region of T102: one 3839-aa CDS without domains and 14 ordinary proteins (15 x 3841 ~ 49 GB).
     residues = [358, 549, 1317, 1360, 541, 815, 407, 235, 156, 326, 350, 637, 703, 3839, 279]
     lengths = _tokens(*residues)
     limit = 8 * GB
     assert esm_batch_bytes(15, max(lengths)) > 40 * GB
-    plan = plan_esm_batches(lengths, limit)
+    plan = plan_esm_calls(lengths, limit)
     assert plan.strategy == ESM_BATCHING_LENGTH_SORTED
-    assert plan.batches[0][0] == 13 and len(plan.batches) == 2  # the 3839-aa protein leads, fewer proteins share its padding
-    assert len(plan.batches[0]) <= 2 and max(len(b) for b in plan.batches) == 13
-    assert sorted(i for batch in plan.batches for i in batch) == list(range(15))  # every protein once
+    # Two proteins of 3841 tokens fit together (6.5 GB), three do not: the 3839-aa protein leads a
+    # call of two; the next head (1317 aa) fits a full batch, so that call takes everything left.
+    assert plan.calls[0] == [13, 3] and len(plan.calls) == 2
+    assert sorted(i for call in plan.calls for i in call) == list(range(15))  # every protein once
     for batch in plan.batches:
         assert len(batch) <= 32
         assert esm_batch_bytes(len(batch), max(lengths[i] for i in batch)) <= limit
     assert plan.peak_bytes == max(esm_batch_bytes(len(b), max(lengths[i] for i in b)) for b in plan.batches)
     assert plan.peak_bytes <= limit
-    # Longest first, so the padding a protein sees is at most that of its own length class.
-    firsts = [lengths[batch[0]] for batch in plan.batches]
-    assert firsts == sorted(firsts, reverse=True)
-    # Equal lengths keep the enzyme-list order (the plan is deterministic).
-    same = plan_esm_batches(_tokens(*([1400] * 10)), 4 * GB)
-    assert same.strategy == ESM_BATCHING_LENGTH_SORTED
-    assert [i for batch in same.batches for i in batch] == list(range(10))
-    # No batch ever exceeds upstream's 32, however small the proteins are.
-    many = plan_esm_batches(_tokens(*([100] * 40), 3000), 4 * GB)
-    assert max(len(b) for b in many.batches) <= 32 and sum(len(b) for b in many.batches) == 41
+    # Longest first within and across calls, so the padding a protein sees is that of its own length class.
+    flat = [lengths[i] for call in plan.calls for i in call]
+    assert flat == sorted(flat, reverse=True)
+
+
+def test_plan_keeps_ties_in_order_and_takes_everything_left_once_a_full_batch_fits() -> None:
+    # 10 proteins of 1400 aa at 4 GB: 7 fit together, so calls of 7 and 3, in the given order.
+    same = plan_esm_calls(_tokens(*([1400] * 10)), 4 * GB)
+    assert same.strategy == ESM_BATCHING_LENGTH_SORTED and same.calls == [list(range(7)), [7, 8, 9]]
+    # One 3000-aa protein among 40 short ones: it goes alone, then a full batch of the short ones fits
+    # and one call holds the other 40 (two batches, 32 and 8).
+    many = plan_esm_calls(_tokens(*([100] * 20), 3000, *([100] * 20)), 4 * GB)
+    assert many.strategy == ESM_BATCHING_LENGTH_SORTED
+    assert many.calls[0] == [20] and len(many.calls) == 2 and len(many.calls[1]) == 40
+    assert [len(b) for b in many.batches] == [1, 32, 8]
+    # A mixed sample: whatever the lengths, every batch of every call fits and every protein is embedded once.
+    lengths = _tokens(*[40 + (i * 977) % 2600 for i in range(300)])
+    plan = plan_esm_calls(lengths, 6 * GB)
+    assert plan.strategy == ESM_BATCHING_LENGTH_SORTED and len(plan.calls) > 1
+    assert sorted(i for call in plan.calls for i in call) == list(range(300))
+    assert max(len(b) for b in plan.batches) <= 32 and plan.peak_bytes <= 6 * GB
+    for batch in plan.batches:
+        assert esm_batch_bytes(len(batch), max(lengths[i] for i in batch)) <= 6 * GB
 
 
 def test_plan_refuses_a_protein_that_does_not_fit_alone_naming_it() -> None:
     lengths = _tokens(300, 12000, 500)
     with pytest.raises(EsmMemoryError) as excinfo:
-        plan_esm_batches(lengths, 8 * GB, names=["PECM_1", "PKS_giant", "PECM_3"])
+        plan_esm_calls(lengths, 8 * GB, names=["PECM_1", "PKS_giant", "PECM_3"])
     message = str(excinfo.value)
     assert "PKS_giant" in message and "12000 aa" in message
     assert f"{esm_batch_bytes(1, 12002) / GB:.1f} GB" in message  # the memory it needs
@@ -522,28 +540,236 @@ def test_plan_refuses_a_protein_that_does_not_fit_alone_naming_it() -> None:
     assert f"upstream's batch of 3 padded to it, about {esm_batch_bytes(3, 12002) / GB:.0f} GB" in message
     # Without names the position stands in, and the longest of several too-long proteins is named.
     with pytest.raises(EsmMemoryError, match="#3 is 15000 aa"):
-        plan_esm_batches(_tokens(12000, 13000, 15000), 8 * GB)
+        plan_esm_calls(_tokens(12000, 13000, 15000), 8 * GB)
+    with pytest.raises(EsmMemoryError, match="#1 is 12000 aa"):
+        refuse_protein_too_long(_tokens(12000), 8 * GB)
+    refuse_protein_too_long([], 8 * GB)  # nothing to refuse
     # The same protein passes on a host that allows the memory.
-    assert plan_esm_batches(lengths, 120 * GB).strategy == ESM_BATCHING_UPSTREAM
+    assert plan_esm_calls(lengths, 120 * GB).strategy == ESM_BATCHING_UPSTREAM
 
 
-def test_embed_in_plan_returns_the_vectors_in_enzyme_list_order() -> None:
-    sequences = ["M" * n for n in (50, 900, 30, 400, 400, 1200)]
-    lengths = _tokens(*(len(s) for s in sequences))
-    plan = plan_esm_batches(lengths, esm_batch_bytes(2, 1202))  # forces packing: at most 2 x 1202
-    assert plan.strategy == ESM_BATCHING_LENGTH_SORTED
-    seen: list[list[int]] = []
+def _protein(residues: int, tag: str) -> str:
+    """A protein of exactly ``residues`` letters, unique by its ``tag`` (the fake embedding's vector)."""
+    return ("A" * residues)[: residues - len(tag)] + tag
 
-    def fake_embedder(indices: list[int]) -> list[str]:
-        seen.append(list(indices))
-        return [f"vec{i}:{len(sequences[i])}" for i in indices]
 
-    vectors = embed_in_plan(plan.batches, len(sequences), fake_embedder)
-    assert vectors == [f"vec{i}:{len(s)}" for i, s in enumerate(sequences)]  # input order, not batch order
-    assert seen == plan.batches and seen[0][0] == 5  # the longest batch ran first
-    # An embedder that returns the wrong number of vectors is an error, not a silent shift.
-    with pytest.raises(ValueError):
-        embed_in_plan(plan.batches, len(sequences), lambda indices: ["x"])
+class _FakeGenerateEmbedding:
+    """Stands in for upstream's ``generate_embedding(df, esm_ckpt)`` without torch.
+
+    It reproduces what the real function does to its input (``Esm_BGC`` flattens the proteins of
+    the rows in order, ``DataLoader(batch_size=32, shuffle=False)`` cuts consecutive runs, the batch
+    converter pads each to its longest protein, one first-token vector per protein, results grouped
+    by the row's ``BGC_number``), records every call and checks every batch against the memory law
+    of the limit it was given.
+    """
+
+    def __init__(self, limit_bytes: int | None = None, fail_on: str | None = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.limit_bytes = limit_bytes
+        self.fail_on = fail_on
+
+    def __call__(self, frame: Any, esm_ckpt: str) -> dict[Any, list[str]]:
+        info = [
+            (label, seq)
+            for label, seqs in zip(frame["BGC_number"].tolist(), frame["enzyme_list"].tolist(), strict=True)
+            for seq in seqs
+        ]
+        batches = [info[i : i + 32] for i in range(0, len(info), 32)]
+        needs = [esm_batch_bytes(len(b), max(len(seq) for _label, seq in b) + 2) for b in batches]
+        self.calls.append({"checkpoint": esm_ckpt, "proteins": [seq for _label, seq in info], "bytes": needs})
+        if self.limit_bytes is not None:
+            assert max(needs) <= self.limit_bytes, f"a batch of {max(needs) / GB:.1f} GB would have swapped the host"
+        if self.fail_on and any(self.fail_on in seq for _label, seq in info):
+            raise RuntimeError("upstream failed in this call")
+        result: dict[Any, list[str]] = {}
+        for label, seq in info:
+            result.setdefault(label, []).append(f"vec:{seq[-8:]}:{len(seq)}")
+        return result
+
+
+def _vector(seq: str) -> str:
+    return f"vec:{seq[-8:]}:{len(seq)}"
+
+
+def _embedding_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake: _FakeGenerateEmbedding) -> BgcMacMapRunner:
+    runner = _bare_runner(tmp_path)
+    monkeypatch.setattr(runner, "verify_esm_assets", lambda: None)
+    monkeypatch.setattr(runner, "upstream_generate_embedding", lambda: fake)
+    return runner
+
+
+def _key(name: str) -> str:
+    """The cache key of a region: its resolved GenBank path (what ``_StubBgc(name, ...)`` resolves to)."""
+    return str(Path(name).resolve())
+
+
+def _region(name: str, *residues: int) -> EsmRegion:
+    sequences = [_protein(n, f"{name}{i:02d}") for i, n in enumerate(residues)]
+    return EsmRegion(_key(name), name, sequences, [f"{name}_g{i}" for i in range(len(sequences))])
+
+
+def test_embed_regions_makes_one_upstream_call_for_the_whole_sample_when_its_batches_fit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeGenerateEmbedding(limit_bytes=8 * GB)
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    first, second = _region("r1", 300, 350, 280), _region("r2", 410, 500)
+    runner.embed_regions([first, second])
+
+    assert len(fake.calls) == 1  # one call (one model load) for both regions, not one per region
+    call = fake.calls[0]
+    assert call["proteins"] == [*first.sequences, *second.sequences]  # the sample's own order
+    assert call["checkpoint"] == str(get_checkpoint_paths(tmp_path)["esm2_weights"])
+    assert runner._cache[_key("r1")] == {"r1": [_vector(seq) for seq in first.sequences]}  # enzyme-list order, keyed by BGC
+    assert runner._cache[_key("r2")] == {"r2": [_vector(seq) for seq in second.sequences]}
+    assert runner._esm_batching == {
+        _key("r1"): EsmBatching(ESM_BATCHING_UPSTREAM, 1),
+        _key("r2"): EsmBatching(ESM_BATCHING_UPSTREAM, 1),
+    }
+
+
+def test_embed_regions_splits_the_calls_so_that_no_upstream_batch_exceeds_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeGenerateEmbedding(limit_bytes=8 * GB)  # the fake fails the test on any batch above 8 GB
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    # The region of T102 (a 3839-aa protein among 14) and a larger one of short proteins and a 1500-aa one.
+    giant = _region("giant", 358, 549, 1317, 1360, 541, 815, 407, 235, 156, 326, 350, 637, 703, 3839, 279)
+    other = _region("other", *([300] * 40), 1500, *([250] * 10))
+    runner.embed_regions([giant, other])
+
+    assert len(fake.calls) > 1  # upstream reloads the model per call: a few calls, never one per protein
+    assert len(fake.calls) < 6
+    assert max(max(call["bytes"]) for call in fake.calls) <= 8 * GB
+    in_call_with_giant = next(call for call in fake.calls if giant.sequences[13] in call["proteins"])
+    assert len(in_call_with_giant["proteins"]) <= 2  # it shares its padding with at most one other protein
+    for region in (giant, other):  # every protein embedded once, put back in enzyme-list order
+        assert runner._cache[region.key] == {region.bgc_number: [_vector(seq) for seq in region.sequences]}
+        assert runner._esm_batching[region.key].strategy == ESM_BATCHING_LENGTH_SORTED
+    assert sum(len(call["proteins"]) for call in fake.calls) == len(giant.sequences) + len(other.sequences)
+    assert runner._esm_batching[giant.key].batches >= 2  # its proteins did not share one batch
+
+
+def test_embed_regions_refuses_a_region_with_a_protein_too_long_and_embeds_the_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeGenerateEmbedding(limit_bytes=8 * GB)
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    huge, fine = _region("huge", 300, 12000, 200), _region("fine", 400, 500)
+    runner.embed_regions([huge, fine])
+
+    assert all(huge.sequences[1] not in call["proteins"] and huge.sequences[0] not in call["proteins"] for call in fake.calls)
+    assert runner._cache[fine.key] == {"fine": [_vector(seq) for seq in fine.sequences]}
+    assert huge.key not in runner._cache and huge.key not in runner._esm_batching
+    bgc = _StubBgc("huge", [], None)
+    with pytest.raises(EsmMemoryError, match=r"protein huge_g1 is 12000 aa long"):
+        runner.get_bgc_embedding(bgc)
+    assert fine.key in runner._cache
+
+
+def test_embed_regions_records_a_failed_call_for_its_regions_and_raises_only_when_all_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeGenerateEmbedding(fail_on="BOOM")
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    runner.esm_limit_bytes = esm_batch_bytes(1, 1002)  # one 1000-aa protein per call
+    ok = _region("ok", 1000, 1000)
+    bad = EsmRegion(_key("bad"), "bad", [("A" * 996) + "BOOM"], ["bad_g0"])
+    runner.embed_regions([ok, bad])
+
+    assert len(fake.calls) == 3
+    assert _key("ok") in runner._cache and _key("bad") not in runner._cache  # the other region is embedded
+    with pytest.raises(RuntimeError, match="upstream failed in this call"):
+        runner.get_bgc_embedding(_StubBgc("bad", [], None))
+    assert runner.get_bgc_embedding(_StubBgc("ok", [], None)) == runner._cache[_key("ok")]
+
+    only_bad = _embedding_runner(tmp_path, monkeypatch, _FakeGenerateEmbedding(fail_on="BOOM"))
+    with pytest.raises(RuntimeError, match="upstream failed in this call"):
+        only_bad.embed_regions([bad])  # no call succeeded: the whole batch fails loudly
+
+
+def test_on_cuda_upstream_gets_one_call_and_no_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeGenerateEmbedding()  # CUDA: upstream truncates to 1022 tokens, which bounds every batch
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    runner.device = types.SimpleNamespace(type="cuda")
+    big = _region("big", 12000, 300)
+    runner.embed_regions([big])
+    assert len(fake.calls) == 1 and fake.calls[0]["proteins"] == big.sequences
+    assert runner._esm_batching[big.key] == EsmBatching(ESM_BATCHING_UPSTREAM, 1) and not runner._esm_refused
+
+
+def test_prefetch_embeds_every_region_together_and_scoring_reuses_the_embedding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeGenerateEmbedding(limit_bytes=8 * GB)
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    sequences = {
+        "a": [_protein(300, "a0"), _protein(310, "a1")],
+        "b": [_protein(320, "b0")],
+        "empty": [],
+    }
+    paths = {name: tmp_path / f"{name}.gbk" for name in (*sequences, "broken")}
+    for path in paths.values():
+        path.write_text("LOCUS x\n")
+
+    def featurise(path: Any, smiles: Any = None) -> _StubBgc:
+        if Path(path).stem == "broken":
+            raise TypeError("'NoneType' object is not subscriptable")
+        return _StubBgc(str(path), sequences[Path(path).stem], smiles)
+
+    monkeypatch.setattr(runner, "featurise", featurise)
+    monkeypatch.setattr(mod, "canonical_smiles", lambda s: s.strip())
+    monkeypatch.setattr(runner, "_mac_probabilities", lambda frame, rep: np.array([[0.9, 0.1, 0.0, 0.0, 0.0, 0.0]]))
+    monkeypatch.setattr(runner, "_map_probabilities", lambda frame, rep: np.array([0.5]))
+    messages: list[str] = []
+    runner.prefetch_embeddings([paths["a"], paths["b"], paths["a"], paths["empty"], paths["broken"]], report=messages.append)
+
+    assert len(fake.calls) == 1 and fake.calls[0]["proteins"] == [*sequences["a"], *sequences["b"]]  # a once, no empty
+    assert len(messages) == 1 and "generate_embedding call 1/1: 3 protein(s) in 1 batch(es), longest 320 aa" in messages[0]
+    res = runner.predict_class(paths["a"])
+    assert res["top_class"] == "NRP" and res["esm_batching"] == ESM_BATCHING_UPSTREAM and res["esm_batches"] == 1
+    assert runner.match_products(paths["a"], ["CCO"])[0]["esm_batching"] == ESM_BATCHING_UPSTREAM
+    assert runner.predict_class(paths["b"])["top_class"] == "NRP"
+    assert runner.predict_class(paths["empty"])["top_class"] is None  # nothing to embed: the scoring says so
+    assert len(fake.calls) == 1  # scoring never embedded again
+    with pytest.raises(TypeError, match="not subscriptable"):  # the parser's error reaches the scoring call
+        runner.predict_class(paths["broken"])
+    # A region nobody prefetched is embedded on demand, alone, through the same path.
+    late = tmp_path / "late.gbk"
+    late.write_text("LOCUS x\n")
+    sequences["late"] = [_protein(305, "l0")]
+    assert runner.predict_class(late)["esm_batching"] == ESM_BATCHING_UPSTREAM
+    assert len(fake.calls) == 2 and fake.calls[1]["proteins"] == sequences["late"]
+
+
+def test_the_esm_disk_cache_keeps_its_format_and_skips_the_embedding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pickle
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.save = lambda obj, path: Path(path).write_bytes(pickle.dumps(obj))  # type: ignore[attr-defined]
+    fake_torch.load = lambda path, map_location=None, weights_only=None: pickle.loads(Path(path).read_bytes())  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    gbk = tmp_path / "cluster.gbk"
+    gbk.write_text("LOCUS x\n")
+    sequences = [_protein(300, "c0"), _protein(310, "c1")]
+    cache = tmp_path / "esm cache"
+
+    fake = _FakeGenerateEmbedding()
+    runner = _embedding_runner(tmp_path, monkeypatch, fake)
+    monkeypatch.setattr(runner, "featurise", lambda path, smiles=None: _StubBgc(str(path), sequences, smiles))
+    runner.prefetch_embeddings([gbk], cache_dir=cache)
+    stored = pickle.loads((cache / "cluster_esm.pt").read_bytes())  # <bgc_number>_esm.pt = {bgc_number: [vector]}
+    assert stored == {"cluster": [_vector(seq) for seq in sequences]} and len(fake.calls) == 1
+
+    again_fake = _FakeGenerateEmbedding()
+    again = _embedding_runner(tmp_path, monkeypatch, again_fake)
+    monkeypatch.setattr(again, "featurise", lambda path, smiles=None: _StubBgc(str(path), sequences, smiles))
+    again.prefetch_embeddings([gbk], cache_dir=cache)
+    assert again_fake.calls == [] and again._cache[str(gbk.resolve())] == stored
+    assert again.get_bgc_embedding(again.featurise(gbk), cache_dir=cache) == stored
+    assert str(gbk.resolve()) not in again._esm_batching  # read from disk: no batching to report
 
 
 def test_enzyme_names_label_cds_and_domains() -> None:
@@ -589,7 +815,7 @@ def test_results_record_how_the_esm_batches_were_formed(tmp_path: Path, monkeypa
     key = str(gbk.resolve())
 
     def embed(bgc: Any, cache_dir: Any = None) -> dict:
-        runner._esm_plans[key] = mod.EsmBatchPlan([[1], [0]], ESM_BATCHING_LENGTH_SORTED, 123)
+        runner._esm_batching[key] = EsmBatching(ESM_BATCHING_LENGTH_SORTED, 2)
         return {"cluster01": [[0.0] * 1280, [0.0] * 1280]}
 
     monkeypatch.setattr(runner, "get_bgc_embedding", embed)
@@ -605,7 +831,7 @@ def test_results_record_how_the_esm_batches_were_formed(tmp_path: Path, monkeypa
 @needs_local_stack
 def test_upstream_featurisation_domains_replace_their_parent_cds(tmp_path: Path) -> None:
     """``Bgc.get_enzyme_list``: a CDS with aSDomains contributes its domains, others their CDS."""
-    runner = BgcMacMapRunner(device="cpu")
+    runner = BgcMacMapRunner()
     bgc = runner.featurise(FIXTURE_GBK)
     got = BgcMacMapRunner.enzyme_sequences(bgc)
 
@@ -630,7 +856,7 @@ def test_upstream_featurisation_domains_replace_their_parent_cds(tmp_path: Path)
 @needs_local_stack
 def test_in_process_equals_upstream_predict_new_csvs() -> None:
     """FunSuite's probabilities equal the CSVs ``experiment/predict_new.py`` wrote for the same file."""
-    runner = BgcMacMapRunner(device="cpu")
+    runner = BgcMacMapRunner()
     res = runner.predict_class(FIXTURE_GBK)
     assert res["warnings"] == [] and res["method"] == METHOD_BGC_MAC
     expected = parse_upstream_mac_csv(FIXTURE_MAC_CSV)[0]["probabilities"]
@@ -648,26 +874,41 @@ def test_in_process_equals_upstream_predict_new_csvs() -> None:
 @pytest.mark.integration
 @needs_assets
 @needs_local_stack
-def test_repacked_esm_batches_give_the_same_embeddings_and_scores_and_the_guard_refuses() -> None:
-    """T112 on the real model: ESM-2's first-token vectors do not depend on the batching beyond
-    float rounding (measured <= 1e-6 absolute; bitwise equal when the padded length is the same),
-    so sorting and packing the batches changes neither the vectors, their order nor the scores;
+def test_upstream_generate_embedding_gives_the_same_vectors_and_scores_whatever_the_calls() -> None:
+    """T112/T132 on the real model: the runner calls upstream's own ``generate_embedding``; ESM-2's
+    first-token vectors do not depend on how the proteins are grouped beyond float rounding (measured
+    <= 1.9e-6 absolute; bitwise equal when the padded length is the same), so sorting the proteins
+    and splitting them into several calls changes neither the vectors, their order nor the scores;
     a protein above the limit is refused before anything runs."""
     import torch
+    from data_preparation.esm2_emb_cal import generate_embedding
 
-    runner = BgcMacMapRunner(device="cpu")
+    runner = BgcMacMapRunner()
     bgc = runner.featurise(FIXTURE_GBK)
     sequences = BgcMacMapRunner.enzyme_sequences(bgc)
     names = BgcMacMapRunner.enzyme_names(bgc)
-    upstream = runner.embed_sequences(bgc.bgc_number, sequences, names=names)
-    assert runner.last_esm_plan is not None and runner.last_esm_plan.strategy == ESM_BATCHING_UPSTREAM
-    assert len(runner.last_esm_plan.batches) == 1
+    region = EsmRegion("fixture", bgc.bgc_number, sequences, names)
 
-    runner.esm_limit_bytes = esm_batch_bytes(3, max(len(s) for s in sequences) + 2)  # forces small batches
-    packed = runner.embed_sequences(bgc.bgc_number, sequences, names=names)
-    assert runner.last_esm_plan.strategy == ESM_BATCHING_LENGTH_SORTED and len(runner.last_esm_plan.batches) > 1
+    runner.embed_regions([region])
+    upstream = runner._cache["fixture"]
+    assert runner._esm_batching["fixture"] == EsmBatching(ESM_BATCHING_UPSTREAM, 1)
+    # upstream's own function on upstream's own frame (one row per BGC) gives the very same vectors
+    direct = generate_embedding(
+        runner._bgc_dataframe(bgc)[["BGC_number", "enzyme_list"]].iloc[:1], str(get_checkpoint_paths()["esm2_weights"])
+    )
+    assert list(direct) == list(upstream) == [bgc.bgc_number]
+    assert len(upstream[bgc.bgc_number]) == len(sequences)
+    for mine, theirs in zip(upstream[bgc.bgc_number], direct[bgc.bgc_number], strict=True):
+        assert torch.equal(mine, theirs)
+
+    runner._cache.clear()
+    runner._esm_batching.clear()
+    runner.esm_limit_bytes = esm_batch_bytes(3, max(len(s) for s in sequences) + 2)  # forces small batches and calls
+    runner.embed_regions([region])
+    packed = runner._cache["fixture"]
+    assert runner._esm_batching["fixture"].strategy == ESM_BATCHING_LENGTH_SORTED
+    assert runner._esm_batching["fixture"].batches > 1
     assert list(packed) == list(upstream) == [bgc.bgc_number]
-    assert len(packed[bgc.bgc_number]) == len(sequences)
     for mine, theirs in zip(packed[bgc.bgc_number], upstream[bgc.bgc_number], strict=True):
         assert torch.allclose(mine, theirs, rtol=0, atol=2e-6)
 
@@ -677,9 +918,11 @@ def test_repacked_esm_batches_give_the_same_embeddings_and_scores_and_the_guard_
         runner._mac_probabilities(frame, packed), runner._mac_probabilities(frame, upstream), rtol=0, atol=1e-5
     )
 
+    runner._cache.clear()
     runner.esm_limit_bytes = 10_000_000  # 10 MB: not even the shortest protein fits
+    runner.embed_regions([region])
     with pytest.raises(EsmMemoryError, match=ESM_MEM_MB_VAR):
-        runner.embed_sequences(bgc.bgc_number, sequences, names=names)
+        runner.get_bgc_embedding(bgc)
 
 
 @pytest.mark.integration
@@ -783,13 +1026,20 @@ class _FakeRunner:
         self.calls: list[tuple[str, str, Any]] = []
         self.fail_on = fail_on
         self.fail_loading = fail_loading
+        self.prefetched: tuple[list[str], Any] | None = None
         self.upstream_commit = "d611981"
         self.device = types.SimpleNamespace(type="cpu")
 
-    def load_esm_model(self) -> None:
+    def verify_esm_assets(self) -> None:
         if self.fail_loading:
             raise RuntimeError("BGC-MAC/BGC-MAP asset verification failed: esm2 md5 mismatch")
         self.loaded.append("esm")
+
+    def prefetch_embeddings(self, gbk_paths: Any, cache_dir: Any = None, report: Any = None) -> None:
+        self.loaded.append("embeddings")
+        self.prefetched = (list(gbk_paths), cache_dir)
+        if report is not None:
+            report("ESM-2 650M, upstream generate_embedding call 1/1: 5 protein(s) in 1 batch(es), longest 300 aa")
 
     def load_mac_ensemble(self) -> None:
         self.loaded.append("mac")
@@ -822,7 +1072,9 @@ def test_driver_loads_each_model_once_and_answers_every_region(tmp_path: Path) -
     assert driver.main([str(tmp_path / "request.json"), str(tmp_path / "answer.json")], runner=runner) == 0
     answer = json.loads((tmp_path / "answer.json").read_text())
 
-    assert runner.loaded == ["esm", "mac", "map"]  # once, before the first region
+    assert runner.loaded == ["esm", "mac", "map", "embeddings"]  # once, before the first region
+    # every region of the request is embedded together (a region asked for twice is listed twice; the runner dedupes)
+    assert runner.prefetched == (["/r/a.region001.gbk", "/r/b.region001.gbk", "/r/a.region001.gbk"], "/cache")
     assert runner.calls == [
         ("mac", "/r/a.region001.gbk", "/cache"),
         ("mac", "/r/b.region001.gbk", "/cache"),
@@ -838,7 +1090,11 @@ def test_driver_loads_each_model_once_and_answers_every_region(tmp_path: Path) -
     # Only what the batch needs is loaded: a MAC-only batch never reads the 1.2 GB MAP ensemble.
     runner = _FakeRunner()
     driver.run_batch({"mac": {"0": "/r/a.gbk"}}, runner=runner)
-    assert runner.loaded == ["esm", "mac"]
+    assert runner.loaded == ["esm", "mac", "embeddings"]
+    runner = _FakeRunner()
+    runner.loaded.clear()
+    driver.run_batch({"map": {"1": {"gbk": "/r/c.gbk", "smiles": []}}}, runner=runner)  # nothing to score: not embedded
+    assert runner.loaded == ["esm", "map", "embeddings"] and runner.prefetched == ([], None)
     runner = _FakeRunner()
     assert driver.run_batch({}, runner=runner) == {
         "mac": {}, "map": {}, "upstream_commit": "d611981", "device": "cpu", "python": sys.executable
@@ -1186,8 +1442,9 @@ def test_driver_says_which_regions_had_their_esm_batches_sorted(
     answer = driver.run_batch({"mac": {"0": "/r/a.gbk"}, "map": {"1": {"gbk": "/r/b.gbk", "smiles": ["CCO"]}}}, runner=_Sorting())
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("ESM-2 working set per batch on the CPU: at most 8.0 GB") and ESM_MEM_MB_VAR in lines[0]
-    assert lines[1] == "BGC-MAC 1/1 a.gbk: Terpene [ESM-2 batches sorted by length: 2 batch(es), memory limit]"
-    assert lines[2] == "BGC-MAP 1/1 b.gbk: 0.2748"  # upstream's batches: no suffix
+    assert lines[1].startswith("ESM-2 650M, upstream generate_embedding call 1/1")  # the runner's progress line
+    assert lines[2] == "BGC-MAC 1/1 a.gbk: Terpene [ESM-2 proteins sorted by length for the memory limit: 2 batch(es)]"
+    assert lines[3] == "BGC-MAP 1/1 b.gbk: 0.2748"  # upstream's batches: no suffix
     assert answer["mac"]["0"]["result"]["esm_batching"] == ESM_BATCHING_LENGTH_SORTED
 
 

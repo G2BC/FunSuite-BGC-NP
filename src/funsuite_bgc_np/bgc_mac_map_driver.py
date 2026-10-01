@@ -15,19 +15,23 @@ The request names the regions to classify and the (region, SMILES) pairs to scor
 ``threads`` is the job's allocation (T100): the runner sets torch's thread pool to it (null:
 every available CPU).
 
-One :class:`~funsuite_bgc_np.bgc_mac_map.BgcMacMapRunner` serves the whole batch: ESM-2 650M and
-each ensemble the batch needs are md5-verified and loaded once, before the first region, and a
-region's ESM-2 embedding is reused when it is both classified and matched. On the CPU the ESM-2
-batches are upstream's unless one would exceed ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` (default 8000 MB),
-then the region's proteins are sorted and packed (T112); each result says so (``esm_batching``) and
-a protein too long for the limit leaves that region's values null with the reason in its
-``warnings``. Every score is what
-the runner returns (upstream featurisation, datasets, collate functions and predictors; see
-:mod:`funsuite_bgc_np.bgc_mac_map`); nothing is computed here. The answer holds, per key,
-``{"result": <predict_class dict | match_products list>}`` or, when upstream raised for that
-region, ``{"error": "<ExceptionType>: <message>"}``, plus the upstream commit, the device and the
-interpreter. A failure that concerns the whole batch (the runner or a model cannot be loaded)
-exits with status 1 and writes no answer; the caller records it.
+One :class:`~funsuite_bgc_np.bgc_mac_map.BgcMacMapRunner` serves the whole batch. Up front it
+md5-verifies ESM-2 650M's files, loads (and md5-verifies) each ensemble the batch needs once, and
+embeds the proteins of **every** region of the request together
+(:meth:`~funsuite_bgc_np.bgc_mac_map.BgcMacMapRunner.prefetch_embeddings`), by calls into upstream's
+own ``data_preparation.esm2_emb_cal.generate_embedding`` (T132: FunSuite copies none of its code):
+one call when upstream's batches over the whole sample fit ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` (default
+8000 MB), otherwise the proteins are sorted by length and split into the calls whose batches fit
+(T112); upstream loads the model on each call. A region's embedding is then reused when it is both
+classified and matched. Each result says how its proteins were batched (``esm_batching``) and a
+protein too long for the limit leaves that region's values null with the reason in its
+``warnings``. Every score is what the runner returns (upstream featurisation, ``generate_embedding``,
+datasets, collate functions and predictors; see :mod:`funsuite_bgc_np.bgc_mac_map`); nothing is
+computed here. The answer holds, per key, ``{"result": <predict_class dict | match_products list>}``
+or, when upstream raised for that region, ``{"error": "<ExceptionType>: <message>"}``, plus the
+upstream commit, the device and the interpreter. A failure that concerns the whole batch (the
+runner or a model cannot be loaded, every ESM-2 call failed) exits with status 1 and writes no
+answer; the caller records it.
 """
 
 from __future__ import annotations
@@ -49,10 +53,10 @@ def _error(exc: BaseException) -> dict[str, str]:
 
 
 def _esm_note(result: dict[str, Any]) -> str:
-    """The line's suffix for a region whose ESM-2 batches were sorted and packed (T112)."""
+    """The line's suffix for a region whose proteins were sorted by length to fit the memory limit (T112)."""
     if result.get("esm_batching") != ESM_BATCHING_LENGTH_SORTED:
         return ""
-    return f" [ESM-2 batches sorted by length: {result.get('esm_batches')} batch(es), memory limit]"
+    return f" [ESM-2 proteins sorted by length for the memory limit: {result.get('esm_batches')} batch(es)]"
 
 
 def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
@@ -62,21 +66,25 @@ def run_batch(request: dict[str, Any], runner: Any = None) -> dict[str, Any]:
     cache_dir = request.get("cache_dir") or None
     runner = runner or BgcMacMapRunner(lazy_load=True, threads=request.get("threads"))
 
-    # Everything the batch needs is loaded (and md5-verified) once, up front: a model that cannot
-    # be loaded fails the whole batch here instead of once per region.
+    # Everything the batch needs is verified, loaded and embedded once, up front: a model that
+    # cannot be loaded fails the whole batch here instead of once per region.
     if mac_jobs or map_jobs:
-        runner.load_esm_model()
+        runner.verify_esm_assets()
         limit = getattr(runner, "esm_limit_bytes", None)
         if limit:
             print(
                 f"ESM-2 working set per batch on the CPU: at most {limit / 1e9:.1f} GB "
-                f"({ESM_MEM_MB_VAR}; upstream's batches where they fit, sorted and packed where not)",
+                f"({ESM_MEM_MB_VAR}; one generate_embedding call where upstream's batches fit, "
+                "proteins sorted by length and split into several calls where not)",
                 flush=True,
             )
     if mac_jobs:
         runner.load_mac_ensemble()
     if map_jobs:
         runner.load_map_ensemble()
+    if mac_jobs or map_jobs:
+        regions = [*mac_jobs.values(), *(job["gbk"] for job in map_jobs.values() if job.get("smiles"))]
+        runner.prefetch_embeddings(regions, cache_dir=cache_dir, report=lambda line: print(line, flush=True))
 
     answer: dict[str, Any] = {"mac": {}, "map": {}}
     for index, (key, gbk) in enumerate(mac_jobs.items(), start=1):

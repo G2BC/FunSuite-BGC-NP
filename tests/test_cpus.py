@@ -501,7 +501,7 @@ class TestLibraryThreadPools:
             def __init__(self, lazy_load=True, threads=None):
                 seen["threads"] = threads
 
-            def load_esm_model(self):
+            def verify_esm_assets(self):
                 pass
 
         with patch.object(driver, "BgcMacMapRunner", Runner):
