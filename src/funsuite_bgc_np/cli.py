@@ -1771,6 +1771,23 @@ def build_parser() -> argparse.ArgumentParser:
             "filled."
         ),
     )
+    mibig_parser.add_argument(
+        "--only",
+        default=None,
+        metavar="DIR[,DIR...]",
+        help=(
+            "Search only the candidate BGCs of the tool predictions in these directories of "
+            "input_path (names or paths relative to it, e.g. antismash,funbgcex), as "
+            "`funsuite consolidate --only` reads them; every other directory of input_path is left "
+            "unread. The Snakemake mibig_blast rule passes the directories it declares, so a tool "
+            "that is no longer active but whose directory an earlier run left on disk is not "
+            "searched as a current result, and the summary matches the search consolidation makes "
+            "(which then reuses it). Directories of other steps and of consolidation itself "
+            "(consolidated/, corefinder/, ...) are never read as predictions, named or not. A named "
+            "directory that does not exist is an error. The names are recorded as search.only of "
+            "the summary. Default: every tool directory of input_path."
+        ),
+    )
     _add_cpus_option(mibig_parser, "for DIAMOND BLAST (--threads)")
     mibig_parser.add_argument(
         "--evalue",
@@ -2215,11 +2232,11 @@ def _mibig_dir_arg(value: str | None) -> Path | None:
 def _only_argument(
     parser: argparse.ArgumentParser, value: str | None, input_dir: Path, label: str
 ) -> list[str] | None:
-    """``--only DIR[,DIR...]`` (``funsuite bigscape`` and ``consolidate``) as a list of names.
+    """``--only DIR[,DIR...]`` (``funsuite bigscape``, ``consolidate`` and ``mibig-blast``) as a list of names.
 
     ``None`` when the option is absent: every directory is read. A wrong one (nothing named, a
     directory that is missing or outside ``input_dir``) is a usage error naming it, raised here so
-    it fails before the pre-flight, a reporter or any work (T133, T146).
+    it fails before the pre-flight, a reporter or any work (T133, T146, T148).
     """
     if value is None:
         return None
@@ -2712,11 +2729,13 @@ def main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "mibig-blast":
+        in_p = Path(args.input_path).expanduser().resolve()
+        # A wrong --only fails before the reporter, the pre-flight and any work, naming the directory (T148)
+        only = _only_argument(parser, args.only, in_p, "mibig-blast --only")
         reporter = PipelineReporter(args.log_dir)
         _apply_mibig_dir(args.mibig_dir)
         ensure_tool_ready("mibig_blast", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        in_p = Path(args.input_path).expanduser().resolve()
         out_dir = (
             Path(args.output_dir).expanduser().resolve()
             if args.output_dir
@@ -2738,6 +2757,7 @@ def main(argv: list[str] | None = None) -> int:
             mibig_evalue=args.evalue,
             mibig_threads=args.cpus,
             timeout_min=args.timeout_min,
+            only=only,
         )
         reporter.complete_tool(
             1, 1, 1, "MIBiG DIAMOND search (KnownClusterBlast scoring)", details=str(summary_json)

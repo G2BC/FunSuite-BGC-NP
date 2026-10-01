@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict
@@ -1472,3 +1474,412 @@ class TestSearchDiagnostics:
         )
         nothing = describe_mibig_search(self._search([bgcs[0]], tmp_path, database, []))
         assert "nothing was queried, so DIAMOND was not run" in nothing
+
+
+# ------------------------------------------------------------------------------
+# T148: `funsuite mibig-blast --only`, the directories the mibig_blast rule declares
+# ------------------------------------------------------------------------------
+
+
+class _ScopedDiamond:
+    """Stands in for DIAMOND on a synthetic sample: records the BGCs it was asked about and gives
+    the first two proteins of each two hits in one reference cluster (BGC0000293.3 of the fixture
+    ``clusters.txt``), so every searched BGC is ranked and a reused ranking is a real one."""
+
+    def __init__(self) -> None:
+        self.searched: list[list[str]] = []  # per call: the BGC keys of its query proteins
+
+    def __call__(self, query_fasta: Path, _dmnd: Path, **_kwargs) -> list[dict]:
+        proteins: dict[str, list[tuple[str, int]]] = {}
+        lines = query_fasta.read_text().splitlines()
+        for header, sequence in zip(lines[::2], lines[1::2], strict=True):
+            key, _gene = header[1:].split("___", 1)
+            proteins.setdefault(key, []).append((header[1:], len(sequence)))
+        self.searched.append(list(proteins))
+        subjects = (
+            "BGC0000293.3|c1|1-300|+|NFIA_055290|acetylaszonalenin|EAW16180.1",
+            "BGC0000293.3|c1|301-600|+|NFIA_055300|acetylaszonalenin|EAW16181.1",
+        )
+        return [
+            {
+                "qseqid": query_id,
+                "sseqid": subject,
+                "pident": 60.0,
+                "length": length,
+                "mismatch": 0,
+                "gapopen": 0,
+                "qstart": 1,
+                "qend": length,
+                "sstart": 1,
+                "send": length,
+                "evalue": 1e-20,
+                "bitscore": 100.0,
+            }
+            for found in proteins.values()
+            for (query_id, length), subject in zip(found[:2], subjects, strict=False)
+        ]
+
+    def tools_searched(self, call: int = -1) -> list[str]:
+        """The tools whose BGCs one call queried (``antiSMASH_8``, ``icsbgc``), sorted."""
+        return sorted({key.split("_scaffold_1_")[0] for key in self.searched[call]})
+
+
+def _spliced_genbank(locus: str, length: int, features: str) -> str:
+    """GenBank text: Biopython writes the header and ORIGIN, the feature table is spliced in."""
+    from io import StringIO
+
+    from Bio import SeqIO
+
+    rec = SeqRecord(Seq("a" * length), id=locus, name=locus, description=".", annotations={"molecule_type": "DNA"})
+    out = StringIO()
+    SeqIO.write([rec], out, "genbank")
+    marker = "FEATURES             Location/Qualifiers\n"
+    return out.getvalue().replace(marker, marker + features.rstrip("\n") + "\n")
+
+
+def _cds(start: int, end: int, name: str, translation: str) -> str:
+    return f'     CDS             {start}..{end}\n                     /locus_tag="{name}"\n                     /translation="{translation}"\n'
+
+
+class _ScopedSample:
+    """The sample of the T148 tests: antiSMASH's region and an icsBGC leftover, the real parsers."""
+
+    SAMPLE = "SAMPLE_T148"
+
+    @pytest.fixture
+    def sample(self, tmp_path: Path, monkeypatch) -> Path:
+        """antiSMASH's region file, the genome, and an icsBGC summary an earlier run left (the
+        rule's ``tools.step1`` lists antismash only): both loci hold two proteins."""
+        monkeypatch.delenv("FUNSUITE_MIBIG_DIR", raising=False)
+        monkeypatch.delenv("MIBIG_DB_DIR", raising=False)
+        monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *a, **k: None)
+        sample_dir = tmp_path / "results" / self.SAMPLE
+        (sample_dir / "antismash").mkdir(parents=True)
+        region = (
+            "     source          1..1000\n     region          1..1000\n"
+            '                     /product="terpene"\n'
+            + _cds(100, 400, "GENE_A", "MAAKLVGGRSTP")
+            + _cds(500, 800, "GENE_B", "MEEKLVSSRTAP")
+        )
+        (sample_dir / "antismash" / "scaffold_1.region001.gbk").write_text(
+            _spliced_genbank("scaffold_1", 1000, region), encoding="utf-8"
+        )
+        genome = (
+            _cds(100, 400, "GENE_A", "MAAKLVGGRSTP")
+            + _cds(500, 800, "GENE_B", "MEEKLVSSRTAP")
+            + _cds(1500, 1800, "GENE_C", "MCCKLVTTRGSP")
+            + _cds(1900, 2200, "GENE_D", "MDDKLVNNRQAP")
+        )
+        (sample_dir / "genome.gbk").write_text(_spliced_genbank("scaffold_1", 3000, genome), encoding="utf-8")
+        leftover = sample_dir / "icsbgc"
+        leftover.mkdir()
+        (leftover / f"{self.SAMPLE}_ics_summary.json").write_text(
+            json.dumps(
+                [{"cluster_id": "ics_001", "contig": "scaffold_1", "start": 1400, "end": 2300, "anchor_locus_tag": "GENE_C"}]
+            ),
+            encoding="utf-8",
+        )
+        return sample_dir.resolve()
+
+    @pytest.fixture
+    def db(self, tmp_path: Path) -> Path:
+        return _kcb_database(tmp_path / "databases")
+
+    @staticmethod
+    def _add_a_spanless_prediction(monkeypatch) -> None:
+        """``extract_predictions`` also returns a record that locates no BGC (start 0), as
+        CoreFinder's gene-role summaries do when a parser is pointed at them."""
+        from funsuite_bgc_np.consolidation import ConsolidationEngine
+
+        real = ConsolidationEngine.extract_predictions
+
+        def with_a_spanless_record(self, *args, **kwargs):
+            raw_bgcs, captains, tools = real(self, *args, **kwargs)
+            raw_bgcs.append(
+                RawBGC(
+                    tool_name="corefinder",
+                    original_id="region001",
+                    raw_class="terpene",
+                    scaffold="scaffold_1",
+                    start=0,
+                    end=0,
+                    core_genes=["GENE_A"],
+                )
+            )
+            return raw_bgcs, captains, tools
+
+        monkeypatch.setattr(ConsolidationEngine, "extract_predictions", with_a_spanless_record)
+
+    def _rule(self, sample: Path, db: Path, diamond: _ScopedDiamond, only=None, out: Path | None = None) -> Path:
+        """What the ``mibig_blast`` rule runs: the search alone, into ``mibig_blast/``."""
+        from funsuite_bgc_np.consolidation import ConsolidationEngine
+
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=diamond):
+            return ConsolidationEngine().mibig_blast_sample(
+                sample, out or sample / "mibig_blast", mibig_db_dir=db, only=only
+            )
+
+class TestMibigBlastReadsOnlyTheDirectoriesItIsGiven(_ScopedSample):
+    """T148: ``funsuite mibig-blast --only DIR[,DIR...]`` searches only the tool predictions of the
+    named directories, as ``funsuite consolidate --only`` reads them (T146) and ``funsuite bigscape
+    --only`` stages them (T133): a tool directory an earlier run left under the sample and the
+    ``mibig_blast`` rule does not declare is not searched as a current result. Without ``--only``
+    every tool directory present is read, as before. The real parsers and ``extract_predictions``
+    run here; only DIAMOND is replaced."""
+
+    def test_without_only_every_tool_directory_present_is_searched(self, sample: Path, db: Path):
+        diamond = _ScopedDiamond()
+        summary = json.loads(self._rule(sample, db, diamond).read_text(encoding="utf-8"))
+
+        assert diamond.tools_searched() == ["antiSMASH_8", "icsbgc"]
+        assert "only" not in summary["search"]  # what a summary written before T148 looks like too
+        assert sorted(summary["bgcs"]) == [
+            "antiSMASH_8_scaffold_1_scaffold_1.region001",
+            "icsbgc_scaffold_1_ics_001",
+        ]
+
+    def test_only_searches_the_named_directories_and_leaves_a_leftover_one_out(self, sample: Path, db: Path):
+        diamond = _ScopedDiamond()
+        summary = json.loads(self._rule(sample, db, diamond, only=["antismash"]).read_text(encoding="utf-8"))
+
+        assert diamond.tools_searched() == ["antiSMASH_8"]
+        assert list(summary["bgcs"]) == ["antiSMASH_8_scaffold_1_scaffold_1.region001"]
+        assert summary["search"]["only"] == ["antismash"]
+        assert summary["search"]["query_proteins"] == 2
+        # the leftover is what the summary would hold without --only
+        assert self._rule(sample, db, diamond, only=["icsbgc"], out=sample.parent / "o1")
+        assert diamond.tools_searched() == ["icsbgc"]
+        assert self._rule(sample, db, diamond, only=["antismash", "icsbgc"], out=sample.parent / "o2")
+        assert diamond.tools_searched() == ["antiSMASH_8", "icsbgc"]
+
+    def test_only_takes_names_relative_paths_and_absolute_paths_below_the_sample(self, sample: Path, db: Path):
+        diamond = _ScopedDiamond()
+        for index, only in enumerate((" antismash ", str(sample / "antismash"), "antismash/../antismash")):
+            summary = self._rule(sample, db, diamond, only=[only], out=sample.parent / f"o{index}")
+            assert diamond.tools_searched() == ["antiSMASH_8"]
+            # recorded as the name below the sample, whichever way it was written
+            assert json.loads(summary.read_text(encoding="utf-8"))["search"]["only"] == ["antismash"]
+
+    def test_the_directories_of_other_steps_named_in_only_add_no_candidate(self, sample: Path, db: Path):
+        """``consolidate --only`` passes the annotation directories too (T108's exclusions hold)."""
+        for name in ("corefinder", "mibig_blast", "bigscape", "consolidated"):
+            (sample / name).mkdir()
+        diamond = _ScopedDiamond()
+        declared = ["antismash", "corefinder", "mibig_blast", "bigscape", "consolidated"]
+        self._rule(sample, db, diamond, only=declared, out=sample.parent / "out")
+        assert diamond.tools_searched() == ["antiSMASH_8"]
+
+    @pytest.mark.parametrize(
+        ("only", "error", "message"),
+        [
+            (["antismash", "fbgm"], FileNotFoundError, "mibig-blast --only: 'fbgm' is not a directory under"),
+            (["genome.gbk"], FileNotFoundError, "'genome.gbk' is not a directory under"),
+            (["../elsewhere"], ValueError, "'../elsewhere' is not below the input directory"),
+            ([], ValueError, "mibig-blast --only names no directory below"),
+            (["", " "], ValueError, "mibig-blast --only names no directory below"),
+        ],
+    )
+    def test_a_wrong_only_fails_naming_the_directory_before_any_work(
+        self, sample: Path, db: Path, tmp_path: Path, monkeypatch, only, error, message
+    ):
+        from funsuite_bgc_np.consolidation import etl
+
+        (sample.parent / "elsewhere").mkdir(exist_ok=True)
+        monkeypatch.setattr(etl, "load_or_synthesize_genome_records", lambda *a, **k: pytest.fail("the genome was loaded"))
+        monkeypatch.setattr(etl, "annotate_raw_bgcs_with_mibig", lambda *a, **k: pytest.fail("MIBiG search ran"))
+        before = sorted(p.name for p in sample.iterdir())
+        out = tmp_path / "out"
+
+        with pytest.raises(error, match=message):
+            self._rule(sample, db, _ScopedDiamond(), only=only, out=out)
+
+        assert sorted(p.name for p in sample.iterdir()) == before and not out.exists()
+
+    def test_a_prediction_without_a_span_is_not_searched_as_consolidation_does_not_search_it(
+        self, sample: Path, db: Path, monkeypatch, caplog
+    ):
+        """Consolidation searches the candidates that carry a span (T108); the rule must too, or the
+        summary holds a core-gene entry the consolidation's search lacks and is not reused."""
+        self._add_a_spanless_prediction(monkeypatch)
+        diamond = _ScopedDiamond()
+        with caplog.at_level("WARNING"):
+            summary = json.loads(self._rule(sample, db, diamond, only=["antismash"]).read_text(encoding="utf-8"))
+
+        assert diamond.tools_searched() == ["antiSMASH_8"]
+        assert "1 prediction(s) carry no span and are not candidate BGCs" in caplog.text
+        assert [row["bgc_key"] for row in summary["search"]["diagnostics"]["per_bgc"]] == [
+            "antiSMASH_8_scaffold_1_scaffold_1.region001"
+        ]
+
+    def test_the_cli_passes_only_and_refuses_a_wrong_one_before_any_work(
+        self, sample: Path, db: Path, tmp_path: Path, capsys, monkeypatch
+    ):
+        from funsuite_bgc_np import cli
+        from funsuite_bgc_np.cli import build_parser
+
+        runs = itertools.count()  # a log directory per run: they are named by the second and the pid
+
+        def command(*extra: str) -> list[str]:
+            log_dir = str(tmp_path / f"logs{next(runs)}")
+            return ["mibig-blast", str(sample), "--mibig-dir", str(db), "--cpus", "2", "--log-dir", log_dir, *extra]
+
+        assert build_parser().parse_args(command("--only", "antismash, icsbgc")).only == "antismash, icsbgc"
+        assert build_parser().parse_args(command()).only is None
+
+        diamond = _ScopedDiamond()
+        summary = sample / "mibig_blast" / f"{self.SAMPLE}_mibig_blast.json"
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=diamond):
+            assert cli.main(command("--only", "antismash")) == 0
+            limited = json.loads(summary.read_text(encoding="utf-8"))["search"]
+            assert cli.main(command()) == 0
+            everything = json.loads(summary.read_text(encoding="utf-8"))["search"]
+        assert (diamond.tools_searched(0), diamond.tools_searched(1)) == (["antiSMASH_8"], ["antiSMASH_8", "icsbgc"])
+        assert limited["only"] == ["antismash"] and "only" not in everything
+
+        # a wrong --only is a usage error naming the directory, before the reporter, the pre-flight and the output
+        shutil.rmtree(sample / "mibig_blast")
+        monkeypatch.setattr(cli, "PipelineReporter", lambda *a, **k: pytest.fail("a reporter was created"))
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda *a, **k: pytest.fail("the pre-flight ran"))
+        for only in ("fbgm", ""):
+            with pytest.raises(SystemExit) as exit_info:
+                cli.main(command("--only", only))
+            assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert "mibig-blast --only: 'fbgm' is not a directory under" in err
+        assert "mibig-blast --only names no directory below" in err
+        assert not (sample / "mibig_blast").exists()
+
+
+class TestConsolidationReusesTheRuleSummaryOfTheSameSearch(_ScopedSample):
+    """T148: the ``mibig_blast`` rule (``--only`` its declared directories) and ``bgc_consolidation``
+    (``--only`` those plus the annotation directories) ask for the same search, so consolidation
+    reuses the rule's summary (T98) although a leftover directory is on disk. The reuse key is the
+    query proteins, the database and the E-value, never the directories they were read from:
+    ``search.only`` is provenance."""
+
+    #: What ``run_consolidation.py`` passes for ``tools.step1: [antismash, corefinder, mibig_blast, bigscape, ...]``.
+    DECLARED = ["antismash", "corefinder", "mibig_blast", "bigscape"]
+
+    def _consolidate(self, sample: Path, db: Path, diamond: _ScopedDiamond, only=None):
+        from funsuite_bgc_np.consolidation import consolidate_sample
+
+        for name in ("corefinder", "bigscape"):
+            (sample / name).mkdir(exist_ok=True)  # the rule outputs consolidation declares
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search", side_effect=diamond):
+            return consolidate_sample(
+                sample_dir=sample, assembly_path=sample / "genome.gbk", run_bigscape=False, mibig_db_dir=db, only=only
+            )
+
+    def _summary(self, sample: Path) -> dict:
+        return json.loads((sample / "consolidated" / f"{self.SAMPLE}_mibig_blast.json").read_text(encoding="utf-8"))
+
+    def test_the_rule_summary_of_the_declared_directories_is_reused_with_a_leftover_on_disk(self, sample: Path, db: Path):
+        rule_summary = self._rule(sample, db, _ScopedDiamond(), only=["antismash"])
+        rule = json.loads(rule_summary.read_text(encoding="utf-8"))
+        before = _snapshot(sample / "mibig_blast")
+
+        again = _ScopedDiamond()
+        report = self._consolidate(sample, db, again, only=self.DECLARED)
+
+        assert again.searched == []  # DIAMOND not run again
+        assert _snapshot(sample / "mibig_blast") == before
+        summary = self._summary(sample)
+        assert summary["reused_from"] == str(rule_summary)
+        assert summary["bgcs"] == rule["bgcs"] and rule["bgcs"]
+        # the same search apart from the provenance the rule records and consolidation does not
+        assert rule["search"]["only"] == ["antismash"]
+        assert summary["search"] == {k: v for k, v in rule["search"].items() if k != "only"}
+        assert report.tools_detected == ["antiSMASH_8"]
+        assert [bgc.mibig_top_hit["accession"] for bgc in report.bgcs] == ["BGC0000293.3"]
+
+    def test_the_rule_summary_of_every_directory_is_not_reused_by_a_consolidation_that_leaves_one_out(
+        self, sample: Path, db: Path, caplog
+    ):
+        """What the rule did before T148 (the leftover searched) against T146's consolidation."""
+        self._rule(sample, db, _ScopedDiamond())
+
+        again = _ScopedDiamond()
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"):
+            self._consolidate(sample, db, again, only=self.DECLARED)
+
+        assert again.tools_searched() == ["antiSMASH_8"]  # searched again, without the leftover
+        assert "its search differs in queries_sha256" in caplog.text
+        assert self._summary(sample)["reused_from"] is None
+
+    def test_scopes_that_give_other_queries_are_not_reused_and_the_reason_names_the_recorded_scope(
+        self, sample: Path, db: Path, caplog
+    ):
+        self._rule(sample, db, _ScopedDiamond(), only=["antismash"])
+
+        again = _ScopedDiamond()
+        with caplog.at_level("WARNING", logger="funsuite_bgc_np.mibig_blast"):
+            self._consolidate(sample, db, again)  # no --only: reads the leftover as well
+
+        assert again.tools_searched() == ["antiSMASH_8", "icsbgc"]
+        assert "its search differs in queries_sha256 (it searched the predictions of --only antismash)" in caplog.text
+        assert self._summary(sample)["reused_from"] is None
+
+    def test_reuse_reads_the_queries_and_not_the_directories_they_came_from(self, sample: Path, db: Path):
+        """Both directories named on one side, no ``--only`` on the other: the same predictions,
+        the same queries, so the summary is reused although the scopes are written differently."""
+        self._rule(sample, db, _ScopedDiamond(), only=["antismash", "icsbgc"])
+
+        again = _ScopedDiamond()
+        report = self._consolidate(sample, db, again)
+
+        assert again.searched == []
+        assert self._summary(sample)["reused_from"] is not None
+        assert report.tools_detected == ["antiSMASH_8", "icsbgc"]
+
+    def test_a_summary_without_a_scope_is_reused_when_its_queries_match(self, sample: Path, db: Path):
+        """A summary written before T148, or by a run without ``--only``, records no ``search.only``:
+        it is reused exactly when its queries, database and E-value match, as before."""
+        rule_summary = self._rule(sample, db, _ScopedDiamond(), only=["antismash"])
+        legacy = json.loads(rule_summary.read_text(encoding="utf-8"))
+        del legacy["search"]["only"]
+        rule_summary.write_text(json.dumps(legacy), encoding="utf-8")
+
+        again = _ScopedDiamond()
+        self._consolidate(sample, db, again, only=self.DECLARED)
+        assert again.searched == [] and self._summary(sample)["reused_from"] == str(rule_summary)
+
+        # and it is not reused when its queries differ: it has no scope to name in the reason
+        shutil.rmtree(sample / "consolidated")
+        self._rule(sample, db, _ScopedDiamond())  # leftover included, no scope recorded
+        again = _ScopedDiamond()
+        self._consolidate(sample, db, again, only=self.DECLARED)
+        assert again.tools_searched() == ["antiSMASH_8"]
+
+    def test_a_prediction_without_a_span_does_not_stop_the_reuse(self, sample: Path, db: Path, monkeypatch):
+        """Neither the rule nor consolidation searches it, so their summaries agree (before T148 the
+        rule searched it: its core-gene entry made ``queries_sha256`` differ)."""
+        self._add_a_spanless_prediction(monkeypatch)
+        self._rule(sample, db, _ScopedDiamond(), only=["antismash"])
+
+        again = _ScopedDiamond()
+        self._consolidate(sample, db, again, only=self.DECLARED)
+
+        assert again.searched == [] and self._summary(sample)["reused_from"] is not None
+
+    def test_the_scope_is_not_a_reuse_field(self, tmp_path: Path):
+        from funsuite_bgc_np.mibig_blast import MIBIG_REUSE_FIELDS, reusable_mibig_rankings
+
+        assert "only" not in MIBIG_REUSE_FIELDS
+        search = {name: name for name in MIBIG_REUSE_FIELDS}
+        rankings = {"k1": [{"accession": "BGC0000001.5"}]}
+        summary = tmp_path / "s_mibig_blast.json"
+
+        def reuse(recorded: dict):
+            summary.write_text(json.dumps({"search": recorded, "bgcs": rankings}))
+            return reusable_mibig_rankings(summary, search)
+
+        assert reuse({**search, "only": ["antismash"]}) == (rankings, "")
+        assert reuse(dict(search)) == (rankings, "")
+        other = {**search, "queries_sha256": "other"}
+        assert reuse({**other, "only": ["antismash", "icsbgc"]}) == (
+            None,
+            "its search differs in queries_sha256 (it searched the predictions of --only antismash,icsbgc)",
+        )
+        assert reuse(other) == (None, "its search differs in queries_sha256")
+        # the scope is named only for a difference in the queries
+        assert reuse({**search, "evalue": "1e-10", "only": ["antismash"]}) == (None, "its search differs in evalue")
