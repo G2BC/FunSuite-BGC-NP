@@ -49,7 +49,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             <span>Initiation</span>
           </div>
 
-          <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
 
           {/* Monomer & Domain Nodes */}
           {monomers.map((monomer, idx) => {
@@ -117,7 +117,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             );
           })}
 
-          <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
 
           {/* Termination Cap */}
           <div className="flex flex-col items-center px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">

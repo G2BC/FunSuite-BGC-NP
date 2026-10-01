@@ -17,7 +17,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
   if (!classification) {
     return (
       <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 text-center shadow-sm">
-        <Compass className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
+        <Compass className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           No Chemical Classification Available
         </h4>
