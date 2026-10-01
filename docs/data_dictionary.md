@@ -286,7 +286,7 @@ A match against the MIBiG reference database. Since T134 the accession is always
 | `core_bonus` | `integer` | No | `3` when `core_gene_hits > 0`, else `0`. |
 | `synteny_score` | `integer` | No | Consecutive scored pairs whose query and reference positions step by the same distance (< 2), plus one more for each such pair involving a core gene. |
 | `blast_score` | `float` | No | Sum of the rounded DIAMOND bit scores of the scored pairs; the second ranking key. |
-| `synteny_genes` | `list[object]` | No | The query/reference gene pairs KnownClusterBlast scored, in scoring order: `source_locus` (query CDS), `target_locus` (reference locus tag) and `identity` (DIAMOND percent identity, rounded to an integer). |
+| `synteny_genes` | `list[object]` | No | The query/reference gene pairs KnownClusterBlast scored, in scoring order: `source_locus` (query CDS), `target_locus` (reference locus tag) and `identity` (DIAMOND percent identity, rounded to an integer). A pair carries no position or strand of the reference gene, so the web's MIBiG Synteny tab draws the pairs as a ladder in this order, not to scale; it ties a pair to a gene of the BGC by `source_locus` = the gene's `locus_tag` only, and lists a pair whose `source_locus` is not a gene of the BGC as such (T159). |
 | `data_version` | `string \| null` | No | KnownClusterBlast database version (the `knownclusterblast/<version>` directory, e.g. `4.0`). |
 | `method` | `string \| null` | No | Provenance label, see [§0](#0-provenance-the-method-field): `upstream:antiSMASH@<version>` or `upstream:antismash-kcb-algorithm@8.0.4`. |
 

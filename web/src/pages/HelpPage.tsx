@@ -123,7 +123,7 @@ export const HelpPage: React.FC = () => {
               <strong className="text-slate-900 dark:text-slate-200">Candidate Captains:</strong> Track 2 marks the starfish candidate captains on the BGC&apos;s contig, and the <em>starfish Mobilome</em> tab lists them with coordinates, strand, sketch neighbourhood and captain family. It also gives the distance and side of the nearest candidate captain, a FunSuite heuristic (distance only). Element boundaries, DR/TIR, target sites, cargo, naves and haplotypes are not computed: starfish finds them by comparing genomes, and FunSuite analyses one.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Synteny Track:</strong> Below the query track, view comparative synteny alignments against the top MIBiG validated reference cluster with percentage sequence identities.
+              <strong className="text-slate-900 dark:text-slate-200">MIBiG Synteny tab:</strong> The gene pairs KnownClusterBlast scored against the top MIBiG reference cluster, one row per pair in scoring order: the query gene at its real coordinates and strand, the DIAMOND percent identity and the reference locus tag. The report records no reference positions, so the rows are not to scale; a pair whose query gene is not in the BGC is listed as such.
             </li>
           </ul>
         </div>
