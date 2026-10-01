@@ -111,6 +111,7 @@ export const ClassDistribution: React.FC<{ onSelectClass?: (c: string) => void }
                     onMouseEnter={() => setHoveredClass(arc.cls)}
                     onMouseLeave={() => setHoveredClass(null)}
                     onClick={() => onSelectClass && onSelectClass(arc.cls)}
+                    aria-hidden="true"
                   />
                 );
               })}

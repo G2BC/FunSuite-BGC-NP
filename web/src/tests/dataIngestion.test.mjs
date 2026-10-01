@@ -22,6 +22,8 @@ import {
   mibigHitOf,
 } from '../utils/funbgcs.ts';
 import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
+import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.ts';
+import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,6 +102,37 @@ function findLocalConsolidatedJson() {
     .filter((p) => fs.existsSync(p))
     .sort();
   return hits[0] ?? null;
+}
+
+// The `score=` argument of every `RawBGC(...)` call of one parser module (T125): `null` when the call leaves
+// it out (the default is None), otherwise the argument's text.
+function rawBgcScoreArguments(source) {
+  const found = [];
+  let at = 0;
+  while ((at = source.indexOf('RawBGC(', at)) >= 0) {
+    let end = at + 'RawBGC('.length;
+    let depth = 1;
+    while (end < source.length && depth > 0) {
+      if (source[end] === '(') depth += 1;
+      else if (source[end] === ')') depth -= 1;
+      end += 1;
+    }
+    const body = source.slice(at + 'RawBGC('.length, end - 1);
+    let nested = 0;
+    let score = null;
+    for (let i = 0; i < body.length; i += 1) {
+      const c = body[i];
+      if ('([{'.includes(c)) nested += 1;
+      else if (')]}'.includes(c)) nested -= 1;
+      else if (nested === 0 && body.startsWith('score=', i) && /[\s,(]/.test(body[i - 1] ?? ' ')) {
+        score = body.slice(i + 'score='.length).split(/,\s*\n|\n\s*\w+=/)[0].trim().replace(/,$/, '');
+        break;
+      }
+    }
+    found.push(score);
+    at = end;
+  }
+  return found;
 }
 
 describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
@@ -729,6 +762,74 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(reportSection.includes(`\`${key}\``), `the report metadata must document ${key}`);
     }
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
+  });
+
+  // T125: `ToolEvidence.score` holds a different kind of number per producer, so the matrix captions each value
+  // from one table (utils/toolScores.ts). A parser that starts passing a score must be added to that table first.
+  it('should keep the tool-score table in step with the parsers that record a score (T125)', () => {
+    const parsersDir = path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers');
+    // Parser module -> the tool name the web shows for its evidence.
+    const DISPLAY = {
+      'antismash.py': 'antiSMASH',
+      'cassis.py': 'CASSIS',
+      'corefinder.py': 'CoreFinder',
+      'fbgm.py': 'f-BGM',
+      'funbgcex.py': 'FunBGCeX',
+      'icsbgc.py': 'ICSBGC',
+      'smips.py': 'SMIPS',
+    };
+    const recording = [];
+    for (const [file, tool] of Object.entries(DISPLAY)) {
+      const calls = rawBgcScoreArguments(fs.readFileSync(path.join(parsersDir, file), 'utf-8'));
+      assert.ok(calls.length > 0, `${file} must build RawBGC records (the scan found none)`);
+      if (calls.some((arg) => arg !== null && arg !== 'None')) recording.push(tool);
+    }
+    // Every parser module is one of the listed ones (a new tool must be added here and to the table).
+    const modules = fs.readdirSync(parsersDir).filter((n) => n.endsWith('.py') && !['__init__.py', 'base.py', 'starfish.py'].includes(n));
+    assert.deepStrictEqual(modules.sort(), Object.keys(DISPLAY).sort(), 'a new parser needs a row in this test and in utils/toolScores.ts');
+    // Exactly the tools whose parsers pass a score have a meaning in the table; the others are documented as "none".
+    const withMeaning = Object.entries(TOOL_SCORE_MEANING).filter(([, m]) => m.kind !== 'none').map(([tool]) => tool);
+    assert.deepStrictEqual(recording.sort(), withMeaning.sort());
+    for (const tool of Object.values(DISPLAY)) {
+      assert.ok(tool in TOOL_SCORE_MEANING, `${tool} must be listed in TOOL_SCORE_MEANING, with its score or "none"`);
+    }
+    assert.deepStrictEqual(withMeaning.sort(), ['ICSBGC', 'f-BGM']);
+  });
+
+  it('should give every score in a real report the caption of its own tool, and read its boundaries as recorded (T125)', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const id = bgc.consolidated_id;
+      const names = new Set(bgc.tool_predictions.map((p) => p.tool_name));
+      // The badge shows the count the tier is computed from (the consolidation counts distinct tool names).
+      assert.strictEqual(evidenceBasis(bgc.tool_predictions).tools.length, names.size, `${id}: tool count`);
+      const expectedTier = names.size >= 4 ? 'High' : names.size >= 2 ? 'Medium' : 'Low';
+      assert.strictEqual(bgc.consensus_tier, expectedTier, `${id}: the tier counts distinct tools, anchor-only ones included`);
+      for (const p of bgc.tool_predictions) {
+        const where = `${id}.tool_predictions[${p.tool_name}:${p.original_id}]`;
+        const view = toolScoreView(p.tool_name, p.score);
+        assert.strictEqual(view.recorded, p.score !== null && p.score !== undefined, `${where}: a recorded score must show`);
+        if (!view.recorded) {
+          assert.strictEqual(view.value, 'none recorded', where);
+          continue;
+        }
+        assert.ok(['confidence', 'hmm_bit_score'].includes(view.kind), `${where}: a score of ${p.tool_name} has no documented meaning`);
+        if (view.kind === 'confidence') {
+          assert.ok(p.score >= 0 && p.score <= 1, `${where}: a confidence lies in [0, 1], got ${p.score}`);
+        } else {
+          assert.ok(p.score > 0, `${where}: an HMM bit score of a reported hit is positive`);
+          assert.ok(!/confidence/i.test(view.label), `${where}: an HMM bit score must not be captioned a confidence`);
+        }
+        // Boundaries: an evidence row is exactly one of the three recorded kinds.
+        const kind = boundaryProvenance(p).kind;
+        assert.ok(['delimited', 'not_computed', 'tool_span'].includes(kind), where);
+      }
+      for (const p of bgc.tool_predictions) {
+        const recorded = p.metadata?.boundary_method;
+        const expected = recorded === 'not_computed' ? 'not_computed' : recorded ? 'delimited' : 'tool_span';
+        assert.strictEqual(boundaryProvenance(p).kind, expected, `${id}.${p.tool_name}: boundary kind`);
+      }
+    }
   });
 
   // T64: `metadata.bigscape` is typed in all three places, like the starfish records.

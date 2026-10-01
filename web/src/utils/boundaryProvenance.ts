@@ -1,4 +1,5 @@
 import type { ToolEvidence } from '../types/bgc';
+import { formatToolDisplayName } from './colorScales.ts';
 
 /**
  * Where the span of one tool's evidence comes from (T71), read only from what its producer
@@ -23,6 +24,9 @@ export interface BoundaryProvenance {
 
 export const BOUNDARY_NOT_COMPUTED = 'not_computed';
 
+/** The one sentence every view uses for a span that is an anchor gene (T125). */
+export const ANCHOR_ONLY_TEXT = 'anchor gene only: no cluster boundary computed';
+
 const recorded = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
@@ -38,4 +42,46 @@ export function boundaryProvenance(
     return { kind: 'delimited', method: boundaryMethod, note };
   }
   return { kind: 'tool_span', method: recorded(evidence.method), note };
+}
+
+/**
+ * What one evidence span is, in words, for a tooltip or an accessible name (the track, T125):
+ * an anchor-only span says so; a delimited span names the method that computed the borders;
+ * any other span is the tool's own prediction, named with its provenance label when it has one.
+ */
+export function boundarySentence(provenance: BoundaryProvenance, toolDisplayName: string): string {
+  if (provenance.kind === 'not_computed') return ANCHOR_ONLY_TEXT;
+  if (provenance.kind === 'delimited') return `cluster span, borders computed by ${provenance.method}`;
+  return `${toolDisplayName}'s own predicted span (${provenance.method ?? 'method not recorded'})`;
+}
+
+export interface EvidenceBasis {
+  /** Distinct tools by display name, first-seen order: what the consensus tier counts. */
+  tools: string[];
+  /** Tools whose every row in this BGC is an anchor-only span: they locate a gene, not a cluster. */
+  anchorOnlyTools: string[];
+  /** The other tools: at least one row carries a span the tool (or cassis.pl) computed. */
+  spanTools: string[];
+  /** Every tool is anchor-only: the BGC's span is an anchor gene and no tool computed a boundary. */
+  allAnchorOnly: boolean;
+}
+
+/**
+ * Splits the distinct tools of one BGC by whether any of their rows carries a computed span. The
+ * consolidation counts every distinct tool name toward the tier, anchor-only ones included
+ * (`ConsolidatedBGC.consensus_tier`); this only says how many of the counted tools are anchor-only.
+ */
+export function evidenceBasis(
+  predictions: ReadonlyArray<Pick<ToolEvidence, 'tool_name' | 'method' | 'metadata'>> | null | undefined
+): EvidenceBasis {
+  const hasSpan = new Map<string, boolean>();
+  for (const evidence of predictions ?? []) {
+    const name = formatToolDisplayName(evidence.tool_name);
+    const computed = boundaryProvenance(evidence).kind !== 'not_computed';
+    hasSpan.set(name, (hasSpan.get(name) ?? false) || computed);
+  }
+  const tools = [...hasSpan.keys()];
+  const anchorOnlyTools = tools.filter((name) => hasSpan.get(name) === false);
+  const spanTools = tools.filter((name) => hasSpan.get(name) === true);
+  return { tools, anchorOnlyTools, spanTools, allAnchorOnly: tools.length > 0 && spanTools.length === 0 };
 }

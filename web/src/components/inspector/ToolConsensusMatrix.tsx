@@ -4,6 +4,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
 import { boundaryProvenance } from '../../utils/boundaryProvenance';
+import { toolScoreView } from '../../utils/toolScores';
 
 export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {
   const preds = bgc.tool_predictions || [];
@@ -34,7 +35,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
               <th scope="col" className="pb-3">Predicted Coordinates</th>
               <th scope="col" className="pb-3">Boundaries</th>
               <th scope="col" className="pb-3">Length</th>
-              <th scope="col" className="pb-3">Confidence Score</th>
+              <th scope="col" className="pb-3 pl-3">Tool score</th>
               <th scope="col" className="pb-3">Agreement with Consensus</th>
             </tr>
           </thead>
@@ -50,6 +51,8 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
               // What the producer recorded about this span (T71): an anchor-only locus is shown
               // as the anchor gene, never as a delimited cluster.
               const boundary = boundaryProvenance(p);
+              // Each tool records its own kind of number (or none): captioned from utils/toolScores.
+              const toolScore = toolScoreView(p.tool_name, p.score);
 
               return (
                 <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-dark-800/50 transition-colors">
@@ -107,11 +110,16 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                   <td className="py-3 font-mono text-cyan-600 dark:text-cyan-400 font-medium text-xs">
                     {formatBp(pSpan)}
                   </td>
-                  <td className="py-3 font-mono text-xs">
-                    {p.score !== undefined && p.score !== null ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">{p.score.toFixed(3)}</span>
+                  <td className="py-3 pl-3 pr-3 text-xs align-top">
+                    {toolScore.recorded ? (
+                      <div className="space-y-0.5 min-w-[9rem] max-w-[13rem]" title={toolScore.description}>
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{toolScore.value}</span>
+                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{toolScore.label}</p>
+                      </div>
                     ) : (
-                      <span className="text-slate-500 dark:text-slate-400 italic">Rule-based</span>
+                      <span className="italic text-slate-600 dark:text-slate-400" title={toolScore.description}>
+                        {toolScore.value}
+                      </span>
                     )}
                   </td>
                   <td className="py-3">
@@ -133,6 +141,13 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
           </tbody>
         </table>
       </div>
+
+      <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
+        A tool score is the number that tool itself recorded, and tools record different things: f-BGM a mean
+        confidence between 0 and 1, icsBGC the HMM bit score of its PF05141 anchor gene (unbounded, not a
+        probability). A tool that recorded none shows &ldquo;none recorded&rdquo;. Scores of different tools are
+        not comparable and are neither sorted nor coloured on one scale.
+      </p>
     </div>
   );
 };

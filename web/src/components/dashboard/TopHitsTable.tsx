@@ -2,6 +2,7 @@ import React from 'react';
 import { Award, ArrowUpRight } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ConsensusBadge } from '../common/ConsensusBadge';
+import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { mibigHitScore, mibigHitScoreLabel } from '../../utils/mibigScore';
@@ -98,6 +99,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                     <div className="text-slate-600 dark:text-slate-400">
                       {bgc.max_start.toLocaleString()} – {bgc.max_end.toLocaleString()} bp
                     </div>
+                    <AnchorOnlyNote predictions={bgc.tool_predictions} />
                   </td>
                   <td className="py-3 whitespace-nowrap">
                     <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />

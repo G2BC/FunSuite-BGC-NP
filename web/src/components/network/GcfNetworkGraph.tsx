@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   Network,
   Filter,
@@ -27,7 +27,9 @@ import {
   formatDistance,
   readBigscapeMetadata,
 } from '../../utils/bigscapeNetwork';
+import { GRAPH_NAVIGATION_KEYS, nextNodeId } from '../../utils/graphNavigation';
 import { ExportButton } from '../common/ExportButton';
+import { SvgFocusRing } from '../common/SvgFocusRing';
 import { ElementNotComputed } from '../inspector/MobilomeDeepDive';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -96,6 +98,21 @@ export const GcfNetworkGraph: React.FC<{
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [layoutMode, setLayoutMode] = useState<'concentric' | 'grid'>('concentric');
+
+  // Keyboard and assistive-technology access to the nodes (T125). One node is the tab stop (roving
+  // tabindex) and the arrows move between nodes; a focused node mirrors the hover styling; the
+  // detail panel remembers what opened it so Escape can hand the focus back.
+  const [focusedNode, setFocusedNode] = useState<NetworkNode | null>(null);
+  const [rovingId, setRovingId] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState<boolean>(false);
+  // Screen pixels per drawing unit, to keep every node's invisible hit circle at 24 CSS px.
+  const [pxPerUnit, setPxPerUnit] = useState<number>(1);
+  const nodeRefs = useRef<Map<string, SVGGElement>>(new Map());
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
+  // Counts the openings that asked for the focus to move into the panel (a click on a list item, even
+  // on the node whose panel is already open).
+  const [panelFocusRequests, setPanelFocusRequests] = useState<number>(0);
 
   const bgcs = report.bgcs || [];
 
@@ -406,6 +423,38 @@ export const GcfNetworkGraph: React.FC<{
       .sort((a, b) => a.distance - b.distance);
   }, [allEdges, selectedNode]);
 
+  // The visible nodes grouped by family, for the list that reaches every node without the graph.
+  const nodeFamilies = useMemo(() => {
+    const groups = new Map<string, NetworkNode[]>();
+    filteredNodes.forEach((n) => {
+      const members = groups.get(n.gcf_id);
+      if (members) members.push(n);
+      else groups.set(n.gcf_id, [n]);
+    });
+    return [...groups.entries()];
+  }, [filteredNodes]);
+
+  const hasDrawing = allNodes.length > 0;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return undefined;
+    const measure = () => {
+      const scale = svg.getScreenCTM()?.a;
+      if (scale && scale > 0) setPxPerUnit(scale);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [hasDrawing, isLoading, zoomLevel]);
+
+  // A panel opened from the list takes the focus (the list is far from the panel); one opened from a
+  // node leaves it on the node.
+  useEffect(() => {
+    if (panelFocusRequests > 0) drawerRef.current?.focus();
+  }, [panelFocusRequests]);
+
   // Every hook runs above these early returns: a reload renders once without the dataset and
   // again with it, and React needs the same hooks both times (error #310, T83).
   if (isLoading) {
@@ -483,6 +532,42 @@ export const GcfNetworkGraph: React.FC<{
     );
   }
 
+  // The one tab stop of the graph: the node last focused or opened while it is still drawn, else the first.
+  const tabStopId = filteredNodes.some((n) => n.id === rovingId) ? rovingId : filteredNodes[0]?.id;
+
+  const openDetails = (node: NetworkNode, opener: Element | null, moveFocusToPanel: boolean) => {
+    openerRef.current = opener;
+    setRovingId(node.id);
+    setSelectedNode(node);
+    if (moveFocusToPanel) setPanelFocusRequests((n) => n + 1);
+  };
+
+  // Closing from inside the panel hands the focus back to what opened it (the node, or the list
+  // button); closing from a node leaves the focus where it is.
+  const closeDetails = (restoreFocus: boolean) => {
+    const opener = openerRef.current as (HTMLElement | SVGElement) | null;
+    const target =
+      opener && opener.isConnected ? opener : selectedNode ? nodeRefs.current.get(selectedNode.id) ?? null : null;
+    setSelectedNode(null);
+    if (restoreFocus) target?.focus();
+  };
+
+  const handleNodeKeyDown = (e: React.KeyboardEvent<SVGGElement>, node: NetworkNode) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openDetails(node, e.currentTarget, false);
+    } else if (e.key === 'Escape') {
+      if (selectedNode) {
+        e.preventDefault();
+        closeDetails(false);
+      }
+    } else if (GRAPH_NAVIGATION_KEYS.includes(e.key)) {
+      e.preventDefault();
+      const next = nextNodeId(filteredNodes, node.id, e.key);
+      if (next) nodeRefs.current.get(next)?.focus();
+    }
+  };
+
   const baseWidth = 1100;
   const baseHeight = 900;
   const viewBoxW = baseWidth / zoomLevel;
@@ -491,7 +576,9 @@ export const GcfNetworkGraph: React.FC<{
   const viewBoxY = (baseHeight - viewBoxH) / 2;
 
   // Active family check
-  const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || hoveredGcfId || null;
+  const activeGcfId = selectedNode?.gcf_id || hoveredNode?.gcf_id || focusedNode?.gcf_id || hoveredGcfId || null;
+  // The node whose id label is drawn besides the selected one: the hovered node, else the focused one.
+  const labelNode = hoveredNode ?? focusedNode;
 
   // What the page may say about the run: the cutoff only when the run recorded one (BiG-SCAPE's
   // rule is distance < cutoff), the skip reason when it was skipped, else that there is no run.
@@ -525,6 +612,10 @@ export const GcfNetworkGraph: React.FC<{
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {runCaption}
+              </p>
+              <p id="gcf-network-keyboard-help" className="text-caption text-slate-700 dark:text-slate-300 mt-0.5">
+                Keyboard: Tab focuses a node, the arrow keys move between nodes, Enter or Space opens its details,
+                Escape closes them. The list below the graph reaches every node too.
               </p>
             </div>
           </div>
@@ -690,6 +781,9 @@ export const GcfNetworkGraph: React.FC<{
           height="100%"
           viewBox={`${viewBoxX} ${viewBoxY} ${viewBoxW} ${viewBoxH}`}
           className="select-none font-sans overflow-visible w-full h-full"
+          role="group"
+          aria-label={`GCF network: ${filteredNodes.length} BGC node${filteredNodes.length === 1 ? '' : 's'} in ${visibleClusters.length} famil${visibleClusters.length === 1 ? 'y' : 'ies'}`}
+          aria-describedby="gcf-network-keyboard-help"
         >
           {/* Background */}
           <rect x={0} y={0} width={baseWidth} height={baseHeight} fill="transparent" className="fill-slate-50 dark:fill-[#06090e]" />
@@ -713,6 +807,7 @@ export const GcfNetworkGraph: React.FC<{
                   className="cursor-pointer transition-all duration-150 pointer-events-auto"
                   onMouseEnter={() => setHoveredGcfId(cluster.gcf_id)}
                   onMouseLeave={() => setHoveredGcfId(null)}
+                  aria-hidden="true"
                 />
               );
             })}
@@ -759,21 +854,42 @@ export const GcfNetworkGraph: React.FC<{
           <g>
             {filteredNodes.map((node) => {
               const isSelected = selectedNode?.id === node.id;
-              const isHovered = hoveredNode?.id === node.id;
+              const isHovered = hoveredNode?.id === node.id || focusedNode?.id === node.id;
               const isFamilyActive = activeGcfId && activeGcfId === node.gcf_id;
               const classColor = CLASS_COLORS[node.cluster_class] || '#64748b';
 
               const baseRadius = 8;
               const r = isSelected ? 12 : isHovered ? 11 : isFamilyActive ? baseRadius + 2 : baseRadius;
+              // The invisible hit circle: 24 CSS px across at any zoom (12.5 px radius, in drawing units),
+              // never smaller than the drawn node; the drawn circle stays 16 px.
+              const hitRadius = Math.min(48, Math.max(r + 2, 12.5 / pxPerUnit));
 
               return (
                 <g
                   key={node.id}
-                  onClick={() => setSelectedNode(node)}
+                  ref={(element) => {
+                    if (element) nodeRefs.current.set(node.id, element);
+                    else nodeRefs.current.delete(node.id);
+                  }}
+                  role="button"
+                  tabIndex={node.id === tabStopId ? 0 : -1}
+                  aria-label={`${node.id}, ${node.cluster_class}, ${node.gcf_id} (${node.family_size} member${node.family_size > 1 ? 's' : ''})`}
+                  aria-expanded={isSelected}
+                  aria-controls={isSelected ? 'gcf-node-details' : undefined}
+                  onClick={(e) => openDetails(node, e.currentTarget, false)}
+                  onKeyDown={(e) => handleNodeKeyDown(e, node)}
+                  onFocus={() => {
+                    setFocusedNode(node);
+                    setRovingId(node.id);
+                  }}
+                  onBlur={() => setFocusedNode(null)}
                   onMouseEnter={() => setHoveredNode(node)}
                   onMouseLeave={() => setHoveredNode(null)}
-                  className="cursor-pointer"
+                  className="group cursor-pointer svg-own-focus-ring"
                 >
+                  {/* Hit target (T125): transparent, so the node stays 16 px and its target 24 px */}
+                  <circle cx={node.x} cy={node.y} r={hitRadius} fill="transparent" />
+
                   {/* Active Family Glow */}
                   {isFamilyActive && !isSelected && (
                     <circle
@@ -810,13 +926,16 @@ export const GcfNetworkGraph: React.FC<{
                     strokeWidth={isSelected ? 3 : 1}
                     className="transition-all duration-150"
                   />
+
+                  {/* Keyboard focus ring: two-tone, both themes (components/common/SvgFocusRing) */}
+                  <SvgFocusRing cx={node.x} cy={node.y} r={r + (isSelected ? 9 : 5)} />
                 </g>
               );
             })}
           </g>
 
           {/* Permanent GCF Labels across all clusters - Rendered in front of circles, edges, and nodes */}
-          <g className="select-none pointer-events-none">
+          <g className="select-none pointer-events-none" aria-hidden="true">
             {visibleClusters.map((cluster) => {
               const isClusterActive = activeGcfId === cluster.gcf_id;
 
@@ -848,7 +967,7 @@ export const GcfNetworkGraph: React.FC<{
           </g>
 
           {/* Active BGC ID Labels - Strictly rendered on hover or selection of a node, in FRONT of everything */}
-          <g className="select-none pointer-events-none">
+          <g className="select-none pointer-events-none" aria-hidden="true">
             {selectedNode && (
               <text
                 x={selectedNode.x}
@@ -868,10 +987,10 @@ export const GcfNetworkGraph: React.FC<{
                 {selectedNode.id}
               </text>
             )}
-            {hoveredNode && hoveredNode.id !== selectedNode?.id && (
+            {labelNode && labelNode.id !== selectedNode?.id && (
               <text
-                x={hoveredNode.x}
-                y={hoveredNode.y - 16}
+                x={labelNode.x}
+                y={labelNode.y - 16}
                 textAnchor="middle"
                 dominantBaseline="central"
                 fontSize="12.33"
@@ -884,7 +1003,7 @@ export const GcfNetworkGraph: React.FC<{
                 className="dark:fill-cyan-300 dark:stroke-slate-950 drop-shadow-md"
                 fontFamily="'JetBrains Mono', Menlo, monospace"
               >
-                {hoveredNode.id}
+                {labelNode.id}
               </text>
             )}
           </g>
@@ -892,7 +1011,20 @@ export const GcfNetworkGraph: React.FC<{
 
         {/* Selected Node Details Drawer */}
         {selectedNode && (
-          <div className="absolute top-4 right-4 left-4 sm:left-auto sm:w-80 rounded-2xl bg-white/95 dark:bg-dark-900/95 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 backdrop-blur-md text-xs space-y-3 z-20">
+          <div
+            id="gcf-node-details"
+            ref={drawerRef}
+            role="region"
+            aria-label={`Details of ${selectedNode.id}`}
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                closeDetails(true);
+              }
+            }}
+            className="absolute top-4 right-4 left-4 sm:left-auto sm:w-80 rounded-2xl bg-white/95 dark:bg-dark-900/95 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 backdrop-blur-md text-xs space-y-3 z-20 focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
               <div className="flex items-center gap-1.5">
                 <Network className="w-4 h-4 text-purple-500" />
@@ -902,7 +1034,7 @@ export const GcfNetworkGraph: React.FC<{
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedNode(null)}
+                onClick={() => closeDetails(true)}
                 className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-white p-1 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
                 title="Close"
                 aria-label="Close details"
@@ -1025,6 +1157,58 @@ export const GcfNetworkGraph: React.FC<{
           </>
         )}
       </div>
+
+      {/* The same nodes as a list: a way to reach every node and its details without the graph (T125) */}
+      <details
+        open={listOpen}
+        onToggle={(e) => setListOpen(e.currentTarget.open)}
+        className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-dark-950/60"
+      >
+        <summary className="cursor-pointer px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 rounded-xl focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden">
+          Nodes as a list: {filteredNodes.length} BGC{filteredNodes.length === 1 ? '' : 's'} in {nodeFamilies.length} famil
+          {nodeFamilies.length === 1 ? 'y' : 'ies'}
+          {filteredNodes.length < allNodes.length ? ` (filtered from ${allNodes.length})` : ''}
+        </summary>
+        {listOpen && (
+          <div className="px-4 pb-4 space-y-3 max-h-80 overflow-y-auto">
+            <p className="text-caption text-slate-700 dark:text-slate-300">
+              Choose a BGC to open the same details as a click on its node. The search box and the class filter above
+              narrow this list as they narrow the graph.
+            </p>
+            {nodeFamilies.length === 0 ? (
+              <p className="text-xs italic text-slate-600 dark:text-slate-400">No BGC matches the active filters.</p>
+            ) : (
+              nodeFamilies.map(([gcfId, members]) => (
+                <section key={gcfId} aria-label={`Family ${gcfId}`} className="space-y-1.5">
+                  <h5 className="text-caption font-bold font-mono text-purple-700 dark:text-purple-300">
+                    {gcfId} ({members.length} member{members.length === 1 ? '' : 's'})
+                  </h5>
+                  <ul className="flex flex-wrap gap-2">
+                    {members.map((node) => (
+                      <li key={node.id}>
+                        <button
+                          type="button"
+                          onClick={(e) => openDetails(node, e.currentTarget, true)}
+                          aria-label={`${node.id}, ${node.cluster_class}, ${node.gcf_id}: show details`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-dark-900 text-xs font-mono text-slate-900 dark:text-slate-100 hover:border-purple-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: CLASS_COLORS[node.cluster_class] || '#64748b' }}
+                            aria-hidden="true"
+                          />
+                          <span className="[overflow-wrap:anywhere] text-left">{node.id}</span>
+                          <span className="font-sans text-caption text-slate-600 dark:text-slate-400">{node.cluster_class}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
+          </div>
+        )}
+      </details>
 
       {/* COMPREHENSIVE ON-SCREEN LEGEND PANEL */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-dark-950/60 p-4 space-y-3.5">
