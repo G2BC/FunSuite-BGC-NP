@@ -22,6 +22,7 @@ import {
   mibigHitOf,
 } from '../utils/funbgcs.ts';
 import { isNovelCandidate, knownClusterHit } from '../utils/novelty.ts';
+import { syntenyLadder } from '../utils/syntenyPairs.ts';
 import { boundaryProvenance, evidenceBasis } from '../utils/boundaryProvenance.ts';
 import { TOOL_SCORE_MEANING, toolScoreView } from '../utils/toolScores.ts';
 import { serviceReason } from '../utils/serviceReasons.ts';
@@ -1357,6 +1358,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         /^upstream:(?:antiSMASH|antismash-kcb-algorithm)@\S+$/,
         `${bgc.consolidated_id}.mibig_top_hit carries KnownClusterBlast scores without a KnownClusterBlast method label`
       );
+    }
+  });
+
+  // T159: the report records what KnownClusterBlast scored (query CDS, reference locus tag, identity) and no
+  // position or strand of the reference gene, so the synteny tab draws a ladder of pairs. A pair is tied to
+  // the gene it names by locus tag and to no other; one whose query gene is not in the BGC is listed as such.
+  it('should record each synteny pair as query CDS, reference locus tag and identity only, and tie it to its own gene', { skip: skipReason }, () => {
+    const data = JSON.parse(fs.readFileSync(samplePath, 'utf-8'));
+    for (const bgc of data.bgcs) {
+      const hit = knownClusterHit(bgc);
+      const pairs = hit?.synteny_genes ?? [];
+      for (const pair of pairs) {
+        assert.deepStrictEqual(
+          Object.keys(pair).sort(),
+          ['identity', 'source_locus', 'target_locus'],
+          `${bgc.consolidated_id}: a pair that carries a reference position needs the tab to draw it (T159 option B)`
+        );
+      }
+      const { placed, unplaced } = syntenyLadder(bgc.genes, pairs);
+      assert.strictEqual(placed.length + unplaced.length, pairs.length, `${bgc.consolidated_id}: every pair is drawn or listed`);
+      const known = new Set(bgc.genes.map((g) => g.locus_tag));
+      for (const { gene, pair } of placed) {
+        assert.strictEqual(gene.locus_tag, pair.source_locus, `${bgc.consolidated_id}: ${pair.source_locus} is drawn as another gene`);
+      }
+      for (const { pair } of unplaced) {
+        assert.ok(!known.has(pair.source_locus), `${bgc.consolidated_id}: ${pair.source_locus} is a gene of the BGC but was not tied to it`);
+      }
     }
   });
 });

@@ -1696,6 +1696,68 @@ describe('FunBGCeX\'s FunBGCs entry is shown as such, never as a MIBiG hit (T134
   });
 });
 
+describe('The MIBiG synteny tab draws only the pairs and positions the report records (T159)', () => {
+  const synteny = fs.readFileSync(path.join(webSrcDir, 'components/inspector/SyntenyTab.tsx'), 'utf-8');
+  const helper = fs.readFileSync(path.join(webSrcDir, 'utils/syntenyPairs.ts'), 'utf-8');
+  const stripComments = (code) =>
+    code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const body = stripComments(synteny) + '\n' + stripComments(helper);
+
+  it('has no index-parity offset, no positional gene fallback and no reference position derived from a query gene', () => {
+    assert.doesNotMatch(body, /%\s*2\b/, 'an offset that depends on the parity of an index is an invented coordinate');
+    assert.doesNotMatch(body, /\bgenes\[[^\]]*\]/, 'a pair is never paired with the idx-th gene of the BGC');
+    assert.doesNotMatch(body, /\|\|\s*bgc\.genes/, 'no `|| bgc.genes...` fallback for a pair whose query gene is missing');
+    assert.doesNotMatch(body, /\bscaleX\b|\brx[12]\b|\bqx[12]\b/, 'the pairs are not placed on a coordinate scale: the report has no reference position');
+    assert.doesNotMatch(synteny + helper, /simulated|invented|placeholder/i);
+    // the one reference column: the same x on every row, not a function of the pair or of its query gene
+    const refX = synteny.match(/const refX = ([^;]+);/);
+    assert.ok(refX, 'the reference column has one x');
+    assert.doesNotMatch(refX[1], /pair|gene|\bg\b|start|end|order|\bi\b/);
+    assert.strictEqual((synteny.match(/x=\{refX\}/g) ?? []).length, 1, 'the reference box takes its x from the column');
+  });
+
+  it('ties a pair to its query gene through utils/syntenyPairs, by locus tag only', () => {
+    assert.match(synteny, /import \{ identityLabel, syntenyLadder \} from '\.\.\/\.\.\/utils\/syntenyPairs';/);
+    assert.match(synteny, /syntenyLadder\(bgc\.genes, hit\?\.synteny_genes\)/);
+    assert.match(helper, /byLocusTag\.get\(pair\.source_locus\)/);
+    assert.match(helper, /else ladder\.unplaced\.push\(\{ order, pair \}\)/);
+    assert.doesNotMatch(helper, /\.find\(|\.at\(|\bgenes\[/, 'the helper never looks a gene up by position or by anything but its locus tag');
+  });
+
+  it('says in words what is drawn, what is not recorded and which pairs have no query gene here', () => {
+    assert.match(synteny, /reference positions are not recorded/);
+    assert.match(synteny, /not to scale/);
+    assert.match(synteny, /listed in scoring order \(the numbers\)/);
+    assert.match(synteny, /Query Gene Not in This BGC/);
+    assert.match(synteny, /not drawn against any other gene/);
+    assert.match(synteny, /No pair can be drawn: the query gene of/);
+    assert.match(synteny, /No Gene Pairs Recorded/);
+    assert.match(synteny, /reference positions not recorded: pairs in KnownClusterBlast scoring order, not to scale/, 'the export subtitle');
+  });
+
+  it('keeps the figure at its own size in a labelled, keyboard-reachable scroll region, with its text at 12.33px', () => {
+    const region = findOpeningTags(synteny, 'div').find((t) => t.attributes.includes('role="region"'));
+    assert.ok(region, 'the figure sits in a labelled region');
+    assert.match(region.attributes, /aria-label="[^"]*scrolls sideways on a narrow screen\)"/);
+    assert.match(region.attributes, /tabIndex=\{0\}/);
+    assert.match(region.attributes, /overflow-x-auto/);
+    assert.match(region.attributes, /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none/);
+    const svg = findOpeningTags(synteny, 'svg')[0];
+    assert.match(svg.attributes, /width=\{figW\}/, 'never `width="100%"`: a scaled-down figure would draw its text under 12.33px');
+    assert.doesNotMatch(svg.attributes, /width="100%"/);
+    assert.match(svg.attributes, /role="img"/);
+    assert.match(svg.attributes, /aria-label=\{figureLabel\}/);
+    assert.match(synteny, /const FONT_SIZE = 12\.33;/);
+    for (const text of findOpeningTags(synteny, 'text')) {
+      assert.match(text.attributes, /fontSize=\{FONT_SIZE\}/, `an SVG <text> without the 12.33px size: ${text.fullTag.slice(0, 60)}`);
+    }
+  });
+
+  it('has no zoom control left: nothing in the ladder is on a scale to zoom', () => {
+    assert.doesNotMatch(synteny, /zoom/i);
+  });
+});
+
 describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, never scored (T113)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const reason = 'incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound';
@@ -3245,7 +3307,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#ffffff'\] \}\)/);
     assert.match(track, /readableTextColor\(toolColor, \{ alpha: 0\.85, surfaces: \['#06090e'\] \}\)/);
     const synteny = fs.readFileSync(path.join(webSrcDir, 'components/inspector/SyntenyTab.tsx'), 'utf-8');
-    assert.match(synteny, /const ink = getGeneRoleColor\(g\)\.text;/, 'the query gene labels');
+    assert.match(synteny, /const role = getGeneRoleColor\(g\);\s+const ink = role\.text;/, 'the query gene labels');
     assert.match(synteny, /const REFERENCE_INK = readableTextColor\(REFERENCE_FILL\);/, 'the reference gene labels');
     assert.match(synteny, /fill=\{REFERENCE_FILL\}/);
     const gcf = fs.readFileSync(path.join(webSrcDir, 'components/network/GcfNetworkGraph.tsx'), 'utf-8');
