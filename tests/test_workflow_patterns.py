@@ -1,6 +1,8 @@
 """Unit tests for Snakemake workflow design patterns (Adapter, Strategy, Factory)."""
 
 from pathlib import Path
+import ast
+import contextlib
 import inspect
 import json
 import os
@@ -1699,6 +1701,301 @@ class TestContainerSupport(unittest.TestCase):
             self.assertTrue((REPO_ROOT / definition).is_file(), definition)
         namespace = self._container_namespace({})
         self.assertEqual(set(namespace["CONTAINERIZED_TOOLS"]), set(CONTAINER_DEFINITIONS))
+
+
+@contextlib.contextmanager
+def _working_directory(path: Path):
+    """chdir for the sample-sheet tests: paths of a sheet are relative to Snakemake's directory."""
+    previous = Path.cwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
+class TestSampleSheet(unittest.TestCase):
+    """T145: a sample sheet that exists must be usable (the workflow stops when it is parsed
+    otherwise, naming the file and the problem), a workflow without one discovers
+    data/genomes/*, and both say which samples they run."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _genome(self, sample: str) -> Path:
+        folder = self.root / "data" / "genomes" / sample
+        folder.mkdir(parents=True)
+        (folder / f"{sample}.gbk").write_text("LOCUS\n", encoding="utf-8")
+        return folder
+
+    def _sheet(self, text: str, name: str = "samples.tsv") -> Path:
+        path = self.root / name
+        path.write_bytes(text.encode("utf-8"))
+        return path
+
+    def _parse(self, samples):
+        """Execute the sample-sheet block of common.smk with `config["samples"] = samples`.
+
+        Returns the namespace and the lines it logged. The genome folders searched are those of
+        the temporary directory, whatever the working directory is.
+        """
+        import pandas
+        from snakemake.io import glob_wildcards
+
+        text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        block = text[text.index("SAMPLE_SHEET_REQUIRED_COLUMNS = ") : text.index("# Threads of a rule")]
+        logger = mock.Mock()
+        namespace = {
+            "config": {"samples": samples},
+            "WorkflowError": _FakeWorkflowError,
+            "logger": logger,
+            "Path": Path,
+            "pd": pandas,
+            "glob_wildcards": lambda pattern: glob_wildcards(str(self.root / pattern)),
+        }
+        exec(compile(block, "common.smk (sample sheet)", "exec"), namespace)
+        return namespace, [call.args[0] for call in logger.info.call_args_list]
+
+    def _refused(self, samples) -> str:
+        with self.assertRaises(_FakeWorkflowError) as ctx:
+            self._parse(str(samples))
+        return str(ctx.exception)
+
+    # No sheet: discovery, said aloud
+
+    def test_without_a_sheet_every_genome_folder_is_discovered_and_logged(self):
+        self._genome("b")
+        self._genome("a")
+        sheet = self.root / "none.tsv"
+        namespace, logged = self._parse(str(sheet))
+        self.assertIsNone(namespace["SAMPLES_DF"])
+        self.assertEqual(namespace["GENOMES"], ["a", "b"])
+        self.assertEqual(
+            logged,
+            [f"No sample sheet at {sheet}: processing every genome folder under data/genomes/: a, b"],
+        )
+        wildcards = types.SimpleNamespace(sample="a")
+        self.assertEqual(namespace["get_genome_input"](wildcards), "data/genomes/a")
+
+    def test_without_a_sheet_and_without_genomes_the_log_says_there_is_nothing_to_process(self):
+        sheet = self.root / "none.tsv"
+        namespace, logged = self._parse(str(sheet))
+        self.assertEqual(namespace["GENOMES"], [])
+        (line,) = logged
+        self.assertIn(f"No sample sheet at {sheet} and no genome folder under data/genomes/", line)
+        self.assertIn("config/samples.example.tsv", line)
+
+    def test_the_default_sheet_is_config_samples_tsv_of_the_working_directory(self):
+        (self.root / "config").mkdir()
+        genome = self._genome("a")
+        (self.root / "config" / "samples.tsv").write_text(
+            f"sample_id\tpath\na\t{genome}\n", encoding="utf-8"
+        )
+        text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        self.assertIn('config.get("samples", "config/samples.tsv")', text)
+        with _working_directory(self.root):
+            namespace, logged = self._parse("config/samples.tsv")
+        self.assertEqual(namespace["GENOMES"], ["a"])
+        self.assertEqual(logged, ["Samples (1): a (from config/samples.tsv)"])
+
+    # A usable sheet
+
+    def test_a_valid_sheet_runs_its_samples_and_logs_them_and_the_file(self):
+        a, b = self._genome("a"), self._genome("b")
+        self._genome("not_listed")
+        sheet = self._sheet(
+            # a spreadsheet's export: byte order mark, CRLF, a blank line and a row of empty cells
+            f"﻿sample_id\tpath\tformat\r\nb\t{b / 'b.gbk'}\tgenbank\r\n\r\n\t\t\r\na\t{a}\tfasta_gff\r\n"
+        )
+        namespace, logged = self._parse(str(sheet))
+        self.assertEqual(namespace["GENOMES"], ["a", "b"])
+        self.assertEqual(logged, [f"Samples (2): a, b (from {sheet})"])
+        # the row's path is the input, a file or a folder; "not_listed" is not discovered
+        get_input = namespace["get_genome_input"]
+        self.assertEqual(get_input(types.SimpleNamespace(sample="a")), str(a))
+        self.assertEqual(get_input(types.SimpleNamespace(sample="b")), str(b / "b.gbk"))
+        # a target named on the command line that the sheet does not list reads data/genomes/<sample>
+        self.assertEqual(get_input(types.SimpleNamespace(sample="c")), "data/genomes/c")
+
+    def test_optional_columns_are_not_required(self):
+        a = self._genome("a")
+        sheet = self._sheet(f"path\tsample_id\n{a}\ta\n")
+        namespace, _ = self._parse(str(sheet))
+        self.assertEqual(namespace["GENOMES"], ["a"])
+
+    # A sheet that exists but cannot be used stops the workflow, with the genomes still there
+
+    def test_an_empty_sheet_stops_the_parse_instead_of_discovering_every_genome(self):
+        self._genome("a")
+        for name, content in (("empty", ""), ("blank", " \n\n"), ("header_only", "sample_id\tpath\tformat\n")):
+            with self.subTest(sheet=name):
+                sheet = self._sheet(content, f"{name}.tsv")
+                message = self._refused(sheet)
+                self.assertIn(f"Sample sheet {sheet}", message)
+                self.assertIn("empty" if name != "header_only" else "no sample", message)
+                self.assertIn("config/samples.example.tsv", message)
+
+    def test_a_malformed_sheet_stops_the_parse_naming_the_file_and_the_error(self):
+        self._genome("a")
+        ragged = self._sheet("sample_id\tpath\na\tx\nb\ty\tz\tw\n", "ragged.tsv")
+        message = self._refused(ragged)
+        self.assertIn(f"Sample sheet {ragged} cannot be read", message)
+        self.assertIn("ParserError", message)
+        self.assertIn("line 3", message)
+        binary = self.root / "binary.tsv"
+        binary.write_bytes(b"\x80\x81\x82\xff\n")
+        message = self._refused(binary)
+        self.assertIn(f"Sample sheet {binary} cannot be read", message)
+        self.assertIn("UnicodeDecodeError", message)
+
+    def test_a_folder_where_the_sheet_should_be_stops_the_parse(self):
+        self._genome("a")
+        message = self._refused(self.root / "data")
+        self.assertIn(f"Sample sheet {self.root / 'data'} is not a file", message)
+
+    def test_a_sheet_without_a_required_column_names_the_column_and_those_it_has(self):
+        self._genome("a")
+        for header, missing in (
+            ("name\tpath", "sample_id"),
+            ("sample_id\tgenome", "path"),
+            ("sample_id,path,format", "sample_id, path"),  # commas: one column, not a tab-separated sheet
+        ):
+            with self.subTest(header=header):
+                sheet = self._sheet(f"{header}\nx\ty\n", "columns.tsv")
+                message = self._refused(sheet)
+                self.assertIn(f"Sample sheet {sheet} lacks the required column(s): {missing}.", message)
+                self.assertIn(f"header row has: {', '.join(header.split(chr(9)))}", message)
+                self.assertIn("tab-separated", message)
+
+    def test_a_row_whose_path_does_not_exist_names_the_sample_and_the_path(self):
+        a = self._genome("a")
+        sheet = self._sheet(f"sample_id\tpath\tformat\na\t{a}\tgenbank\nb\t{self.root}/absent/b.gbk\tgenbank\n")
+        message = self._refused(sheet)
+        self.assertIn(f"Sample sheet {sheet} cannot be used:", message)
+        self.assertIn(f"sample 'b': path '{self.root}/absent/b.gbk' does not exist", message)
+        self.assertNotIn("sample 'a'", message)
+
+    def test_a_relative_path_is_read_from_the_working_directory_and_a_genome_folder_is_suggested(self):
+        self._genome("b")
+        sheet = self._sheet("sample_id\tpath\nb\tdata/genomes/b_typo\n")
+        with _working_directory(self.root):
+            message = self._refused(sheet)
+            self.assertIn("sample 'b': path 'data/genomes/b_typo' does not exist", message)
+            self.assertIn(f"(read from {Path.cwd()})", message)
+            self.assertIn("data/genomes/b does, set the path to it", message)
+
+    def test_every_problem_of_the_sheet_is_reported_at_once(self):
+        a, b = self._genome("a"), self._genome("b")
+        sheet = self._sheet(
+            f"sample_id\tpath\nb\t{b}\n\t{a}\na\t\nb\t{b}\n"  # a row without id, no path, a repeated id
+        )
+        message = self._refused(sheet)
+        self.assertEqual(
+            message.splitlines()[1:-1],
+            [
+                f"  - a row has no sample_id (path={str(a)!r})",
+                "  - sample 'a' has no path",
+                "  - sample_id 'b' is listed more than once",
+            ],
+        )
+
+    def test_the_samples_key_must_name_a_file(self):
+        for value in (None, "", "  ", 7):
+            with self.subTest(value=value), self.assertRaises(_FakeWorkflowError) as ctx:
+                self._parse(value)
+            self.assertIn("The config key 'samples' must be the path of the sample sheet", str(ctx.exception))
+
+    # config/samples.example.tsv
+
+    def test_the_example_sheet_is_tracked_documents_every_column_and_is_a_valid_sheet(self):
+        import pandas
+
+        example = REPO_ROOT / "config" / "samples.example.tsv"
+        table = pandas.read_csv(example, sep="\t", dtype=str)
+        text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
+        node = next(
+            n
+            for n in ast.parse(text).body
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SAMPLE_METADATA_COLUMNS"
+        )
+        self.assertEqual(list(table.columns), ["sample_id", "path", "format", *ast.literal_eval(node.value)])
+        self.assertEqual(sorted(table["format"]), ["fasta_gff", "genbank"])
+        # a copy is a usable sheet once its paths exist, and is refused until then
+        for row in table.to_dict("records"):
+            self._genome(Path(row["path"]).name)
+        with _working_directory(self.root):
+            namespace, logged = self._parse(str(example))
+        self.assertEqual(namespace["GENOMES"], sorted(table["sample_id"]))
+        self.assertEqual(logged, [f"Samples (2): {', '.join(sorted(table['sample_id']))} (from {example})"])
+        with _working_directory(Path(tempfile.mkdtemp(dir=self.root))):
+            message = self._refused(example)
+        self.assertIn("path 'data/genomes/example_fasta_gff' does not exist", message)
+
+    def test_the_example_leaves_blank_cells_where_metadata_is_optional(self):
+        import pandas
+
+        table = pandas.read_csv(REPO_ROOT / "config" / "samples.example.tsv", sep="\t", dtype=str)
+        row = table[table["format"] == "fasta_gff"].iloc[0]
+        self.assertTrue(row[["taxonomy", "tax_id"]].isna().all())
+        self.assertFalse(table[table["format"] == "genbank"].iloc[0].isna().any())
+
+
+class TestSampleSheetDryRun(unittest.TestCase):
+    """T145: the same behaviour through a real `snakemake -n` of workflow/Snakefile (the include of
+    common.smk, `logger` and `glob_wildcards` as Snakemake provides them), in a temporary
+    directory: nothing is run, nothing is written outside it."""
+
+    def _dry_run(self, directory: Path, samples: Path):
+        command = [
+            sys.executable,
+            "-m",
+            "snakemake",
+            "-n",
+            "--snakefile",
+            str(REPO_ROOT / "workflow" / "Snakefile"),
+            "--configfile",
+            str(REPO_ROOT / "config" / "config.yaml"),
+            "--directory",
+            str(directory),
+            "--config",
+            f"samples={samples}",
+        ]
+        env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+        return subprocess.run(command, capture_output=True, text=True, env=env, timeout=300, check=False)
+
+    def test_a_broken_sheet_stops_a_dry_run_and_a_missing_one_says_what_it_discovers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            genome = directory / "data" / "genomes" / "gen_a"
+            genome.mkdir(parents=True)
+            (genome / "gen_a.gbk").write_text("LOCUS\n", encoding="utf-8")
+
+            bad = directory / "bad.tsv"
+            bad.write_text("name\tpath\nx\ty\n", encoding="utf-8")
+            result = self._dry_run(directory, bad)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("WorkflowError", output)
+            self.assertIn(f"Sample sheet {bad} lacks the required column(s): sample_id.", output)
+
+            missing = directory / "none.tsv"
+            result = self._dry_run(directory, missing)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn(
+                f"No sample sheet at {missing}: processing every genome folder under data/genomes/: gen_a",
+                output,
+            )
+            self.assertIn("results/gen_a/antismash", output)
+
+            good = directory / "good.tsv"
+            good.write_text(f"sample_id\tpath\ngen_a\t{genome}\n", encoding="utf-8")
+            result = self._dry_run(directory, good)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn(f"Samples (1): gen_a (from {good})", output)
 
 
 def _run_onstart(config: dict) -> None:

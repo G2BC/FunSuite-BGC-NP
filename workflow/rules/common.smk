@@ -3,38 +3,153 @@
 from pathlib import Path
 import pandas as pd
 from snakemake.exceptions import WorkflowError
+from snakemake.logging import logger
 
-# Load sample sheet if present, with graceful fallback to auto-discovery
-samples_file = config.get("samples", "config/samples.tsv")
-samples_path = Path(samples_file)
+# ------------------------------------------------------------------------------
+# Sample sheet (T145)
+# ------------------------------------------------------------------------------
+# `config["samples"]` (default config/samples.tsv) is the tab-separated sheet that lists the
+# samples to run. It is the user's own copy of config/samples.example.tsv and is git-ignored
+# (`*.tsv`), so a fresh clone has none. Three outcomes, never a silent one:
+#   - no file at that path: every folder under data/genomes/ is a sample, and the line logged
+#     when the workflow is parsed (a dry run shows it) names them, or says that there are none;
+#   - a file that is unreadable, empty, lacks `sample_id` or `path`, or holds a row that cannot
+#     be run (no sample_id, a repeated sample_id, no path, a path that does not exist): the
+#     workflow stops when it is parsed, naming the file and every problem, never falling back
+#     to discovery or to `data/genomes/<sample>` in its place;
+#   - a valid sheet: its samples run, and the line logged names them and the file.
+#: The columns a sheet cannot do without; `format`, `organism`, `strain`, `taxonomy` and
+#: `tax_id` are optional (SAMPLE_METADATA_COLUMNS below; config/README.md).
+SAMPLE_SHEET_REQUIRED_COLUMNS = ("sample_id", "path")
+#: Where the samples come from when there is no sheet at all.
+GENOMES_DIR = "data/genomes"
 
-SAMPLES_DF = None
-if samples_path.is_file() and samples_path.stat().st_size > 0:
-    try:
-        SAMPLES_DF = pd.read_csv(samples_path, sep="\t", dtype=str).set_index(
-            "sample_id", drop=False
+
+def _blank(value):
+    """True for a sample-sheet cell that holds nothing (missing, or only whitespace)."""
+    return pd.isna(value) or not str(value).strip()
+
+
+def read_sample_sheet(sheet):
+    """The sample sheet at `sheet` as a DataFrame indexed by `sample_id`; None when no file
+    exists there (discovery of data/genomes/* then applies).
+
+    A file that exists must be usable: anything else raises a WorkflowError that names the file
+    and the problem, so the workflow stops when it is parsed (`snakemake -n` included) instead
+    of running on other samples than the sheet lists. `format` and the metadata columns are not
+    checked here; a `path` is relative to the directory Snakemake runs in.
+    """
+    sheet = Path(sheet)
+    if not sheet.exists():
+        return None
+    if not sheet.is_file():
+        raise WorkflowError(
+            f"Sample sheet {sheet} is not a file (config key 'samples', config/README.md)."
         )
-    except Exception:
-        SAMPLES_DF = None
+    layout = (
+        "a tab-separated table: a header row with the columns "
+        + " and ".join(SAMPLE_SHEET_REQUIRED_COLUMNS)
+        + ", then one row per sample (config/samples.example.tsv, config/README.md)"
+    )
+    try:
+        # utf-8-sig: a spreadsheet's "UTF-8" export starts with a byte order mark that would
+        # otherwise become part of the first column's name.
+        table = pd.read_csv(sheet, sep="\t", dtype=str, encoding="utf-8-sig")
+    except pd.errors.EmptyDataError as exc:
+        raise WorkflowError(
+            f"Sample sheet {sheet} is empty. It must be {layout}."
+        ) from exc
+    except Exception as exc:
+        raise WorkflowError(
+            f"Sample sheet {sheet} cannot be read ({type(exc).__name__}: "
+            f"{str(exc).strip()}). It must be {layout}."
+        ) from exc
+    missing = [c for c in SAMPLE_SHEET_REQUIRED_COLUMNS if c not in table.columns]
+    if missing:
+        raise WorkflowError(
+            f"Sample sheet {sheet} lacks the required column(s): {', '.join(missing)}. Its "
+            f"header row has: {', '.join(str(c) for c in table.columns)}. It must be {layout}."
+        )
+    table = table.dropna(how="all")
+    if table.empty:
+        raise WorkflowError(
+            f"Sample sheet {sheet} has a header row but no sample. It must be {layout}."
+        )
+    problems = []
+    seen = set()
+    for row in table.to_dict("records"):
+        sample, path = row["sample_id"], row["path"]
+        if _blank(sample):
+            given = ", ".join(f"{k}={v!r}" for k, v in row.items() if not _blank(v))
+            problems.append(f"a row has no sample_id ({given})")
+            continue
+        if sample in seen:
+            problems.append(f"sample_id {sample!r} is listed more than once")
+        seen.add(sample)
+        if _blank(path):
+            problems.append(f"sample {sample!r} has no path")
+        elif not Path(path).exists():
+            where = "" if Path(path).is_absolute() else f" (read from {Path.cwd()})"
+            fallback = Path(GENOMES_DIR) / sample
+            problems.append(
+                f"sample {sample!r}: path {path!r} does not exist{where}"
+                + (
+                    f"; {fallback} does, set the path to it"
+                    if fallback.exists()
+                    else ""
+                )
+            )
+    if problems:
+        raise WorkflowError(
+            f"Sample sheet {sheet} cannot be used:\n  - "
+            + "\n  - ".join(dict.fromkeys(problems))
+            + "\nFix the sheet (config/README.md, config/samples.example.tsv); the workflow "
+            f"never falls back to {GENOMES_DIR}/ for a sheet that exists."
+        )
+    return table.set_index("sample_id", drop=False)
 
-if SAMPLES_DF is not None and not SAMPLES_DF.empty:
-    GENOMES = sorted(SAMPLES_DF["sample_id"].unique().tolist())
+
+samples_file = config.get("samples", "config/samples.tsv")
+if not isinstance(samples_file, str) or not samples_file.strip():
+    raise WorkflowError(
+        f"The config key 'samples' must be the path of the sample sheet, not {samples_file!r} "
+        "(default config/samples.tsv; config/README.md)."
+    )
+
+SAMPLES_DF = read_sample_sheet(samples_file)
+
+if SAMPLES_DF is not None:
+    GENOMES = sorted(SAMPLES_DF["sample_id"].tolist())
+    logger.info(f"Samples ({len(GENOMES)}): {', '.join(GENOMES)} (from {samples_file})")
 else:
-    # Auto-discovery fallback based on data/genomes directory
-    GENOMES = sorted(set(glob_wildcards("data/genomes/{sample}/{genome_file}").sample))
+    GENOMES = sorted(
+        set(glob_wildcards(GENOMES_DIR + "/{sample}/{genome_file}").sample)
+    )
+    if GENOMES:
+        logger.info(
+            f"No sample sheet at {samples_file}: processing every genome folder under "
+            f"{GENOMES_DIR}/: {', '.join(GENOMES)}"
+        )
+    else:
+        logger.info(
+            f"No sample sheet at {samples_file} and no genome folder under {GENOMES_DIR}/: "
+            "no sample to process (copy config/samples.example.tsv to config/samples.tsv and "
+            "list your genomes)"
+        )
 
 
 def get_genome_input(wildcards):
-    """Retrieve authoritative input path for a sample."""
+    """Retrieve authoritative input path for a sample.
+
+    A sample of the sheet reads the `path` of its row, which exists (read_sample_sheet checked
+    it when the workflow was parsed). Any other sample (discovery without a sheet, or a target
+    named on the command line that the sheet does not list) reads its folder under
+    data/genomes/, which Snakemake reports as a missing input when it is absent.
+    """
     sample = wildcards.sample
     if SAMPLES_DF is not None and sample in SAMPLES_DF.index:
-        row = SAMPLES_DF.loc[sample]
-        p = Path(row["path"])
-        if p.exists():
-            return str(p)
-    # Default directory structure
-    candidate_dir = Path("data/genomes") / sample
-    return str(candidate_dir)
+        return str(Path(SAMPLES_DF.loc[sample, "path"]))
+    return str(Path(GENOMES_DIR) / sample)
 
 
 # ------------------------------------------------------------------------------

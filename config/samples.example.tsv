@@ -1,0 +1,3 @@
+sample_id	path	format	organism	strain	taxonomy	tax_id
+GCF_000002655.1	data/genomes/GCF_000002655.1	genbank	Aspergillus fumigatus	Af293	Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina; Eurotiomycetes; Eurotiales; Aspergillaceae; Aspergillus	taxon:330879
+example_fasta_gff	data/genomes/example_fasta_gff	fasta_gff	Aspergillus niger	CBS 513.88		

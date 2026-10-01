@@ -5,7 +5,7 @@ This directory contains the central configuration files for FunSuite-BGC-NP.
 ## Files
 
 - **`config.yaml`**: Main workflow configuration parameters, resource allocations, active tool lists, and strategy selections.
-- **`samples.tsv`**: Sample sheet defining sample IDs, genome input paths, and sequence formats (`genbank`, `fasta_gff`). Optional columns `organism`, `strain`, `taxonomy` (`;`-separated lineage) and `tax_id` (`taxon:NNN` or a bare integer) are forwarded to the `bgc_consolidation` rule as explicit taxonomic metadata; they override the GenBank `ORGANISM`/`source` fields and are the only way a FASTA+GFF3 sample gets organism metadata (nothing is scraped from FASTA or GFF3 headers). Blank cells are ignored.
+- **`samples.example.tsv`**: the tracked example of the sample sheet (two rows, a `genbank` and a `fasta_gff` sample, every column). Copy it to `config/samples.tsv` and replace the rows with your genomes: `samples.tsv` is your own list, git-ignored (`*.tsv`), and a fresh clone has none. See `samples` below.
 
 ## Configuration Sections
 
@@ -25,8 +25,25 @@ The value flows config → rule script → adapter or strategy → `funsuite <co
 
 Not covered by these keys: the MASPR server (its `step2.maspr_startup_timeout` and a 900 s request timeout), the NPClassifier, ClassyFire and Deep-PK web services (their own `timeout_s` / `poll_timeout_s` / `job_timeout_s`), version probes and the probes of another interpreter or conda env (a fixed 120 s, or the probe's own shorter limit) and health checks (a fixed 600 s, `HEALTH_CHECK_TIMEOUT_S`; T117: the health checks and the interpreter probes run in their own process group, killed whole past the limit, like a tool run) and installation commands of `funsuite setup` (a fixed 6 h per clone, download, extraction, image pull or environment build: `INSTALL_TIMEOUT_S`). Containers that Nextflow starts for InterProScan belong to the container engine, not to the process group: Nextflow stops them when it is terminated.
 
-### `samples`
-Path to the tab-delimited sample sheet (default: `config/samples.tsv`).
+### `samples`: the sample sheet (T145)
+Path to the tab-separated sample sheet (default: `config/samples.tsv`, relative to the directory Snakemake runs in, the project root). It is your own copy of `samples.example.tsv`: `cp config/samples.example.tsv config/samples.tsv`, then replace the example rows. A fresh clone has no `config/samples.tsv` (it is git-ignored, `*.tsv`, so that your list never reaches a commit).
+
+One header row and one row per sample, with these columns:
+
+| Column | Required | Meaning |
+| --- | --- | --- |
+| `sample_id` | yes | The sample name: `results/<sample_id>/...`. Unique in the sheet. |
+| `path` | yes | The genome input: a GenBank file, or a folder holding the GenBank file or the FASTA + GFF3 pair (`data/genomes/<sample>`). Relative to the directory Snakemake runs in. |
+| `format` | no | `genbank` or `fasta_gff`. Documentation only: the workflow does not read it. |
+| `organism`, `strain`, `taxonomy` (`;`-separated lineage), `tax_id` (`taxon:NNN` or a bare integer) | no | Forwarded to the `bgc_consolidation` rule as explicit taxonomic metadata; they override the GenBank `ORGANISM`/`source` fields and are the only way a FASTA+GFF3 sample gets organism metadata (nothing is scraped from FASTA or GFF3 headers). Blank cells are ignored. |
+
+The sheet is read and checked when the workflow is parsed, so `snakemake -n` reports a problem too, before any job. The workflow never replaces a sheet that exists by something else:
+
+- **A sheet that exists but cannot be used stops the workflow** with a `WorkflowError` that names the file and every problem: a file that cannot be read (not tab-separated text, wrong encoding, rows of different widths), an empty file or one with a header and no row, a missing `sample_id` or `path` column (the message lists the columns it found), a row without a `sample_id` or without a `path`, a `sample_id` listed twice, and a row whose `path` does not exist (it names the sample, the path and the directory a relative path is read from). A `samples` value that is not a path, or a path that is a folder, stops it too. The unedited `samples.example.tsv` is refused for the same reason, until its paths exist.
+- **No file at that path: discovery.** Every folder under `data/genomes/` that holds a file is a sample (`data/genomes/<sample>/<file>`), exactly as before, and the workflow logs one line that a dry run shows: `No sample sheet at config/samples.tsv: processing every genome folder under data/genomes/: a, b, c`, or `... and no genome folder under data/genomes/: no sample to process ...` when there is none.
+- **A usable sheet**: its samples run, and only those (a folder of `data/genomes/` that the sheet does not list is not discovered). The workflow logs `Samples (N): a, b, c (from config/samples.tsv)`.
+
+A sample named as a target on the command line that the sheet does not list (`snakemake results/<sample>/antismash`) reads its input from `data/genomes/<sample>`; Snakemake reports it as a missing input when that folder does not exist.
 
 ### `tools`
 Defines active tools to run across the four pipeline stages:

@@ -35,7 +35,7 @@ FunSuite-BGC-NP/
 ├── .gitignore
 ├── config/                     # Centralized pipeline configuration & sample sheets
 │   ├── config.yaml             # Main configuration (tools, parameters, resources)
-│   ├── samples.tsv             # Tabular sample sheet (sample_id, path, organism, strain)
+│   ├── samples.example.tsv     # Sample-sheet example (tracked): copy it to config/samples.tsv, your own git-ignored list
 │   └── README.md               # Configuration reference & schema documentation
 ├── workflow/                   # Snakemake best-practice workflow root
 │   ├── Snakefile               # Canonical Snakemake entrypoint
@@ -552,7 +552,7 @@ funsuite mine-consolidate results/NC_007194.1 --skip-bigscape --skip-mibig-blast
 
 # Explicit organism metadata (takes precedence over the GenBank ORGANISM/source fields; required for
 # FASTA+GFF3 inputs, which carry none). The same flags exist on `funsuite mine`; in Snakemake use the
-# optional `organism`, `strain`, `taxonomy`, `tax_id` columns of config/samples.tsv.
+# optional `organism`, `strain`, `taxonomy`, `tax_id` columns of your config/samples.tsv (see config/samples.example.tsv).
 funsuite mine-consolidate results/NC_007194.1 --organism "Aspergillus fumigatus" --strain Af293 \
   --taxonomy "Eukaryota; Fungi; Dikarya; Ascomycota; Pezizomycotina; Eurotiomycetes; Eurotiales; Aspergillaceae; Aspergillus" \
   --tax-id 330879 --skip-bigscape --skip-mibig-blast
@@ -1246,6 +1246,25 @@ snakemake --snakefile workflow/Snakefile --configfile config/config.yaml --cores
 
 > **Backward Compatibility**: Invocations using `snakemake -n` or `snakemake -s Snakefile` continue to work transparently via the root delegate wrapper. Snakemake restores the default target after an `include:`, so the root `Snakefile` declares its own `rule root_all` (`default_target: True`) with the same targets as `rule all` in `workflow/Snakefile`; both entry points therefore list the same jobs.
 
+### Sample sheet (`config/samples.tsv`)
+
+The workflow runs the samples listed in the tab-separated sheet that `samples:` names (default `config/samples.tsv`). That file is your own list and is git-ignored (`*.tsv`), so a fresh clone has none: copy the tracked example and edit it.
+
+```bash
+cp config/samples.example.tsv config/samples.tsv   # then replace the example rows with your genomes
+```
+
+The columns are `sample_id` and `path` (required), `format` (`genbank` or `fasta_gff`; the workflow does not read it) and the optional `organism`, `strain`, `taxonomy` and `tax_id` (see [`config/README.md`](config/README.md)). A `path` is a GenBank file or a folder holding the genome, relative to the directory Snakemake runs in (the project root).
+
+The sheet is checked when the workflow is parsed, `snakemake -n` included, and the line it logs says what will run:
+
+```text
+Samples (2): GCF_000002655.1, NC_007194.1 (from config/samples.tsv)
+```
+
+- A sheet that exists but cannot be used stops the workflow before any job, naming the file and the problem: unreadable, empty, no `sample_id` or `path` column, a row without a `sample_id` or a `path`, a `sample_id` listed twice, or a `path` that does not exist. It never falls back to `data/genomes/`, neither to discover every folder nor to read `data/genomes/<sample_id>` in place of a missing `path`.
+- With no file at that path at all, every folder under `data/genomes/` is a sample, and the log line says so, for example `No sample sheet at config/samples.tsv: processing every genome folder under data/genomes/: a, b, c`. A genome folder that you do not want to run needs a sheet that leaves it out.
+
 ### Container for starfish (`use_container`)
 
 The `starfish_mining` rule can run inside an Apptainer image on a Linux/HPC host. It no longer needs one: `funsuite setup` builds its conda environment on Linux and on macOS alike (the starfish toolkit from its recipe; see "macOS" under Quick Start), and without `use_container` the rule runs on that. **Only starfish has an image.** `cassis_mining` and `icsbgc_mining` always run from their conda envs (`funsuite-cassis`, `funsuite-icsbgc`, `funsuite-meme`) on Linux and on macOS: their container route was retired in T103 (board decision 18), because the published `gnick18/cassis2` image lacks every Perl module `cassis.pl` imports and ships MEME 4.11.2 without conda, and `containers.cassis` / `containers.icsbgc` are refused when the workflow is parsed (below). `smips_mining` has no image either (T80): InterProScan 6 is a Nextflow pipeline that starts every member tool in its own container, so the rule runs on its conda env and drives the host's container engine; the former `interproscan.def` (InterProScan 5.78-109.0) and the T76 route were removed.
@@ -1311,7 +1330,7 @@ snakemake -n --snakefile workflow/Snakefile --configfile .tests/integration/conf
 Tools, computational resources, and stage parameters are configured in `config/config.yaml`:
 
 ```yaml
-samples: "config/samples.tsv"
+samples: "config/samples.tsv"   # your copy of config/samples.example.tsv (git-ignored); see "Sample sheet" above
 
 tools:
   step1:

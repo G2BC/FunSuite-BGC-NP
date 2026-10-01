@@ -63,7 +63,7 @@ FunSuite-BGC-NP/
 │       └── run_bioactivity_prediction.py  # Step 4 bioactivity rule script
 ├── config/
 │   ├── config.yaml                    # Centralized parameters, resources, and tool toggles
-│   ├── samples.tsv                    # Tabular sample sheet (sample_id, path, format)
+│   ├── samples.example.tsv            # Tracked sample-sheet example (sample_id, path, format, ...); copy to the git-ignored samples.tsv
 │   └── README.md                      # Configuration guide and reference
 ├── .tests/integration/                # Minimal synthetic integration test suite
 │   ├── config/                        # Test config.yaml and samples.tsv
@@ -128,8 +128,8 @@ Decouples rule definitions from specific tool or strategy implementations:
    elif __name__ == "__main__":
        main_cli()
    ```
-3. **Graceful Sample Ingestion**:
-   `workflow/rules/common.smk` must parse `config/samples.tsv` using pandas and fall back gracefully to `glob_wildcards("data/genomes/{sample}/{genome_file}")` when the sample sheet is empty.
+3. **Explicit Sample Ingestion (T145)**:
+   `workflow/rules/common.smk` parses `config/samples.tsv` (the user's own copy of the tracked `config/samples.example.tsv`) using pandas when the file exists. A sheet that exists but is unreadable, empty, lacks `sample_id` or `path`, or holds a row that cannot run (no id, a repeated id, no path, a path that does not exist) stops the workflow with a `WorkflowError` when it is parsed, never falling back to discovery. Only when there is no file at all does it discover `glob_wildcards("data/genomes/{sample}/{genome_file}")`. Either way it logs the samples it will run, so a dry run shows them.
 4. **Strict Preflight Verification (No Runtime Downloads)**:
    Per mandatory project rules, `workflow/Snakefile` must verify all required binaries, weights, and databases upfront on start (`preflight_check_tools()`) and immediately fail if anything is missing.
 
