@@ -81,7 +81,8 @@ reads.
 
 Mandatory Rule: all downloads and configurations occur during installation and NOT during
 initialization or pipeline execution. ``bootstrap_cassis`` (``funsuite setup`` /
-``funsuite bootstrap-cassis``) clones the two upstream repositories; the Perl modules come
+``funsuite bootstrap-cassis``) clones the two upstream repositories into ``third_party/cassis``
+and ``third_party/smips`` (or ``FUNSUITE_CASSIS_CLONE_DIR`` / ``FUNSUITE_SMIPS_CLONE_DIR``, T131); the Perl modules come
 from ``workflow/envs/cassis.yaml`` / ``workflow/envs/smips.yaml`` (plus their
 ``*.post-deploy.sh`` for the CPAN-only ones) and the MEME Suite from ``workflow/envs/meme.yaml``
 when those environments are created. InterProScan 6 downloads missing data itself at run time
@@ -149,10 +150,9 @@ from .consolidation.parsers.smips import (
     SMIPS_ANCHOR_GENES_SUFFIX,
     read_smips_anchor_genes,
 )
-from . import tool_assets
 from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
-from .tool_assets import HOME, asset_root_hint, default_asset_root, tool_asset_root
+from .tool_assets import asset_dir_variable, asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
 
 logger = logging.getLogger(__name__)
@@ -168,6 +168,14 @@ UPSTREAM_CLONES: dict[str, tuple[str, str, str, str]] = {
     "cassis": ("CASSIS", CASSIS_REPO_URL, CASSIS_COMMIT, "cassis"),
     "smips": ("SMIPS", SMIPS_REPO_URL, SMIPS_COMMIT, "smips"),
 }
+#: Variables that name a clone's directory (T131): ``<clone key>_clone`` is the asset-root name
+#: (:func:`tool_assets.asset_dir_variable`), the directory name above is its default under
+#: ``third_party/``. Strict like every asset root: a named directory is never replaced by the default.
+CASSIS_CLONE_DIR_VAR = asset_dir_variable("cassis_clone")
+SMIPS_CLONE_DIR_VAR = asset_dir_variable("smips_clone")
+#: What ``FUNSUITE_CASSIS_DIR`` was until T131: a "managed" directory ``bootstrap_cassis`` created
+#: and nothing read (the clones were never in it). Refused when set, never ignored (:func:`retired_cassis_dir_problem`).
+RETIRED_CASSIS_DIR_VARIABLE = "FUNSUITE_CASSIS_DIR"
 
 #: Citation recorded in every run manifest.
 CASSIS_CITATION = (
@@ -427,6 +435,7 @@ __all__ = [
     "SMIPS_PROTEINS_FILE",
     "SMIPS_REPO_URL",
     "SMIPS_RUNS_MANIFEST_SUFFIX",
+    "SMIPS_CLONE_DIR_VAR",
     "SMIPS_WORK_DIR",
     "UPSTREAM_CLONES",
     "CASSISTool",
@@ -441,7 +450,6 @@ __all__ = [
     "build_interproscan_command",
     "build_smips_command",
     "canonical_interproscan_application",
-    "cassis_assets_dir",
     "cassis_manifest_path",
     "check_cassis_assets",
     "check_cassis_perl_modules",
@@ -508,16 +516,43 @@ __all__ = [
 # ==============================================================================
 
 
-def cassis_assets_dir() -> Path:
-    """Managed CASSIS/SMIPS directory ``bootstrap_cassis`` creates: ``FUNSUITE_CASSIS_DIR``, else
-    ``~/.funsuite/cassis`` (:func:`tool_assets.tool_asset_root`). Nothing is read from it: the
-    upstream clones live in ``third_party/cassis`` and ``third_party/smips``."""
-    return tool_asset_root("cassis", HOME)
-
-
 def upstream_cassis_dir() -> Path:
-    """Upstream CASSIS clone (``third_party/cassis``)."""
-    return tool_assets.third_party_dir() / "cassis"
+    """Upstream CASSIS clone: ``FUNSUITE_CASSIS_CLONE_DIR`` when it is set (strict), else
+    ``third_party/cassis`` of the checkout (:func:`tool_assets.tool_asset_root`). ``funsuite setup``
+    clones into it."""
+    return tool_asset_root("cassis_clone", relative=UPSTREAM_CLONES["cassis"][3])
+
+
+def upstream_smips_dir() -> Path:
+    """Upstream SMIPS clone: ``FUNSUITE_SMIPS_CLONE_DIR`` when it is set (strict), else
+    ``third_party/smips`` of the checkout (:func:`tool_assets.tool_asset_root`). ``funsuite setup``
+    clones into it."""
+    return tool_asset_root("smips_clone", relative=UPSTREAM_CLONES["smips"][3])
+
+
+def upstream_clone_dir(key: str) -> Path:
+    """The clone of ``key``, a key of :data:`UPSTREAM_CLONES`."""
+    return {"cassis": upstream_cassis_dir, "smips": upstream_smips_dir}[key]()
+
+
+def retired_cassis_dir_problem() -> str | None:
+    """Why a set ``FUNSUITE_CASSIS_DIR`` is refused (T131), or ``None`` when it is unset or empty.
+
+    The variable named a "managed" directory that ``bootstrap_cassis`` created and nothing read:
+    the clones were never in it. It is not read as an alias of the two clone variables (they name
+    different directories), so a run never uses a location you did not name. Every CASSIS, SMIPS
+    and ICS BGC pre-flight and ``bootstrap_cassis`` report it.
+    """
+    if not os.environ.get(RETIRED_CASSIS_DIR_VARIABLE):
+        return None
+    return (
+        f"{RETIRED_CASSIS_DIR_VARIABLE} is no longer read: it named an empty 'managed' directory "
+        "that nothing used, and the upstream clones were never in it. To keep a clone somewhere "
+        f"other than third_party/, set {CASSIS_CLONE_DIR_VAR} (cassis.pl) and/or "
+        f"{SMIPS_CLONE_DIR_VAR} (smips.pl) to the clone's own directory; 'funsuite setup' then "
+        f"clones there and every run reads it there. Otherwise unset {RETIRED_CASSIS_DIR_VARIABLE}. "
+        "It is refused rather than ignored so that a run never uses a location you did not name."
+    )
 
 
 def upstream_cassis_script() -> Path | None:
@@ -533,8 +568,8 @@ def upstream_cassis_meme_script() -> Path | None:
 
 
 def upstream_smips_script() -> Path | None:
-    """Path to the upstream ``smips.pl`` (``third_party/smips``), or ``None``."""
-    script = tool_assets.third_party_dir() / "smips" / "smips.pl"
+    """Path to the upstream ``smips.pl`` (:func:`upstream_smips_dir`), or ``None``."""
+    script = upstream_smips_dir() / "smips.pl"
     return script if script.is_file() else None
 
 
@@ -644,7 +679,7 @@ def smips_pl_compile_error(perl: str | None = None, script: Path | None = None) 
     if perl is None:
         return f"perl not found on {_perl_location(SMIPS_ENV_VAR)}"
     if script is None:
-        return f"smips.pl not found ({tool_assets.third_party_dir() / 'smips'})"
+        return f"smips.pl not found ({upstream_smips_dir()})"
     try:
         proc = subprocess.run(
             [perl, "-c", str(script)], capture_output=True, text=True, check=False, timeout=120
@@ -1177,6 +1212,10 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
     """
     missing: list[str] = []
 
+    retired = retired_cassis_dir_problem()
+    if retired:
+        missing.append(retired)
+
     if importlib.util.find_spec("Bio") is None:
         missing.append(
             "Missing Python package 'biopython' (installed when the environment is created "
@@ -1187,7 +1226,7 @@ def verify_cassis_dependencies(meme_dir: str | Path | None = None) -> list[str]:
         missing.append(
             f"Upstream CASSIS clone missing or incomplete ({upstream_cassis_dir()}: cassis.pl "
             "and cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis' during "
-            "installation."
+            f"installation.{asset_root_hint('cassis_clone')}"
         )
 
     perl = perl_executable(CASSIS_ENV_VAR)
@@ -1249,6 +1288,9 @@ def smips_perl_problems() -> list[str]:
     clone, and a perl that loads its modules and compiles it (empty when ready). A run on a
     supplied InterProScan TSV needs exactly this."""
     missing: list[str] = []
+    retired = retired_cassis_dir_problem()
+    if retired:
+        missing.append(retired)
     if importlib.util.find_spec("Bio") is None:
         missing.append(
             "Missing Python package 'biopython' (installed when the environment is created "
@@ -1257,8 +1299,9 @@ def smips_perl_problems() -> list[str]:
     script = upstream_smips_script()
     if script is None:
         missing.append(
-            f"Upstream SMIPS clone missing ({tool_assets.third_party_dir() / 'smips'}). "
+            f"Upstream SMIPS clone missing ({upstream_smips_dir()}). "
             "Run 'funsuite setup' or 'funsuite bootstrap-cassis' during installation."
+            f"{asset_root_hint('smips_clone')}"
         )
     perl = perl_executable(SMIPS_ENV_VAR)
     if perl is None:
@@ -1374,35 +1417,36 @@ def _clone_at_commit(
 
 def bootstrap_cassis(
     reporter: PipelineReporter | None = None,
-    assets_dir: str | Path | None = None,
     clones: Sequence[str] = ("cassis", "smips"),
-) -> Path:
+) -> dict[str, Path]:
     """Clone the upstream CASSIS and/or SMIPS repositories at their pinned commits.
 
     ``clones`` selects the keys of :data:`UPSTREAM_CLONES` (``funsuite setup`` clones each with
-    its own tool; ``funsuite bootstrap-cassis`` clones both). Guarantees that after completion
-    the pre-flight runs completely offline; a failed clone raises. The managed assets directory
-    is created; nothing is copied into it. Perl modules and the MEME Suite are not installed
-    here: they come from ``workflow/envs/cassis.yaml`` (+ ``cassis.post-deploy.sh``) and
-    ``workflow/envs/meme.yaml``, which ``funsuite setup`` creates.
+    its own tool; ``funsuite bootstrap-cassis`` clones both). Each goes to :func:`upstream_clone_dir`
+    (``FUNSUITE_CASSIS_CLONE_DIR`` / ``FUNSUITE_SMIPS_CLONE_DIR``, else ``third_party/cassis`` /
+    ``third_party/smips``) and the clone directories are returned, key to path. Guarantees that
+    after completion the pre-flight runs completely offline; a failed clone raises. Nothing else
+    is created: the empty "managed" directory ``~/.funsuite/cassis`` that earlier versions made
+    here, and nothing read, is gone (T131; an existing one is left alone). Perl modules and the
+    MEME Suite are not installed here: they come from ``workflow/envs/cassis.yaml`` (+
+    ``cassis.post-deploy.sh``) and ``workflow/envs/meme.yaml``, which ``funsuite setup`` creates.
     """
-    target_dir = (
-        Path(assets_dir).expanduser().resolve() if assets_dir else cassis_assets_dir()
-    )
-    target_dir.mkdir(parents=True, exist_ok=True)
+    retired = retired_cassis_dir_problem()
+    if retired:
+        raise RuntimeError(f"CASSIS/SMIPS clones were not made: {retired}")
 
     if reporter:
         reporter.initialization(
-            f"Bootstrapping {' & '.join(UPSTREAM_CLONES[key][0] for key in clones)} upstream "
-            f"sources (managed dir: {target_dir})"
+            f"Bootstrapping {' & '.join(UPSTREAM_CLONES[key][0] for key in clones)} upstream sources"
         )
 
-    tp_dir = tool_assets.third_party_dir()
-    tp_dir.mkdir(exist_ok=True)
-
+    cloned: dict[str, Path] = {}
     for key in clones:
-        label, repo_url, commit, directory = UPSTREAM_CLONES[key]
-        _clone_at_commit(label, repo_url, commit, tp_dir / directory, reporter)
+        label, repo_url, commit, _ = UPSTREAM_CLONES[key]
+        clone_dir = upstream_clone_dir(key)
+        clone_dir.parent.mkdir(parents=True, exist_ok=True)
+        _clone_at_commit(label, repo_url, commit, clone_dir, reporter)
+        cloned[key] = clone_dir
 
     if reporter:
         reporter.initialization(
@@ -1410,7 +1454,7 @@ def bootstrap_cassis(
             f"smips.pl={upstream_smips_script()}"
         )
 
-    return target_dir
+    return cloned
 
 
 def _announce(reporter: PipelineReporter | None, message: str) -> None:

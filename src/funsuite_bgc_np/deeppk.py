@@ -82,6 +82,7 @@ from typing import Any
 from .consolidation.models import upstream_method
 from .npclassifier import unique_smiles
 from .structure_completeness import split_wildcard
+from .tool_assets import HOME, default_asset_root
 
 #: A child of Step 4's logger (T119): its records (the job id of a submission, a retry, a withheld
 #: SMILES) reach the terminal and the log file ``funsuite.step4`` writes, which a logger of its own
@@ -123,8 +124,9 @@ Transport = Callable[[str, str, bytes, dict[str, str], float], HttpResponse]
 
 
 def default_cache_dir() -> Path:
-    """Managed on-disk cache of service answers (shared by every sample and run)."""
-    return Path.home() / ".funsuite" / "deeppk" / "cache"
+    """Managed on-disk cache of service answers (shared by every sample and run): ``~/.funsuite/deeppk/cache``
+    (:func:`tool_assets.default_asset_root`, T131; ``cache_dir`` / ``--cache-dir`` name another)."""
+    return default_asset_root("deeppk", HOME) / "cache"
 
 
 def _user_agent() -> str:

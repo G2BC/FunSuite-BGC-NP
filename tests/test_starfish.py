@@ -852,10 +852,11 @@ def test_get_starfish_db_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
 def _fake_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: dict[str, bytes]) -> Path:
     """A ``third_party/starfish`` clone whose ``db/`` holds ``contents``; the pins follow it."""
     import funsuite_bgc_np.starfish as starfish_module
+    from funsuite_bgc_np import tool_assets
 
     third_party = tmp_path / "third_party"
     pins = _db_files(third_party / "starfish" / "db", contents)
-    monkeypatch.setattr(starfish_module.tool_assets, "third_party_dir", lambda: third_party)
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: third_party)
     monkeypatch.setattr(starfish_module, "STARFISH_ASSET_SHA256", {n: pins[n] for n in REQUIRED_STARFISH_ASSETS})
     return third_party / "starfish"
 
@@ -891,15 +892,51 @@ def test_bootstrap_starfish_refuses_a_clone_with_other_assets(
 def test_bootstrap_starfish_fails_when_the_clone_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import funsuite_bgc_np.starfish as starfish_module
+    from funsuite_bgc_np import tool_assets
 
-    monkeypatch.setattr(starfish_module.tool_assets, "third_party_dir", lambda: tmp_path / "third_party")
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: tmp_path / "third_party")
     failure = subprocess.CalledProcessError(128, ["git", "clone"])
     with (
         patch("funsuite_bgc_np.starfish.run_installation", side_effect=failure),
-        pytest.raises(RuntimeError, match="Could not clone the starfish repository"),
+        pytest.raises(RuntimeError, match="Could not clone the starfish repository") as excinfo,
     ):
         bootstrap_starfish(assets_dir=tmp_path / "assets")
+    assert "names this directory" not in str(excinfo.value)  # the default clone place blames no variable
+
+
+def test_the_starfish_clone_variable_names_where_setup_clones_and_is_strict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T131: the clone has its own override, so a relocated ``third_party/`` is not the only way to
+    keep it elsewhere; a named directory holding other files fails, naming the variable, and is not
+    swapped for ``third_party/starfish``."""
+    from funsuite_bgc_np import tool_assets
+    from funsuite_bgc_np.starfish import starfish_clone_dir
+
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr(tool_assets, "third_party_dir", lambda: third_party)
+    assert starfish_clone_dir() == third_party / "starfish"
+
+    named = tmp_path / "disk" / "starfish-clone"
+    monkeypatch.setenv("FUNSUITE_STARFISH_CLONE_DIR", str(named))
+    assert starfish_clone_dir() == named.resolve()
+
+    # Missing: setup clones into it (its parent is made), never into third_party/starfish.
+    failure = subprocess.CalledProcessError(128, ["git", "clone"])
+    with (
+        patch("funsuite_bgc_np.starfish.run_installation", side_effect=failure) as clone,
+        pytest.raises(RuntimeError, match="Could not clone the starfish repository") as excinfo,
+    ):
+        bootstrap_starfish(assets_dir=tmp_path / "assets")
+    assert clone.call_args.args[0][-1] == str(named.resolve())
+    assert named.parent.is_dir() and not third_party.exists()
+    assert "FUNSUITE_STARFISH_CLONE_DIR names this directory" in str(excinfo.value)
+
+    # Present with other files: refused, naming the variable.
+    named.mkdir()
+    with pytest.raises(RuntimeError, match="does not hold the pinned db/ assets") as excinfo:
+        bootstrap_starfish(assets_dir=tmp_path / "assets")
+    assert "FUNSUITE_STARFISH_CLONE_DIR names this directory" in str(excinfo.value)
 
 
 def test_prepare_starfish(tmp_path: Path) -> None:

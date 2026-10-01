@@ -54,6 +54,7 @@ from typing import Any
 
 from .consolidation.models import upstream_method
 from .structure_completeness import split_wildcard
+from .tool_assets import HOME, default_asset_root
 
 logger = logging.getLogger("funsuite.npclassifier")
 
@@ -77,8 +78,9 @@ Transport = Callable[[str, float], HttpResponse]
 
 
 def default_cache_dir() -> Path:
-    """Managed on-disk cache of service answers (shared by every sample and run)."""
-    return Path.home() / ".funsuite" / "npclassifier" / "cache"
+    """Managed on-disk cache of service answers (shared by every sample and run): ``~/.funsuite/npclassifier/cache``
+    (:func:`tool_assets.default_asset_root`, T131; ``cache_dir`` / ``--cache-dir`` name another)."""
+    return default_asset_root("npclassifier", HOME) / "cache"
 
 
 def _user_agent() -> str:

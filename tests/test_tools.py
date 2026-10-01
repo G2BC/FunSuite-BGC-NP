@@ -1477,11 +1477,12 @@ def test_all_step1_tools_implement_is_complete(tmp_path: Path) -> None:
 # Asset roots (T89): one helper, FUNSUITE_<TOOL>_DIR honoured the same way for every tool
 # ---------------------------------------------------------------------------------------------
 
-#: (variable, accessor, default base, default directory under that base): the pre-T89 defaults.
+#: (variable, accessor, default base, default directory under that base): the pre-T89 defaults, and
+#: since T131 the three clones (CASSIS, SMIPS, starfish) that had no override.
 ASSET_ROOTS = [
     ("FUNSUITE_ANTISMASH_DIR", "mining:antismash_database_dir", "third_party", "antismash/databases"),
     ("FUNSUITE_BGC_MAC_MAP_DIR", "bgc_mac_map:bgc_annotation_root", "third_party", "bgc_annotation"),
-    ("FUNSUITE_CASSIS_DIR", "cassis:cassis_assets_dir", "home", "cassis"),
+    ("FUNSUITE_CASSIS_CLONE_DIR", "cassis:upstream_cassis_dir", "third_party", "cassis"),
     ("FUNSUITE_COREFINDER_DIR", "corefinder:corefinder_assets_dir", "third_party", "corefinder"),
     ("FUNSUITE_FBGM_DIR", "fbgm:fbgm_assets_dir", "third_party", "fbgm"),
     ("FUNSUITE_ICSBGC_DIR", "icsbgc:icsbgc_assets_dir", "home", "icsbgc"),
@@ -1493,6 +1494,8 @@ ASSET_ROOTS = [
         "third_party",
         "stachelhaus_nn",
     ),
+    ("FUNSUITE_SMIPS_CLONE_DIR", "cassis:upstream_smips_dir", "third_party", "smips"),
+    ("FUNSUITE_STARFISH_CLONE_DIR", "starfish:starfish_clone_dir", "third_party", "starfish"),
     ("FUNSUITE_STARFISH_DIR", "starfish:starfish_assets_dir", "home", "starfish"),
 ]
 
@@ -1688,9 +1691,12 @@ def test_starfish_dir_override_is_the_only_profile_directory(
         ("bgc_mac_map", "bgc_mac_map"),
         ("corefinder", "corefinder"),
         ("fbgm", "fbgm"),
+        ("cassis", "cassis_clone"),
         ("icsbgc", "icsbgc"),
+        ("icsbgc", "cassis_clone"),  # cassis.pl delimits every ICS BGC anchor (T36)
         ("maspr", "maspr"),
         ("smips", "interproscan"),
+        ("smips", "smips_clone"),
         ("stachelhaus_nn", "stachelhaus_nn"),
         ("starfish", "starfish"),
     ],
@@ -1715,6 +1721,131 @@ def test_a_wrong_asset_dir_override_fails_the_preflight_naming_it(
     monkeypatch.delenv(variable, raising=False)
     health = check_tool_health(tool)
     assert not any("names this directory" in error for error in health["errors"])
+
+
+@pytest.mark.parametrize("tool", ["cassis", "icsbgc", "smips"])
+def test_the_retired_cassis_directory_variable_fails_the_preflight(
+    tool: str, asset_bases: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T131: ``FUNSUITE_CASSIS_DIR`` named a directory nothing read. Every tool that needs the CASSIS
+    or SMIPS clone refuses it, naming what replaces it; an empty value is unset."""
+    from funsuite_bgc_np.setup_tools import check_tool_health
+
+    monkeypatch.setenv("FUNSUITE_CASSIS_DIR", str(asset_bases["home"] / "cassis"))
+    health = check_tool_health(tool)
+    assert health["ready"] is False
+    assert any(
+        error.startswith("FUNSUITE_CASSIS_DIR is no longer read") and "FUNSUITE_CASSIS_CLONE_DIR" in error
+        and "FUNSUITE_SMIPS_CLONE_DIR" in error
+        for error in health["errors"]
+    ), health["errors"]
+
+    for unset in ("", None):
+        if unset is None:
+            monkeypatch.delenv("FUNSUITE_CASSIS_DIR")
+        else:
+            monkeypatch.setenv("FUNSUITE_CASSIS_DIR", unset)
+        assert not any("no longer read" in error for error in check_tool_health(tool)["errors"])
+
+
+def test_the_defaults_that_were_hard_coded_come_from_the_asset_bases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T131: the Pfam, BiG-SCAPE reference, KnownClusterBlast and REST-cache defaults used to spell
+    ``~/.funsuite``; they are now built by ``tool_assets``, so moving that base moves them (only
+    ``home_assets_dir`` is patched: ``Path.home`` stays the real one)."""
+    from funsuite_bgc_np import tool_assets
+    from funsuite_bgc_np.bigscape import default_pfam_candidates, default_reference_dir_candidates
+    from funsuite_bgc_np.classyfire import default_cache_dir as classyfire_cache
+    from funsuite_bgc_np.deeppk import default_cache_dir as deeppk_cache
+    from funsuite_bgc_np.mibig_blast import default_database_candidates
+    from funsuite_bgc_np.npclassifier import default_cache_dir as npclassifier_cache
+
+    home = tmp_path / "moved-home" / ".funsuite"
+    with pytest.MonkeyPatch.context() as moved:
+        moved.setattr(tool_assets, "home_assets_dir", lambda: home)
+        moved.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "databases"))
+
+        assert default_pfam_candidates() == [home / "pfam" / "Pfam-A.hmm"]
+        assert default_reference_dir_candidates()[0] == home / "bigscape" / "mibig"
+        assert default_database_candidates() == [home / "mibig", (tmp_path / "databases").resolve()]
+        assert npclassifier_cache() == home / "npclassifier" / "cache"
+        assert deeppk_cache() == home / "deeppk" / "cache"
+        assert classyfire_cache() == home / "classyfire" / "cache"
+
+    # The locations themselves are the ones every earlier version used (nothing moves on a host
+    # that has them): ~/.funsuite/<what>, exactly.
+    real = (Path.home() / ".funsuite").resolve()
+    assert default_pfam_candidates()[0] == real / "pfam" / "Pfam-A.hmm"
+    assert default_reference_dir_candidates()[0] == real / "bigscape" / "mibig"
+    assert default_database_candidates()[0] == real / "mibig"
+    assert npclassifier_cache() == real / "npclassifier" / "cache"
+    assert deeppk_cache() == real / "deeppk" / "cache"
+    assert classyfire_cache() == real / "classyfire" / "cache"
+
+
+# The one place the two bases are spelled, and the two modules that follow torch's own cache rule.
+_BASE_LITERALS = {".funsuite", "third_party"}
+_TORCH_CACHE_MODULES = {"maspr.py", "bgc_mac_map.py"}
+
+
+def test_no_module_spells_an_asset_base_outside_tool_assets() -> None:
+    """T131 (decision 23): every asset path is resolved by ``tool_assets``. A module that builds
+    ``Path.home() / ".funsuite" / ...`` or ``... / "third_party"`` itself is how the two bases drifted
+    apart, so the string literals and the home-directory lookups are confined to ``tool_assets.py``
+    (``maspr.py`` and ``bgc_mac_map.py`` read ``~/.cache`` only, torch's own cache for the ESM-2
+    weights, which is not a FunSuite base)."""
+    import ast
+
+    root = Path(__file__).resolve().parents[1]
+    offenders: list[str] = []
+    for path in sorted((root / "src").rglob("*.py")):
+        if path.name == "tool_assets.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            where = f"{path.relative_to(root)}:{getattr(node, 'lineno', '?')}"
+            if isinstance(node, ast.Constant) and node.value in _BASE_LITERALS:
+                offenders.append(f"{where}: the literal {node.value!r}")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith("~/.funsuite"):
+                offenders.append(f"{where}: {node.value!r}")
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "home"
+                and path.name not in _TORCH_CACHE_MODULES
+            ):
+                offenders.append(f"{where}: a home-directory lookup")
+    assert offenders == [], "resolve these through tool_assets (default_asset_root / tool_asset_root): " + "; ".join(offenders)
+
+
+def test_the_asset_root_tables_list_every_variable_the_code_reads() -> None:
+    """T131: the rule and the table of final locations live in README.md and CLAUDE.md (and the
+    ``tool_assets`` docstring); a tool added to ``tool_asset_root`` without a row there fails here,
+    and the removed ``FUNSUITE_CASSIS_DIR`` is mentioned only as removed."""
+    import ast
+
+    from funsuite_bgc_np.tool_assets import asset_dir_variable
+
+    root = Path(__file__).resolve().parents[1]
+    tools: set[str] = set()
+    for path in sorted((root / "src").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "tool_asset_root"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+            ):
+                tools.add(node.args[0].value)
+    assert {"antismash", "bgc_mac_map", "cassis_clone", "smips_clone", "starfish_clone", "starfish"} <= tools
+    variables = sorted(asset_dir_variable(tool) for tool in tools)
+    for document in ("README.md", "CLAUDE.md"):
+        text = (root / document).read_text(encoding="utf-8")
+        assert [v for v in variables if f"`{v}`" not in text] == [], f"{document} lacks a row for these variables"
+        for line in text.splitlines():
+            if "FUNSUITE_CASSIS_DIR" in line:
+                assert any(word in line for word in ("removed", "refused", "no longer")), (document, line[:120])
 
 
 @pytest.fixture

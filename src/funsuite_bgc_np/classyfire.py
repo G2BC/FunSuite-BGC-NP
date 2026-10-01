@@ -76,6 +76,7 @@ from typing import Any
 from .consolidation.models import upstream_method
 from .npclassifier import smiles_from_input, unique_smiles
 from .structure_completeness import incomplete_reason, split_wildcard
+from .tool_assets import HOME, default_asset_root
 
 __all__ = [
     "DEFAULT_ENDPOINT",
@@ -138,8 +139,9 @@ Transport = Callable[[str, str, float, bytes | None], HttpResponse]
 
 
 def default_cache_dir() -> Path:
-    """Managed on-disk cache of service answers (shared by every sample and run)."""
-    return Path.home() / ".funsuite" / "classyfire" / "cache"
+    """Managed on-disk cache of service answers (shared by every sample and run): ``~/.funsuite/classyfire/cache``
+    (:func:`tool_assets.default_asset_root`, T131; ``cache_dir`` / ``--cache-dir`` name another)."""
+    return default_asset_root("classyfire", HOME) / "cache"
 
 
 def _user_agent() -> str:

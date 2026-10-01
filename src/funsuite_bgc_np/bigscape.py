@@ -56,6 +56,7 @@ from .base import NON_MINING_RESULT_DIRS, declared_directories
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
+from .tool_assets import HOME, default_asset_root
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -312,7 +313,7 @@ def default_pfam_candidates() -> list[Path]:
     databases (``antismash_database_dir() / "pfam" / <version>``, newest first), which
     ``download-antismash-databases`` presses.
     """
-    candidates = [Path.home() / ".funsuite" / "pfam" / "Pfam-A.hmm"]
+    candidates = [default_asset_root("pfam", HOME) / "Pfam-A.hmm"]
     as_pfam_dir = antismash_database_dir() / "pfam"
     if as_pfam_dir.is_dir():
         candidates += [ver_dir / "Pfam-A.hmm" for ver_dir in sorted(as_pfam_dir.iterdir(), reverse=True)]
@@ -409,7 +410,7 @@ def default_reference_dir_candidates() -> list[Path]:
     What they hold is the same non-MIBiG, antiSMASH-processed reference set as the variable names.
     """
     return [
-        Path.home() / ".funsuite" / "bigscape" / "mibig",
+        default_asset_root("bigscape", HOME) / "mibig",
         (env_prefix(BIGSCAPE_ENV_VAR) or Path(sys.prefix)) / "share" / "bigscape" / "mibig",
     ]
 

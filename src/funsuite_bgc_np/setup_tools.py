@@ -40,9 +40,12 @@ from .cassis import (
     find_meme_binaries,
     perl_env_hint,
     perl_executable,
+    retired_cassis_dir_problem,
     smips_pl_compile_error,
+    upstream_cassis_dir,
     upstream_cassis_meme_script,
     upstream_cassis_script,
+    upstream_smips_dir,
     upstream_smips_script,
 )
 from .corefinder import (
@@ -503,6 +506,11 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
     they import, and the MEME Suite binaries must resolve (PATH or ``FUNSUITE_MEME_DIR``).
     Nothing is downloaded; a missing piece sets ``ready`` to False with the install hint.
     """
+    retired = retired_cassis_dir_problem()
+    if retired:
+        status["ready"] = False
+        status["errors"].append(retired)
+
     assets_ready = (
         upstream_cassis_script() is not None and upstream_cassis_meme_script() is not None
     )
@@ -510,8 +518,9 @@ def _check_cassis_stack(status: dict[str, Any]) -> None:
     if not assets_ready:
         status["ready"] = False
         status["errors"].append(
-            "Upstream CASSIS clone missing or incomplete (third_party/cassis/cassis.pl and "
+            f"Upstream CASSIS clone missing or incomplete ({upstream_cassis_dir()}: cassis.pl and "
             "cassis_meme.pl). Run 'funsuite setup' or 'funsuite bootstrap-cassis'."
+            + asset_root_hint("cassis_clone")
         )
 
     # The perl of FUNSUITE_CASSIS_ENV when set (strict), else the one on PATH (inside
@@ -787,13 +796,19 @@ def check_tool_health(
         # (--interproscan-tsv) is verified by prepare_smips instead.
         _check_packages(status, {"Bio": "biopython"})
 
+        retired = retired_cassis_dir_problem()
+        if retired:
+            status["ready"] = False
+            status["errors"].append(retired)
+
         smips_script = upstream_smips_script()
         status["assets"]["models_and_databases"] = smips_script is not None
         if smips_script is None:
             status["ready"] = False
             status["errors"].append(
-                "Upstream SMIPS clone missing (third_party/smips/smips.pl). Run 'funsuite setup' "
-                "or 'funsuite bootstrap-cassis'."
+                f"Upstream SMIPS clone missing ({upstream_smips_dir() / 'smips.pl'}). Run "
+                "'funsuite setup' or 'funsuite bootstrap-cassis'."
+                + asset_root_hint("smips_clone")
             )
 
         # The perl of FUNSUITE_SMIPS_ENV when set (strict), else the one on PATH.
