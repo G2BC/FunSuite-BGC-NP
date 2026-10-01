@@ -34,24 +34,36 @@ interface HomePageProps {
   navigate: (route: string) => void;
 }
 
+// The extensions of a Step 1 upload, by kind: the same table as STEP1_EXTENSION_GROUPS in
+// src/funsuite_bgc_np/server/app.py (a frontend test compares the two), so the file picker, the
+// check below and the refusal text are all built from one list.
+const STEP1_EXTENSION_GROUPS = {
+  genbank: ['.gbk', '.gbff', '.gb', '.genbank'],
+  fasta: ['.fasta', '.fna', '.fa'],
+  gff: ['.gff', '.gff3'],
+  archive: ['.zip', '.tar.gz', '.tgz'],
+};
+
 const ALLOWED_STEP1_EXTENSIONS = [
-  '.gbk',
-  '.gbff',
-  '.gb',
-  '.genbank',
-  '.fasta',
-  '.fna',
-  '.fa',
-  '.gff',
-  '.gff3',
-  '.zip',
-  '.tar.gz',
-  '.tgz',
+  ...STEP1_EXTENSION_GROUPS.genbank,
+  ...STEP1_EXTENSION_GROUPS.fasta,
+  ...STEP1_EXTENSION_GROUPS.gff,
+  ...STEP1_EXTENSION_GROUPS.archive,
 ];
 
 function isAllowedStep1(filename: string): boolean {
   const lower = filename.toLowerCase();
   return ALLOWED_STEP1_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+function step1RejectionMessage(filename: string): string {
+  const g = STEP1_EXTENSION_GROUPS;
+  return (
+    `Invalid format "${filename}". Step 1 requires genome sequences in GenBank (${g.genbank.join(', ')}), ` +
+    `FASTA (${g.fasta.join(', ')}) with optional GFF (${g.gff.join(', ')}), ` +
+    `or a compressed archive (${g.archive.join(', ')}). ` +
+    `Raw JSON reports cannot be used to start genome mining.`
+  );
 }
 
 const PIPELINE_STEPS = [
@@ -336,11 +348,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const processFile = async (file: File) => {
     setUploadError(null);
     if (!isAllowedStep1(file.name)) {
-      setUploadError(
-        `Invalid format "${file.name}". Step 1 requires genome sequences in GenBank (.gbk, .gbff), ` +
-          `FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3), or a compressed archive (.zip, .tar.gz). ` +
-          `Raw JSON reports cannot be used to start genome mining.`
-      );
+      setUploadError(step1RejectionMessage(file.name));
       return;
     }
 
@@ -506,7 +514,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileInputChange}
-                    accept=".gbk,.gbff,.gb,.genbank,.fasta,.fna,.fa,.gff,.gff3,.zip,.tar.gz,.tgz"
+                    accept={ALLOWED_STEP1_EXTENSIONS.join(',')}
                     className="hidden"
                     aria-label="Select genome sequence file"
                   />

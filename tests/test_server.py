@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import io
 import json
+import random
 import socket
 import tarfile
 import threading
@@ -2322,3 +2323,414 @@ def test_the_extraction_helpers_tell_the_archives_fault_from_the_servers() -> No
         KeyboardInterrupt(),
     ):
         assert not is_archive_fault(err), repr(err)
+
+
+# ------------------------------------------------------------------------------
+# Uploads: the message from the allow-list, and bodies streamed to disk (T123)
+# ------------------------------------------------------------------------------
+
+
+def _raw_post(base_url: str, path: str, headers: dict, body: bytes, *, shutdown: bool = False, wait: float = 15.0):
+    """``(status, json or None)`` of a raw POST; ``(None, None)`` when the server sent nothing back."""
+    host, port = urllib.parse.urlsplit(base_url).netloc.split(":")
+    head = [f"POST {path} HTTP/1.1", f"Host: {host}:{port}"] + [f"{k}: {v}" for k, v in headers.items()]
+    with socket.create_connection((host, int(port)), timeout=wait) as sock:
+        sock.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+        sock.sendall(body)  # a separate call: no copy of a large body in this process
+        if shutdown:
+            sock.shutdown(socket.SHUT_WR)
+        data = b""
+        try:
+            while piece := sock.recv(65536):
+                data += piece
+        except (TimeoutError, ConnectionError):
+            pass
+    if not data.startswith(b"HTTP/"):
+        return None, None
+    head_bytes, _, payload = data.partition(b"\r\n\r\n")
+    return int(head_bytes.split()[1]), json.loads(payload) if payload.strip().startswith(b"{") else None
+
+
+def _multipart_body(parts: list[tuple[str, bytes]], boundary: str = "FunSuiteLauncherTest") -> tuple[bytes, dict]:
+    body = b""
+    for filename, content in parts:
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode() + content + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    return body, {"Content-Type": f"multipart/form-data; boundary={boundary}", "Content-Length": str(len(body))}
+
+
+def _wait_until(condition, seconds: float = 5.0) -> bool:
+    import time
+
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return condition()
+
+
+class TestUploadMessageFromTheAllowList:
+    server = TestServerEndpoints.server
+
+    def test_the_message_lists_exactly_the_extensions_the_allow_list_accepts(self):
+        import re
+
+        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS, step1_rejection_message
+
+        message = step1_rejection_message("notes.txt")
+        listed = {ext.strip() for group in re.findall(r"\(([^)]*)\)", message) for ext in group.split(",")}
+        assert listed == set(STEP1_ALLOWED_EXTENSIONS), "the message and the allow-list disagree"
+        assert {".gb", ".genbank", ".tgz"} <= listed  # accepted since T61, never named before T123
+        for extension in STEP1_ALLOWED_EXTENSIONS:
+            assert is_allowed_step1_file(f"genome{extension}"), extension
+        # By kind: GenBank, FASTA with optional GFF, archive.
+        assert "GenBank (.gbk, .gbff, .gb, .genbank)" in message
+        assert "FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3)" in message
+        assert "archive (.zip, .tar.gz, .tgz)" in message
+
+    def test_the_message_follows_the_table_it_is_built_from(self, monkeypatch):
+        from funsuite_bgc_np.server import app
+
+        monkeypatch.setattr(app, "STEP1_EXTENSION_GROUPS", (*app.STEP1_EXTENSION_GROUPS, ("other", (".new",))))
+        assert ".new" not in app.step1_rejection_message("x.txt"), "only the four kinds are worded"
+        monkeypatch.setattr(
+            app, "STEP1_EXTENSION_GROUPS",
+            tuple((kind, (*exts, ".extra") if kind == "GFF" else exts) for kind, exts in app.STEP1_EXTENSION_GROUPS),
+        )
+        assert "GFF (.gff, .gff3, .extra)" in app.step1_rejection_message("x.txt")
+
+    def test_the_refusal_over_http_names_every_accepted_extension(self, server):
+        from funsuite_bgc_np.server.app import STEP1_ALLOWED_EXTENSIONS
+
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("results.json", b'{"a": 1}')])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 400 and data["error"].startswith("Invalid file format 'results.json'.")
+        assert all(ext in data["error"] for ext in STEP1_ALLOWED_EXTENSIONS)
+        assert data["error"].endswith("Raw JSON and other formats cannot be mined.")
+        assert list(upload_dir.iterdir()) == []
+
+    @pytest.mark.parametrize(
+        ("filename", "expected"),
+        [("a.gb", "GenBank"), ("a.genbank", "GenBank"), ("a.gbff", "GenBank"), ("a.fa", "FASTA / GFF"), ("a.gff3", "GenBank")],
+    )
+    def test_every_accepted_extension_is_staged(self, server, filename, expected):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([(filename, GBK)])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 200 and data["detected_format"] == expected and data["files"] == [filename], data
+        assert (upload_dir / "a" / filename).read_bytes() == GBK
+
+    def test_a_tgz_is_unpacked(self, server):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("bundle.tgz", _tar_gz_bytes([("genome.gbk", GBK, None)]))])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 200 and data["detected_format"] == "Tar.gz Archive", data
+        assert (upload_dir / "bundle" / "genome.gbk").read_bytes() == GBK
+
+
+class TestUploadStreaming:
+    server = TestServerEndpoints.server
+
+    @staticmethod
+    def _leftovers(upload_dir: Path) -> list[str]:
+        return sorted(p.name for p in upload_dir.iterdir() if p.name.startswith(".incoming-"))
+
+    def test_a_large_upload_is_stored_byte_for_byte_across_chunk_edges(self, server):
+        from funsuite_bgc_np.server.multipart import CHUNK_SIZE
+
+        base_url, upload_dir, _, _ = server
+        boundary = "FunSuiteLauncherTest"
+        head_length = len(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="big.fasta"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        )
+        trap = b"\r\n--" + boundary.encode()[:-1] + b"X\r\n--FunSuiteLauncher\r\n"  # looks like a delimiter, is not
+        filler = bytes(random.Random(7).choices(b"ACGT\n", k=3 * CHUNK_SIZE + 12_345))
+        at = CHUNK_SIZE - head_length - len(trap) // 2  # the trap straddles the first chunk edge
+        content = filler[:at] + trap + filler[at : 2 * CHUNK_SIZE - head_length - 3] + trap + filler[2 * CHUNK_SIZE - head_length - 3 :]
+        body, headers = _multipart_body([("big.fasta", content), ("big.gff3", b"##gff-version 3\r\n")])
+        status, data = _raw_post(base_url, "/api/upload", headers, body, wait=60)
+        assert status == 200 and data["sample_name"] == "big" and data["size_bytes"] == len(content), data
+        assert (upload_dir / "big" / "big.fasta").read_bytes() == content
+        assert (upload_dir / "big" / "big.gff3").read_bytes() == b"##gff-version 3\r\n"
+        assert self._leftovers(upload_dir) == []
+
+    def test_no_temporary_file_stays_after_any_answer(self, server):
+        base_url, upload_dir, _, _ = server
+        cases = [
+            _multipart_body([("a.gbk", GBK), ("b.exe", b"MZ")]),  # second file refused
+            _multipart_body([("..", GBK)]),  # no usable name
+            _multipart_body([("..tar.gz", GBK)]),  # no sample name
+            _multipart_body([("bad.zip", b"not a zip")]),  # refused archive
+        ]
+        for body, headers in cases:
+            status, _ = _raw_post(base_url, "/api/upload", headers, body)
+            assert status == 400
+            assert list(upload_dir.iterdir()) == [], "refused: nothing staged, nothing left over"
+
+    def test_a_refused_upload_is_answered_after_the_whole_body_is_read(self, server):
+        """The browser is still sending when the server finds the extension wrong: the answer must
+        arrive (a closed connection would reach ``fetch`` as a network error, not the message)."""
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("big.exe", b"MZ" * (4 * 1024 * 1024))])  # 8 MiB
+        status, data, _ = _send(f"{base_url}/api/upload", body=body, headers={"Content-Type": headers["Content-Type"]})
+        assert status == 400 and "Invalid file format 'big.exe'" in data["error"]
+        assert list(upload_dir.iterdir()) == []
+
+    def test_an_empty_file_is_skipped_and_no_file_at_all_is_a_400(self, server):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("empty.exe", b""), ("a.gbk", GBK)])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 200 and data["files"] == ["a.gbk"], data
+        for parts in ([("empty.gbk", b"")], [("", b"x")]):
+            body, headers = _multipart_body(parts)
+            status, data = _raw_post(base_url, "/api/upload", headers, body)
+            assert (status, data["error"]) == (400, "No files found in upload payload"), parts
+        status, data = _raw_post(base_url, "/api/upload", {"Content-Type": "multipart/form-data; boundary=x", "Content-Length": "0"}, b"")
+        assert (status, data["error"]) == (400, "Empty request payload")
+        status, data = _raw_post(
+            base_url, "/api/upload", {"Content-Type": "multipart/form-data; boundary=x", "Transfer-Encoding": "chunked"}, b"0\r\n\r\n"
+        )
+        assert (status, data["error"]) == (400, "Empty request payload"), "no Content-Length: nothing is read"
+
+    def test_a_body_cut_short_is_a_400_and_stages_nothing(self, server):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("trunc.gbk", GBK * 2000)])
+        status, data = _raw_post(base_url, "/api/upload", headers, body[: len(body) * 6 // 10], shutdown=True)
+        assert status == 400 and "cut short" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_a_client_that_hangs_up_leaves_nothing_behind(self, server):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("gone.gbk", GBK * 2000)])
+        host, port = urllib.parse.urlsplit(base_url).netloc.split(":")
+        head = "POST /api/upload HTTP/1.1\r\nHost: {}:{}\r\n".format(host, port) + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+        with socket.create_connection((host, int(port)), timeout=5) as sock:
+            sock.sendall(head.encode() + b"\r\n" + body[: len(body) // 2])
+        assert _wait_until(lambda: not any(upload_dir.iterdir())), list(upload_dir.iterdir())
+
+    def test_a_client_that_goes_silent_is_answered_408_and_leaves_nothing_behind(self, server, monkeypatch):
+        monkeypatch.setattr("funsuite_bgc_np.server.app.UPLOAD_READ_TIMEOUT_SECONDS", 1)
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("slow.gbk", GBK * 2000)])
+        host, port = urllib.parse.urlsplit(base_url).netloc.split(":")
+        head = "POST /api/upload HTTP/1.1\r\nHost: {}:{}\r\n".format(host, port) + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+        with socket.create_connection((host, int(port)), timeout=20) as sock:
+            sock.sendall(head.encode() + b"\r\n" + body[: len(body) // 3])  # ... and then nothing, connection open
+            data = b""
+            while piece := sock.recv(65536):
+                data += piece
+        assert data.startswith(b"HTTP/1.0 408") or data.startswith(b"HTTP/1.1 408"), data[:80]
+        assert b"The upload stalled" in data
+        assert list(upload_dir.iterdir()) == []
+        assert _send(f"{base_url}/api/health")[0] == 200, "the server keeps serving"
+
+    @pytest.mark.parametrize(
+        ("content_type", "body", "message"),
+        [
+            ("multipart/form-data", b"--x\r\n\r\ny\r\n--x--\r\n", "no boundary parameter"),
+            ("multipart/form-data; boundary=XBOUND", b"this is not multipart at all\r\n", "no multipart boundary"),
+            ("multipart/form-data; boundary=XBOUND", b"--XBOUND\r\n" + b'Content-Disposition: form-data; name="f"; filename="a.gbk"\r\n\r\nLOCUS', "closing boundary"),
+        ],
+    )
+    def test_a_malformed_multipart_body_is_a_400_never_a_hang_or_a_500(self, server, content_type, body, message):
+        base_url, upload_dir, _, _ = server
+        status, data = _raw_post(base_url, "/api/upload", {"Content-Type": content_type, "Content-Length": str(len(body))}, body)
+        assert status == 400 and "Malformed multipart/form-data request" in data["error"] and message in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_the_number_of_parts_is_bounded(self, server, monkeypatch):
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_UPLOAD_PARTS", 3)
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([(f"f{i}.fasta", b">c\nACGT\n") for i in range(3)])
+        assert _raw_post(base_url, "/api/upload", headers, body)[0] == 200
+        body, headers = _multipart_body([(f"f{i}.fasta", b">c\nACGT\n") for i in range(4)])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 400 and "more than 3 parts" in data["error"], data
+
+    def test_a_file_part_over_the_cap_is_a_413_before_it_is_stored(self, server, monkeypatch):
+        """The body cap bounds the request first; the same figure bounds one file, which
+        ``receive_files`` enforces mid-stream (``tests/test_multipart.py``): a lower file cap here
+        refuses the part while the request is still being read."""
+        from funsuite_bgc_np.server import app
+
+        base_url, upload_dir, _, _ = server
+        real = app.receive_files
+        monkeypatch.setattr(app, "receive_files", lambda *a, **kw: real(*a, **{**kw, "max_part_bytes": 1000}))
+        body, headers = _multipart_body([("a.gbk", b"A" * 5000)])
+        status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 413 and "'a.gbk' exceeds this server's limit of 1000 bytes per file" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_a_base64_part_is_refused_not_stored_encoded(self, server):
+        base_url, upload_dir, _, _ = server
+        body = (
+            b"--B\r\nContent-Disposition: form-data; name=file; filename=a.fasta\r\n"
+            b"Content-Transfer-Encoding: base64\r\n\r\nPmMKQUNHVAo=\r\n--B--\r\n"
+        )
+        status, data = _raw_post(
+            base_url, "/api/upload", {"Content-Type": "multipart/form-data; boundary=B", "Content-Length": str(len(body))}, body
+        )
+        assert status == 400 and "Content-Transfer-Encoding 'base64'" in data["error"], data
+        assert list(upload_dir.iterdir()) == []
+
+    def test_the_memory_of_a_request_does_not_grow_with_its_upload(self, server):
+        """The server runs in this process: 64 MiB goes through ``/api/upload`` while ``tracemalloc``
+        watches every allocation of the handler thread (the base held the body, the parser's
+        copy and the payload: several times the upload)."""
+        import tracemalloc
+
+        base_url, upload_dir, _, _ = server
+        mib = 1024 * 1024
+        block = (b">c1\n" + b"ACGT" * 262_143 + b"\n")[:mib]  # exactly 1 MiB of FASTA-like text
+        body, headers = _multipart_body([("big.fasta", block * 64)])
+        tracemalloc.start()
+        try:
+            status, data = _raw_post(base_url, "/api/upload", headers, body, wait=60)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert status == 200 and data["size_bytes"] == 64 * mib, data
+        assert peak < 16 * mib, f"a 64 MiB upload peaked at {peak / mib:.1f} MiB of traced memory"
+        assert (upload_dir / "big" / "big.fasta").stat().st_size == 64 * mib
+
+    def test_a_full_disk_while_receiving_is_a_500_that_names_the_type_and_leaves_nothing(self, server, monkeypatch, caplog):
+        import errno
+
+        from funsuite_bgc_np.server import app
+
+        base_url, upload_dir, _, _ = server
+
+        def full(*args, **kwargs):
+            (upload_dir / ".incoming-probe").mkdir()  # something the request would have to clean
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(app, "receive_files", full)
+        body, headers = _multipart_body([("a.gbk", GBK)])
+        with caplog.at_level("ERROR"):
+            status, data = _raw_post(base_url, "/api/upload", headers, body)
+        assert status == 500 and "OSError" in data["error"] and "No space left" not in data["error"], data
+        assert any(r.exc_info and r.exc_info[0] is OSError for r in caplog.records), "the traceback is in the log"
+        assert [p.name for p in upload_dir.iterdir()] == [".incoming-probe"], "only the planted probe: the request's own dir is gone"
+
+    def test_a_staged_file_has_the_mode_a_plain_write_gives_it(self, server, tmp_path):
+        """The files are written like any other (the process umask), not as a private temporary
+        file: the tools that read them run as the same user, but a mode of 0600 would still
+        change what ``ls`` and a shared upload folder show."""
+        base_url, upload_dir, _, _ = server
+        plain = tmp_path / "plain.txt"
+        plain.write_bytes(b"x")
+        body, headers = _multipart_body([("a.gbk", GBK), ("b.gff3", b"##gff-version 3\n")])
+        assert _raw_post(base_url, "/api/upload", headers, body)[0] == 200
+        modes = {p.name: p.stat().st_mode & 0o777 for p in (upload_dir / "a").iterdir()}
+        assert modes == {"a.gbk": plain.stat().st_mode & 0o777, "b.gff3": plain.stat().st_mode & 0o777}
+
+    def test_the_incoming_directory_is_never_a_genome_to_run(self, server, monkeypatch):
+        base_url, upload_dir, _, _ = server
+        launched: list[dict] = []
+        monkeypatch.setattr("funsuite_bgc_np.server.app.launch_pipeline_async", lambda **kw: launched.append(kw) or "job")
+        (upload_dir / ".incoming-1-abc").mkdir()
+        status, data, _ = _send(
+            f"{base_url}/api/pipeline/start",
+            body=json.dumps({"sample_name": "S1", "input_folder": str(upload_dir / ".incoming-1-abc")}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        assert status == 400 and "is not a staged genome" in data["error"] and launched == []
+
+    def test_the_guards_of_t61_still_run_before_a_byte_is_read(self, server):
+        base_url, upload_dir, _, _ = server
+        body, headers = _multipart_body([("a.gbk", GBK)])
+        for extra, status in (({"Origin": "http://evil.example"}, 403), ({"Host": "evil.example"}, 403)):
+            sent = {**headers, **extra}
+            host, port = urllib.parse.urlsplit(base_url).netloc.split(":")
+            lines = ["POST /api/upload HTTP/1.1", f"Host: {sent.pop('Host', f'{host}:{port}')}"] + [f"{k}: {v}" for k, v in sent.items()]
+            with socket.create_connection((host, int(port)), timeout=10) as sock:
+                sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode() + body)
+                answer = b""
+                while piece := sock.recv(65536):
+                    answer += piece
+            assert answer.split()[1] == str(status).encode(), (extra, answer[:80])
+        assert list(upload_dir.iterdir()) == []
+        # No CORS header on any answer of the upload route.
+        status, _, response_headers = _send(f"{base_url}/api/upload", body=body, headers={"Content-Type": headers["Content-Type"]})
+        assert status == 200 and not any(k.lower().startswith("access-control-") for k in response_headers)
+
+
+class TestInterproscanTsvStreaming:
+    server = TestServerEndpoints.server
+
+    @staticmethod
+    def _tsv(base_url: str, sample: str, parts: list[tuple[str, bytes]]):
+        body, headers = _multipart_body(parts)
+        return _raw_post(base_url, f"/api/upload/interproscan-tsv?sample={sample}", headers, body)
+
+    def test_the_tsv_is_summarised_from_disk_and_stored_whole(self, server):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        rows = "".join(f"G{i % 50}\t" + IPR_ROW.split("\t", 1)[1] + "\n" for i in range(30_000))  # ~ 5 MiB, > 1 chunk
+        payload = ("# header\n\n" + rows).encode()
+        status, data = self._tsv(base_url, "S1", [("proteins.tsv", payload)])
+        assert status == 200 and (data["rows"], data["proteins"]) == (30_000, 50), data
+        stored = upload_dir / ".launcher_inputs" / "S1" / "interproscan.tsv"
+        assert stored.read_bytes() == payload
+        assert sorted(p.name for p in upload_dir.iterdir()) == [".launcher_inputs", "S1"], "no temporary file left"
+
+    def test_crlf_rows_and_a_bad_line_are_read_as_before(self, server):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        good = IPR_ROW.encode()
+        assert self._tsv(base_url, "S1", [("a.tsv", good + b"\r\n" + good + b"\r\n")])[1]["rows"] == 2
+        status, data = self._tsv(base_url, "S1", [("b.tsv", good + b"\n" + good + b"\nshort\tline\n")])
+        assert status == 400 and "line 3 has 2 TAB-separated column(s)" in data["error"], data
+
+    def test_one_file_only_and_a_tsv_extension(self, server):
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        good = IPR_ROW.encode() + b"\n"
+        for parts in ([("a.tsv", good), ("b.tsv", good)], [("a.txt", good), ("b.tsv", good)]):
+            status, data = self._tsv(base_url, "S1", parts)
+            assert (status, data["error"]) == (400, "Upload exactly one InterProScan TSV file"), parts
+        status, data = self._tsv(base_url, "S1", [("a.txt", good)])
+        assert status == 400 and "SMIPS reads an InterProScan TSV" in data["error"]
+        assert not (upload_dir / ".launcher_inputs").exists()
+        assert sorted(p.name for p in upload_dir.iterdir()) == ["S1"]
+
+    def test_a_line_that_is_not_a_row_is_refused_without_holding_it(self, server, monkeypatch):
+        monkeypatch.setattr("funsuite_bgc_np.server.app.MAX_TSV_LINE_CHARS", 200)
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        status, data = self._tsv(base_url, "S1", [("a.tsv", IPR_ROW.encode() + b"\n" + b"x" * 5000)])
+        assert status == 400 and "line 2 is longer than 200 characters" in data["error"], data
+
+
+class TestStaleIncomingDirectories:
+    def test_a_directory_left_by_a_server_that_is_gone_is_removed_at_start(self, tmp_path):
+        import os
+        import subprocess
+        import sys
+
+        from funsuite_bgc_np.server.app import INCOMING_PREFIX, sweep_stale_incoming
+
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])
+        gone.wait()
+        keep = [
+            f"{INCOMING_PREFIX}{os.getpid()}-mine",  # this process (an upload may be running)
+            f"{INCOMING_PREFIX}{os.getppid()}-parent",  # another process that is alive
+            f"{INCOMING_PREFIX}notapid-x",
+            "S1",
+            ".launcher_inputs",
+        ]
+        for name in keep:
+            (tmp_path / name).mkdir()
+        (tmp_path / f"{INCOMING_PREFIX}{gone.pid}-file").write_text("a file is not a leftover upload", encoding="utf-8")
+        stale = f"{INCOMING_PREFIX}{gone.pid}-abc"
+        (tmp_path / stale).mkdir()
+        (tmp_path / stale / "1.part").write_bytes(b"x" * 100)
+
+        assert sweep_stale_incoming(tmp_path) == [stale]
+        assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*keep, f"{INCOMING_PREFIX}{gone.pid}-file"])

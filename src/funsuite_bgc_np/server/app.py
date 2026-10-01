@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import email
-import email.policy
 import errno
 import io
 import ipaddress
@@ -16,12 +14,12 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import urllib.parse
 import webbrowser
 import zipfile
 import zlib
-from collections.abc import Callable
-from email.parser import BytesFeedParser
+from collections.abc import Callable, Iterator
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +43,15 @@ from ..cassis import resolve_anchors
 from ..defaults import available_cpus
 from ..setup_envs import env_variables_warning
 from .job_manager import JobManager, global_job_manager, pipeline_catalogue
+from .multipart import (
+    BodyReader,
+    MultipartError,
+    ReceivedFile,
+    UploadRefused,
+    boundary_of,
+    iter_text_lines,
+    receive_files,
+)
 from .pipeline_runner import (
     EnrichmentError,
     enrich_consolidated_json,
@@ -55,21 +62,28 @@ from .pipeline_runner import (
 
 logger = logging.getLogger(__name__)
 
+#: The extensions of a Step 1 upload, by kind. The allow-list below and the text a refused upload is
+#: answered with (``step1_rejection_message``) both come from this table, so they cannot disagree
+#: (T123); ``web/src/pages/HomePage.tsx`` keeps the same table, which a frontend test compares.
+STEP1_EXTENSION_GROUPS = (
+    ("GenBank", (".gbk", ".gbff", ".gb", ".genbank")),
+    ("FASTA", (".fasta", ".fna", ".fa")),
+    ("GFF", (".gff", ".gff3")),
+    ("archive", (".zip", ".tar.gz", ".tgz")),
+)
+
 # Valid extensions strictly required to start Step 1
-STEP1_ALLOWED_EXTENSIONS = {
-    ".gbk",
-    ".gbff",
-    ".gb",
-    ".genbank",
-    ".fasta",
-    ".fna",
-    ".fa",
-    ".gff",
-    ".gff3",
-    ".zip",
-    ".tar.gz",
-    ".tgz",
-}
+STEP1_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in STEP1_EXTENSION_GROUPS for ext in extensions)
+
+
+def step1_rejection_message(filename: str) -> str:
+    """The answer to an upload whose extension is not in ``STEP1_ALLOWED_EXTENSIONS``."""
+    kinds = {kind: ", ".join(extensions) for kind, extensions in STEP1_EXTENSION_GROUPS}
+    return (
+        f"Invalid file format '{filename}'. Step 1 requires genome sequences in GenBank ({kinds['GenBank']}), "
+        f"FASTA ({kinds['FASTA']}) with optional GFF ({kinds['GFF']}), or a compressed archive ({kinds['archive']}). "
+        "Raw JSON and other formats cannot be mined."
+    )
 
 
 def is_allowed_step1_file(filename: str) -> bool:
@@ -80,12 +94,23 @@ def is_allowed_step1_file(filename: str) -> bool:
     return ext in STEP1_ALLOWED_EXTENSIONS
 
 
-#: Request and archive bounds (T61). A request body is read into memory whole, so a larger
-#: ``Content-Length`` is refused with 413 before any of it is read. An uploaded archive is checked
-#: against its own index before anything is extracted: ``zipfile`` never writes more than a
-#: member's declared size, and a tar member's size is exact.
+#: Request and archive bounds (T61). A request body larger than ``MAX_UPLOAD_BYTES`` is refused with
+#: 413 before any of it is read; below it, an upload is read in chunks and each file part is written
+#: to disk as it arrives, so its memory use does not depend on its size (T123, ``server/multipart.py``).
+#: An uploaded archive is checked against its own index before anything is extracted: ``zipfile``
+#: never writes more than a member's declared size, and a tar member's size is exact.
 MAX_UPLOAD_BYTES = 2 * 1024**3
 MAX_JSON_BODY_BYTES = 1024**2
+#: Parts (files and form fields) one upload may hold. The web app sends one; ``curl`` sends one per ``-F``.
+MAX_UPLOAD_PARTS = 1000
+#: How long an upload may go without a byte before the server answers 408 and lets go of it: a client
+#: that stops sending would otherwise hold its handler thread, and the files it began, for ever.
+UPLOAD_READ_TIMEOUT_SECONDS = 60
+#: Where an upload is written until it is known to be acceptable: ``<upload dir>/.incoming-<pid>-*``,
+#: removed when the request ends (a name that is not a ``plain_name``, so no run can take it as a genome).
+INCOMING_PREFIX = ".incoming-"
+#: An InterProScan TSV row is a few hundred bytes; a line past this is not one (and is not held whole).
+MAX_TSV_LINE_CHARS = 4 * 1024**2
 MAX_ARCHIVE_MEMBERS = 10_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024**3
 
@@ -112,6 +137,16 @@ def upload_file_name(filename: str) -> str | None:
     if not name or name in (".", "..") or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
         return None
     return name
+
+
+def _check_step1_upload(raw_name: str) -> None:
+    """Refuse (``UploadRefused``, a 400) an uploaded file that cannot be stored under a usable name
+    or is not Step 1 input. It runs on the first byte of the file, before any of it is kept."""
+    name = upload_file_name(raw_name)
+    if name is None:
+        raise UploadRefused(f"Invalid upload file name {raw_name!r}")
+    if not is_allowed_step1_file(name):
+        raise UploadRefused(step1_rejection_message(name))
 
 
 def _check_archive_bounds(members: int, uncompressed: int) -> None:
@@ -339,16 +374,17 @@ SMIPS_INPUTS = ("interproscan", "uploaded_tsv")
 CASSIS_ANCHOR_SOURCES = ("smips", "ids")
 
 
-def interproscan_tsv_summary(payload: bytes) -> tuple[int, int]:
-    """``(rows, proteins)`` of an InterProScan TSV, or ``ValueError`` naming the first bad row.
+def interproscan_tsv_summary(path: Path) -> tuple[int, int]:
+    """``(rows, proteins)`` of an InterProScan TSV file, or ``ValueError`` naming the first bad row.
 
     ``smips.pl`` reads TAB-separated rows of 11 to 15 columns (lines 355-391; InterProScan 5 and 6
     write 15, without a header). Only the shape is checked here; the SMIPS wrapper keeps the rows
-    of this genome's proteins and refuses a TSV that matches none of them.
+    of this genome's proteins and refuses a TSV that matches none of them. The file is read one
+    line at a time (T123): an upload is never held in memory.
     """
     rows = 0
     proteins: set[str] = set()
-    for number, line in enumerate(payload.decode("utf-8", errors="replace").splitlines(), start=1):
+    for number, line in enumerate(iter_text_lines(path, max_line_chars=MAX_TSV_LINE_CHARS), start=1):
         if not line.strip() or line.startswith("#"):
             continue
         columns = line.split("\t")
@@ -443,23 +479,29 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 return True
         return False
 
-    def _request_body_length(self, limit: int) -> int | None:
-        """The request's ``Content-Length`` when it is valid and at most ``limit``; otherwise the
-        error is sent (400, or 413 before any of the body is read) and ``None`` returned."""
+    def _body_length(self, limit: int) -> int:
+        """The request's ``Content-Length`` when it is valid and at most ``limit``; otherwise
+        ``UploadRefused`` (400, or 413 before any of the body is read)."""
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = -1
         if length < 0:
-            self.send_error_json("Invalid Content-Length header", status=400)
-            return None
+            raise UploadRefused("Invalid Content-Length header")
         if length > limit:
-            self.send_error_json(
+            raise UploadRefused(
                 f"Request body of {_size_text(length)} exceeds this server's limit of {_size_text(limit)}",
                 status=413,
             )
-            return None
         return length
+
+    def _request_body_length(self, limit: int) -> int | None:
+        """``_body_length``, with the error sent and ``None`` returned."""
+        try:
+            return self._body_length(limit)
+        except UploadRefused as err:
+            self.send_error_json(err.message, status=err.status)
+            return None
 
     def _read_json_object(self) -> dict[str, Any] | None:
         """The JSON object of a state-changing request, or ``None`` once the error is sent.
@@ -682,41 +724,65 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     # -----------------------------------------------------------------
     # HANDLERS
     # -----------------------------------------------------------------
-    def _read_multipart_files(self) -> list[tuple[str, bytes]] | None:
-        """``(filename, bytes)`` of every file part of a multipart request; on a malformed or
-        empty request the error is sent and ``None`` returned."""
+    @contextlib.contextmanager
+    def _incoming_files(self) -> Iterator[Path]:
+        """A private directory under the upload root for the files of one request, removed when
+        the request ends however it ends (``.incoming-<pid>-*``: a name no run can take as a genome)."""
+        root = self.upload_dir.resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        incoming = Path(tempfile.mkdtemp(prefix=f"{INCOMING_PREFIX}{os.getpid()}-", dir=root))
+        try:
+            yield incoming
+        finally:
+            shutil.rmtree(incoming, ignore_errors=True)
+
+    def _open_multipart_body(self) -> BodyReader:
+        """The body of a multipart request, checked before any of it is read: ``UploadRefused`` for
+        a request that is not multipart, whose ``Content-Length`` is invalid or over
+        ``MAX_UPLOAD_BYTES`` (413) or that is empty."""
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type:
-            self.send_error_json("Expected multipart/form-data request", status=400)
-            return None
-
-        content_length = self._request_body_length(MAX_UPLOAD_BYTES)
-        if content_length is None:
-            return None
+            raise UploadRefused("Expected multipart/form-data request")
+        content_length = self._body_length(MAX_UPLOAD_BYTES)
         if content_length == 0:
-            self.send_error_json("Empty request payload", status=400)
-            return None
+            raise UploadRefused("Empty request payload")
+        self.connection.settimeout(UPLOAD_READ_TIMEOUT_SECONDS)
+        return BodyReader(self.rfile, content_length)
 
-        body_bytes = self.rfile.read(content_length)
-
-        header_bytes = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8")
-        parser = BytesFeedParser(policy=email.policy.default)
-        parser.feed(header_bytes)
-        parser.feed(body_bytes)
-        msg = parser.close()
-
-        uploaded_files: list[tuple[str, bytes]] = []
-        for part in msg.iter_parts():
-            filename = part.get_filename()
-            if filename:
-                payload = part.get_payload(decode=True)
-                if payload:
-                    uploaded_files.append((filename, payload))
-
-        if not uploaded_files:
-            self.send_error_json("No files found in upload payload", status=400)
-            return None
-        return uploaded_files
+    def _receive_multipart_files(
+        self, body: BodyReader, incoming: Path, check_file: Callable[[str], None]
+    ) -> list[ReceivedFile]:
+        """The file parts of a multipart request, written to ``incoming`` as they arrive (never held
+        in memory: ``server/multipart.py``). ``check_file(filename)`` runs on the first byte of each
+        file part and raises ``UploadRefused`` for one the route will not take. Every refusal
+        (``UploadRefused``) leaves the rest of the body read and dropped, so a browser that is still
+        sending gets the answer instead of a reset connection; a client that goes silent for
+        ``UPLOAD_READ_TIMEOUT_SECONDS`` is answered 408."""
+        try:
+            files = receive_files(
+                body,
+                boundary_of(self.headers.get("Content-Type", "")),
+                incoming,
+                check_file=check_file,
+                max_part_bytes=MAX_UPLOAD_BYTES,
+                max_parts=MAX_UPLOAD_PARTS,
+                too_large=lambda name, limit: f"File '{name}' exceeds this server's limit of {_size_text(limit)} per file",
+            )
+        except UploadRefused:
+            body.drain()
+            raise
+        except MultipartError as err:
+            body.drain()
+            raise UploadRefused(f"Malformed multipart/form-data request: {err}") from err
+        except TimeoutError as err:
+            raise UploadRefused(
+                f"The upload stalled: no data arrived for {UPLOAD_READ_TIMEOUT_SECONDS} seconds, so the server "
+                "gave it up",
+                status=408,
+            ) from err
+        if not files:
+            raise UploadRefused("No files found in upload payload")
+        return files
 
     def _staged_genome_dir(self, input_folder: Any) -> Path | None:
         """The resolved staged-genome folder ``input_folder`` names: a directory directly under the
@@ -757,33 +823,36 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             )
             return
 
-        uploaded_files = self._read_multipart_files()
-        if uploaded_files is None:
-            return
-        if len(uploaded_files) != 1:
-            self.send_error_json("Upload exactly one InterProScan TSV file", status=400)
-            return
-        filename, payload = uploaded_files[0]
-        if not filename.lower().endswith(".tsv"):
-            self.send_error_json(
-                f"Invalid file '{filename}': SMIPS reads an InterProScan TSV (.tsv, --formats tsv)",
-                status=400,
-            )
-            return
-        try:
-            rows, proteins = interproscan_tsv_summary(payload)
-        except ValueError as err:
-            self.send_error_json(f"'{filename}' is not an InterProScan TSV: {err}", status=400)
-            return
+        named: list[str] = []
 
-        target_dir = self._launcher_inputs_dir(staged)
-        target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / INTERPROSCAN_TSV_NAME).write_bytes(payload)
+        def check_file(name: str) -> None:
+            if named:  # a second file with content
+                raise UploadRefused("Upload exactly one InterProScan TSV file")
+            named.append(name)
+
+        try:
+            body = self._open_multipart_body()
+            with self._incoming_files() as incoming:
+                received = self._receive_multipart_files(body, incoming, check_file)[0]
+                if not received.filename.lower().endswith(".tsv"):
+                    raise UploadRefused(
+                        f"Invalid file '{received.filename}': SMIPS reads an InterProScan TSV (.tsv, --formats tsv)"
+                    )
+                try:
+                    rows, proteins = interproscan_tsv_summary(received.path)
+                except ValueError as err:
+                    raise UploadRefused(f"'{received.filename}' is not an InterProScan TSV: {err}") from err
+                target_dir = self._launcher_inputs_dir(staged)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                os.replace(received.path, target_dir / INTERPROSCAN_TSV_NAME)
+        except UploadRefused as err:  # sent once the request's files are gone, never before
+            self.send_error_json(err.message, status=err.status)
+            return
         self.send_json_response(
             {
                 "success": True,
                 "sample_name": staged,
-                "filename": filename,
+                "filename": received.filename,
                 "rows": rows,
                 "proteins": proteins,
             }
@@ -791,29 +860,24 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
     def _handle_upload(self) -> None:
         """Handle file upload with strict Step 1 extension validation."""
-        uploaded_files = self._read_multipart_files()
-        if uploaded_files is None:
+        try:
+            body = self._open_multipart_body()
+            with self._incoming_files() as incoming:
+                received = self._receive_multipart_files(body, incoming, _check_step1_upload)
+                result = self._stage_upload(received)
+        except UploadRefused as err:  # sent once the request's files are gone, never before
+            self.send_error_json(err.message, status=err.status)
             return
+        self.send_json_response(result)
 
-        # Every file is stored under its own last name component only (T61), and must be Step 1 input.
-        named_files: list[tuple[str, bytes]] = []
-        for raw_name, data in uploaded_files:
-            fn = upload_file_name(raw_name)
-            if fn is None:
-                self.send_error_json(f"Invalid upload file name {raw_name!r}", status=400)
-                return
-            named_files.append((fn, data))
-            if not is_allowed_step1_file(fn):
-                self.send_error_json(
-                    f"Invalid file format '{fn}'. Step 1 requires genome sequences in GenBank (.gbk, .gbff), "
-                    f"FASTA (.fasta, .fna, .fa) with optional GFF (.gff, .gff3), or a compressed archive (.zip, .tar.gz). "
-                    f"Raw JSON and other formats cannot be mined.",
-                    status=400,
-                )
-                return
+    def _stage_upload(self, received: list[ReceivedFile]) -> dict[str, Any]:
+        """Move the received files into ``<upload dir>/<sample>/`` (every one stored under its own
+        last name component, T61), unpack archives within the bounds and describe the staged genome.
+        ``UploadRefused`` for a name that cannot be a sample or an archive that is refused."""
+        named_files = [(upload_file_name(file.filename) or "", file) for file in received]
 
         # Prepare staging directory
-        main_filename, main_bytes = named_files[0]
+        main_filename, main_file = named_files[0]
         base_stem = Path(main_filename).stem
         if base_stem.endswith(".tar"):
             base_stem = Path(base_stem).stem
@@ -824,12 +888,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 break
         sample_name = plain_name(extract_sample_name(cleaned_stem)) if plain_name(cleaned_stem) else None
         if sample_name is None:
-            self.send_error_json(
+            raise UploadRefused(
                 f"Cannot name a sample after '{main_filename}': the staged folder takes the file "
-                "name without its extension, which must be a plain name (no leading '.')",
-                status=400,
+                "name without its extension, which must be a plain name (no leading '.')"
             )
-            return
 
         staging_dir = self.upload_dir.resolve() / sample_name
         if staging_dir.exists():
@@ -840,14 +902,13 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         detected_format = "GenBank"
 
-        for fn, data in named_files:
+        for fn, file in named_files:
             dest_file = (staging_dir / fn).resolve()
             if dest_file.parent != staging_dir.resolve():
                 # A link an archive extracted earlier in this upload would lead the write elsewhere.
                 shutil.rmtree(staging_dir, ignore_errors=True)
-                self.send_error_json(f"Upload file name '{fn}' resolves outside the staging folder", status=400)
-                return
-            dest_file.write_bytes(data)
+                raise UploadRefused(f"Upload file name '{fn}' resolves outside the staging folder")
+            os.replace(file.path, dest_file)  # the received file moves: it is on the same file system
 
             fn_lower = fn.lower()
             # Unpack archives, within the archive bounds; nothing of a refused archive stays staged.
@@ -864,8 +925,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     shutil.rmtree(staging_dir, ignore_errors=True)
                     if not is_archive_fault(err):
                         raise  # the server's own failure (a bug, a full disk): a 500, traceback logged
-                    self.send_error_json(f"Refused archive '{fn}': {err}", status=400)
-                    return
+                    raise UploadRefused(f"Refused archive '{fn}': {err}") from err
             elif any(fn_lower.endswith(ext) for ext in (".fasta", ".fna", ".fa")):
                 detected_format = "FASTA / GFF"
             elif any(fn_lower.endswith(ext) for ext in (".gbk", ".gbff", ".gb", ".genbank")):
@@ -874,17 +934,15 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         # List all valid staged genome files
         all_staged = [p.name for p in staging_dir.glob("*") if p.is_file()]
 
-        self.send_json_response(
-            {
-                "success": True,
-                "sample_name": sample_name,
-                "staging_dir": str(staging_dir),
-                "filename": main_filename,
-                "detected_format": detected_format,
-                "size_bytes": len(main_bytes),
-                "files": all_staged,
-            }
-        )
+        return {
+            "success": True,
+            "sample_name": sample_name,
+            "staging_dir": str(staging_dir),
+            "filename": main_filename,
+            "detected_format": detected_format,
+            "size_bytes": main_file.size,
+            "files": all_staged,
+        }
 
     def _handle_pipeline_start(self) -> None:
         """Start execution of full 4-step pipeline in a background thread."""
@@ -1266,6 +1324,33 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.wfile.write(zip_data)
 
 
+def _process_is_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)  # signal 0 only checks that the process exists
+    except ProcessLookupError:
+        return False
+    except OSError:  # PermissionError: it exists and belongs to someone else
+        return True
+    return True
+
+
+def sweep_stale_incoming(upload_root: Path) -> list[str]:
+    """Remove the ``.incoming-<pid>-*`` directories that server processes which no longer exist left
+    in ``upload_root`` (a server killed in the middle of an upload cannot clean up after itself), and
+    return their names. Another server that is running keeps its own: the pid is in the name."""
+    removed: list[str] = []
+    if os.name != "posix":  # os.kill(pid, 0) is not a probe on Windows
+        return removed
+    for entry in upload_root.glob(f"{INCOMING_PREFIX}*"):
+        pid_text = entry.name[len(INCOMING_PREFIX) :].split("-", 1)[0]
+        if not entry.is_dir() or not pid_text.isdigit() or int(pid_text) == os.getpid():
+            continue
+        if not _process_is_alive(int(pid_text)):
+            shutil.rmtree(entry, ignore_errors=True)
+            removed.append(entry.name)
+    return removed
+
+
 def run_server(
     port: int = 8080,
     host: str = "127.0.0.1",
@@ -1298,6 +1383,8 @@ def run_server(
 
     up_dir = Path(upload_dir).resolve()
     up_dir.mkdir(parents=True, exist_ok=True)
+    for name in sweep_stale_incoming(up_dir):
+        logger.info("Removed %s: an upload a server that is gone left unfinished", name)
 
     handler = partial(
         FunSuiteServerHandler,
