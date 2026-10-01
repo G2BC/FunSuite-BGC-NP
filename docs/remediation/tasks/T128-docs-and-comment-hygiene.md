@@ -57,7 +57,7 @@ git diff --stat                                  # CLAUDE.md, workflow/Snakefile
 git check-ignore -v src/funsuite_bgc_np/data/x 2>&1 | head -2
 # (h) the example does what the text says: a scratch copy of the config with `threads: 9` under `fbgm:`
 D=$(mktemp -d); cp config/config.yaml "$D/config.yaml"       # add `threads: 9` under `fbgm:` in the copy
-snakemake -n -p --cores 10 --snakefile workflow/Snakefile --configfile "$D/config.yaml" | grep -A6 -E 'rule (fbgm_mining|funbgcex_mining)' | grep threads   # 9 and 1
+snakemake -n -p --cores 10 --snakefile workflow/Snakefile --configfile "$D/config.yaml" | grep -A8 -E '^rule (fbgm_mining|funbgcex_mining)' | grep -E '^rule|threads'   # `threads: 9` under fbgm_mining; no line for funbgcex_mining (Snakemake omits `threads: 1`); -A6 is too short to reach the line
 ```
 
 Done when: each of the six statements matches the code (or, for (d), the reason it was left is recorded and the truth is in the docs), the two missing ones (a dry run does not check tools; how to run rules side by side) are in `README.md` and `config/README.md`, and the workflow parses as before.

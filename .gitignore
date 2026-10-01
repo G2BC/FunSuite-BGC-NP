@@ -81,7 +81,6 @@ data/annotations/
 data/predictions/
 !data/.gitkeep
 !data/genomes/.gitkeep
-!src/funsuite_bgc_np/data/**
 
 # container / caches
 .singularity/

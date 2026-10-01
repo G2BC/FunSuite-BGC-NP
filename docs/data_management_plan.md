@@ -18,7 +18,7 @@ FunSuite-BGC-NP/
 │   └── <sample_id>/
 │       ├── antismash/        # Raw antiSMASH 8.0 output artifacts
 │       ├── fbgm/             # Raw f-BGM deep learning predictions (putative_BGC.csv)
-│       ├── starfish/         # Raw Starfish mobile element predictions & cargo
+│       ├── starfish/         # funsuite starfish / the starfish_mining rule, single-genome scope (T30): input/ (ID maps), geneFinder/ (candidate captains, the family hmmsearch table, sketch neighbourhoods) and funsuite_starfish_run.json; no Starship element boundaries or cargo (they need other genomes)
 │       ├── corefinder/       # funsuite corefinder / the corefinder_annotation rule: CoreFinder labels of the antiSMASH regions (consolidation reads its gene roles only, never as candidate BGCs; T108)
 │       ├── bigscape/         # funsuite bigscape / the bigscape_clustering rule: BiG-SCAPE 2 run (label funsuite) on the GenBank files of the declared mining directories only, each distinct file once, copied to funsuite_input/ (T108, T133)
 │       ├── funbgcex/         # Raw FunBGCeX predictions

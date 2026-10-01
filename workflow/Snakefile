@@ -207,7 +207,8 @@ onstart:
     )
     if config.get("step2", {}).get("maspr_env"):
         os.environ["FUNSUITE_MASPR_ENV"] = str(config["step2"]["maspr_env"])
-    # `tools.step2` selects the TARGET (line 72 accepts "structure" or the legacy "maspr");
+    # `tools.step2` selects the TARGET (the `"structure" in STEP2_TOOLS or "maspr" in STEP2_TOOLS`
+    # test that builds TARGETS accepts "structure" or the legacy "maspr");
     # which tools that target needs is decided by `step2.engine`, never by the entry's spelling.
     if {"structure", "maspr"} & set(step2_gate):
         from funsuite_bgc_np.setup_tools import required_tools_for_step
