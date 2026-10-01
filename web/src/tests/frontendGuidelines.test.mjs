@@ -3348,7 +3348,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         return;
       }
       if (KNOWN_DEVIATIONS.some((d) => d.file === file && d.token === fg.raw && fills.some((f) => f.raw === d.fill))) return;
-      if (NEUTRAL_HUES.has(fg.hue) && !fills.length && !svgText) return;
+      if (NEUTRAL_HUES.has(fg.hue) && !fills.length && !svgText && !icon) return;
       const page = dark ? DARK_PAGE : LIGHT_PAGE;
       let backgrounds = page;
       if (fills.length) {
@@ -4072,6 +4072,242 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         }
       }
       assert.ok(inputs >= 7, `the explorer filters, the gene table search and the GCF toolbar: ${inputs} fields found`);
+    });
+  });
+
+  // ---- Element opacity, neutral icons, the pending stage card (T157) ---------------------------------------------------
+  // An element's `opacity` blends everything inside it with what is behind it: the Progress page's pending stage cards were
+  // drawn at `opacity-60`, which took their text (slate-600 / slate-400, 7.6:1 and 7.8:1 at full opacity) to 2.82:1 and
+  // 3.40:1, the clock icon to 2.26:1 and the focus ring with it, and no class scan above could see it (it reads colours,
+  // never an opacity). The scan below reads the source with the TypeScript parser the build already uses and refuses a
+  // dimming class on an element that holds text or an informative icon.
+  describe('Element opacity and the pending stage card (T157)', () => {
+    const ts = createRequire(import.meta.url)('typescript');
+
+    // `opacity-60`, `opacity-[0.6]` and `animate-pulse` (Tailwind's keyframes take the element to opacity .5 at their midpoint),
+    // with only variants that always apply: a `disabled:` control takes no focus and is exempt from SC 1.4.3, a `hover:` or
+    // `group-hover:` dimming lasts while the pointer is on it, `focus-visible:opacity-100` is the way back.
+    const DIMMING = /^((?:(?:sm|md|lg|xl|2xl|dark|motion-safe):)*)(?:opacity-(\d{1,3})|opacity-\[([0-9.]+)\]|(animate-pulse))$/;
+    const dimmingWords = (text) =>
+      (text.match(/[A-Za-z0-9:/[\]._-]+/g) ?? []).flatMap((raw) => {
+        const m = DIMMING.exec(raw);
+        if (!m) return [];
+        const level = m[4] ? 50 : m[2] !== undefined ? Number(m[2]) : Number(m[3]) * 100;
+        // opacity-0 hides an element until a state shows it (the SVG focus ring, `opacity-0 group-focus-visible:opacity-100`):
+        // nothing is drawn at rest, and what is drawn is at full opacity
+        return level > 0 && level < 100 ? [{ raw, level }] : [];
+      });
+
+    /**
+     * Every element of `code` (a TSX/TS source) that is dimmed and holds text or an informative icon, as `{ file, line,
+     * token, why }`. Dimmed: an `opacity-N` (N < 100) / `animate-pulse` class in any string of its `className` (a
+     * conditional or a `cn(...)` too), a JSX `opacity={0.5}` attribute, a `style` with an `opacity`. Holds content: JSX text
+     * or an expression among its descendants (an expression may be text: counted), a component that is not a lucide icon
+     * (it may render text), an `aria-label`, or a lucide icon with an `aria-label`, `title` or `role="img"`. A bare icon or
+     * shape is decoration. A class list written outside any JSX attribute is reported too: what it dims cannot be told.
+     */
+    function scanOpacity(code, file = 'x.tsx') {
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const lucide = lucideNames(code);
+      const found = [];
+      const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      const opening = (el) => (ts.isJsxElement(el) ? el.openingElement : el);
+      const attrs = (el) => opening(el).attributes.properties.filter(ts.isJsxAttribute);
+      const attr = (el, name) => attrs(el).find((a) => a.name.getText(sf) === name);
+      const tagName = (el) => opening(el).tagName.getText(sf);
+      const holdsContent = (el) => {
+        const tag = tagName(el);
+        if (lucide.has(tag)) return !!(attr(el, 'aria-label') || attr(el, 'title') || attr(el, 'role'));
+        if (attr(el, 'aria-label')) return true;
+        if (/^[A-Z]/.test(tag)) return true; // a component: it may render text
+        if (!ts.isJsxElement(el)) return false;
+        return el.children.some((child) => {
+          if (ts.isJsxText(child)) return child.text.trim() !== '';
+          if (ts.isJsxExpression(child)) return !!child.expression;
+          return ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child) ? holdsContent(child) : false;
+        });
+      };
+      const ownerOf = (attribute) => {
+        const open = attribute.parent.parent;
+        return ts.isJsxOpeningElement(open) ? open.parent : open;
+      };
+      const report = (el, token, why) => found.push({ file, line: lineOf(el), token, why });
+      const visit = (node) => {
+        if (ts.isJsxAttribute(node)) {
+          const name = node.name.getText(sf);
+          const value = node.initializer;
+          if (name === 'opacity' && value) {
+            const literal = ts.isJsxExpression(value) ? value.expression : value;
+            const level = literal && (ts.isNumericLiteral(literal) || ts.isStringLiteral(literal)) ? Number(literal.text) : NaN;
+            if (!(level >= 1) && holdsContent(ownerOf(node))) report(ownerOf(node), `opacity=${value.getText(sf)}`, 'a JSX opacity attribute on an element that holds text');
+          }
+          if (name === 'style' && value && /\bopacity\s*:/.test(value.getText(sf)) && holdsContent(ownerOf(node))) {
+            report(ownerOf(node), 'style opacity', 'an inline opacity on an element that holds text');
+          }
+        }
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+          const words = dimmingWords(node.text);
+          if (words.length) {
+            let owner = null;
+            for (let n = node.parent; n; n = n.parent) {
+              if (ts.isJsxAttribute(n)) {
+                owner = ownerOf(n);
+                break;
+              }
+            }
+            for (const w of words) {
+              if (!owner) report(node, w.raw, 'a class list outside JSX: say which element it dims, or write it where the element is');
+              else if (holdsContent(owner)) report(owner, w.raw, `<${tagName(owner)}> holds text or an informative icon`);
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return found;
+    }
+
+    // A dimmed element that holds text and is known and owed to another card: `uses` is how many there are in the file, so a
+    // new one fails, and one that was fixed fails until its entry is dropped (the test below).
+    const OPACITY_ALLOWED = [
+      {
+        file: 'components/layout/Navbar.tsx',
+        token: 'animate-pulse',
+        uses: 1,
+        card: 'T172',
+        why: 'the header pill of a running job pulses: the keyframes take the button, its label included, to 50 % opacity at the midpoint of every 2 s cycle, so the label dips under 4.5:1 for part of each cycle',
+      },
+      {
+        file: 'pages/ProgressPage.tsx',
+        token: 'animate-pulse',
+        uses: 2,
+        card: 'T172',
+        why: 'the status pill of a running job and the running tool card pulse: the keyframes take the element, its text included, to 50 % opacity at the midpoint of every 2 s cycle, so the text dips under 4.5:1 for part of each cycle',
+      },
+    ];
+
+    it('flags a dimmed element that holds text or an informative icon, and nothing that is not (the scan itself)', () => {
+      const tokens = (code) => scanOpacity(code).map((f) => f.token);
+      // the card: opacity-60 on the stage card took its text to 2.82:1
+      assert.deepStrictEqual(tokens('const A = () => <button type="button" className="p-4 border opacity-60 focus-visible:opacity-100"><span>Step 3</span></button>;'), ['opacity-60']);
+      assert.deepStrictEqual(tokens('const A = () => <div className={`p-3 ${done ? "bg-white" : "bg-slate-50 opacity-70"}`}>{label}</div>;'), ['opacity-70'], 'a conditional string of the className');
+      assert.deepStrictEqual(tokens('const A = () => <div className={cn("p-3", dim && "opacity-[0.6]")}><p>text</p></div>;'), ['opacity-[0.6]'], 'a cn() call and an arbitrary value');
+      assert.deepStrictEqual(tokens('const A = () => <div className="sm:opacity-50 dark:opacity-40"><p>text</p></div>;'), ['sm:opacity-50', 'dark:opacity-40'], 'responsive and dark variants always apply');
+      assert.deepStrictEqual(tokens('const A = () => <div className="animate-pulse"><p>text</p></div>;'), ['animate-pulse'], 'the pulse keyframes dim to 50 %');
+      assert.deepStrictEqual(tokens('const A = () => <g opacity={0.85}><text>t</text></g>;'), ['opacity={0.85}'], 'an SVG opacity attribute over a label');
+      assert.deepStrictEqual(tokens('const A = () => <div style={{ opacity: 0.5 }}>text</div>;'), ['style opacity']);
+      // an ancestor dims its descendants: the text may be several elements down
+      assert.deepStrictEqual(tokens('const A = () => <section className="opacity-60"><div><ul><li>one</li></ul></div></section>;'), ['opacity-60']);
+      // an informative icon (named for assistive technology) and a component that may render text
+      assert.deepStrictEqual(tokens('import { Clock } from "lucide-react"; const A = () => <Clock aria-label="pending" className="w-4 h-4 opacity-60" />;'), ['opacity-60']);
+      assert.deepStrictEqual(tokens('const A = () => <Card className="opacity-60" />;'), ['opacity-60']);
+      // decoration: a bare icon, a shape, a dot, an empty element
+      assert.deepStrictEqual(tokens('import { Atom } from "lucide-react"; const A = () => <Atom className="w-12 h-12 animate-pulse opacity-80" aria-hidden="true" />;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <rect opacity={0.85} width={3} />;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <g className="opacity-0 group-focus-visible:opacity-100" aria-hidden="true"><circle r={3} /></g>;'), []);
+      // a state or pseudo variant is not a resting dimming: a disabled control (exempt), hover, the way back to full opacity
+      assert.deepStrictEqual(tokens('const A = () => <button type="button" disabled className="disabled:opacity-50 hover:opacity-90 focus-visible:opacity-100">go</button>;'), []);
+      assert.deepStrictEqual(tokens('const A = () => <p className="opacity-100">text</p>;'), []);
+      // a class list outside any attribute cannot be tied to an element
+      assert.deepStrictEqual(tokens('const DIM = "p-2 opacity-60";'), ['opacity-60']);
+      assert.strictEqual(scanOpacity('const A = () => <p className="opacity-60">text</p>;')[0].line, 1);
+    });
+
+    it('draws no element dimmed by opacity over text or an informative icon, but the ones a card owns', () => {
+      const found = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx', '.ts'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        found.push(...scanOpacity(fs.readFileSync(file, 'utf-8'), rel));
+      }
+      const unexplained = found.filter((f) => !OPACITY_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+      assert.deepStrictEqual(
+        unexplained.map((f) => `${f.file}:${f.line} ${f.token}: ${f.why}`),
+        [],
+        'opacity blends text and icons with what is behind them (2.82:1 for slate-600 at opacity-60): draw a pending or inactive element with its own muted colours (>= 4.5:1 text, >= 3:1 icon), or list it in OPACITY_ALLOWED with the reason and the card that owns it',
+      );
+      for (const a of OPACITY_ALLOWED) {
+        const uses = found.filter((f) => f.file === a.file && f.token === a.token).length;
+        assert.strictEqual(uses, a.uses, `${a.file} has ${uses} ${a.token} on text, the entry says ${a.uses}: ${a.card} fixed one (drop or lower the entry) or a new one was added`);
+        assert.match(a.card, /^T\d+$/);
+        assert.ok(a.why.length > 40);
+      }
+    });
+
+    it('judges a lucide icon of a neutral hue at 3:1 like the accent hues (the two placeholder glyphs were 1.48:1)', () => {
+      const failing = (classes) => [...new Set(scanClassString(classes, { icon: true }).map((f) => f.token))];
+      assert.deepStrictEqual(failing('w-12 h-12 text-slate-300 dark:text-slate-600 animate-pulse'), ['text-slate-300', 'dark:text-slate-600'], 'slate-300 is 1.48:1 on white and slate-600 2.2:1 on dark-800');
+      assert.deepStrictEqual(failing('w-12 h-12 text-slate-500 dark:text-slate-400 animate-pulse'), [], 'slate-500 is 4.55:1 on slate-50, slate-400 6.51:1 on dark-800');
+      assert.deepStrictEqual(failing('w-4 h-4 text-slate-400'), ['text-slate-400'], 'a light-only slate-400 icon is 2.45:1 on slate-50');
+      // an icon beside a muted label: slate-500 on the page is the floor the icon rule accepts, slate-400 is not
+      assert.ok(ratio(colorOf('slate', 500), colorOf('slate', 50)) >= 3);
+      assert.ok(ratio(colorOf('slate', 400), colorOf('slate', 50)) < 3);
+      // text keeps its own rule: a neutral class on no fill of its own is judged by the AGENTS.md pair rule, not here
+      assert.deepStrictEqual([...new Set(scanClassString('text-slate-300').map((f) => f.token))], []);
+      // and the three components that drew the glyphs no longer do
+      for (const [rel, expected] of [
+        ['components/classification/ChemotaxonomyTree.tsx', 1],
+        ['components/structure/ChemicalStructureViewer.tsx', 1],
+        ['components/structure/AssemblyRibbon.tsx', 2],
+      ]) {
+        const code = fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+        const glyphs = code.match(/<(?:Compass|Atom|ArrowRight) className="w-(?:12|4) h-(?:12|4) text-slate-500 dark:text-slate-400[^"]*"[^>]*\/>/g) ?? [];
+        assert.strictEqual(glyphs.length, expected, `${rel}: the placeholder glyphs are slate-500 / dark slate-400`);
+        for (const g of glyphs) assert.match(g, /aria-hidden="true"/, `${rel}: a decorative glyph is aria-hidden`);
+        assert.doesNotMatch(code, /text-slate-300 dark:text-slate-600/, rel);
+      }
+    });
+
+    it('draws the pending stage card of the Progress page as a muted outline: 4.5:1 text, 3:1 icon and border, no opacity', () => {
+      const code = fs.readFileSync(path.join(webSrcDir, 'pages', 'ProgressPage.tsx'), 'utf-8');
+      const sf = ts.createSourceFile('ProgressPage.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      // the stage button: the JSX element with `aria-pressed={isViewed}`
+      let button = null;
+      const find = (node) => {
+        if (ts.isJsxElement(node) && node.openingElement.attributes.properties.some((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'aria-pressed' && p.initializer?.getText(sf) === '{isViewed}')) button = node;
+        ts.forEachChild(node, find);
+      };
+      find(sf);
+      assert.ok(button, 'the stage buttons carry aria-pressed={isViewed}');
+      const text = button.getText(sf);
+      assert.doesNotMatch(text, /\bopacity-|animate-pulse/, 'no element of the stage card is dimmed by opacity');
+      // what the pending branch draws: the outline card, the chip, the title (each `isPending ? '<pending>' : '<other>'`)
+      const pending = [...text.matchAll(/isPending\s*\?\s*'([^']+)'/g)].map((m) => m[1]);
+      assert.strictEqual(pending.length, 3, 'the card, its "Step N" chip and its title have a pending branch');
+      const [card, chip, title] = pending;
+      assert.match(card, /\bborder-dashed\b/, 'a pending stage is an outline: the dashed border says "not started" beside the clock');
+      // text on the card surface (slate-50 in light mode, the page's dark-950 in dark mode), the chip on its own slate-100 / dark-950
+      assert.deepStrictEqual(scanClassString(`bg-slate-50 dark:bg-dark-950 ${title}`).map((f) => f.token), []);
+      assert.deepStrictEqual(scanClassString(`bg-slate-100 dark:bg-dark-950 ${chip}`).map((f) => f.token), []);
+      assert.deepStrictEqual(scanClassString('bg-slate-50 dark:bg-dark-950 text-slate-600 dark:text-slate-400').map((f) => f.token), [], 'the tool-name line (unchanged: it was fine at full opacity)');
+      // the clock: the icon of the default branch, 3:1
+      const clock = /<Clock className="([^"]+)"/.exec(text);
+      assert.ok(clock, 'the pending stage card keeps its clock');
+      assert.deepStrictEqual(scanClassString(`bg-slate-50 dark:bg-dark-950 ${clock[1]}`, { icon: true }).map((f) => f.token), []);
+      // the dashed border: 3:1 against the page it outlines in both themes (slate-500 reads in dark mode too, there is no dark: pair)
+      const border = /border-slate-(\d{3})\b/.exec(card);
+      assert.ok(border, 'the dashed border is a slate colour');
+      const borderColour = colorOf('slate', border[1]);
+      for (const surface of [colorOf('slate', 50), toRgb('ffffff')]) assert.ok(ratio(borderColour, surface) >= 3, `light: ${card}`);
+      assert.doesNotMatch(card, /dark:border-/, 'the one colour is judged on both themes');
+      assert.ok(ratio(borderColour, colorOf('dark', 950)) >= 3, `dark: ${card}`);
+      // the running and the stopped stage keep the card the finished ones have: only a stage that has not started is an outline
+      assert.match(code, /const isPending = !isPassed && !isRunning && !isStopped;/);
+    });
+
+    it('draws the empty-log line of the always-dark Progress terminal for that surface in light mode too (slate-500 was 4.31:1)', () => {
+      const code = fs.readFileSync(path.join(webSrcDir, 'pages', 'ProgressPage.tsx'), 'utf-8');
+      const terminal = code.slice(code.indexOf('LIVE STREAMING TERMINAL CONSOLE'));
+      const line = /<div className="([^"]*)">No logs recorded yet/.exec(terminal);
+      assert.ok(line, 'the empty-log line of the terminal');
+      assert.doesNotMatch(line[1], /\bdark:/, 'the console is dark in both themes: one colour, no light/dark pair');
+      const shade = /\btext-slate-(\d{3})\b/.exec(line[1]);
+      assert.ok(shade);
+      // the console body is bg-black/40 over the slate-950 panel
+      const surface = over(toRgb('000000'), 0.4, colorOf('slate', 950));
+      assert.ok(ratio(colorOf('slate', shade[1]), surface) >= 4.5, `${line[1]} on the terminal surface`);
+      assert.ok(ratio(colorOf('slate', 500), surface) < 4.5, 'the old slate-500 was under 4.5:1 there');
     });
   });
 });

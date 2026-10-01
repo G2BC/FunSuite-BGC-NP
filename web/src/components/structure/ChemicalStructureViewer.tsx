@@ -33,7 +33,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   if (!prediction) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-8 text-center shadow-sm">
-        <Atom className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
+        <Atom className="w-12 h-12 text-slate-500 dark:text-slate-400 mx-auto mb-3 animate-pulse" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           No Chemical Structure Prediction Available
         </h4>

@@ -655,6 +655,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               const isPassed = jobStep > s.step || jobStatus === 'completed';
               const isRunning = hasJob && jobStatus === 'running' && jobStep === s.step;
               const isStopped = hasJob && (jobStatus === 'failed' || jobStatus === 'cancelled') && jobStep === s.step;
+              // A stage that has not started (no job yet, or a later stage of a running one) is an outline with
+              // muted text and a clock, never a faded card: the opacity of an element blends its text, icon and
+              // ring with the page (2.8:1 for the tool names, 2.3:1 for the clock at opacity-60; T157).
+              const isPending = !isPassed && !isRunning && !isStopped;
               const took = stepTime(s.step);
 
               return (
@@ -666,13 +670,17 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                   className={`text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                     isViewed
                       ? 'bg-white dark:bg-dark-850 border-cyan-500 shadow-md shadow-cyan-500/10'
-                      : isPassed
-                      ? 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                      : 'bg-slate-50 dark:bg-dark-950/60 border-slate-200 dark:border-slate-900 opacity-60 focus-visible:opacity-100'
+                      : isPending
+                      ? 'bg-slate-50 dark:bg-dark-950/60 border-dashed border-slate-500'
+                      : 'bg-white dark:bg-dark-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                    <span
+                      className={`text-caption font-mono font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 ${
+                        isPending ? 'text-slate-600 dark:text-slate-400' : 'text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
                       {s.badge}
                     </span>
                     {isPassed ? (
@@ -685,7 +693,13 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
                       <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                     )}
                   </div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">{s.title}</div>
+                  <div
+                    className={`text-xs font-bold ${
+                      isPending ? 'text-slate-700 dark:text-slate-300' : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {s.title}
+                  </div>
                   <div className="text-caption text-slate-600 dark:text-slate-400 truncate mt-1">{stepSummary(s, cards)}</div>
                   {took && (
                     <div className="text-caption font-mono text-slate-700 dark:text-slate-300 mt-1">Stage time {took}</div>
@@ -825,7 +839,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
           {logLines.length === 0 ? (
-            <div className="text-slate-500 dark:text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>
+            <div className="text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>
           ) : (
             logLines.map((line, idx) => (
               <div
