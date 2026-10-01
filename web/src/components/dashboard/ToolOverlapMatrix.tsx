@@ -110,7 +110,12 @@ export const ToolOverlapMatrix: React.FC = () => {
         />
       </div>
 
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label="Multi-tool consensus overlap matrix (scrolls sideways on a narrow screen)"
+        tabIndex={0}
+        className="overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+      >
         <svg
           ref={svgRef}
           width={width}
@@ -262,8 +267,8 @@ export const ToolOverlapMatrix: React.FC = () => {
         </svg>
       </div>
 
-      <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-        <div className="flex items-center gap-4">
+      <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-500" aria-hidden="true" />
             <span>High Agreement (&ge;3 tools)</span>

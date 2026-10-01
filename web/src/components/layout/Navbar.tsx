@@ -136,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                 aria-label="Pipeline is currently executing, click to view live telemetry"
               >
                 <Activity className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-                <span>Executing Steps &rarr;</span>
+                <span className="hidden lg:inline">Executing Steps &rarr;</span>
               </button>
             )}
 

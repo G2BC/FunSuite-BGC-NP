@@ -21,6 +21,27 @@
   }
 }
 
+/*
+ * Every scroll container is also a containing block (T124). An absolutely positioned descendant is
+ * clipped by a scroll container only when its containing block is inside that container. Tailwind's
+ * `sr-only` is `position: absolute`, so a `sr-only` span in a table cell of an unpositioned
+ * `overflow-x-auto` wrapper kept its static position inside the wide table but escaped the wrapper's
+ * clip: it widened the whole page (630 px on the dashboard, 751 px on Step 4, 1021 px on the explorer
+ * at a 390 px viewport, with nothing visible out there; mobile browsers then inflate the layout
+ * viewport to that width). Positioning the scroller makes such text scroll with its table. Lives in
+ * the `components` layer so a utility on the same element (`absolute`, `fixed`, `sticky`) still wins.
+ */
+@layer components {
+  .overflow-auto,
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .overflow-scroll,
+  .overflow-x-scroll,
+  .overflow-y-scroll {
+    position: relative;
+  }
+}
+
 /* Accessible focus ring style */
 :focus-visible {
   outline: 2px solid #06b6d4;

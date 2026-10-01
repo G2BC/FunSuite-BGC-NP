@@ -95,7 +95,13 @@ export const MobilomeRadar: React.FC = () => {
             {STARFISH_RUN_STATE_TEXT[runState]}
           </p>
         ) : (
-          <div ref={wrapRef} className="w-full overflow-x-auto">
+          <div
+            ref={wrapRef}
+            role="region"
+            aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
+            tabIndex={0}
+            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:outline-hidden"
+          >
             <svg
               ref={svgRef}
               width={width}
