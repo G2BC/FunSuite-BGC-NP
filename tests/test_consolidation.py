@@ -80,6 +80,7 @@ from funsuite_bgc_np.consolidation.parsers.cassis import (
     read_cassis_predictions,
     read_cassis_promoter_positions,
 )
+from funsuite_bgc_np.consolidation.parsers.icsbgc import ICSBGCParser
 from funsuite_bgc_np.consolidation.parsers.smips import (
     SMIPS_ANCHOR_DOMAINS_HEADER,
     SMIPSParser,
@@ -91,6 +92,8 @@ from funsuite_bgc_np.consolidation.parsers.smips import (
 ANTISMASH_FIXTURES = Path(__file__).parent / "fixtures" / "antismash"
 BIGSCAPE_FIXTURES = Path(__file__).parent / "fixtures" / "bigscape"
 CASSIS_FIXTURES = Path(__file__).parent / "fixtures" / "cassis"
+FUNBGCEX_FIXTURES = Path(__file__).parent / "fixtures" / "funbgcex"
+ICSBGC_FIXTURES = Path(__file__).parent / "fixtures" / "icsbgc"
 SMIPS_FIXTURES = Path(__file__).parent / "fixtures" / "smips"
 STARFISH_FIXTURES = Path(__file__).parent / "fixtures" / "starfish"
 
@@ -4044,6 +4047,301 @@ class TestAntiSMASHParserNamesTheFilesItCouldNotRead:
         assert runs["antiSMASH_8"]["predictions"] == 1
         [note] = runs["antiSMASH_8"]["notes"]
         assert note.startswith(f"{self.GBK} cannot be parsed (ValueError: ") and note.endswith(self.LOST)
+
+
+# ------------------------------------------------------------------------------
+# T166: the FunBGCeX and icsbgc parsers name the rows and summaries they could not read
+# ------------------------------------------------------------------------------
+
+
+class TestFunBGCeXParserNamesTheRowsItDrops:
+    """A row of ``allBGCs.csv`` whose position is not an integer used to vanish: three rows with a bad
+    second one gave two predictions, no note and ``Parsed 2 prediction(s)``. ``FunBGCeXParser.run_notes()``
+    now names the row and the field; the consolidation records the sentence in
+    ``metadata.tool_runs["FunBGCeX"].notes`` (T141). The intact file is the real FunBGCeX 1.0.1 output of
+    ``tests/fixtures/funbgcex``; its header is the one every spoiled file here is built on."""
+
+    REAL = FUNBGCEX_FIXTURES / "allBGCs.csv"
+    HEADER = REAL.read_text(encoding="utf-8").splitlines()[0] + "\n"
+    LOGGER = "funsuite_bgc_np.consolidation.parsers.funbgcex"
+
+    @classmethod
+    def _row(cls, number: int, start: str = "1000", end: str = "9000") -> str:
+        return (
+            f"{number - 1},Aspergillus fumigatus Af293,B{number},NC_007199,{start},{end},L1,L2,3,NRPS,-,-,-,-,-,"
+            '"[L1: none]"\n'
+        )
+
+    @staticmethod
+    def _tool_dir(tmp_path: Path, csv_text: str) -> Path:
+        tool_dir = tmp_path / "funbgcex"
+        tool_dir.mkdir()
+        (tool_dir / "funbgcex_manifest.json").write_text('{"version": "1.0.1"}', encoding="utf-8")
+        (tool_dir / "allBGCs.csv").write_text(csv_text, encoding="utf-8")
+        return tool_dir
+
+    def test_the_real_output_parses_whole_with_no_note_and_no_warning(self, tmp_path, caplog):
+        tool_dir = self._tool_dir(tmp_path, self.REAL.read_text(encoding="utf-8"))
+        parser = FunBGCeXParser()
+        with caplog.at_level(logging.WARNING):
+            bgcs = parser.parse(tool_dir, "NC_007199.1")
+        assert [b.original_id for b in bgcs] == [f"BGC{n}" for n in range(1, 11)]
+        assert (bgcs[3].start, bgcs[3].end) == (1459745, 1472829)
+        assert parser.run_notes() == []
+        assert [r for r in caplog.records if r.name == self.LOGGER] == []
+
+    def test_three_rows_with_a_bad_second_one_give_two_predictions_and_a_note_naming_it(self, tmp_path, caplog):
+        tool_dir = self._tool_dir(tmp_path, self.HEADER + self._row(1) + self._row(2, start="abc") + self._row(3))
+        parser = FunBGCeXParser()
+        assert parser.run_notes() == []  # nothing parsed yet
+        with caplog.at_level(logging.WARNING):
+            bgcs = parser.parse(tool_dir, "s")
+        assert [b.original_id for b in bgcs] == ["B1", "B3"]
+        assert parser.run_notes() == ["allBGCs.csv row B2 is not a prediction: Start position 'abc' is not an integer"]
+        # the same sentence on the logger, beside the run's "Parsed N prediction(s)" line
+        assert [r.getMessage() for r in caplog.records if r.name == self.LOGGER] == [
+            f"FunBGCeX: {parser.run_notes()[0]}"
+        ]
+
+    @pytest.mark.parametrize(
+        ("start", "end", "field", "value"),
+        [
+            ("1000", "x9", "End position", "'x9'"),
+            ("", "9000", "Start position", "''"),
+            ("1000.0", "9000", "Start position", "'1000.0'"),
+            ("1e3", "9000", "Start position", "'1e3'"),
+        ],
+    )
+    def test_the_note_names_the_field_and_its_value(self, tmp_path, start, end, field, value):
+        tool_dir = self._tool_dir(tmp_path, self.HEADER + self._row(1) + self._row(2, start, end))
+        parser = FunBGCeXParser()
+        assert [b.original_id for b in parser.parse(tool_dir, "s")] == ["B1"]
+        assert parser.run_notes() == [f"allBGCs.csv row B2 is not a prediction: {field} {value} is not an integer"]
+
+    def test_the_real_file_with_one_position_spoiled_keeps_every_other_row_as_it_was(self, tmp_path):
+        real_text = self.REAL.read_text(encoding="utf-8")
+        intact = FunBGCeXParser().parse(self._tool_dir(tmp_path, real_text), "s")
+        spoiled_text = real_text.replace(",BGC4,NC_007199,1459745,", ",BGC4,NC_007199,abc,")
+        assert spoiled_text != real_text
+        spoiled_dir = tmp_path / "spoiled"
+        spoiled_dir.mkdir()
+        parser = FunBGCeXParser()
+        spoiled = parser.parse(self._tool_dir(spoiled_dir, spoiled_text), "s")
+        assert spoiled == [b for b in intact if b.original_id != "BGC4"]
+        assert parser.run_notes() == ["allBGCs.csv row BGC4 is not a prediction: Start position 'abc' is not an integer"]
+
+    def test_two_bad_rows_are_two_notes_in_file_order_and_a_second_parse_starts_clean(self, tmp_path):
+        bad = self._tool_dir(tmp_path, self.HEADER + self._row(1, start="a") + self._row(2) + self._row(3, end="b"))
+        parser = FunBGCeXParser()
+        assert [b.original_id for b in parser.parse(bad, "s")] == ["B2"]
+        assert parser.run_notes() == [
+            "allBGCs.csv row B1 is not a prediction: Start position 'a' is not an integer",
+            "allBGCs.csv row B3 is not a prediction: End position 'b' is not an integer",
+        ]
+        good_dir = tmp_path / "good"
+        good_dir.mkdir()
+        good = self._tool_dir(good_dir, self.HEADER + self._row(1))
+        assert len(parser.parse(good, "s")) == 1 and parser.run_notes() == []
+
+    @pytest.mark.parametrize(
+        ("cut_row", "first_missing"),
+        [
+            ("1,Aspergillus fumigatus Af293,B2,NC_007199", "Start position"),
+            ("1,Aspergillus fumigatus Af293,B2,NC_007199,1000", "End position"),
+            ("1,Aspergillus fumigatus Af293,B2,NC_007199,1000,9000", "Locus tag start"),
+            ("1,Aspergillus fumigatus Af293,B2,NC_007199,1000,9000,L1,L2,3", "Core enzymes"),
+        ],
+    )
+    def test_a_row_cut_short_is_named_not_a_crash(self, tmp_path, cut_row, first_missing):
+        """``csv.DictReader`` gives ``None`` for the columns a short row lacks; ``int(None)`` and
+        ``None.strip()`` raised ``TypeError`` / ``AttributeError`` and stopped the whole consolidation."""
+        tool_dir = self._tool_dir(tmp_path, self.HEADER + self._row(1) + cut_row)
+        parser = FunBGCeXParser()
+        assert [b.original_id for b in parser.parse(tool_dir, "s")] == ["B1"]
+        assert parser.run_notes() == [
+            f'allBGCs.csv row B2 is not a prediction: the row ends before its "{first_missing}" column'
+        ]
+
+    def test_the_note_reaches_the_report_beside_the_count(self, tmp_path):
+        sample = tmp_path / "NC_007199.1"
+        sample.mkdir()
+        self._tool_dir(sample, self.HEADER + self._row(1) + self._row(2, start="abc") + self._row(3))
+        runs: dict = {}
+        _bgcs, _captains, tools = ConsolidationEngine().extract_predictions(
+            sample, "NC_007199.1", {"NC_007199.1"}, tool_runs=runs
+        )
+        assert tools == ["FunBGCeX"]
+        assert runs == {
+            "FunBGCeX": {
+                "predictions": 2,
+                "notes": ["allBGCs.csv row B2 is not a prediction: Start position 'abc' is not an integer"],
+            }
+        }
+
+
+class TestICSBGCParserNamesWhatItCouldNotRead:
+    """A summary that exists and cannot be read gave ``0 predictions`` with no note, indistinguishable from
+    the real run whose anchor scan found no anchor gene (T141's note), and a record whose ``start`` is not an
+    integer vanished. ``ICSBGCParser.run_notes()`` now names each one, so the report says which it was.
+    The intact summaries are the real ones of ``tests/fixtures/icsbgc`` (Af293 chromosome 5: one
+    ``cassis.pl``-delimited locus; chromosome 6: no anchor gene)."""
+
+    LOCUS = "NC_007198.1"
+    EMPTY = "NC_007199.1"
+    LOGGER = "funsuite_bgc_np.consolidation.parsers.icsbgc"
+    NO_LOCUS = (
+        "{name} holds no locus: the PF05141 anchor scan found no anchor gene, so cassis.pl had no locus to delimit"
+    )
+
+    def _tool_dir(self, tmp_path: Path, sample: str | None = None, *, json_bytes=None, tsv_bytes=None) -> Path:
+        """A copy of the real summaries of ``sample`` (default: the locus), with either file replaced
+        (``json_bytes`` / ``tsv_bytes``: its new content, or ``False`` to remove it)."""
+        sample = sample or self.LOCUS
+        tool_dir = tmp_path / "icsbgc"
+        shutil.copytree(ICSBGC_FIXTURES / sample, tool_dir)
+        for suffix, replacement in (("json", json_bytes), ("tsv", tsv_bytes)):
+            target = tool_dir / f"{sample}_ics_summary.{suffix}"
+            if replacement is False:
+                target.unlink()
+            elif replacement is not None:
+                target.write_bytes(replacement)
+        return tool_dir
+
+    def _real(self, suffix: str) -> bytes:
+        return (ICSBGC_FIXTURES / self.LOCUS / f"{self.LOCUS}_ics_summary.{suffix}").read_bytes()
+
+    def test_the_real_summaries_parse_whole_json_or_tsv_with_no_note_and_no_warning(self, tmp_path, caplog):
+        parser = ICSBGCParser()
+        with caplog.at_level(logging.WARNING):
+            [from_json] = parser.parse(self._tool_dir(tmp_path), "s")
+            assert parser.run_notes() == []
+            [from_tsv] = parser.parse(self._tool_dir(tmp_path / "t", json_bytes=False), "s")
+            assert parser.run_notes() == []
+        for locus in (from_json, from_tsv):
+            assert (locus.original_id, locus.start, locus.end) == ("ics_cluster_01", 685654, 700845)
+            assert locus.method == "upstream:cassis@aacb854" and locus.core_genes == ["AFUA_5G02660"]
+        assert [r for r in caplog.records if r.name == self.LOGGER] == []
+
+    def test_the_real_empty_summary_is_zero_predictions_with_the_no_anchor_note_only(self, tmp_path, caplog):
+        parser = ICSBGCParser()
+        with caplog.at_level(logging.WARNING):
+            assert parser.parse(self._tool_dir(tmp_path, self.EMPTY), self.EMPTY) == []
+        assert parser.run_notes() == [self.NO_LOCUS.format(name=f"{self.EMPTY}_ics_summary.json")]
+        # a normal result is a note, not a warning
+        assert [r for r in caplog.records if r.name == self.LOGGER] == []
+        # the TSV alone says the same: its header and no row
+        tsv_only = ICSBGCParser()
+        assert tsv_only.parse(self._tool_dir(tmp_path / "t", self.EMPTY, json_bytes=False), self.EMPTY) == []
+        assert tsv_only.run_notes() == [self.NO_LOCUS.format(name=f"{self.EMPTY}_ics_summary.tsv")]
+
+    @pytest.mark.parametrize(
+        ("what", "content", "why"),
+        [
+            ("cut", None, "cannot be read (JSONDecodeError: "),
+            ("empty", b"", "is empty (0 bytes)"),
+            ("bad bytes", b"\xff\xfe\x00", "cannot be read (UnicodeDecodeError: "),
+            ("object", b'{"cluster_id": "x"}', "holds a JSON object, not the list of loci icsbgc writes"),
+            ("null", b"null", "holds a JSON null, not the list of loci icsbgc writes"),
+        ],
+    )
+    def test_an_unreadable_json_with_no_tsv_is_zero_predictions_and_a_note_naming_file_and_error(
+        self, tmp_path, caplog, what, content, why
+    ):
+        cut = self._real("json")[:300]
+        tool_dir = self._tool_dir(tmp_path, json_bytes=cut if content is None else content, tsv_bytes=False)
+        parser = ICSBGCParser()
+        with caplog.at_level(logging.WARNING):
+            assert parser.parse(tool_dir, "s") == []
+        [note] = parser.run_notes()
+        assert note.startswith(f"{self.LOCUS}_ics_summary.json {why}"), what
+        assert note.endswith("; there is no TSV summary to read instead, so this run's loci are unknown")
+        assert [r.getMessage() for r in caplog.records if r.name == self.LOGGER] == [f"icsbgc: {note}"]
+
+    def test_an_unreadable_json_with_a_good_tsv_gives_the_tsv_loci_and_still_names_the_json(self, tmp_path):
+        parser = ICSBGCParser()
+        [locus] = parser.parse(self._tool_dir(tmp_path, json_bytes=self._real("json")[:300]), "s")
+        assert (locus.original_id, locus.start, locus.end) == ("ics_cluster_01", 685654, 700845)
+        [note] = parser.run_notes()
+        assert note.startswith(f"{self.LOCUS}_ics_summary.json cannot be read (JSONDecodeError: Unterminated string")
+        assert note.endswith(f"); {self.LOCUS}_ics_summary.tsv is read instead")
+
+    def test_a_json_and_a_tsv_that_both_cannot_be_read_are_two_notes(self, tmp_path):
+        parser = ICSBGCParser()
+        tool_dir = self._tool_dir(tmp_path, json_bytes=b"", tsv_bytes=b"")
+        assert parser.parse(tool_dir, "s") == []
+        assert parser.run_notes() == [
+            f"{self.LOCUS}_ics_summary.json is empty (0 bytes); {self.LOCUS}_ics_summary.tsv is read instead",
+            f"{self.LOCUS}_ics_summary.tsv is empty (0 bytes); this run's loci are unknown",
+        ]
+
+    def test_a_tsv_alone_that_cannot_be_read_is_named(self, tmp_path):
+        parser = ICSBGCParser()
+        assert parser.parse(self._tool_dir(tmp_path, json_bytes=False, tsv_bytes=b""), "s") == []
+        assert parser.run_notes() == [f"{self.LOCUS}_ics_summary.tsv is empty (0 bytes); this run's loci are unknown"]
+
+    @pytest.mark.parametrize("route", ["json", "tsv"])
+    def test_a_record_with_a_non_integer_position_is_named_and_the_others_are_kept(self, tmp_path, route):
+        if route == "json":
+            records = json.loads(self._real("json"))
+            records = [records[0], {**records[0], "cluster_id": "ics_cluster_02", "start": "abc"}]
+            records.append({**records[0], "cluster_id": "ics_cluster_03", "end": float("inf")})
+            kwargs = {"json_bytes": json.dumps(records).encode(), "tsv_bytes": False}
+            name = f"{self.LOCUS}_ics_summary.json"
+            bad_end = "end inf is not an integer"
+        else:
+            lines = self._real("tsv").decode().splitlines()
+            fields = lines[1].split("\t")
+            second, third = list(fields), list(fields)
+            second[1], second[3] = "ics_cluster_02", "abc"
+            third[1], third[4] = "ics_cluster_03", "70O845"
+            kwargs = {
+                "json_bytes": False,
+                "tsv_bytes": "\n".join([*lines, "\t".join(second), "\t".join(third)]).encode(),
+            }
+            name = f"{self.LOCUS}_ics_summary.tsv"
+            bad_end = "end '70O845' is not an integer"
+        parser = ICSBGCParser()
+        loci = parser.parse(self._tool_dir(tmp_path, **kwargs), "s")
+        assert [b.original_id for b in loci] == ["ics_cluster_01"]
+        bad_start = "start 'abc' is not an integer"
+        assert parser.run_notes() == [
+            f"{name} record ics_cluster_02 is not a prediction: {bad_start}",
+            f"{name} record ics_cluster_03 is not a prediction: {bad_end}",
+        ]
+
+    def test_a_tsv_row_cut_short_is_named_not_a_crash(self, tmp_path):
+        """``int(None)`` of the column a short row lacks raised ``TypeError`` and stopped the consolidation."""
+        real = self._real("tsv").decode().rstrip("\n")
+        cut = f"{real}\nNC_007198.1\tics_cluster_02\tNC_007198.1"
+        parser = ICSBGCParser()
+        loci = parser.parse(self._tool_dir(tmp_path, json_bytes=False, tsv_bytes=cut.encode()), "s")
+        assert [b.original_id for b in loci] == ["ics_cluster_01"]
+        assert parser.run_notes() == [
+            f"{self.LOCUS}_ics_summary.tsv record ics_cluster_02 is not a prediction: start is missing"
+        ]
+        # a row cut before its cluster_id has none to name: its place in the file does
+        parser.parse(self._tool_dir(tmp_path / "t", json_bytes=False, tsv_bytes=f"{real}\nNC_007198.1".encode()), "s")
+        assert parser.run_notes() == [f"{self.LOCUS}_ics_summary.tsv record #2 is not a prediction: start is missing"]
+
+    def test_the_notes_reach_the_report_beside_the_count(self, tmp_path):
+        sample = tmp_path / self.LOCUS
+        sample.mkdir()
+        shutil.move(self._tool_dir(tmp_path / "src", json_bytes=self._real("json")[:300], tsv_bytes=False), sample / "icsbgc")
+        runs: dict = {}
+        _bgcs, _captains, tools = ConsolidationEngine().extract_predictions(
+            sample, self.LOCUS, {self.LOCUS}, tool_runs=runs
+        )
+        assert tools == ["icsbgc"]
+        assert runs["icsbgc"]["predictions"] == 0
+        [note] = runs["icsbgc"]["notes"]
+        assert note.startswith(f"{self.LOCUS}_ics_summary.json cannot be read (JSONDecodeError: ")
+        assert note.endswith("; there is no TSV summary to read instead, so this run's loci are unknown")
+        # the intact summary: the locus and no note
+        shutil.rmtree(sample / "icsbgc")
+        shutil.copytree(ICSBGC_FIXTURES / self.LOCUS, sample / "icsbgc")
+        runs.clear()
+        ConsolidationEngine().extract_predictions(sample, self.LOCUS, {self.LOCUS}, tool_runs=runs)
+        assert runs == {"icsbgc": {"predictions": 1, "notes": []}}
 
 
 # ------------------------------------------------------------------------------

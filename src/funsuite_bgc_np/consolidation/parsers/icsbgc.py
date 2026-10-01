@@ -8,16 +8,23 @@ commit>``. A locus ``cassis.pl`` did not delimit is the anchor CDS alone:
 ``boundary_method = not_computed``, ``metadata.boundary_note`` says why and ``method`` is the
 anchor scan's own label (``upstream:pyhmmer-PF05141@<version>``). Summary coordinates are
 1-based inclusive. Nothing here scores, extends or trims a locus.
+
+A summary the parser cannot read, and a record it cannot turn into a prediction, are never dropped
+silently (T166): :meth:`ICSBGCParser.run_notes` names each one, so that a run whose summary could
+not be read is told apart from one whose anchor scan found no anchor gene.
 """
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 from ..models import METHOD_LABEL_PATTERN
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, safe_read_json, safe_read_tabular
+from .base import BaseParser, RawBGC, integer_field, read_json_report, read_tabular_report
+
+logger = logging.getLogger(__name__)
 
 #: How ``funsuite icsbgc`` takes the borders from cassis.pl's table (upstream's
 #: ``CassisToClusters.py``); recorded in ``metadata.boundary_rule`` of delimited loci.
@@ -55,6 +62,10 @@ def _method_label(value: Any) -> str | None:
     return text if METHOD_LABEL_PATTERN.match(text) else None
 
 
+#: How a JSON value that is not a list of loci is named in a note (a ``dict`` is an "object", ...).
+_JSON_KINDS = {dict: "object", str: "string", bool: "boolean", int: "number", float: "number", type(None): "null"}
+
+
 class ICSBGCParser(BaseParser):
     """Parses ICS BGC isocyanide synthase cluster predictions."""
 
@@ -64,7 +75,13 @@ class ICSBGCParser(BaseParser):
         self._notes: list[str] = []
 
     def run_notes(self) -> list[str]:
-        """Why the last :meth:`parse` returned no locus, when the summary says so (T141)."""
+        """What the last :meth:`parse` has to say about a summary that gave no locus or fewer loci
+        than it holds (T141, T166): a scan that wrote an empty summary (no PF05141 anchor gene, so
+        ``cassis.pl`` had no locus to delimit), a summary that exists and cannot be read (cut or
+        corrupt JSON, bad bytes, an empty file, a TSV the same way) and a record that is not a
+        prediction (a ``start`` or ``end`` that is not an integer, or missing). One sentence each.
+        ``[]`` when the summary was read whole and every record became a locus.
+        """
         return list(self._notes)
 
     def can_parse(self, tool_dir: Path) -> bool:
@@ -86,40 +103,71 @@ class ICSBGCParser(BaseParser):
         tsv_files = list(tool_dir.glob("*_ics_summary.tsv"))
 
         if json_files:
-            records = safe_read_json(json_files[0])
-            if isinstance(records, list):
+            summary = json_files[0]
+            records, problem = read_json_report(summary)
+            if problem is None and not isinstance(records, list):
+                kind = _JSON_KINDS.get(type(records), type(records).__name__)
+                problem = f"holds a JSON {kind}, not the list of loci icsbgc writes"
+            if problem is None:
                 if not records:
-                    # The scan ran and wrote an empty summary: no anchor gene, so nothing to delimit.
-                    self._notes.append(
-                        f"{json_files[0].name} holds no locus: the PF05141 anchor scan found no anchor "
-                        "gene, so cassis.pl had no locus to delimit"
-                    )
-                return self._parse_records(records, sample_name, known_scaffolds)
+                    self._no_locus(summary)
+                return self._parse_records(records, summary.name, sample_name, known_scaffolds)
+            # Said before the TSV is tried, with what it cost.
+            fallback = (
+                f"{tsv_files[0].name} is read instead"
+                if tsv_files
+                else "there is no TSV summary to read instead, so this run's loci are unknown"
+            )
+            self._problem(f"{summary.name} {problem}; {fallback}")
 
         if tsv_files:
-            records = safe_read_tabular(tsv_files[0], delimiter="\t")
-            if records:
-                return self._parse_records(records, sample_name, known_scaffolds)
+            summary = tsv_files[0]
+            records, problem = read_tabular_report(summary, delimiter="\t")
+            if problem is not None:
+                self._problem(f"{summary.name} {problem}; this run's loci are unknown")
+            elif not records:
+                self._no_locus(summary)
+            else:
+                return self._parse_records(records, summary.name, sample_name, known_scaffolds)
 
         return []
+
+    def _no_locus(self, summary: Path) -> None:
+        """The scan ran and wrote a summary with no locus: no anchor gene, so nothing to delimit.
+        A normal result, so it is a note and not a warning (T141)."""
+        self._notes.append(
+            f"{summary.name} holds no locus: the PF05141 anchor scan found no anchor "
+            "gene, so cassis.pl had no locus to delimit"
+        )
+
+    def _problem(self, note: str) -> None:
+        """Input the parser could not use: in :meth:`run_notes`, and on this module's logger so that
+        a command-line run shows it beside the ``Parsed N prediction(s)`` line (T166)."""
+        self._notes.append(note)
+        logger.warning("icsbgc: %s", note)
 
     def _parse_records(
         self,
         records: list[dict[str, Any]],
+        summary_name: str,
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
         raw_bgcs: list[RawBGC] = []
 
-        for rec in records:
+        for number, rec in enumerate(records, start=1):
             cluster_id = rec.get("cluster_id", "ics_cluster")
             contig = rec.get("contig", sample_name)
             scaffold = standardize_scaffold_name(str(contig), known_scaffolds)
 
-            try:
-                start = int(rec.get("start", 1))
-                end = int(rec.get("end", start))
-            except ValueError:
+            start, problem = integer_field(rec, "start", 1)
+            end = None
+            if problem is None:
+                end, problem = integer_field(rec, "end", start)
+            if problem is not None:
+                # A TSV row cut before its cluster_id column has none to name.
+                which = cluster_id if cluster_id else f"#{number}"
+                self._problem(f"{summary_name} record {which} is not a prediction: {problem}")
                 continue
 
             anchor = rec.get("anchor_locus_tag")
