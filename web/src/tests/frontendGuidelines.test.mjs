@@ -3291,37 +3291,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
   ];
 
   // Pairs that stay below 4.5:1 today and are the subject of another card: the scan skips exactly these, the test
-  // below asserts each is still in the source (so the list cannot grow unnoticed), and it fails once the card fixes one.
-  const KNOWN_DEVIATIONS = [
-    {
-      file: 'pages/DashboardPage.tsx',
-      token: 'text-slate-950',
-      fill: 'to-indigo-600',
-      card: 'T156',
-      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
-    },
-    {
-      file: 'pages/DiscoveryPage.tsx',
-      token: 'text-slate-950',
-      fill: 'to-indigo-600',
-      card: 'T156',
-      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
-    },
-    {
-      file: 'pages/ExplorerPage.tsx',
-      token: 'text-slate-950',
-      fill: 'to-indigo-600',
-      card: 'T156',
-      why: 'dark label on a from-cyan-500 to-indigo-600 gradient button: 3.2:1 at the indigo end',
-    },
-    {
-      file: 'pages/HomePage.tsx',
-      token: 'text-slate-950',
-      fill: 'to-purple-600',
-      card: 'T156',
-      why: 'dark "Start Pipeline" label on a from-cyan-500 via-emerald-500 to-purple-600 gradient: 3.75:1 at the purple end',
-    },
-  ];
+  // below asserts each is still in the source (so the list cannot grow unnoticed), and it fails once the card fixes one
+  // (the token or the fill it names has left the file). Empty since T156 gave the four gradient buttons a 4.5:1 label.
+  const KNOWN_DEVIATIONS = [];
 
   const FILL_KINDS = ['bg', 'from', 'via', 'to'];
 
@@ -3357,6 +3329,12 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
           found.push({ token: f.raw, why: `unknown colour "${f.hue}-${f.shade}": add the hue to PALETTE` });
         }
         backgrounds = known.map((f) => over(f.color, f.alpha, page[0]));
+        // a gradient is judged along its length (T156): between two stops the colour is their sRGB mix, which can read worse
+        // than both ends (a dark label on red-500 to blue-500 is 5.36:1 at each stop and 4.37:1 at the middle)
+        const stops = known.filter((f) => f.kind !== 'bg').map((f) => over(f.color, f.alpha, page[0]));
+        for (let i = 0; i + 1 < stops.length; i++) {
+          for (let t = 1; t < 10; t++) backgrounds.push(stops[i].map((v, k) => v + (stops[i + 1][k] - v) * (t / 10)));
+        }
       }
       let worst = Infinity;
       for (const bg of backgrounds) worst = Math.min(worst, ratio(over(fg.color, fg.alpha, bg), bg));
@@ -3476,6 +3454,14 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     assert.deepStrictEqual(failing('bg-cyan-700 hover:bg-cyan-500 text-white'), ['text-white']);
     assert.deepStrictEqual(failing('bg-cyan-700 hover:bg-cyan-800 text-white'), []);
     assert.deepStrictEqual(failing('bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white'), ['text-white']);
+    // T156: the dark label of the call-to-action gradients, as they were (3.21:1 at indigo-600, 3.75:1 at purple-600) and as they are
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950'), ['text-slate-950']);
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950'), ['text-slate-950']);
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-cyan-500 to-indigo-400 hover:from-cyan-400 hover:to-indigo-500 text-slate-950'), []);
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-400 hover:from-cyan-400 hover:to-purple-500 text-slate-950'), []);
+    // a gradient is judged along its length, not only at its stops: slate-950 is 5.36:1 on red-500 and on blue-500, 4.37:1 halfway
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-red-500 to-blue-500 text-slate-950'), ['text-slate-950']);
+    assert.deepStrictEqual(failing('bg-gradient-to-r from-red-400 to-blue-400 text-slate-950'), []);
     assert.deepStrictEqual(failing('bg-slate-100 dark:bg-dark-800 text-slate-500'), ['text-slate-500'], 'slate-500 is 4.34:1 on slate-100 and 3.51:1 on dark-800');
     assert.strictEqual(scanClassString('bg-slate-100 dark:bg-dark-800 text-slate-500').length, 2, 'the light pair and the dark pair both fail');
     assert.deepStrictEqual(failing('bg-slate-100 dark:bg-dark-800 text-slate-600 dark:text-slate-400'), []);
@@ -3501,6 +3487,25 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     );
   });
 
+  it('gives each gradient call-to-action button a dark label that holds 4.5:1 along the whole gradient, resting, hovered and in dark mode (T156)', () => {
+    const buttons = [
+      ['pages/DashboardPage.tsx', 'Go to Home'],
+      ['pages/DiscoveryPage.tsx', 'Go to Home'],
+      ['pages/ExplorerPage.tsx', 'Go to Home'],
+      ['pages/HomePage.tsx', 'Start Pipeline'],
+    ];
+    for (const [file, name] of buttons) {
+      const code = fs.readFileSync(path.join(webSrcDir, file), 'utf-8');
+      const mine = allOpeningTags(code)
+        .filter((t) => t.name === 'button')
+        .map((t) => /className="([^"]*)"/.exec(code.slice(t.start, t.end))?.[1] ?? '')
+        .filter((cls) => /\bbg-gradient-to-r\b/.test(cls) && /\btext-slate-950\b/.test(cls));
+      assert.strictEqual(mine.length, 1, `${file}: the "${name}" gradient button (dark label) is no longer found: update this test`);
+      assert.ok(/\bfrom-/.test(mine[0]) && /\bto-/.test(mine[0]) && /\bhover:from-/.test(mine[0]) && /\bhover:to-/.test(mine[0]), `${file}: ${name} has resting and hover stops`);
+      assert.deepStrictEqual(scanClassString(mine[0], { file }), [], `${file}: the ${name} label is under 4.5:1 somewhere along its gradient`);
+    }
+  });
+
   it('lists every parent surface and every known deviation, and each still matches the source', () => {
     for (const e of PARENT_SURFACES) {
       const code = fs.readFileSync(path.join(webSrcDir, e.file), 'utf-8');
@@ -3510,7 +3515,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
     for (const d of KNOWN_DEVIATIONS) {
       const code = fs.readFileSync(path.join(webSrcDir, d.file), 'utf-8');
-      assert.ok(code.includes(d.token), `${d.file} no longer has ${d.token}: ${d.card} is fixed, drop the entry`);
+      assert.ok(code.includes(d.token) && code.includes(d.fill), `${d.file} no longer has ${d.token} on ${d.fill}: ${d.card} is fixed, drop the entry`);
       assert.match(d.card, /^T\d+$/);
       assert.ok(d.why.length > 20);
     }
