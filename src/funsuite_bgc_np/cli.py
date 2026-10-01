@@ -1209,10 +1209,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bootstrap_cassis_parser = subparsers.add_parser(
         "bootstrap-cassis",
-        help="Clone the upstream CASSIS & SMIPS repositories (cassis.pl / smips.pl) into third_party/.",
-    )
-    bootstrap_cassis_parser.add_argument(
-        "--assets-dir", help="Directory for CASSIS managed assets."
+        help="Clone the upstream CASSIS & SMIPS repositories (cassis.pl / smips.pl) into third_party/ (or FUNSUITE_CASSIS_CLONE_DIR / FUNSUITE_SMIPS_CLONE_DIR).",
     )
     _add_log_dir_option(bootstrap_cassis_parser, LOGS_IN_CWD)
 
@@ -1283,7 +1280,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Install the starfish db/ assets (YR profile HMMs and references) and clone the upstream repository; the starfish binaries come from the egluckthaler::starfish conda package or its container.",
     )
     bootstrap_starfish_parser.add_argument(
-        "--assets-dir", help="Directory for Starfish managed assets."
+        "--assets-dir",
+        help="Directory for the starfish db/ assets (default: $FUNSUITE_STARFISH_DIR, else ~/.funsuite/starfish). "
+        "The upstream clone they are copied from goes to third_party/starfish, or $FUNSUITE_STARFISH_CLONE_DIR.",
     )
     _add_log_dir_option(bootstrap_starfish_parser, LOGS_IN_CWD)
 
@@ -2655,10 +2654,7 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "bootstrap-cassis":
         reporter = _reporter(args, stage="Installation")
-        bootstrap_cassis(
-            assets_dir=Path(args.assets_dir) if args.assets_dir else None,
-            reporter=reporter,
-        )
+        bootstrap_cassis(reporter=reporter)
         reporter.close()
 
     elif args.command == "smips":

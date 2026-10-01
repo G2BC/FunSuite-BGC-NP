@@ -73,7 +73,8 @@ succeeded; :meth:`StarfishTool.is_complete` is true only when it exists.
 
 Assets: the chain reads two files of the upstream ``db/`` directory,
 :data:`REQUIRED_STARFISH_ASSETS`. FunSuite does not ship them (they are AGPL-3.0, T65):
-``funsuite setup`` clones the upstream repository into ``third_party/starfish`` and copies them
+``funsuite setup`` clones the upstream repository into :func:`starfish_clone_dir`
+(``third_party/starfish``, or ``FUNSUITE_STARFISH_CLONE_DIR``) and copies them
 into :func:`starfish_assets_dir` ``/db``, refusing any copy whose sha256 is not the one of clone
 ``37a0544`` (:data:`STARFISH_ASSET_SHA256`).
 
@@ -105,7 +106,6 @@ from .consolidation.genome_io import (
     load_or_synthesize_genome_records,
 )
 from .consolidation.models import upstream_method
-from . import tool_assets
 from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
@@ -233,6 +233,7 @@ __all__ = [
     "starfish_asset_checksum_problems",
     "starfish_assets_dir",
     "starfish_binaries_problem",
+    "starfish_clone_dir",
     "starfish_feature_id",
     "starfish_genome_id",
     "starfish_options_from_kwargs",
@@ -277,6 +278,14 @@ def starfish_assets_dir() -> Path:
     """Managed starfish assets (the upstream ``db/`` files): ``FUNSUITE_STARFISH_DIR``, else
     ``~/.funsuite/starfish`` (:func:`tool_assets.tool_asset_root`)."""
     return tool_asset_root("starfish", HOME)
+
+
+def starfish_clone_dir() -> Path:
+    """The upstream starfish clone ``funsuite setup`` copies the ``db/`` assets from:
+    ``FUNSUITE_STARFISH_CLONE_DIR`` when it is set (strict), else ``third_party/starfish`` of the
+    checkout (:func:`tool_assets.tool_asset_root`; T131). Only setup reads it: a run reads the copy
+    in :func:`starfish_assets_dir`."""
+    return tool_asset_root("starfish_clone", relative="starfish")
 
 
 def get_starfish_db_dir() -> Path:
@@ -410,7 +419,8 @@ def bootstrap_starfish(
 ) -> Path:
     """Install the starfish ``db/`` assets from the upstream clone (installation time only).
 
-    Clones the upstream repository into ``third_party/starfish`` when it is missing and copies
+    Clones the upstream repository into :func:`starfish_clone_dir` (``third_party/starfish``
+    unless ``FUNSUITE_STARFISH_CLONE_DIR`` names another) when it is missing and copies
     its ``db/`` files into ``<assets>/db`` (:func:`starfish_assets_dir` unless ``assets_dir`` is
     given). The two assets the chain reads must have the sha256 of clone ``37a0544``
     (:data:`STARFISH_ASSET_SHA256`), in the clone and in ``<assets>/db``: a copy there with
@@ -427,10 +437,8 @@ def bootstrap_starfish(
     if reporter:
         reporter.initialization(f"Bootstrapping starfish assets into {target_dir}")
 
-    tp_dir = tool_assets.third_party_dir()
-    tp_dir.mkdir(exist_ok=True)
-
-    starfish_tp = tp_dir / "starfish"
+    starfish_tp = starfish_clone_dir()
+    starfish_tp.parent.mkdir(parents=True, exist_ok=True)
     if not starfish_tp.is_dir():
         if reporter:
             reporter.initialization(
@@ -449,6 +457,7 @@ def bootstrap_starfish(
                 f"Could not clone the starfish repository {UPSTREAM_STARFISH_REPO} into "
                 f"{starfish_tp}: {e}. The starfish profile HMMs come only from that clone; "
                 "rerun 'funsuite setup --tools starfish' once git and the network are available."
+                f"{asset_root_hint('starfish_clone')}"
             ) from e
         if reporter:
             reporter.initialization(f"Cloned starfish into {starfish_tp}")
@@ -460,6 +469,7 @@ def bootstrap_starfish(
             f"The starfish clone {starfish_tp} does not hold the pinned db/ assets: "
             f"{'; '.join(clone_problems)}. Remove {starfish_tp} and rerun "
             "'funsuite setup --tools starfish', or review the pins in src/funsuite_bgc_np/starfish.py."
+            f"{asset_root_hint('starfish_clone')}"
         )
     for item in source_db.iterdir():
         if not item.is_file():

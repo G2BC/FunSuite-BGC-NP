@@ -85,6 +85,7 @@ from Bio.SeqRecord import SeqRecord
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_process
+from .tool_assets import HOME, default_asset_root
 from .tool_envs import env_bin_dir, unset_variable_note
 
 #: The environment that carries DIAMOND for KnownClusterBlast (the root environment does not)
@@ -342,6 +343,17 @@ def _knownclusterblast_dir(candidate: Path) -> Path | None:
     return None
 
 
+def default_database_candidates() -> list[Path]:
+    """Where the KnownClusterBlast database is looked for when none is named, in order:
+    ``~/.funsuite/mibig`` (:func:`tool_assets.default_asset_root`; T131), then the antiSMASH
+    database root ``funsuite setup`` fills, when there is one."""
+    candidates = [default_asset_root("mibig", HOME)]
+    antismash_root = antismash_default_database_dir()
+    if antismash_root:
+        candidates.append(antismash_root)
+    return candidates
+
+
 def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Path]:
     """Locate the KnownClusterBlast DIAMOND database, FASTA and cluster definitions.
 
@@ -363,10 +375,7 @@ def find_mibig_database(custom_dir: Path | None = None) -> tuple[Path, Path, Pat
     if explicit:
         candidates.append(Path(explicit).expanduser())
     else:
-        candidates.append(Path.home() / ".funsuite" / "mibig")
-        antismash_root = antismash_default_database_dir()
-        if antismash_root:
-            candidates.append(antismash_root)
+        candidates.extend(default_database_candidates())
 
     for candidate in candidates:
         kcb_dir = _knownclusterblast_dir(candidate)

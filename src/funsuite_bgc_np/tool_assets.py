@@ -1,4 +1,4 @@
-"""Where each tool's installed assets live: one lookup honouring ``FUNSUITE_<TOOL>_DIR`` (T89).
+"""Where each tool's installed assets live: one lookup honouring ``FUNSUITE_<TOOL>_DIR`` (T89, T131).
 
 ``funsuite setup`` puts a tool's databases, model weights and upstream clones in the tool's asset
 root, and every pre-flight and run reads them there: the CLI, the Snakemake ``onstart`` gate, the
@@ -9,13 +9,35 @@ rule scripts and the web runner all reach them through the tool modules, which c
   absolute). It is used even when it is missing or incomplete: an explicit directory is never
   replaced by the default one, and the pre-flight names the variable (:func:`asset_root_hint`).
   ``funsuite setup`` installs into it.
-* otherwise the tool's default under one of two bases, each tool keeping the one it had before
-  T89 so that existing installations keep working: :data:`THIRD_PARTY` (``third_party/`` of the
-  checkout the package is installed from; every environment installs it editable) or
-  :data:`HOME` (``~/.funsuite/``). Moving every tool to one base is a separate decision. The
+* otherwise the tool's default under one of two bases (:data:`THIRD_PARTY`, :data:`HOME`). The
   default is a resolved path, like the override (T138): with ``third_party`` a link (a git
   worktree, a bigger disk) every root is the real directory, so what reaches a container mount
   or a recorded provenance path is the place the files are in, never the link to it.
+
+The two bases (board decision 23, T131: both stay, and this is the rule that tells them apart):
+
+* :data:`THIRD_PARTY`, ``third_party/`` of the checkout the package is installed from (every
+  environment installs it editable): what is tied to the checkout, that is the pinned upstream
+  code clones and the data, models and databases ``funsuite setup`` downloads for them (antiSMASH
+  databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, Stachelhaus-NN, and the
+  CASSIS, SMIPS and starfish clones).
+* :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is
+  per-user assets and caches (the ICS BGC assets, starfish's profile HMMs copied from its clone,
+  the three REST answer caches, and the default places of the Pfam, BiG-SCAPE reference and
+  KnownClusterBlast candidates). No clone is made there except BGC-MAC/BGC-MAP's, which falls back
+  to ``~/.funsuite/bgc_annotation`` when ``third_party/bgc_annotation`` does not exist (the two
+  defaults earlier versions used, kept so that an existing installation is found).
+
+Every default location is built here and nowhere else (:func:`default_asset_root`), so no module
+spells ``third_party`` or ``.funsuite`` itself (``tests/test_tools.py`` scans for it). Where an
+older option or variable of another meaning already names the location, that one stays and only
+the default comes from here: the Pfam file (``FUNSUITE_PFAM_PATH``), BiG-SCAPE's reference
+directory (``FUNSUITE_BIGSCAPE_REFERENCE_DIR``), the KnownClusterBlast directory
+(``FUNSUITE_MIBIG_DIR``) and the REST caches (``--cache-dir``). Torch's own cache, where the ESM-2
+weights are looked for (``TORCH_HOME``, else ``XDG_CACHE_HOME``, else ``~/.cache/torch``), follows
+torch and is not a FunSuite base. The tables of the final locations are in ``README.md``
+(*Where the assets go*) and ``CLAUDE.md``; ``tests/test_tools.py`` keeps them in step with the
+callers of :func:`tool_asset_root`.
 
 Tool environments are located by ``FUNSUITE_<TOOL>_ENV`` instead (:mod:`tool_envs`). This module
 only resolves paths: nothing is created, checked or downloaded here.
@@ -33,7 +55,8 @@ HOME = "home"
 
 
 def third_party_dir() -> Path:
-    """``third_party/`` of the checkout the package runs from: upstream clones, databases, models.
+    """``third_party/`` of the checkout the package runs from: pinned upstream clones and the data,
+    databases and models downloaded for them.
 
     Resolved, including ``third_party`` itself when it is a link (T138): ``__file__`` alone was.
     Nothing needs the directory to exist.
@@ -42,7 +65,7 @@ def third_party_dir() -> Path:
 
 
 def home_assets_dir() -> Path:
-    """``~/.funsuite/``, the base of the tools whose default asset root was already there."""
+    """``~/.funsuite/``: per-user assets and caches that are not tied to a checkout (module docstring)."""
     return Path.home() / ".funsuite"
 
 

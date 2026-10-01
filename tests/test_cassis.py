@@ -64,7 +64,6 @@ from funsuite_bgc_np.cassis import (
     build_interproscan_command,
     build_smips_command,
     canonical_interproscan_application,
-    cassis_assets_dir,
     cassis_manifest_path,
     check_cassis_assets,
     check_cassis_perl_modules,
@@ -106,12 +105,15 @@ from funsuite_bgc_np.cassis import (
     read_cassis_inputs,
     read_smips_proteins,
     resolve_anchors,
+    retired_cassis_dir_problem,
     run_cassis,
     run_smips,
     smips_options_from_kwargs,
     smips_pl_compile_error,
+    upstream_cassis_dir,
     upstream_cassis_meme_script,
     upstream_cassis_script,
+    upstream_smips_dir,
     upstream_smips_script,
     validate_gap_length,
     verify_cassis_dependencies,
@@ -251,12 +253,89 @@ def _fake_cassis_run(calls: list[dict], returncode: int = 0, write_predictions: 
 # ------------------------------------------------------------------------------
 
 
-def test_cassis_assets_dir_environment_override(
+def test_the_clone_variables_name_the_clones_and_are_strict(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    custom_dir = tmp_path / "custom_cassis"
-    monkeypatch.setenv("FUNSUITE_CASSIS_DIR", str(custom_dir))
-    assert cassis_assets_dir() == custom_dir.resolve()
+    """T131: the CASSIS and SMIPS clones have their own override, like every other asset root; a
+    named directory is used even when it holds nothing and the default one does."""
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: third_party)
+    for key in ("cassis", "smips"):
+        (third_party / key).mkdir(parents=True)
+        (third_party / key / f"{key}.pl").write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    (third_party / "cassis" / "cassis_meme.pl").write_text("#!/usr/bin/env perl\n", encoding="utf-8")
+    assert (upstream_cassis_dir(), upstream_smips_dir()) == (third_party / "cassis", third_party / "smips")
+    assert upstream_cassis_script() == third_party / "cassis" / "cassis.pl"
+    assert upstream_smips_script() == third_party / "smips" / "smips.pl"
+
+    named = tmp_path / "elsewhere"
+    monkeypatch.setenv("FUNSUITE_CASSIS_CLONE_DIR", str(named / "cassis"))
+    monkeypatch.setenv("FUNSUITE_SMIPS_CLONE_DIR", str(named / "smips"))
+    assert (upstream_cassis_dir(), upstream_smips_dir()) == ((named / "cassis").resolve(), (named / "smips").resolve())
+    assert upstream_cassis_script() is None and upstream_cassis_meme_script() is None
+    assert upstream_smips_script() is None
+    assert check_cassis_assets() is False
+
+    # The pre-flights name the variable and the directory it chose.
+    missing = verify_cassis_dependencies()
+    assert any(
+        "Upstream CASSIS clone missing" in m and str(named.resolve() / "cassis") in m
+        and "FUNSUITE_CASSIS_CLONE_DIR names this directory" in m
+        for m in missing
+    ), missing
+    from funsuite_bgc_np.cassis import smips_perl_problems
+
+    missing = smips_perl_problems()
+    assert any(
+        "Upstream SMIPS clone missing" in m and str(named.resolve() / "smips") in m
+        and "FUNSUITE_SMIPS_CLONE_DIR names this directory" in m
+        for m in missing
+    ), missing
+
+    # Unset, the failure does not blame a variable.
+    monkeypatch.delenv("FUNSUITE_CASSIS_CLONE_DIR")
+    monkeypatch.delenv("FUNSUITE_SMIPS_CLONE_DIR")
+    assert upstream_cassis_script() == third_party / "cassis" / "cassis.pl"
+    (third_party / "cassis" / "cassis_meme.pl").unlink()
+    assert not any("names this directory" in m for m in verify_cassis_dependencies())
+
+
+def test_the_retired_managed_directory_variable_is_refused_everywhere_the_clones_are_checked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T131: FUNSUITE_CASSIS_DIR named a directory nothing read. A set one is refused with what
+    replaces it, never ignored and never read as the clone variables; empty is unset."""
+    from funsuite_bgc_np.cassis import smips_perl_problems
+
+    monkeypatch.setenv("FUNSUITE_CASSIS_DIR", "")
+    assert retired_cassis_dir_problem() is None
+    monkeypatch.setenv("FUNSUITE_CASSIS_DIR", str(tmp_path / "managed"))
+    message = retired_cassis_dir_problem()
+    assert message is not None
+    assert message.startswith("FUNSUITE_CASSIS_DIR is no longer read")
+    assert "FUNSUITE_CASSIS_CLONE_DIR" in message and "FUNSUITE_SMIPS_CLONE_DIR" in message
+    assert "unset FUNSUITE_CASSIS_DIR" in message
+
+    with _ready_environment(tmp_path):
+        assert verify_cassis_dependencies() == [message]
+    with _ready_smips_environment(tmp_path):
+        assert smips_perl_problems() == [message]
+
+    # It is not an alias: the clones stay where their own variables (or the default) put them.
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: third_party)
+    assert upstream_cassis_dir() == third_party / "cassis"
+    assert upstream_smips_dir() == third_party / "smips"
+
+    with (
+        patch("funsuite_bgc_np.cassis.subprocess.run") as git,
+        pytest.raises(RuntimeError, match="FUNSUITE_CASSIS_DIR is no longer read"),
+    ):
+        bootstrap_cassis()
+    git.assert_not_called()  # refused before any clone
+
+    monkeypatch.delenv("FUNSUITE_CASSIS_DIR")
+    assert retired_cassis_dir_problem() is None
 
 
 def test_package_ships_no_cassis_or_smips_data() -> None:
@@ -1399,17 +1478,16 @@ def _fake_git(heads: dict[str, str], calls: list[list[str]], fail: str | None = 
 
 def test_bootstrap_cassis_clones_both_upstream_repositories_at_their_pins(tmp_path: Path) -> None:
     third_party = tmp_path / "third_party"
-    assets = tmp_path / "managed"
     calls: list[list[str]] = []
     heads = {"cassis": CASSIS_COMMIT, "smips": SMIPS_COMMIT}
     with (
         patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=third_party),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
-        out = bootstrap_cassis(assets_dir=assets)
-    assert out == assets.resolve()
-    assert assets.is_dir()
-    assert list(assets.iterdir()) == []
+        out = bootstrap_cassis()
+    assert out == {"cassis": third_party / "cassis", "smips": third_party / "smips"}
+    # Nothing else is made: the "managed" directory of earlier versions (nothing read it) is gone.
+    assert list(third_party.iterdir()) == []
     assert calls == [
         ["git", "clone", "--depth", "1", "https://github.com/lu-p-us/cassis.git", str(third_party / "cassis")],
         ["git", "rev-parse", "HEAD"],
@@ -1418,13 +1496,31 @@ def test_bootstrap_cassis_clones_both_upstream_repositories_at_their_pins(tmp_pa
     ]
 
 
+def test_bootstrap_cassis_clones_into_the_directories_the_clone_variables_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T131: ``funsuite setup`` installs where the pre-flight will read, as for every asset root."""
+    third_party = tmp_path / "third_party"
+    monkeypatch.setattr("funsuite_bgc_np.tool_assets.third_party_dir", lambda: third_party)
+    monkeypatch.setenv("FUNSUITE_CASSIS_CLONE_DIR", str(tmp_path / "disk" / "mine" / "cassis-clone"))
+    calls: list[list[str]] = []
+    heads = {"cassis-clone": CASSIS_COMMIT, "smips": SMIPS_COMMIT}
+    with patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)):
+        out = bootstrap_cassis()
+    cassis_clone = (tmp_path / "disk" / "mine" / "cassis-clone").resolve()
+    assert out == {"cassis": cassis_clone, "smips": third_party / "smips"}
+    assert cassis_clone.parent.is_dir()  # the parent is made, as for third_party/
+    assert [c[-1] for c in calls if c[1] == "clone"] == [str(cassis_clone), str(third_party / "smips")]
+
+
 def test_bootstrap_cassis_clones_only_the_selected_repository(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     with (
         patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=tmp_path),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({"smips": SMIPS_COMMIT}, calls)),
     ):
-        bootstrap_cassis(assets_dir=tmp_path / "managed", clones=("smips",))
+        out = bootstrap_cassis(clones=("smips",))
+    assert out == {"smips": tmp_path / "smips"}
     assert [c[:2] for c in calls] == [["git", "clone"], ["git", "rev-parse"]]
     assert calls[0][-1] == str(tmp_path / "smips")
 
@@ -1439,7 +1535,7 @@ def test_bootstrap_cassis_keeps_clones_at_the_pin_and_moves_others_to_it(tmp_pat
         patch("funsuite_bgc_np.tool_assets.third_party_dir", return_value=third_party),
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git(heads, calls)),
     ):
-        bootstrap_cassis(assets_dir=tmp_path / "managed")
+        bootstrap_cassis()
     assert calls == [
         ["git", "rev-parse", "HEAD"],
         ["git", "rev-parse", "HEAD"],
@@ -1455,7 +1551,7 @@ def test_bootstrap_cassis_raises_with_gits_message_instead_of_warning(tmp_path: 
         patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=_fake_git({}, calls, fail="clone")),
         pytest.raises(RuntimeError, match="CASSIS: 'git clone .*' failed: fatal: clone refused"),
     ):
-        bootstrap_cassis(assets_dir=tmp_path / "managed")
+        bootstrap_cassis()
 
 
 def test_clone_pins_are_the_commits_the_parsers_were_written_against() -> None:
@@ -1990,8 +2086,9 @@ def test_cli_cassis_parser() -> None:
     assert args_mine_smips.smips_interproscan_tsv == "elsewhere.tsv"
     assert args_mine_smips.smips_interproscan is None
 
-    args_boot = parser.parse_args(["bootstrap-cassis", "--assets-dir", "/tmp/cassis"])
-    assert args_boot.command == "bootstrap-cassis" and args_boot.assets_dir == "/tmp/cassis"
+    assert parser.parse_args(["bootstrap-cassis"]).command == "bootstrap-cassis"
+    with pytest.raises(SystemExit):  # the "managed assets" directory it made (T131) nothing read
+        parser.parse_args(["bootstrap-cassis", "--assets-dir", "/tmp/cassis"])
 
     args_mine = parser.parse_args(
         [
