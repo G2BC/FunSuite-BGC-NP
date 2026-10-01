@@ -221,7 +221,7 @@ FunSuite accepts any of the following input formats in `data/genomes/<sample>/` 
 
 ### 3.1 Taxonomic Metadata
 The report header fields `organism`, `strain`, `taxonomy` and `tax_id` are resolved field by field, in this order, and propagated to every BGC:
-1. **Explicit sample metadata**: the optional sample-sheet columns `organism`, `strain`, `taxonomy` (`;`-separated lineage) and `tax_id` (`taxon:NNN` or a bare integer) in `config/samples.tsv` (Snakemake), or the flags `--organism`, `--strain`, `--taxonomy`, `--tax-id` of `funsuite mine` / `funsuite mine-consolidate` (CLI).
+1. **Explicit sample metadata**: the optional sample-sheet columns `organism`, `strain`, `taxonomy` (`;`-separated lineage) and `tax_id` (`taxon:NNN` or a bare integer) in the sample sheet `config/samples.tsv` (Snakemake; copy `config/samples.example.tsv`), or the flags `--organism`, `--strain`, `--taxonomy`, `--tax-id` of `funsuite mine` / `funsuite mine-consolidate` (CLI).
 2. **Structured GenBank fields**: the `ORGANISM` header (name and lineage) and the `source` feature's `/organism`, `/strain` and `/db_xref="taxon:..."` of an annotated GenBank assembly.
 3. Otherwise `null` (`[]` for the lineage).
 

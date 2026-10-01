@@ -2,7 +2,11 @@
 # FunSuite-BGC-NP Pipeline Configuration
 # ==============================================================================
 
-# Path to the sample sheet (TSV format: sample_id, path, format)
+# Path to the sample sheet (tab-separated: sample_id, path, format and optional organism, strain,
+# taxonomy, tax_id). It is your own list, git-ignored: copy config/samples.example.tsv to
+# config/samples.tsv. A sheet that exists but is broken (empty, no sample_id/path column, a row
+# whose path does not exist) stops the workflow when it is parsed; with no file at all every
+# folder of data/genomes/ is a sample, and the run says which (config/README.md).
 samples: "config/samples.tsv"
 
 # General directory layout
