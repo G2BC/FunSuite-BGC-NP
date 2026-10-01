@@ -238,11 +238,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     };
   }, []);
 
-  const isConfiguring = stagedInfo !== null;
+  // What this server can run (SMIPS, CASSIS, icsBGC, Deep-PK, CHAMOIS) is asked for when the page
+  // opens, beside the CPU count and the environment warning, not once a genome is staged: the checks
+  // are the job pre-flight's own and take a moment on a full installation, so asking late left the
+  // cards on "Checking this server's installation…" while the user was already choosing tools (T140).
+  // The answer lives as long as this page; coming back to Home after a job mounts it again and asks
+  // again, and a check that failed is asked again when a genome is staged.
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   useEffect(() => {
-    if (!isConfiguring) return;
     let cancelled = false;
-    setAvailability(null);
     setAvailabilityError(null);
     fetchLauncherToolAvailability()
       .then((result) => {
@@ -259,6 +263,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     return () => {
       cancelled = true;
     };
+  }, [availabilityAttempt]);
+
+  const isConfiguring = stagedInfo !== null;
+  useEffect(() => {
+    if (isConfiguring && availabilityError !== null) setAvailabilityAttempt((n) => n + 1);
   }, [isConfiguring]);
 
   /** Why a gated tool cannot be selected on this server, or null when it can. */

@@ -16,6 +16,7 @@ import { useBgcData } from '../context/BgcDataContext';
 import { GeneFeature } from '../types/bgc';
 import { knownClusterHit } from '../utils/novelty';
 import { OrganismPanel } from '../components/common/OrganismPanel';
+import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { GenomicTrackCanvas } from '../components/visualizer/GenomicTrackCanvas';
 import { MobilomeDeepDive } from '../components/inspector/MobilomeDeepDive';
 import { ToolConsensusMatrix } from '../components/inspector/ToolConsensusMatrix';
@@ -75,6 +76,17 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, navigate 
   // `null` means no tab picked yet: the default below then follows the BGC on screen.
   const [activeTab, setActiveTab] = useState<TabId | null>(null);
   const [selectedGene, setSelectedGene] = useState<GeneFeature | null>(null);
+
+  // A dataset is loaded but no tool called a BGC, so there is none to open: say so (T140). The
+  // message below stays for a session with no dataset at all.
+  if (bgcs.length === 0 && report.sample_id) {
+    return (
+      <div className="space-y-6">
+        <OrganismPanel />
+        <NoBgcNotice navigate={navigate} nothingTo="show here" />
+      </div>
+    );
+  }
 
   if (!currentBgc) {
     return (

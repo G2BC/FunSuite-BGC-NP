@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { OrganismPanel } from '../components/common/OrganismPanel';
+import { NoBgcNotice } from '../components/common/NoBgcNotice';
 import { TractabilityFunnel } from '../components/discovery/TractabilityFunnel';
 import { MoleculeGallery } from '../components/discovery/MoleculeGallery';
 import { ChemicalSpaceScatter } from '../components/discovery/ChemicalSpaceScatter';
@@ -48,6 +49,16 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stepFocu
         <p className="text-caption text-slate-600 dark:text-slate-400 font-mono">
           Fetching multi-omics BGC annotations, chemical structures, and bioactivities.
         </p>
+      </div>
+    );
+  }
+
+  // A dataset is loaded but no tool called a BGC: there is nothing for Steps 2-4 to work on (T140).
+  if (bgcs.length === 0 && report.sample_id) {
+    return (
+      <div className="space-y-6">
+        <OrganismPanel />
+        <NoBgcNotice navigate={navigate} nothingTo="predict a structure for, classify or score (Steps 2 to 4)" />
       </div>
     );
   }

@@ -944,7 +944,7 @@ class TestAnchorToolsLauncher:
             "deeppk": {"ready": False, "errors": ["Deep-PK cache directory is not writable"]},
             "chamois": {"ready": False, "errors": ["Required binary 'chamois' not found"]},
         }
-        monkeypatch.setattr("funsuite_bgc_np.server.app.launcher_tool_availability", lambda: report)
+        monkeypatch.setattr("funsuite_bgc_np.server.app.cached_launcher_tool_availability", lambda: report)
         status, data = _request(f"{base_url}/api/tools/availability")
         assert status == 200 and data == {"tools": report}
 
@@ -1162,6 +1162,98 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
     }
     assert scan_only == [True]
     assert "deeppk" in asked and "chamois" in asked
+
+
+class TestLauncherAvailabilityCache:
+    """``GET /api/tools/availability`` reuses one run of the pre-flight checks for 30 s (T140)."""
+
+    server = TestServerEndpoints.server
+
+    @pytest.fixture
+    def runs(self, monkeypatch):
+        """A fake clock and a counting ``launcher_tool_availability``, with an empty cache."""
+        from types import SimpleNamespace
+
+        from funsuite_bgc_np.server import pipeline_runner
+
+        clock = {"now": 1000.0}
+        calls: list[int] = []
+        monkeypatch.setattr(pipeline_runner, "time", SimpleNamespace(monotonic=lambda: clock["now"]))
+        monkeypatch.setattr(pipeline_runner, "_availability_cache", None)
+
+        def fake() -> dict:
+            calls.append(1)
+            return {"cassis": {"ready": len(calls) % 2 == 1, "errors": []}}
+
+        monkeypatch.setattr(pipeline_runner, "launcher_tool_availability", fake)
+        return pipeline_runner, clock, calls
+
+    def test_a_second_ask_within_the_window_runs_no_check(self, runs):
+        pipeline_runner, clock, calls = runs
+        first = pipeline_runner.cached_launcher_tool_availability()
+        clock["now"] += pipeline_runner.AVAILABILITY_MAX_AGE_SECONDS - 0.1
+        assert pipeline_runner.cached_launcher_tool_availability() == first
+        assert len(calls) == 1
+
+    def test_an_older_answer_is_asked_again(self, runs):
+        pipeline_runner, clock, calls = runs
+        first = pipeline_runner.cached_launcher_tool_availability()
+        clock["now"] += pipeline_runner.AVAILABILITY_MAX_AGE_SECONDS
+        second = pipeline_runner.cached_launcher_tool_availability()
+        assert len(calls) == 2
+        assert (first, second) == (
+            {"cassis": {"ready": True, "errors": []}},
+            {"cassis": {"ready": False, "errors": []}},
+        ), "the second run's answer replaces the first, never a stale copy"
+
+    def test_a_failed_run_is_not_cached(self, runs, monkeypatch):
+        pipeline_runner, _, calls = runs
+
+        def boom() -> dict:
+            calls.append(1)
+            raise RuntimeError("probe failed")
+
+        monkeypatch.setattr(pipeline_runner, "launcher_tool_availability", boom)
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="probe failed"):
+                pipeline_runner.cached_launcher_tool_availability()
+        assert len(calls) == 2
+
+    def test_concurrent_requests_share_one_run(self, runs, monkeypatch):
+        pipeline_runner, _, calls = runs
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow() -> dict:
+            calls.append(1)
+            started.set()
+            assert release.wait(5)
+            return {"cassis": {"ready": True, "errors": []}}
+
+        monkeypatch.setattr(pipeline_runner, "launcher_tool_availability", slow)
+        answers: list[dict] = []
+        threads = [
+            threading.Thread(target=lambda: answers.append(pipeline_runner.cached_launcher_tool_availability()))
+            for _ in range(4)
+        ]
+        threads[0].start()
+        assert started.wait(5)
+        for thread in threads[1:]:
+            thread.start()
+        release.set()
+        for thread in threads:
+            thread.join(5)
+        assert len(calls) == 1
+        assert answers == [{"cassis": {"ready": True, "errors": []}}] * 4
+
+    def test_the_endpoint_answers_with_the_cached_report_unchanged(self, server, runs):
+        base_url, _, _, _ = server
+        _, _, calls = runs
+        status, first = _request(f"{base_url}/api/tools/availability")
+        status2, second = _request(f"{base_url}/api/tools/availability")
+        assert (status, status2) == (200, 200)
+        assert first == second == {"tools": {"cassis": {"ready": True, "errors": []}}}
+        assert len(calls) == 1
 
 
 class TestWorkerAnchorTools:
