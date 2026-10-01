@@ -126,7 +126,7 @@ import shutil
 import subprocess
 import urllib.request
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -1028,6 +1028,37 @@ def meme_bin_dir(explicit: str | Path | None = None) -> Path | None:
     if not raw:
         return None
     return Path(raw).expanduser().resolve()
+
+
+def gate_meme_bin_dir(configured: Mapping[str, object]) -> Path | None:
+    """The MEME directory the Snakemake ``onstart`` gate verifies for the active tools (T118).
+
+    ``configured`` maps a config key (``cassis.meme_bin_dir``, ``icsbgc.meme_bin_dir``) of each
+    active MEME-using tool to its value; the adapters pass that value to the job as
+    ``--meme-bin-dir``, which the ``funsuite`` command exports as ``FUNSUITE_MEME_DIR`` before its
+    own pre-flight (``cli._apply_meme_bin_dir``). The gate does the same, so it verifies the
+    directory the job will use, resolved the same way (``~`` expanded, absolute). An empty or absent
+    value names nothing (``None``: ``FUNSUITE_MEME_DIR`` and ``PATH`` stay as they are).
+
+    The gate verifies one MEME directory (one ``FUNSUITE_MEME_DIR`` for the whole process), so two
+    tools that name different ones cannot both be verified: that is refused, naming both keys.
+
+    Raises:
+        RuntimeError: when two keys name different directories.
+    """
+    resolved = {
+        key: Path(str(value).strip()).expanduser().resolve()
+        for key, value in configured.items()
+        if value is not None and str(value).strip()
+    }
+    if len(set(resolved.values())) > 1:
+        named = " and ".join(f"{key} ({directory})" for key, directory in resolved.items())
+        raise RuntimeError(
+            f"{named} name different MEME Suite directories, but the pre-flight verifies one directory "
+            "for every tool that runs cassis.pl (FUNSUITE_MEME_DIR). Set them to the same bin/ (the "
+            "funsuite-meme env of workflow/envs/meme.yaml) or leave one empty."
+        )
+    return next(iter(resolved.values()), None)
 
 
 def find_meme_binaries(explicit_dir: str | Path | None = None) -> dict[str, str | None]:

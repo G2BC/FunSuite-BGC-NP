@@ -128,6 +128,23 @@ onstart:
 
         step1_gate.remove("icsbgc")
         prepare_icsbgc(skip_cassis=True)
+    # `cassis.meme_bin_dir` / `icsbgc.meme_bin_dir` name the MEME Suite bin/ for the gate exactly as
+    # `funsuite cassis|icsbgc --meme-bin-dir` does (the adapters pass the key as that flag, and the
+    # command exports it as FUNSUITE_MEME_DIR before its own pre-flight), so the gate verifies the
+    # directory the job will use, only for the tools that run cassis.pl (icsbgc with `skip_cassis`
+    # needs no MEME and left step1_gate above). Two tools naming different directories are refused
+    # (T118). Empty keeps FUNSUITE_MEME_DIR and PATH, which `funsuite setup` stored.
+    from funsuite_bgc_np.cassis import gate_meme_bin_dir
+
+    meme_dir = gate_meme_bin_dir(
+        {
+            f"{tool}.meme_bin_dir": (config.get(tool) or {}).get("meme_bin_dir")
+            for tool in ("cassis", "icsbgc")
+            if tool in step1_gate
+        }
+    )
+    if meme_dir is not None:
+        os.environ["FUNSUITE_MEME_DIR"] = str(meme_dir)
     # `smips.interproscan` names the InterProScan 6 install directory for the gate, as
     # `funsuite smips --interproscan` does; the adapter passes it to the rule itself.
     # `smips.interproscan_tsv` replaces InterProScan: smips is then verified without it,
@@ -146,6 +163,28 @@ onstart:
     if mibig_database_dir:
         os.environ["FUNSUITE_MIBIG_DIR"] = str(
             Path(str(mibig_database_dir)).expanduser().resolve()
+        )
+    # Consolidation makes two searches of its own, the MIBiG DIAMOND search and BiG-SCAPE, unless
+    # `consolidation.skip_mibig_blast` / `skip_bigscape` are set, as the bgc_consolidation rule
+    # passes them (T118): verified whenever `consolidate` is listed, even if `mibig_blast` /
+    # `bigscape` are not (their own rules would be the only other reason to gate them), and a
+    # skipped search is not verified. The rule never passes --run-corefinder, so CoreFinder is
+    # gated only through its own `tools.step1` entry.
+    if {"consolidate", "consolidation"} & set(step1_gate):
+        from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
+
+        consolidation_config = config.get("consolidation") or {}
+        step1_gate.extend(
+            t
+            for t in required_tools_for_consolidation(
+                skip_mibig_blast=bool(
+                    consolidation_config.get("skip_mibig_blast", False)
+                ),
+                skip_bigscape=bool(
+                    consolidation_config.get("skip_bigscape", False)
+                ),
+            )
+            if t not in step1_gate
         )
     if "smips" in step1_gate:
         from funsuite_bgc_np.cassis import prepare_smips
@@ -176,27 +215,23 @@ onstart:
             for t in required_tools_for_step(2, engine=step2_engine)
             if t not in step2_gate
         )
-    # CHAMOIS (T51) is opt-in (T101): it is checked only when step3.chamois.enabled is true,
-    # which is also what makes the rule pass --chamois. Off (the default) the composite
-    # "classify" gate verifies the other Step 3 tools only, exactly as `funsuite classify`
-    # without --chamois does; enabled, `chamois` is added, as `funsuite classify --chamois` does.
-    # The spelling test is the adapter's (`chamois_enabled`): true, "true", "yes", "on", "1".
+    # Step 3's gate follows the settings the rule turns into `funsuite classify` flags (T118): the
+    # composite "classify" entry expands to the tools that run, so `npclassifier.enabled: false` /
+    # `classyfire.enabled: false` (--skip-npclassifier / --skip-classyfire) leave that service out
+    # and CHAMOIS (T51) is opt-in (T101): checked only when step3.chamois.enabled is true (--chamois).
+    # One function (`step3_options_from_config`) reads the three flags, and
+    # tests/test_workflow_patterns.py keeps it equal to what the strategy passes.
     step3_gate = list(STEP3_TOOLS)
-    chamois_setting = (
-        config.get("step3", {}).get("chamois", {}).get("enabled", False)
-    )
-    chamois_on = (
-        chamois_setting.strip().lower() in ("1", "true", "yes", "on")
-        if isinstance(chamois_setting, str)
-        else chamois_setting is True
-    )
-    if "classify" in step3_gate and chamois_on:
-        from funsuite_bgc_np.setup_tools import required_tools_for_step
+    if "classify" in step3_gate:
+        from funsuite_bgc_np.setup_tools import (
+            required_tools_for_step,
+            step3_options_from_config,
+        )
 
         step3_gate.remove("classify")
         step3_gate.extend(
             t
-            for t in required_tools_for_step(3, chamois=True)
+            for t in required_tools_for_step(3, **step3_options_from_config(config))
             if t not in step3_gate
         )
     # `use_container: true` (T81): an active tool whose rule runs in an image (starfish only

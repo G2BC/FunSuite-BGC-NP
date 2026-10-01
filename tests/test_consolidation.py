@@ -3644,6 +3644,8 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
         from funsuite_bgc_np import cli
 
         runs = itertools.count()  # a log directory per run: they are named by the second and the pid
+        verified: list[str] = []  # the search pre-flight (T118) is not under test here
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, **k: verified.append(tool))
 
         def command(*extra: str) -> list[str]:
             return [
@@ -3672,6 +3674,7 @@ class TestConsolidationReadsOnlyTheDirectoriesItIsGiven:
         assert (limited.metadata["only"], limited.tools_detected) == (["antismash"], ["antiSMASH_8"])
         everything = run()
         assert "only" not in everything.metadata and everything.tools_detected == ["antiSMASH_8", "icsbgc"]
+        assert verified == ["bigscape", "bigscape"]  # --skip-mibig-blast: only the search that runs is verified
 
         # a wrong --only is a usage error naming the directory, before the reporter, logs or output
         monkeypatch.setattr(cli, "PipelineReporter", lambda *a, **k: pytest.fail("a reporter was created"))

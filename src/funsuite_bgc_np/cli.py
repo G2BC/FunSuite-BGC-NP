@@ -90,6 +90,7 @@ from .server import DEFAULT_SOURCE_URL, run_server, validate_source_url
 from .setup_tools import (
     bootstrap_bigscape,
     ensure_tool_ready,
+    required_tools_for_consolidation,
     required_tools_for_step,
     setup_all_tools,
 )
@@ -2350,11 +2351,19 @@ def main(argv: list[str] | None = None) -> int:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
             ensure_tool_ready(t, reporter=reporter, auto_download=False)
+        if not args.no_consolidate:
+            # The searches the consolidation makes after the mining tools (MIBiG DIAMOND,
+            # BiG-SCAPE, CoreFinder when asked) are verified now, against the database directory
+            # the run will use, instead of failing after hours of mining (T118).
+            _apply_mibig_dir(args.mibig_dir)
+            for t in required_tools_for_consolidation(
+                skip_mibig_blast=args.skip_mibig_blast, skip_bigscape=args.skip_bigscape, run_corefinder=run_cf
+            ):
+                ensure_tool_ready(t, reporter=reporter, auto_download=False)
 
         if "antismash" in tool_names:
             prepare_antismash(reporter=reporter)
         if not args.no_consolidate and run_cf:
-            ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
             prepare_corefinder(reporter=reporter)
         if "fbgm" in tool_names:
             prepare_fbgm(reporter=reporter)
@@ -2685,11 +2694,19 @@ def main(argv: list[str] | None = None) -> int:
         # A wrong --only fails before the reporter and any work, naming the directory (T146)
         only = _only_argument(parser, args.only, Path(args.sample_dir), "consolidate --only")
         reporter = PipelineReporter(args.log_dir)
-        reporter.complete_initialization()
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
+        # Pre-flight: every search this consolidation will run (MIBiG DIAMOND, BiG-SCAPE, CoreFinder
+        # when asked), against the database directory it will use, before the first prediction is
+        # read: a missing DIAMOND, KnownClusterBlast database, Pfam file or BiG-SCAPE env used to
+        # surface mid-run, after the MIBiG search (T118). A skipped search is not verified.
+        _apply_mibig_dir(args.mibig_dir)
+        for tool in required_tools_for_consolidation(
+            skip_mibig_blast=args.skip_mibig_blast, skip_bigscape=args.skip_bigscape, run_corefinder=run_cf
+        ):
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
         if run_cf:
-            ensure_tool_ready("corefinder", reporter=reporter, auto_download=False)
             prepare_corefinder(reporter=reporter)
+        reporter.complete_initialization()
         log = reporter.start_tool(1, 1, 1, "Consensus Consolidation")
         reporter.progress(
             f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
