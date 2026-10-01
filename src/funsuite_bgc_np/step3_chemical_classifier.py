@@ -88,7 +88,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .bgc_mac_map import METHOD_BGC_MAC
+from .bgc_mac_map import ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
 from .classyfire import ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
 from .consolidation.models import (
@@ -525,6 +525,7 @@ class Step3ChemicalClassifier:
         regions: list[RegionLookup],
         warnings: list[dict[str, Any]],
         log: logging.Logger,
+        esm_batching: dict[int, str] | None = None,
     ) -> dict[int, tuple[str, dict[str, float] | None, str]]:
         """BGC-MAC ``{record index: (top_class, probabilities, method)}`` for the whole sample.
 
@@ -535,6 +536,9 @@ class Step3ChemicalClassifier:
         each. A record is left out, and the reason appended to ``warnings`` (and logged at
         WARNING level), when the host is not ready, no regional GenBank file was located, the
         driver fails, upstream raises or upstream cannot score the cluster; nothing is swallowed.
+        ``esm_batching`` receives ``{record index: "length-sorted"}`` for every BGC whose ESM-2
+        batches the driver sorted and packed to bound the memory (T112); a region embedded with
+        upstream's batches adds nothing.
         """
         from .bgc_mac_map import (
             BgcMacMapDriverError,
@@ -599,6 +603,8 @@ class Step3ChemicalClassifier:
                 res.get("probabilities"),
                 res.get("method", METHOD_BGC_MAC),
             )
+            if esm_batching is not None and res.get("esm_batching") == ESM_BATCHING_LENGTH_SORTED:
+                esm_batching[index] = ESM_BATCHING_LENGTH_SORTED
         return results
 
     @staticmethod
@@ -838,8 +844,11 @@ class Step3ChemicalClassifier:
         # BGC-MAC (upstream EvoCatalysis code, T43): one driver run in funsuite-bgc-mac-map for
         # every region of the sample (T85); every miss is recorded, never skipped silently.
         mac_warnings: list[dict[str, Any]] = []
+        mac_esm_batching: dict[int, str] = {}
         mac_results = (
-            {} if skip_bgc_mac else self._run_bgc_mac_batch(records, regions, mac_warnings, log)
+            {}
+            if skip_bgc_mac
+            else self._run_bgc_mac_batch(records, regions, mac_warnings, log, mac_esm_batching)
         )
 
         # CHAMOIS (T51), opt-in (T101): one `chamois predict --cds` run in funsuite-chamois for
@@ -939,6 +948,10 @@ class Step3ChemicalClassifier:
                     if region is None
                     else str(region.relative_to(sample_dir) if region.is_relative_to(sample_dir) else region)
                 )
+            if index in mac_esm_batching:
+                # ESM-2's batches for this region were sorted by length to bound the memory
+                # (T112): the values are upstream's up to float rounding; say so in the record.
+                classification.metadata["bgc_mac_esm_batching"] = mac_esm_batching[index]
             classifications.append(classification)
 
         # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.

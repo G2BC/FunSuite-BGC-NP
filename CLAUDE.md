@@ -58,6 +58,7 @@ A new tool or option must be wired in all three, plus `setup_tools.py`, the pack
   - `FUNSUITE_CHAMOIS_ENV`: prefix or `bin/` of the `funsuite-chamois` helper env. Step 3 (only when CHAMOIS is asked for: `funsuite classify --chamois`, `step3.chamois.enabled: true`, the web launcher's box; opt-in, T101) and `funsuite chamois` run its `chamois` binary and read the AnnData output with its interpreter (T51).
   - `FUNSUITE_PFAM_PATH` / `PFAM_PATH` (and `funsuite bigscape --pfam-path`, exported as `FUNSUITE_PFAM_PATH`) and `FUNSUITE_BIGSCAPE_MIBIG`: BiG-SCAPE's Pfam-A.hmm and optional `--reference-dir`. Strict like the asset roots (T99): a named path is used alone and a wrong one fails the `bigscape` pre-flight naming it; the defaults (`bigscape.default_pfam_candidates` / `default_mibig_ref_candidates`) are searched only when nothing is named.
   - `FUNSUITE_MIBIG_DIR` (T73).
+  - `FUNSUITE_BGC_MAC_MAP_ESM_MB` (T112): the MB of working memory one ESM-2 batch may use on the CPU in the BGC-MAC/BGC-MAP driver (default 8000; a number, not a path: `bgc_mac_map.esm_working_set_limit`, validated by the `bgc_mac_map` pre-flight). Upstream's batches are kept where they fit, else the region's proteins are sorted by length and packed (`esm_batching` in the results); a protein that does not fit alone leaves that region `not_computed` with the reason.
   - `AUGUSTUS_CONFIG_PATH`.
   - the REST caches (`--cache-dir`).
 

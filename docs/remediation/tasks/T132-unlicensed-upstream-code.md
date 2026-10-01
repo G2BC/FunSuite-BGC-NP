@@ -36,6 +36,13 @@ Not chosen: **B** (ask the authors only: the mirrored loop stays unlicensed deri
 
 Effort: **S becomes S-M**, the card's own cost line for option A (the header said S).
 
+## Finding from T112 (2026-09-30): batching and memory
+
+T112 landed first (branch `t112-bgc-mac-map-long-protein-memory`), so the mirrored loop in `embed_sequences` now builds its batches with `bgc_mac_map.plan_esm_batches` (upstream's consecutive batches of 32 when each fits `FUNSUITE_BGC_MAC_MAP_ESM_MB`, default 8000 MB; else proteins sorted by length and packed) and `embed_in_plan` puts the vectors back in the enzyme-list order. Two facts decide how this card replaces it:
+
+- `generate_embedding(df, ckpt)` fixes `batch_size=32`, has no batching hook and reloads the model on each call. Given a whole sample in one frame, `Esm_BGC` flattens every BGC's proteins into one list, so its batches of 32 **span BGC boundaries** and are padded to the longest protein among them: one 3839-aa protein in the sample pads 31 others to 3841 tokens, an estimated 100+ GB of attention on GCA_014839625.1 (measured law: `esm_batch_bytes`, `docs/step_03_chemical_classification.md` §2.6). The "once per sample" call would therefore bring back the memory failure T112 removed, unless the BGCs are grouped so that every upstream batch of a group fits the limit (plan the groups with `esm_batch_bytes` on the flattened lengths, one `generate_embedding` call per group; each call reloads the 2.6 GB model, a few seconds), or a bounded loop is kept.
+- The equivalence oracle is measured: the layer-33 first-token vectors are bitwise equal whenever the padded length is the same, and otherwise within 1.9e-6 absolute (3.7e-7 relative L2) for any batching, at the float-rounding size that 4 against 10 threads already produces; four-decimal scores were identical in all 12 regions compared.
+
 ## Task card
 
 **T132 · Unlicensed upstream code: call `generate_embedding`, draft the licence requests** — S-M · spec — · depends T65, T85
