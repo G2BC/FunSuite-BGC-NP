@@ -2630,6 +2630,36 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /border-slate-700 dark:border-slate-300/);
   });
 
+  it('places the anchor-only labels with utils/trackLabels, so none is drawn through another mark of the row (T158)', () => {
+    // Positions in, boxes out (web/src/tests/trackLabels.test.mjs checks the rule); the component only feeds it the marks
+    // as drawn and draws each label from its box, at the side it names, or not at all.
+    const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
+    assert.match(track, /import \{ placeAnchorLabels \} from '\.\.\/\.\.\/utils\/trackLabels';/);
+    assert.match(body, /const anchorLabels = placeAnchorLabels\(rowMarks, \{/);
+    // Every mark of the row is an obstacle, at the width it is drawn at; only an anchor-only one asks for a label.
+    assert.match(body, /x2: x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\)/);
+    assert.match(body, /labelled: anchorOnly/);
+    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* MONO_CHAR_WIDTH \+ TOOL_NAME_CLEARANCE/);
+    assert.match(body, /maxX: canvasWidth/);
+    assert.match(body, /width: ANCHOR_LABEL_WIDTH/);
+    assert.match(body, /<text\s+x=\{TOOL_NAME_X\}/, 'the tool name is drawn where the placement thinks it ends');
+    // The label is drawn only when it has a box, from that box.
+    const label = body.match(/\{labelBox && \([\s\S]*?<\/text>\s*\)\}/);
+    assert.ok(label, 'the label is drawn only when the placement gave it a box');
+    assert.match(label[0], /x=\{labelBox\.side === 'right' \? labelBox\.x1 : labelBox\.x2\}/);
+    assert.match(label[0], /textAnchor=\{labelBox\.side === 'right' \? 'start' : 'end'\}/);
+    assert.match(label[0], /className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"/);
+    assert.match(label[0], /\{ANCHOR_LABEL\}/);
+    assert.doesNotMatch(track, /labelRight/, 'the right-or-left guess that ignored the other marks is gone');
+    // The label's width is characters times the monospace advance of the `text-xs` face (0.6 em of 13.33 px = 8 px).
+    assert.match(track, /const MONO_CHAR_WIDTH = 8;/);
+    assert.match(track, /const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL\.length \* MONO_CHAR_WIDTH;/);
+    assert.match(css, /--fs-xs:\s+calc\(12px \+ 1pt\);/, 'a different text-xs size needs a different MONO_CHAR_WIDTH');
+    assert.match(read('..', 'tailwind.config.js'), /'xs': \['var\(--fs-xs, 13\.33px\)'/);
+    // The export serializes the live SVG, so a label that is not drawn on screen is not in the figure either.
+    assert.match(track, /<ExportButton\s+targetRef=\{svgRef\}/);
+  });
+
   it('counts the tools as the tier does and says how many of them only located a gene', () => {
     const preds = [
       { tool_name: 'antiSMASH_8', method: null, metadata: {} },

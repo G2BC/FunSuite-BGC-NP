@@ -20,6 +20,7 @@ import {
 import { formatBp, calculateTicks } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
+import { placeAnchorLabels } from '../../utils/trackLabels';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ExportButton } from '../common/ExportButton';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
@@ -201,14 +202,22 @@ interface ToolEvidenceTrackProps {
 }
 
 const ANCHOR_LABEL = 'anchor gene only';
-// Width of ANCHOR_LABEL at the track's 13.33 px monospace face (about 8 px a character).
-const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL.length * 8;
+// Advance of the track's 13.33 px monospace face: 0.6 em, 8 px a character (measured in the render,
+// ANCHOR_LABEL is 127.97 px wide).
+const MONO_CHAR_WIDTH = 8;
+const ANCHOR_LABEL_WIDTH = ANCHOR_LABEL.length * MONO_CHAR_WIDTH;
+// A tool's name is drawn at this x; the labels of its row stay this far from the end of the name.
+const TOOL_NAME_X = 14;
+const TOOL_NAME_CLEARANCE = 12;
 
 // What a tool's span is, drawn as what it is (T125). A span the tool, or cassis.pl, computed is a
 // filled bar. A `not_computed` span is the anchor gene alone: a hollow dashed marker with a diamond
 // on the gene and the words "anchor gene only", never a bar a reader could take for cluster
 // borders. Every mark has a text alternative that says which it is, with the method label or the
 // anchor-only sentence, and the tool's own score under the caption of that tool (utils/toolScores).
+// The words sit at a marker's right or, when another mark of the row is in the way, at its left; a
+// marker with room on neither side is drawn without them (T158, utils/trackLabels): its text
+// alternative and the legend line still say what it is, and the label never covers another mark.
 const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
   ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth }) => (
     <g>
@@ -221,11 +230,22 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
         const preds = toolPredictions.filter(
           (t) => formatToolDisplayName(t.tool_name) === toolName
         );
+        // Every mark of the row as drawn, then where each anchor-only label goes without covering one.
+        const rowMarks = preds.map((p) => {
+          const anchorOnly = boundaryProvenance(p).kind === 'not_computed';
+          const x1 = bpToX(p.start);
+          return { x1, x2: x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1), labelled: anchorOnly };
+        });
+        const anchorLabels = placeAnchorLabels(rowMarks, {
+          width: ANCHOR_LABEL_WIDTH,
+          minX: TOOL_NAME_X + toolName.length * MONO_CHAR_WIDTH + TOOL_NAME_CLEARANCE,
+          maxX: canvasWidth,
+        });
 
         return (
           <g key={toolName}>
             <text
-              x={14}
+              x={TOOL_NAME_X}
               y={ty + barHeight / 2 + 4}
               className="fill-slate-700 dark:fill-slate-300 font-mono text-xs font-semibold"
             >
@@ -234,9 +254,8 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
             {preds.map((p, pIdx) => {
               const provenance = boundaryProvenance(p);
               const anchorOnly = provenance.kind === 'not_computed';
-              const px1 = bpToX(p.start);
-              const px2 = bpToX(p.end);
-              const pw = Math.max(anchorOnly ? 10 : 4, px2 - px1);
+              const px1 = rowMarks[pIdx].x1;
+              const pw = rowMarks[pIdx].x2 - px1;
               const score = toolScoreView(p.tool_name, p.score);
               const description = [
                 `${toolName} ${p.original_id}`,
@@ -252,7 +271,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
               if (anchorOnly) {
                 const cx = px1 + pw / 2;
                 const cy = ty + barHeight / 2;
-                const labelRight = px1 + pw + 8 + ANCHOR_LABEL_WIDTH <= canvasWidth;
+                const labelBox = anchorLabels[pIdx];
                 return (
                   <g key={pIdx} role="img" aria-label={description}>
                     <title>{description}</title>
@@ -272,14 +291,16 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
                       d={`M ${cx} ${cy - 5} L ${cx + 5} ${cy} L ${cx} ${cy + 5} L ${cx - 5} ${cy} Z`}
                       className="fill-slate-700 dark:fill-slate-300"
                     />
-                    <text
-                      x={labelRight ? px1 + pw + 8 : px1 - 8}
-                      y={cy + 4}
-                      textAnchor={labelRight ? 'start' : 'end'}
-                      className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
-                    >
-                      {ANCHOR_LABEL}
-                    </text>
+                    {labelBox && (
+                      <text
+                        x={labelBox.side === 'right' ? labelBox.x1 : labelBox.x2}
+                        y={cy + 4}
+                        textAnchor={labelBox.side === 'right' ? 'start' : 'end'}
+                        className="fill-slate-700 dark:fill-slate-300 font-mono text-xs pointer-events-none"
+                      >
+                        {ANCHOR_LABEL}
+                      </text>
+                    )}
                   </g>
                 );
               }
