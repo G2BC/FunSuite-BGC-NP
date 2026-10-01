@@ -1413,10 +1413,11 @@ def _install_interproscan_pipeline(install_dir: Path, reporter: PipelineReporter
             capture_output=True,
             text=True,
         )
-    commit = _git_commit(pipeline)
+    commit, reason = _git_commit_or_reason(pipeline)
     if commit != INTERPROSCAN_COMMIT:
+        found = f"is at commit {commit}" if commit else f"has no readable commit ({reason})"
         raise RuntimeError(
-            f"{pipeline} is at commit {commit}, not {INTERPROSCAN_COMMIT} (tag "
+            f"{pipeline} {found}, not {INTERPROSCAN_COMMIT} (tag "
             f"{INTERPROSCAN_VERSION}): the tag moved upstream or the clone was changed. Nothing "
             "else was installed; remove the clone or review the pin in src/funsuite_bgc_np/cassis.py."
         )
@@ -2285,18 +2286,133 @@ def _same_parameters(recorded: Any, wanted: dict[str, Any]) -> bool:
     return identity(recorded) == identity(wanted)
 
 
+#: A full object name: 40 hex digits (SHA-1 repositories) or 64 (SHA-256 ones).
+_GIT_OBJECT_NAME = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_GIT_TIMEOUT_SECONDS = 30
+#: Longest git message kept in a manifest: the Xcode shim's one-line error is about 500 characters.
+_GIT_MESSAGE_LIMIT = 600
+
+
 def _git_commit(directory: Path) -> str | None:
+    """The commit the clone in ``directory`` is at, or ``None`` (:func:`_git_commit_or_reason`)."""
+    return _git_commit_or_reason(directory)[0]
+
+
+def _git_commit_or_reason(directory: Path) -> tuple[str | None, str | None]:
+    """``(commit, None)``, or ``(None, why the commit could not be read)`` (T139).
+
+    ``git rev-parse HEAD`` answers first. It fails where ``git`` is the Xcode shim and the process
+    is x86_64 (the osx-64 rule envs run under Rosetta 2 with a PATH that has no other ``git``), or
+    where there is no ``git`` at all; the clone's own ``.git`` is then read without a subprocess
+    (:func:`_commit_from_git_directory`). Only a directory that holds its own ``.git`` is a
+    checkout: ``git`` alone would answer with the enclosing repository's HEAD (FunSuite's own,
+    for a copy of an upstream tree under ``third_party/``).
+    """
+    if not (directory / ".git").exists():
+        return None, f"{directory} is not a git checkout (it has no .git)"
+    commit, git_reason = _commit_from_git(directory)
+    if commit:
+        return commit, None
+    commit, file_reason = _commit_from_git_directory(directory)
+    if commit:
+        return commit, None
+    return None, f"{git_reason}; reading .git directly: {file_reason}"
+
+
+def _commit_from_git(directory: Path) -> tuple[str | None, str]:
+    """``(commit, "")`` from ``git rev-parse HEAD``, else ``(None, git's failure)``."""
     try:
         proc = subprocess.run(
             ["git", "-C", str(directory), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             check=False,
-            timeout=30,
+            timeout=_GIT_TIMEOUT_SECONDS,
         )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return proc.stdout.strip() or None if proc.returncode == 0 else None
+    except FileNotFoundError:
+        return None, "git is not on the PATH"
+    except subprocess.TimeoutExpired:
+        return None, f"git rev-parse HEAD timed out after {_GIT_TIMEOUT_SECONDS} s"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, f"git could not be run ({exc})"
+    if proc.returncode != 0:
+        lines = (proc.stderr or proc.stdout).strip().splitlines()
+        message = (lines[0] if lines else "no message")[:_GIT_MESSAGE_LIMIT].rstrip(". ")
+        return None, f"git rev-parse HEAD exited {proc.returncode}: {message}"
+    commit = proc.stdout.strip()
+    return (commit, "") if commit else (None, "git rev-parse HEAD printed nothing")
+
+
+def _commit_from_git_directory(directory: Path) -> tuple[str | None, str]:
+    """``(commit, "")`` read from the checkout's own metadata, else ``(None, why not)``.
+
+    Not a reimplementation of git, only a read of what a checkout records: ``HEAD`` holds the
+    commit (``funsuite setup`` detaches the clone at its pin) or ``ref: refs/heads/<branch>``,
+    which is a loose file under ``refs/`` or a line of ``packed-refs``. ``.git`` may be a file
+    ``gitdir: <path>`` (a linked worktree, a submodule); a worktree keeps its refs in the
+    directory its ``commondir`` names. Left to git: the reftable ref format, and a tag object a
+    ref points at when no peeled line says which commit it is.
+    """
+    dot_git = directory / ".git"
+    try:
+        git_dir = dot_git
+        if dot_git.is_file():
+            pointer = dot_git.read_text(encoding="utf-8", errors="replace").strip()
+            if not pointer.startswith("gitdir:"):
+                return None, f"{dot_git} is a file without a 'gitdir:' line"
+            git_dir = dot_git.parent / pointer[len("gitdir:") :].strip()
+        common_dir = git_dir
+        if (git_dir / "commondir").is_file():
+            common_dir = git_dir / (git_dir / "commondir").read_text(encoding="utf-8").strip()
+        head = (git_dir / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
+        if _GIT_OBJECT_NAME.fullmatch(head):
+            return head, ""
+        if not head.startswith("ref:"):
+            return None, f"{git_dir / 'HEAD'} holds neither a commit nor a ref"
+        return _commit_from_git_ref(head[len("ref:") :].strip(), git_dir, common_dir)
+    except OSError as exc:
+        return None, f"cannot read {exc.filename or dot_git} ({exc.strerror or exc})"
+
+
+def _commit_from_git_ref(
+    ref: str, git_dir: Path, common_dir: Path, depth: int = 0
+) -> tuple[str | None, str]:
+    """Resolve ``ref`` through its loose file (the worktree's own directory first), then ``packed-refs``."""
+    if depth > 5 or not ref.startswith("refs/") or ".." in ref.split("/"):
+        return None, f"HEAD names {ref!r}, which is not a ref this reader follows"
+    if (common_dir / "reftable").is_dir():
+        return None, "the checkout keeps its refs in git's reftable format, which only git can read"
+    is_tag = ref.startswith("refs/tags/")
+    for base in dict.fromkeys((git_dir, common_dir)):
+        loose = base / ref
+        if not loose.is_file():
+            continue
+        value = loose.read_text(encoding="utf-8", errors="replace").strip()
+        if value.startswith("ref:"):
+            return _commit_from_git_ref(value[len("ref:") :].strip(), git_dir, common_dir, depth + 1)
+        if not _GIT_OBJECT_NAME.fullmatch(value):
+            return None, f"{loose} holds neither a commit nor a ref"
+        if is_tag:
+            return None, f"HEAD is attached to the tag {ref}, which may be a tag object that only git can peel"
+        return value, ""
+    packed = common_dir / "packed-refs"
+    if packed.is_file():
+        lines = packed.read_text(encoding="utf-8", errors="replace").splitlines()
+        for index, line in enumerate(lines):
+            value, _, name = line.partition(" ")
+            if name.strip() != ref or not _GIT_OBJECT_NAME.fullmatch(value):
+                continue
+            # an annotated tag is followed by "^<commit>": the commit, not the tag object
+            following = lines[index + 1] if index + 1 < len(lines) else ""
+            peeled = following[1:].strip() if following.startswith("^") else ""
+            return (peeled if _GIT_OBJECT_NAME.fullmatch(peeled) else value), ""
+    return None, f"HEAD names {ref}, which is neither a loose ref nor in packed-refs (a branch with no commit yet?)"
+
+
+def _commit_record(directory: Path, key: str) -> dict[str, str | None]:
+    """``{key: commit, f"{key}_error": None}``, or the commit ``None`` with the reason beside it."""
+    commit, reason = _git_commit_or_reason(directory)
+    return {key: commit, f"{key}_error": None if commit else reason}
 
 
 def _command_output(command: Sequence[str]) -> str | None:
@@ -2317,7 +2433,7 @@ def _tool_versions(
     meme = meme_binaries.get("meme")
     return {
         "cassis_script": str(cassis_script),
-        "cassis_commit": _git_commit(cassis_script.parent),
+        **_commit_record(cassis_script.parent, "cassis_commit"),
         "perl": _command_output([perl, "-e", "print $^V"]),
         "meme": _command_output([meme, "-version"]) if meme else None,
         "meme_supported": MEME_SUPPORTED_VERSION,
@@ -2694,7 +2810,7 @@ def _smips_tool_versions(
     commit, InterPro data release, member-database versions, engine, Nextflow)."""
     versions: dict[str, Any] = {
         "smips_script": str(smips_script),
-        "smips_commit": _git_commit(smips_script.parent),
+        **_commit_record(smips_script.parent, "smips_commit"),
         "perl": _command_output([perl, "-e", "print $^V"]),
         "interproscan_install": interproscan,
         "interproscan": None,
@@ -2709,7 +2825,7 @@ def _smips_tool_versions(
         except (OSError, ValueError):
             members = None
         versions["interproscan"] = interproscan_pipeline_version(interproscan)
-        versions["interproscan_commit"] = _git_commit(Path(interproscan) / INTERPROSCAN_PIPELINE_DIR)
+        versions.update(_commit_record(Path(interproscan) / INTERPROSCAN_PIPELINE_DIR, "interproscan_commit"))
         versions["interpro"] = INTERPRO_DATA_VERSION
         versions["member_databases"] = members
         versions["container_engine"] = record.get("container_engine")

@@ -116,6 +116,14 @@ from funsuite_bgc_np.cassis import (
     write_cassis_genome,
     write_smips_proteins,
 )
+from funsuite_bgc_np.cassis import (
+    _commit_from_git_directory,
+    _commit_record,
+    _git_commit,
+    _git_commit_or_reason,
+    _smips_tool_versions,
+    _tool_versions,
+)
 from funsuite_bgc_np.cli import build_parser
 from funsuite_bgc_np.defaults import available_cpus
 from funsuite_bgc_np.consolidation.parsers.smips import (
@@ -561,6 +569,7 @@ def _fake_interproscan_install(
     install = root / f"interproscan-{INTERPROSCAN_VERSION}"
     pipeline = install / "pipeline"
     pipeline.mkdir(parents=True, exist_ok=True)
+    (pipeline / ".git").mkdir(exist_ok=True)  # a clone is a checkout: only one with its own .git has a commit
     (pipeline / "main.nf").write_text("workflow {}\n", encoding="utf-8")
     (pipeline / "nextflow.config").write_text(
         IPR_NEXTFLOW_CONFIG.replace("{version}", version), encoding="utf-8"
@@ -879,6 +888,7 @@ class _FakeHost:
         if command[:2] == ["git", "clone"]:
             pipeline = Path(command[-1])
             pipeline.mkdir(parents=True)
+            (pipeline / ".git").mkdir()  # what a real clone has
             (pipeline / "main.nf").write_text("workflow {}\n", encoding="utf-8")
             (pipeline / "nextflow.config").write_text(
                 IPR_NEXTFLOW_CONFIG.replace("{version}", INTERPROSCAN_VERSION), encoding="utf-8"
@@ -1202,6 +1212,336 @@ def test_clone_pins_are_the_commits_the_parsers_were_written_against() -> None:
 
     assert f"``{CASSIS_COMMIT[:7]}``" in cassis_parser.__doc__
     assert f"``{SMIPS_COMMIT[:7]}``" in smips_parser.__doc__
+
+
+# ------------------------------------------------------------------------------
+# The clone's commit in a manifest (T139)
+# ------------------------------------------------------------------------------
+
+SHA_HEAD = "1" * 40
+SHA_OTHER = "2" * 40
+SHA_TAG_OBJECT = "3" * 40
+#: What the Xcode git shim prints from an x86_64 process (osx-64 rule envs under Rosetta 2).
+XCRUN_SHIM_ERROR = (
+    "xcrun: error: unable to load libxcrun (dlopen(/Library/Developer/CommandLineTools/usr/lib/"
+    "libxcrun.dylib, 0x0005): tried: '/Library/Developer/CommandLineTools/usr/lib/libxcrun.dylib' "
+    "(fat file, but missing compatible architecture (have 'arm64,arm64e', need 'x86_64'))."
+)
+
+
+def _checkout(directory: Path, head: str, refs: dict[str, str] | None = None, packed: str | None = None) -> Path:
+    """``directory/.git`` with the given ``HEAD``, loose ``refs`` and ``packed-refs`` text."""
+    git_dir = directory / ".git"
+    git_dir.mkdir(parents=True)
+    (git_dir / "HEAD").write_text(head + "\n", encoding="utf-8")
+    for ref, value in (refs or {}).items():
+        (git_dir / ref).parent.mkdir(parents=True, exist_ok=True)
+        (git_dir / ref).write_text(value + "\n", encoding="utf-8")
+    if packed is not None:
+        (git_dir / "packed-refs").write_text(packed, encoding="utf-8")
+    return directory
+
+
+def _git_answers(stdout: str = "", returncode: int = 0, stderr: str = ""):
+    return patch(
+        "funsuite_bgc_np.cassis.subprocess.run",
+        side_effect=lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, returncode, stdout, stderr),
+    )
+
+
+def _git_cannot_run(error: BaseException):
+    return patch("funsuite_bgc_np.cassis.subprocess.run", side_effect=error)
+
+
+def test_commit_asks_git_first_and_keeps_its_answer(tmp_path: Path) -> None:
+    clone = _checkout(tmp_path / "smips", SHA_OTHER)  # what .git says is not consulted
+    with _git_answers(SHA_HEAD + "\n") as run:
+        assert _git_commit_or_reason(clone) == (SHA_HEAD, None)
+        assert _git_commit(clone) == SHA_HEAD
+    assert run.call_args_list[0].args[0] == ["git", "-C", str(clone), "rev-parse", "HEAD"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(lambda: _git_answers(returncode=1, stderr=XCRUN_SHIM_ERROR + "\n"), id="xcode-shim-under-rosetta"),
+        pytest.param(lambda: _git_cannot_run(FileNotFoundError("git")), id="no-git-on-path"),
+        pytest.param(lambda: _git_cannot_run(subprocess.TimeoutExpired("git", 30)), id="git-hangs"),
+        pytest.param(lambda: _git_cannot_run(PermissionError("denied")), id="git-not-executable"),
+        pytest.param(lambda: _git_answers(stdout="\n"), id="git-prints-nothing"),
+    ],
+)
+def test_a_git_that_fails_still_yields_the_commit_from_the_detached_head(tmp_path: Path, failure) -> None:
+    clone = _checkout(tmp_path / "smips", SHA_HEAD)  # `funsuite setup` leaves clones detached at the pin
+    with failure():
+        assert _git_commit_or_reason(clone) == (SHA_HEAD, None)
+        assert _git_commit(clone) == SHA_HEAD
+        assert _commit_record(clone, "smips_commit") == {"smips_commit": SHA_HEAD, "smips_commit_error": None}
+
+
+def test_a_branch_head_is_resolved_through_its_loose_ref(tmp_path: Path) -> None:
+    clone = _checkout(
+        tmp_path / "cassis",
+        "ref: refs/heads/master",
+        refs={"refs/heads/master": SHA_HEAD, "refs/heads/other": SHA_OTHER},
+        packed=f"# pack-refs with: peeled fully-peeled sorted \n{SHA_OTHER} refs/heads/master\n",
+    )
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit(clone) == SHA_HEAD  # the loose ref wins over a stale packed one
+
+
+def test_a_branch_head_is_resolved_through_packed_refs(tmp_path: Path) -> None:
+    clone = _checkout(
+        tmp_path / "cassis",
+        "ref: refs/heads/master",
+        packed=(
+            "# pack-refs with: peeled fully-peeled sorted \n"
+            f"{SHA_OTHER} refs/heads/feature\n{SHA_HEAD} refs/heads/master\n"
+            f"{SHA_TAG_OBJECT} refs/tags/v1\n^{SHA_OTHER}\n"
+        ),
+    )
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit_or_reason(clone) == (SHA_HEAD, None)
+
+
+def test_a_head_on_an_annotated_tag_is_the_tag_commit_not_the_tag_object(tmp_path: Path) -> None:
+    packed = f"# pack-refs with: peeled fully-peeled sorted \n{SHA_TAG_OBJECT} refs/tags/v1\n^{SHA_HEAD}\n"
+    clone = _checkout(tmp_path / "packed", "ref: refs/tags/v1", packed=packed)
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit(clone) == SHA_HEAD
+        # a detached HEAD at the commit is the usual shape of `git clone --branch <tag>`: it wins
+        detached = _checkout(tmp_path / "detached", SHA_HEAD, packed=packed)
+        assert _git_commit(detached) == SHA_HEAD
+        # a loose tag ref may be a tag object, and only git can tell: null and the reason
+        loose = _checkout(tmp_path / "loose", "ref: refs/tags/v1", refs={"refs/tags/v1": SHA_TAG_OBJECT})
+        commit, reason = _git_commit_or_reason(loose)
+    assert commit is None
+    assert "refs/tags/v1" in reason and "tag object" in reason
+
+
+def test_a_directory_that_is_not_a_checkout_has_a_reason_and_git_is_not_asked(tmp_path: Path) -> None:
+    (tmp_path / "copied-tree").mkdir()
+    with _git_answers(SHA_HEAD + "\n") as run:  # an enclosing repository would answer with its own HEAD
+        commit, reason = _git_commit_or_reason(tmp_path / "copied-tree")
+        assert _commit_record(tmp_path / "missing", "cassis_commit") == {
+            "cassis_commit": None,
+            "cassis_commit_error": f"{tmp_path / 'missing'} is not a git checkout (it has no .git)",
+        }
+    assert commit is None and reason == f"{tmp_path / 'copied-tree'} is not a git checkout (it has no .git)"
+    run.assert_not_called()
+
+
+def test_when_git_and_the_file_read_both_fail_the_reason_names_both(tmp_path: Path) -> None:
+    unborn = _checkout(tmp_path / "unborn", "ref: refs/heads/main")  # `git init`, no commit yet
+    with _git_answers(returncode=128, stderr="fatal: ambiguous argument 'HEAD'\nusage: ...\n"):
+        commit, reason = _git_commit_or_reason(unborn)
+    assert commit is None
+    assert reason.startswith("git rev-parse HEAD exited 128: fatal: ambiguous argument 'HEAD'; reading .git directly: ")
+    assert "refs/heads/main" in reason and "neither a loose ref nor in packed-refs" in reason
+
+    with _git_answers(returncode=1, stderr=XCRUN_SHIM_ERROR):
+        reason = _git_commit_or_reason(unborn)[1]
+    assert "xcrun: error: unable to load libxcrun" in reason and "need 'x86_64'" in reason
+    assert "need 'x86_64')); reading .git directly: " in reason  # the shim's closing "." is not doubled
+
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit_or_reason(unborn)[1].startswith("git is not on the PATH; reading .git directly: ")
+    with _git_cannot_run(subprocess.TimeoutExpired("git", 30)):
+        assert "timed out after 30 s" in _git_commit_or_reason(unborn)[1]
+
+
+@pytest.mark.parametrize(
+    ("head", "needle"),
+    [
+        pytest.param("not a ref", "holds neither a commit nor a ref", id="garbage-head"),
+        pytest.param("ref: refs/heads/../../../etc/passwd", "not a ref this reader follows", id="path-escape"),
+        pytest.param("ref: HEAD", "not a ref this reader follows", id="not-below-refs"),
+        pytest.param(SHA_HEAD[:39], "holds neither a commit nor a ref", id="short-sha"),
+    ],
+)
+def test_a_head_the_reader_does_not_trust_is_null_with_the_reason(tmp_path: Path, head: str, needle: str) -> None:
+    clone = _checkout(tmp_path / "x", head)
+    commit, reason = _commit_from_git_directory(clone)
+    assert commit is None and needle in reason
+
+
+def test_a_ref_file_that_is_not_a_commit_and_a_ref_loop_are_refused(tmp_path: Path) -> None:
+    bad = _checkout(tmp_path / "bad", "ref: refs/heads/main", refs={"refs/heads/main": "oops"})
+    assert "holds neither a commit nor a ref" in _commit_from_git_directory(bad)[1]
+    loop = _checkout(
+        tmp_path / "loop",
+        "ref: refs/heads/a",
+        refs={"refs/heads/a": "ref: refs/heads/b", "refs/heads/b": "ref: refs/heads/a"},
+    )
+    assert "not a ref this reader follows" in _commit_from_git_directory(loop)[1]
+    chain = _checkout(
+        tmp_path / "chain", "ref: refs/remotes/origin/HEAD",
+        refs={"refs/remotes/origin/HEAD": "ref: refs/remotes/origin/main", "refs/remotes/origin/main": SHA_HEAD},
+    )
+    assert _commit_from_git_directory(chain) == (SHA_HEAD, "")
+
+
+def test_the_reftable_ref_format_is_left_to_git(tmp_path: Path) -> None:
+    clone = _checkout(tmp_path / "x", "ref: refs/heads/.invalid")
+    (clone / ".git" / "reftable").mkdir()
+    commit, reason = _commit_from_git_directory(clone)
+    assert commit is None and "reftable" in reason
+
+
+def test_a_dot_git_file_names_the_git_directory_of_a_submodule_or_worktree(tmp_path: Path) -> None:
+    # submodule: `.git` holds a relative `gitdir:` into the superproject's .git/modules
+    superproject = _checkout(tmp_path / "super", SHA_OTHER)  # the superproject's own .git
+    module_git = superproject / ".git" / "modules" / "smips"
+    (module_git / "refs" / "heads").mkdir(parents=True)
+    (module_git / "HEAD").write_text("ref: refs/heads/master\n", encoding="utf-8")
+    (module_git / "refs" / "heads" / "master").write_text(SHA_HEAD + "\n", encoding="utf-8")
+    sub = superproject / "third_party" / "smips"
+    sub.mkdir(parents=True)
+    (sub / ".git").write_text("gitdir: ../../.git/modules/smips\n", encoding="utf-8")
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit(sub) == SHA_HEAD
+
+    # linked worktree: HEAD in .git/worktrees/<name>, refs and packed-refs in the commondir
+    main = _checkout(
+        tmp_path / "main", "ref: refs/heads/main", refs={"refs/heads/main": SHA_OTHER},
+        packed=f"{SHA_HEAD} refs/heads/feature\n",
+    )
+    worktree_git = main / ".git" / "worktrees" / "wt"
+    worktree_git.mkdir(parents=True)
+    (worktree_git / "HEAD").write_text("ref: refs/heads/feature\n", encoding="utf-8")
+    (worktree_git / "commondir").write_text("../..\n", encoding="utf-8")
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    (linked / ".git").write_text(f"gitdir: {worktree_git}\n", encoding="utf-8")  # an absolute gitdir
+    with _git_cannot_run(FileNotFoundError("git")):
+        assert _git_commit(linked) == SHA_HEAD
+        assert _git_commit(main) == SHA_OTHER
+
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / ".git").write_text("not a pointer\n", encoding="utf-8")
+    with _git_cannot_run(FileNotFoundError("git")):
+        commit, reason = _git_commit_or_reason(broken)
+    assert commit is None and "is a file without a 'gitdir:' line" in reason
+
+
+def test_a_dot_git_file_pointing_nowhere_is_null_with_the_reason(tmp_path: Path) -> None:
+    clone = tmp_path / "x"
+    clone.mkdir()
+    (clone / ".git").write_text("gitdir: ../gone\n", encoding="utf-8")
+    with _git_cannot_run(FileNotFoundError("git")):
+        commit, reason = _git_commit_or_reason(clone)
+    assert commit is None and "cannot read" in reason and "HEAD" in reason
+
+
+def test_the_file_read_agrees_with_git_on_real_checkouts(tmp_path: Path) -> None:
+    """Real ``git`` writes the checkouts (branch, packed refs, detached, annotated tag, linked worktree,
+    submodule); the reader, run with no ``git`` at all, must name the commit ``git rev-parse`` names."""
+    git = shutil.which("git")
+    assert git, "git is a prerequisite of the project (funsuite setup clones with it)"
+    config = ["-c", "user.email=t@example.org", "-c", "user.name=t", "-c", "init.defaultBranch=main",
+              "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "protocol.file.allow=always"]
+
+    def run(cwd: Path, *args: str) -> str:
+        done = subprocess.run([git, *config, *args], cwd=cwd, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit_in(cwd: Path, name: str) -> str:
+        (cwd / name).write_text(name, encoding="utf-8")
+        run(cwd, "add", name)
+        run(cwd, "commit", "-q", "-m", name)
+        return run(cwd, "rev-parse", "HEAD")
+
+    def check(directory: Path, expected: str, git_agrees: bool = True) -> None:
+        with _git_cannot_run(FileNotFoundError("git")):
+            assert _git_commit_or_reason(directory) == (expected, None), directory
+        if git_agrees:
+            assert _git_commit_or_reason(directory) == (expected, None), directory  # git answers alike
+
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    run(upstream, "init", "-q")
+    first = commit_in(upstream, "one")
+    check(upstream, first)  # a branch head through its loose ref
+
+    run(upstream, "tag", "-a", "v1", "-m", "annotated")
+    run(upstream, "branch", "feature")
+    run(upstream, "pack-refs", "--all")
+    assert not (upstream / ".git" / "refs" / "heads" / "main").exists()
+    check(upstream, first)  # the same head through packed-refs
+
+    second = commit_in(upstream, "two")
+    check(upstream, second)  # a loose ref over the stale packed one
+
+    clone = tmp_path / "clone"
+    run(tmp_path, "clone", "-q", "--depth", "1", "--branch", "v1", f"file://{upstream}", str(clone))
+    assert run(clone, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"  # detached, as `git clone --branch <tag>`
+    check(clone, first)
+
+    run(upstream, "checkout", "-q", "--detach", first)
+    check(upstream, first)
+
+    run(upstream, "checkout", "-q", "main")
+    linked = tmp_path / "linked"
+    run(upstream, "worktree", "add", "-q", str(linked), "feature")
+    assert (linked / ".git").is_file()
+    check(linked, first)
+    third = commit_in(linked, "three")  # moves refs/heads/feature in the shared directory
+    check(linked, third)
+    detached_worktree = tmp_path / "detached-worktree"
+    run(upstream, "worktree", "add", "-q", "--detach", str(detached_worktree), second)
+    check(detached_worktree, second)
+
+    run(upstream, "symbolic-ref", "HEAD", "refs/tags/v1")  # HEAD attached to the annotated tag
+    # packed with its peeled line: the commit (git itself prints the tag object here)
+    check(upstream, first, git_agrees=False)
+    run(upstream, "symbolic-ref", "HEAD", "refs/heads/main")
+
+    superproject = tmp_path / "superproject"
+    superproject.mkdir()
+    run(superproject, "init", "-q")
+    commit_in(superproject, "root")
+    run(superproject, "submodule", "add", "-q", f"file://{upstream}", "third_party_smips")
+    submodule = superproject / "third_party_smips"
+    assert (submodule / ".git").is_file()
+    check(submodule, run(submodule, "rev-parse", "HEAD"))
+
+
+def test_tool_version_records_carry_the_commit_or_the_reason_beside_a_null(tmp_path: Path) -> None:
+    perl = "perl"
+    clone = _checkout(tmp_path / "third_party" / "smips", SHA_HEAD)
+    (clone / "smips.pl").write_text("#!/usr/bin/perl\n", encoding="utf-8")
+    with patch("funsuite_bgc_np.cassis._command_output", return_value="v5.22.2"), _git_answers(returncode=1, stderr="x"):
+        versions = _smips_tool_versions(perl, clone / "smips.pl", None)
+        assert versions["smips_commit"] == SHA_HEAD and versions["smips_commit_error"] is None
+        assert versions["perl"] == "v5.22.2" and versions["interproscan"] is None
+        assert "interproscan_commit" not in versions  # no InterProScan install, no commit to read
+
+        empty = tmp_path / "third_party" / "cassis"
+        empty.mkdir()
+        recorded = _tool_versions(perl, empty / "cassis.pl", {"meme": None})
+    assert recorded["cassis_commit"] is None
+    assert recorded["cassis_commit_error"] == f"{empty} is not a git checkout (it has no .git)"
+
+
+def test_the_interproscan_pipeline_commit_has_its_own_reason(tmp_path: Path) -> None:
+    install = tmp_path / "interproscan-6.0.2.2"
+    _checkout(install / "pipeline", INTERPROSCAN_COMMIT)
+    with (
+        patch("funsuite_bgc_np.cassis._command_output", return_value="v5.22.2"),
+        patch("funsuite_bgc_np.cassis.nextflow_version", return_value="26.04.3"),
+        _git_cannot_run(FileNotFoundError("git")),
+    ):
+        versions = _smips_tool_versions("perl", tmp_path / "smips" / "smips.pl", str(install))
+        assert versions["interproscan_commit"] == INTERPROSCAN_COMMIT
+        assert versions["interproscan_commit_error"] is None
+        assert versions["smips_commit"] is None
+        assert "is not a git checkout" in versions["smips_commit_error"]
+
+        (install / "pipeline" / ".git" / "HEAD").write_text("ref: refs/heads/gone\n", encoding="utf-8")
+        versions = _smips_tool_versions("perl", tmp_path / "smips" / "smips.pl", str(install))
+    assert versions["interproscan_commit"] is None
+    assert versions["interproscan_commit_error"].startswith("git is not on the PATH; reading .git directly: ")
 
 
 # ------------------------------------------------------------------------------
@@ -2120,6 +2460,9 @@ def test_run_smips_with_a_supplied_tsv_runs_smips_pl(tmp_path: Path) -> None:
     assert "10.1093/bioinformatics/btv713" in manifest["citation"]
     assert manifest["tool_version"]["perl"] == "v5.22.2"
     assert manifest["tool_version"]["interproscan"] is None
+    # the fake clone has no .git: a null commit is never unexplained (T139)
+    assert manifest["tool_version"]["smips_commit"] is None
+    assert "is not a git checkout" in manifest["tool_version"]["smips_commit_error"]
     assert manifest["annotation"] == {
         "feature_type": "CDS",
         "features": 5,

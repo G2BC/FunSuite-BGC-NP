@@ -70,7 +70,19 @@ files written by `Text::CSV` (a field that contains a space is double-quoted):
 | `proteins.fasta.tsv.anchor_gene_domains.csv` | header `"# ID", Domain, Start, Stop, IPR, Type, Annotation` (511), one row per anchor-domain hit: the upstream label (`KS`, `AT`, `PP`, `A`, `C`, `TE`, `MT`, `KR`, `DH`, `ER`, `Cyc`, `xPKS`, `xNRPS`, `Prenyltransferase`), its class, the amino-acid positions and the InterPro accession and description of the hit (383-391) | `metadata.domain_instances` of the anchor; genes listed here but absent from the second file have no anchor type and yield no record |
 | `proteins.fasta.tsv.anchor_genes.csv` | a `#` legend, the head `## Gene ID, Anchor gene type, Domain arrangement, Domains` (853) and one ragged row per anchor gene (911): ID, type, arrangement (`-` between distinct domains, `:` between overlapping ones, 876-905) and one `name=…, type=…, start=…, stop=…, ipr=A|B, annotation=x | y` cell per domain; overlapping or adjacent hits of one label are merged upstream (743-783) | one `RawBGC` per row: `raw_class` = the type verbatim, `domains` = the merged domains, `core_genes` = `all_genes` = the gene |
 | `annotation.tsv` (written by the wrapper) | `gene, contig, start, stop, strand`, the CDS outer span of every protein sent to InterProScan, 1-based inclusive | the record's `scaffold`, `start`, `end` and `metadata.strand`; SMIPS itself knows only protein IDs and amino-acid positions |
-| `<sample>_smips_runs.json` (written by the wrapper) | clone commit, perl and InterProScan versions, parameters, both commands with exit codes, result counts | `method = upstream:smips@<commit>`, `metadata.tool_version`, `metadata.citation` |
+| `<sample>_smips_runs.json` (written by the wrapper) | clone commit (`tool_version.smips_commit`, and `interproscan_commit` for the InterProScan pipeline clone; see the note under the table), perl and InterProScan versions, parameters, both commands with exit codes, result counts | `method = upstream:smips@<commit>`, `metadata.tool_version`, `metadata.citation` |
+
+The clone commits of `tool_version` (`smips_commit`, `interproscan_commit`; `cassis_commit` in the CASSIS
+manifest) come from `git rev-parse HEAD` and, when `git` cannot answer, from the clone's own `.git`
+(`HEAD`, the loose ref or `packed-refs`; a `.git` file `gitdir: <path>` of a worktree or submodule is
+followed; no subprocess), so they are recorded in every environment (T139): the osx-64 rule envs run under
+Rosetta 2, where `/usr/bin/git` (the Xcode shim) dies with `xcrun: error: unable to load libxcrun` when the
+PATH holds no other `git` (cron, launchd, `env -i`, some IDEs). Next to each one the manifest has a
+`<name>_commit_error` (`smips_commit_error`, `interproscan_commit_error`, `cassis_commit_error`): `null`
+when the commit was read, else the reason for the `null` commit (git's message, `git is not on the PATH`,
+`<dir> is not a git checkout (it has no .git)`, an unreadable or unsupported ref such as git's reftable
+format). Manifests written before T139 have no `*_commit_error`; a `null` commit there has no recorded
+reason and its method label reads `upstream:smips@unknown`.
 
 `score` stays `null` (SMIPS reports none) and `metadata.boundary_method` is `not_computed`:
 SMIPS predicts anchor genes, and the cluster around them is CASSIS's job. The wrapper also
@@ -96,7 +108,7 @@ working directory in `boundaries/`:
 | `boundary_start_gene`, `boundary_end_gene`, `boundary_motif`, `boundary_motif_score`, `cassis_predictions`, `boundary_method` | the first row of `boundaries/<anchor>/CLUSTER/<anchor>_all_predictions.csv`, exactly as upstream's `CassisToClusters.py` reads it (`A+B` promoter names reduced to the outer gene), with coordinates from the gene table `cassis.pl` read (`boundaries/annotation.tsv`) | `start` / `end` of the record, `method = boundary_method = upstream:cassis@<clone commit>`, `metadata.boundary_*` and `metadata.boundary_rule` |
 | `gene_locus_tags`, `gene_count` | the CDS features of the input inside that span | `all_genes` |
 | `boundary_note` | why a locus was not delimited (`--skip-cassis`, anchor absent from the `cassis.pl` annotation, no prediction, borders on two contigs) | `metadata.boundary_note`; the record is then the anchor CDS alone, `boundary_method = not_computed`, and `method` is the anchor scan's label |
-| `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit, perl and MEME versions, the exact command per anchor) | the clone commit of `boundary_method` |
+| `boundaries/<sample>_cassis_runs.json` | the T32 wrapper's manifest (clone commit `tool_version.cassis_commit` with `cassis_commit_error` beside it, the reason when that commit is `null`, see the SMIPS section; perl and MEME versions, the exact command per anchor) | the clone commit of `boundary_method` |
 | `funsuite_icsbgc_run.json` | the icsbgc run manifest (T71), written last: `options` (`skip_cassis`, `evalue_threshold`, `cassis_parameters`), the summary names, loci per `boundary_method` | nothing (reuse only): `funsuite icsbgc`, `funsuite mine` and the web job reuse an output only when these options match the requested ones, so a rerun in the other mode never returns the previous mode's loci |
 
 `boundaries/` is deliberately not named `cassis`: consolidation matches tool directories by name
