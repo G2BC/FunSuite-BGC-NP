@@ -525,7 +525,7 @@ Deep-PK's answer for one SMILES (T91; Myung, de Sá & Ascher 2024, *Nucleic Acid
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `method` | `string` | Yes | `upstream:deep-pk@<YYYY-MM-DD>`: the API exposes no version, so the retrieval date. |
-| `submitted_smiles` | `string` | Yes | The SMILES the service predicted, as it echoed it: the record's SMILES, or another spelling of the same molecule when the answer came from the cache (keyed by RDKit canonical SMILES). |
+| `submitted_smiles` | `string` | Yes | The SMILES the service predicted, as it echoed it: the record's SMILES, or another spelling of the same molecule (same RDKit canonical SMILES) when the answer came from the cache or from the one submission of that molecule in the run (T119: a molecule spelled two ways in a sample is sent once; both BGCs carry the answer and the spelling that was sent). |
 | `pred_type` | `string` | Yes | The Deep-PK prediction mode (`admet` by default: all 73 endpoints; or `absorption`, `distribution`, `metabolism`, `excretion`, `toxicity`). |
 | `job_id` | `string` | Yes | Deep-PK job identifier (e.g. `admet_1790618056.4380455`). |
 | `retrieved_at` | `string` (ISO 8601) | Yes | UTC time the answer was received (kept for cached answers). |

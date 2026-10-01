@@ -1,3 +1,5 @@
+import io
+import logging
 import os
 import signal
 import subprocess
@@ -14,6 +16,7 @@ from funsuite_bgc_np.reporting import (
     PipelineReporter,
     TimeLimit,
     ToolTimeoutError,
+    configure_step_logger,
     run_installation,
     run_process,
 )
@@ -364,3 +367,101 @@ def test_installation_commands_have_a_fixed_limit_and_say_so() -> None:
             run_installation(["git", "clone", "x"], what="The clone", check=True)
     assert run.call_args.kwargs == {"timeout": INSTALL_TIMEOUT_S, "check": True}
     assert "rerun 'funsuite setup'" in str(excinfo.value)
+
+
+# ----------------------------------------------------------------------------- step loggers (T119)
+
+
+@pytest.fixture
+def step_logger_name():
+    """A logger name of its own, cleaned of every handler after the test."""
+    name = f"funsuite.test_{os.getpid()}_{time.monotonic_ns()}"
+    yield name
+    log = logging.getLogger(name)
+    for handler in list(log.handlers):
+        log.removeHandler(handler)
+        handler.close()
+
+
+def _terminal(log: logging.Logger) -> io.StringIO:
+    """Point the logger's terminal handler at a buffer (it was bound to stderr when created)."""
+    (handler,) = [h for h in log.handlers if type(h) is logging.StreamHandler]
+    buffer = io.StringIO()
+    handler.setStream(buffer)
+    return buffer
+
+
+def test_a_step_logger_writes_each_record_once_even_with_a_root_handler(step_logger_name: str) -> None:
+    """PIKAChU's module-level `logging.info()` installs a root handler; a propagating step logger
+    printed every later record a second time, as `INFO:funsuite.step2:...` (T119)."""
+    log = configure_step_logger(step_logger_name, "Step 9")
+    terminal = _terminal(log)
+    root_output = io.StringIO()
+    root_handler = logging.StreamHandler(root_output)
+    logging.getLogger().addHandler(root_handler)
+    try:
+        log.info("one record")
+    finally:
+        logging.getLogger().removeHandler(root_handler)
+    assert log.propagate is False
+    assert root_output.getvalue() == ""
+    (line,) = terminal.getvalue().splitlines()
+    assert line.endswith("[INFO] [Step 9] one record")
+
+
+def test_a_second_call_with_the_same_file_adds_no_handler(step_logger_name: str, tmp_path: Path) -> None:
+    log_file = tmp_path / "logs" / "step.log"
+    configure_step_logger(step_logger_name, "Step 9", log_file)
+    log = configure_step_logger(step_logger_name, "Step 9", log_file)
+    assert sorted(h.__class__.__name__ for h in log.handlers) == ["FileHandler", "StreamHandler"]
+    _terminal(log)
+    log.info("written once")
+    assert log_file.read_text(encoding="utf-8").count("written once") == 1
+
+
+def test_another_file_replaces_the_previous_one(step_logger_name: str, tmp_path: Path) -> None:
+    """A second run in the same process (the web runner, a test session) writes to its own log
+    only: the first run's file is closed and gets nothing more."""
+    first, second = tmp_path / "first.log", tmp_path / "second" / "run.log"
+    configure_step_logger(step_logger_name, "Step 9", first).info("for the first")
+    log = configure_step_logger(step_logger_name, "Step 9", second)
+    _terminal(log)
+    log.info("for the second")
+    assert "for the first" in first.read_text(encoding="utf-8")
+    assert "for the second" not in first.read_text(encoding="utf-8")
+    assert second.read_text(encoding="utf-8").count("for the second") == 1
+    assert "for the first" not in second.read_text(encoding="utf-8")
+
+
+def test_no_file_drops_the_previous_file_handler(step_logger_name: str, tmp_path: Path) -> None:
+    log_file = tmp_path / "step.log"
+    configure_step_logger(step_logger_name, "Step 9", log_file)
+    log = configure_step_logger(step_logger_name, "Step 9")
+    assert [type(h) for h in log.handlers] == [logging.StreamHandler]
+    _terminal(log)
+    log.info("terminal only")
+    assert log_file.read_text(encoding="utf-8") == ""
+
+
+def test_a_child_logger_reaches_the_step_handlers_once(step_logger_name: str, tmp_path: Path) -> None:
+    """Deep-PK's logger is `funsuite.step4.deeppk`: its records use the file and terminal of Step 4."""
+    log_file = tmp_path / "step.log"
+    parent = configure_step_logger(step_logger_name, "Step 9", log_file)
+    terminal = _terminal(parent)
+    logging.getLogger(f"{step_logger_name}.service").info("from the child")
+    assert terminal.getvalue().count("[Step 9] from the child") == 1
+    assert log_file.read_text(encoding="utf-8").count("[Step 9] from the child") == 1
+
+
+def test_a_handler_somebody_else_attached_is_left_alone(step_logger_name: str, tmp_path: Path) -> None:
+    """pytest attaches its own (file and capture) handlers to a logger that does not propagate;
+    reconfiguring must not close or remove a handler it did not create."""
+
+    class ForeignFileHandler(logging.FileHandler):
+        pass
+
+    foreign = ForeignFileHandler(tmp_path / "foreign.log", encoding="utf-8")
+    logging.getLogger(step_logger_name).addHandler(foreign)
+    configure_step_logger(step_logger_name, "Step 9", tmp_path / "a.log")
+    log = configure_step_logger(step_logger_name, "Step 9", tmp_path / "b.log")
+    assert foreign in log.handlers and foreign.stream is not None

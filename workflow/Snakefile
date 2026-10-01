@@ -113,7 +113,10 @@ onstart:
     # A missing package, binary or model weight aborts the run with a diagnostic;
     # an unimportable funsuite package is itself a pre-flight failure, never skipped.
     try:
-        from funsuite_bgc_np.setup_tools import preflight_check_tools
+        from funsuite_bgc_np.setup_tools import (
+            preflight_check_tools,
+            rest_settings_from_config,
+        )
     except ImportError as exc:
         raise RuntimeError(
             "FunSuite pre-flight cannot run: the 'funsuite_bgc_np' package is not importable "
@@ -246,12 +249,17 @@ onstart:
     container_images = gate_container_images(
         DeploymentMethod.APPTAINER in workflow.deployment_settings.deployment_method
     )
+    # The REST services (NPClassifier, ClassyFire, Deep-PK) are verified with the `npclassifier:`,
+    # `classyfire:` and `deeppk:` sections the rules forward as flags (T119), so a configured
+    # endpoint or cache_dir is the one checked, not the package default. Only the ones listed in
+    # the Step 3/4 gates above are checked: a disabled service is not.
     preflight_check_tools(
         tools={
             "step1": step1_gate,
             "step3": step3_gate,
             "step4": STEP4_TOOLS,
         },
+        tool_settings=rest_settings_from_config(config),
         auto_download=False,
         container_images=container_images,
         apptainer_args=workflow.deployment_settings.apptainer_args,

@@ -570,7 +570,8 @@ class DeepPKProfile(BaseModel):
     """Deep-PK's answer for the predicted SMILES of one BGC (``BioactivityProperties.deeppk``, T91).
 
     ``method`` is ``upstream:deep-pk@<retrieval date>`` (the API exposes no version);
-    ``submitted_smiles`` is the SMILES the service predicted, ``job_id`` its job.
+    ``submitted_smiles`` is the SMILES the service predicted (another spelling of the BGC's own
+    when the molecule came from the cache or was sent once for several spellings), ``job_id`` its job.
     """
 
     model_config = ConfigDict(extra="ignore")

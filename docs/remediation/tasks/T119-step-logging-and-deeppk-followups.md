@@ -47,8 +47,11 @@ snakefmt --check workflow Snakefile
 snakemake -n --configfile .tests/integration/config/config.yaml
 S="$(mktemp -d)" && cp -R results/GCA_014839625.1 "$S/"
 funsuite structure "$S/GCA_014839625.1" --log-dir "$S/logs" 2>&1 | sort | uniq -c | sort -rn | head -3     # no line twice (needs FUNSUITE_RAICHU_ENV)
-# a real run, not -n (dry runs never trigger `onstart`), stops at the gate before any job
-snakemake --cores 1 --configfile .tests/integration/config/config.yaml --config 'deeppk={enabled: true, cache_dir: /dev/null/cache}'   # the gate names the configured directory, not ~/.funsuite/deeppk/cache
+# a real run, not -n (dry runs never trigger `onstart`), stops at the gate before any job; run it in a scratch
+# directory with no data/genomes. A boolean on --config arrives as the string "true" (T152), so the override is a
+# second config file, in which YAML makes it a boolean:
+printf 'tools: {step1: [], step2: [], step3: [classify], step4: [bioactivity]}\ndeeppk: {enabled: true, cache_dir: /dev/null/cache}\n' > overrides.yaml
+snakemake --cores 1 --configfile .tests/integration/config/config.yaml overrides.yaml   # the gate names /dev/null/cache, not ~/.funsuite/deeppk/cache
 ```
 
 Done when: each INFO line of Steps 2-4 appears once, Deep-PK's job id is in the Step 4 log, one molecule is submitted once whatever its spelling, and the gate verifies the configured cache directories.

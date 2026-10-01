@@ -1920,6 +1920,7 @@ def _gate(
 
     def record(**kwargs):
         seen["tools"] = {step: list(tools) for step, tools in kwargs["tools"].items()}
+        seen["tool_settings"] = kwargs.get("tool_settings")
         seen["env"] = {variable: os.environ.get(variable) for variable in variables}
         seen["probe"] = probe() if probe is not None else None
 
@@ -3480,6 +3481,190 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
         self.assertEqual(parser.parse_args(["mine", "g", "--timeout-min", "45"]).timeout_min, 45.0)
         with self.assertRaises(SystemExit):
             parser.parse_args(["mine", "g", "--timeout-min", "0"])
+
+
+class TestGateVerifiesTheConfiguredRestSettings(unittest.TestCase):
+    """T119 (36c): the `onstart` gate verifies NPClassifier, ClassyFire and Deep-PK with the
+    `npclassifier:`, `classyfire:` and `deeppk:` sections the rules forward as flags, not with the
+    package defaults (`~/.funsuite/<tool>/cache`): a configured cache directory that cannot be
+    written stops the run at the gate, before an earlier rule's hours of work."""
+
+    CACHE_SETTING = {"npclassifier": "cache_dir", "classyfire": "cache_dir", "deeppk": "cache_dir"}
+    LISTED = {"step1": [], "step3": ["npclassifier", "classyfire"], "step4": ["deeppk"]}
+
+    def _tmp(self) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return Path(directory.name)
+
+    def _unwritable(self) -> str:
+        """A cache directory that cannot exist: its parent is a file."""
+        directory = self._tmp()
+        (directory / "afile").write_text("x", encoding="utf-8")
+        return str(directory / "afile" / "cache")
+
+    def _writable(self) -> str:
+        return str(self._tmp() / "cache")
+
+    def test_onstart_hands_the_three_sections_to_the_gate(self):
+        config = {
+            "tools": _no_step1(step3=["classify"], step4=["bioactivity"]),
+            "npclassifier": {"cache_dir": "/np"},
+            "classyfire": {"cache_dir": "/cf", "enabled": False},
+            "deeppk": {"enabled": True, "cache_dir": "/dpk"},
+        }
+        settings = _gate(config)["tool_settings"]
+        self.assertEqual(
+            settings,
+            {
+                "npclassifier": {"cache_dir": "/np"},
+                "classyfire": {"cache_dir": "/cf", "enabled": False},
+                "deeppk": {"enabled": True, "cache_dir": "/dpk"},
+            },
+        )
+        # A config without the sections still gives the three (empty: the defaults).
+        self.assertEqual(_gate({"tools": _no_step1()})["tool_settings"], {tool: {} for tool in self.CACHE_SETTING})
+
+    def test_onstart_reads_them_with_the_one_function_and_passes_them_to_the_gate(self):
+        snakefile = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        onstart = snakefile[snakefile.index("onstart:") :]
+        self.assertIn("tool_settings=rest_settings_from_config(config)", onstart[onstart.index("preflight_check_tools(") :])
+
+    def test_a_section_that_is_not_a_mapping_is_refused(self):
+        from funsuite_bgc_np.setup_tools import rest_settings_from_config
+
+        with self.assertRaisesRegex(ValueError, "`deeppk:` section .* must be a mapping"):
+            rest_settings_from_config({"deeppk": "enabled"})
+        self.assertEqual(rest_settings_from_config({"npclassifier": None}), {"npclassifier": {}, "classyfire": {}, "deeppk": {}})
+
+    def test_an_unwritable_configured_cache_directory_stops_the_gate_naming_it(self):
+        from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+        for tool, key in self.CACHE_SETTING.items():
+            with self.subTest(tool=tool):
+                bad = self._unwritable()
+                with self.assertRaises(RuntimeError) as caught:
+                    preflight_check_tools(
+                        tools={"step3": [tool] if tool != "deeppk" else [], "step4": [tool] if tool == "deeppk" else []},
+                        tool_settings={tool: {key: bad}},
+                    )
+                message = str(caught.exception)
+                self.assertIn(f"Tool '{tool}' failed pre-flight verification", message)
+                self.assertIn(bad, message)  # the configured directory, not ~/.funsuite/<tool>/cache
+                self.assertNotIn(str(Path.home() / ".funsuite"), message)
+                self.assertIn(f"The `{tool}:` section of the workflow configuration", message)
+
+    def test_a_writable_configured_directory_passes_and_no_other_default_is_read(self):
+        from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+        preflight_check_tools(
+            tools=self.LISTED,
+            tool_settings={tool: {"cache_dir": self._writable()} for tool in self.CACHE_SETTING},
+        )
+
+    def test_a_service_the_gate_does_not_list_is_not_checked(self):
+        """`deeppk.enabled: false` leaves deeppk out of `tools.step4`: its settings are read, not verified."""
+        from funsuite_bgc_np.setup_tools import preflight_check_tools
+
+        preflight_check_tools(
+            tools={"step1": [], "step3": [], "step4": []},
+            tool_settings={tool: {"cache_dir": self._unwritable()} for tool in self.CACHE_SETTING},
+        )
+
+    def test_a_section_that_does_not_build_is_not_ready(self):
+        from funsuite_bgc_np.setup_tools import check_tool_health
+
+        for tool, section, expected in (
+            ("deeppk", {"pred_type": "not-a-type"}, "deeppk.pred_type must be one of"),
+            ("deeppk", {"timeout_s": "soon"}, "could not convert string to float"),
+            ("npclassifier", {"max_retries": "many"}, "invalid literal for int"),
+            ("classyfire", {"timeout_s": -1}, "timeout_s"),
+        ):
+            with self.subTest(tool=tool, section=section):
+                health = check_tool_health(tool, settings=section)
+                self.assertFalse(health["ready"])
+                self.assertIn(f"Invalid {tool} configuration", health["errors"][0])
+                self.assertIn(expected, health["errors"][0])
+
+    def test_a_bad_endpoint_is_named_too(self):
+        from funsuite_bgc_np.setup_tools import check_tool_health
+
+        for tool in ("npclassifier", "deeppk"):
+            with self.subTest(tool=tool):
+                health = check_tool_health(tool, settings={"endpoint": "ftp://x", "cache_dir": self._writable()})
+                self.assertFalse(health["ready"])
+                self.assertTrue(any("ftp://x" in error for error in health["errors"]))
+
+    def test_settings_for_a_tool_that_reads_none_are_refused(self):
+        from funsuite_bgc_np.setup_tools import check_tool_health, preflight_check_tools
+
+        with self.assertRaisesRegex(ValueError, "reads no settings"):
+            check_tool_health("antismash", settings={})
+        with self.assertRaisesRegex(ValueError, "do not apply"):
+            preflight_check_tools(tools={"step1": []}, tool_settings={"antismash": {}})
+
+    def test_without_settings_the_defaults_are_checked_as_before(self):
+        from funsuite_bgc_np import setup_tools
+        from funsuite_bgc_np.deeppk import DeepPKConfig, check_deeppk_health
+
+        with mock.patch("funsuite_bgc_np.deeppk.Path.home", return_value=Path(self._writable()).parent):
+            default = check_deeppk_health(DeepPKConfig())
+            self.assertEqual(setup_tools.check_tool_health("deeppk"), default)
+            self.assertEqual(setup_tools.check_tool_health("deeppk", settings={}), default)
+
+    def test_the_shipped_configs_hold_the_package_defaults(self):
+        """The gate on the repository's own config verifies what it verified before this change."""
+        from funsuite_bgc_np.classyfire import ClassyFireConfig
+        from funsuite_bgc_np.deeppk import DeepPKConfig
+        from funsuite_bgc_np.npclassifier import NPClassifierConfig
+        from funsuite_bgc_np.setup_tools import rest_settings_from_config
+
+        self.assertIsNotNone(yaml)
+        for path in (
+            REPO_ROOT / "config" / "config.yaml",
+            REPO_ROOT / ".tests" / "integration" / "config" / "config.yaml",
+        ):
+            settings = rest_settings_from_config(yaml.safe_load(path.read_text(encoding="utf-8")))
+            with self.subTest(path=str(path)):
+                self.assertEqual(NPClassifierConfig.from_mapping(settings["npclassifier"]), NPClassifierConfig())
+                self.assertEqual(ClassyFireConfig.from_mapping(settings["classyfire"]), ClassyFireConfig())
+                self.assertEqual(DeepPKConfig.from_mapping(settings["deeppk"]), DeepPKConfig())
+
+    def test_the_gate_builds_the_config_the_rules_own_preflight_builds(self):
+        """The strategy turns each section into flags and the CLI builds the config from them; the
+        gate builds it from the section. The two must be one object, or the gate checks another
+        endpoint or directory than the job will use."""
+        from adapters.classyfire import classyfire_cli_options
+        from adapters.deeppk import deeppk_bioactivity_options
+        from adapters.npclassifier import npclassifier_cli_options
+        from funsuite_bgc_np import cli
+        from funsuite_bgc_np.classyfire import ClassyFireConfig
+        from funsuite_bgc_np.deeppk import DeepPKConfig
+        from funsuite_bgc_np.npclassifier import NPClassifierConfig
+
+        sections = (
+            {},
+            {"enabled": True, "cache_dir": "~/elsewhere/cache", "timeout_s": 12, "max_retries": 2},
+            {"endpoint": "https://example.org/x", "requests_per_second": 0.5, "cache_dir": "/abs/cache"},
+        )
+        parser = cli.build_parser()
+        for section in sections:
+            with self.subTest(section=section):
+                np_section = {k: v for k, v in section.items() if k != "endpoint" or v}
+                args = parser.parse_args(
+                    ["classify", "results/s", *npclassifier_cli_options(np_section, prefix="--npclassifier-"),
+                     *classyfire_cli_options({**section, "submit_queries": False}, prefix="--classyfire-")]
+                )
+                self.assertEqual(
+                    cli._npclassifier_config_from_args(args), NPClassifierConfig.from_mapping(np_section)
+                )
+                self.assertEqual(
+                    cli._classyfire_config_from_args(args),
+                    ClassyFireConfig.from_mapping({**section, "submit_queries": False}),
+                )
+                dpk = {k: v for k, v in section.items() if k not in ("requests_per_second",)}
+                args = parser.parse_args(["bioactivity", "results/s", *deeppk_bioactivity_options({"enabled": True, **dpk})])
+                self.assertEqual(cli._deeppk_config_from_args(args), DeepPKConfig.from_mapping(dpk))
 
 
 if __name__ == "__main__":
