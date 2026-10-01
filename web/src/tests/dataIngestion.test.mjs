@@ -845,6 +845,26 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('`step2_warnings`'));
   });
 
+  // T150: the numbers of ADomainFeature.start/end are scaffold coordinates in all three places. The coordinate
+  // system is not a field, so the check is on the words each place uses.
+  it('should declare ADomainFeature start/end as scaffold coordinates in models.py, bgc.ts and the dictionary (T150)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const modelLines = models.split('\n').filter((line) => /^ {4}(start|end): int = 0 {2}#/.test(line));
+    assert.strictEqual(modelLines.length, 2, 'ADomainFeature in models.py must comment start and end');
+    assert.match(modelLines[0], /on the scaffold \(T150\)/);
+    const typeBody = types.slice(types.indexOf('export interface ADomainFeature {'), types.indexOf('\n}', types.indexOf('export interface ADomainFeature {')));
+    assert.match(typeBody, /start: number; \/\/ 1-based inclusive, on the scaffold \(T150\)/);
+    const section = dictionarySection(dictionary, 'ADomainFeature');
+    for (const field of ['start', 'end']) {
+      const row = section.split('\n').find((line) => line.startsWith(`| \`${field}\` |`)) ?? '';
+      assert.match(row, /on the scaffold/, `the dictionary row of ${field} must name the coordinate system`);
+    }
+    const dictionaryStart = section.split('\n').find((line) => line.startsWith('| `start` |')) ?? '';
+    assert.match(dictionaryStart, /T150/);
+  });
+
   // T141: two recorded reasons that used to stop at the report. `metadata.tool_runs` and the per-BGC
   // `classyfire_error` / `npclassifier_error` live in free-form metadata dictionaries (no Pydantic field), so
   // the three places are checked against the code that writes them, as T115 does for the Step 2 problems.

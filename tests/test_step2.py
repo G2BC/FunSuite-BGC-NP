@@ -1456,8 +1456,9 @@ class TestRaichuRunner:
         assert er["domain_type"] == "ER"
         assert er["locus_tag"] == "AFUA_6G09590"
         assert er["strand"] == 1
-        # 1-based inclusive, per the FunSuite coordinate contract
-        assert (er["start"], er["end"]) == (26941, 27474)
+        # 1-based inclusive scaffold coordinates (T150): the region file says 26941..27474 and starts
+        # `Orig. start :: 9537` bases into its record
+        assert (er["start"], er["end"]) == (26941 + 9537, 27474 + 9537)
 
     def test_harvest_module_domains_without_a_file(self):
         assert RaichuRunner.harvest_module_domains(None) == []
@@ -3095,3 +3096,197 @@ step2.logger.info("probe record")
         lines = [line for line in done.stderr.splitlines() if "probe record" in line]
         assert len(lines) == 1, done.stderr
         assert lines[0].endswith("[INFO] [Step 2] probe record")
+
+
+# ==============================================================================
+# T150: the harvested A/AT/module domains carry scaffold coordinates, whatever the file order
+# ==============================================================================
+
+
+class TestHarvestedDomainCoordinatesAreScaffoldCoordinates:
+    """antiSMASH writes each aSDomain in the record GenBank (scaffold coordinates) and in the GenBank of
+    its region (relative to that file, starting ``Orig. start`` bases in). The harvest gives the scaffold
+    number from either file, in any order the file system lists them."""
+
+    REGION = ANTISMASH_FIXTURE_DIR / "NC_007199.1.region001.gbk"  # real; `Orig. start :: 9537`
+    ORIGIN = 9537
+    A_DOMAINS = {  # the real region's three A domains: domain id -> (start, end) in the region file
+        "nrpspksdomains_AFUA_6G09610_AMP-binding.1": (31950, 33117),
+        "nrpspksdomains_AFUA_6G09660_AMP-binding.2": (45186, 46366),
+        "nrpspksdomains_AFUA_6G09660_AMP-binding.1": (48317, 49551),
+    }
+
+    @classmethod
+    def _record_genbank(cls, path: Path) -> None:
+        """The record-level GenBank antiSMASH writes beside the region file: the same CDS and aSDomain
+        features at their coordinates in the record (the region's plus ``Orig. start``)."""
+        from Bio import SeqIO
+        from Bio.Seq import Seq
+        from Bio.SeqFeature import SeqFeature
+        from Bio.SeqRecord import SeqRecord
+
+        region = next(SeqIO.parse(cls.REGION, "genbank"))
+        record = SeqRecord(Seq("N" * 120000), id="NC_007199.1", name="NC_007199", description="record")
+        record.annotations["molecule_type"] = "DNA"
+        # a record-level file has the antiSMASH-Data block without Orig. start / Orig. end
+        record.annotations["structured_comment"] = {"antiSMASH-Data": {"Version": "8.0.4"}}
+        for feature in region.features:
+            if feature.type in ("CDS", "aSDomain"):
+                record.features.append(
+                    SeqFeature(feature.location + cls.ORIGIN, type=feature.type, qualifiers=feature.qualifiers)
+                )
+        SeqIO.write(record, path, "genbank")
+
+    @classmethod
+    def _antismash_json(cls, path: Path) -> None:
+        domain_predictions = {
+            did: {"nrpys": {"aa10": "DAGFAGVIMK", "aa34": "S", "stachelhaus_matches": []}} for did in cls.A_DOMAINS
+        }
+        path.write_text(
+            json.dumps(
+                {
+                    "records": [
+                        {
+                            "id": "NC_007199.1",
+                            "modules": {
+                                "antismash.modules.nrps_pks": {
+                                    "consensus": {did: "Phe" for did in cls.A_DOMAINS},
+                                    "domain_predictions": domain_predictions,
+                                }
+                            },
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    @classmethod
+    def _directory(cls, tmp_path: Path, *, record: bool = True, region: bool = True, region_text: str | None = None) -> Path:
+        as_dir = tmp_path / "antismash"
+        as_dir.mkdir()
+        cls._antismash_json(as_dir / "NC_007199.1.json")
+        if record:
+            cls._record_genbank(as_dir / "NC_007199.1.gbk")
+        if region:
+            text = region_text if region_text is not None else cls.REGION.read_text(encoding="utf-8")
+            (as_dir / "NC_007199.1.region001.gbk").write_text(text, encoding="utf-8")
+        return as_dir
+
+    @staticmethod
+    def _reverse_listings(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Every ``Path.glob`` lists its matches in the opposite order."""
+        listing = Path.glob
+        monkeypatch.setattr(Path, "glob", lambda self, pattern, **kw: iter(list(listing(self, pattern, **kw))[::-1]))
+
+    @staticmethod
+    def _coordinates(harvest: dict[str, list[dict[str, Any]]]) -> dict[str, tuple[int, int]]:
+        return {d["domain_id"]: (d["start"], d["end"]) for domains in harvest.values() for d in domains}
+
+    def _scaffold(self) -> dict[str, tuple[int, int]]:
+        return {did: (s + self.ORIGIN, e + self.ORIGIN) for did, (s, e) in self.A_DOMAINS.items()}
+
+    def test_the_record_and_the_region_genbank_give_the_scaffold_coordinates_in_any_listing_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        as_dir = self._directory(tmp_path)
+        listed = AntiSmashHarvester.harvest_domains(as_dir)
+        assert listed.problems == []
+        assert self._coordinates(listed) == self._scaffold()
+        self._reverse_listings(monkeypatch)
+        reversed_listing = AntiSmashHarvester.harvest_domains(as_dir)
+        assert reversed_listing.problems == []
+        assert self._coordinates(reversed_listing) == self._scaffold()
+        # nothing else of the harvest depends on the listing order either
+        assert dict(reversed_listing) == dict(listed)
+
+    def test_a_directory_with_only_region_genbanks_is_converted_to_scaffold_coordinates(self, tmp_path: Path) -> None:
+        harvest = AntiSmashHarvester.harvest_domains(self._directory(tmp_path, record=False))
+        assert harvest.problems == []
+        assert self._coordinates(harvest) == self._scaffold()
+
+    def test_a_directory_with_only_a_record_genbank_is_read_as_written(self, tmp_path: Path) -> None:
+        harvest = AntiSmashHarvester.harvest_domains(self._directory(tmp_path, region=False))
+        assert harvest.problems == []
+        assert self._coordinates(harvest) == self._scaffold()
+
+    def test_the_domains_of_a_minus_strand_gene_keep_protein_order_with_scaffold_coordinates(self, tmp_path: Path) -> None:
+        harvest = AntiSmashHarvester.harvest_domains(self._directory(tmp_path))
+        gene = harvest["AFUA_6G09660"]
+        assert [d["domain_id"] for d in gene] == [
+            "nrpspksdomains_AFUA_6G09660_AMP-binding.1",
+            "nrpspksdomains_AFUA_6G09660_AMP-binding.2",
+        ]
+        assert [d["start"] for d in gene] == [48317 + self.ORIGIN, 45186 + self.ORIGIN]
+        assert {d["strand"] for d in gene} == {-1}
+
+    def test_a_region_genbank_without_orig_start_is_read_as_written_and_listed(self, tmp_path: Path) -> None:
+        text = self.REGION.read_text(encoding="utf-8")
+        bare = "\n".join(
+            line for line in text.splitlines() if not line.lstrip().startswith(("Orig. start", "Orig. end"))
+        )
+        assert "Orig. start" not in bare
+        harvest = AntiSmashHarvester.harvest_domains(self._directory(tmp_path, record=False, region_text=bare))
+        assert self._coordinates(harvest) == dict(self.A_DOMAINS)  # the file's own numbers, not the scaffold's
+        assert [(p["stage"], p["file"]) for p in harvest.problems] == [("antismash-gbk", "NC_007199.1.region001.gbk")]
+        assert "relative to the file, not to the scaffold" in harvest.problems[0]["message"]
+
+    def test_the_record_genbank_outranks_a_region_genbank_that_cannot_be_shifted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        text = self.REGION.read_text(encoding="utf-8")
+        bare = "\n".join(
+            line for line in text.splitlines() if not line.lstrip().startswith(("Orig. start", "Orig. end"))
+        )
+        as_dir = self._directory(tmp_path, region_text=bare)
+        for reverse in (False, True):
+            if reverse:
+                self._reverse_listings(monkeypatch)
+            harvest = AntiSmashHarvester.harvest_domains(as_dir)
+            assert self._coordinates(harvest) == self._scaffold()
+            assert [p["file"] for p in harvest.problems] == ["NC_007199.1.region001.gbk"]
+
+    def test_the_synthetic_assembly_sees_the_harvested_and_the_module_domains_in_one_coordinate_system(
+        self, tmp_path: Path
+    ) -> None:
+        """``build_synthetic_cluster`` orders the A/AT domains of the harvest together with the KR/DH/ER/TE
+        domains of the region file: both are on the scaffold, so the one is inside the span of the region
+        and equals what the record-level GenBank says."""
+        as_dir = self._directory(tmp_path)
+        span = antismash_region_span(self.REGION)
+        assert span == (9538, 110042)
+        harvested = AntiSmashHarvester.harvest_domains(as_dir)
+        module_domains = RaichuRunner.harvest_module_domains(as_dir / "NC_007199.1.region001.gbk")
+        assert [d["domain_id"] for d in module_domains] == ["nrpspksdomains_AFUA_6G09590_PKS_ER.1"]
+        everything = [d for domains in harvested.values() for d in domains] + module_domains
+        assert all(span[0] <= d["start"] <= d["end"] <= span[1] for d in everything)
+        from Bio import SeqIO
+
+        record = next(SeqIO.parse(as_dir / "NC_007199.1.gbk", "genbank"))
+        in_record = {
+            f.qualifiers["domain_id"][0]: (int(f.location.start) + 1, int(f.location.end))
+            for f in record.features
+            if f.type == "aSDomain"
+        }
+        assert all(in_record[d["domain_id"]] == (d["start"], d["end"]) for d in everything)
+
+    def test_the_domain_features_and_the_specificity_tsv_carry_the_scaffold_coordinates(self, tmp_path: Path) -> None:
+        harvest = AntiSmashHarvester.harvest_domains(self._directory(tmp_path))
+        bgc = _region_bgc("BGC_007", "NC_007199.1", 2273973, 2410042, "region001")
+        bgc.genes = [
+            GeneFeature(
+                locus_tag=locus, start=start + self.ORIGIN, end=end + self.ORIGIN, strand=-1, pfam=["PF00501"]
+            )
+            for locus, (start, end) in {"AFUA_6G09610": (30400, 33200), "AFUA_6G09660": (43000, 49600)}.items()
+        ]
+        domains = StachelhausNnRunner().extract_features(bgc, antismash_data=harvest)
+        assert {d.domain_id: (d.start, d.end) for d in domains} == self._scaffold()
+        prediction = TierAStructurePrediction(
+            bgc_id=bgc.consolidated_id, consensus_class="NRPS", tractability_tier="Tier A", status="eligible",
+            a_domains=domains, predicted_monomer_sequence=[],
+        )
+        tsv = Step2StructurePredictor.export_specificity_tsv([prediction], tmp_path / "out" / "specificity.tsv")
+        rows = [line.split("\t") for line in tsv.read_text(encoding="utf-8").splitlines()]
+        header, body = rows[0], rows[1:]
+        by_id = {row[header.index("domain_id")]: (int(row[header.index("start")]), int(row[header.index("end")])) for row in body}
+        assert by_id == self._scaffold()
