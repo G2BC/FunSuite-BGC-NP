@@ -434,8 +434,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       {/* ── MAIN CANVAS ── */}
       <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-gradient-to-br dark:from-dark-900 dark:via-dark-900 dark:to-dark-950 border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl">
         {/* Ambient glows */}
-        <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/10 dark:bg-cyan-500/8 rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
-        <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/10 dark:bg-purple-500/8 rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
+        <div className="absolute top-0 right-0 w-[36rem] h-[36rem] bg-cyan-500/10 dark:bg-cyan-500/[0.08] rounded-full blur-3xl pointer-events-none -mr-32 -mt-32" />
+        <div className="absolute bottom-0 left-0 w-[28rem] h-[28rem] bg-purple-500/10 dark:bg-purple-500/[0.08] rounded-full blur-3xl pointer-events-none -ml-24 -mb-24" />
 
         <div className="relative z-10 p-4 sm:p-5 lg:px-8 lg:py-5">
           {envWarning && (
@@ -542,7 +542,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   </div>
 
                   {isUploading && (
-                    <div className="absolute inset-0 bg-white/90 dark:bg-dark-950/80 backdrop-blur-xs rounded-2xl flex items-center justify-center gap-3 text-cyan-700 dark:text-cyan-400 font-semibold text-sm">
+                    <div className="absolute inset-0 bg-white/90 dark:bg-dark-950/80 backdrop-blur-sm rounded-2xl flex items-center justify-center gap-3 text-cyan-700 dark:text-cyan-400 font-semibold text-sm">
                       <div className="w-5 h-5 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
                       <span>Uploading and staging genome…</span>
                     </div>
@@ -570,7 +570,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             await loadSampleById(s.id);
                             navigate('#/dashboard');
                           }}
-                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                           aria-label={
                             s.unreadable
                               ? `Sample ${s.id} cannot be read: ${s.error}. Open it to see the reason.`
@@ -643,7 +643,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setDeeppk(false);
                     setChamois(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Replace Input Genome</span>
@@ -661,7 +661,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     type="text"
                     value={sampleName}
                     onChange={(e) => setSampleName(e.target.value)}
-                    className="w-full bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden transition"
+                    className="w-full bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none transition"
                     placeholder="e.g. Penicillium_ucsense_S1"
                   />
                   <p className="text-caption text-slate-600 dark:text-slate-400">
@@ -688,7 +688,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     disabled={serverCpus === null}
                     onChange={(e) => setCpus(Number(e.target.value))}
                     aria-label="Parallel CPU Threads"
-                    className="w-full accent-cyan-500 cursor-pointer mt-2 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                    className="w-full accent-cyan-500 cursor-pointer mt-2 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                   />
                   <p className="text-caption text-slate-600 dark:text-slate-400" role="status">
                     {serverCpus !== null
@@ -730,7 +730,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setDeeppk(false);
                         setChamois(false);
                       }}
-                      className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden rounded px-1"
+                      className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                     >
                       Defaults
                     </button>
@@ -749,7 +749,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                           corefinder: true,
                         })
                       }
-                      className="text-caption font-mono font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden rounded px-1"
+                      className="text-caption font-mono font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
                     >
                       Select All
                     </button>
@@ -782,7 +782,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               }));
                             }
                           }}
-                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden accent-cyan-500 disabled:cursor-not-allowed"
+                          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none accent-cyan-500 disabled:cursor-not-allowed"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-1">
@@ -827,7 +827,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         checked={icsbgcAnchorScanOnly}
                         onChange={(e) => setIcsbgcAnchorScanOnly(e.target.checked)}
                         aria-describedby="icsbgc-mode-status"
-                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                        className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                       />
                       <span>
                         Anchor scan only (no cassis.pl): each locus is the PF05141 anchor gene alone and its cluster boundaries are not computed (<span className="font-mono">boundary_method = not_computed</span>).
@@ -886,7 +886,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             checked={smipsInput === 'interproscan'}
                             disabled={!availability?.smips.interproscan_ready}
                             onChange={() => setSmipsInput('interproscan')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>
                             Run InterProScan 6 installed on this server (offline; a whole proteome can take an hour or more)
@@ -904,7 +904,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="uploaded_tsv"
                             checked={smipsInput === 'uploaded_tsv'}
                             onChange={() => setSmipsInput('uploaded_tsv')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>Use an InterProScan TSV computed for this genome&apos;s proteins (IDs = locus tags)</span>
                         </label>
@@ -919,7 +919,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               accept=".tsv"
                               onChange={handleTsvChange}
                               disabled={isUploadingTsv}
-                              className="block w-full text-caption text-slate-700 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-300 dark:file:border-slate-700 file:bg-white dark:file:bg-dark-900 file:text-slate-800 dark:file:text-slate-200 file:font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                              className="block w-full text-caption text-slate-700 dark:text-slate-300 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border file:border-slate-300 dark:file:border-slate-700 file:bg-white dark:file:bg-dark-900 file:text-slate-800 dark:file:text-slate-200 file:font-semibold rounded-lg focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                             />
                             {isUploadingTsv && (
                               <p className="text-caption text-slate-600 dark:text-slate-400" role="status">Uploading and checking the TSV…</p>
@@ -949,7 +949,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="smips"
                             checked={cassisAnchorSource === 'smips'}
                             onChange={() => setCassisAnchorSource('smips')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>
                             The anchors SMIPS lists in this run (PKS, NRPS, hybrids, DMATS; SMIPS runs first)
@@ -965,7 +965,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             value="ids"
                             checked={cassisAnchorSource === 'ids'}
                             onChange={() => setCassisAnchorSource('ids')}
-                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden disabled:cursor-not-allowed"
+                            className="mt-0.5 w-4 h-4 border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none disabled:cursor-not-allowed"
                           />
                           <span>Anchor gene IDs I give</span>
                         </label>
@@ -979,7 +979,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                               rows={3}
                               value={cassisAnchorText}
                               onChange={(e) => setCassisAnchorText(e.target.value)}
-                              className="w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                              className="w-full bg-white dark:bg-dark-900 border border-slate-400 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                               placeholder="e.g. AFUA_5G02660, AFUA_6G09660"
                             />
                             <p className="text-caption text-slate-600 dark:text-slate-400">{cassisAnchorIds.length} anchor gene(s)</p>
@@ -1008,7 +1008,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={chamois}
                       onChange={(e) => setChamois(e.target.checked)}
                       aria-describedby="chamois-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict ChemOnt classes from the BGC sequence with CHAMOIS (runs locally, sends nothing anywhere)</span>
                   </label>
@@ -1058,7 +1058,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       checked={deeppk}
                       onChange={(e) => setDeeppk(e.target.checked)}
                       aria-describedby="deeppk-status"
-                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+                      className="mt-0.5 w-4 h-4 rounded border-slate-400 dark:border-slate-600 accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)</span>
                   </label>
@@ -1116,7 +1116,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   type="button"
                   onClick={handleStartPipeline}
                   disabled={isLaunching || anchorToolsBlocker !== null}
-                  className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-hidden"
+                  className="inline-flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
                 >
                   {isLaunching ? (
                     <>

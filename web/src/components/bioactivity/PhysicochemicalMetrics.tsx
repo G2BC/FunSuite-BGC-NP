@@ -17,7 +17,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
   const partial = partialStructure(bioactivity);
   if (partial) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
         <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           Physicochemical & ADMET Properties
@@ -94,7 +94,7 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
       <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-3 flex items-center gap-2">
         <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
         Physicochemical & ADMET Properties

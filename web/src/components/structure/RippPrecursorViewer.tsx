@@ -39,7 +39,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
     coreIdx >= 0 ? fullPrecursor.slice(coreIdx + corePeptide.length) : fullPrecursor;
 
   return (
-    <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 p-5 shadow-xs">
+    <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 p-5 shadow-sm">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Scissors className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -81,7 +81,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             {coreIdx >= 0 ? (
               <>
                 <span className="text-slate-500 dark:text-slate-400">{leaderSeq}</span>
-                <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 font-bold border border-emerald-300 dark:border-emerald-700 shadow-2xs">
+                <span className="px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 font-bold border border-emerald-300 dark:border-emerald-700 shadow-sm">
                   {corePeptide}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">{followerSeq}</span>

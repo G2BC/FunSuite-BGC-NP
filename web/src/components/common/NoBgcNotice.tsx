@@ -26,7 +26,7 @@ export const NoBgcNotice: React.FC<{
   return (
     <section
       aria-labelledby="zero-bgc-heading"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-6 space-y-3 shadow-xs"
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-dark-900 p-6 space-y-3 shadow-sm"
     >
       <h2
         id="zero-bgc-heading"
@@ -51,7 +51,7 @@ export const NoBgcNotice: React.FC<{
       <button
         type="button"
         onClick={() => navigate('#/')}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 hover:border-cyan-500 text-sm font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 hover:border-cyan-500 text-sm font-semibold text-slate-900 dark:text-slate-100 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
         <span>Back to Home &rarr;</span>
       </button>

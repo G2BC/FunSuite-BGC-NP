@@ -24,7 +24,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
@@ -70,7 +70,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
                       domain && onSelectDomain && onSelectDomain(domain);
                     }
                   }}
-                  className={`group relative flex flex-col items-center p-3 rounded-xl border transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                  className={`group relative flex flex-col items-center p-3 rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                     isSelected
                       ? 'bg-cyan-50 dark:bg-cyan-950/80 border-cyan-500 shadow-md scale-102 ring-2 ring-cyan-400/40'
                       : 'bg-white dark:bg-dark-950/70 border-slate-200 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-600 hover:bg-slate-50 dark:hover:bg-dark-900'

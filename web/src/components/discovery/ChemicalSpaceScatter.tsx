@@ -48,7 +48,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   if (validPoints.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs space-y-3">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3">
         <h4 className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
           <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           Chemical Space: QED Drug-Likeness vs. MW
@@ -80,7 +80,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   }));
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs flex flex-col justify-between h-full relative">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full relative">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
@@ -212,7 +212,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 role="button"
                 tabIndex={0}
                 aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
-                className="cursor-pointer hover:scale-130 focus:scale-130 transition-transform duration-150 focus:outline-hidden"
+                className="cursor-pointer hover:scale-130 focus:scale-130 transition-transform duration-150"
                 onClick={() => onInspectBgc(b.consolidated_id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

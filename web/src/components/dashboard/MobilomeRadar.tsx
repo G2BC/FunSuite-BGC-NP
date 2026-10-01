@@ -65,7 +65,7 @@ export const MobilomeRadar: React.FC = () => {
   const subtitle = `${CAPTAIN_LABEL} records in this genome, by best YRsuperfams profile hit`;
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs flex flex-col h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm flex flex-col h-full">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <Dna className="w-4 h-4 text-purple-700 dark:text-purple-300" aria-hidden="true" />
@@ -100,7 +100,7 @@ export const MobilomeRadar: React.FC = () => {
             role="region"
             aria-label="Candidate captains by family chart (scrolls sideways on a narrow screen)"
             tabIndex={0}
-            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden"
+            className="w-full overflow-x-auto focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
           >
             <svg
               ref={svgRef}

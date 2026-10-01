@@ -122,7 +122,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
           <button
             type="button"
             onClick={(e) => toggleExpand(fieldKey, e)}
-            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-caption font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-hidden ${moreBadgeClassName}`}
+            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-caption font-bold cursor-pointer transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${moreBadgeClassName}`}
             title={isExpanded ? 'Show less' : `+${remainingCount} more: ${items.slice(maxVisible).join(', ')}`}
             aria-label={isExpanded ? 'Show less' : `Show ${remainingCount} more items`}
           >
@@ -151,7 +151,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
   return (
     <div className="space-y-4">
       {/* Main Table Container */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs space-y-4">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Table className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
@@ -172,7 +172,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
               aria-label="Search orthology, KEGG, GO, Pfam, locus"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 placeholder-slate-400"
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 placeholder-slate-400"
             />
           </div>
         </div>
@@ -211,7 +211,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                         onSelectGene(gene);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
+                    className={`cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 ${
                       isSelected
                         ? 'bg-cyan-500/10 ring-1 ring-cyan-500/40'
                         : 'hover:bg-slate-50 dark:hover:bg-dark-800/60'
@@ -228,7 +228,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     {/* Role */}
                     <td className="py-3 whitespace-nowrap">
                       <span
-                        className="px-2.5 py-0.5 rounded-md text-xs font-semibold inline-block shadow-xs"
+                        className="px-2.5 py-0.5 rounded-md text-xs font-semibold inline-block shadow-sm"
                         style={{ backgroundColor: role.bg, color: role.text }}
                       >
                         {role.label}
@@ -422,7 +422,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
                     <span className="text-cyan-700 dark:text-cyan-300 font-normal">({selectedGene.gene_name})</span>
                   )}
                   <span
-                    className="px-2 py-0.5 rounded-full text-xs font-semibold shadow-xs"
+                    className="px-2 py-0.5 rounded-full text-xs font-semibold shadow-sm"
                     style={{
                       backgroundColor: getGeneRoleColor(selectedGene).bg,
                       color: getGeneRoleColor(selectedGene).text,

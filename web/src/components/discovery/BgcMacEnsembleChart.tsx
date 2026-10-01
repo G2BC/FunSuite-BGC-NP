@@ -35,7 +35,7 @@ export const BgcMacEnsembleChart: React.FC<BgcMacEnsembleChartProps> = ({ bgcs }
   });
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-xs flex flex-col justify-between h-full">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Cpu className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />

@@ -35,7 +35,7 @@ export const FacetedFilters: React.FC = () => {
     minSimilarity > 0;
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-xs space-y-4">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm space-y-4">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
@@ -52,7 +52,7 @@ export const FacetedFilters: React.FC = () => {
           <button
             type="button"
             onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded-md px-1"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded-md px-1"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Filters</span>
@@ -71,7 +71,7 @@ export const FacetedFilters: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search BGC, gene, Pfam, CAZyme..."
             aria-label="Search BGC, gene, Pfam, CAZyme"
-            className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 transition-colors shadow-xs"
+            className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 transition-colors shadow-sm"
           />
         </div>
 
@@ -81,7 +81,7 @@ export const FacetedFilters: React.FC = () => {
             value={scaffoldFilter}
             onChange={(e) => setScaffoldFilter(e.target.value)}
             aria-label="Filter by genomic scaffold"
-            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-xs font-medium"
+            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-sm font-medium"
           >
             <option value="All">All Scaffolds ({scaffolds.length})</option>
             {scaffolds.map((s) => (
@@ -98,7 +98,7 @@ export const FacetedFilters: React.FC = () => {
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
             aria-label="Filter by biosynthetic class"
-            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-xs font-medium"
+            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-sm font-medium"
           >
             <option value="All">All Biosynthetic Classes</option>
             {classes.map((c) => (
@@ -115,7 +115,7 @@ export const FacetedFilters: React.FC = () => {
             value={tierFilter}
             onChange={(e) => setTierFilter(e.target.value)}
             aria-label="Filter by consensus tier"
-            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-hidden focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-xs font-medium"
+            className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-sm font-medium"
           >
             <option value="All">All Consensus Tiers</option>
             <option value="High">High Tier (≥4 tools)</option>

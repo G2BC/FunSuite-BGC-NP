@@ -16,7 +16,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
 }) => {
   if (!classification) {
     return (
-      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 text-center shadow-xs">
+      <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 text-center shadow-sm">
         <Compass className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3 animate-pulse" />
         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           No Chemical Classification Available
@@ -70,7 +70,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
   const npclassifierReason = serviceReason(classification, 'npclassifier');
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-xs space-y-6">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-6 shadow-sm space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
@@ -116,7 +116,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                   <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
                     {lvl.label}:
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs flex-1 flex items-center justify-between gap-2">
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-sm flex-1 flex items-center justify-between gap-2">
                     <span>{lvl.val}</span>
                     {lvl.id && (
                       <span className="text-caption font-mono font-normal text-slate-600 dark:text-slate-400">{lvl.id}</span>
@@ -162,7 +162,7 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({
                   <div className="w-20 shrink-0 text-caption font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-0.5">
                     {lvl.label}:
                   </div>
-                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-2xs flex-1">
+                  <div className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shadow-sm flex-1">
                     {lvl.val}
                   </div>
                 </div>
