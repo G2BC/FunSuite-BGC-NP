@@ -883,10 +883,16 @@ def check_tool_health(
             status["ready"] = False
             status["errors"].append(runtime_problem)
 
-        from .bigscape import find_bigscape_mibig_ref, find_pfam_database, pfam_is_pressed
+        from .bigscape import (
+            RetiredVariableError,
+            find_bigscape_reference_dir,
+            find_pfam_database,
+            pfam_is_pressed,
+        )
 
-        # An explicit FUNSUITE_PFAM_PATH / PFAM_PATH or FUNSUITE_BIGSCAPE_MIBIG is used alone:
-        # a wrong one fails here, naming the variable, instead of being replaced (T99).
+        # An explicit FUNSUITE_PFAM_PATH / PFAM_PATH or FUNSUITE_BIGSCAPE_REFERENCE_DIR is used alone:
+        # a wrong one fails here, naming the variable, instead of being replaced (T99). The retired
+        # FUNSUITE_BIGSCAPE_MIBIG (T130) fails here too, naming its replacement.
         try:
             pfam_path = find_pfam_database()
             status["assets"]["pfam"] = pfam_path.is_file()
@@ -905,10 +911,10 @@ def check_tool_health(
             status["errors"].append(str(err))
         # The reference set is optional: only a named directory that holds no .gbk fails.
         try:
-            reference_dir = find_bigscape_mibig_ref()
+            reference_dir = find_bigscape_reference_dir()
             if reference_dir is not None:
                 status["assets"]["reference_dir"] = True
-        except FileNotFoundError as err:
+        except (FileNotFoundError, RetiredVariableError) as err:
             status["assets"]["reference_dir"] = False
             status["ready"] = False
             status["errors"].append(str(err))
@@ -1444,7 +1450,8 @@ def bootstrap_bigscape(reporter: PipelineReporter | None = None) -> bool:
     ``FUNSUITE_PFAM_PATH`` / ``PFAM_PATH`` names another, which is then the only one considered
     (T99). An unpressed one is pressed here, because BiG-SCAPE would otherwise press it at the
     start of a run. Raises when BiG-SCAPE or that Pfam is missing, or when
-    ``FUNSUITE_BIGSCAPE_MIBIG`` names a directory without ``.gbk`` files.
+    ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` names a directory without ``.gbk`` files, or when the
+    retired ``FUNSUITE_BIGSCAPE_MIBIG`` is set (T130).
     """
     from .bigscape import (
         find_pfam_database,

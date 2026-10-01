@@ -1723,7 +1723,7 @@ def bigscape_health_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
 
     Returns the pressed antiSMASH Pfam-A.hmm, the default a wrong variable must not fall back to.
     """
-    for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
+    for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_REFERENCE_DIR", "FUNSUITE_BIGSCAPE_MIBIG"):
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.setenv("FUNSUITE_ANTISMASH_DIR", str(tmp_path / "db"))
@@ -1775,14 +1775,45 @@ def test_bigscape_health_checks_a_named_reference_directory(
         named.mkdir()
     if kind == "valid":
         (named / "BGC0000001.gbk").write_text("LOCUS BGC0000001\n//\n")
-    monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(named))
     health = check_tool_health("bigscape")
     if kind == "valid":
         assert health["ready"] is True and health["assets"]["reference_dir"] is True
         return
     assert health["ready"] is False and health["assets"]["reference_dir"] is False
     (error,) = health["errors"]
-    assert "named by FUNSUITE_BIGSCAPE_MIBIG" in error and str(named) in error
+    assert "named by FUNSUITE_BIGSCAPE_REFERENCE_DIR" in error and str(named) in error
+
+
+@pytest.mark.parametrize("kind", ["missing", "valid"])
+def test_bigscape_health_refuses_the_retired_reference_variable(
+    kind: str, bigscape_health_host: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T130: ``FUNSUITE_BIGSCAPE_MIBIG`` is not read as an alias; the check names its replacement.
+
+    The same message reaches ``funsuite setup --check-only``, ``funsuite bigscape``, the Snakemake
+    ``onstart`` gate and the web runner, which all call ``check_tool_health("bigscape")``.
+    """
+    from funsuite_bgc_np.setup_tools import check_tool_health, ensure_tool_ready
+
+    named = tmp_path / "references"
+    if kind == "valid":
+        named.mkdir()
+        (named / "BGC0000001.gbk").write_text("LOCUS BGC0000001\n//\n")
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+
+    health = check_tool_health("bigscape")
+    assert health["ready"] is False and health["assets"]["reference_dir"] is False
+    assert health["assets"]["pfam"] is True  # the rest of the check still ran
+    (error,) = health["errors"]
+    assert error.startswith("FUNSUITE_BIGSCAPE_MIBIG is no longer read: it was renamed FUNSUITE_BIGSCAPE_REFERENCE_DIR")
+    with pytest.raises(RuntimeError, match=r"failed pre-flight verification:\n  - FUNSUITE_BIGSCAPE_MIBIG is no longer read"):
+        ensure_tool_ready("bigscape")
+
+    # Renamed, the same directory is what the check reads.
+    monkeypatch.delenv("FUNSUITE_BIGSCAPE_MIBIG")
+    monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(named))
+    assert check_tool_health("bigscape")["ready"] is (kind == "valid")
 
 
 def test_bigscape_pfam_path_flag_is_what_the_preflight_checks(

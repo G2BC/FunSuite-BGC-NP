@@ -24,7 +24,7 @@ Several runs may share one output directory, so results are always read from one
 and one cutoff, never by globbing the whole directory.
 
 Rule:
-All dependencies (bigscape, hmmer) and databases (Pfam-A.hmm, MIBiG references)
+All dependencies (bigscape, hmmer) and databases (Pfam-A.hmm, the optional reference BGCs)
 must be downloaded and configured during installation. At runtime, checks are
 pre-flight only with NO background downloads.
 """
@@ -264,17 +264,17 @@ def bigscape_runtime_problem() -> str | None:
     return sqlalchemy_problem(python, distribution_version(python, SQLALCHEMY_DISTRIBUTION))
 
 
-def verify_bigscape_dependencies(pfam_path: Path | None = None, mibig_ref_dir: Path | None = None) -> None:
+def verify_bigscape_dependencies(pfam_path: Path | None = None, reference_dir: Path | None = None) -> None:
     """Verify BiG-SCAPE 2 (:func:`bigscape_runtime_problem`), its Pfam-A.hmm and, when one is
     configured, its reference directory.
 
-    ``pfam_path`` / ``mibig_ref_dir`` are the explicit paths a run was given (see
-    :func:`find_pfam_database` and :func:`find_bigscape_mibig_ref`).
+    ``pfam_path`` / ``reference_dir`` are the explicit paths a run was given (see
+    :func:`find_pfam_database` and :func:`find_bigscape_reference_dir`).
 
     Raises:
         RuntimeError: If the ``big_scape`` package is missing or not version 2, its SQLAlchemy is
-            outside the supported range, Pfam-A.hmm is missing, or an explicit reference directory
-            holds no ``.gbk`` file.
+            outside the supported range, Pfam-A.hmm is missing, an explicit reference directory
+            holds no ``.gbk`` file, or the retired ``FUNSUITE_BIGSCAPE_MIBIG`` is set (T130).
     """
     problem = bigscape_runtime_problem()
     if problem:
@@ -285,15 +285,24 @@ def verify_bigscape_dependencies(pfam_path: Path | None = None, mibig_ref_dir: P
     except FileNotFoundError as err:
         raise RuntimeError(f"BiG-SCAPE Pfam database verification failed: {err}") from err
     try:
-        find_bigscape_mibig_ref(mibig_ref_dir)
-    except FileNotFoundError as err:
+        find_bigscape_reference_dir(reference_dir)
+    except (FileNotFoundError, RetiredVariableError) as err:
         raise RuntimeError(f"BiG-SCAPE reference directory verification failed: {err}") from err
 
 
 #: Variables naming the Pfam-A.hmm BiG-SCAPE reads, in precedence order (T99: used alone).
 PFAM_PATH_VARIABLES = ("FUNSUITE_PFAM_PATH", "PFAM_PATH")
 #: Variable naming the reference GenBank directory passed as ``--reference-dir`` (T99: used alone).
-MIBIG_REF_VARIABLE = "FUNSUITE_BIGSCAPE_MIBIG"
+#: BiG-SCAPE documents that option as "user defined, non-MIBiG" antiSMASH-processed reference BGCs;
+#: its own MIBiG set comes from ``--mibig-version``, which FunSuite does not pass (T130).
+REFERENCE_DIR_VARIABLE = "FUNSUITE_BIGSCAPE_REFERENCE_DIR"
+#: What :data:`REFERENCE_DIR_VARIABLE` was called until T130. It named a MIBiG comparison that never
+#: happened, so it is refused (never read as an alias) with a message naming the new variable.
+RETIRED_REFERENCE_VARIABLE = "FUNSUITE_BIGSCAPE_MIBIG"
+
+
+class RetiredVariableError(RuntimeError):
+    """A variable FunSuite stopped reading is set: the run is refused, naming its replacement."""
 
 
 def default_pfam_candidates() -> list[Path]:
@@ -391,9 +400,14 @@ def press_pfam(pfam: Path) -> None:
         hmmpress(hmm_file, pfam)
 
 
-def default_mibig_ref_candidates() -> list[Path]:
+def default_reference_dir_candidates() -> list[Path]:
     """Where a reference GenBank directory is looked for when none is named, in order:
-    ``~/.funsuite/bigscape/mibig``, then ``<FUNSUITE_BIGSCAPE_ENV or this prefix>/share/bigscape/mibig``."""
+    ``~/.funsuite/bigscape/mibig``, then ``<FUNSUITE_BIGSCAPE_ENV or this prefix>/share/bigscape/mibig``.
+
+    The directory names keep ``mibig`` (T130): they predate the rename of the variable, an
+    existing installation may hold references there, and renaming them would stop it being found.
+    What they hold is the same non-MIBiG, antiSMASH-processed reference set as the variable names.
+    """
     return [
         Path.home() / ".funsuite" / "bigscape" / "mibig",
         (env_prefix(BIGSCAPE_ENV_VAR) or Path(sys.prefix)) / "share" / "bigscape" / "mibig",
@@ -404,25 +418,37 @@ def _is_reference_dir(path: Path) -> bool:
     return path.is_dir() and any(path.glob("*.gbk"))
 
 
-def find_bigscape_mibig_ref(custom_dir: Path | None = None) -> Path | None:
+def find_bigscape_reference_dir(custom_dir: Path | None = None) -> Path | None:
     """Locate the antiSMASH-processed reference GenBank directory passed as ``--reference-dir``.
 
     The reference set is optional: ``None`` means none is configured and BiG-SCAPE runs without
     one. An explicit directory is used alone, never replaced by a default (T99): ``custom_dir``
-    (``run_bigscape(mibig_ref_dir=...)``), else ``FUNSUITE_BIGSCAPE_MIBIG``. Only when neither is
-    set are :func:`default_mibig_ref_candidates` searched, and the first holding a ``.gbk`` file
-    is used.
+    (``run_bigscape(reference_dir=...)``), else ``FUNSUITE_BIGSCAPE_REFERENCE_DIR``. Only when
+    neither is set are :func:`default_reference_dir_candidates` searched, and the first holding a
+    ``.gbk`` file is used.
 
     Raises:
+        RetiredVariableError: If ``FUNSUITE_BIGSCAPE_MIBIG``, the name this variable had until
+            T130, is set. It is never read as an alias, whatever its value: the message names
+            :data:`REFERENCE_DIR_VARIABLE`.
         FileNotFoundError: If the explicit directory holds no ``.gbk`` file (the message names
             what set it and the default it replaced).
     """
-    explicit = _explicit_path(custom_dir, "the mibig_ref_dir argument", (MIBIG_REF_VARIABLE,))
+    if os.environ.get(RETIRED_REFERENCE_VARIABLE):
+        raise RetiredVariableError(
+            f"{RETIRED_REFERENCE_VARIABLE} is no longer read: it was renamed {REFERENCE_DIR_VARIABLE}, "
+            "because BiG-SCAPE's --reference-dir takes user-defined, non-MIBiG, antiSMASH-processed "
+            "reference BGCs, not MIBiG, and the old name promised a MIBiG comparison FunSuite does "
+            f"not make. Export {REFERENCE_DIR_VARIABLE} with the same directory instead, or unset "
+            f"{RETIRED_REFERENCE_VARIABLE}. It is refused rather than read as an alias so that a "
+            "run never uses a reference set you did not name."
+        )
+    explicit = _explicit_path(custom_dir, "the reference_dir argument", (REFERENCE_DIR_VARIABLE,))
     if explicit is not None:
         path, source = explicit
         if _is_reference_dir(path):
             return path
-        default = next((c for c in default_mibig_ref_candidates() if _is_reference_dir(c)), None)
+        default = next((c for c in default_reference_dir_candidates() if _is_reference_dir(c)), None)
         instead = (
             f"FunSuite would otherwise pass {default}"
             if default
@@ -435,7 +461,7 @@ def find_bigscape_mibig_ref(custom_dir: Path | None = None) -> Path | None:
             "or unset it."
         )
 
-    for d in default_mibig_ref_candidates():
+    for d in default_reference_dir_candidates():
         if _is_reference_dir(d):
             return d
     return None
@@ -995,7 +1021,7 @@ def run_bigscape(
     input_dir: str | Path,
     output_dir: str | Path,
     pfam_path: Path | None = None,
-    mibig_ref_dir: Path | None = None,
+    reference_dir: Path | None = None,
     cores: int | None = None,
     cutoff: float = TOOL_DEFAULTS["bigscape"]["cutoff"],
     classify: str = TOOL_DEFAULTS["bigscape"]["classify"],
@@ -1033,16 +1059,18 @@ def run_bigscape(
     (T135): one reproducible tie-breaking outcome, FunSuite's choice, not a better one (see
     ``docs/step_01_bgc_mining.md``, *Reproducibility*).
 
-    ``pfam_path`` and ``mibig_ref_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
-    and ``FUNSUITE_BIGSCAPE_MIBIG`` (:func:`find_pfam_database`, :func:`find_bigscape_mibig_ref`).
+    ``pfam_path`` and ``reference_dir`` are used alone when given, like ``FUNSUITE_PFAM_PATH``
+    and ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` (:func:`find_pfam_database`,
+    :func:`find_bigscape_reference_dir`).
 
     Raises:
         ValueError: On an invalid label or classify mode, or ``classify="none"`` without
             ``mix`` (BiG-SCAPE would refuse: no bin to compare).
         FileNotFoundError: If ``input_dir`` does not exist.
         RuntimeError: If there is no ``.gbk`` input, BiG-SCAPE is not installed, the Pfam-A.hmm
-            is missing, an explicit reference directory holds no ``.gbk`` file, BiG-SCAPE exits
-            non-zero, or finishes without the run's cutoff directory.
+            is missing, an explicit reference directory holds no ``.gbk`` file, the retired
+            ``FUNSUITE_BIGSCAPE_MIBIG`` is set, BiG-SCAPE exits non-zero, or finishes without the
+            run's cutoff directory.
     """
     if not _LABEL_PATTERN.fullmatch(label or ""):
         raise ValueError(f"Invalid BiG-SCAPE label {label!r}: use letters, digits, '_', '.', '-'.")
@@ -1059,13 +1087,13 @@ def run_bigscape(
     if not input_files:
         raise RuntimeError(f"No .gbk input for BiG-SCAPE under {in_p}.")
 
-    verify_bigscape_dependencies(pfam_path=pfam_path, mibig_ref_dir=mibig_ref_dir)
+    verify_bigscape_dependencies(pfam_path=pfam_path, reference_dir=reference_dir)
     version = bigscape_version()
     python = bigscape_python() or Path(sys.executable)
     # An explicit Pfam file or reference directory is used alone (T99); an unusable one has
     # already failed the verification above instead of being replaced or dropped.
     resolved_pfam = find_pfam_database(pfam_path)
-    resolved_mibig_ref = find_bigscape_mibig_ref(mibig_ref_dir)
+    resolved_reference = find_bigscape_reference_dir(reference_dir)
     cutoff = float(cutoff)
 
     out_p.mkdir(parents=True, exist_ok=True)
@@ -1078,7 +1106,7 @@ def run_bigscape(
         mix=mix,
         include_singletons=include_singletons,
         pfam_path=resolved_pfam,
-        reference_dir=resolved_mibig_ref,
+        reference_dir=resolved_reference,
         version=version,
     )
     manifest_path = out_p / MANIFEST_DIR / f"{cache_key}.json"
@@ -1133,8 +1161,8 @@ def run_bigscape(
         cmd.append("--mix")
     if include_singletons:
         cmd.append("--include-singletons")
-    if resolved_mibig_ref is not None:
-        cmd.extend(["--reference-dir", str(resolved_mibig_ref)])
+    if resolved_reference is not None:
+        cmd.extend(["--reference-dir", str(resolved_reference)])
 
     if reporter:
         reporter.progress(

@@ -175,11 +175,12 @@ UNPREFIXED_HOST_VARIABLES = (
 def host_variables_to_clear(environ: Mapping[str, str] | None = None) -> list[str]:
     """The names, set in ``environ`` (default: the process's), that an environment-independent test
     must not see: every ``FUNSUITE_*`` variable and :data:`UNPREFIXED_HOST_VARIABLES`, plus the
-    Pfam variables of :mod:`bigscape` whatever they are called."""
-    from funsuite_bgc_np.bigscape import MIBIG_REF_VARIABLE, PFAM_PATH_VARIABLES
+    Pfam variables of :mod:`bigscape` and its reference-directory variable and the retired name
+    of that one (T130, which the package refuses when set), whatever they are called."""
+    from funsuite_bgc_np.bigscape import PFAM_PATH_VARIABLES, REFERENCE_DIR_VARIABLE, RETIRED_REFERENCE_VARIABLE
 
     environ = os.environ if environ is None else environ
-    named = {*UNPREFIXED_HOST_VARIABLES, *PFAM_PATH_VARIABLES, MIBIG_REF_VARIABLE}
+    named = {*UNPREFIXED_HOST_VARIABLES, *PFAM_PATH_VARIABLES, REFERENCE_DIR_VARIABLE, RETIRED_REFERENCE_VARIABLE}
     return sorted(name for name in environ if name.startswith(HOST_VARIABLE_PREFIX) or name in named)
 
 
@@ -217,7 +218,8 @@ def _no_host_tool_envs(
     (``FUNSUITE_ANTISMASH_ENV``, ``FUNSUITE_MEME_DIR``, ...) in the root environment, and a
     developer may export others: an asset root (``FUNSUITE_<TOOL>_DIR``), the Pfam and BiG-SCAPE
     reference paths that T99 made strict (``FUNSUITE_PFAM_PATH``, ``PFAM_PATH``,
-    ``FUNSUITE_BIGSCAPE_MIBIG``), ``FUNSUITE_MIBIG_DIR``, ... A unit test must behave as on a fresh
+    ``FUNSUITE_BIGSCAPE_REFERENCE_DIR``, and its retired name ``FUNSUITE_BIGSCAPE_MIBIG``, which T130
+    refuses), ``FUNSUITE_MIBIG_DIR``, ... A unit test must behave as on a fresh
     checkout, so every variable of :func:`host_variables_to_clear` is removed, the state file of the
     conda environment (its stored variables) is redirected to a missing one and the antiSMASH
     database root points at a directory that does not exist. Tests set what they need explicitly.

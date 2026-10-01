@@ -31,7 +31,7 @@ from funsuite_bgc_np.bigscape import (
     annotate_raw_bgcs_with_bigscape,
     bigscape_run_completed,
     find_bigscape_db,
-    find_bigscape_mibig_ref,
+    find_bigscape_reference_dir,
     find_pfam_database,
     find_run_labels,
     parse_bigscape_results,
@@ -342,12 +342,13 @@ class TestStaging:
 def default_locations(tmp_path: Path, monkeypatch) -> dict[str, Path]:
     """Every default Pfam and reference location moved into ``tmp_path``, all variables unset.
 
-    ``FUNSUITE_PFAM_PATH``, ``PFAM_PATH`` and ``FUNSUITE_BIGSCAPE_MIBIG`` are unset for every unit
+    ``FUNSUITE_PFAM_PATH``, ``PFAM_PATH`` and ``FUNSUITE_BIGSCAPE_REFERENCE_DIR`` are unset for every unit
     test by ``conftest.py`` (``_no_host_tool_envs``, T120; pinned in ``test_host_environment.py``),
     so each test below sets the ones it needs. Nothing exists yet: ``home_pfam``
     (``~/.funsuite/pfam/Pfam-A.hmm``), ``antismash_pfam`` (the antiSMASH databases' Pfam 35.0),
     ``home_ref`` (``~/.funsuite/bigscape/mibig``) and ``env_ref``
-    (``<FUNSUITE_BIGSCAPE_ENV>/share/bigscape/mibig``).
+    (``<FUNSUITE_BIGSCAPE_ENV>/share/bigscape/mibig``); those two directory names keep ``mibig``
+    on purpose (T130), an existing installation may hold references there.
     """
     monkeypatch.setenv("HOME", str(tmp_path / "home"))  # what `~` in a variable expands to
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
@@ -382,11 +383,11 @@ class TestExplicitPathsAreUsedAlone:
         home_pfam = _pfam(default_locations["home_pfam"])
         assert find_pfam_database() == home_pfam
 
-        assert find_bigscape_mibig_ref() is None
+        assert find_bigscape_reference_dir() is None
         env_ref = _reference_dir(default_locations["env_ref"])
-        assert find_bigscape_mibig_ref() == env_ref
+        assert find_bigscape_reference_dir() == env_ref
         home_ref = _reference_dir(default_locations["home_ref"])
-        assert find_bigscape_mibig_ref() == home_ref
+        assert find_bigscape_reference_dir() == home_ref
 
     @pytest.mark.parametrize("variable", ["FUNSUITE_PFAM_PATH", "PFAM_PATH"])
     def test_a_wrong_pfam_variable_is_named_not_replaced(self, variable, default_locations, tmp_path, monkeypatch):
@@ -427,24 +428,61 @@ class TestExplicitPathsAreUsedAlone:
         named = tmp_path / "references"
         if kind == "empty":
             named.mkdir()
-        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(named))
         with pytest.raises(FileNotFoundError) as err:
-            find_bigscape_mibig_ref()
+            find_bigscape_reference_dir()
         message = str(err.value)
-        assert f"{named}, named by FUNSUITE_BIGSCAPE_MIBIG, holds no .gbk file" in message
+        assert f"{named}, named by FUNSUITE_BIGSCAPE_REFERENCE_DIR, holds no .gbk file" in message
         assert f"would otherwise pass {default}" in message
 
     def test_the_named_reference_directory_wins(self, default_locations, tmp_path, monkeypatch):
         _reference_dir(default_locations["home_ref"])
         named = _reference_dir(tmp_path / "references")
-        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
-        assert find_bigscape_mibig_ref() == named
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(named))
+        assert find_bigscape_reference_dir() == named
         custom = _reference_dir(tmp_path / "custom_references")
-        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(tmp_path / "missing"))
-        assert find_bigscape_mibig_ref(custom) == custom
-        monkeypatch.delenv("FUNSUITE_BIGSCAPE_MIBIG")
-        with pytest.raises(FileNotFoundError, match="named by the mibig_ref_dir argument"):
-            find_bigscape_mibig_ref(tmp_path / "missing")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(tmp_path / "missing"))
+        assert find_bigscape_reference_dir(custom) == custom
+        monkeypatch.delenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR")
+        with pytest.raises(FileNotFoundError, match="named by the reference_dir argument"):
+            find_bigscape_reference_dir(tmp_path / "missing")
+
+    def test_the_named_reference_directory_expands_the_home_directory(self, default_locations, tmp_path, monkeypatch):
+        named = _reference_dir(tmp_path / "home" / "references")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", "~/references")
+        assert find_bigscape_reference_dir() == named
+
+    @pytest.mark.parametrize("value", ["", None])
+    def test_an_empty_retired_variable_is_not_a_setting(self, value, default_locations, monkeypatch):
+        """Like every other variable of the package: empty is unset (``_explicit_path``)."""
+        if value is not None:
+            monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", value)
+        assert find_bigscape_reference_dir() is None
+
+    @pytest.mark.parametrize("kind", ["existing", "missing"])
+    def test_the_retired_variable_is_refused_naming_its_replacement(
+        self, kind, default_locations, tmp_path, monkeypatch
+    ):
+        """T130: ``FUNSUITE_BIGSCAPE_MIBIG`` is never read as an alias, whether or not its value is usable."""
+        value = _reference_dir(tmp_path / "references") if kind == "existing" else tmp_path / "missing"
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(value))
+        with pytest.raises(bigscape.RetiredVariableError) as err:
+            find_bigscape_reference_dir()
+        message = str(err.value)
+        assert message.startswith("FUNSUITE_BIGSCAPE_MIBIG is no longer read: it was renamed FUNSUITE_BIGSCAPE_REFERENCE_DIR")
+        assert "Export FUNSUITE_BIGSCAPE_REFERENCE_DIR with the same directory instead, or unset FUNSUITE_BIGSCAPE_MIBIG" in message
+        assert "non-MIBiG" in message
+
+    def test_the_retired_variable_is_refused_even_beside_the_new_one_or_an_argument(
+        self, default_locations, tmp_path, monkeypatch
+    ):
+        named = _reference_dir(tmp_path / "references")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(named))
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(named))
+        with pytest.raises(bigscape.RetiredVariableError, match="FUNSUITE_BIGSCAPE_REFERENCE_DIR"):
+            find_bigscape_reference_dir()
+        with pytest.raises(bigscape.RetiredVariableError, match="FUNSUITE_BIGSCAPE_REFERENCE_DIR"):
+            find_bigscape_reference_dir(named)
 
     def test_verification_names_a_wrong_variable(self, default_locations, tmp_path, monkeypatch):
         monkeypatch.setattr(bigscape, "bigscape_runtime_problem", lambda: None)
@@ -454,14 +492,20 @@ class TestExplicitPathsAreUsedAlone:
         with pytest.raises(RuntimeError, match="Pfam database verification failed.*FUNSUITE_PFAM_PATH"):
             verify_bigscape_dependencies()
         monkeypatch.delenv("FUNSUITE_PFAM_PATH")
-        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(tmp_path / "missing"))
-        with pytest.raises(RuntimeError, match="reference directory verification failed.*FUNSUITE_BIGSCAPE_MIBIG"):
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(tmp_path / "missing"))
+        with pytest.raises(
+            RuntimeError, match="reference directory verification failed.*FUNSUITE_BIGSCAPE_REFERENCE_DIR"
+        ):
+            verify_bigscape_dependencies()
+        monkeypatch.delenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(_reference_dir(tmp_path / "references")))
+        with pytest.raises(RuntimeError, match="verification failed: FUNSUITE_BIGSCAPE_MIBIG is no longer read.*REFERENCE_DIR"):
             verify_bigscape_dependencies()
 
     def test_run_bigscape_passes_the_named_reference_and_refuses_a_wrong_one(
         self, default_locations, tmp_path, monkeypatch
     ):
-        """Before T99 a missing ``mibig_ref_dir`` was dropped and BiG-SCAPE ran without it."""
+        """Before T99 a missing reference directory was dropped and BiG-SCAPE ran without it."""
         in_dir = tmp_path / "predicted_bgcs"
         in_dir.mkdir()
         (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
@@ -472,8 +516,8 @@ class TestExplicitPathsAreUsedAlone:
         fake = _FakeBigscape()
         monkeypatch.setattr(bigscape, "run_process", fake)
 
-        with pytest.raises(RuntimeError, match="named by the mibig_ref_dir argument"):
-            run_bigscape(in_dir, tmp_path / "bigscape", mibig_ref_dir=tmp_path / "missing")
+        with pytest.raises(RuntimeError, match="named by the reference_dir argument"):
+            run_bigscape(in_dir, tmp_path / "bigscape", reference_dir=tmp_path / "missing")
         monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(tmp_path / "missing.hmm"))
         with pytest.raises(RuntimeError, match="FUNSUITE_PFAM_PATH"):
             run_bigscape(in_dir, tmp_path / "bigscape")
@@ -481,11 +525,62 @@ class TestExplicitPathsAreUsedAlone:
 
         monkeypatch.delenv("FUNSUITE_PFAM_PATH")
         references = _reference_dir(tmp_path / "references")
-        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(references))
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(references))
         run_bigscape(in_dir, tmp_path / "bigscape")
         (cmd,) = fake.calls
         assert cmd[cmd.index("-p") + 1] == str(pfam)
         assert cmd[cmd.index("--reference-dir") + 1] == str(references)
+
+    def test_run_bigscape_refuses_the_retired_variable_before_any_work(self, default_locations, tmp_path, monkeypatch):
+        """T130: a stale ``FUNSUITE_BIGSCAPE_MIBIG`` stops the run before BiG-SCAPE starts or anything is written."""
+        in_dir = tmp_path / "predicted_bgcs"
+        in_dir.mkdir()
+        (in_dir / "fbgm_scaffold_1_bgc_01.gbk").write_text("LOCUS one\n//\n")
+        _pfam(default_locations["antismash_pfam"])
+        monkeypatch.setattr(bigscape, "bigscape_runtime_problem", lambda: None)
+        fake = _FakeBigscape()
+        monkeypatch.setattr(bigscape, "run_process", fake)
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(_reference_dir(tmp_path / "references")))
+
+        with pytest.raises(RuntimeError, match="FUNSUITE_BIGSCAPE_MIBIG is no longer read.*FUNSUITE_BIGSCAPE_REFERENCE_DIR"):
+            run_bigscape(in_dir, tmp_path / "bigscape")
+        assert fake.calls == []
+        assert not (tmp_path / "bigscape").exists()
+
+    def test_the_cli_refuses_the_retired_variable_at_the_pre_flight_before_any_work(
+        self, default_locations, tmp_path, monkeypatch
+    ):
+        """``funsuite bigscape`` with a stale ``FUNSUITE_BIGSCAPE_MIBIG``: the pre-flight (the real one,
+        whose BiG-SCAPE package check is the only thing faked) stops it before staging, before
+        BiG-SCAPE and before the output directory exists. The Snakemake gate and the web runner call
+        the same ``ensure_tool_ready``."""
+        from funsuite_bgc_np import cli
+
+        sample = tmp_path / "sample"
+        _touch_all(sample, ["antismash/NC_1.region001.gbk"])
+        pfam = _pfam(default_locations["antismash_pfam"])
+        for suffix in (".h3f", ".h3i", ".h3m", ".h3p"):
+            pfam.with_name(pfam.name + suffix).write_text("pressed")
+        monkeypatch.setattr(bigscape, "bigscape_runtime_problem", lambda: None)
+        monkeypatch.setattr(cli, "stage_sample_inputs", lambda *a, **k: pytest.fail("inputs were staged"))
+        monkeypatch.setattr(cli, "run_bigscape", lambda *a, **k: pytest.fail("BiG-SCAPE was started"))
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_MIBIG", str(tmp_path / "x"))
+        out = tmp_path / "out"
+
+        with pytest.raises(RuntimeError) as err:
+            cli.main(["bigscape", str(sample), "--output-dir", str(out), "--log-dir", str(tmp_path / "logs")])
+
+        message = str(err.value)
+        assert "Tool 'bigscape' failed pre-flight verification" in message
+        assert "FUNSUITE_BIGSCAPE_MIBIG is no longer read: it was renamed FUNSUITE_BIGSCAPE_REFERENCE_DIR" in message
+        assert not out.exists() and not (sample / "bigscape").exists()
+
+        # The new name is what works: the same pre-flight passes with it.
+        monkeypatch.delenv("FUNSUITE_BIGSCAPE_MIBIG")
+        monkeypatch.setenv("FUNSUITE_BIGSCAPE_REFERENCE_DIR", str(_reference_dir(tmp_path / "references")))
+        from funsuite_bgc_np.setup_tools import ensure_tool_ready
+
+        ensure_tool_ready("bigscape")
 
 
 class TestParseRealOutput:
@@ -614,7 +709,7 @@ def fake_env(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
     monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
     monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+    monkeypatch.setattr(bigscape, "find_bigscape_reference_dir", lambda *a, **k: None)
     return in_dir, tmp_path / "bigscape", pfam
 
 
@@ -989,7 +1084,7 @@ class TestSampleInputScope:
         monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
         monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
         monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
-        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "find_bigscape_reference_dir", lambda *a, **k: None)
         monkeypatch.setattr(bigscape, "run_process", fake)
         argv = ["bigscape", str(sample), "--output-dir", str(out), "--pfam-path", str(pfam)]
 
@@ -1126,7 +1221,7 @@ class TestSampleInputScope:
         monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
         monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
         monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
-        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "find_bigscape_reference_dir", lambda *a, **k: None)
         monkeypatch.setattr(bigscape, "run_process", fake)
 
         def run(out_name: str, *extra: str, log_name: str) -> dict:
@@ -1369,7 +1464,7 @@ class TestDedicatedEnvironment:
         python = self._env(tmp_path / "funsuite-bigscape", "echo 2.0.3")
         monkeypatch.setenv("FUNSUITE_BIGSCAPE_ENV", str(python.parent.parent))
         monkeypatch.setenv("FUNSUITE_PFAM_PATH", str(pfam))
-        monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+        monkeypatch.setattr(bigscape, "find_bigscape_reference_dir", lambda *a, **k: None)
         fake = _FakeBigscape()
         monkeypatch.setattr(bigscape, "run_process", _VersionThenFake(fake))
 
@@ -1441,7 +1536,7 @@ class TestDedicatedEnvironment:
         """`funsuite setup --check-only` and the CLI/Snakemake pre-flights go through this check."""
         from funsuite_bgc_np.setup_tools import check_tool_health
 
-        for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_MIBIG"):
+        for variable in ("FUNSUITE_PFAM_PATH", "PFAM_PATH", "FUNSUITE_BIGSCAPE_REFERENCE_DIR", "FUNSUITE_BIGSCAPE_MIBIG"):
             monkeypatch.delenv(variable, raising=False)
         bad = self._versions_env(tmp_path / "built-before-the-pin", big_scape="2.0.3", sqlalchemy="2.1.0")
         good = self._versions_env(tmp_path / "funsuite-bigscape", big_scape="2.0.3", sqlalchemy="2.0.2")

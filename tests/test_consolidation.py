@@ -2533,7 +2533,7 @@ def _consolidation_env(tmp_path: Path, monkeypatch, sample_name: str) -> SimpleN
     monkeypatch.setattr(bigscape, "verify_bigscape_dependencies", lambda **_: None)
     monkeypatch.setattr(bigscape, "bigscape_version", lambda: "2.0.3")
     monkeypatch.setattr(bigscape, "bigscape_python", lambda: Path(sys.executable))
-    monkeypatch.setattr(bigscape, "find_bigscape_mibig_ref", lambda *a, **k: None)
+    monkeypatch.setattr(bigscape, "find_bigscape_reference_dir", lambda *a, **k: None)
     monkeypatch.setattr(bigscape, "find_pfam_database", lambda *a, **k: pfam)
     fake_bigscape = _FakeBigscapeProcess()
     monkeypatch.setattr(bigscape, "run_process", fake_bigscape)
