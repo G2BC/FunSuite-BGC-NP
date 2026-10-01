@@ -1,10 +1,13 @@
 import inspect
+import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from funsuite_bgc_np.cli import build_parser
+from funsuite_bgc_np.reporting import PipelineReporter, TimeLimit, ToolTimeoutError
 from funsuite_bgc_np.mining import (
     ANTISMASH_DB_DIR_VAR,
     ANTISMASH_ENV_VAR,
@@ -12,6 +15,7 @@ from funsuite_bgc_np.mining import (
     GenomeInputs,
     antismash_binaries_problem,
     antismash_database_dir,
+    antismash_databases_complete,
     antismash_python,
     check_antismash_databases,
     check_nrpys_import,
@@ -1017,3 +1021,324 @@ def test_every_step1_tool_declares_the_options_its_run_takes() -> None:
         assert set(kwarg_map.values()) - {"sample_name"} <= set(inspect.signature(run).parameters), run.__name__
     assert starfish.starfish_options_from_kwargs({"timeout_min": 5.0, "cpus": 2}) == {"threads": 2, "timeout_min": 5.0}
     assert "timeout_min" in icsbgc.icsbgc_options_from_kwargs({"timeout_min": 5.0})
+
+
+# ---------------------------------------------------------------------------
+# setup_antismash skips the downloader on a complete database (T137)
+# ---------------------------------------------------------------------------
+
+#: What the stub ``antismash --check-prereqs`` prints and returns when everything is in place.
+_PREREQS_OK = 'echo "All prerequisites satisfied"'
+#: antiSMASH's own words for a failed check (``main.py``: stdout line, status 1; the module's
+#: error goes to the log, i.e. standard error, with upstream's spelling "preqrequisite").
+_PREREQS_FAILED = (
+    'echo "ERROR 01/10 antismash.modules.nrps_pks: preqrequisite failure: Failed to locate svm" >&2\n'
+    'echo "Some module prerequisites not satisfied"\n'
+    "exit 1"
+)
+
+
+@dataclass
+class StubAntismash:
+    """A fake ``funsuite-antismash`` env: its three programs append what they were asked to a log."""
+
+    db: Path
+    log: Path
+    prefix: Path
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    @property
+    def downloads(self) -> list[str]:
+        return [call for call in self.calls() if call.startswith("download ")]
+
+    @property
+    def checks(self) -> list[str]:
+        return [call for call in self.calls() if call.startswith("antismash ")]
+
+
+def _stub_antismash(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    check: str = _PREREQS_OK,
+    js: str = "echo found",
+    filled: bool = True,
+    downloader: str = "",
+) -> StubAntismash:
+    """``antismash``, ``download-antismash-databases`` and the env's ``python`` as shell scripts.
+
+    ``check`` is the body of ``antismash --check-prereqs``, ``js`` the answer of the
+    ``antismash.js`` lookup that runs in the env's interpreter, ``downloader`` the rest of the
+    body of ``download-antismash-databases`` (e.g. a failure, as offline). ``filled`` puts a file
+    under the database root, so it is neither absent nor empty.
+    """
+    log = tmp_path / "calls.log"
+    env_bin = tmp_path / "funsuite-antismash" / "bin"
+    env_bin.mkdir(parents=True)
+    scripts = {
+        "antismash": f'#!/bin/sh\necho "antismash $*" >> "{log}"\n{check}\n',
+        "download-antismash-databases": f'#!/bin/sh\necho "download $*" >> "{log}"\n{downloader}\n',
+        "python": f'#!/bin/sh\necho "probe $3" >> "{log}"\n{js}\n',
+    }
+    for name, body in scripts.items():
+        (env_bin / name).write_text(body)
+        (env_bin / name).chmod(0o755)
+    db = tmp_path / "antismash-databases"
+    if filled:
+        (db / "pfam").mkdir(parents=True)
+        (db / "pfam" / "Pfam-A.hmm").write_text("HMMER3/f\n")
+    monkeypatch.setenv(ANTISMASH_ENV_VAR, str(env_bin.parent))
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(db))
+    return StubAntismash(db=db, log=log, prefix=env_bin.parent)
+
+
+def test_complete_databases_skip_the_downloader_and_say_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+
+    setup_antismash()
+
+    # upstream's own check, then upstream's own lookup of antismash.js; the downloader never ran
+    assert stub.calls() == [f"antismash --check-prereqs --databases {stub.db}", f"probe {stub.db}"]
+    out = capsys.readouterr().out
+    assert f"antiSMASH databases complete in {stub.db}" in out
+    assert "antismash --check-prereqs: All prerequisites satisfied" in out
+    assert "nothing to download" in out
+
+
+def test_complete_databases_are_reported_to_the_installation_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    reporter = PipelineReporter(tmp_path / "logs", stage="Installation")
+
+    setup_antismash(reporter=reporter)
+
+    assert stub.downloads == []
+    assert "nothing to download" in reporter.initialization_log.read_text()
+
+
+def test_incomplete_databases_run_the_downloader_and_name_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch, check=_PREREQS_FAILED)
+
+    setup_antismash()
+
+    assert stub.downloads == [f"download --database-dir {stub.db}"]
+    assert stub.checks == [f"antismash --check-prereqs --databases {stub.db}"]
+    out = capsys.readouterr().out
+    assert "not confirmed complete" in out and "exited 1" in out
+    assert "Some module prerequisites not satisfied" in out and "Failed to locate svm" in out
+    assert "running download-antismash-databases" in out
+    assert "nothing to download" not in out
+
+
+def test_a_check_that_crashes_on_a_missing_database_runs_the_downloader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # antiSMASH 8.0.4 dies with a traceback (status 1, nothing on stdout) when the mite, clusterblast
+    # or knownclusterblast directory is gone: that is "incomplete", the downloader is the repair.
+    crash = (
+        'echo "Traceback (most recent call last):" >&2\n'
+        'echo "ValueError: No matching database in location /db/mite" >&2\n'
+        "exit 1"
+    )
+    stub = _stub_antismash(tmp_path, monkeypatch, check=crash)
+
+    setup_antismash()
+
+    assert len(stub.downloads) == 1
+    assert "ValueError: No matching database in location /db/mite" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("filled", [False, True])
+def test_an_absent_or_empty_database_root_downloads_without_running_the_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], filled: bool
+) -> None:
+    # The fresh-machine path: exactly what ran before T137 (no antiSMASH process besides the
+    # downloader). An empty root is the same case as an absent one.
+    stub = _stub_antismash(tmp_path, monkeypatch, filled=False)
+    if filled:
+        stub.db.mkdir()
+
+    setup_antismash()
+
+    assert stub.calls() == [f"download --database-dir {stub.db}"]
+    assert stub.db.is_dir()
+    assert f"no antiSMASH database in {stub.db}" in capsys.readouterr().out
+
+
+def test_complete_databases_without_antismash_js_run_the_downloader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # --check-prereqs never looks at antismash.js (html's check_prereqs only builds the CSS):
+    # upstream's own lookup of it says "missing", and the downloader, which fetches it, runs.
+    stub = _stub_antismash(tmp_path, monkeypatch, js="echo missing")
+
+    setup_antismash()
+
+    assert len(stub.downloads) == 1
+    out = capsys.readouterr().out
+    assert "passed, but antiSMASH's own lookup finds no antismash.js" in out
+    assert f"{stub.db}/as-js" in out
+
+
+def test_a_check_that_fails_for_another_reason_is_reported_not_skipped_nor_silent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # e.g. an antiSMASH whose command line refuses the option (status 2): the databases are
+    # unconfirmed, so nothing is skipped, and the reason is printed before the downloader runs.
+    usage = (
+        'echo "usage: antismash [options]" >&2\n'
+        'echo "antismash: error: unrecognized arguments: --check-prereqs" >&2\n'
+        "exit 2"
+    )
+    stub = _stub_antismash(tmp_path, monkeypatch, check=usage)
+
+    setup_antismash()
+
+    assert len(stub.downloads) == 1
+    out = capsys.readouterr().out
+    assert "exited 2" in out and "unrecognized arguments: --check-prereqs" in out
+    assert "not confirmed complete" in out and "nothing to download" not in out
+
+
+def test_a_check_that_cannot_be_started_is_reported_and_the_downloader_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    (tmp_path / "funsuite-antismash" / "bin" / "antismash").write_text("#!/nonexistent/interpreter\n")
+
+    setup_antismash()
+
+    assert len(stub.downloads) == 1
+    out = capsys.readouterr().out
+    assert "could not be started" in out and "not confirmed complete" in out
+
+
+def test_a_check_past_its_time_limit_raises_and_downloads_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    limit = TimeLimit.installation("the antiSMASH database check")
+
+    with (
+        patch("funsuite_bgc_np.mining.run_process", side_effect=ToolTimeoutError(limit, ["antismash"])),
+        pytest.raises(ToolTimeoutError, match="time limit"),
+    ):
+        setup_antismash()
+
+    assert stub.downloads == []
+
+
+def test_force_runs_the_downloader_even_on_complete_databases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+
+    setup_antismash(force=True)
+
+    # no check at all: the downloader is what is asked for
+    assert stub.calls() == [f"download --database-dir {stub.db}"]
+    assert "named in --tools" in capsys.readouterr().out
+
+
+def test_the_check_is_run_with_the_antismash_env_first_and_no_inherited_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    monkeypatch.setenv("PYTHONPATH", "/root/env/site-packages")
+    seen: list[tuple[list[str], dict[str, str]]] = []
+    real = subprocess.Popen
+
+    def spy(args, **kwargs):  # noqa: ANN001, ANN003
+        seen.append((list(args), dict(kwargs["env"])))
+        return real(args, **kwargs)
+
+    with patch("funsuite_bgc_np.reporting.subprocess.Popen", side_effect=spy):
+        complete, detail = antismash_databases_complete(find_antismash_binaries())
+
+    assert complete and "All prerequisites satisfied" in detail
+    bin_dir = str(tmp_path / "funsuite-antismash" / "bin")
+    assert [args[0] for args, _ in seen] == [f"{bin_dir}/antismash", f"{bin_dir}/python"]
+    assert seen[0][0][1:] == ["--check-prereqs", "--databases", str(stub.db)]
+    for _, env in seen:
+        assert env["PATH"].split(":")[0] == bin_dir
+        assert "PYTHONPATH" not in env
+
+
+def test_the_check_is_never_part_of_the_pre_flight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # --check-prereqs may rebuild derived files (a DIAMOND index, a pressed HMM): installation only.
+    stub = _stub_antismash(tmp_path, monkeypatch)
+    for db in ("pfam", "knownclusterblast", "clusterblast", "tigrfam", "nrps_pks"):
+        (stub.db / db).mkdir(exist_ok=True)
+
+    prepare_antismash()
+    check_antismash_databases()
+
+    assert stub.calls() == []
+
+
+#: ``download-antismash-databases`` with no network: upstream's first request fails
+#: (``download_databases.py``: "File not found on server. Please check your internet connection.").
+_OFFLINE_DOWNLOADER = 'echo "ERROR: File not found on server. Please check your internet connection." >&2\nexit 1'
+
+
+def _run_setup_of_mibig_blast(stub: StubAntismash):
+    """``funsuite setup --tools mibig_blast`` (which installs ``antismash`` first, as its
+    requirement): the real ``bootstrap_tool`` and ``setup_antismash``, the conda and Snakemake
+    phases stubbed out."""
+    from funsuite_bgc_np.setup_tools import setup_all_tools
+
+    def ready(step, env_problems=None):  # noqa: ANN001
+        return {"name": step.tool, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
+
+    def ensure_env(spec, reporter=None):  # noqa: ANN001
+        return stub.prefix if spec.key == "antismash" else Path(f"/envs/{spec.name}")
+
+    with (
+        patch("funsuite_bgc_np.setup_tools.ensure_tool_env", side_effect=ensure_env),
+        patch("funsuite_bgc_np.setup_tools.find_env_prefix", return_value=None),
+        patch("funsuite_bgc_np.setup_tools._store_helper_variables"),
+        patch("funsuite_bgc_np.setup_tools.verify_tool", side_effect=ready),
+    ):
+        return setup_all_tools(tools=["mibig_blast"], snakemake_envs=False)
+
+
+def test_an_offline_rerun_on_complete_databases_no_longer_blocks_mibig_blast(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import BLOCKED, FAILED
+
+    stub = _stub_antismash(tmp_path, monkeypatch, downloader=_OFFLINE_DOWNLOADER)
+
+    report = _run_setup_of_mibig_blast(stub)
+
+    assert report.ok
+    assert report.outcomes["antismash"].ready and report.outcomes["mibig_blast"].ready
+    assert BLOCKED not in {o.state for o in report.outcomes.values()}
+    assert FAILED not in {o.state for o in report.outcomes.values()}
+    assert stub.downloads == []  # `antismash` was pulled in as a requirement, not named
+
+
+def test_an_offline_rerun_on_incomplete_databases_still_fails_and_blocks_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from funsuite_bgc_np.setup_tools import BLOCKED, FAILED
+
+    stub = _stub_antismash(
+        tmp_path, monkeypatch, check=_PREREQS_FAILED, downloader=_OFFLINE_DOWNLOADER
+    )
+
+    report = _run_setup_of_mibig_blast(stub)
+
+    assert not report.ok
+    assert report.outcomes["antismash"].state == FAILED
+    assert report.outcomes["mibig_blast"].state == BLOCKED
+    assert len(stub.downloads) == 1
