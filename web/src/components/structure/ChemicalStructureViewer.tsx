@@ -154,7 +154,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
       {/* Main Structure Canvas Area */}
       <div className="py-6 flex flex-col items-center justify-center">
         {svgContent ? (
-          <div className="relative w-full max-w-md aspect-4/3 flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
+          <div className="relative w-full max-w-md flex items-center justify-center p-4 rounded-xl bg-slate-50/70 dark:bg-dark-950/60 border border-slate-100 dark:border-slate-800/80">
             <div
               className="w-full h-full flex items-center justify-center dark:[&_svg]:filter dark:[&_svg]:invert dark:[&_svg]:hue-rotate-180"
               dangerouslySetInnerHTML={{ __html: svgContent }}

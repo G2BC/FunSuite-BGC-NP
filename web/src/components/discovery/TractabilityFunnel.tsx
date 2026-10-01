@@ -155,7 +155,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
               }}
               className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex flex-col justify-between focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isSelected
-                  ? `${st.bgLight} ${st.border} ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 shadow-md scale-102`
+                  ? `${st.bgLight} ${st.border} ring-2 ring-cyan-700 dark:ring-cyan-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 shadow-md`
                   : 'bg-slate-50/70 dark:bg-dark-950/60 border-slate-200/70 dark:border-slate-800/70 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >

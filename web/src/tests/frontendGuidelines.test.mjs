@@ -3850,7 +3850,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
   // element silently has no shadow, no blur, no outline switch. T125 found `outline-hidden` (117 uses, the AGENTS.md
   // example), `shadow-xs`, `backdrop-blur-xs` and `drop-shadow-xs` that way. The tests below ask Tailwind itself (the
   // installed engine, this project's tailwind.config.js) whether a name draws a rule, so the list of v4-only names is
-  // verified when the suite runs and cannot go stale or be guessed.
+  // verified when the suite runs and cannot go stale or be guessed. T163 added the classes of two plugins the project
+  // never installed (`tailwindcss-animate`, `tailwind-scrollbar`): they draw nothing in Tailwind 3 or 4 either, so the
+  // same engine check covers them.
   describe('Tailwind 3 class names and one focus indicator per element (T155)', () => {
     const nodeRequire = createRequire(import.meta.url);
     const postcss = nodeRequire('postcss');
@@ -3896,9 +3898,44 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       'bg-radial': null,
       'bg-conic': null,
     };
+    // The class families of two plugins that `web/package.json` and `tailwind.config.js` do not have (T163): the shadcn
+    // entrance classes of `tailwindcss-animate` and the `tailwind-scrollbar` classes. Nothing draws them, so a use is a
+    // class that does nothing; the engine confirms that (and would stop confirming it the day a plugin is installed).
+    // A CSS property such as `scrollbar-width:` is not a class and is not nominated.
+    const PLUGIN_NAMES = [
+      'animate-in',
+      'animate-out',
+      'fade-in',
+      'fade-in-50',
+      'fade-out',
+      'zoom-in',
+      'zoom-in-95',
+      'zoom-out',
+      'spin-in',
+      'slide-in-from-top',
+      'slide-in-from-top-2',
+      'slide-in-from-bottom-4',
+      'slide-in-from-left',
+      'slide-in-from-right',
+      'slide-out-to-top',
+      'scrollbar',
+      'scrollbar-thin',
+      'scrollbar-none',
+      'scrollbar-hide',
+      'scrollbar-thumb-slate-800',
+      'scrollbar-track-slate-100',
+      'scrollbar-w-2',
+    ];
+    const PLUGIN_CANDIDATES = [
+      /^animate-(?:in|out)$/,
+      /^(?:fade|zoom|spin)-(?:in|out)(?:-\d+)?$/,
+      /^slide-(?:in|out)-(?:from|to)-(?:top|bottom|left|right|start|end)(?:-\d+)?$/,
+      /^scrollbar(?:-[\w.[\]/%-]+)?$/,
+    ];
     // Tailwind 4 takes any integer or fraction where Tailwind 3 has a fixed scale: a numeric form is only v3 when the
     // engine's own theme has the key. These regexes only NOMINATE a class; the engine decides whether it is dead.
     const V4_CANDIDATES = [
+      ...PLUGIN_CANDIDATES,
       /^outline-hidden$/,
       /^(?:drop-)?shadow-2?xs$/,
       /^(?:backdrop-)?blur-xs$/,
@@ -3930,17 +3967,10 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
 
     // Uses that stay, each with the card that owns them. A count is pinned: a new use fails, and a fixed one fails
-    // until its row is deleted here.
-    const KNOWN_V4_USES = [
-      // T163: v4 integer forms that would change behaviour or layout when spelled the v3 way (a hover scale on an SVG
-      // node needs its transform-origin first; an aspect ratio moves boxes), so they are not part of T155's sweep.
-      { file: 'components/discovery/ChemicalSpaceScatter.tsx', token: 'hover:scale-130', count: 1, card: 'T163' },
-      { file: 'components/discovery/ChemicalSpaceScatter.tsx', token: 'focus:scale-130', count: 1, card: 'T163' },
-      { file: 'components/discovery/TractabilityFunnel.tsx', token: 'scale-102', count: 1, card: 'T163' },
-      { file: 'components/structure/AssemblyRibbon.tsx', token: 'scale-102', count: 1, card: 'T163' },
-      { file: 'components/discovery/MoleculeGallery.tsx', token: 'aspect-4/3', count: 1, card: 'T163' },
-      { file: 'components/structure/ChemicalStructureViewer.tsx', token: 'aspect-4/3', count: 1, card: 'T163' },
-    ];
+    // until its row is deleted here. Empty since T163: its six rows were spelled so the build draws them or dropped
+    // (`aspect-4/3` and `scale-102` drew nothing and moved no box, so they went; the scatter point's hover scale is
+    // `hover:scale-[1.3]` with its own transform box and origin, checked below).
+    const KNOWN_V4_USES = [];
 
     it('knows which Tailwind 4 names the installed Tailwind 3.4 draws nothing for, and the 3.4 name of each', async () => {
       assert.match(tailwindVersion, /^3\./, `Tailwind ${tailwindVersion} is installed: this list is about the 3.x engine; review V4_RENAMES for the upgrade`);
@@ -3954,11 +3984,90 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       const variants = await emitted(['focus-visible:outline-hidden', 'focus:outline-hidden', 'focus-visible:outline-none', 'focus:outline-none', 'dark:bg-cyan-500/8', 'dark:bg-cyan-500/[0.08]', 'bg-white/98', 'bg-white/[0.98]', 'scale-102', 'scale-[1.02]', 'aspect-4/3', 'aspect-[4/3]']);
       for (const dead of ['focus-visible:outline-hidden', 'focus:outline-hidden', 'dark:bg-cyan-500/8', 'bg-white/98', 'scale-102', 'aspect-4/3']) assert.ok(!variants.has(dead), `${dead} draws a rule`);
       for (const live of ['focus-visible:outline-none', 'focus:outline-none', 'dark:bg-cyan-500/[0.08]', 'bg-white/[0.98]', 'scale-[1.02]', 'aspect-[4/3]']) assert.ok(variants.has(live), `${live} draws no rule`);
+      // the classes of the two plugins the project never installed draw nothing, with or without a variant
+      const plugin = await emitted([...PLUGIN_NAMES, 'md:animate-in', 'dark:scrollbar-thumb-slate-700', 'hover:scrollbar-thin']);
+      for (const name of [...PLUGIN_NAMES, 'md:animate-in', 'dark:scrollbar-thumb-slate-700', 'hover:scrollbar-thin']) {
+        assert.ok(!plugin.has(name), `${name} draws a rule: a plugin that provides it is installed, so drop it from PLUGIN_NAMES and its candidates`);
+      }
+      // what the scatter point's hover scale is made of: a scale and a transform origin on an SVG shape
+      const svgScale = await emitted(['hover:scale-[1.3]', 'focus-visible:scale-[1.3]', 'origin-center', '[transform-box:fill-box]', 'transition-transform', 'motion-reduce:transition-none']);
+      for (const live of ['hover:scale-[1.3]', 'focus-visible:scale-[1.3]', 'origin-center', '[transform-box:fill-box]', 'transition-transform', 'motion-reduce:transition-none']) assert.ok(svgScale.has(live), `${live} draws no rule`);
+      assert.match(svgScale.css, /transform-box:\s*fill-box/);
+      assert.match(svgScale.css, /transform-origin:\s*center/);
       // the integer forms: Tailwind 3's own scale decides (a numeric form is v3 only where the theme has the key)
       const theme = resolveConfig(await loadConfig()).theme;
       assert.ok('105' in theme.scale && !('102' in theme.scale) && !('130' in theme.scale), 'scale: 3.4 has 105, not 102 or 130');
       assert.ok(!Object.keys(theme.aspectRatio).some((k) => /\d+\/\d+/.test(k)), 'aspect-ratio: 3.4 names auto, square and video only');
       assert.ok('95' in theme.opacity && !('98' in theme.opacity) && !('8' in theme.opacity), 'opacity: 3.4 has /95, not /98 or /8');
+    });
+
+    it('nominates every plugin class name (with or without a variant), and no CSS property or pseudo-element', () => {
+      const withVariants = [...PLUGIN_NAMES, 'md:animate-in', 'dark:scrollbar-thumb-slate-700', 'motion-safe:fade-in'];
+      assert.deepStrictEqual(
+        v4Candidates(withVariants.join(' ')).map((c) => c.token),
+        withVariants,
+        'PLUGIN_CANDIDATES must nominate every PLUGIN_NAMES entry, or a use of it is never checked',
+      );
+      const css = '::-webkit-scrollbar-thumb:hover { background: red; }\n.dark ::-webkit-scrollbar { width: 6px; }\nhtml { scrollbar-width: thin; scrollbar-color: red blue; scroll-behavior: smooth; }';
+      assert.deepStrictEqual(v4Candidates(css), [], 'a native scrollbar rule is not a plugin class');
+      // a class name inside a comment is not a use
+      assert.deepStrictEqual(v4Candidates('/* animate-in fade-in */\n// scrollbar-thin\nconst a = 1;'), []);
+    });
+
+    // A CSS transform on an SVG shape scales around the SVG origin (the corner of the <svg>), not around the shape: a
+    // scale on a chart's circle would send it across the figure (the scatter's `hover:scale-130` of T155's list, spelled
+    // `hover:scale-[1.3]` in T163, needs the two classes beside it). Returns `{ file, line, tag, token }` for each
+    // shape whose class string has a scale and lacks either one.
+    const SVG_SHAPES = new Set(['g', 'circle', 'ellipse', 'rect', 'path', 'line', 'polygon', 'polyline', 'text', 'tspan', 'use', 'image']);
+    const SCALE_UTILITY = /^-?scale(?:-[xy])?-/;
+    function svgScalesWithoutOrigin(code, file = 'x.tsx') {
+      const ts = nodeRequire('typescript');
+      const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found = [];
+      const visit = (node) => {
+        const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxOpeningElement(node) ? node : null;
+        if (opening && SVG_SHAPES.has(opening.tagName.getText(sf))) {
+          const cls = opening.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'className');
+          if (cls?.initializer) {
+            const tokens = [...cls.initializer.getText(sf).matchAll(/[A-Za-z0-9:/[\]._!%-]+/g)].map((m) => m[0]);
+            // both unprefixed: they must hold in every state the scale is applied in
+            const hasOrigin = tokens.includes('[transform-box:fill-box]') && tokens.includes('origin-center');
+            if (!hasOrigin) {
+              for (const token of tokens) {
+                if (SCALE_UTILITY.test(baseName(token))) found.push({ file, line: sf.getLineAndCharacterOfPosition(opening.getStart(sf)).line + 1, tag: opening.tagName.getText(sf), token });
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return found;
+    }
+
+    it('gives every SVG shape that scales a transform box and origin of its own', () => {
+      const bad = [];
+      for (const file of getAllFiles(webSrcDir, ['.tsx'])) {
+        const rel = path.relative(webSrcDir, file);
+        if (rel.startsWith('tests')) continue;
+        bad.push(...svgScalesWithoutOrigin(fs.readFileSync(file, 'utf-8'), rel));
+      }
+      assert.deepStrictEqual(
+        bad.map((b) => `${b.file}:${b.line} <${b.tag}> ${b.token}`),
+        [],
+        'a scale on an SVG shape moves it around the SVG origin: add [transform-box:fill-box] and origin-center to the same class string',
+      );
+      // the scan reads what it should: the scatter point is the one shape that scales, and it carries both
+      const scatter = fs.readFileSync(path.join(webSrcDir, 'components/discovery/ChemicalSpaceScatter.tsx'), 'utf-8');
+      assert.match(scatter, /className="[^"]*\borigin-center\b[^"]*\[transform-box:fill-box\][^"]*\bhover:scale-\[1\.3\][^"]*\bfocus-visible:scale-\[1\.3\]/);
+      assert.match(scatter, /motion-reduce:transition-none/, 'the hover scale is a transition: reduced motion makes it instant');
+      // and fails the shapes it should
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <circle className="hover:scale-[1.3] transition-transform" />;').length, 1);
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <g className={`x ${y ? "scale-105" : ""}`}></g>;').length, 1);
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <circle className="origin-center hover:scale-[1.3]" />;').length, 1, 'the transform box is missing');
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <circle className="[transform-box:fill-box] origin-center hover:scale-[1.3] focus-visible:scale-[1.3]" />;').length, 0);
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <div className="scale-105" />;').length, 0, 'an HTML box scales around its centre');
+      assert.strictEqual(svgScalesWithoutOrigin('const a = <svg className="hover:scale-105" />;').length, 0, 'the root <svg> is a box like any other');
     });
 
     it('uses no Tailwind 4-only class anywhere in the running app (the 3.4 engine draws nothing for it)', async () => {
@@ -3984,7 +4093,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.deepStrictEqual(
         unexpected.map((d) => `${d.file}:${d.line} ${d.token}${V4_RENAMES[d.base] ? ` (Tailwind 3.4: ${V4_RENAMES[d.base]})` : ''}`),
         [],
-        'Tailwind 3.4 draws nothing for these classes: use the 3.4 name (V4_RENAMES), or an arbitrary value such as bg-white/[0.98], scale-[1.02], aspect-[4/3]',
+        'Tailwind 3.4 draws nothing for these classes: use the 3.4 name (V4_RENAMES), an arbitrary value such as bg-white/[0.98], scale-[1.02], aspect-[4/3], or drop it (animate-in, fade-in, zoom-in-*, slide-in-from-* and scrollbar-* belong to plugins the project does not install: write the effect in index.css, or leave it out)',
       );
       for (const k of KNOWN_V4_USES) {
         assert.strictEqual(counts.get(`${k.file}|${k.token}`) ?? 0, k.count, `${k.file} ${k.token}: pinned at ${k.count} (${k.card}); a fixed use is deleted from KNOWN_V4_USES, a new one is refused`);

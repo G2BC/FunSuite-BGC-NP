@@ -411,7 +411,7 @@ export const GeneFeatureTable: React.FC<GeneFeatureTableProps> = ({
 
       {/* Selected Gene Detailed Inspection Card */}
       {selectedGene && (
-        <div className="rounded-2xl border border-cyan-500/30 bg-white/95 dark:bg-dark-900/90 p-5 shadow-lg backdrop-blur-md space-y-4 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="rounded-2xl border border-cyan-500/30 bg-white/95 dark:bg-dark-900/90 p-5 shadow-lg backdrop-blur-md space-y-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Dna className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
