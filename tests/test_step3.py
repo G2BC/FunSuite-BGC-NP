@@ -940,7 +940,7 @@ def _bgc_record(bgc_id: str, scaffold: str, start: int, end: int, region_id: str
         max_start=start,
         max_end=end,
         tool_predictions=evidence,
-        mobilome=MobilomeContext(is_starship_linked=False),
+        mobilome=MobilomeContext(),
     ).model_dump(mode="json")
 
 

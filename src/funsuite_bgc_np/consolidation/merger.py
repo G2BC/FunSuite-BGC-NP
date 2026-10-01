@@ -183,7 +183,6 @@ class ConsensusMerger:
 
         # Mobilome: the nearest candidate captain; never a Starship link in one genome
         mobilome = MobilomeContext(
-            is_starship_linked=False,
             nearest_captain=nearest_captain_proximity(scaffold, max_start, max_end, captains),
         )
 

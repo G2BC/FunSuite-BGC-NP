@@ -94,17 +94,12 @@ export interface CaptainProximity {
 }
 
 /**
- * `is_starship_linked`, `element_id`, `captain_gene`, `distance_to_bgc` and `tir_boundaries`
- * describe a Starship element call, which needs at least two genomes. FunSuite runs starfish on
- * one genome, so they are always `false` / `null` / `-1`, and no view reads them (T78, T83).
- * `nearest_captain` is the only field filled from starfish (data dictionary §4).
+ * `nearest_captain` is the only mobilome field (data dictionary §4): a distance to a candidate
+ * captain, not a Starship link. A Starship element call needs at least two genomes, so a
+ * single-genome run delimits no element and the type has no field for one (T127). A report
+ * written before T127 still carries five constant element keys; they are ignored, never read.
  */
 export interface MobilomeContext {
-  is_starship_linked: boolean;
-  element_id?: string | null;
-  captain_gene?: string | null;
-  distance_to_bgc: number;
-  tir_boundaries?: [number, number] | null;
   nearest_captain?: CaptainProximity | null;
 }
 

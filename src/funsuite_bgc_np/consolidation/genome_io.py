@@ -779,12 +779,6 @@ def export_consolidated_genbank(
             ]
         if bgc.gcf_id:
             reg_qualifiers["gcf_id"] = [bgc.gcf_id]
-        if bgc.mobilome.is_starship_linked:
-            reg_qualifiers["starship_linked"] = ["true"]
-            reg_qualifiers["starship_element"] = [bgc.mobilome.element_id or ""]
-            reg_qualifiers["starship_distance"] = [str(bgc.mobilome.distance_to_bgc)]
-            if bgc.mobilome.captain_gene:
-                reg_qualifiers["captain_gene"] = [bgc.mobilome.captain_gene]
 
         reg_feat = SeqFeature(
             FeatureLocation(bgc.max_start - 1, bgc.max_end, strand=1),

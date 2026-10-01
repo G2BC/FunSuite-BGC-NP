@@ -692,12 +692,11 @@ class TestCaptainProximity:
         assert mob.nearest_captain.gene_id == "cap_in_bgc"
         assert (mob.nearest_captain.distance_bp, mob.nearest_captain.bgc_side) == (0, "overlaps")
         assert mob.nearest_captain.method == CAPTAIN_PROXIMITY_METHOD
-        # The captain lies inside the BGC, and still nothing claims an element or a link.
-        assert mob.is_starship_linked is False
-        assert (mob.element_id, mob.captain_gene, mob.tir_boundaries, mob.distance_to_bgc) == (None, None, None, -1)
+        # The captain lies inside the BGC, and still nothing claims an element or a link: the context
+        # has no field for one (T127), only the distance.
+        assert set(mob.model_dump()) == {"nearest_captain"}
 
         assert by_scaffold["chr3"].mobilome.nearest_captain is None
-        assert by_scaffold["chr3"].mobilome.is_starship_linked is False
 
     def test_merger_without_captains_leaves_the_field_null(self):
         merged = ConsensusMerger().merge(

@@ -42,7 +42,8 @@ const withoutComments = (code) =>
   code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 // Every consumer of the data contract: the type declarations are the only exception.
-const consumers = sourceFiles(webSrcDir).filter((f) => rel(f) !== path.join('types', 'bgc.ts'));
+const TYPES_FILE = path.join('types', 'bgc.ts');
+const consumers = sourceFiles(webSrcDir).filter((f) => rel(f) !== TYPES_FILE);
 
 describe('starfish single-genome scope in the web (T78)', () => {
   it('shows one element-level empty state, defined in MobilomeDeepDive.tsx and reused by every mobilome view', () => {
@@ -54,11 +55,13 @@ describe('starfish single-genome scope in the web (T78)', () => {
     }
   });
 
-  it('never reads element-shaped or TypeScript-only mobilome fields outside the type declarations', () => {
+  // T127: the five element fields MobilomeContext carried are gone from the type too (a report written
+  // before T127 still holds them as constants, which nothing reads), so the scan covers bgc.ts as well.
+  it('never declares or reads element-shaped or TypeScript-only mobilome fields, the type declarations included', () => {
     const forbidden =
       /\b(tir_boundaries|dr_sequence|element_id|tsd_sequence|hgt_confidence|cargo_genes|is_starship_linked|captain_gene|distance_to_bgc)\b/;
     const hits = [];
-    for (const file of consumers) {
+    for (const file of [...consumers, path.join(webSrcDir, TYPES_FILE)]) {
       fs.readFileSync(file, 'utf-8')
         .split('\n')
         .forEach((line, i) => {

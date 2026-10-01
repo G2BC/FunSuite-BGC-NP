@@ -84,7 +84,7 @@ ANTISMASH_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "antismash"
 @pytest.fixture
 def mock_mobilome() -> MobilomeContext:
     """Fixture providing a standard unlinked mobilome context."""
-    return MobilomeContext(is_starship_linked=False)
+    return MobilomeContext()
 
 
 @pytest.fixture
@@ -1636,7 +1636,7 @@ def _region_bgc(consolidated_id: str, scaffold: str, start: int, end: int, regio
         tools_present=["antismash"],
         genes=[],
         tool_predictions=evidence,
-        mobilome=MobilomeContext(is_starship_linked=False),
+        mobilome=MobilomeContext(),
     )
 
 

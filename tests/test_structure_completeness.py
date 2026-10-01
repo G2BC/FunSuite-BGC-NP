@@ -238,7 +238,7 @@ class TestDataContract:
                         "consensus_tier": "High",
                         "max_start": 1,
                         "max_end": 100,
-                        "mobilome": {"is_starship_linked": False},
+                        "mobilome": {},
                         "structure_prediction": {
                             "bgc_id": "BGC_1",
                             "consensus_class": "PKS",

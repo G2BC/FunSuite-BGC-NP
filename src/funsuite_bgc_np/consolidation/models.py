@@ -170,21 +170,17 @@ class CaptainProximity(BaseModel):
 
 
 class MobilomeContext(BaseModel):
-    """Mobilome context of a BGC.
+    """Mobilome context of a BGC: ``nearest_captain`` and nothing else.
 
-    ``is_starship_linked``, ``element_id``, ``captain_gene``, ``distance_to_bgc`` and
-    ``tir_boundaries`` describe a Starship *element* call, which needs at least two genomes.
-    FunSuite runs starfish on one genome, so they always stay ``False`` / ``None`` / ``-1``.
-    ``nearest_captain`` is the only filled field, and it is a distance, not a link.
+    It is a distance to a candidate captain, not a Starship link. A Starship *element* call (its
+    id, captain, boundaries and distance) needs at least two genomes, so a single-genome run
+    delimits no element and the model has no field for one (T127). A report written before T127
+    carries five constant element keys here (docs/remediation/tasks/T127-*.md names them);
+    ``extra="ignore"`` drops them on load, and a report written back no longer has them.
     """
 
     model_config = ConfigDict(extra="ignore")
 
-    is_starship_linked: bool
-    element_id: str | None = None
-    captain_gene: str | None = None
-    distance_to_bgc: int = -1
-    tir_boundaries: tuple[int, int] | None = None
     nearest_captain: CaptainProximity | None = None
 
 

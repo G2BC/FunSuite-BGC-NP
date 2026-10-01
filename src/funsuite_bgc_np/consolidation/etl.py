@@ -832,9 +832,6 @@ class ConsolidationEngine:
             "tools",
             "gene_count",
             "core_genes",
-            "is_starship_linked",
-            "starship_element",
-            "starship_distance",
             "cassis_refined_bounds",
             "top_mibig_hit",
             "funbgcs_similar_bgc",
@@ -873,9 +870,6 @@ class ConsolidationEngine:
                         ",".join(tools),
                         len(b.genes),
                         ",".join(core_genes) if core_genes else "None",
-                        b.mobilome.is_starship_linked,
-                        b.mobilome.element_id or "None",
-                        b.mobilome.distance_to_bgc,
                         cassis_str,
                         mibig_desc,
                         funbgcs_desc,
@@ -898,7 +892,6 @@ class ConsolidationEngine:
                     f"consensus_class={b.consensus_class}",
                     f"consensus_tier={b.consensus_tier}",
                     f"tools={tools_str}",
-                    f"is_starship_linked={b.mobilome.is_starship_linked}",
                 ]
                 if b.organism or report.organism:
                     attrs.append(f"organism={b.organism or report.organism}")
