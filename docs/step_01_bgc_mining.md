@@ -143,6 +143,30 @@ Two consequences of how antiSMASH 8 actually serialises its results:
 fumigatus* Af293 gliotoxin locus) that pins both conventions; see its `README.md` for the
 exact command and what was trimmed.
 
+**A file the parser cannot read is named, never dropped silently (T149).** The JSON gives each
+region's coordinates, products and KnownClusterBlast hit; the region GenBank gives its genes and
+domains; with no readable JSON the parser makes one BGC per region GenBank instead. Before T149 a
+file that could not be read vanished (`Parsed 5 prediction(s)` for 6 regions, or a BGC with no genes
+and no warning). Now `AntiSMASHParser.run_notes()` returns one sentence per file, and the
+consolidation records them in `metadata.tool_runs["antiSMASH_8"].notes` (§4.5), where the web app
+shows them beside the prediction count; each also goes to the module's logger (stderr, or the
+Snakemake log) as `antiSMASH: <sentence>`. The shapes (`<error>` is `<ExceptionType>: <message>` on
+one line, at most 200 characters):
+
+| What cannot be read | What the parser does | The note |
+| --- | --- | --- |
+| a region GenBank of a region the JSON lists (cut inside its header or feature table, bad bytes: Biopython raises `ValueError`) | keeps the BGC with the JSON's coordinates, class and KnownClusterBlast hit and `gbk_path`, with no genes, core genes or domains | `<record>.regionNNN.gbk cannot be parsed (<error>): regionNNN keeps the coordinates and class the antiSMASH JSON gives, but its genes, core genes and domains are missing` |
+| the same file, empty or not GenBank (Biopython yields no record and no error) | as above | `<file> holds no GenBank record (it is empty or not a GenBank file): regionNNN keeps ...` |
+| the same file, absent | as above, `gbk_path` is `None` | `<file> is not next to <report>.json: regionNNN keeps ...` |
+| a region GenBank no readable JSON lists (no JSON, or the JSON itself is unreadable) | the region is dropped: it is not a BGC | `<file> cannot be parsed (<error>): the region is dropped, as no readable antiSMASH JSON lists it` |
+| the JSON (cut, bad bytes, empty, or a coordinate that is not a number) | reads the region GenBanks instead | `<report>.json cannot be read (<error>)` / `<report>.json is empty (0 bytes)` / `<report>.json is not a readable antiSMASH report (<error>)`, then once `the antiSMASH JSON above could not be read, so the N region GenBank file(s) were read instead: each BGC is named after its file (<record>.regionNNN), its class is the first product the GenBank records, and the products beyond the first, the protocluster count and the KnownClusterBlast hit that only the JSON holds are missing` (or `... and no region GenBank file is beside it, so no region was read`) |
+
+Output that was read whole has no note. A region GenBank cut inside its *sequence* still parses with
+every feature (Biopython only warns), and the parser reads no sequence, so nothing is lost and
+nothing is named. The files of a region whose GenBank cannot be read are also reported by the
+consumers of `gbk_path`: the MIBiG search (`search.diagnostics`) and the BiG-SCAPE staging (T114).
+To see it: `jq '.metadata.tool_runs.antiSMASH_8' results/<sample>/consolidated/fungi_bgc_consolidated.json`.
+
 ### 2.2 Pre-Consolidation Homology & Syntenic Clustering
 Before candidate BGCs are merged into consensus clusters, two global analyses run across all candidate BGCs:
 Both are verified before the first prediction is read (T118): `funsuite consolidate` and `funsuite mine` (unless `--no-consolidate`) run the pre-flight of `mibig_blast` and `bigscape` (and `corefinder` with `--run-corefinder`) against the database directory the run will use (`--mibig-dir`), the web runner does the same, and the Snakemake `onstart` gate verifies them whenever `consolidate` is in `tools.step1`, even when `mibig_blast` / `bigscape` are not (the `bgc_consolidation` rule makes both searches itself), so a missing DIAMOND, KnownClusterBlast database, Pfam file or BiG-SCAPE environment stops the run up front instead of after the first search. One helper, `setup_tools.required_tools_for_consolidation`, names them for all four paths; a search that is skipped (`--skip-mibig-blast` / `--skip-bigscape`, `consolidation.skip_mibig_blast` / `skip_bigscape`) is not verified. The rule never passes `--run-corefinder`, so CoreFinder is gated only through its own `tools.step1` entry.
@@ -316,7 +340,7 @@ Measured with the real tools (2026-09-30, the same Af293 `GCF_000002655.1` sampl
 `tools_detected` lists every tool whose output the consolidation found and parsed, which includes a tool that **ran and predicted nothing** (CASSIS for an anchor that gave no cluster, starfish, which calls no BGC in a single genome). A name alone cannot tell the two apart, so `ConsolidationEngine.extract_predictions(..., tool_runs=...)` also records, per parser that ran, `{"predictions": <number of raw predictions it returned>, "notes": [<sentence>, ...]}` in `ConsolidatedSampleReport.metadata["tool_runs"]` (data dictionary §1.D). The counts are taken from what the parsers returned; nothing is estimated.
 
 - `predictions` is `0` for a tool that ran and called nothing. It counts raw predictions, before they are merged into consolidated BGCs.
-- `notes` is what a parser says about input it did not turn into a prediction (`BaseParser.run_notes()`; a parser with nothing to say returns `[]`). The CASSIS parser notes each anchor whose `<anchor>_all_predictions.csv` holds only its header (`anchor <anchor>: no cluster prediction (...); the run's own log, <cluster>/cassis.log, says why (no motif, small contig, ...)`: the wrapper's own words, `cassis.pl`'s log holds the cause) and each cluster skipped because its promoters span contigs; the icsbgc parser notes a scan that wrote an empty summary (no PF05141 anchor gene, so `cassis.pl` had no locus to delimit: the real default run on Af293 chromosome 6); the consolidation notes how many candidate captains the starfish run gave.
+- `notes` is what a parser says about input it did not turn into a prediction (`BaseParser.run_notes()`; a parser with nothing to say returns `[]`). The CASSIS parser notes each anchor whose `<anchor>_all_predictions.csv` holds only its header (`anchor <anchor>: no cluster prediction (...); the run's own log, <cluster>/cassis.log, says why (no motif, small contig, ...)`: the wrapper's own words, `cassis.pl`'s log holds the cause) and each cluster skipped because its promoters span contigs; the antiSMASH parser names each JSON report or region GenBank it could not read, with the error and what it cost (T149, §2.1: a BGC kept without genes, a region dropped, or the fallback to the region GenBanks); the icsbgc parser notes a scan that wrote an empty summary (no PF05141 anchor gene, so `cassis.pl` had no locus to delimit: the real default run on Af293 chromosome 6); the consolidation notes how many candidate captains the starfish run gave.
 - A tool that only annotates (CoreFinder) has no entry. With `funsuite consolidate --only` only the directories read are listed. A report written before T141 has no `tool_runs` and loads unchanged.
 - The web app shows it on the zero-BGC notice (every page) and the dashboard's "Tool runs" section: `CASSIS: ran, 0 predictions` with its notes, instead of the bare name.
 

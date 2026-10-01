@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +11,9 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 from ..ontology import standardize_scaffold_name
-from .base import BaseParser, RawBGC, safe_read_json
+from .base import BaseParser, RawBGC
+
+logger = logging.getLogger(__name__)
 
 # antiSMASH tags every CDS it classified with a `gene_kind` qualifier in the region
 # GenBank file; only "biosynthetic" marks a rule-defining (core) gene. Verified against
@@ -18,6 +22,22 @@ from .base import BaseParser, RawBGC, safe_read_json
 _CORE_GENE_KIND = "biosynthetic"
 _TAILORING_GENE_KIND = "biosynthetic-additional"
 _KCB_SCORE_FIELDS = ("hits", "core_gene_hits", "core_bonus", "synteny_score", "blast_score")
+# A Biopython parse error quotes the feature it stopped in, which can run to many lines.
+_MAX_ERROR_CHARS = 200
+
+
+def _error_text(exc: BaseException) -> str:
+    """``<type>: <message>`` on one line and at most ``_MAX_ERROR_CHARS`` long (T149)."""
+    message = " ".join(str(exc).split())
+    if len(message) > _MAX_ERROR_CHARS:
+        message = message[: _MAX_ERROR_CHARS - 3].rstrip() + "..."
+    return f"{type(exc).__name__}: {message}"
+
+
+def _region_gbk_name(record_id: str, region_number: int) -> str:
+    """The name antiSMASH gives a region GenBank: ``<record.id>.region<NNN>.gbk``
+    (`antismash/common/secmet/features/region/structures.py:write_to_genbank`)."""
+    return f"{record_id}.region{region_number:03d}.gbk"
 
 
 def _kcb_top_hit(
@@ -60,9 +80,25 @@ def _kcb_top_hit(
 
 
 class AntiSMASHParser(BaseParser):
-    """Parses antiSMASH 8.0 JSON reports and region GenBank records."""
+    """Parses antiSMASH 8.0 JSON reports and region GenBank records.
+
+    A file the parser cannot read is never dropped silently (T149): :meth:`run_notes` names it
+    with the error and says what it cost, and the consolidation records the sentences in
+    ``metadata.tool_runs["antiSMASH_8"].notes``, beside the number of predictions the run gave.
+    """
 
     tool_name = "antiSMASH_8"
+
+    def __init__(self) -> None:
+        self._notes: list[str] = []
+
+    def run_notes(self) -> list[str]:
+        """The files of the last :meth:`parse` that could not be read, each with its error and
+        what was lost: a JSON report (the region GenBanks were read instead), a region GenBank of a
+        region the JSON lists (the BGC is kept without genes and domains) or one nothing else lists
+        (the region is dropped). ``[]`` for output that was read whole.
+        """
+        return list(self._notes)
 
     def can_parse(self, tool_dir: Path) -> bool:
         if not tool_dir.is_dir():
@@ -77,29 +113,71 @@ class AntiSMASHParser(BaseParser):
         sample_name: str,
         known_scaffolds: set[str] | None = None,
     ) -> list[RawBGC]:
-        json_files = list(tool_dir.glob("*_sequence.json")) + [
-            f for f in tool_dir.glob("*.json") if not f.name.endswith(".region.json")
-        ]
-        for jf in json_files:
-            try:
-                res = self._parse_json(jf, sample_name, known_scaffolds)
-                if res:
-                    return res
-            except (OSError, ValueError, KeyError):
+        self._notes = []
+        sequence_reports = sorted(tool_dir.glob("*_sequence.json"))
+        other_reports = sorted(
+            f
+            for f in tool_dir.glob("*.json")
+            if not f.name.endswith(".region.json") and f not in sequence_reports
+        )
+        report_unreadable = False
+        for jf in sequence_reports + other_reports:
+            data, problem = self._read_report(jf)
+            if problem:
+                self._notes.append(f"{jf.name} {problem}")
+                report_unreadable = True
                 continue
+            if not data or not isinstance(data, dict):
+                continue
+            region_notes: list[str] = []
+            try:
+                res = self._parse_json(data, jf, sample_name, known_scaffolds, region_notes)
+            except ValueError as exc:  # int() of a malformed coordinate; pydantic's ValidationError
+                self._notes.append(f"{jf.name} is not a readable antiSMASH report ({_error_text(exc)})")
+                report_unreadable = True
+                continue
+            if res:
+                self._notes.extend(region_notes)
+                self._log_notes()
+                return res
 
-        return self._parse_region_gbks(tool_dir, sample_name, known_scaffolds)
+        raw_bgcs = self._parse_region_gbks(
+            tool_dir, sample_name, known_scaffolds, after_unreadable_report=report_unreadable
+        )
+        self._log_notes()
+        return raw_bgcs
+
+    def _log_notes(self) -> None:
+        """Each note on this module's logger too, so a command-line run shows it beside the
+        ``Parsed N prediction(s)`` line (the report holds the same sentences)."""
+        for note in self._notes:
+            logger.warning("antiSMASH: %s", note)
+
+    @staticmethod
+    def _read_report(json_path: Path) -> tuple[Any, str | None]:
+        """``(data, None)``, or ``(None, "<why>")`` for a report that cannot be read.
+
+        ``json.load`` raises ``JSONDecodeError`` for a cut or corrupt file and ``UnicodeDecodeError``
+        for bad bytes (both are ``ValueError``), ``OSError`` for an unreadable one; an empty file
+        is a ``JSONDecodeError`` too, but is named as what it is.
+        """
+        try:
+            if json_path.stat().st_size == 0:
+                return None, "is empty (0 bytes)"
+            with open(json_path, encoding="utf-8") as fh:
+                return json.load(fh), None
+        except (OSError, ValueError) as exc:
+            return None, f"cannot be read ({_error_text(exc)})"
 
     def _parse_json(
         self,
+        data: dict[str, Any],
         json_path: Path,
         sample_name: str,
-        known_scaffolds: set[str] | None = None,
+        known_scaffolds: set[str] | None,
+        notes: list[str],
     ) -> list[RawBGC]:
-        data = safe_read_json(json_path)
-        if not data or not isinstance(data, dict):
-            return []
-
+        """The BGCs of one antiSMASH report; ``notes`` collects what its region GenBanks cost."""
         tool_dir = json_path.parent
         raw_bgcs: list[RawBGC] = []
         records = data.get("records", [])
@@ -137,8 +215,25 @@ class AntiSMASHParser(BaseParser):
                 # cluster genes and secondary-metabolite domains live in the per-region
                 # GenBank file, so they are read from there.
                 region_number = idx + 1
+                original_id = f"region{region_number:03d}"
                 gbk_path = self._find_region_gbk(tool_dir, record_id, region_number)
-                core_genes, all_genes, domains, gene_annotations = self._read_region_genes(gbk_path)
+                core_genes: list[str] = []
+                all_genes: list[str] = []
+                domains: list[dict[str, Any]] = []
+                gene_annotations: dict[str, dict[str, Any]] = {}
+                if gbk_path is None:
+                    problem = f"is not next to {json_path.name}"
+                else:
+                    gbk_records, problem = self._read_region_records(gbk_path)
+                    for rec in gbk_records:
+                        self._collect_region_genes(rec, core_genes, all_genes, domains, gene_annotations)
+                if problem:
+                    # The BGC is real (the JSON lists it): it stays, and says what it lacks.
+                    notes.append(
+                        f"{_region_gbk_name(record_id, region_number)} {problem}: {original_id} keeps the "
+                        "coordinates and class the antiSMASH JSON gives, but its genes, core genes and "
+                        "domains are missing"
+                    )
 
                 # Top MIBiG hit from KnownClusterBlast
                 top_mibig: dict[str, Any] | None = None
@@ -150,7 +245,6 @@ class AntiSMASHParser(BaseParser):
                             top_mibig["method"] = mibig_method
 
                 protoclusters = area.get("protoclusters", {})
-                original_id = f"region{region_number:03d}"
                 raw_bgcs.append(
                     RawBGC(
                         tool_name=self.tool_name,
@@ -184,31 +278,29 @@ class AntiSMASHParser(BaseParser):
         `Path.is_file()`, so a case-insensitive filesystem cannot pass off a
         differently-cased record id as a match.
         """
-        expected = f"{record_id}.region{region_number:03d}.gbk"
+        expected = _region_gbk_name(record_id, region_number)
         for candidate in sorted(tool_dir.glob(f"*.region{region_number:03d}.gbk")):
             if candidate.name == expected:
                 return candidate
         return None
 
-    @classmethod
-    def _read_region_genes(
-        cls, gbk_path: Path | None
-    ) -> tuple[list[str], list[str], list[dict[str, Any]], dict[str, dict[str, Any]]]:
-        """Read cluster genes, core genes and sec-met domains from a region GenBank."""
-        if gbk_path is None:
-            return [], [], [], {}
+    @staticmethod
+    def _read_region_records(gbk_path: Path) -> tuple[list[SeqRecord], str | None]:
+        """``(records, None)``, or ``([], "<why>")`` for a region GenBank that cannot be used.
+
+        ``SeqIO.parse`` raises ``ValueError`` for a file cut inside its header or feature table
+        ("Premature end of line during features table", "Problem with '<type>' feature") and for
+        bad bytes (``UnicodeDecodeError``), ``OSError`` for an unreadable path; it yields no record
+        and no error for an empty or non-GenBank file, so that case is checked here. A file cut
+        inside the sequence still parses with every feature, which is all that is read from it.
+        """
         try:
             records = list(SeqIO.parse(str(gbk_path), "genbank"))
-        except (OSError, ValueError, KeyError):
-            return [], [], [], {}
-
-        core_genes: list[str] = []
-        all_genes: list[str] = []
-        domains: list[dict[str, Any]] = []
-        gene_annotations: dict[str, dict[str, Any]] = {}
-        for rec in records:
-            cls._collect_region_genes(rec, core_genes, all_genes, domains, gene_annotations)
-        return core_genes, all_genes, domains, gene_annotations
+        except (OSError, ValueError) as exc:
+            return [], f"cannot be parsed ({_error_text(exc)})"
+        if not records:
+            return [], "holds no GenBank record (it is empty or not a GenBank file)"
+        return records, None
 
     @staticmethod
     def _collect_region_genes(
@@ -283,62 +375,83 @@ class AntiSMASHParser(BaseParser):
         tool_dir: Path,
         sample_name: str,
         known_scaffolds: set[str] | None = None,
+        after_unreadable_report: bool = False,
     ) -> list[RawBGC]:
+        """One BGC per region GenBank, for an output no readable JSON describes (T149).
+
+        ``after_unreadable_report`` is True when the JSON reports of ``tool_dir`` could not be read,
+        which a note says once: the GenBank carries neither the products beyond the first nor the
+        KnownClusterBlast hit nor the protocluster count. A region GenBank that cannot be read is a
+        region nothing else lists, so it is dropped and a note names the file and the error.
+        """
         raw_bgcs: list[RawBGC] = []
         region_files = sorted(tool_dir.glob("*.region*.gbk"))
+        if after_unreadable_report and not region_files:
+            self._notes.append(
+                "the antiSMASH JSON above could not be read and no region GenBank file is beside it, so "
+                "no region was read"
+            )
+        elif after_unreadable_report:
+            self._notes.append(
+                f"the antiSMASH JSON above could not be read, so the {len(region_files)} region GenBank "
+                "file(s) were read instead: each BGC is named after its file (<record>.regionNNN), its "
+                "class is the first product the GenBank records, and the products beyond the first, the "
+                "protocluster count and the KnownClusterBlast hit that only the JSON holds are missing"
+            )
 
         for r_file in region_files:
-            try:
-                for rec in SeqIO.parse(str(r_file), "genbank"):
-                    candidate_scaff = (
-                        r_file.name.split(".region")[0] if ".region" in r_file.name else sample_name
-                    )
-                    if known_scaffolds:
-                        if candidate_scaff in known_scaffolds:
-                            scaffold = candidate_scaff
-                        elif rec.id in known_scaffolds:
-                            scaffold = rec.id
-                        elif len(known_scaffolds) == 1:
-                            scaffold = next(iter(known_scaffolds))
-                        else:
-                            scaffold = standardize_scaffold_name(candidate_scaff, known_scaffolds)
-                    else:
-                        scaffold = candidate_scaff
-
-                    orig_start, orig_end = self._region_span(rec)
-
-                    raw_class = "Other"
-                    for feat in rec.features:
-                        if feat.type in ("region", "cand_cluster", "protocluster"):
-                            prod = feat.qualifiers.get("product", [])
-                            if prod:
-                                raw_class = prod[0]
-                                break
-
-                    core_genes: list[str] = []
-                    all_genes: list[str] = []
-                    domains: list[dict[str, Any]] = []
-                    gene_annotations: dict[str, dict[str, Any]] = {}
-                    self._collect_region_genes(
-                        rec, core_genes, all_genes, domains, gene_annotations
-                    )
-
-                    raw_bgcs.append(
-                        RawBGC(
-                            tool_name=self.tool_name,
-                            original_id=r_file.stem,
-                            scaffold=scaffold,
-                            start=orig_start,
-                            end=orig_end,
-                            raw_class=raw_class,
-                            core_genes=core_genes,
-                            all_genes=all_genes,
-                            domains=domains,
-                            gene_annotations=gene_annotations,
-                            gbk_path=r_file,
-                        )
-                    )
-            except (OSError, ValueError, KeyError):
+            records, problem = self._read_region_records(r_file)
+            if problem:
+                self._notes.append(
+                    f"{r_file.name} {problem}: the region is dropped, as no readable antiSMASH JSON lists it"
+                )
                 continue
+            for rec in records:
+                candidate_scaff = (
+                    r_file.name.split(".region")[0] if ".region" in r_file.name else sample_name
+                )
+                if known_scaffolds:
+                    if candidate_scaff in known_scaffolds:
+                        scaffold = candidate_scaff
+                    elif rec.id in known_scaffolds:
+                        scaffold = rec.id
+                    elif len(known_scaffolds) == 1:
+                        scaffold = next(iter(known_scaffolds))
+                    else:
+                        scaffold = standardize_scaffold_name(candidate_scaff, known_scaffolds)
+                else:
+                    scaffold = candidate_scaff
+
+                orig_start, orig_end = self._region_span(rec)
+
+                raw_class = "Other"
+                for feat in rec.features:
+                    if feat.type in ("region", "cand_cluster", "protocluster"):
+                        prod = feat.qualifiers.get("product", [])
+                        if prod:
+                            raw_class = prod[0]
+                            break
+
+                core_genes: list[str] = []
+                all_genes: list[str] = []
+                domains: list[dict[str, Any]] = []
+                gene_annotations: dict[str, dict[str, Any]] = {}
+                self._collect_region_genes(rec, core_genes, all_genes, domains, gene_annotations)
+
+                raw_bgcs.append(
+                    RawBGC(
+                        tool_name=self.tool_name,
+                        original_id=r_file.stem,
+                        scaffold=scaffold,
+                        start=orig_start,
+                        end=orig_end,
+                        raw_class=raw_class,
+                        core_genes=core_genes,
+                        all_genes=all_genes,
+                        domains=domains,
+                        gene_annotations=gene_annotations,
+                        gbk_path=r_file,
+                    )
+                )
 
         return raw_bgcs
