@@ -96,7 +96,7 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                         onInspectBgc(bgc.consolidated_id);
                       }
                     }}
-                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"
+                    className="hover:bg-slate-50 dark:hover:bg-dark-800/60 transition-colors group cursor-pointer focus-visible:-outline-offset-2"
                   >
                     {/* Cluster ID */}
                     <td className="py-3.5 pl-4 font-mono font-semibold text-cyan-700 dark:text-cyan-300 group-hover:underline whitespace-nowrap">

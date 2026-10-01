@@ -836,7 +836,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           role="region"
           aria-label="Live pipeline execution logs (scrolls)"
           tabIndex={0}
-          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400 focus-visible:outline-none"
+          className="p-4 font-mono text-xs text-slate-300 bg-black/40 h-80 overflow-y-auto space-y-1 scrollbar-thin scrollbar-thumb-slate-800 focus-visible:-outline-offset-2"
         >
           {logLines.length === 0 ? (
             <div className="text-slate-400 italic">No logs recorded yet. Waiting for tool progress...</div>

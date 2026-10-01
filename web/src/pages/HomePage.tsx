@@ -570,7 +570,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                             await loadSampleById(s.id);
                             navigate('#/dashboard');
                           }}
-                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                          className="w-full text-left flex items-center justify-between p-2 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
                           aria-label={
                             s.unreadable
                               ? `Sample ${s.id} cannot be read: ${s.error}. Open it to see the reason.`

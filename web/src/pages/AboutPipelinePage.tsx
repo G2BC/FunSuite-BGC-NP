@@ -10,6 +10,7 @@ import {
   Cpu,
   SlidersHorizontal,
 } from 'lucide-react';
+import { revealFocused } from '../utils/focusScroll';
 
 type IntegrationStatus = 'wrapped' | 'heuristic' | 'not integrated';
 
@@ -509,7 +510,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
             role="region"
             aria-label="Tool encyclopedia: integration status and references (scrolls sideways on a narrow screen)"
             tabIndex={0}
-            className="overflow-x-auto focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+            className="overflow-x-auto focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
           >
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-400 uppercase font-mono border-b border-slate-200 dark:border-slate-800">
@@ -555,7 +556,8 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                           href={`https://doi.org/${tool.doi}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-caption transition shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                          onFocus={revealFocused}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-800 text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 hover:border-cyan-500 font-mono text-caption transition shadow-sm scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                         >
                           <span>{tool.citation}</span>
                           <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition" aria-hidden="true" />
